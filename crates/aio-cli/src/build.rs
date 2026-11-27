@@ -115,6 +115,11 @@ pub fn unregistered(list: &str, id: &str) -> Option<String> {
     (kept.len() < list.lines().count()).then(|| kept.iter().map(|l| format!("{l}\n")).collect())
 }
 
+/// `s` on one line, single-quoted for a POSIX shell (pure): said as written, never run.
+fn sh_quoted(s: &str) -> String {
+    format!("'{}'", s.replace('\n', " ").replace('\'', r"'\''"))
+}
+
 /// `install.sh`: for this user only, into the XDG dirs. The bundle goes
 /// whole in `aio-rt/install/<id>/versions/<version>/` (as an update stages
 /// one, so the first update can be a patch from it) with `current` pointing at it
@@ -124,6 +129,9 @@ pub fn unregistered(list: &str, id: &str) -> Option<String> {
 /// Linux and macOS.
 pub fn install_sh(app: &App, bundle: &str, menu: bool) -> String {
     let (id, v) = (&app.id, &app.version);
+    // The menu entry is a here-document: `$bin` in it is expanded, the name never.
+    let unexpanded = app.name.replace('\\', "\\\\").replace('$', "\\$").replace('`', "\\`");
+    let entry = desktop_entry(&App { name: unexpanded, ..app.clone() }, &format!("$bin/{id}"));
     let icon = if app.icon.is_some() {
         format!(
             "mkdir -p \"$data/icons/hicolor/256x256/apps\"\ninstall -m 0644 \"$here/{id}.png\" \"$data/icons/hicolor/256x256/apps/{id}.png\"\n"
@@ -136,7 +144,7 @@ pub fn install_sh(app: &App, bundle: &str, menu: bool) -> String {
             format!(
                 "mkdir -p \"$data/applications\"\n{icon}cat > \"$data/applications/{id}.desktop\" <<EOF\n{}EOF\n\
                  if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database \"$data/applications\" || true; fi\n{}",
-                desktop_entry(app, &format!("$bin/{id}")),
+                entry,
                 scheme_handlers(app)
             ),
             ", and in the app menu",
@@ -144,7 +152,7 @@ pub fn install_sh(app: &App, bundle: &str, menu: bool) -> String {
         false => (String::new(), ""),
     };
     format!(
-        "#!/bin/sh\n# Install {name} for this user (no root needed).\nset -eu\nhere=$(cd \"$(dirname \"$0\")\" && pwd)\n\
+        "#!/bin/sh\n# Install {id} for this user (no root needed).\nset -eu\nhere=$(cd \"$(dirname \"$0\")\" && pwd)\n\
          bin=\"${{XDG_BIN_HOME:-$HOME/.local/bin}}\"\ndata=\"${{XDG_DATA_HOME:-$HOME/.local/share}}\"\n\
          home=\"${{AIORT_INSTALL_ROOT:-$data/aio-rt/install}}/{id}\"\n\
          mkdir -p \"$bin\" \"$home/versions/{v}\"\n\
@@ -156,8 +164,8 @@ pub fn install_sh(app: &App, bundle: &str, menu: bool) -> String {
          ln -sfn \"$home/current/{id}\" \"$bin/{id}\"\n\
          printf '{{\"id\":\"{id}\",\"version\":\"{v}\",\"source\":\"{bundle}.tar.gz\",\"installedAt\":\"%s\"}}\\n' \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\" > \"$home/installed.json\"\n\
          {menu}\
-         echo \"{name} {v} is installed: $bin/{id}{said}.\"\n",
-        name = app.name,
+         printf '%s\\n' {name}\" {v} is installed: $bin/{id}{said}.\"\n",
+        name = sh_quoted(&app.name),
     )
 }
 
@@ -166,7 +174,7 @@ pub fn install_sh(app: &App, bundle: &str, menu: bool) -> String {
 pub fn uninstall_sh(app: &App) -> String {
     let id = &app.id;
     format!(
-        "#!/bin/sh\n# Remove {name} for this user. Its data stays, unless --data (ax backup can save it first).\nset -eu\n\
+        "#!/bin/sh\n# Remove {id} for this user. Its data stays, unless --data (ax backup can save it first).\nset -eu\n\
          bin=\"${{XDG_BIN_HOME:-$HOME/.local/bin}}\"\ndata=\"${{XDG_DATA_HOME:-$HOME/.local/share}}\"\n\
          cache=\"${{XDG_CACHE_HOME:-$HOME/.cache}}\"\n\
          rm -f \"$bin/{id}\" \"$data/applications/{id}.desktop\" \"$data/icons/hicolor/256x256/apps/{id}.png\"\n\
@@ -177,11 +185,11 @@ pub fn uninstall_sh(app: &App) -> String {
          rm -rf \"${{AIORT_INSTALL_ROOT:-$data/aio-rt/install}}/{id}\"\n\
          if [ \"${{1:-}}\" = \"--data\" ]; then\n\
          \x20 rm -rf \"$data/aio-rt/apps/{id}\" \"$cache/aio-rt/{id}\"\n\
-         \x20 echo \"{name} and its data are removed.\"\n\
+         \x20 printf '%s\\n' {name}\" and its data are removed.\"\n\
          else\n\
-         \x20 echo \"{name} is removed. Its data is still in $data/aio-rt/apps/{id} (uninstall.sh --data removes it).\"\n\
+         \x20 printf '%s\\n' {name}\" is removed. Its data is still in $data/aio-rt/apps/{id} (uninstall.sh --data removes it).\"\n\
          fi\n",
-        name = app.name,
+        name = sh_quoted(&app.name),
         id_re = id.replace('.', "\\."),
     )
 }
@@ -1672,6 +1680,38 @@ mod tests {
         );
         run(&cli, "uninstall.sh", &[]);
         assert!(!bin.exists() && !install.exists());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_scripts_say_the_apps_name_as_written_and_never_run_it() {
+        let d = tempfile::tempdir().unwrap();
+        let home = d.path().join("home");
+        let fake_bin = d.path().join("notes-built");
+        std::fs::write(&fake_bin, "#!/bin/sh\n").unwrap();
+        let name = "Cash$Flow `touch ran` $(touch ran) it's \\n\nrm -rf x";
+        let app = App { name: name.into(), ..notes(false) };
+        let dir = stage(&app, "b", &fake_bin, &d.path().join("stage"), true).unwrap();
+        let said = |script: &str| {
+            let o = Command::new("sh")
+                .arg(dir.join(script))
+                .current_dir(d.path())
+                .env("HOME", &home)
+                .env_remove("XDG_BIN_HOME")
+                .env_remove("XDG_DATA_HOME")
+                .env_remove("XDG_CACHE_HOME")
+                .env_remove("AIORT_INSTALL_ROOT")
+                .output()
+                .unwrap();
+            assert!(o.status.success(), "{script}: {}", String::from_utf8_lossy(&o.stderr));
+            String::from_utf8_lossy(&o.stdout).into_owned()
+        };
+        let one_line = name.replace('\n', " ");
+        assert!(said("install.sh").starts_with(&format!("{one_line} 1.2.0 is installed")));
+        let entry = std::fs::read_to_string(home.join(".local/share/applications/notes.desktop")).unwrap();
+        assert_eq!(entry, desktop_entry(&app, &home.join(".local/bin/notes").display().to_string()));
+        assert!(said("uninstall.sh").starts_with(&format!("{one_line} is removed")));
+        assert!(!d.path().join("ran").exists(), "the name was run");
     }
 
     #[test]
