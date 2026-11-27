@@ -191,6 +191,11 @@ version may break things.
 - A queued effect's key (`Mode::Queue`, the default; `.per(&id)` makes
   one per id) is forgotten once its last effect ends: each key's queue
   end was kept for the cell's life.
+- Cells reacting to each other (`listens_to`) across two files (a cell
+  in memory is a file of its own) never deadlock: a call on each at once,
+  on two threads, held one file's turn and waited for the other's,
+  forever. Every reacting file's turn is now taken under one turn for
+  the process first, as aio's one reduce.
 
 ## [0.5.0] - 2026-11-26
 

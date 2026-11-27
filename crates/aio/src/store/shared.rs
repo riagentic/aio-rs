@@ -13,6 +13,11 @@
 //! reduce does): a joint commit holds the turn while it takes the locks of
 //! the cells it reaches, so no thread may wait for the turn holding one.
 //! A file without reactions never takes the turn: its calls run side by side.
+//! A reaction may reach a cell in another file (a cell in memory is a file
+//! of its own), taking that file's turn while its source's is held: so
+//! every reacting file's turn is taken under one process-wide turn first
+//! ([`REACTING`]), and two files reacting to each other on two threads
+//! never wait on each other.
 use super::{FileId, file_id};
 use rusqlite::{Connection, Statement};
 use std::cell::RefCell;
@@ -30,9 +35,7 @@ struct Inner {
     conn: Mutex<Kept>,
     /// Its checkpoints, off the calls' thread (none in memory).
     checkpoints: Option<Arc<Checkpoints>>,
-    /// The thread whose turn it is, and how many times it took it.
-    turn: Mutex<(Option<ThreadId>, usize)>,
-    free: Condvar,
+    turn: Turnstile,
     /// Its cells react to each other: each call takes the turn first.
     reacting: AtomicBool,
     /// Calls running side by side, taking the turn only for the connection.
@@ -222,8 +225,7 @@ impl Shared {
         Self(Arc::new(Inner {
             conn: Mutex::new(Kept::new(conn)),
             checkpoints,
-            turn: Mutex::new((None, 0)),
-            free: Condvar::new(),
+            turn: Turnstile::new(),
             reacting: AtomicBool::new(false),
             loose: AtomicUsize::new(0),
         }))
@@ -254,13 +256,12 @@ impl Shared {
     /// This thread's turn at the file, until the guard drops: no other
     /// thread uses the connection meanwhile.
     pub(crate) fn turn(&self) -> Turn {
-        let me = std::thread::current().id();
-        let mut t = lock(&self.0.turn);
-        while t.0.is_some_and(|o| o != me) {
-            t = self.0.free.wait(t).unwrap_or_else(|e| e.into_inner());
+        let all = self.0.reacting.load(Ordering::SeqCst);
+        if all {
+            REACTING.take();
         }
-        *t = (Some(me), t.1 + 1);
-        Turn(self.0.clone())
+        self.0.turn.take();
+        Turn(self.0.clone(), all)
     }
 
     /// A call's hold on the file: its turn, taken first and kept, once the
@@ -375,16 +376,49 @@ impl Db {
     }
 }
 
-/// A thread's turn at a file ([`Shared::turn`]).
-pub(crate) struct Turn(Arc<Inner>);
+/// A thread's turn at a file ([`Shared::turn`]), and whether it took the
+/// reacting files' one too.
+pub(crate) struct Turn(Arc<Inner>, bool);
 
 impl Drop for Turn {
     fn drop(&mut self) {
-        let mut t = lock(&self.0.turn);
+        self.0.turn.give();
+        if self.1 {
+            REACTING.give();
+        }
+    }
+}
+
+/// One thread's at a time, which it may take again: whose it is, how many
+/// times it took it.
+struct Turnstile {
+    turn: Mutex<(Option<ThreadId>, usize)>,
+    free: Condvar,
+}
+
+/// Taken before the turn of any file whose cells react ([`Shared::react`]).
+static REACTING: Turnstile = Turnstile::new();
+
+impl Turnstile {
+    const fn new() -> Self {
+        Self { turn: Mutex::new((None, 0)), free: Condvar::new() }
+    }
+
+    fn take(&self) {
+        let me = std::thread::current().id();
+        let mut t = lock(&self.turn);
+        while t.0.is_some_and(|o| o != me) {
+            t = self.free.wait(t).unwrap_or_else(|e| e.into_inner());
+        }
+        *t = (Some(me), t.1 + 1);
+    }
+
+    fn give(&self) {
+        let mut t = lock(&self.turn);
         t.1 -= 1;
         if t.1 == 0 {
             t.0 = None;
-            self.0.free.notify_one();
+            self.free.notify_one();
         }
     }
 }

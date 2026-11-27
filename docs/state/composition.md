@@ -116,7 +116,10 @@ assert_eq!(stats.state().clears, 1);
   no reaction, and a refused (or panicking) reaction never undoes the
   source's call: it is said in the log and a problem report (`reaction`).
 - It runs while the source's file is held: it calls methods, and never
-  waits for anything (an answer, another thread). A reaction to a
+  waits for anything (an answer, another thread). Cells that react, and
+  those they react to, take calls one at a time across the app (aio's
+  one reduce), so cells reacting to each other on two threads never wait
+  on each other. A reaction to a
   `#[coalesce]` method runs when its run is written, in that commit.
 - Listening to a method the source doesn't have panics as the app wires
   its cells, so a typo can't fail in silence.

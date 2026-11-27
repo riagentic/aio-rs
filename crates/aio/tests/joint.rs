@@ -251,3 +251,26 @@ fn bench_write_throughput() {
     });
     println!("bench 4 threads, 2 reacting cells, one file: {} calls/s", rate(N, t));
 }
+
+/// Two cells in memory (each its own database) reacting to each other's
+/// calls, called at once on two threads, never wait on each other forever.
+#[test]
+fn cells_reacting_to_each_other_called_at_once_never_deadlock() {
+    let (orders, stock) = (Handle::<Orders>::memory(), Handle::<Stock>::memory());
+    stock.listens_to(&orders, "place", |s, _| s.take());
+    orders.listens_to(&stock, "take", |o, _| o.focus(1));
+    let (tx, rx) = std::sync::mpsc::channel();
+    for i in 0..2 {
+        let (o, s, tx) = (orders.clone(), stock.clone(), tx.clone());
+        std::thread::spawn(move || {
+            for _ in 0..200 {
+                _ = if i == 0 { o.place() } else { s.take() };
+            }
+            tx.send(()).unwrap();
+        });
+    }
+    for _ in 0..2 {
+        rx.recv_timeout(std::time::Duration::from_secs(20)).expect("both threads end: no deadlock");
+    }
+    assert_eq!(stock.state().taken, 400);
+}
