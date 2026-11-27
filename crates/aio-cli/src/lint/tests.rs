@@ -1062,7 +1062,12 @@ fn a_build_rs_that_does_more_than_parse_aio_toml_is_left_alone() {
     assert_eq!(
         layout::migrate_manifest(kept).as_deref(),
         Some("[dev-dependencies]\naio = { package = \"aio-rs\", path = \"a\", features = [\"kit\"] }\n")
-    );
+    ); // Nothing to migrate: as it is (cargo new's empty [dependencies], CRLF).
+    assert_eq!(layout::migrate_manifest("[package]\nname = \"x\"\n\n[dependencies]\n"), None);
+    assert_eq!(layout::migrate_manifest("[package]\r\nname = \"x\"\r\n"), None);
+    let crlf =
+        "[package]\r\nname = \"x\"\r\n\r\n[build-dependencies]\r\naio = { package = \"aio-rs\", path = \"a\" }\r\n";
+    assert_eq!(layout::migrate_manifest(crlf).as_deref(), Some("[package]\r\nname = \"x\"\r\n"));
 }
 
 #[test]

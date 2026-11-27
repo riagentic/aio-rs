@@ -130,8 +130,20 @@ pub fn check(rel: &str, text: &str, out: &mut Vec<Issue>) {
 /// `text` (a manifest) in today's layout, or `None` when it already is
 /// (pure): no aio-rs build-dependency, no old features, a dev-dependency
 /// that only added them gone, and a section left empty gone with the
-/// comment above it.
+/// comment above it. A manifest with nothing to migrate is left as it is,
+/// its line endings kept either way.
 pub fn migrate_manifest(text: &str) -> Option<String> {
+    let mut s = "";
+    let stale = text.lines().any(|l| {
+        if l.trim().starts_with('[') {
+            s = l.trim();
+            return false;
+        }
+        on_aio(l) && (s == "[build-dependencies]" || OLD_FEATURES.iter().any(|f| l.contains(f)))
+    });
+    if !stale {
+        return None;
+    }
     let has_dep = {
         let mut s = "";
         text.lines().any(|l| {
@@ -169,9 +181,10 @@ pub fn migrate_manifest(text: &str) -> Option<String> {
         out.push(l);
     }
     let out = drop_empty_sections(out);
-    let mut new = out.join("\n");
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut new = out.join(eol);
     if text.ends_with('\n') {
-        new.push('\n');
+        new.push_str(eol);
     }
     (new != text).then_some(new)
 }
