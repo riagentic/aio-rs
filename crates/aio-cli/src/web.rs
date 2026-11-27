@@ -1142,6 +1142,9 @@ struct Live {
     changed: tokio::sync::Notify,
     /// The newest patch's module, by its generation.
     wasm: std::sync::Mutex<(u64, Vec<u8>)>,
+    /// Markup edits told: `hot`'s generation, never one a page has seen
+    /// (a patch clears `hot`, the page keeps the `g` it had).
+    hots: std::sync::atomic::AtomicU64,
 }
 
 impl Live {
@@ -1188,8 +1191,8 @@ impl Live {
 
     /// Markup edited since the build (`crate::reload::params`'s).
     fn hot(&self, mut params: serde_json::Value) {
+        let g = self.hots.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
         self.change(|s| {
-            let g = s["hot"]["g"].as_u64().unwrap_or_default() + 1;
             params["g"] = g.into();
             s["hot"] = params;
         });
@@ -1518,16 +1521,20 @@ mod tests {
             );
             live.hot(serde_json::json!({ "files": ["src/lib.rs"], "templates": [] }));
             assert_eq!(live.after(Some(1), wait).await["hot"]["g"], 2, "each edit a new generation");
+            // A patch takes the markup in; the edit after it is new to the page, not its g again.
+            live.patched(vec![], 0, &[]);
+            live.hot(serde_json::json!({ "files": ["src/lib.rs"], "templates": [] }));
+            assert_eq!(live.after(Some(3), wait).await["hot"]["g"], 3, "a generation the page hasn't seen");
             live.failed("error: x".into());
             assert!(live.built(), "red to green");
-            let now = live.after(Some(3), wait).await;
+            let now = live.after(Some(5), wait).await;
             assert_eq!(
                 (&now["n"], &now["error"], &now["hot"]),
                 (&2.into(), &serde_json::Value::Null, &serde_json::Value::Null)
             );
             // Nothing new: the same state once the wait is up.
-            let quiet = live.after(Some(4), std::time::Duration::from_millis(20)).await;
-            assert_eq!(quiet["v"], 4);
+            let quiet = live.after(Some(6), std::time::Duration::from_millis(20)).await;
+            assert_eq!(quiet["v"], 6);
         });
     }
 
