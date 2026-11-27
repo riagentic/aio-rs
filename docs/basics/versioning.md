@@ -82,6 +82,7 @@ version = "1.2"
 | a clean commit | `1.2.345` | `git rev-list --count HEAD` |
 | uncommitted edits | `1.2.345-dirty.4e1d0c77` | the count, plus a hash of the edited files and their contents |
 | not in git | `1.2.0-nogit.aabbccdd` | build 0, plus a hash of the app's files (`target/`, `dist/`, `node_modules/` and dot folders left out) |
+| a shallow clone (CI's default checkout) | `1.2.0-shallow` | build 0: the count needs the whole history (`fetch-depth: 0`) |
 | pinned: `version = "1.0.0"` | `1.0.0` | used as written, whatever the tree |
 | staged: `version = "1.2-beta"` | `1.2.345-beta` | the count, then the stage |
 | no `[app] version` | the package's `version` in `Cargo.toml` | used as written |
@@ -90,7 +91,7 @@ Two builds of one commit get the same version; every new commit raises
 it. `ax` works the version out once per run, so what a build writes
 (`Cargo.lock`, `dist/`) never renames a later target of the same run.
 
-`-dirty` and `-nogit` are prereleases: they rank below the clean build of
+`-dirty`, `-nogit` and `-shallow` are prereleases: they rank below the clean build of
 the same count (`1.2.345-dirty.… < 1.2.345`), so an update check never
 offers one over a release, and `ax release` refuses them
 (`--allow-dirty` releases one anyway).

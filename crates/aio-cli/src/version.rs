@@ -4,8 +4,9 @@
 //! three-part `1.2.3` is pinned, used as written. Either may end in a stage
 //! (`-alpha` < `-beta` < `-rc` < none): `1.2-beta` builds `1.2.345-beta`.
 //! Uncommitted edits make `-dirty.<hash8>` of them, a build outside git
-//! `1.2.0-nogit.<hash8>` of its files: prereleases, so below the clean
-//! build, and never released. Without `[app] version` the package's
+//! `1.2.0-nogit.<hash8>` of its files, a shallow clone (its commits not all
+//! there to count) `1.2.0-shallow`: prereleases, so below the clean build,
+//! and never released. Without `[app] version` the package's
 //! (`Cargo.toml`) is used as written. The build gives the binary its
 //! version as `AIORT_APP_VERSION` (`aio::app_version!()`).
 use std::path::{Path, PathBuf};
@@ -20,6 +21,8 @@ pub enum Tree {
     Git { count: u64, dirty: Option<String> },
     /// Outside git: the hash of its files.
     None { files: String },
+    /// A shallow clone: its commits can't be counted.
+    Shallow,
 }
 
 /// The version `d` builds as from tree `t` (pure).
@@ -35,6 +38,7 @@ pub fn resolve(d: &Declared, t: &Tree) -> String {
             format!("{major}.{minor}.{count}{}", tail(dirty.as_ref().map(|h| format!("dirty.{h}"))))
         }
         (None, Tree::None { files }) => format!("{major}.{minor}.0{}", tail(Some(format!("nogit.{files}")))),
+        (None, Tree::Shallow) => format!("{major}.{minor}.0{}", tail(Some("shallow".into()))),
     }
 }
 
@@ -42,11 +46,11 @@ pub fn resolve(d: &Declared, t: &Tree) -> String {
 /// build can't be made again from a commit (pure).
 pub fn unreleasable(v: &str) -> Option<String> {
     let pre = v.split_once('-')?.1;
-    let mark = pre.split('.').find(|id| *id == "dirty" || *id == "nogit")?;
-    let (what, fix) = if mark == "dirty" {
-        ("uncommitted edits", "commit first")
-    } else {
-        ("no git repository", "git init, git add -A and git commit first")
+    let mark = pre.split('.').find(|id| ["dirty", "nogit", "shallow"].contains(id))?;
+    let (what, fix) = match mark {
+        "dirty" => ("uncommitted edits", "commit first"),
+        "nogit" => ("no git repository", "git init, git add -A and git commit first"),
+        _ => ("a shallow clone", "git fetch --unshallow first (CI: check out with fetch-depth: 0)"),
     };
     Some(format!(
         "version {v} is a build of {what}: {fix}, a release is made again from its commit \
@@ -57,11 +61,15 @@ pub fn unreleasable(v: &str) -> Option<String> {
 /// The tree of the app in `dirs` (its package's, then its workspace
 /// packages'), as git sees it, else by its files.
 pub fn tree(dirs: &[PathBuf]) -> Tree {
-    let count = dirs.first().and_then(|d| {
-        let out = Command::new("git").arg("-C").arg(d).args(["rev-list", "--count", "HEAD"]).output().ok()?;
-        String::from_utf8_lossy(&out.stdout).trim().parse().ok().filter(|_| out.status.success())
-    });
+    let git = |args: &[&str]| {
+        let out = Command::new("git").arg("-C").arg(dirs.first()?).args(args).output().ok()?;
+        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+    };
+    let count = git(&["rev-list", "--count", "HEAD"]).and_then(|c| c.parse().ok());
     match (count, crate::manifest::tree(dirs)) {
+        (Some(_), Some(_)) if git(&["rev-parse", "--is-shallow-repository"]).as_deref() == Some("true") => {
+            Tree::Shallow
+        }
         (Some(count), Some((_, dirty))) => Tree::Git { count, dirty },
         _ => Tree::None { files: files_hash(dirs) },
     }
@@ -232,10 +240,12 @@ mod tests {
     }
 
     #[test]
-    fn a_dirty_or_no_git_build_is_never_released() {
-        for bad in ["1.2.345-dirty.4e1d0c77", "1.2.345-beta.dirty.4e1d0c77", "1.2.0-nogit.aabbccdd"] {
+    fn a_dirty_no_git_or_shallow_build_is_never_released() {
+        for bad in ["1.2.345-dirty.4e1d0c77", "1.2.345-beta.dirty.4e1d0c77", "1.2.0-nogit.aabbccdd", "1.2.0-shallow"] {
             assert!(unreleasable(bad).is_some_and(|w| w.contains(bad) && w.contains("--allow-dirty")), "{bad}");
         }
+        assert_eq!(v("1.2-rc", &Tree::Shallow), "1.2.0-rc.shallow");
+        assert!(unreleasable("1.2.0-shallow").unwrap().contains("fetch-depth: 0"));
         for ok in ["1.2.345", "1.2.345-beta", "1.0.0", "0.1.0"] {
             assert_eq!(unreleasable(ok), None, "{ok}");
         }
@@ -285,6 +295,12 @@ mod tests {
         std::fs::write(dir.join("src/a.rs"), "c").unwrap();
         assert!(matches!(tree(&dirs), Tree::Git { count: 2, dirty: Some(h) } if h.len() == 8));
         assert_eq!(of(Some("1.2"), "0.0.1", &dirs).unwrap(), first, "one resolution per run");
+        // A shallow clone (CI's default checkout) has fewer commits than the app: no count.
+        let clone = d.path().join("clone");
+        let url = format!("file://{}", dir.display());
+        let cloned = Command::new("git").args(["clone", "-q", "--depth", "1", &url]).arg(&clone).output().unwrap();
+        assert!(cloned.status.success(), "{}", String::from_utf8_lossy(&cloned.stderr));
+        assert_eq!(tree(&[clone]), Tree::Shallow);
     }
 
     #[test]
