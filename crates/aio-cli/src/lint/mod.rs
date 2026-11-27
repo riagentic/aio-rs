@@ -131,7 +131,8 @@ fn is_test_path(rel: &str) -> bool {
         || parts.last().is_some_and(|f| *f == "tests.rs" || f.ends_with("_test.rs") || f.ends_with("_tests.rs"))
 }
 
-/// Every file under `dir`, sorted; build output, VCS and dot dirs left out,
+/// Every file under `dir`, sorted; build output (`target`, any folder cargo
+/// tagged `CACHEDIR.TAG`, `dist`), dependencies, VCS and dot dirs left out,
 /// symlinks not followed.
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
@@ -141,7 +142,8 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         let name = e.file_name().to_string_lossy().into_owned();
         match e.file_type() {
             Ok(t) if t.is_dir() => {
-                if !(name.starts_with('.') || name.starts_with("target") || name == "node_modules" || name == "dist") {
+                let built = ["target", "node_modules", "dist"].contains(&name.as_str());
+                if !(name.starts_with('.') || built || e.path().join("CACHEDIR.TAG").is_file()) {
                     walk(&e.path(), out);
                 }
             }

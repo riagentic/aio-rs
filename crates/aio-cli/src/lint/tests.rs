@@ -1112,6 +1112,19 @@ fn renamed_paths_are_told_and_moved_by_fix() {
 }
 
 #[test]
+fn build_folders_are_left_out_and_folders_named_like_them_are_not() {
+    let d = project(&[
+        ("src/targeting/a.rs", ""),
+        ("target/debug/b.rs", ""),
+        ("target-wasm/CACHEDIR.TAG", ""),
+        ("target-wasm/c.rs", ""),
+    ]);
+    let mut files = Vec::new();
+    walk(d.path(), &mut files);
+    assert_eq!(files, [d.path().join("src/targeting/a.rs")]);
+}
+
+#[test]
 fn tests_that_check_nothing_are_named() {
     let d = project(&[
         (
