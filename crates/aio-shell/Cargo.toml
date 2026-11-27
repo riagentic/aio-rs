@@ -31,7 +31,7 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2-zli
 # zstd's small build, 60 KB off the app (deps.toml `[kept-features]`).
 zstd = { version = "0.14", default-features = false, features = ["thin"] }
 futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
-tokio = { version = "1", features = ["rt-multi-thread", "net", "process", "macros", "fs", "io-util", "sync", "signal", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "process", "macros", "io-util", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["codec"] }
 
 [features]
