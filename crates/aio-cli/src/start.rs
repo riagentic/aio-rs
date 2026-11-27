@@ -84,9 +84,15 @@ pub fn started_by(record: &Value, health: &Value) -> &'static str {
     if same && at { "aio start" } else { "other" }
 }
 
+/// `file`'s text, a byte that isn't UTF-8 (an app's or a library's raw
+/// output) read as U+FFFD instead of failing the whole read.
+fn log_text(file: &Path) -> String {
+    std::fs::read(file).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default()
+}
+
 /// The last `n` lines of `file`.
 fn tail(file: &Path, n: usize) -> String {
-    let text = std::fs::read_to_string(file).unwrap_or_default();
+    let text = log_text(file);
     let lines: Vec<&str> = text.lines().collect();
     lines[lines.len().saturating_sub(n)..].join("\n")
 }
@@ -241,7 +247,7 @@ pub fn run(t: &crate::target::Target, bin: &Path, args: &[String], asked: Option
         let ended = child.try_wait().ok().flatten().map(|s| s.to_string());
         let health = health();
         let took = (now_ms() - since) as f64 / 1000.0;
-        let ready = !window || std::fs::read_to_string(&log).is_ok_and(|l| l.contains(crate::smoke::READY));
+        let ready = !window || log_text(&log).contains(crate::smoke::READY);
         match verdict(ended, aio::paths::running(&plan.data), health.as_ref(), since, now_ms()) {
             Some(Ok(_)) if !ready && Instant::now() >= end => {
                 // Still running: its display goes on with it, as on `--no-wait`.
@@ -585,6 +591,15 @@ mod tests {
 
     /// A start that times out leaves the app running on its display: a
     /// window it opens later still opens there.
+    #[test]
+    fn a_log_with_bytes_that_are_not_utf8_is_still_read() {
+        let t = tempfile::tempdir().unwrap();
+        let log = t.path().join("start.log");
+        std::fs::write(&log, b"\xff\xfe\n[aio] window ready\nlast\n").unwrap();
+        assert!(log_text(&log).contains(crate::smoke::READY));
+        assert_eq!(tail(&log, 1), "last");
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     fn a_start_not_up_in_time_keeps_its_nested_display() {
