@@ -132,7 +132,7 @@ pub(crate) fn next_run(due: i64, every: Option<i64>, cron: Option<&str>, now: i6
     if let Some(next) = cron.and_then(|c| crate::cron::Cron::parse(c).ok()?.next(now.max(due))) {
         return Some(next);
     }
-    every.map(|ms| if due + ms <= now { now + ms } else { due + ms })
+    every.map(|ms| if due.saturating_add(ms) <= now { now.saturating_add(ms) } else { due.saturating_add(ms) })
 }
 
 /// One thing a call asks for after it commits (an effect, an abort, a
@@ -368,14 +368,14 @@ impl Cx {
     /// (debounce, autosave, retry). In every schedule, a `method` the cell
     /// doesn't have refuses the call that sets it.
     pub fn after(&self, key: &str, ms: i64, method: &str, args: impl Serialize) -> crate::Result {
-        self.plan(key, self.at + ms.max(0), None, method, args)
+        self.plan(key, self.at.saturating_add(ms.max(0)), None, method, args)
     }
 
     /// Call `method(args)` every `ms`, first `ms` from now. Runs missed while
     /// the app was off fire once.
     pub fn every(&self, key: &str, ms: i64, method: &str, args: impl Serialize) -> crate::Result {
         crate::ensure!(ms > 0, "schedule `{key}`: interval must be > 0");
-        self.plan(key, self.at + ms, Some(ms), method, args)
+        self.plan(key, self.at.saturating_add(ms), Some(ms), method, args)
     }
 
     /// Call `method(args)` at `at` (ms since the epoch).

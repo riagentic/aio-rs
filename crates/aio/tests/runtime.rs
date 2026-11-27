@@ -307,6 +307,17 @@ async fn repeating_until_cancelled() {
 }
 
 #[test]
+fn a_schedule_past_the_clocks_end_waits_there() {
+    let h = Handle::<Feed>::memory();
+    h.remind(i64::MAX).unwrap();
+    h.start_ticking(i64::MAX).unwrap();
+    let dues = |h: &Handle<Feed>| h.store(|s| s.schedules().unwrap()).iter().map(|d| d.due).collect::<Vec<_>>();
+    assert_eq!(dues(&h), [i64::MAX, i64::MAX]);
+    assert_eq!(h.store(|s| s.fire_due(i64::MAX).unwrap()), 2);
+    assert_eq!(dues(&h), [i64::MAX], "the tick waits at the end again, never in the past");
+}
+
+#[test]
 fn schedules_survive_restart_and_missed_runs_fire_once() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path().join("s.db");

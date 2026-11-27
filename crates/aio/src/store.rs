@@ -2524,7 +2524,7 @@ impl Core {
                 continue;
             }
             let due = match (s.every, s.cron) {
-                (Some(ms), _) => now + ms,
+                (Some(ms), _) => now.saturating_add(ms),
                 (None, Some(c)) => {
                     let c = crate::cron::Cron::parse(c)
                         .map_err(|e| Error(format!("{}.{}: #[cron]: {e}", k.id, s.method)))?;

@@ -154,6 +154,11 @@ version may break things.
   as the app ran (108 000 rows an hour for a selection moved 30 times a
   second), with a copy of its whole state every 256 calls. Time travel
   reaches the calls kept.
+- A schedule past the clock's end (`cx.after(key, i64::MAX, …)`,
+  `cx.every` with a huge interval, from a person's choice) waits there:
+  the sum overflowed, so the call panicked (refused, and three stop the
+  cell) in a debug build and in a release build set the schedule in the
+  past, a repeating one firing on every tick.
 
 ## [0.5.0] - 2026-11-26
 

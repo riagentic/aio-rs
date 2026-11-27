@@ -1628,7 +1628,7 @@ fn tell(inner: &Inner) {
 /// clock, but never over a minute, so a clock step or a machine's sleep is
 /// noticed within a minute (the timer itself counts monotonic time).
 fn wait_ms(next: Option<i64>, now: i64) -> u64 {
-    next.map_or(60_000, |due| (due - now).clamp(0, 60_000)) as u64
+    next.map_or(60_000, |due| due.saturating_sub(now).clamp(0, 60_000)) as u64
 }
 
 impl<T: Cell> Door<T> for Handle<T> {
