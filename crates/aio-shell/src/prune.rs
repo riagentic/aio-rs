@@ -209,6 +209,15 @@ fn ago(t: Option<SystemTime>, now: SystemTime) -> String {
     }
 }
 
+/// Whether `name` is a runtime's in the store, `<version>-<os>-<arch>`
+/// (`44.9.3-linux-x64`; pure).
+pub(crate) fn runtime_name(name: &str) -> bool {
+    let word = |w: &str| !w.is_empty() && w.bytes().all(|b| b.is_ascii_alphanumeric());
+    let Some((version, slug)) = name.split_once('-') else { return false };
+    aio::update::parse_version(version).is_some()
+        && slug.split_once('-').is_some_and(|(os, arch)| word(os) && word(arch))
+}
+
 /// A use's runtime, as the store names it.
 fn entry(u: &Use) -> String {
     format!("{}-{}", u.version.trim_start_matches('v'), u.slug)
@@ -238,8 +247,10 @@ pub fn plan(root: &Path, now: SystemTime) -> io::Result<Vec<Decision>> {
     let mut out = vec![];
     for e in entries.flatten() {
         let n = e.file_name().to_string_lossy().into_owned();
-        // Stages (a download in flight), stamps, locks, stray files: never touched.
-        if n.starts_with('.') || n.contains(".incoming.") || n == "apps" || n == "windows" || !e.path().is_dir() {
+        // Only runtimes (`<version>-<os>-<arch>`): stages (a download in
+        // flight), stamps, locks and whatever else shares the folder
+        // (`AIO_SHARED_ELECTRON_DIR` may name one) are never touched.
+        if !runtime_name(&n) || !e.path().is_dir() {
             continue;
         }
         let used = last_used(&e.path());
@@ -560,13 +571,17 @@ mod tests {
         // A stage someone is unpacking is no entry.
         let stage = root.join("44.0.0-linux-x64.incoming.7-0badcafe");
         std::fs::create_dir_all(&stage).unwrap();
+        // Nor is a folder of the person's (`AIO_SHARED_ELECTRON_DIR` naming one of theirs), however old.
+        let theirs = root.join("Photos");
+        std::fs::create_dir_all(&theirs).unwrap();
+        std::fs::write(theirs.join(USED), iso(old)).unwrap();
         // 5.0.0 is being installed: its lock is held (here, by this process).
         let lock = root.join("5.0.0-linux-x64.lock");
         assert!(crate::pidlock::try_lock(&lock).0);
         let mut removed = auto(&root, "6.0.0-linux-x64", now);
         removed.sort();
         assert_eq!(removed, [nobody.clone(), uninstalled.clone()]);
-        for kept in [&installed, &recent, &running, &stage] {
+        for kept in [&installed, &recent, &running, &stage, &theirs] {
             assert!(kept.exists(), "{}", kept.display());
         }
         assert!(locked.exists());

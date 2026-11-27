@@ -241,7 +241,8 @@ mod tests {
         runtime(t.path(), ".electron-v43.4.1-linux-x64.zip.partial-77", Some(900));
         runtime(t.path(), "notes", Some(900));
         let said = run(t.path(), &["--days", "0", "--yes"], at()).unwrap();
-        assert!(said.contains("only what it put here") && said.contains("nothing to remove"), "{said}");
+        // Neither is a runtime's name, so neither is even listed.
+        assert!(said.contains("nothing to remove") && !said.contains("notes") && !said.contains(".electron"), "{said}");
         assert!(
             t.path().join(".electron-v43.4.1-linux-x64.zip.partial-77").exists() && t.path().join("notes").exists()
         );

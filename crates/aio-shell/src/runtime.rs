@@ -961,9 +961,7 @@ pub fn migrate_from(old: &Path, root: &Path, busy: &dyn Fn(&Path) -> bool) {
     for e in std::fs::read_dir(old).into_iter().flatten().flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
         let path = e.path();
-        let Some((version, slug)) =
-            name.split_once('-').filter(|(v, s)| aio::update::parse_version(v).is_some() && s.contains('-'))
-        else {
+        let Some((version, slug)) = name.split_once('-').filter(|_| crate::prune::runtime_name(&name)) else {
             // A download 0.1.0 left: gone once an hour old.
             let stale = || e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
             if name.starts_with('.')
