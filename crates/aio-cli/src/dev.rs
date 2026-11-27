@@ -752,16 +752,22 @@ impl Storm {
 }
 
 /// The app's `[build] css` step, if any: a failure is said, the app kept.
-/// What the step wrote is not a change of its own. Whether it ran.
-fn css(pkg: &Pkg, rx: &mpsc::Receiver<Vec<PathBuf>>) -> bool {
-    let Ok((_, cfg)) = crate::build::app_of(pkg) else { return false };
+/// None: no step; else what was saved while it ran ([`saved_meanwhile`]).
+fn css(pkg: &Pkg, rx: &mpsc::Receiver<Vec<PathBuf>>) -> Option<Vec<PathBuf>> {
+    let (_, cfg) = crate::build::app_of(pkg).ok()?;
     match crate::build::app_dir(pkg).and_then(|dir| crate::css::step(&cfg, &dir)) {
         Ok(Some(did)) => eprintln!("ax dev: {did}"),
-        Ok(None) => return false,
+        Ok(None) => return None,
         Err(e) => eprintln!("ax dev: {e}"),
     }
-    crate::watch::settle(rx, vec![]);
-    true
+    Some(saved_meanwhile(rx))
+}
+
+/// The saves heard while a step ran (a CSS step, a build), each once,
+/// but the stylesheets: a CSS step's own output is no change (a debug
+/// window reads a person's stylesheet live anyway).
+fn saved_meanwhile(rx: &mpsc::Receiver<Vec<PathBuf>>) -> Vec<PathBuf> {
+    crate::watch::settle(rx, vec![]).into_iter().filter(|p| p.extension().is_none_or(|x| x != "css")).collect()
 }
 
 /// The app, started so it stops when `ax dev` does, placed by `put`
@@ -1051,12 +1057,18 @@ pub fn android(name: &str, device: Option<&str>, native: bool) -> Result<String,
             Ok(()) => eprintln!("ax dev: {} (dev) runs on {}; watching for changes", app.name, dev.label()),
             Err(e) => eprintln!("ax dev: {e}"),
         }
-        // What the build wrote (a CSS step's output) is not a change.
-        crate::watch::settle(&rx, vec![]);
-        let Ok(first) = rx.recv() else {
-            _ = logs.kill();
-            _ = logs.wait();
-            return Ok(String::new());
+        // Saved while it built: built next. What it wrote (a CSS step's output) is no change.
+        let saved = saved_meanwhile(&rx);
+        let first = match saved.is_empty() {
+            false => saved,
+            true => match rx.recv() {
+                Ok(first) => first,
+                Err(_) => {
+                    _ = logs.kill();
+                    _ = logs.wait();
+                    return Ok(String::new());
+                }
+            },
         };
         let changed = crate::watch::settle(&rx, first);
         eprintln!("ax dev: {} changed — building for Android…", crate::watch::describe(&changed, &cwd));
@@ -1433,7 +1445,7 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
                 let mut ahead = ahead.and_then(|p| p.join(&mut fat));
                 // A temporary copy saved and renamed over the real file (`sed -i`,
                 // safe-write editors, agents' write tools) is gone by now: no change.
-                let changed = real_changes(changed, &|p| built.as_ref().is_some_and(|b| b.has(p)));
+                let mut changed = real_changes(changed, &|p| built.as_ref().is_some_and(|b| b.has(p)));
                 if changed.is_empty() {
                     continue;
                 }
@@ -1445,14 +1457,18 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
                         wait.as_secs()
                     );
                     std::thread::sleep(wait);
-                    crate::watch::settle(&rx, vec![]);
+                    changed.extend(crate::watch::settle(&rx, vec![]));
                 }
                 // aio's lint is said beside the build, never before it.
                 let (lint, at) = (changed.clone(), cwd.clone());
                 std::thread::spawn(move || lint_said(&lint, &at));
-                if css(&pkg, &rx) {
+                if let Some(saved) = css(&pkg, &rx) {
                     ahead = None;
+                    changed.extend(saved);
                 }
+                changed.sort();
+                changed.dedup();
+                let changed = real_changes(changed, &|p| built.as_ref().is_some_and(|b| b.has(p)));
                 let up = app.as_mut().is_some_and(|(c, _)| c.try_wait().ok().flatten().is_none());
                 // Stylesheets alone: `use_css!` reads them live, nothing to build.
                 if up && sheets_only(&changed) {
@@ -2971,6 +2987,16 @@ mod tests {
         std::fs::write(&b, [vec![7u8; 3 << 20], vec![1]].concat()).unwrap();
         assert_ne!(digest(&a), digest(&b));
         assert_eq!(digest(&d.path().join("none")), None);
+    }
+
+    #[test]
+    fn saves_heard_while_a_step_ran_are_kept_but_its_stylesheet() {
+        let (tx, rx) = mpsc::channel();
+        let p = |s: &str| PathBuf::from(s);
+        tx.send(vec![p("/a/assets/out.css"), p("/a/src/b.rs")]).unwrap();
+        tx.send(vec![p("/a/src/b.rs"), p("/a/Cargo.toml")]).unwrap();
+        assert_eq!(saved_meanwhile(&rx), [p("/a/Cargo.toml"), p("/a/src/b.rs")]);
+        assert_eq!(saved_meanwhile(&rx), Vec::<PathBuf>::new());
     }
 
     #[cfg(unix)]
