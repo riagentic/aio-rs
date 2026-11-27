@@ -401,6 +401,13 @@ enum View {
     Helper(Helper),
 }
 
+/// `text` into a helper's file whole (a temp file renamed over it): its
+/// reader never sees it cut short. Whether it was.
+fn put(file: &std::path::Path, text: &str) -> bool {
+    let tmp = file.with_extension("tmp");
+    std::fs::write(&tmp, text).and_then(|()| aio::paths::rename_over(&tmp, file)).is_ok()
+}
+
 /// The progress file's line: the bar's percent (`-1`: none) and the text.
 pub(crate) fn line(pct: Option<u64>, text: &str) -> String {
     format!("{}\t{}", pct.map_or(-1, |p| p.min(100) as i64), text.replace(['\r', '\n', '\t'], " "))
@@ -498,9 +505,8 @@ impl View {
             View::Gtk(w) => w.update(pct, text),
             View::Helper(h) => {
                 let l = line(pct, text);
-                if l != h.last {
-                    // A skipped frame is all a failed write costs: the next one writes again.
-                    _ = std::fs::write(h.dir.join("progress"), &l);
+                // A failed write (the helper reading it, on Windows) is tried again by the next.
+                if l != h.last && put(&h.dir.join("progress"), &l) {
                     h.last = l;
                 }
             }
@@ -511,7 +517,7 @@ impl View {
         match self {
             #[cfg(target_os = "linux")]
             View::Gtk(w) => w.move_to(r),
-            View::Helper(h) => _ = std::fs::write(h.dir.join("at"), aio::serde_json::json!(r).to_string()),
+            View::Helper(h) => _ = put(&h.dir.join("at"), &aio::serde_json::json!(r).to_string()),
         }
     }
 
@@ -549,7 +555,12 @@ impl View {
             #[cfg(target_os = "linux")]
             View::Gtk(w) => w.close(fade_ms),
             View::Helper(mut h) => {
-                _ = std::fs::write(h.dir.join("progress"), "close");
+                for _ in 0..10 {
+                    if put(&h.dir.join("progress"), "close") {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                }
                 let until = Instant::now() + Duration::from_millis(fade_ms) + Duration::from_secs(2);
                 while matches!(h.child.try_wait(), Ok(None)) && Instant::now() < until {
                     std::thread::sleep(Duration::from_millis(20));
@@ -1464,7 +1475,7 @@ function run(argv) {
       const av = $.NSString.stringWithContentsOfFileEncodingError(atFile, $.NSUTF8StringEncoding, null);
       if (av && !av.isNil() && av.js !== lastAt) {
         lastAt = av.js;
-        win.setFrameOrigin(aioPlace(JSON.parse(lastAt), win.frame.size.width, win.frame.size.height, true));
+        try { win.setFrameOrigin(aioPlace(JSON.parse(lastAt), win.frame.size.width, win.frame.size.height, true)); } catch (e) {}
       }
     }
     // The app that opened this window is gone: nobody will close it.
