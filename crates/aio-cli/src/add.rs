@@ -356,14 +356,18 @@ pub fn with_server_feature(manifest: &str) -> Result<Option<String>, String> {
             ));
         }
     };
-    if web {
-        return Ok(Some(format!(
-            "{}\n\n# Server functions (ax add server): on the native builds; a page calls them.\n{NATIVE}\n{new}\n",
-            manifest.trim_end()
-        )));
-    }
     let mut out: Vec<&str> = manifest.lines().collect();
-    out[i] = &new;
+    match (web, out.iter().position(|l| l.trim() == NATIVE)) {
+        // A native table already there takes it: a second one is no TOML.
+        (true, Some(at)) => out.insert(at + 1, &new),
+        (true, None) => {
+            return Ok(Some(format!(
+                "{}\n\n# Server functions (ax add server): on the native builds; a page calls them.\n{NATIVE}\n{new}\n",
+                manifest.trim_end()
+            )));
+        }
+        (false, _) => out[i] = &new,
+    }
     Ok(Some(out.join("\n") + "\n"))
 }
 
@@ -732,6 +736,13 @@ mod tests {
         let dependencies = on.lines().skip_while(|l| *l != "[dependencies]").nth(1).unwrap();
         assert!(dependencies.ends_with("features = [\"kit\"] }"), "every target's as it was: {dependencies}");
         assert_eq!(with_server_feature(&on), Ok(None), "once");
+        // A native table of its own already: the dependency goes in it.
+        let native = "[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]";
+        let had = format!("{m}\n{native}\nrfd = \"0.15\"\n");
+        let on = with_server_feature(&had).unwrap().unwrap();
+        assert_eq!(on.matches(native).count(), 1, "{on}");
+        let table = on.lines().skip_while(|l| *l != native).nth(1).unwrap();
+        assert!(table.starts_with("aio = ") && table.ends_with("features = [\"server\"] }"), "{table}");
     }
 
     #[test]
