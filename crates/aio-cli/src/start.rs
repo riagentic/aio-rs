@@ -244,6 +244,8 @@ pub fn run(t: &crate::target::Target, bin: &Path, args: &[String], asked: Option
         let ready = !window || std::fs::read_to_string(&log).is_ok_and(|l| l.contains(crate::smoke::READY));
         match verdict(ended, aio::paths::running(&plan.data), health.as_ref(), since, now_ms()) {
             Some(Ok(_)) if !ready && Instant::now() >= end => {
+                // Still running: its display goes on with it, as on `--no-wait`.
+                std::mem::forget(nested);
                 return Err(format!(
                     "{name}: up, but its window isn't ready after {} s (pid {}): `ax logs {name}`, {} say why",
                     wait.as_secs(),
@@ -264,6 +266,7 @@ pub fn run(t: &crate::target::Target, bin: &Path, args: &[String], asked: Option
                 return Err(format!("{name}: {why}; the end of {}:\n{}", log.display(), tail(&log, 20)));
             }
             None if Instant::now() >= end => {
+                std::mem::forget(nested);
                 return Err(format!(
                     "{name}: not up after {} s (pid {}, still running): `ax status {name}`, `ax logs {name}`, \
                      {} say why; `ax stop {name}` ends it",
@@ -578,6 +581,30 @@ mod tests {
         assert_eq!(said, "in", "a later X client of the app");
         let cookie = std::fs::metadata(p.logs.join("display.auth")).unwrap();
         assert_eq!(std::os::unix::fs::PermissionsExt::mode(&cookie.permissions()) & 0o077, 0, "the user's alone");
+    }
+
+    /// A start that times out leaves the app running on its display: a
+    /// window it opens later still opens there.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_start_not_up_in_time_keeps_its_nested_display() {
+        let on_path = |e: &str| std::env::split_paths(&std::env::var_os("PATH").unwrap()).any(|d| d.join(e).is_file());
+        if crate::display::desktop() || !on_path("Xvfb") || !on_path("xdpyinfo") {
+            return eprintln!("skipped: needs Xvfb and xdpyinfo, and no desktop");
+        }
+        let t = tempfile::tempdir().unwrap();
+        let p = plan(t.path());
+        let said = t.path().join("said");
+        // Its first window after the wait; the display ends once it is gone (`-terminate`).
+        let app = format!("sleep 1; xdpyinfo >/dev/null 2>&1 && echo in > {0} || echo out > {0}", said.display());
+        let short = Duration::from_millis(300);
+        let e = run(&target_of(&p), Path::new("/bin/sh"), &s(&["-c", &app]), Some("isolated"), short).unwrap_err();
+        assert!(e.contains("not up after"), "{e}");
+        let end = std::time::Instant::now() + Duration::from_secs(20);
+        while !said.exists() && std::time::Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert_eq!(std::fs::read_to_string(&said).unwrap().trim(), "in", "its display was gone");
     }
 
     #[cfg(unix)]
