@@ -668,7 +668,9 @@ fn helper_up(mut child: std::process::Child, ready: &Path, wait: Duration) -> io
             return Err(io::Error::other(format!("its install helper ended at its start ({st})")));
         }
         if std::time::Instant::now() > end {
+            // Reaped too: no zombie for the rest of the old app's run.
             _ = child.kill();
+            _ = child.wait();
             return Err(io::Error::other(format!("its install helper did not start in {} s", wait.as_secs())));
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -2080,8 +2082,13 @@ mod tests {
         let e = helper_up(sh("exit 101"), &ready, Duration::from_secs(5)).unwrap_err();
         assert!(e.to_string().contains("ended at its start"), "{e}");
         let t0 = std::time::Instant::now();
-        let e = helper_up(sh("sleep 30"), &ready, Duration::from_millis(300)).unwrap_err();
+        let slow = sh("sleep 30");
+        #[cfg(target_os = "linux")]
+        let pid = slow.id();
+        let e = helper_up(slow, &ready, Duration::from_millis(300)).unwrap_err();
         assert!(e.to_string().contains("did not start in") && t0.elapsed() < Duration::from_secs(5), "{e}");
+        #[cfg(target_os = "linux")]
+        assert!(!std::path::Path::new(&format!("/proc/{pid}")).exists(), "the helper given up is reaped, no zombie");
     }
 
     #[test]
