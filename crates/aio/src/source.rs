@@ -106,7 +106,11 @@ impl<T: Cell> Source<T> {
         let (l, w) = crate::derived::reaction(&*self.state(), immediate, f, on);
         let l = Arc::new(l);
         let first = l.clone();
-        self.listen(move |st| l(st));
+        match self {
+            Self::Local(h) => h.listen_while(move |st| l(st)),
+            #[cfg(feature = "server")]
+            Self::Remote(r) => r.listen_while(move |st| l(st)),
+        }
         // A commit between the first look and listening isn't missed.
         first(&self.state());
         w
@@ -365,7 +369,10 @@ fn run(h: Raw) -> Raw {
     // the store's lock: a report taken mid-call (a panic) never waits on it.
     let latest = Arc::new(std::sync::Mutex::new(h.state()));
     let l = latest.clone();
-    h.listen(Arc::new(move |s: &crate::kind::St| *l.lock().unwrap_or_else(|e| e.into_inner()) = s.clone()));
+    h.listen(Arc::new(move |s: &crate::kind::St| {
+        *l.lock().unwrap_or_else(|e| e.into_inner()) = s.clone();
+        true
+    }));
     let k = h.kind();
     crate::report::watch(k.id, k.redact || !k.redacted.is_empty(), move || {
         crate::store::reported(&**latest.try_lock().ok()?)

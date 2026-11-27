@@ -25,7 +25,7 @@
 //! health shows a client that keeps failing.
 //! Not yet: a binary wire.
 use crate::patch::{self, Op};
-use crate::handle::Raw;
+use crate::handle::{Listener, Raw};
 use crate::kind::{AnyCell, Kind, KindOf, St, own, typed};
 use crate::{By, Cell, Cx, Door, Handle, Inputs, Rejected, Result};
 use crate::link::{Gate, MAX_MESSAGE, Pace, Sock, clients, limits_from_wire, live, session};
@@ -1492,7 +1492,6 @@ async fn users_ended(u: crate::auth::Users, token: String, mut was: crate::auth:
     }
 }
 
-type Listener = Arc<dyn Fn(&St) + Send + Sync>;
 type Refusal = Arc<dyn Fn(&str, &Rejected) + Send + Sync>;
 type OnSync = Arc<dyn Fn(&Synced) + Send + Sync>;
 type OnConflict = Arc<dyn Fn(&[crate::merge::Conflict]) + Send + Sync>;
@@ -3110,11 +3109,7 @@ impl RawRemote {
 
     /// Show the listeners the state: it changed, or the link went up or down.
     fn tell(&self) {
-        self.inner.in_order.tell(|| {
-            let shown = self.state();
-            let ls = lock(&self.inner.listeners).clone();
-            ls.iter().for_each(|f| f(&shown));
-        });
+        self.inner.in_order.tell(|| crate::handle::tell_all(&self.inner.listeners, &self.state()));
     }
 
     /// What the client shows: confirmed + its calls still waiting.
@@ -3677,6 +3672,14 @@ impl<T: Cell> Remote<T> {
 
     /// Call `f` with the shown state after each change.
     pub fn listen(&self, f: impl Fn(&Arc<T>) + Send + Sync + 'static) {
+        self.listen_while(move |st| {
+            f(st);
+            true
+        });
+    }
+
+    /// [`Self::listen`] until `f` says it is done (`false`).
+    pub(crate) fn listen_while(&self, f: impl Fn(&Arc<T>) -> bool + Send + Sync + 'static) {
         self.raw.listen(Arc::new(move |st: &St| f(&typed(st.clone()))));
     }
 

@@ -21,7 +21,19 @@ use tokio::{
     task::AbortHandle,
 };
 
-type Listener = Arc<dyn Fn(&St) + Send + Sync>;
+/// Told each new state; `false` once it is done (an `on_change` whose
+/// `Watching` was dropped): it is let go.
+pub(crate) type Listener = Arc<dyn Fn(&St) -> bool + Send + Sync>;
+
+/// Tell each of `ls` the state `st`, unlocked; let go of those done.
+pub(crate) fn tell_all(ls: &Mutex<Vec<Listener>>, st: &St) {
+    let now = lock(ls).clone();
+    let done: Vec<&Listener> = now.iter().filter(|f| !f(st)).collect();
+    if !done.is_empty() {
+        lock(ls).retain(|f| !done.iter().any(|d| Arc::ptr_eq(f, d)));
+    }
+}
+
 type Reaction = Arc<dyn Fn(&crate::Event) + Send + Sync>;
 
 /// A caller refused while the app closes may retry after this.
@@ -333,6 +345,14 @@ impl<T: Cell> Handle<T> {
 
     /// Call `f` with the new state after each commit.
     pub fn listen(&self, f: impl Fn(&Arc<T>) + Send + Sync + 'static) {
+        self.listen_while(move |st| {
+            f(st);
+            true
+        });
+    }
+
+    /// [`Self::listen`] until `f` says it is done (`false`).
+    pub(crate) fn listen_while(&self, f: impl Fn(&Arc<T>) -> bool + Send + Sync + 'static) {
         self.raw.listen(Arc::new(move |st: &St| f(&typed(st.clone()))));
     }
 
@@ -366,7 +386,7 @@ impl<T: Cell> Handle<T> {
         let (l, w) = crate::derived::reaction(&*self.state(), immediate, f, on);
         let l = Arc::new(l);
         let first = l.clone();
-        self.listen(move |st| l(st));
+        self.listen_while(move |st| l(st));
         // A commit between the first look and listening isn't missed.
         first(&self.state());
         w
@@ -794,11 +814,7 @@ impl Raw {
         let Shown { telling, started, done, changed, acting, wake } = s;
         // A call that changed nothing (a cursor already at the end) tells nobody.
         if changed {
-            self.inner.in_order.tell(|| {
-                let st = self.state();
-                let ls = lock(&self.inner.listeners).clone();
-                ls.iter().for_each(|f| f(&st));
-            });
+            self.inner.in_order.tell(|| tell_all(&self.inner.listeners, &self.state()));
         }
         drop(telling);
         if !acting.is_empty() && !done.is_empty() {

@@ -138,12 +138,13 @@ type Reacting<R, M> = Mutex<(R, Option<M>)>;
 /// A listener that calls `on(new, Some(old))` when `f`'s answer changes
 /// (and `on(now, None)` at once if `immediate`), dropping what the last call
 /// made before the next runs. `on` runs unlocked: it may call the cell.
+/// Once the [`Watching`] is dropped, the listener says it is done (`false`).
 pub(crate) fn reaction<T, R, M>(
     now: &T,
     immediate: bool,
     f: impl Fn(&T) -> R + Send + Sync + 'static,
     on: impl Fn(&R, Option<&R>) -> M + Send + Sync + 'static,
-) -> (impl Fn(&Arc<T>) + Send + Sync + 'static, Watching)
+) -> (impl Fn(&Arc<T>) -> bool + Send + Sync + 'static, Watching)
 where
     R: PartialEq + Clone + Send + 'static,
     M: Send + 'static,
@@ -153,18 +154,19 @@ where
     let live: Arc<Reacting<R, M>> = Arc::new(Mutex::new((first, made)));
     let weak = Arc::downgrade(&live);
     let listener = move |st: &Arc<T>| {
-        let Some(live) = weak.upgrade() else { return };
+        let Some(live) = weak.upgrade() else { return false };
         let r = f(st);
         let (old, made) = {
             let mut l = live.lock().unwrap_or_else(|e| e.into_inner());
             if l.0 == r {
-                return;
+                return true;
             }
             (std::mem::replace(&mut l.0, r.clone()), l.1.take())
         };
         drop(made);
         let next = on(&r, Some(&old));
         live.lock().unwrap_or_else(|e| e.into_inner()).1 = Some(next);
+        true
     };
     (listener, Watching(live))
 }

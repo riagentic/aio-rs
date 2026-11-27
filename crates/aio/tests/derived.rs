@@ -127,6 +127,27 @@ fn on_change_waits_for_a_change_gives_the_old_value_and_stops_when_dropped() {
 }
 
 #[test]
+fn a_dropped_reaction_lets_go_of_what_it_holds() {
+    let h = edition();
+    let held = Arc::new(());
+    for _ in 0..10 {
+        let (a, b) = (held.clone(), held.clone());
+        drop(h.on_change(
+            false,
+            move |e| {
+                let _ = &a;
+                e.tier
+            },
+            move |_, _| {
+                let _ = &b;
+            },
+        ));
+    }
+    h.set_tier(3).unwrap();
+    assert_eq!(Arc::strong_count(&held), 1, "let go at the next commit: a view mounted again leaks nothing");
+}
+
+#[test]
 fn what_a_reaction_made_is_dropped_before_the_next_and_with_it() {
     let h = edition();
     let (seen, say) = log();

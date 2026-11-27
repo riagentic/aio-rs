@@ -183,6 +183,11 @@ version may break things.
   writes, a file held on Windows) fails the open, naming the file and
   leaving it as it is: the copy opened anyway and its first save wrote
   over those calls.
+- `on_change` (`Handle`, `Source`) lets go of its reaction once its
+  `Watching` is dropped: the listener stayed on the cell for its life,
+  called at every commit, holding what it captured (a view mounted again
+  added one each time; one holding its own cell's handle kept the cell
+  alive for good).
 
 ## [0.5.0] - 2026-11-26
 
