@@ -150,18 +150,26 @@ impl Watch {
         Ok((Watch { shared, w }, rx))
     }
 
-    /// Watch `files` too (those outside the roots and there).
+    /// Watch `files` too (those outside the roots and there), each by its
+    /// folder: an editor's save renames a new file over the old one, and a
+    /// watch on the file itself would stay with the old one.
     pub fn add_files(&self, files: impl IntoIterator<Item = PathBuf>) {
-        let mut known = self.shared.files.lock().unwrap_or_else(|e| e.into_inner());
-        let dirs: BTreeSet<PathBuf> = known.iter().filter_map(|f| f.parent().map(Path::to_path_buf)).collect();
-        let mut w = self.w.lock().unwrap_or_else(|e| e.into_inner());
-        for f in files.into_iter().map(|f| real(&f)) {
-            if self.shared.roots.iter().any(|r| f.starts_with(r)) || !f.is_file() || !known.insert(f.clone()) {
-                continue;
+        // `files` is let go before the watcher is asked: its thread takes
+        // `files` for each event it hands on, and a watch waits for that thread.
+        let new_dirs: BTreeSet<PathBuf> = {
+            let mut known = self.shared.files.lock().unwrap_or_else(|e| e.into_inner());
+            let dirs: BTreeSet<PathBuf> = known.iter().filter_map(|f| f.parent().map(Path::to_path_buf)).collect();
+            let mut new = BTreeSet::new();
+            for f in files.into_iter().map(|f| real(&f)) {
+                if self.shared.roots.iter().any(|r| f.starts_with(r)) || !f.is_file() || !known.insert(f.clone()) {
+                    continue;
+                }
+                new.extend(f.parent().filter(|d| !dirs.contains(*d)).map(Path::to_path_buf));
             }
-            if let (Some(dir), Some(w)) = (f.parent(), w.as_mut())
-                && !dirs.contains(dir)
-            {
+            new
+        };
+        if let Some(w) = self.w.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            for dir in &new_dirs {
                 _ = notify::Watcher::watch(w, dir, notify::RecursiveMode::NonRecursive);
             }
         }
@@ -242,10 +250,16 @@ fn make(s: &Arc<Shared>) -> Result<notify::RecommendedWatcher, String> {
     for root in s.roots.iter().filter(|p| p.exists()) {
         w.watch(root, Recursive).map_err(|e| format!("{}: {e}", root.display()))?;
     }
-    let files = s.files.lock().unwrap_or_else(|e| e.into_inner());
-    let dirs: BTreeSet<&Path> =
-        files.iter().filter_map(|f| f.parent()).chain(s.sentinel.iter().filter_map(|f| f.parent())).collect();
-    for dir in dirs {
+    // `files` let go before a watch, as in `add_files`.
+    let dirs: BTreeSet<PathBuf> = s
+        .files
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .chain(&s.sentinel)
+        .filter_map(|f| f.parent().map(Path::to_path_buf))
+        .collect();
+    for dir in &dirs {
         _ = w.watch(dir, NonRecursive);
     }
     Ok(w)
@@ -339,5 +353,43 @@ mod tests {
         assert!(!until(&rx, &src.join("lib.rs")).contains(&sentinel), "the sentinel is no change");
         drop(w);
         assert!(!sentinel.exists(), "removed with its watcher");
+    }
+
+    #[test]
+    fn files_added_while_it_hears_saves_never_lock_it_up() {
+        let d = tempfile::tempdir().unwrap();
+        let root = real(d.path());
+        let src = root.join("src");
+        std::fs::create_dir_all(&src).unwrap();
+        let (w, rx) = Watch::new(std::slice::from_ref(&src)).unwrap();
+        let files: Vec<PathBuf> = (0..200)
+            .map(|i| {
+                let f = root.join(format!("dep{i}")).join("x.txt");
+                std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+                std::fs::write(&f, "").unwrap();
+                f
+            })
+            .collect();
+        let saving = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let saver = std::thread::spawn({
+            let (saving, src) = (saving.clone(), src.clone());
+            move || {
+                while saving.load(Relaxed) {
+                    _ = std::fs::write(src.join("lib.rs"), "x");
+                }
+            }
+        });
+        let (done, added) = mpsc::channel();
+        std::thread::spawn(move || {
+            for f in files {
+                w.add_files([f]);
+            }
+            _ = done.send(w);
+        });
+        let w = added.recv_timeout(Duration::from_secs(30));
+        saving.store(false, Relaxed);
+        saver.join().unwrap();
+        assert!(w.is_ok(), "add_files and the watcher's thread wait for each other");
+        drop(rx);
     }
 }
