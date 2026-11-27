@@ -91,6 +91,8 @@ pub fn list(p: &Places, json: bool) -> String {
 /// Take app `id` away: what `uninstall.sh` takes, and with `data` its data
 /// home and cache too. Never while it runs, never an app not installed.
 pub fn remove(p: &Places, id: &str, data: bool) -> Result<String, String> {
+    // A path is no id: joined, it would name a folder outside aio's.
+    aio_config::paths::id_ok(id).map_err(|e| e.to_string())?;
     let home = p.apps.join(id);
     if aio::paths::running(&home.join("data")) {
         return Err(format!("{id} is running: ax stop {id} first"));
@@ -118,7 +120,8 @@ pub fn remove(p: &Places, id: &str, data: bool) -> Result<String, String> {
     // Its schemes' handler lines: another app's stay.
     let list = p.config.join("mimeapps.list");
     if let Some(kept) = std::fs::read_to_string(&list).ok().and_then(|t| crate::build::unregistered(&t, id)) {
-        std::fs::write(&list, kept).map_err(|e| format!("{}: {e}", list.display()))?;
+        // Every app's handlers are in it: replaced whole, never cut short.
+        aio::paths::write_atomic(&list, kept.as_bytes(), false).map_err(|e| format!("{}: {e}", list.display()))?;
     }
     tree(&installed)?;
     tree(&image)?;
@@ -468,5 +471,13 @@ mod tests {
         assert_eq!(remove(&p, "mail", true), Ok("mail and its data are removed".into()));
         assert!(!p.apps.join("mail").exists() && !p.cache.join("mail").exists());
         assert!(p.apps.join("notes").exists(), "only that app's");
+        // Not an id: a folder elsewhere that holds an installed.json is never taken.
+        let elsewhere = p.apps.parent().unwrap().join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        std::fs::write(elsewhere.join("installed.json"), "{}").unwrap();
+        for id in [elsewhere.to_str().unwrap(), "../elsewhere", ""] {
+            assert!(remove(&p, id, true).is_err_and(|e| e.contains("app id")), "{id}");
+        }
+        assert!(elsewhere.join("installed.json").exists());
     }
 }
