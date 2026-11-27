@@ -159,6 +159,11 @@ version may break things.
   the sum overflowed, so the call panicked (refused, and three stop the
   cell) in a debug build and in a release build set the schedule in the
   past, a repeating one firing on every tick.
+- A synced copy's saved file (`Remote::connect_saved`, `connect_later`)
+  stays the open copy's when another open of it fails (a wrong key, an
+  unreadable file, another app's server): the failed open had taken it,
+  and every call the open copy made from then on was never saved, lost
+  at the next start.
 
 ## [0.5.0] - 2026-11-26
 

@@ -1361,6 +1361,23 @@ async fn a_saved_copy_refused_to_read_is_left_as_it_is_and_the_open_fails() {
     assert_eq!(b.pending(), 1, "the call made offline is still there");
 }
 
+/// An open of a copy's file that fails (a wrong key) takes nothing from
+/// the copy open on it: its calls are still saved there.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_open_of_a_copys_file_leaves_the_open_copy_saving() {
+    let (_h, addr) = server().await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("copy.json");
+    let (a, _) = Remote::<Board>::connect_later(None, "ana", &file).await.unwrap();
+    a.add("before".into()).unwrap();
+    let wrong = aio::sync::Link { addr, token: "wrong".into(), root: None };
+    assert!(Remote::<Board>::connect_saved(wrong, "ana", &file).await.is_err());
+    a.add("after".into()).unwrap();
+    drop(a);
+    let (b, _) = Remote::<Board>::connect_later(None, "ana", &file).await.unwrap();
+    assert_eq!(b.pending(), 2, "the call made after the failed open was saved");
+}
+
 /// A save that failed (the disk full, the folder unwritable a moment) is
 /// written again by the next one, the drop's or the exit's: a call made
 /// offline then is never lost once the disk takes writes again.

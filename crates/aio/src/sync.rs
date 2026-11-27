@@ -1909,9 +1909,9 @@ fn lock_by<X>(m: &Mutex<X>, by: Option<std::time::Instant>) -> Option<MutexGuard
 }
 
 impl Saver {
-    /// Open `file` for a new copy: its writer, the copy's mark as its
-    /// owner, and the save not written yet (newer than the file), if any.
-    fn claim(file: &std::path::Path) -> (Arc<Self>, u64, Option<Arc<Saved>>) {
+    /// `file`'s writer, and the save not written yet (newer than the
+    /// file), if any. The file stays its owner's until [`Self::own`].
+    fn of(file: &std::path::Path) -> (Arc<Self>, Option<Arc<Saved>>) {
         flush_at_exit();
         let key = std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf());
         let s = {
@@ -1923,12 +1923,15 @@ impl Saver {
                 s
             })
         };
-        let (owner, newest) = {
-            let mut st = lock(&s.st);
-            st.owner += 1;
-            (st.owner, st.newest.clone())
-        };
-        (s, owner, newest)
+        let newest = lock(&s.st).newest.clone();
+        (s, newest)
+    }
+
+    /// The file is a new copy's from now on: its mark as its owner.
+    fn own(&self) -> u64 {
+        let mut st = lock(&self.st);
+        st.owner += 1;
+        st.owner
     }
 
     /// Save `s` for `owner`, written soon on a thread of its own (never
@@ -2504,9 +2507,9 @@ impl RawRemote {
         later: bool,
         paths: Vec<String>,
     ) -> std::io::Result<(Self, Option<std::io::Error>)> {
-        let claimed = file.as_deref().map(Saver::claim);
+        let claimed = file.as_deref().map(Saver::of);
         // A save still on its way (a copy dropped just now) is newer than the file.
-        let saved: Option<Saved> = match claimed.as_ref().and_then(|(_, _, n)| n.as_deref()) {
+        let saved: Option<Saved> = match claimed.as_ref().and_then(|(_, n)| n.as_deref()) {
             Some(n) => Some(n.clone()),
             None => file.as_deref().map(|f| read_saved(k, f)).transpose()?.flatten(),
         }
@@ -2546,7 +2549,12 @@ impl RawRemote {
             (None, None) => (None, 0, (k.default)().to_json().map_err(std::io::Error::other)?),
         };
         let st = held(k, &paths, &view).map_err(std::io::Error::other)?;
-        let save = claimed.map(|(s, owner, _)| (s, owner));
+        // Taken only by an open that succeeds: a failed one leaves the
+        // file to the copy open on it.
+        let save = claimed.map(|(s, _)| {
+            let owner = s.own();
+            (s, owner)
+        });
         let connected = w.is_some();
         let copy = Copy::new(k, seq, view, st, pending, By::User(user.into()), paths, seen);
         let inner = Arc::new(Inner {
