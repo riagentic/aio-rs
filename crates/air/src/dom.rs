@@ -1776,15 +1776,18 @@ impl Eval {
 fn eval_reply(b: &[u8]) -> bool {
     let mut r = R { b, p: 1 };
     let (Some(id), Some(kind), Some(json)) = (r.u32(), r.u8(), r.str()) else { return false };
-    let waker = dom(|d| {
+    // A script that ended (its view, its last handle) takes nothing.
+    let Some(waker) = dom(|d| {
         let e = d.evals.get_mut(&id)?;
         match kind {
             0 => e.inbox.push_back(json),
             1 => e.done = Some(Ok(json)),
             _ => e.done = Some(Err(json)),
         }
-        e.waker.take()
-    });
+        Some(e.waker.take())
+    }) else {
+        return false;
+    };
     if let Some(w) = waker {
         w.wake()
     }
