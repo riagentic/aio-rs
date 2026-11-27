@@ -1367,22 +1367,35 @@ fn each_dyn<I, K>(
     render(move || {
         let next = items();
         untrack(|| {
-            let mut by_key: HashMap<(K, u32), usize> =
-                rows.iter().enumerate().map(|(i, (k, _))| (k.clone(), i)).collect();
-            let mut src = Vec::with_capacity(next.len());
+            let keys: Vec<K> = next.iter().map(&key).collect();
             // Each key's rows so far: a row's repeat is how many came before it.
-            let mut seen: HashMap<K, u32> = HashMap::with_capacity(next.len());
+            let mut seen: HashMap<&K, u32> = HashMap::with_capacity(keys.len());
+            let repeats: Vec<u32> = keys
+                .iter()
+                .enumerate()
+                .map(|(at, k)| {
+                    let count = seen.entry(k).or_default();
+                    *count += 1;
+                    if *count > 1 {
+                        repeated(site, comp, at, std::any::type_name::<K>());
+                    }
+                    *count - 1
+                })
+                .collect();
+            drop(seen);
             let old = std::mem::take(&mut rows);
-            for (at, item) in next.into_iter().enumerate() {
-                let k = key(&item);
-                let count = seen.entry(k.clone()).or_default();
-                let n = *count;
-                *count += 1;
-                if n > 0 {
-                    repeated(site, comp, at, std::any::type_name::<K>());
-                }
+            // The old rows by key, made at the first row not in its old place.
+            let mut by_key: Option<HashMap<&(K, u32), usize>> = None;
+            let mut src = Vec::with_capacity(next.len());
+            for (at, ((k, n), item)) in keys.into_iter().zip(repeats).zip(next).enumerate() {
                 let k = (k, n);
-                let kept = by_key.remove(&k).filter(|i| old[*i].1 == item);
+                let was = match old.get(at) {
+                    Some((o, _)) if *o == k => Some(at),
+                    _ => by_key
+                        .get_or_insert_with(|| old.iter().enumerate().map(|(i, (k, _))| (k, i)).collect())
+                        .remove(&k),
+                };
+                let kept = was.filter(|i| old[*i].1 == item);
                 src.push(kept.map_or(-1, |i| i as isize));
                 rows.push((k, item));
             }

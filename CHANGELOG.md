@@ -14,6 +14,13 @@ version may break things.
   `</style>` ended the element, and what followed was the page's markup.
   An end tag in such text is written `<\/` now.
 
+### Changed
+
+- A keyed list's change keys its rows without cloning a key, and a row
+  still in its place without a hash lookup: a swap, a removal or an update
+  of some rows takes about a third less of air's work (`air`'s
+  `dom_speed` example).
+
 ### Fixed
 
 - A page script still running when its view ended (a listener that never
