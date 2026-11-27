@@ -668,7 +668,9 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
     // not as no window.
     aio::ipc::fits(&sock)?;
     aio::ipc::fits(&ctl_sock)?;
-    let r = wait(&tokio::runtime::Builder::new_multi_thread().enable_all().build()?, async {
+    // Two workers: the window's sockets, its control line and the runtime's
+    // wait are light; the views run on threads of their own.
+    let r = wait(&tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?, async {
         let mut listener = aio::ipc::Listener::bind(&sock)?;
         // The runtime's control line (Rust → Electron main): "focus".
         let mut ctl_listener = aio::ipc::Listener::bind(&ctl_sock)?;
