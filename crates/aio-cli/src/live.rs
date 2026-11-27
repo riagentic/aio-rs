@@ -289,10 +289,20 @@ pub(crate) fn expect_usage(op: &str, value: Option<&str>) -> Result<(), String> 
     }
 }
 
+/// How two numbers order: integers exactly (an id or a time past 2^53
+/// too), else as floats (pure).
+fn order_of(x: &serde_json::Number, y: &serde_json::Number) -> Option<std::cmp::Ordering> {
+    let int = |n: &serde_json::Number| n.as_i64().map(i128::from).or_else(|| n.as_u64().map(i128::from));
+    match (int(x), int(y)) {
+        (Some(a), Some(b)) => Some(a.cmp(&b)),
+        _ => x.as_f64()?.partial_cmp(&y.as_f64()?),
+    }
+}
+
 /// Equal as JSON means: 1 and 1.0 alike, maps in any key order.
 fn same(a: &Value, b: &Value) -> bool {
     match (a, b) {
-        (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
+        (Value::Number(x), Value::Number(y)) => order_of(x, y).is_some_and(std::cmp::Ordering::is_eq),
         (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(a, b)| same(a, b)),
         (Value::Object(x), Value::Object(y)) => {
             x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| same(v, w)))
@@ -314,10 +324,12 @@ pub(crate) fn compare(actual: Option<&Value>, op: &str, raw: Option<&str>) -> (b
             _ => (false, "path not found: no value to compare (`absent` asserts a path is missing)".into()),
         };
     };
-    let order = |sym: &str, cmp: fn(f64, f64) -> bool| match (a.as_f64(), want.as_ref().and_then(Value::as_f64)) {
-        (Some(x), Some(y)) => (cmp(x, y), format!("{} {sym} {}", j(a), raw.unwrap_or(""))),
-        (None, _) => (false, format!("{sym} needs numbers: actual {} is not one", j(a))),
-        (_, None) => (false, format!("{sym} needs numbers: expected {} is not one", raw.unwrap_or(""))),
+    let order = |sym: &str, pass: fn(std::cmp::Ordering) -> bool| match (a, want.as_ref()) {
+        (Value::Number(x), Some(Value::Number(y))) => {
+            (order_of(x, y).is_some_and(pass), format!("{} {sym} {}", j(a), raw.unwrap_or("")))
+        }
+        (Value::Number(_), _) => (false, format!("{sym} needs numbers: expected {} is not one", raw.unwrap_or(""))),
+        _ => (false, format!("{sym} needs numbers: actual {} is not one", j(a))),
     };
     let w = want.clone().unwrap_or(Value::Null);
     match op {
@@ -325,10 +337,10 @@ pub(crate) fn compare(actual: Option<&Value>, op: &str, raw: Option<&str>) -> (b
         "absent" => (false, format!("present ({})", j(a))),
         "eq" => (same(a, &w), format!("{} vs {}", j(a), j(&w))),
         "ne" => (!same(a, &w), format!("{} vs {}", j(a), j(&w))),
-        "gt" => order(">", |x, y| x > y),
-        "gte" => order(">=", |x, y| x >= y),
-        "lt" => order("<", |x, y| x < y),
-        "lte" => order("<=", |x, y| x <= y),
+        "gt" => order(">", std::cmp::Ordering::is_gt),
+        "gte" => order(">=", std::cmp::Ordering::is_ge),
+        "lt" => order("<", std::cmp::Ordering::is_lt),
+        "lte" => order("<=", std::cmp::Ordering::is_le),
         // A substring is of the characters typed (`1.50`, not 1.5).
         "contains" => match a {
             Value::String(s) => {
@@ -678,6 +690,10 @@ mod tests {
         assert!(ok(json!(3), "lt", Some("5")) && ok(json!(5), "lte", Some("5")));
         assert!(compare(Some(&json!(5)), "gt", Some("1O")).1.contains("expected 1O is not one"));
         assert!(compare(Some(&json!("x")), "gt", Some("1")).1.contains("actual \"x\" is not one"));
+        // Integers past 2^53 (ids, times in ns) exactly: as floats they are one.
+        assert!(!ok(json!(9_007_199_254_740_993u64), "eq", Some("9007199254740992")));
+        assert!(ok(json!(9_007_199_254_740_993u64), "gt", Some("9007199254740992")));
+        assert!(ok(json!(u64::MAX), "gt", Some("-1")) && ok(json!(2.5), "lt", Some("3")));
         // contains: a text's characters as typed, a list's items.
         assert!(ok(json!("hello world"), "contains", Some("world")) && !ok(json!("hello"), "contains", Some("xyz")));
         assert!(ok(json!("price 1.50"), "contains", Some("1.50")));
