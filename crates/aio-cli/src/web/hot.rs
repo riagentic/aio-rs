@@ -842,6 +842,20 @@ fn rust_lld(rustc: &Rustc) -> Result<PathBuf, String> {
     lld.is_file().then_some(lld.clone()).ok_or_else(|| format!("no {}", lld.display()))
 }
 
+/// Whether `file` is the web crate's, whose `sources` its dep-info lists
+/// (pure but for asking the disk): one of them, a new `.rs` beside them (a
+/// module the file naming it, changed too, brings in), or gone (an editor's
+/// temporary copy). Another workspace crate's file, its build script, a test
+/// is not: rustc's cwd is the workspace's, not the crate's.
+fn own(sources: &[PathBuf], file: &Path) -> bool {
+    let dirs: Vec<PathBuf> = sources
+        .iter()
+        .filter(|f| f.extension().is_some_and(|x| x == "rs"))
+        .filter_map(|f| f.parent().map(Path::to_path_buf))
+        .collect();
+    sources.iter().any(|s| s == file) || crate::hotpatch::unread_is_no_change(file, &dirs)
+}
+
 impl Hot {
     /// The session on the page `base` (as [`prepare`] made it) and the
     /// web crate's call `record`; `ax` is the linker that records a link.
@@ -860,16 +874,7 @@ impl Hot {
     pub fn patch(&mut self, changed: &[PathBuf]) -> Result<Patch, Refused> {
         let started = Instant::now();
         let sources = self.rustc.sources();
-        let crate_dir = canonical(&self.rustc.cwd);
-        // (A file gone is an editor's temporary copy, renamed over the real one.)
-        let own = |f: &PathBuf| {
-            let c = canonical(f);
-            if !c.exists() {
-                return true;
-            }
-            sources.contains(&c) || c.extension().is_some_and(|x| x == "rs") && c.starts_with(&crate_dir)
-        };
-        if let Some(f) = changed.iter().find(|f| !own(f)) {
+        if let Some(f) = changed.iter().find(|f| !own(&sources, &canonical(f))) {
             return Err(Refused::Rebuild(format!("{} is not the web crate's own source", f.display())));
         }
         let fail = |e: &dyn std::fmt::Display| Refused::Rebuild(format!("hot-patch: {e}"));
@@ -1005,6 +1010,23 @@ fn member(lib: &Path, at: u64) -> R<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_the_web_crates_own_files_are_patched() {
+        let d = tempfile::tempdir().unwrap();
+        let w = d.path();
+        for f in ["src/lib.rs", "src/ui.rs", "src/new.rs", "build.rs", "crates/shared/src/lib.rs", "tests/t.rs"] {
+            std::fs::create_dir_all(w.join(f).parent().unwrap()).unwrap();
+            std::fs::write(w.join(f), "").unwrap();
+        }
+        let sources = [w.join("src/lib.rs"), w.join("src/ui.rs")];
+        for f in ["src/lib.rs", "src/ui.rs", "src/new.rs", "src/gone.rs.tmp"] {
+            assert!(super::own(&sources, &w.join(f)), "{f}");
+        }
+        for f in ["crates/shared/src/lib.rs", "build.rs", "tests/t.rs"] {
+            assert!(!super::own(&sources, &w.join(f)), "{f}: a full build");
+        }
+    }
+
     use super::*;
 
     /// A module (or an object) of these sections.
