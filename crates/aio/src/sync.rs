@@ -1542,7 +1542,7 @@ fn conn(online: bool, pending: usize, oldest: Option<i64>, keep: Option<Duration
 /// Whether the oldest waiting call (made at `oldest`) has waited past `keep`
 /// and may make room in a full queue: how long it waited.
 fn evictable(oldest: Option<i64>, keep: Option<Duration>, now: i64) -> Option<Duration> {
-    let waited = Duration::from_millis(u64::try_from(now - oldest?).unwrap_or(0));
+    let waited = Duration::from_millis(u64::try_from(now.saturating_sub(oldest?)).unwrap_or(0));
     (waited >= keep?).then_some(waited)
 }
 

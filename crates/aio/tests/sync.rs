@@ -1398,6 +1398,23 @@ async fn a_saved_copy_refused_to_read_is_left_as_it_is_and_the_open_fails() {
     assert_eq!(b.pending(), 1, "the call made offline is still there");
 }
 
+/// A saved call's time, however wrong (a hand-edited or damaged file),
+/// never stops the copy's calls.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_saved_call_with_any_time_leaves_the_copy_working() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("copy.json");
+    let (a, _) = Remote::<Board>::connect_later(None, "ana", &file).await.unwrap();
+    a.add("made offline".into()).unwrap();
+    drop(a);
+    let mut saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    saved["pending"][0]["at"] = i64::MIN.into();
+    std::fs::write(&file, saved.to_string()).unwrap();
+    let (b, _) = Remote::<Board>::connect_later(None, "ana", &file).await.unwrap();
+    b.add("next".into()).unwrap();
+    assert_eq!((b.pending(), b.status().pending), (2, 2));
+}
+
 /// An open of a copy's file that fails (a wrong key) takes nothing from
 /// the copy open on it: its calls are still saved there.
 #[tokio::test(flavor = "multi_thread")]
