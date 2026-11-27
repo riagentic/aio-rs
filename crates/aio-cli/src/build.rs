@@ -787,6 +787,19 @@ fn compile(
 }
 
 /// The desktop bundle of build `b` in its `dist`: Linux `.tar.gz`, macOS
+/// `out` made by `make` under a name of its own, renamed to `out` once
+/// whole: a build cut short leaves the last one there, never half a file
+/// under the name `ax release --no-build` releases.
+pub fn whole(out: &Path, make: impl FnOnce(&Path) -> Result<(), String>) -> Result<(), String> {
+    let name = out.file_name().ok_or("no file name")?.to_string_lossy();
+    let part = out.with_file_name(format!(".{name}.part"));
+    let made = make(&part).and_then(|()| std::fs::rename(&part, out).map_err(|e| format!("{}: {e}", out.display())));
+    if made.is_err() {
+        _ = std::fs::remove_file(&part);
+    }
+    made
+}
+
 /// zipped `.app`, Windows `.zip` beside the one-click `.exe`.
 fn pack(b: &Built) -> Result<PathBuf, String> {
     let (app, cfg, binary, dist, p) = (&b.app, &b.cfg, &b.binary, &b.dist, b.platform);
@@ -796,28 +809,29 @@ fn pack(b: &Built) -> Result<PathBuf, String> {
     let out = dist.join(bundle_file(app, p));
     let made = (|| {
         match p.os {
-            "macos" => crate::bundle::mac_zip(
-                &crate::bundle::mac_app(app, &cfg.mac_bundle_id(), binary, b.runtime.as_deref(), &staging)?,
-                &out,
-            )?,
+            "macos" => {
+                let made = crate::bundle::mac_app(app, &cfg.mac_bundle_id(), binary, b.runtime.as_deref(), &staging)?;
+                whole(&out, |part| crate::bundle::mac_zip(&made, part))?
+            }
             "windows" => {
-                crate::bundle::windows_zip(app, binary, b.runtime.as_deref(), &out)?;
+                whole(&out, |part| crate::bundle::windows_zip(app, binary, b.runtime.as_deref(), part))?;
                 // The one-click download beside it (`aio_shell::oneclick`),
                 // carrying the runtime of an offline build.
-                let exe = out.with_extension("exe");
-                match &b.runtime {
-                    None => std::fs::copy(binary, &exe).map(drop),
-                    Some(rt) => std::fs::write(
-                        &exe,
-                        aio_shell::oneclick::with_runtime(
-                            &std::fs::read(binary).map_err(|e| e.to_string())?,
-                            &crate::bundle::runtime_zip(rt)?,
+                whole(&out.with_extension("exe"), |exe| {
+                    match &b.runtime {
+                        None => std::fs::copy(binary, exe).map(drop),
+                        Some(rt) => std::fs::write(
+                            exe,
+                            aio_shell::oneclick::with_runtime(
+                                &std::fs::read(binary).map_err(|e| e.to_string())?,
+                                &crate::bundle::runtime_zip(rt)?,
+                            ),
                         ),
-                    ),
-                }
-                .map_err(|e| e.to_string())?;
+                    }
+                    .map_err(|e| e.to_string())
+                })?;
             }
-            _ => tar_bundle(b, &bundle_name(app, p), &staging, &out, true)?,
+            _ => whole(&out, |part| tar_bundle(b, &bundle_name(app, p), &staging, part, true))?,
         };
         Ok(out)
     })();
@@ -862,11 +876,11 @@ fn cli(b: &Built) -> Result<(String, Vec<PathBuf>), String> {
     let windows = b.platform.os == "windows";
     let out = dist.join(format!("{name}.{}", if windows { "zip" } else { "tar.gz" }));
     if windows {
-        crate::bundle::windows_zip(&b.app, &b.binary, None, &out)?;
+        whole(&out, |part| crate::bundle::windows_zip(&b.app, &b.binary, None, part))?;
     } else {
         let staging = dist.join(format!(".{}-cli-staging", b.app.id));
         _ = std::fs::remove_dir_all(&staging);
-        let made = tar_bundle(b, &name, &staging, &out, false);
+        let made = whole(&out, |part| tar_bundle(b, &name, &staging, part, false));
         _ = std::fs::remove_dir_all(&staging);
         made?;
     }
@@ -1680,6 +1694,32 @@ mod tests {
         );
         run(&cli, "uninstall.sh", &[]);
         assert!(!bin.exists() && !install.exists());
+    }
+
+    #[test]
+    fn a_bundle_cut_short_leaves_the_last_one_whole() {
+        let d = tempfile::tempdir().unwrap();
+        let app =
+            App { id: "notes".into(), name: "Notes".into(), version: "1.0.0".into(), icon: None, schemes: vec![] };
+        let b = Built {
+            app,
+            cfg: aio::config::Config::parse("[app]\nid = \"notes\"\n").unwrap(),
+            binary: d.path().join("gone"),
+            dist: d.path().join("dist"),
+            platform: windows(),
+            runtime: None,
+            look: Default::default(),
+        };
+        let out = b.dist.join(bundle_file(&b.app, b.platform));
+        std::fs::create_dir_all(&b.dist).unwrap();
+        std::fs::write(&out, "the last good build").unwrap();
+        assert!(pack(&b).is_err(), "no binary to pack");
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), "the last good build");
+        let left: Vec<_> = std::fs::read_dir(&b.dist).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(left, [out.file_name().unwrap()], "nothing half-made beside it");
+        std::fs::write(&b.binary, "MZ").unwrap();
+        pack(&b).unwrap();
+        assert!(std::fs::read(&out).unwrap().starts_with(b"PK"), "the new bundle in its place");
     }
 
     #[cfg(target_os = "linux")]

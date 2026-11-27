@@ -152,7 +152,9 @@ pub fn deb(b: &Built) -> Result<PathBuf, String> {
         open_dirs(&root)?;
         let out =
             dist.join(format!("{}_{}_{}.deb", deb_name(id), deb_version(&app.version), deb_arch(b.platform.arch)));
-        sh(Command::new("dpkg-deb").args(["--root-owner-group", "-Zxz", "--build"]).arg(&root).arg(&out))?;
+        crate::build::whole(&out, |part| {
+            sh(Command::new("dpkg-deb").args(["--root-owner-group", "-Zxz", "--build"]).arg(&root).arg(part))
+        })?;
         Ok(out)
     })();
     _ = std::fs::remove_dir_all(&root);
@@ -222,7 +224,7 @@ pub fn appimage(b: &Built) -> Result<PathBuf, String> {
         let out = dist.join(format!("{id}-{}-{}.AppImage", app.version, b.platform.arch));
         let mut bytes = runtime;
         bytes.extend(std::fs::read(&squash).map_err(|e| e.to_string())?);
-        put(&out, &bytes, 0o755)?;
+        crate::build::whole(&out, |part| put(part, &bytes, 0o755))?;
         Ok(out)
     })();
     _ = std::fs::remove_dir_all(&appdir);
