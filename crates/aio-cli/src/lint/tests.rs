@@ -47,6 +47,16 @@ pub struct Filtered {
 }
 
 #[test]
+fn code_built_without_tests_is_checked() {
+    let d = project(&[(
+        "src/lib.rs",
+        "#[cfg(not(test))]\npub fn key() -> &'static str { \"AKIAIOSFODNN7EXAMPLE\" }\n#[cfg(any(test, feature = \"x\"))]\npub fn other() -> &'static str { \"AKIAIOSFODNN7EXAMPLF\" }\n",
+    )]);
+    let r = lint(d.path());
+    assert_eq!(found(&r), [("security", "src/lib.rs:2".into()), ("security", "src/lib.rs:4".into())], "{:?}", r.issues);
+}
+
+#[test]
 fn methods_that_reach_io_the_clock_randomness_or_threads_are_errors() {
     let d = project(&[(
         "src/cell.rs",

@@ -39,21 +39,26 @@ fn is_test_fn(attrs: &[Attribute]) -> bool {
     has(attrs, "test")
 }
 
-/// `#[cfg(test)]`, `#[cfg(all(test, …))]`.
-fn cfg_test(attrs: &[Attribute]) -> bool {
-    attrs.iter().any(|a| {
-        a.path().is_ident("cfg")
-            && a.meta.require_list().is_ok_and(|l| {
-                fn any_test(ts: TokenStream) -> bool {
-                    ts.into_iter().any(|t| match t {
-                        TokenTree::Ident(i) => i == "test",
-                        TokenTree::Group(g) => any_test(g.stream()),
-                        _ => false,
-                    })
-                }
-                any_test(l.tokens.clone())
-            })
-    })
+/// `#[cfg(test)]`, `#[cfg(all(test, …))]`: code built for tests alone
+/// (not `cfg(not(test))`, which is built for everything else).
+pub(crate) fn cfg_test(attrs: &[Attribute]) -> bool {
+    fn test_only(m: &syn::Meta) -> bool {
+        let args = |l: &syn::MetaList| {
+            l.parse_args_with(syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated)
+                .map(|ms| ms.into_iter().collect::<Vec<_>>())
+                .unwrap_or_default()
+        };
+        match m {
+            syn::Meta::Path(p) => p.is_ident("test"),
+            syn::Meta::List(l) if l.path.is_ident("all") => args(l).iter().any(test_only),
+            syn::Meta::List(l) if l.path.is_ident("any") => {
+                let ms = args(l);
+                !ms.is_empty() && ms.iter().all(test_only)
+            }
+            _ => false,
+        }
+    }
+    attrs.iter().any(|a| a.path().is_ident("cfg") && a.parse_args::<syn::Meta>().is_ok_and(|m| test_only(&m)))
 }
 
 fn test_item(item: &Item) -> bool {

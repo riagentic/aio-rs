@@ -97,11 +97,6 @@ fn has_attr(attrs: &[syn::Attribute], name: &str) -> bool {
     attrs.iter().any(|a| last_is(a.path(), name))
 }
 
-/// Are these the attributes of test code (`#[cfg(test)]`)?
-fn is_test(attrs: &[syn::Attribute]) -> bool {
-    attrs.iter().any(|a| a.path().is_ident("cfg") && quote::ToTokens::to_token_stream(a).to_string().contains("test"))
-}
-
 /// Does `i` make a cell, its client or a server function's declaration
 /// (a module: in it, its tests aside)?
 fn is_cell(i: &syn::Item) -> bool {
@@ -112,7 +107,8 @@ fn is_cell(i: &syn::Item) -> bool {
         syn::Item::Impl(i) => has_attr(&i.attrs, "methods"),
         syn::Item::Macro(m) => last_is(&m.mac.path, "client"),
         syn::Item::Mod(m) => {
-            !is_test(&m.attrs) && m.content.as_ref().is_some_and(|(_, items)| items.iter().any(is_cell))
+            !crate::lint::rust::cfg_test(&m.attrs)
+                && m.content.as_ref().is_some_and(|(_, items)| items.iter().any(is_cell))
         }
         _ => false,
     }
@@ -229,7 +225,7 @@ fn tops(root: &Path, lib: &str) -> Result<Vec<Top>, String> {
             _ => &[],
         };
         let view = matches!(item, I::Fn(f) if has_attr(&f.attrs, "component") || has_attr(&f.attrs, "wasm_bindgen"));
-        if view || is_test(attrs) || (matches!(item, I::Macro(_)) && !seed) {
+        if view || crate::lint::rust::cfg_test(attrs) || (matches!(item, I::Macro(_)) && !seed) {
             kind = Kind::Stays;
         }
         if let I::Mod(m) = item
