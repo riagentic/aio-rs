@@ -157,6 +157,11 @@ fn observed_stale(p: &Path) -> bool {
     }
 }
 
+/// Has `p` gone unchanged for `age` (by its mtime)?
+fn aged(p: &Path, age: Duration) -> bool {
+    std::fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|e| e >= age)
+}
+
 /// aio's `holderAlive`: another namespace's holder lives until watched
 /// stale; our own pid only while this process holds it (`ours`).
 fn holder_alive(id: &ProcId, ours: bool, lock: &Path) -> bool {
@@ -303,6 +308,9 @@ pub fn try_lock(lock: &Path) -> (bool, bool) {
     let took = with_mutex(lock, || {
         let Ok(mut f) = OpenOptions::new().write(true).create_new(true).open(lock) else { return false };
         if io::Write::write_all(&mut f, std::process::id().to_string().as_bytes()).is_err() {
+            // A full disk: no lock naming no one is left behind.
+            drop(f);
+            _ = std::fs::remove_file(lock);
             return false;
         }
         let me = format!("{}-{}", std::process::id(), own_tail());
@@ -318,11 +326,15 @@ pub fn try_lock(lock: &Path) -> (bool, bool) {
     let (raw, id_raw) = (read(lock), read(&with(lock, ".id")));
     let ours = held().contains_key(&key(lock));
     let owner = match raw.as_deref().and_then(|r| lock_owner(r, id_raw.as_deref())) {
-        Some(o) if !holder_alive(&o, ours, lock) => o,
+        Some(o) if !holder_alive(&o, ours, lock) => Some(o),
+        // No pid in it: its maker died (or its disk filled) between making
+        // and writing it, a moment's work: dead once [`STALE`] old.
+        None if raw.is_some() && aged(lock, STALE) => None,
         _ => return (false, false),
     };
     let gone = with_mutex(lock, || {
-        if read(lock) != raw || read(&with(lock, ".id")) != id_raw || (foreign(&owner) && !observed_stale(lock)) {
+        let watched = owner.as_ref().is_some_and(|o| foreign(o) && !observed_stale(lock));
+        if read(lock) != raw || read(&with(lock, ".id")) != id_raw || watched {
             return;
         }
         _ = std::fs::remove_file(with(lock, ".id"));
@@ -500,6 +512,20 @@ mod tests {
             assert_eq!(asked, 2);
             assert_eq!(std::fs::read_to_string(&lock).unwrap(), std::os::unix::process::parent_id().to_string());
         }
+    }
+
+    #[test]
+    fn a_lock_naming_no_pid_is_taken_over_once_stale() {
+        let t = tempfile::tempdir().unwrap();
+        let lock = t.path().join("44.9.3-linux-x64.lock");
+        // Made, then its maker killed (or its disk full) before the pid went in.
+        std::fs::write(&lock, "").unwrap();
+        assert_eq!(try_lock(&lock), (false, false), "a moment old: its maker may be writing it");
+        let old = SystemTime::now() - STALE - Duration::from_secs(1);
+        std::fs::File::options().write(true).open(&lock).unwrap().set_modified(old).unwrap();
+        assert_eq!(try_lock(&lock), (false, true), "stale: removed");
+        assert_eq!(try_lock(&lock), (true, false));
+        release(&lock).unwrap();
     }
 
     #[test]
