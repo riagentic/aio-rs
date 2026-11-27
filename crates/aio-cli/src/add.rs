@@ -202,7 +202,8 @@ pub fn with_mod(lib: &str, snake: &str, native: bool) -> Option<String> {
     let at = match (after, lines.iter().rposition(|l| name(l).is_some())) {
         (Some(i), _) => i,
         (None, Some(i)) => i + 1,
-        (None, None) => lines.iter().take_while(|l| l.starts_with("//!")).count(),
+        // After the crate's docs and inner attributes (`#![…]` must come first).
+        (None, None) => lines.iter().take_while(|l| l.starts_with("//!") || l.starts_with("#![")).count(),
     };
     let cfg = if native { "#[cfg(not(target_arch = \"wasm32\"))]\n" } else { "" };
     let mut out: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
@@ -655,6 +656,11 @@ mod tests {
         assert_eq!(
             with_mod(lib, "tally", false).unwrap(),
             "//! The app.\n//! More.\npub mod tally;\nuse aio::ui::prelude::*;\n\nfn x() {}\n"
+        );
+        let lib = "//! The app.\n#![forbid(unsafe_code)]\nuse x;\n";
+        assert_eq!(
+            with_mod(lib, "tally", false).unwrap(),
+            "//! The app.\n#![forbid(unsafe_code)]\npub mod tally;\nuse x;\n"
         );
         let lib = "//! A.\npub mod a;\nmod b;\n\nfn x() {}\n#[cfg(test)]\nmod tests {\n}\n";
         assert_eq!(
