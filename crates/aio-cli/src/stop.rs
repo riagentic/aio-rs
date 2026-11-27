@@ -178,16 +178,22 @@ pub fn workspace_apps() -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-/// `ax stop --all`: every running app of the workspace; the rest are said.
-pub fn all(wait: Option<Duration>, json: bool) -> Out {
-    let names = workspace_apps()?;
+/// `ax stop --all`: every running app of `names` (the workspace's), each
+/// where `target` finds it (the home, profile and instance asked); the rest
+/// are said.
+pub fn all(
+    names: &[String],
+    wait: Option<Duration>,
+    json: bool,
+    target: &dyn Fn(&str) -> Result<crate::target::Target, String>,
+) -> Out {
     if names.is_empty() && !json {
         return Ok("no aio-rs apps in this workspace".into());
     }
     let mut failed = false;
     let (lines, rows): (Vec<String>, Vec<aio::serde_json::Value>) = names
         .iter()
-        .map(|n| match crate::target::of(n, &aio::paths::Ask::default()).and_then(|t| stopped(n, &t, false, wait)) {
+        .map(|n| match target(n).and_then(|t| stopped(n, &t, false, wait)) {
             Ok(s) => (s.said(), s.json()),
             Err(e) if e.contains("isn't running") => {
                 (format!("{n}: not running"), aio::serde_json::json!({ "app": n, "how": "not running" }))
@@ -329,6 +335,17 @@ pub fn kill_stale(found: &[Stale], json: bool) -> Out {
 #[cfg(test)]
 mod stale_tests {
     use super::*;
+
+    #[test]
+    fn stop_all_finds_each_app_where_it_was_asked() {
+        let asked = std::cell::RefCell::new(vec![]);
+        let find = |n: &str| {
+            asked.borrow_mut().push(n.to_string());
+            Err(format!("{n} isn't running"))
+        };
+        let said = all(&["a".into(), "b".into()], None, false, &find).unwrap();
+        assert_eq!((said.as_str(), asked.take()), ("a: not running\nb: not running", vec!["a".into(), "b".into()]));
+    }
 
     #[test]
     fn a_lock_whose_file_is_gone_or_another_is_stale() {

@@ -1459,7 +1459,10 @@ fn run(args: &[String]) -> Result<String, Fail> {
         }
         ("health", [app]) => health(&t(app)?.plan.data, json),
         ("vitals", [app]) => vitals(&t(app)?.plan.data, json),
-        ("stop", []) => stop::all(if has("--no-wait") { None } else { Some(wait()?) }, json),
+        ("stop", []) => {
+            let wait = if has("--no-wait") { None } else { Some(wait()?) };
+            stop::all(&stop::workspace_apps()?, wait, json, &t)
+        }
         ("stop", apps) => {
             let wait = if has("--no-wait") { None } else { Some(wait()?) };
             let all: Vec<Result<stop::Stopped, String>> =
