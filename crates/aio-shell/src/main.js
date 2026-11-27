@@ -784,6 +784,12 @@ app.whenReady().then(() => {
         host = !err && /boolean true/.test(String(out))
       })
     }
+    // The tray first: closing hides the window only once there is one to bring it back.
+    try {
+      tray = new Tray(icon || nativeImage.createEmpty())
+    } catch (e) {
+      return console.error(`[aio-shell] tray: no system tray on this desktop: ${e.message}`)
+    }
     if (TRAY.closeToTray) {
       let said = false
       w.on('close', (e) => {
@@ -794,11 +800,6 @@ app.whenReady().then(() => {
         if (!said) console.error('[aio-shell] tray: this desktop has no tray (no org.kde.StatusNotifierWatcher), so the window was minimized, not hidden')
         said = true
       })
-    }
-    try {
-      tray = new Tray(icon || nativeImage.createEmpty())
-    } catch (e) {
-      return console.error(`[aio-shell] tray: no system tray on this desktop: ${e.message}`)
     }
     tray.setToolTip(tip ?? TRAY.tooltip)
     const items = TRAY.menu.map((it) => it === '-' ? { type: 'separator' } : {
