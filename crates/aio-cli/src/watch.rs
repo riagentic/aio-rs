@@ -3,7 +3,7 @@
 //! dep-info: `include_str!` files, a path dependency such as an aio-rs
 //! checkout). A burst of saves is one change: 100 ms of quiet, 500 ms at
 //! most. A sentinel file is touched every 30 s; a watcher that heard nothing
-//! for 60 s went deaf and is made again (three times at most).
+//! for 60 s went deaf and is made again (three times in a row at most).
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering::Relaxed};
@@ -94,7 +94,7 @@ struct Shared {
     /// Single files, each by its folder (an editor's save replaces the file).
     files: Mutex<BTreeSet<PathBuf>>,
     sentinel: Option<PathBuf>,
-    /// When the watcher last said anything (ms).
+    /// When the watcher last said anything ([`ticks`]).
     heard: AtomicI64,
 }
 
@@ -118,8 +118,11 @@ fn plain(p: PathBuf) -> PathBuf {
     disk.map_or_else(|| p.clone(), PathBuf::from)
 }
 
-fn now_ms() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+/// Milliseconds on a clock that stands still while the machine sleeps and
+/// never jumps: a laptop's lid closed for an hour is no deaf watcher.
+fn ticks() -> i64 {
+    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_millis() as i64
 }
 
 impl Watch {
@@ -138,7 +141,7 @@ impl Watch {
             .flatten();
         let (files, roots): (Vec<PathBuf>, _) = roots.iter().map(|r| real(r)).partition(|r| r.is_file());
         let files = Mutex::new(files.into_iter().collect());
-        let shared = Arc::new(Shared { tx, roots, files, sentinel, heard: AtomicI64::new(now_ms()) });
+        let shared = Arc::new(Shared { tx, roots, files, sentinel, heard: AtomicI64::new(ticks()) });
         let w = Arc::new(Mutex::new(Some(make(&shared)?)));
         if shared.sentinel.is_some() {
             let (s, w) = (Arc::downgrade(&shared), Arc::downgrade(&w));
@@ -191,7 +194,7 @@ fn revive(s: &Arc<Shared>, w: &Mutex<Option<notify::RecommendedWatcher>>) -> Res
     let mut w = w.lock().unwrap_or_else(|e| e.into_inner());
     *w = None;
     *w = Some(make(s)?);
-    s.heard.store(now_ms(), Relaxed);
+    s.heard.store(ticks(), Relaxed);
     Ok(())
 }
 
@@ -202,9 +205,10 @@ fn health(s: std::sync::Weak<Shared>, w: std::sync::Weak<Mutex<Option<notify::Re
         std::thread::sleep(TOUCH);
         let (Some(s), Some(w)) = (s.upgrade(), w.upgrade()) else { return };
         if let Some(f) = &s.sentinel {
-            _ = std::fs::write(f, now_ms().to_string());
+            _ = std::fs::write(f, ticks().to_string());
         }
-        if now_ms() - s.heard.load(Relaxed) <= DEAF.as_millis() as i64 {
+        if ticks() - s.heard.load(Relaxed) <= DEAF.as_millis() as i64 {
+            revived = 0;
             continue;
         }
         if revived == REVIVALS {
@@ -223,7 +227,7 @@ fn make(s: &Arc<Shared>) -> Result<notify::RecommendedWatcher, String> {
     let on = s.clone();
     let mut w = notify::recommended_watcher(move |e: notify::Result<notify::Event>| {
         let Ok(e) = e else { return };
-        on.heard.store(now_ms(), Relaxed);
+        on.heard.store(ticks(), Relaxed);
         if !crate::dev::changes(&e.kind) {
             return;
         }
