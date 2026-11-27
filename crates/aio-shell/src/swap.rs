@@ -152,10 +152,10 @@ pub fn run(plan: &Plan) -> io::Result<()> {
     };
     aio::lifecycle::wait_gone(plan.parent, Duration::from_secs(60));
     let old = aside(&plan.live);
-    remove(&old)?;
     let unmade = plan.failed.with_file_name(SWAP_FAILED);
-    // Nothing moved yet: the old version stays, the swap marked unmade.
-    if let Err(e) = std::fs::rename(&plan.live, &old) {
+    // Nothing moved yet (an aside a swap before left that can't go, too):
+    // the old version stays and starts, the swap marked unmade.
+    if let Err(e) = remove(&old).and_then(|()| std::fs::rename(&plan.live, &old)) {
         _ = std::fs::rename(&plan.first_boot, &unmade);
         start()?;
         return Err(io::Error::new(e.kind(), format!("could not set {} aside: {e}", plan.live.display())));
@@ -459,6 +459,29 @@ mod tests {
         assert_eq!(ran(&mark, 1), "app a file.md\n");
         assert!(d.join(SWAP_FAILED).exists() && !d.join("update-failed").exists());
         assert!(in_place(d, "app"), "the old one stays");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_aside_left_that_cannot_go_runs_the_old_version_and_says_so() {
+        use std::os::unix::fs::PermissionsExt;
+        let t = tempfile::tempdir().unwrap();
+        let (d, mark) = (t.path(), t.path().join("ran"));
+        let fb = d.join("first-boot");
+        std::fs::create_dir(d.join("staged")).unwrap();
+        version(d, "app", true, &mark, &fb);
+        let new = version(&d.join("staged"), "new", true, &mark, &fb);
+        // A swap before set the old version aside and could not remove it.
+        let stuck = aside(&script(d, "app")).join("held");
+        std::fs::create_dir_all(&stuck).unwrap();
+        std::fs::write(stuck.join("f"), "").unwrap();
+        std::fs::set_permissions(&stuck, std::fs::Permissions::from_mode(0o500)).unwrap();
+        std::fs::write(&fb, "2").unwrap();
+        let r = run(&plan(d, new));
+        std::fs::set_permissions(&stuck, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(r.is_err());
+        assert_eq!(ran(&mark, 1), "app a file.md\n", "the old version starts");
+        assert!(d.join(SWAP_FAILED).exists() && in_place(d, "app"), "the swap is marked unmade");
     }
 
     /// A macOS `.app` (a folder) swaps whole: `ditto` there, `cp -R -P`
