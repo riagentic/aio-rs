@@ -123,7 +123,8 @@ fn now_ms() -> i64 {
 }
 
 impl Watch {
-    /// A watcher on `roots` (those there), with its health sentinel.
+    /// A watcher on `roots` (those there), with its health sentinel. A file
+    /// among them is watched by its folder, as [`Watch::add_files`] does.
     pub fn new(roots: &[PathBuf]) -> Result<(Self, mpsc::Receiver<Vec<PathBuf>>), String> {
         static N: AtomicU64 = AtomicU64::new(0);
         let (tx, rx) = mpsc::channel();
@@ -135,13 +136,9 @@ impl Watch {
                 Some(real(&dir).join("sentinel"))
             })
             .flatten();
-        let shared = Arc::new(Shared {
-            tx,
-            roots: roots.iter().map(|r| real(r)).collect(),
-            files: Mutex::default(),
-            sentinel,
-            heard: AtomicI64::new(now_ms()),
-        });
+        let (files, roots): (Vec<PathBuf>, _) = roots.iter().map(|r| real(r)).partition(|r| r.is_file());
+        let files = Mutex::new(files.into_iter().collect());
+        let shared = Arc::new(Shared { tx, roots, files, sentinel, heard: AtomicI64::new(now_ms()) });
         let w = Arc::new(Mutex::new(Some(make(&shared)?)));
         if shared.sentinel.is_some() {
             let (s, w) = (Arc::downgrade(&shared), Arc::downgrade(&w));
@@ -353,6 +350,23 @@ mod tests {
         assert!(!until(&rx, &src.join("lib.rs")).contains(&sentinel), "the sentinel is no change");
         drop(w);
         assert!(!sentinel.exists(), "removed with its watcher");
+    }
+
+    #[test]
+    fn a_file_it_watches_is_heard_at_each_save_that_renames_a_new_copy_over_it() {
+        // vim, emacs, JetBrains' safe write, `sed -i`: the Cargo.toml ax dev watches.
+        let d = tempfile::tempdir().unwrap();
+        let root = real(d.path());
+        let toml = root.join("Cargo.toml");
+        std::fs::write(&toml, "a").unwrap();
+        let (_w, rx) = Watch::new(std::slice::from_ref(&toml)).unwrap();
+        for text in ["b", "c", "d"] {
+            let copy = root.join("Cargo.toml.new");
+            std::fs::write(&copy, text).unwrap();
+            std::fs::rename(&copy, &toml).unwrap();
+            let heard = until(&rx, &toml);
+            assert!(!heard.contains(&copy), "not the copy, no root of its own: {heard:?}");
+        }
     }
 
     #[test]
