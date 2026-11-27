@@ -1398,6 +1398,19 @@ async fn a_saved_copy_refused_to_read_is_left_as_it_is_and_the_open_fails() {
     assert_eq!(b.pending(), 1, "the call made offline is still there");
 }
 
+/// A copy that never had a server (or was refused) leaves no task behind
+/// once dropped.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_dropped_while_it_waits_for_a_server_ends_its_task() {
+    let dir = tempfile::tempdir().unwrap();
+    let tasks = || tokio::runtime::Handle::current().metrics().num_alive_tasks();
+    let before = tasks();
+    for i in 0..10 {
+        drop(Remote::<Board>::connect_later(None, "ana", &dir.path().join(format!("{i}.json"))).await.unwrap());
+    }
+    until("the copies' tasks ended", || tasks() == before).await;
+}
+
 /// A saved call's time, however wrong (a hand-edited or damaged file),
 /// never stops the copy's calls.
 #[tokio::test(flavor = "multi_thread")]

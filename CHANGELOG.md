@@ -171,6 +171,9 @@ version may break things.
   queued, so a link coming up at that moment can't send it and lose a
   fast reply (`call_confirmed` waited out its timeout, an async call's
   end never came).
+- A synced copy dropped while it waited for a server (`connect_later`
+  with none yet, or one that refused it) ends its link's task: the task
+  waited for a relink forever.
 
 ## [0.5.0] - 2026-11-26
 

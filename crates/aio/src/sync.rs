@@ -2176,10 +2176,12 @@ fn flush_last(save: &Option<(Arc<Saver>, u64)>, cell: &str) {
     }
 }
 
-/// The copy gone: what its link (closing) saved since is written too.
+/// The copy gone: what its link (closing) saved since is written too, and
+/// its link's task, waiting for a server, ends.
 impl Drop for Inner {
     fn drop(&mut self) {
         flush_last(&self.save, self.kind.id);
+        self.slot.wake.notify_one();
     }
 }
 
@@ -2599,6 +2601,9 @@ impl RawRemote {
             let mut wait = Duration::from_millis(250);
             let mut told = false;
             loop {
+                if weak.strong_count() == 0 {
+                    return;
+                }
                 let at = slot.moves.load(Ordering::SeqCst);
                 let w = match first.take() {
                     Some(w) => w,
