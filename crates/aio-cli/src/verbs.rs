@@ -940,8 +940,13 @@ fn read_one(args: &[String], here: &dyn Fn() -> Result<String, String>) -> Resul
         return Err(format!("unknown command: {first}{hint}\n  ax help lists them"));
     };
     let see = format!("\n  ax {}\n  ax help {}", verb.usage, verb.name);
-    // `dev` hands what follows the app to the app; `lint` reads its own.
+    // `dev` hands what follows the app to the app (`--app <name>` its
+    // name, a flag first: the app of the folder left out); `lint` reads its own.
+    let flag_first = |a: &String| a.starts_with('-') && !["--app", "--help", "-h"].contains(&a.as_str());
+    let left_out = verb.name == "dev" && args.get(1).is_some_and(flag_first);
     let own = match verb.name {
+        "dev" if left_out => 1,
+        "dev" if args.get(1).is_some_and(|a| a == "--app") => args.len().min(3),
         "dev" => args.len().min(2),
         "lint" => return Ok(Ask::Run(args.to_vec())),
         _ => end,
@@ -1024,6 +1029,9 @@ fn read_one(args: &[String], here: &dyn Fn() -> Result<String, String>) -> Resul
     }
     let rest = if verb.name == "dev" { &args[own..] } else { args.get(own + 1..).unwrap_or_default() };
     words.extend(rest.iter().cloned());
+    if left_out {
+        words.insert(0, here()?);
+    }
     // `call <app> --fn <name> [arg…]`: no cell, no method.
     let need = if verb.name == "call" && out.iter().any(|o| o == "--fn") { 1 } else { s.need };
     let alone = NO_APP_WITH.iter().any(|(v, f)| *v == verb.name && out.iter().any(|o| o == f)) && words.is_empty();
@@ -1205,6 +1213,9 @@ mod tests {
         // `dev` hands the app's own flags on.
         assert_eq!(run("dev app --help --x"), ["dev", "--", "app", "--help", "--x"]);
         assert!(said("dev --help").starts_with("ax dev"));
+        // In the app's folder, its name left out; or named by --app.
+        assert_eq!(run("dev --web --port 8080"), ["dev", "--", "here-app", "--web", "--port", "8080"]);
+        assert_eq!(run("dev --app notes --web"), ["dev", "--", "notes", "--web"]);
     }
 
     #[test]
