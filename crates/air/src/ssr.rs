@@ -201,6 +201,22 @@ fn escape(out: &mut String, s: &str, quote: bool) {
     out.push_str(&s[last..]);
 }
 
+/// `s` as a `script`'s or a `style`'s text into `out`: an end tag in it
+/// (`</script`, `</style`, any case) written `<\/`, so it never ends its
+/// element (HTML reads that text raw, up to the first).
+fn raw_text(out: &mut String, s: &str) {
+    let mut last = 0;
+    for (i, _) in s.match_indices("</") {
+        let rest = &s.as_bytes()[i + 2..];
+        if [&b"script"[..], b"style"].iter().any(|t| rest.get(..t.len()).is_some_and(|r| r.eq_ignore_ascii_case(t))) {
+            out.push_str(&s[last..=i]);
+            out.push('\\');
+            last = i + 1;
+        }
+    }
+    out.push_str(&s[last..]);
+}
+
 /// A name markup can hold (no space, quote, `>`, `/`, `=`, `<` or control).
 fn name_ok(k: &str) -> bool {
     !k.is_empty() && k.chars().all(|c| !c.is_control() && !c.is_whitespace() && !"\"'>/=<".contains(c))
@@ -220,7 +236,7 @@ pub(crate) struct Out {
 impl Out {
     pub(crate) fn text(&mut self, s: &str) {
         if self.raw {
-            self.html.push_str(s);
+            raw_text(&mut self.html, s);
         } else {
             if s.is_empty() || self.after_text {
                 self.html.push_str(TEXT_MARK);

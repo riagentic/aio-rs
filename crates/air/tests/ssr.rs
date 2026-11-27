@@ -34,6 +34,20 @@ fn a_view_renders_to_its_markup_with_its_state_its_attributes_and_no_listener() 
 }
 
 #[test]
+fn a_style_or_script_text_never_ends_its_element() {
+    fn app() -> View {
+        let css = "p { color: red } </STYLE><img src=x onerror=alert(1)>".to_string();
+        let js = "let s = '</script><b>out</b>'".to_string();
+        rsx! { style { "{css}" } script { r#type: "text/x-data", "{js}" } }
+    }
+    let html = render_to_string(app).unwrap();
+    // Each element's text stays its text: no end tag but its own, no element out of it.
+    assert_eq!(html.to_ascii_lowercase().matches("</style").count(), 1, "{html}");
+    assert_eq!(html.matches("</script").count(), 1, "{html}");
+    assert!(html.contains("p { color: red } <\\/STYLE><img") && html.contains("'<\\/script><b>"), "{html}");
+}
+
+#[test]
 fn a_text_html_would_merge_or_drop_is_marked() {
     fn app() -> View {
         let (a, b) = (signal(String::new), signal(|| "b".to_string()));

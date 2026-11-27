@@ -7,6 +7,13 @@ version may break things.
 
 ## [Unreleased]
 
+### Security
+
+- A server's render (`air::ssr`, a served page's first paint) wrote a
+  `style`'s or a `script`'s text as it was: text from data holding
+  `</style>` ended the element, and what followed was the page's markup.
+  An end tag in such text is written `<\/` now.
+
 ### Fixed
 
 - A page script still running when its view ended (a listener that never
