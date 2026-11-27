@@ -176,7 +176,11 @@ fn impure_paths() {
     assert_eq!(p("Command::new"), Some("network or process I/O"));
     assert_eq!(p("ureq::get"), Some("network or process I/O"));
     assert_eq!(p("std::io::stdin"), Some("terminal I/O"));
-    for pure in ["Vec::new", "fs", "now", "self::now", "chrono::NaiveDate::from_ymd_opt", "String::from"] {
+    assert_eq!(p("std::process::Command::new"), Some("network or process I/O"));
+    let mine = ["Command::Add", "File::new", "crate::File::name"];
+    for pure in
+        ["Vec::new", "fs", "now", "self::now", "chrono::NaiveDate::from_ymd_opt", "String::from"].iter().chain(&mine)
+    {
         assert_eq!(p(pure), None, "{pure}");
     }
 }

@@ -730,8 +730,11 @@ pub fn impure(segs: &[String]) -> Option<&'static str> {
         [r, .., "spawn" | "spawn_blocking" | "sleep"] if ["tokio", "async_std", "smol"].contains(r) => "a task",
         [.., "env", "var" | "var_os" | "vars" | "args" | "current_dir" | "set_var" | "remove_var"] => "the environment",
         [.., "io", "stdin" | "stdout" | "stderr"] => "terminal I/O",
-        _ if after("fs") || after("File") || after("OpenOptions") => "file I/O",
-        _ if ["TcpStream", "TcpListener", "UdpSocket", "Command"].iter().any(|n| after(n))
+        // An app's own `File` or `Command` (an enum's `Command::Add`) is no I/O.
+        [.., "File", "open" | "create" | "create_new" | "options"] => "file I/O",
+        _ if after("fs") || after("OpenOptions") => "file I/O",
+        [.., "Command", "new"] => "network or process I/O",
+        _ if ["TcpStream", "TcpListener", "UdpSocket"].iter().any(|n| after(n))
             || ["ureq", "reqwest", "hyper"].contains(&first) =>
         {
             "network or process I/O"
