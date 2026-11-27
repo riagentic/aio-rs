@@ -362,9 +362,10 @@ pub fn auto(root: &Path, running: &str, now: SystemTime) -> Vec<PathBuf> {
     let mut done = vec![];
     for d in plan.iter().filter(|d| d.kind == Kind::Runtime && !d.keep && d.name != running && old(&d.path)) {
         let still = || {
+            // Records that can't be read keep it: what they protect is unknown.
             old(&d.path)
-                && !uses(root)
-                    .is_ok_and(|u| u.iter().any(|(_, u, live)| u.as_ref().is_none_or(|u| *live && entry(u) == d.name)))
+                && uses(root)
+                    .is_ok_and(|u| !u.iter().any(|(_, u, live)| u.as_ref().is_none_or(|u| *live && entry(u) == d.name)))
         };
         match remove_runtime(d, &still) {
             Ok(true) => {
