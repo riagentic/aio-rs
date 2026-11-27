@@ -44,7 +44,8 @@ main() {
     base=$here
   fi
   tmp=$(mktemp -d)
-  trap 'rm -rf "$tmp"' EXIT
+  new="$bin/.ax-new.$$"
+  trap 'rm -rf "$tmp" "$new"' EXIT
   case "$base" in
     http://* | https://* | file://*) curl -fsSL -o "$tmp/$file" "$base/$file" ;;
     *) cp "$base/$file" "$tmp/$file" ;;
@@ -62,7 +63,10 @@ main() {
     exit 1
   fi
   tar -xzf "$tmp/$file" -C "$tmp"
-  mv -f "$tmp/ax" "$bin/ax"
+  # Copied beside ax, then renamed over it in one step: an install cut
+  # short (or a temp folder on another drive) never leaves half an ax.
+  cp "$tmp/ax" "$new"
+  mv -f "$new" "$bin/ax"
   echo "aio-rs $version installed: $bin/ax"
   "$bin/ax" setup
 }

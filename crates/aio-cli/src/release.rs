@@ -2066,6 +2066,9 @@ mod tests {
         let (ok, said) = install(&sha);
         assert!(ok, "{said}");
         assert_eq!(std::fs::read_to_string(bin.join("said")).unwrap(), "ran setup\n", "ax setup ran after it");
+        let mut left: Vec<_> = std::fs::read_dir(&bin).unwrap().map(|e| e.unwrap().file_name()).collect();
+        left.sort();
+        assert_eq!(left, ["ax", "said"], "ax renamed into place, nothing beside it");
         // curl | sh: the script on stdin, the release's files in a folder
         // (air-gapped: AIO_DOWNLOAD names it), run from elsewhere.
         let (sh, _) = installers("9.9.9", "https://192.0.2.1/never", &[(triple.into(), sha.clone())]);
