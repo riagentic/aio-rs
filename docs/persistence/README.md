@@ -51,7 +51,8 @@ assert_eq!(h.store(|s| s.state_at(events[0].seq)).unwrap().n, 2, "any past state
   cell on the app's store (`data/state.db`, or `[data] store`).
   `Handle::<C>::open(path)` is the same store on a file you choose (a
   tool, a test); `Handle::<C>::memory()` keeps it in memory, with a log
-  and time travel while it lives.
+  and time travel of its newest 1024 calls or more while it lives (a
+  `persist = false` cell's too: older calls are folded).
 - `persist` is what lets a cell use `#[transient]`, `save`, `restore`,
   `retire` and `#[table]`, and what saves a page's cell in the browser.
   On this machine the store saves the cell it is opened on whether or

@@ -304,6 +304,10 @@ pub const PERSIST_DEBOUNCE: std::time::Duration = std::time::Duration::from_mill
 /// Calls [`Store::took`] remembers.
 pub const TOOK: usize = 2_000;
 
+/// The calls a store in memory keeps in its history, at least (at most a
+/// snapshot's [`SNAP_EVERY`] more); older ones are folded.
+const MEMORY_KEEP: u64 = 1_024;
+
 const PANICS_MAX: usize = 3;
 const PANIC_WINDOW: std::time::Duration = std::time::Duration::from_secs(60);
 
@@ -2762,9 +2766,27 @@ impl Core {
         self.fold_kept()
     }
 
+    /// Fold what `[history] keep` lets go and, in memory, all but the
+    /// newest [`MEMORY_KEEP`] calls (at the snapshot before them): a long
+    /// run's history there costs no more memory than a short one's.
     fn fold_kept(&mut self) -> Result<usize, Error> {
-        let Some(keep) = self.keep.filter(|_| self.quarantined.is_none()) else { return Ok(0) };
-        self.fold_before(self.now().saturating_sub(keep))
+        if self.quarantined.is_some() {
+            return Ok(0);
+        }
+        let by_time = match self.keep {
+            Some(keep) => self.fold_before(self.now().saturating_sub(keep))?,
+            None => 0,
+        };
+        if !self.db.in_memory() {
+            return Ok(by_time);
+        }
+        let k = self.kind;
+        let cut: Option<i64> = self.db.conn().query_row(
+            "SELECT MAX(seq) FROM snap WHERE cell = ?1 AND seq <= (SELECT seq FROM log WHERE cell = ?1 ORDER BY seq DESC LIMIT 1 OFFSET ?2)",
+            params![k.id, MEMORY_KEEP as i64],
+            |r| r.get(0),
+        )?;
+        Ok(by_time + self.fold_at(cut)?)
     }
 
     pub(crate) fn fold_before(&mut self, before: i64) -> Result<usize, Error> {
@@ -2774,6 +2796,12 @@ impl Core {
             self.db.conn().query_row("SELECT MAX(seq) FROM log WHERE cell = ?1 AND at < ?2", params![k.id, before], |r| {
                 r.get(0)
             })?;
+        self.fold_at(cut)
+    }
+
+    /// Fold the history up to event `cut` (`None`: nothing to fold).
+    fn fold_at(&mut self, cut: Option<i64>) -> Result<usize, Error> {
+        let k = self.kind;
         let Some(cut) = cut else { return Ok(0) };
         let snap: Option<(i64, u32)> = self
             .db
@@ -2799,6 +2827,8 @@ impl Core {
         // as it is, or not at all.
         let text = match snap {
             Some((_, v)) if v != k.version => None,
+            // Its snapshot is there already.
+            Some((s, _)) if s == cut => None,
             _ if older => None,
             _ => snapshot(&*self.state_at(cut as u64)?, true)?,
         };

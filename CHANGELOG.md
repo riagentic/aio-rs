@@ -31,6 +31,129 @@ version may break things.
   `EVAL_END` edit): what such a script sends goes nowhere.
 - `Root::event` said a script's reply was taken (`true`) even once the
   script had ended; it says `false` now, as for any frame nothing took.
+### Changed
+
+- The desktop window's runtime runs on two worker threads instead of one
+  per core: 30 fewer threads and 0.5 MB less memory in the app's process
+  on a 32-core machine; boot time unchanged.
+
+### Fixed
+
+- Closing an app's window while a child window (`open_window`) was open
+  left the runtime running with no window of the app's, and the app
+  waiting on it: the app now ends with its window.
+- The daily runtime clean-up and `ax prune` deleted any old folder in the
+  shared store's root, so an `AIO_SHARED_ELECTRON_DIR` naming a folder
+  that holds anything else lost it: only `<version>-<os>-<arch>` folders
+  are runtimes. A record that can't be read now keeps a runtime in the
+  clean-up's last check too, as it did in its plan.
+- A runtime lock left empty (a full disk, a kill between making and
+  writing it) blocked every start of every app on the shared store for
+  good: it is taken over once 2 minutes old.
+- An update swap stopped before starting anything when an old version a
+  swap before had set aside could not be removed: the old version now
+  runs and the swap is retried, as when the set-aside itself fails.
+- A stage a crash left half-made (`.<version>.partial`) was taken for the
+  staged release, which then failed to install and was dismissed.
+- An install helper given up at its start stayed a zombie for the app's
+  whole run.
+- A line of the runtime's stderr that is not UTF-8 ended the forwarding
+  of its log for the rest of the run: it is said as near as it can be.
+- The fallback file dialog (zenity, kdialog, osascript, PowerShell) no
+  longer stays on screen after its app stopped.
+- A truncated runtime binary panicked when its fuses were read: it is
+  refused with the reason.
+- A stop (SIGTERM, `ax stop`) waits at most 5 s to tell the runtime to
+  quit; a runtime reading nothing held it forever.
+- A close-to-tray app whose tray could not be made hid its window on
+  close with no way to bring it back.
+- The macOS splash could vanish while the app's window moved under it,
+  and the Windows splash could keep stale text: the helpers' files are
+  written whole and a refused write is tried again.
+- `AIORT_RUNTIME=` (set empty) counts as unset everywhere: a fresh
+  machine fetches the runtime instead of failing with "no runtime".
+- A page reloaded (a crashed renderer's) no longer leaves a hot-reload
+  sender behind for the rest of the run.
+### Fixed
+
+- `ax dev`: its watcher could lock up for good when a save came while it
+  added the build's files; a `Cargo.toml` saved by renaming a new copy over
+  it (vim, JetBrains, `sed -i`) was heard once only; with the build folder
+  inside the workspace, `aio.toml` and the other files the build read went
+  unwatched; saves made during a CSS step, the restart-storm wait or an
+  Android build were dropped; a long session grew by each file it read; a
+  laptop's sleep counted towards giving up on the watcher; a second `ax
+  dev` of the same app is refused instead of taking the first's session.
+- `ax dev --web` (any flag first) in the app's folder, and `ax dev --app
+  <name>`, are read as meant; a piped `ax test <app>` beside the app's
+  folder steps into it.
+- `ax start`: an app not up in time keeps its nested display; a start log
+  with bytes that aren't UTF-8 is still read; each app is waited for (no
+  zombies in `ax watch`). `ax stop` and `ax kill` refuse an app held by `ax
+  restore` instead of killing the restore; `ax stop --all` honours
+  `--home`, `--profile` and `--instance`. `ax logs -f` follows a rotation
+  whose new file is longer than the old.
+- `ax expect` compares integers past 2^53 exactly.
+- `ax lint`: code under `cfg(not(test))` is checked; a cell's attribute is
+  read past `persist(..)`; `#[public]` fields and an app's own `File` or
+  `Command` are no errors; folders named `target*` are linted; `--fix`
+  leaves a manifest with nothing to migrate alone.
+- `ax add`: a cell id the app has is refused; the mod line goes after
+  inner attributes; `server` adds to a native table that exists; its
+  writes are all or nothing. `ax pin` to a checkout finds air's and
+  hotpatch's folders.
+
+### Changed
+
+- `ax dev` with nothing changed since the last build runs it without a
+  cargo run first.
+- `ax upgrade` runs a release's files from a new folder only its user can
+  write; it used a predictable name in the shared temp folder, where
+  another user could swap the install script between its check and its run.
+- An app bundle's `install.sh` and `uninstall.sh` say `[app] name` as
+  written: `$`, backticks or `$(…)` in it no longer run, or stop the
+  install halfway.
+- An app's Android signing key is made with keytool reading its password
+  from the key's file, never its command line.
+- A release web build whose wasm holds the build machine's home path is
+  refused, as the desktop binary already was.
+
+### Changed
+
+- ax reads, scales and writes PNGs itself (an app's icon and splash, `ax
+  shot`'s screenshots): the `image` crate is gone, 10 crates fewer in ax's
+  build.
+
+### Fixed
+
+- aio-rs's `install.sh` renames `ax` into place: an install cut short no
+  longer leaves no `ax` or half of one.
+- Bundles (`.tar.gz`, zips, `.deb`, AppImage) are made under a name of
+  their own and renamed once whole: a build cut short keeps the last one,
+  never a truncated file that `ax release --no-build` would publish.
+- An app's `install.sh` run again for the installed version copies it
+  beside the old folder first: a copy cut short keeps the app working.
+- An Android build remaps the workspace's paths (as the desktop build
+  does), not the app's folder alone.
+- A shallow clone (CI's default checkout) builds as `M.m.0-shallow`, which
+  `ax release` refuses, instead of a build number of 1.
+- `ax build` no longer panics on a staged `git mv` of a file whose name has
+  non-ASCII letters, and hashes the right path for it.
+- `ax remove` takes an app id only (a path named a folder elsewhere), and
+  rewrites `mimeapps.list` atomically.
+- An app without `[app] name` is named by its id in every package (no
+  hidden `.app`, no empty `Name=`).
+- `ax dev --web`: a markup edit after a hot patch reaches the page; an edit
+  to another workspace crate, a build script or a test rebuilds instead of
+  being patched away; a failed build keeps the last site served.
+### Fixed
+
+- A store in memory (`Handle::memory()`, a `#[cell(persist = false)]`
+  cell in an app) keeps its newest 1024 calls (and at most a snapshot's
+  256 more) and folds the older ones: its log grew in memory for as long
+  as the app ran (108 000 rows an hour for a selection moved 30 times a
+  second), with a copy of its whole state every 256 calls. Time travel
+  reaches the calls kept.
 
 ## [0.5.0] - 2026-11-26
 

@@ -242,7 +242,9 @@ that far. `floor` moves up only when old events are folded into a snapshot:
 `h.store(|s| s.fold_before(ms))` folds the events older than `ms` (ms
 since the epoch) and returns how many; travel before `floor` is refused
 (`nothing earlier is kept`). An app folds by itself what is older than
-`[history] keep` (default 90 days): at boot and every 256 commits.
+`[history] keep` (default 90 days): at boot and every 256 commits. A
+cell in memory (`Handle::memory()`, `#[cell(persist = false)]`) keeps
+its newest 1024 calls or more, and folds the rest as it goes.
 
 What it costs:
 

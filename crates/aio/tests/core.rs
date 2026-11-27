@@ -246,6 +246,28 @@ fn time_travel_and_rewind() {
 }
 
 #[test]
+fn a_store_in_memory_keeps_a_bounded_history() {
+    let h = Handle::<Todo>::memory();
+    let a = h.add("a").unwrap();
+    // Event n leaves the item done when n is even.
+    let done = |t: &Todo| t.items[&a].done;
+    for _ in 0..5_000 {
+        h.toggle(a).unwrap();
+    }
+    h.store(|s| {
+        // Its newest 1024 calls, and at most a snapshot's 256 more.
+        let n = s.events().unwrap().len();
+        assert!((1_024..1_024 + 256).contains(&n), "{n} events kept");
+        let oldest = s.events().unwrap()[0].seq;
+        assert_eq!(done(&s.state_at(oldest).unwrap()), oldest % 2 == 0, "time travel back to the oldest kept");
+        assert!(s.state_at(oldest - 1).is_ok(), "and to the state it ran on");
+        assert!(s.state_at(oldest - 2).unwrap_err().0.contains("folded"));
+    });
+    h.travel(Some(aio::TimeAsk::Undo)).unwrap();
+    assert!(done(&h.state()), "the state after event 5000");
+}
+
+#[test]
 fn folding_keeps_the_present_and_says_what_is_gone() {
     let (_d, p) = tmp();
     let h = Handle::<Todo>::open(&p).unwrap();

@@ -332,6 +332,10 @@ impl Db {
         &self.file
     }
 
+    pub(crate) fn in_memory(&self) -> bool {
+        self.own.is_none()
+    }
+
     /// The connection to use: inside this file's joint commit (or in
     /// memory) the shared one, else the store's own.
     pub(crate) fn conn(&self) -> Conn<'_> {
