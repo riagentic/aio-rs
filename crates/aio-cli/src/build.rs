@@ -71,7 +71,9 @@ pub fn app_of(pkg: &Pkg) -> Result<(App, aio::config::Config), String> {
     let icon = Some(dir.join("assets/icon.png")).filter(|p| p.exists());
     let version = crate::version::of(cfg.app.version.as_deref(), &pkg.version, &pkg.dirs)?;
     let schemes = cfg.app.schemes.clone();
-    Ok((App { id: cfg.app.id.clone(), name: cfg.app.name.clone(), version, icon, schemes }, cfg))
+    // `[app] name` is optional: every package names the app, by its id then.
+    let name = Some(&cfg.app.name).filter(|n| !n.trim().is_empty()).unwrap_or(&cfg.app.id).clone();
+    Ok((App { id: cfg.app.id.clone(), name, version, icon, schemes }, cfg))
 }
 
 /// The menu entry, written by `install.sh` with the installed binary's path.
@@ -1694,6 +1696,24 @@ mod tests {
         );
         run(&cli, "uninstall.sh", &[]);
         assert!(!bin.exists() && !install.exists());
+    }
+
+    #[test]
+    fn an_app_without_a_name_is_called_by_its_id() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("aio.toml"), "[app]\nid = \"notes\"\nversion = \"1.0.0\"\n").unwrap();
+        let pkg = crate::dev::Pkg {
+            name: "notes".into(),
+            dirs: vec![d.path().into()],
+            bin: d.path().join("notes"),
+            version: "0.1.0".into(),
+            dev_feature: None,
+            door_feature: None,
+            features: vec![],
+        };
+        let (app, _) = app_of(&pkg).unwrap();
+        assert_eq!(app.name, "notes", "never `.app`, `Name=` or an empty title");
+        assert!(desktop_entry(&app, "x").contains("\nName=notes\n"));
     }
 
     #[test]
