@@ -129,7 +129,7 @@ impl Pass {
         }
     }
 
-    /// jarsigner's: `-storepass:env <VAR>`, `-storepass:file <path>`.
+    /// jarsigner's and keytool's: `-storepass:env <VAR>`, `-storepass:file <path>`.
     fn jarsigner(&self, flag: &str) -> [String; 2] {
         match self {
             Pass::Env(v) => [format!("{flag}:env"), v.to_string()],
@@ -799,28 +799,27 @@ fn host_os() -> &'static str {
     std::env::consts::OS
 }
 
+/// keytool's arguments making app `id`'s key, its password read from `pass` (pure).
+fn keygen_args(id: &str, pass: &Pass) -> Vec<String> {
+    let fixed =
+        ["-genkeypair", "-storetype", "PKCS12", "-keyalg", "EC", "-groupname", "secp256r1", "-validity", "36500"];
+    let named = ["-alias".into(), id.into(), "-dname".into(), format!("CN={id}")];
+    fixed.map(String::from).into_iter().chain(named).chain(pass.jarsigner("-storepass")).collect()
+}
+
 /// aio's signing key for app `id`: made once (keytool), kept in the keys dir.
 fn key(id: &str, jdk: &Path) -> Result<Signing, String> {
     let dir = crate::release::keys_dir();
     aio::paths::private_dir(&dir).map_err(|e| e.to_string())?;
     let ks = dir.join(format!("{id}.android.p12"));
     let pass_file = dir.join(format!("{id}.android.pass"));
+    let pass = Pass::File(pass_file.clone());
     if !ks.exists() {
-        let pass = format!("{:032x}", u128::from_le_bytes(aio::random_bytes::<16>()));
-        aio::paths::write_atomic(&pass_file, pass.as_bytes(), true).map_err(|e| e.to_string())?;
+        let secret = format!("{:032x}", u128::from_le_bytes(aio::random_bytes::<16>()));
+        aio::paths::write_atomic(&pass_file, secret.as_bytes(), true).map_err(|e| e.to_string())?;
         let st = Command::new(jdk.join("bin").join(exe("keytool", host_os())))
-            .args([
-                "-genkeypair",
-                "-storetype",
-                "PKCS12",
-                "-keyalg",
-                "EC",
-                "-groupname",
-                "secp256r1",
-                "-validity",
-                "36500",
-            ])
-            .args(["-alias", id, "-dname", &format!("CN={id}"), "-storepass", &pass, "-keystore"])
+            .args(keygen_args(id, &pass))
+            .arg("-keystore")
             .arg(&ks)
             .output()
             .map_err(|e| format!("keytool: {e}"))?;
@@ -829,7 +828,7 @@ fn key(id: &str, jdk: &Path) -> Result<Signing, String> {
         }
         eprintln!("ax build: made the Android signing key {} (back it up: updates need it)", ks.display());
     }
-    Ok(Signing { keystore: ks, alias: id.to_string(), pass: Pass::File(pass_file), key_pass: None })
+    Ok(Signing { keystore: ks, alias: id.to_string(), pass, key_pass: None })
 }
 
 /// The key aio's APKs are signed with when no keystore is named (aio's
@@ -1604,6 +1603,9 @@ mod tests {
         );
         assert_eq!(s.pass.apksigner(), "env:AIO_ANDROID_KEYSTORE_PASSWORD", "the password never on a command line");
         assert_eq!(Pass::File("/k/p".into()).jarsigner("-storepass"), ["-storepass:file", "/k/p"]);
+        let made = keygen_args("notes", &Pass::File("/k/notes.android.pass".into()));
+        assert!(made.ends_with(&["-storepass:file".into(), "/k/notes.android.pass".into()]), "{made:?}");
+        assert!(made.windows(2).any(|w| w == ["-alias", "notes"]) && made.contains(&"CN=notes".into()), "{made:?}");
         // CI: the environment names it, alias and key password too.
         let ci = env(&[
             ("AIO_ANDROID_KEYSTORE", "keys/up.jks"),
