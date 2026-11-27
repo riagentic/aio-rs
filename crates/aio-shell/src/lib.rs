@@ -19,8 +19,8 @@ pub struct Window {
     /// a side; `Window::of` gives the app's. Unset: the app's monogram (its
     /// title's letter in its hue, aio's generated icon).
     pub icon: Option<&'static [u8]>,
-    /// The background until the page paints, `[light, dark]` by the OS theme
-    ///; unset: the kit's page background.
+    /// The background until the page paints, `[light, dark]` by the OS
+    /// theme; unset: the kit's page background.
     pub background: Option<[&'static str; 2]>,
     /// The page's language, `<html lang>` (screen readers and spellcheck
     /// read it, WCAG 3.1.1); unset: `en`.
