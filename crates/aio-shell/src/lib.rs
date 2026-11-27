@@ -877,9 +877,13 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
                 ENDING.store(true, std::sync::atomic::Ordering::SeqCst);
                 eprintln!("[aio] {}: asked to stop", dirs.id);
                 STOP_ASKED.store(true, std::sync::atomic::Ordering::Relaxed);
-                if let Some(c) = ctl.lock().await.as_mut() {
-                    _ = c.write_all(b"quit\n").await;
-                }
+                // Bounded: a runtime that reads nothing (a dialog up) never holds the stop.
+                let quit = async {
+                    if let Some(c) = ctl.lock().await.as_mut() {
+                        _ = c.write_all(b"quit\n").await;
+                    }
+                };
+                _ = tokio::time::timeout(QUIT_BUDGET, quit).await;
                 if tokio::time::timeout(QUIT_BUDGET, child.wait()).await.is_err() {
                     _ = child.kill().await;
                 }
