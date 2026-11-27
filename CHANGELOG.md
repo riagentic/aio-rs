@@ -188,6 +188,9 @@ version may break things.
   called at every commit, holding what it captured (a view mounted again
   added one each time; one holding its own cell's handle kept the cell
   alive for good).
+- A queued effect's key (`Mode::Queue`, the default; `.per(&id)` makes
+  one per id) is forgotten once its last effect ends: each key's queue
+  end was kept for the cell's life.
 
 ## [0.5.0] - 2026-11-26
 

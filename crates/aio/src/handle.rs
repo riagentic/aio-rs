@@ -1626,6 +1626,8 @@ impl Drop for Ended {
             rs.retain(|(id, _)| *id != self.id);
             if rs.is_empty() {
                 running.remove(&self.key);
+                // The key's last: the next queued one waits for none.
+                lock(&self.inner.tails).remove(&self.key);
             }
         }
         drop(running);
@@ -1752,6 +1754,28 @@ mod tests {
         pub fn set(&mut self, note: String) {
             self.note = note;
         }
+
+        /// A queued effect of its own key per `n`.
+        pub fn fetch(&mut self, cx: &Cx, n: u32) -> Result {
+            cx.run(Effect::new("fetch", |_: Handle<Probe>| async {}).per(&n)?);
+            Ok(())
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn queued_effects_of_many_keys_leave_nothing_once_ended() {
+        let h = Handle::<Probe>::memory();
+        for n in 0..100 {
+            h.fetch(n).unwrap();
+        }
+        for _ in 0..300 {
+            if h.pending(None) == 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert_eq!(h.pending(None), 0);
+        assert_eq!(super::lock(&h.raw.inner.tails).len(), 0, "no key's queue is kept once it ran");
     }
 
     #[test]
