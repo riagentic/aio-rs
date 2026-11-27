@@ -703,12 +703,11 @@ fn manifest(changed: &[PathBuf]) -> bool {
 }
 
 /// The files the build of `artifact` read, from cargo's dep-info beside it
-/// (`<bin>.d`), none of cargo's own or the build folder's: `aio.toml`,
-/// `include_str!` files, an aio-rs checkout the app depends on by path.
-pub fn deps_of(artifact: &Path) -> Vec<PathBuf> {
+/// (`<bin>.d`), none of cargo's own or the build folder `target`'s:
+/// `aio.toml`, `include_str!` files, an aio-rs checkout the app depends on
+/// by path.
+pub fn deps_of(artifact: &Path, target: &Path) -> Vec<PathBuf> {
     let Ok(text) = std::fs::read_to_string(artifact.with_extension("d")) else { return vec![] };
-    // `<target>/<triple>/<profile>/<bin>`.
-    let target = artifact.ancestors().nth(3).unwrap_or(artifact);
     crate::watch::dep_info(&text, &crate::watch::not_the_apps(target))
 }
 
@@ -1312,7 +1311,7 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
         }
     };
     if let (Some(b), false) = (&bin, matches!(watching, Watching::Only(_))) {
-        w.add_files(deps_of(b));
+        w.add_files(deps_of(b, &target));
     }
     let mut running = bin.as_deref().and_then(digest);
     let launched_bin = bin.is_some();
@@ -1587,7 +1586,7 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
         };
         let took = started.elapsed().as_secs_f64();
         if !matches!(watching, Watching::Only(_)) {
-            w.add_files(deps_of(&bin));
+            w.add_files(deps_of(&bin, &target));
         }
         // Red to green: said, and off the page, whether or not it restarts.
         if std::mem::take(&mut red) {
@@ -1954,7 +1953,7 @@ fn resume(pkg: &Pkg, name: &str, target: &Path, stop: &Stop, cwd: &Path) -> Opti
     let manifests =
         pkg.dirs.iter().map(|d| d.join("Cargo.toml")).chain([root.join("Cargo.lock"), root.join("Cargo.toml")]);
     let newer = |f: &PathBuf| std::fs::metadata(f).and_then(|m| m.modified()).is_ok_and(|t| t > at);
-    if deps_of(&fat.exe).into_iter().chain(manifests).any(|f| !now.contains_key(&f) && newer(&f)) {
+    if deps_of(&fat.exe, target).into_iter().chain(manifests).any(|f| !now.contains_key(&f) && newer(&f)) {
         return None;
     }
     let built = crate::reload::Built::of(read, at);
@@ -2968,14 +2967,20 @@ mod tests {
 
     #[test]
     fn the_files_a_build_read_come_from_its_dep_info() {
+        // The build folder inside the workspace (`CARGO_TARGET_DIR=target`):
+        // the workspace's own files are still the app's.
         let d = tempfile::tempdir().unwrap();
         let target = d.path().join("target");
-        let bin = target.join("x86").join("desktop-dev").join("notes");
+        let bin = dev_bin(&target, "notes");
         std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
-        let gen_rs = target.join("x86/desktop-dev/build/out/gen.rs");
-        std::fs::write(bin.with_extension("d"), format!("{}: /w/aio.toml {}\n", bin.display(), gen_rs.display()))
-            .unwrap();
-        assert_eq!(deps_of(&bin), [PathBuf::from("/w/aio.toml")], "not the build folder's own");
-        assert_eq!(deps_of(&d.path().join("none")), Vec::<PathBuf>::new());
+        let gen_rs = target.join(PROFILE).join("build/out/gen.rs");
+        let toml = d.path().join("aio.toml");
+        std::fs::write(
+            bin.with_extension("d"),
+            format!("{}: {} {}\n", bin.display(), toml.display(), gen_rs.display()),
+        )
+        .unwrap();
+        assert_eq!(deps_of(&bin, &target), [toml], "not the build folder's own");
+        assert_eq!(deps_of(&d.path().join("none"), &target), Vec::<PathBuf>::new());
     }
 }

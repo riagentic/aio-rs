@@ -921,7 +921,7 @@ pub fn dev_then(
     let (w, rx) = crate::watch::Watch::new(&paths)?;
     // What the wasm build read beside the app's folders (`aio.toml`, an aio-rs checkout).
     let deps = dev.site.target.join("wasm32-unknown-unknown").join("debug").join(format!("{}.wasm", dev.site.lib));
-    w.add_files(crate::dev::deps_of(&deps));
+    w.add_files(crate::dev::deps_of(&deps, &dev.site.target));
     let cwd = std::env::current_dir().unwrap_or_default();
     let said_live = live.clone();
     let http = aio::http::Http::default()
@@ -1065,7 +1065,7 @@ pub fn dev_then(
                         );
                     }
                     Remade::Built(Ok((_, base))) => {
-                        w.add_files(crate::dev::deps_of(&deps));
+                        w.add_files(crate::dev::deps_of(&deps, &dev.site.target));
                         built = snapshot;
                         hot = dev.session(base);
                         // Red to green: said; the page drops its errors as it reloads.
