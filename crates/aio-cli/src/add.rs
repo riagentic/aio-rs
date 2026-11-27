@@ -390,6 +390,21 @@ pub fn run(root: &Path, kind: Kind, name: &str, json: bool) -> Result<String, St
             return Err(format!("{}: the app has a module {snake} already", src.join(&snake).display()));
         }
     }
+    // A cell's id is its stored row's name: two cells of one id share it.
+    if kind == Kind::Cell {
+        let mut f = crate::lint::rust::Facts::default();
+        let dirs: Vec<PathBuf> = std::iter::once(root.join("src")).chain(core.clone()).collect();
+        for (file, text) in crate::hotpatch::sources_of(&dirs) {
+            let rel = file.strip_prefix(root).unwrap_or(&file).to_string_lossy().replace('\\', "/");
+            crate::lint::rust::file(&rel, &text, false, false, &mut f);
+        }
+        if let Some(c) = f.cells.iter().find(|c| c.id == snake) {
+            return Err(format!(
+                "{}:{}: the app has a cell of id {snake} already ({}): name it apart",
+                c.file, c.line, c.name
+            ));
+        }
+    }
     let lib_new = with_mod(&lib, &snake, kind == Kind::Server)
         .ok_or_else(|| format!("src/lib.rs declares a module {snake} already"))?;
     // In an app with a core crate a cell or server functions go there,
@@ -842,6 +857,11 @@ mod tests {
         );
         let before = get("src/lib.rs");
         assert!(run(d.path(), Kind::Cell, "tally", false).unwrap_err().contains("already"));
+        let e = run(d.path(), Kind::Cell, "counter", false).unwrap_err();
+        assert!(
+            e.starts_with("src/lib.rs:") && e.contains("a cell of id counter already (Counter)"),
+            "the template's: {e}"
+        );
         assert_eq!(get("src/lib.rs"), before, "nothing changed");
         let said: serde_json::Value =
             serde_json::from_str(&run(d.path(), Kind::Server, "tools", true).unwrap()).unwrap();
