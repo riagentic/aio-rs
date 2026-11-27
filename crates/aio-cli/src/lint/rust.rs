@@ -536,6 +536,8 @@ impl<'ast> Visit<'ast> for Checks<'_> {
             _ = attr.parse_nested_meta(|m| {
                 if m.path.is_ident("id") {
                     id = Some(m.value()?.parse::<syn::LitStr>()?.value());
+                } else if m.input.peek(syn::token::Paren) {
+                    m.input.parse::<TokenTree>()?; // `persist(…)`, `transaction(…)`
                 } else if m.input.peek(syn::Token![=]) {
                     visible |= m.path.is_ident("visible");
                     m.value()?.parse::<Expr>()?;
@@ -557,7 +559,7 @@ impl<'ast> Visit<'ast> for Checks<'_> {
         for field in &s.fields {
             let Some(ident) = &field.ident else { continue };
             let field_name = ident.to_string();
-            if has(&field.attrs, "server") || !secrets::credential(&field_name) {
+            if has(&field.attrs, "server") || has(&field.attrs, "public") || !secrets::credential(&field_name) {
                 continue;
             }
             self.push(

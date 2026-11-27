@@ -47,6 +47,32 @@ pub struct Filtered {
 }
 
 #[test]
+fn a_cells_attribute_is_read_whole_and_public_fields_are_meant() {
+    let d = project(&[(
+        "src/cell.rs",
+        r#"
+#[cell(persist(exclude = ["draft"]), id = "board")]
+pub struct Kanban {
+    pub draft: String,
+}
+
+#[cell(id = "kanban")]
+pub struct Other {
+    #[public]
+    pub api_key: String,
+}
+
+#[cell(transaction(retries = 3), visible = only_mine)]
+pub struct Mine {
+    pub token: String,
+}
+"#,
+    )]);
+    let r = lint(d.path());
+    assert!(r.issues.iter().all(|i| i.area != "security" && i.area != "cells"), "{:?}", r.issues);
+}
+
+#[test]
 fn code_built_without_tests_is_checked() {
     let d = project(&[(
         "src/lib.rs",
