@@ -43,6 +43,21 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// The paths `git status --porcelain=v1 -z` names (pure): each entry's,
+/// and after a rename's or a copy's, the old path, its own entry unprefixed.
+fn changed(status: &str) -> Vec<String> {
+    let mut out = vec![];
+    let mut entries = status.split('\0');
+    while let Some(e) = entries.next() {
+        let Some(path) = e.get(3..).filter(|p| !p.is_empty()) else { continue };
+        out.push(path.to_string());
+        if e.get(..2).is_some_and(|xy| xy.contains(['R', 'C'])) {
+            out.extend(entries.next().map(String::from));
+        }
+    }
+    out
+}
+
 /// The tree of `dirs`: its commit, and what in `dirs` differs from it.
 pub fn tree(dirs: &[PathBuf]) -> Tree {
     let dir = dirs.first()?;
@@ -51,7 +66,7 @@ pub fn tree(dirs: &[PathBuf]) -> Tree {
     let mut paths: Vec<String> = dirs
         .iter()
         .filter_map(|d| git(d, &["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", "."]))
-        .flat_map(|s| s.split('\0').filter(|e| e.len() > 3).map(|e| e[3..].to_string()).collect::<Vec<_>>())
+        .flat_map(|s| changed(&s))
         .collect();
     paths.sort();
     paths.dedup();
@@ -217,5 +232,12 @@ mod tests {
         assert_eq!(tree(std::slice::from_ref(&dir)).unwrap().1.unwrap(), one, "the same edit, the same hash");
         std::fs::write(dir.join("src/new.rs"), "n").unwrap();
         assert_ne!(tree(std::slice::from_ref(&dir)).unwrap().1.unwrap(), one, "an untracked file counts");
+        // A rename's old name follows it unprefixed: read as a path, not cut as a status.
+        std::fs::write(dir.join("a日.rs"), "j").unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-q", "-m", "y"]);
+        git(&["mv", "a日.rs", "src/b.rs"]);
+        assert!(tree(std::slice::from_ref(&dir)).unwrap().1.is_some());
+        assert_eq!(changed("R  src/b.rs\0a日.rs\0 M src/a.rs\0"), ["src/b.rs", "a日.rs", "src/a.rs"]);
     }
 }
