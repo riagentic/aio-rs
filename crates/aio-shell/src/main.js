@@ -612,7 +612,7 @@ app.whenReady().then(() => {
       else if (arg('no-open')) console.error(`[aio-shell] not opened (AIORT_NO_OPEN, a contained run): ${r.open}`)
       else {
         st.opened = Date.now()
-        shell.openExternal(r.open)
+        shell.openExternal(r.open).catch((e) => console.error(`[aio-shell] could not open ${G.origin(r.open)}: ${e.message}`))
       }
       return { action: 'deny' }
     })
@@ -1031,7 +1031,8 @@ app.whenReady().then(() => {
       const src = e.sourceId ? ` src=${String(e.sourceId).slice(0, 512).replace(/\s/g, '%20')}${line}` : ''
       console.error(`${word} [page] ${String(e.message).slice(0, 8192).replace(/\n/g, '\\n')}${src}`)
     })
-    w.loadURL('aio://app/')
+    // A load cut short (a crashed renderer reloaded meanwhile) is said, not thrown.
+    w.loadURL('aio://app/').catch((e) => console.error(`[aio-shell] the page did not load: ${e.message}`))
   }
 })
 app.on('window-all-closed', () => app.quit())
