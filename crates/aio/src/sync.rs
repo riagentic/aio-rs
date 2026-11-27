@@ -1738,51 +1738,67 @@ struct Saved {
 /// and calls still wait in it, the file is kept aside, never dropped, and
 /// said (aio's `sync-orphan-queue`): those calls were made on another
 /// shape of the cell; send them by hand, or delete the file to drop them.
-fn kept_aside(k: &Kind, file: &std::path::Path, s: &Saved) -> bool {
+/// One that can't be kept aside fails the open ([`moved_aside`]).
+fn kept_aside(k: &Kind, file: &std::path::Path, s: &Saved) -> std::io::Result<bool> {
     if s.cell == k.id && s.v == k.version {
-        return true;
+        return Ok(true);
     }
     if !s.pending.is_empty() {
-        let kept = aside(file, &format!("orphan-{}-v{}", s.cell, s.v), s)
-            .and_then(|p| std::fs::remove_file(file).map(|()| p))
-            .map_or_else(|e| format!("not moved: {e}"), |p| format!("kept as {}", p.display()));
+        let kept = moved_aside(file, &format!("orphan-{}-v{}", s.cell, s.v), s)?;
         let msg = format!(
             "{}: {} calls made offline on {} version {} never reached the server and this build can't send them \
-             ({} version {}): {kept}",
+             ({} version {}): kept as {}",
             k.id,
             s.pending.len(),
             s.cell,
             s.v,
             k.id,
-            k.version
+            k.version,
+            kept.display()
         );
         eprintln!("[aio] WARN {msg}");
         crate::report::tell_kept("sync:orphan-queue", &msg);
     }
-    false
+    Ok(false)
+}
+
+/// `s`, in `file`, kept aside ([`aside`]) and `file` removed: where it went.
+/// Else an error naming `file`, left as it is: the copy that opens on it
+/// would save over the calls waiting in it.
+fn moved_aside(file: &std::path::Path, tag: &str, s: &Saved) -> std::io::Result<std::path::PathBuf> {
+    aside(file, tag, s).and_then(|p| std::fs::remove_file(file).map(|()| p)).map_err(|e| {
+        std::io::Error::new(
+            e.kind(),
+            format!(
+                "{}: {} calls waiting in the saved copy can't be kept aside ({e}); it is left as it is, open it again once it can be",
+                file.display(),
+                s.pending.len()
+            ),
+        )
+    })
 }
 
 /// Is the saved copy `s` (in `file`) this user's: opened as `user` and,
 /// once the server said who this copy is (`said`), seen as them? Another
 /// user's is never shown and its calls never sent as this one: with calls
-/// waiting it is kept aside (`<file>.other-user-<ms>`) and said.
-fn of_user(k: &Kind, file: &std::path::Path, s: &Saved, user: &str, said: Option<&str>) -> bool {
+/// waiting it is kept aside (`<file>.other-user-<ms>`) and said; one that
+/// can't be fails the open ([`moved_aside`]).
+fn of_user(k: &Kind, file: &std::path::Path, s: &Saved, user: &str, said: Option<&str>) -> std::io::Result<bool> {
     if s.user == user && (s.seen.is_empty() || said.is_none_or(|u| u == s.seen)) {
-        return true;
+        return Ok(true);
     }
     if !s.pending.is_empty() {
-        let kept = aside(file, "other-user", s)
-            .and_then(|p| std::fs::remove_file(file).map(|()| p))
-            .map_or_else(|e| format!("not moved: {e}"), |p| format!("kept as {}", p.display()));
+        let kept = moved_aside(file, "other-user", s)?;
         let msg = format!(
-            "{}: {} calls made offline by another user were not sent, and their copy is not shown: {kept}",
+            "{}: {} calls made offline by another user were not sent, and their copy is not shown: kept as {}",
             k.id,
-            s.pending.len()
+            s.pending.len(),
+            kept.display()
         );
         eprintln!("[aio] WARN {msg}");
         crate::report::tell_kept("sync:other-user", &msg);
     }
-    false
+    Ok(false)
 }
 
 /// The copy saved in `file`, if any. One whose content is damaged (torn
@@ -1813,12 +1829,19 @@ fn read_saved(k: &Kind, file: &std::path::Path) -> std::io::Result<Option<Saved>
             at += 1;
             continue;
         }
-        break std::fs::rename(file, &p).map_or_else(|e| format!("not moved: {e}"), |()| format!("kept as {}", p.display()));
+        // Left where it is, the copy that opens would save over it.
+        break std::fs::rename(file, &p).map(|()| p).map_err(|e| {
+            std::io::Error::new(
+                e.kind(),
+                format!("{}: the saved copy can't be read ({why}) nor kept aside ({e}); it is left as it is, open it again once it can be", file.display()),
+            )
+        })?;
     };
     let msg = format!(
-        "{}: the saved copy {} can't be read ({why}): calls made offline in it are not sent; {kept}",
+        "{}: the saved copy {} can't be read ({why}): calls made offline in it are not sent; kept as {}",
         k.id,
-        file.display()
+        file.display(),
+        kept.display()
     );
     eprintln!("[aio] WARN {msg}");
     crate::report::tell_kept("sync:unreadable-copy", &msg);
@@ -2514,8 +2537,11 @@ impl RawRemote {
         let saved: Option<Saved> = match claimed.as_ref().and_then(|(_, n)| n.as_deref()) {
             Some(n) => Some(n.clone()),
             None => file.as_deref().map(|f| read_saved(k, f)).transpose()?.flatten(),
-        }
-        .filter(|s| file.as_deref().is_none_or(|f| kept_aside(k, f, s) && of_user(k, f, s, user, None)));
+        };
+        let saved = match (saved, file.as_deref()) {
+            (Some(s), Some(f)) => (kept_aside(k, f, &s)? && of_user(k, f, &s, user, None)?).then_some(s),
+            (saved, _) => saved,
+        };
         // A saved copy holds what it held.
         let paths = match &saved {
             Some(s) if paths.is_empty() => s.paths.clone(),
@@ -2539,7 +2565,10 @@ impl RawRemote {
             Err(e) => return Err(e),
         };
         let said = first.as_ref().and_then(|(_, m)| m["user"].as_str()).map(String::from);
-        let saved = saved.filter(|s| file.as_deref().is_none_or(|f| of_user(k, f, s, user, said.as_deref())));
+        let saved = match (saved, file.as_deref()) {
+            (Some(s), Some(f)) => of_user(k, f, &s, user, said.as_deref())?.then_some(s),
+            (saved, _) => saved,
+        };
         let seen = said.or_else(|| saved.as_ref().map(|s| s.seen.clone())).unwrap_or_default();
         let pending = saved.as_ref().map(|s| s.pending.clone()).unwrap_or_default();
         let limits = first.as_ref().map(|(_, m)| m["limits"].clone());

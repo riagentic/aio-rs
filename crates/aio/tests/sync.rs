@@ -1532,6 +1532,32 @@ async fn calls_waiting_are_not_sent_once_the_server_says_another_user() {
     assert!(saved(&file).contains("\"seen\":\"bob\""));
 }
 
+/// Another user's saved calls that can't be kept aside (the folder refuses
+/// writes) are never saved over: the open fails, naming the file, and
+/// keeps them aside once it can.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn another_users_calls_that_cant_be_kept_aside_are_never_saved_over() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let (folder, file) = (dir.path().join("d"), dir.path().join("d/copy.json"));
+    std::fs::create_dir(&folder).unwrap();
+    let (a, _) = Remote::<Board>::connect_later(None, "ana", &file).await.unwrap();
+    a.add("made as ana".into()).unwrap();
+    drop(a);
+    let was = std::fs::read(&file).unwrap();
+    let mode = |m: u32| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(m)).unwrap();
+    mode(0o500);
+    let e = Remote::<Board>::connect_later(None, "bob", &file).await.err().expect("refused: the open fails");
+    mode(0o700);
+    assert!(e.to_string().contains(&file.display().to_string()), "{e}");
+    assert_eq!(std::fs::read(&file).unwrap(), was, "never saved over");
+    let (b, _) = Remote::<Board>::connect_later(None, "bob", &file).await.unwrap();
+    assert_eq!(b.pending(), 0);
+    let kept = asides(&folder, "copy.other-user-");
+    assert!(kept.len() == 1 && std::fs::read_to_string(&kept[0]).unwrap().contains("made as ana"));
+}
+
 /// Calls made while another user's waiting calls are being kept aside are
 /// never dropped with them: each is sent, or refused and said.
 #[tokio::test(flavor = "multi_thread")]

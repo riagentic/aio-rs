@@ -178,6 +178,11 @@ version may break things.
   dead session's) keeps the calls made while they were being written
   aside: they were dropped with them, never sent, refused or said (~20
   in a test making a call every 50 µs).
+- A saved copy whose waiting calls can't be kept aside (another
+  user's, another version's, a damaged file's; the folder refusing
+  writes, a file held on Windows) fails the open, naming the file and
+  leaving it as it is: the copy opened anyway and its first save wrote
+  over those calls.
 
 ## [0.5.0] - 2026-11-26
 
