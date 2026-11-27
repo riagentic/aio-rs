@@ -90,8 +90,7 @@ pub fn upgrade(to: Option<&str>, checkout: Option<&Path>) -> Result<String, Stri
     for tag in tags {
         let version = tag.trim_start_matches('v');
         let url = crate::release::aio_release_url(version);
-        let tmp = std::env::temp_dir().join(format!("ax-upgrade-{}", std::process::id()));
-        std::fs::create_dir_all(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
+        let tmp = scratch(&std::env::temp_dir())?;
         let sums =
             aio_shell::runtime::download(&format!("{url}/SHA256SUMS"), &tmp.join("SHA256SUMS"), &mut |_, _| true);
         let r = match sums {
@@ -113,6 +112,16 @@ pub fn upgrade(to: Option<&str>, checkout: Option<&Path>) -> Result<String, Stri
         false => format!("; no release files yet for {}", unready.join(", ")),
     };
     Ok(format!("ax {have} is up to date (ax upgrade {have} installs it again){unready}"))
+}
+
+/// A new folder in `temp` for one release's files, this user's alone: in a
+/// shared temp folder, nobody can swap the script between its check and its run.
+fn scratch(temp: &Path) -> Result<PathBuf, String> {
+    let tmp = temp.join(format!("ax-upgrade-{}", aio::uuid_v4().simple()));
+    std::fs::create_dir(&tmp)
+        .and_then(|()| aio::paths::private_dir(&tmp))
+        .map_err(|e| format!("{}: {e}", tmp.display()))?;
+    Ok(tmp)
 }
 
 /// The tags in `newest_first` newer than ax's version `have` (pure):
@@ -250,6 +259,22 @@ mod tests {
         if let Some(k) = pinned() {
             assert!(aio_config::update::raw_key(k).is_ok(), "release.pub: {k}");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_release_runs_from_a_new_folder_no_one_else_can_write() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        // Another user's folder under the name a run would take, open to all.
+        let planted = d.path().join(format!("ax-upgrade-{}", std::process::id()));
+        std::fs::create_dir(&planted).unwrap();
+        std::fs::set_permissions(&planted, std::fs::Permissions::from_mode(0o777)).unwrap();
+        std::fs::write(planted.join("install.sh"), "planted").unwrap();
+        let (a, b) = (scratch(d.path()).unwrap(), scratch(d.path()).unwrap());
+        assert!(a != planted && a != b, "{a:?} {b:?}");
+        assert_eq!(std::fs::read_dir(&a).unwrap().count(), 0);
+        assert_eq!(std::fs::metadata(&a).unwrap().permissions().mode() & 0o777, 0o700);
     }
 
     #[test]
