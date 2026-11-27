@@ -218,6 +218,8 @@ fn staged(dir: &Path, current: &str, wanted: &dyn Fn(&Manifest) -> bool) -> Opti
     std::fs::read_dir(dir.join("versions"))
         .ok()?
         .flatten()
+        // Not a stage a crash left (`.<version>.partial`): it holds its manifest before it is whole.
+        .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
         .filter_map(|e| read_json::<Manifest>(&e.path().join("release.json")))
         .filter(|m| up::compare(&m.release.version, current) == Some(std::cmp::Ordering::Greater))
         .filter(|m| !gone.contains(&m.release.version) && wanted(m))
@@ -3115,6 +3117,18 @@ mod tests {
         let vd = d.join("versions").join(version);
         std::fs::create_dir_all(&vd).unwrap();
         std::fs::write(vd.join("release.json"), aio::serde_json::to_vec(&m).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_stage_a_crash_left_is_no_release() {
+        let t = tempfile::tempdir().unwrap();
+        let (k, _) = up::keygen().unwrap();
+        stage_fake(t.path(), &k, "1.5.0", "stable");
+        assert!(staged(t.path(), "1.0.0", &|_| true).is_some());
+        // Killed between its manifest and its rename into place.
+        let v = t.path().join("versions");
+        std::fs::rename(v.join("1.5.0"), v.join(".1.5.0.partial")).unwrap();
+        assert!(staged(t.path(), "1.0.0", &|_| true).is_none());
     }
 
     /// "Not this release" holds with `auto` too: what was staged before the
