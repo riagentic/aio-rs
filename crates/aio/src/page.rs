@@ -77,11 +77,6 @@ window.__aioRun = (code) => {
   document.head.appendChild(s);
 };";
 
-
-
-
-
-
 /// The page's `<body>`: the root, `bridge`, the render probe,
 /// air's interpreter (`air::PAGE_JS`: it keeps typed text itself, and
 /// talks to `window.__aioWire` with no socket) and the page scripts that
@@ -96,7 +91,6 @@ pub fn body(bridge: &str) -> String {
         overlay(cfg!(feature = "dev"))
     )
 }
-
 
 /// The dev overlay's script tag in a dev build, else nothing (the web
 /// build's page takes it too).
@@ -150,8 +144,6 @@ pub const ID_AUDIT: &str = "(() => {
   };
   window.addEventListener('load', () => setTimeout(window.__aioAuditIds, 1000));
 })();";
-
-
 
 /// The render probe (aio vitals' render meter): how long the page held
 /// each update from the app before its frame, graded by `[vitals] render`
@@ -317,7 +309,6 @@ pub const FOCUS: &str = "new MutationObserver((ms) => {
   if (el.hasAttribute('data-select') && el.select) el.select();
 }).observe(document.body, { childList: true, subtree: true });";
 
-
 /// What a drag carries: a view's `ondragstart` runs after the browser has
 /// moved on (its handler runs in the app, after the event), so its
 /// `set_data` never reaches the drop. The page sets it instead, in the dragstart
@@ -327,7 +318,6 @@ pub const DRAG: &str = "document.addEventListener('dragstart', (e) => {
   const el = e.target instanceof Element && e.target.closest('[data-drag]');
   if (el && e.dataTransfer) e.dataTransfer.setData('text/plain', el.getAttribute('data-drag'));
 }, true);";
-
 
 /// A modal dialog (`[aria-modal=true]`, the kit's `Modal`) holds the
 /// keyboard (aio's `onModalKey`): focus on the box itself moves to its first
@@ -378,7 +368,6 @@ pub const DIALOG: &str = "(() => {
     else if (!e.shiftKey && (!inside || a === last)) { e.preventDefault(); first.focus(); }
   });
 })();";
-
 
 /// Dev builds only: the page's problems on the page (aio dev-overlay), where
 /// the person is looking. Plain DOM (the renderer may be what broke), one
@@ -449,7 +438,6 @@ pub const OVERLAY: &str = "(() => {
 #[cfg(test)]
 mod tests {
     use super::*;
-
 
     #[test]
     fn the_page_runs_only_its_own_scripts_and_never_eval() {
