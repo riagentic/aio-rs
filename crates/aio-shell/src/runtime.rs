@@ -126,10 +126,12 @@ pub fn root() -> PathBuf {
 /// Where this version lives: `AIORT_RUNTIME`, else the one bundled beside
 /// the app's binary ([`BUNDLED`]), else the store.
 pub fn dir() -> PathBuf {
-    match std::env::var_os("AIORT_RUNTIME") {
-        Some(p) if !p.is_empty() => p.into(),
-        _ => bundled().unwrap_or_else(|| root().join(format!("{VERSION}-{}", slug()))),
-    }
+    given().or_else(bundled).unwrap_or_else(|| root().join(format!("{VERSION}-{}", slug())))
+}
+
+/// The runtime `AIORT_RUNTIME` names; set empty is unset.
+pub(crate) fn given() -> Option<PathBuf> {
+    std::env::var_os("AIORT_RUNTIME").filter(|p| !p.is_empty()).map(PathBuf::from)
 }
 
 /// The folder beside the app's binary that holds its own runtime, in an
@@ -400,7 +402,7 @@ pub fn ensure_as(
     // Referenced, so no linker drops the marks from an app's binary.
     std::hint::black_box((PINNED, PINNED_SHAS));
     let dir = dir();
-    if std::env::var_os("AIORT_RUNTIME").is_some() {
+    if given().is_some() {
         return match exe(&dir).exists() {
             true => Ok(dir),
             false => {
@@ -437,7 +439,7 @@ pub fn ensure_as(
 /// This start may download Electron: none was given, none is bundled, and
 /// the shared one is not here yet.
 pub(crate) fn may_download() -> bool {
-    std::env::var_os("AIORT_RUNTIME").is_none() && bundled().is_none() && !usable(std::env::consts::OS, &dir())
+    given().is_none() && bundled().is_none() && !usable(std::env::consts::OS, &dir())
 }
 
 /// In a runtime: when an app last started from it, an ISO time (aio's
@@ -1483,7 +1485,7 @@ mod tests {
     #[test]
     fn the_store_is_aios() {
         let d = dir();
-        if std::env::var_os("AIORT_RUNTIME").is_none() && bundled().is_none() {
+        if given().is_none() && bundled().is_none() {
             assert_eq!(d, root().join(format!("{VERSION}-{}", slug())));
         }
         if std::env::var_os("AIO_SHARED_ELECTRON_DIR").is_none() {

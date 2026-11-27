@@ -781,7 +781,7 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
         // The store learns this app starts from it (and its macOS window), in
         // aio's record, and sheds what nothing does; a runtime bundled with
         // the app is none of its business.
-        if std::env::var_os("AIORT_RUNTIME").is_none() && rt.starts_with(runtime::root()) {
+        if runtime::given().is_none() && rt.starts_with(runtime::root()) {
             let root = runtime::root();
             let name = rt.file_name().unwrap_or_default().to_string_lossy().into_owned();
             // The installed program: an AppImage's file, not its mount.
