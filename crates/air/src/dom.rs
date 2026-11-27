@@ -59,6 +59,7 @@ pub(crate) mod op {
     pub const EVAL_SEND: u8 = 15;
     pub const STYLE: u8 = 16;
     pub const MORPH: u8 = 17;
+    pub const EVAL_END: u8 = 18;
 }
 
 /// An event hole's handler: the page's event, and its flow (stop, prevent).
@@ -165,6 +166,13 @@ impl Dom {
             (Some((a, _)), Some(s)) => s.unplace(a),
             (Some((a, b)), None) => _ = self.op(op::REMOVE).u32(a).u32(b),
             (None, _) => {}
+        }
+    }
+    /// Script `id` ends: its replies are dropped, and a page script still
+    /// running (a listener's) is told, so it holds nothing and sends nothing.
+    fn end_eval(&mut self, id: u32) {
+        if self.evals.remove(&id).is_some_and(|e| e.done.is_none()) && self.server.is_none() {
+            self.op(op::EVAL_END).u32(id);
         }
     }
     /// View `now` in the place of `was` (before anchor `at`): the page's
@@ -1660,7 +1668,7 @@ impl Drop for Held {
             if let Ok(mut ds) = ds.try_borrow_mut()
                 && let Some(d) = ds.get_mut(&self.root)
             {
-                d.evals.remove(&self.id);
+                d.end_eval(self.id);
             }
         });
     }
@@ -1684,7 +1692,10 @@ pub fn eval(js: &str) -> Eval {
 
 /// Owner `o` ended: so do its scripts.
 fn end_scripts(o: Owner) {
-    dom(|d| d.evals.retain(|_, e| e.owner != Some(o)));
+    dom(|d| {
+        let ended: Vec<u32> = d.evals.iter().filter(|(_, e)| e.owner == Some(o)).map(|(id, _)| *id).collect();
+        ended.into_iter().for_each(|id| d.end_eval(id));
+    });
 }
 
 /// Run `js` in the page and forget it (no reply is kept): what a view's

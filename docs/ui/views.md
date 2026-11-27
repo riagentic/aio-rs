@@ -472,7 +472,7 @@ assert_eq!(ui.read(&THEME), "dark");
 | `spawn(async move { .. })` | a task of the component, dropped with it (in a handler; in the body, `task`) | |
 | `spawn_forever(async move { .. })` | a task of the app, outliving the view that started it | |
 | `provide(\|\| v)`, `context::<T>()`, `try_context::<T>()` | a value for every component inside | `createContext`, `useContext` |
-| `eval(js)` | a script in the page: `aio.send(v)` hands a value to the view (`.recv().await`), `return v` ends it (`.join().await`) | |
+| `eval(js)` | a script in the page: `aio.send(v)` hands a value to the view (`.recv().await`), `return v` ends it (`.join().await`); one still running when its view ends (or its last handle drops) is told in the page too: what it sends from then on goes nowhere | |
 | `aio::kit::use_context_select(\|t: &T\| ..)` | a part of a context, followed only when it changes | `useContextSelector` |
 | `aio::kit::use_id("tab")` | a stable, unique id for `aria-controls`, `for` | `useId` |
 | `aio::kit::use_held(&pool, key)` | a held resource for this view, let go when the key changes or the view goes | `useResource` (a held one) |

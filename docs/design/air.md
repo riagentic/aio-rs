@@ -351,6 +351,7 @@ side; node 0 is `#main`.
 | 15 | EVAL_SEND | script id, JSON (its `await aio.recv()`) |
 | 16 | STYLE | first, last, property, value: one style property of the range's first element |
 | 17 | MORPH | first, last (in the page), first, last (just built): the built view in the page's place, pair by pair; a node alike stays, taking the built one's id, listeners, attributes and the properties its view set (a field's typed text stays where the view sets no value) |
+| 18 | EVAL_END | script id: its view ended (or its last handle dropped) before it returned; it runs on (one just asked for still runs), but what it sends and returns goes nowhere |
 
 A template is sent once per page, cloned with `cloneNode` (which keeps
 empty text holes). An element whose `animation` an edit changed (by STYLE or

@@ -7,6 +7,17 @@ version may break things.
 
 ## [Unreleased]
 
+### Fixed
+
+- A page script still running when its view ended (a listener that never
+  returns: `use_dark`'s, an island's) was dropped by the views alone: the
+  page kept it and went on sending what it heard. The page is told now
+  (air's new `EVAL_END` edit): it holds nothing of it, and it sends nothing.
+  page went on sending what it heard. The page is told now (air's new
+  `EVAL_END` edit): what such a script sends goes nowhere.
+- `Root::event` said a script's reply was taken (`true`) even once the
+  script had ended; it says `false` now, as for any frame nothing took.
+
 ## [0.5.0] - 2026-11-26
 
 Feedback from three app ports, five bug-hunt rounds and a public API

@@ -125,10 +125,12 @@
     // An `exec` (id 0) has no answer: a slot of its own, so the several of
     // one batch (their scripts load later, one by one) each find theirs.
     const slot = id || `x${++execs}`
-    if (id) evals.set(id, (v) => (waiting.length ? waiting.shift()(v) : inbox.push(v)))
+    if (id) evals.set(id, { aio, put: (v) => (waiting.length ? waiting.shift()(v) : inbox.push(v)) })
     window.__airEval = window.__airEval || new Map()
     window.__airEval.set(slot, [aio, (ok, v) => {
-      evals.delete(id), window.__airEval.delete(slot)
+      window.__airEval.delete(slot)
+      // One whose view ended (EVAL_END) is answered to no one.
+      if (id && !evals.delete(id)) return
       ok ? reply(id, 1, JSON.stringify(v === undefined ? null : v)) : reply(id, 2, String((v && v.message) || v))
     }])
     // A script of the page's own making where the page's policy allows no eval (aio::page RUN).
@@ -363,7 +365,7 @@
         case 12: { const id = u32(), n = document.createTextNode(str()); n.__airId = id; nodes.set(id, n); break }
         case 13: { const frag = document.createDocumentFragment(); frag.append(...range()); break }
         case 14: { const id = u32(); run(id, str()); break }
-        case 15: { const id = u32(), m = str(), to = evals.get(id); if (to) to(JSON.parse(m)); break }
+        case 15: { const id = u32(), m = str(), e = evals.get(id); if (e) e.put(JSON.parse(m)); break }
         case 16: {
           const list = range(), k = str(), v = str(), e = list.find((n) => n.nodeType === 1)
           if (e) {
@@ -374,6 +376,10 @@
           break
         }
         case 17: { const was = range(), now = range(); retakeAll(was[0].parentNode, now, was); break }
+        // A script whose view ended runs on (one just asked for still runs:
+        // a view's cleanup asks the page for its last work so), but what it
+        // sends goes nowhere.
+        case 18: { const id = u32(), e = evals.get(id); if (e) (e.aio.send = () => {}), evals.delete(id); break }
         default: throw new Error('air: unknown edit at ' + (p - 1))
       }
     }

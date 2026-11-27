@@ -274,6 +274,9 @@ impl TestPage {
                     r.u32();
                     r.str();
                 }
+                op::EVAL_END => {
+                    r.u32();
+                }
                 op::STYLE => {
                     let span = self.span(&mut r);
                     let (k, v) = (r.str(), r.str());

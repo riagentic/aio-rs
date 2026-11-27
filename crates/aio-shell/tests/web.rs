@@ -361,3 +361,44 @@ async fn a_dev_builds_page_hydrates_with_no_node_replaced_its_tooling_beside_the
     })
     .await
 }
+
+/// A view's script that never returns: it sends when the page calls `window.ping`.
+#[component]
+fn Listener() -> View {
+    once(|| eval("window.ping = () => aio.send(1); await new Promise(() => {});"));
+    rsx! { p { id: "listening", "on" } }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_script_whose_view_ended_ends_in_the_page_too() {
+    within(async {
+        let dir = tempfile::tempdir().unwrap();
+        let page = "<!doctype html><html><body><div id=\"main\"></div>\
+                    <script src=\"wire.js\"></script><script src=\"page.js\"></script></body></html>";
+        std::fs::write(dir.path().join("index.html"), page).unwrap();
+        let wire = "window.sent = []; window.__aioWire = { send: (b) => window.sent.push([...b]), listen: () => {} }";
+        std::fs::write(dir.path().join("wire.js"), wire).unwrap();
+        std::fs::write(dir.path().join("page.js"), air::PAGE_JS).unwrap();
+        let Some(c) = Chromium::open(&format!("file://{}", dir.path().join("index.html").display())) else {
+            return eprintln!("no Chromium: skipped");
+        };
+        let mut p = c.page().await;
+        p.until("typeof window.__airApply", json!("function")).await;
+        let on = air::detached(|| air::Signal::new(true));
+        let root = air::Root::mount(move || rsx! { if on.get() { Listener {} } });
+        apply(&mut p, &root.take_edits()).await;
+        p.until("typeof window.ping", json!("function")).await;
+        let pinged = "window.sent.length = 0; window.ping(); window.sent.length";
+        assert_eq!(p.eval(pinged).await, json!(1), "a live script sends");
+        root.within(|| on.set(false));
+        apply(&mut p, &root.take_edits()).await;
+        p.until("document.getElementById('listening') === null", json!(true)).await;
+        // Its view ended: what it sends goes nowhere.
+        assert_eq!(p.eval(pinged).await, json!(0));
+        // A script asked for and let go at once (a view's cleanup's last word) still runs.
+        root.within(|| _ = air::eval("window.ran = true"));
+        apply(&mut p, &root.take_edits()).await;
+        p.until("window.ran", json!(true)).await;
+    })
+    .await
+}
