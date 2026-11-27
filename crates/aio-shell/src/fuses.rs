@@ -27,7 +27,11 @@ pub fn offset(b: &[u8]) -> Result<usize, String> {
     if (*count.unwrap_or(&0) as usize) < need {
         return Err(format!("{count:?} fuses, aio-rs needs {need}"));
     }
-    Ok(at + SENTINEL.len() + 2)
+    let first = at + SENTINEL.len() + 2;
+    if b.len() < first + need {
+        return Err("the fuse wire is cut short (a truncated runtime binary)".into());
+    }
+    Ok(first)
 }
 
 pub fn are_off(b: &[u8]) -> Result<bool, String> {
@@ -68,5 +72,9 @@ mod tests {
         assert!(offset(&wire(2, b"1111")).unwrap_err().contains("version"));
         assert!(offset(&wire(1, b"11")).unwrap_err().contains("aio-rs needs 4"));
         assert!(offset(&[wire(1, b"1111"), wire(1, b"1111")].concat()).unwrap_err().contains("two"));
+        // A binary cut off inside its wire (a download or copy that stopped): said, never a panic.
+        let cut = [SENTINEL, &[1, 8], b"11"].concat();
+        assert!(are_off(&cut).unwrap_err().contains("cut short"));
+        assert!(turn_off(&mut cut.clone()).is_err());
     }
 }
