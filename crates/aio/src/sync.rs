@@ -3177,7 +3177,8 @@ impl RawRemote {
             None => String::new(),
         };
         let gone = saved.pending;
-        self.update(|c| c.pending.clear());
+        // Only those kept aside: a call made meanwhile stays to be sent.
+        self.update(|c| c.pending.retain(|p| !gone.iter().any(|g| g.op == p.op)));
         let msg = format!("{}: {why}: {} calls made offline were not sent{kept}", self.id(), gone.len());
         eprintln!("[aio] WARN {msg}");
         crate::report::tell_kept(kind, &msg);

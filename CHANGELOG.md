@@ -174,6 +174,10 @@ version may break things.
 - A synced copy dropped while it waited for a server (`connect_later`
   with none yet, or one that refused it) ends its link's task: the task
   waited for a relink forever.
+- A synced copy whose waiting calls are kept aside (another user's, a
+  dead session's) keeps the calls made while they were being written
+  aside: they were dropped with them, never sent, refused or said (~20
+  in a test making a call every 50 µs).
 
 ## [0.5.0] - 2026-11-26
 

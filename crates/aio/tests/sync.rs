@@ -1532,6 +1532,46 @@ async fn calls_waiting_are_not_sent_once_the_server_says_another_user() {
     assert!(saved(&file).contains("\"seen\":\"bob\""));
 }
 
+/// Calls made while another user's waiting calls are being kept aside are
+/// never dropped with them: each is sent, or refused and said.
+#[tokio::test(flavor = "multi_thread")]
+async fn calls_made_while_another_users_are_kept_aside_are_sent() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    let (h, addr) = server().await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("copy.json");
+    let (a, _) = Remote::<Board>::connect_later(None, "bob", &file).await.unwrap();
+    a.add("made as ana".into()).unwrap();
+    drop(a);
+    let mut doc: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    doc["seen"] = serde_json::json!("ana");
+    std::fs::write(&file, doc.to_string()).unwrap();
+    let (b, _) = Remote::<Board>::connect_later(None, "bob", &file).await.unwrap();
+    let refused = std::sync::Arc::new(AtomicUsize::new(0));
+    let r = refused.clone();
+    b.on_refused(move |_, _| _ = r.fetch_add(1, Ordering::SeqCst));
+    let stop = std::sync::Arc::new(AtomicBool::new(false));
+    let (c, s) = (b.clone(), stop.clone());
+    let calls = std::thread::spawn(move || {
+        let mut made = 0;
+        while !s.load(Ordering::SeqCst) || !c.online() {
+            if c.add(format!("bob {made}")).is_ok() {
+                made += 1;
+            }
+            std::thread::sleep(Duration::from_micros(50));
+        }
+        made
+    });
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    b.relink(aio::sync::Link { addr, token: "secret".into(), root: None });
+    until("online", || b.online()).await;
+    stop.store(true, Ordering::SeqCst);
+    let made = calls.join().unwrap();
+    until_long("all confirmed", || b.pending() == 0).await;
+    let refused = refused.load(Ordering::SeqCst);
+    assert_eq!(h.state().notes.len() + refused, made + 1, "each call sent, or refused and said");
+}
+
 /// The last handle of a copy that is online, dropped, writes its last
 /// save before the drop ends, as an offline one does: its link (still
 /// closing) never holds the save back.
