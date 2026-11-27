@@ -2305,11 +2305,13 @@ fn piped_json(args: &[String], terminal: bool, output: Option<&str>) -> bool {
 /// Run beside an app's folder (`ax dev notes` where `notes/` is, in no
 /// workspace): the app named that folder, as if after `cd notes` (pure:
 /// which folder, if any). Only the verbs on an app's source; `in_workspace`:
-/// a Cargo.toml here or above, so nothing to step into.
+/// a Cargo.toml here or above, so nothing to step into. The output switches
+/// may come first (a pipe's `--json` is put there).
 fn steps_in<'a>(args: &'a [String], in_workspace: bool, has_manifest: &dyn Fn(&str) -> bool) -> Option<&'a str> {
     const SOURCE: [&str; 10] =
         ["dev", "test", "check", "build", "release", "keygen", "preview", "config", "lab", "install"];
-    let (verb, app) = (args.first()?, args.get(1)?);
+    let verb = args.first()?;
+    let app = args[1..].iter().find(|a| !["--json", "--text", "--quiet"].contains(&a.as_str()))?;
     let plain = !app.starts_with('-') && !app.contains(['/', '\\', '.']);
     (SOURCE.contains(&verb.as_str()) && plain && !in_workspace && has_manifest(app)).then_some(app.as_str())
 }
@@ -2506,6 +2508,7 @@ mod tests {
         let a = |s: &str| s.split(' ').map(String::from).collect::<Vec<_>>();
         let notes = |d: &str| d == "notes";
         assert_eq!(steps_in(&a("dev notes --display isolated"), false, &notes), Some("notes"));
+        assert_eq!(steps_in(&a("test --json notes"), false, &notes), Some("notes"), "piped: --json put first");
         assert_eq!(steps_in(&a("test notes"), true, &notes), None, "in a workspace: as it is");
         assert_eq!(steps_in(&a("create notes"), false, &notes), None, "create makes the folder");
         assert_eq!(steps_in(&a("state notes counter"), false, &notes), None, "a running app's verbs need no source");
