@@ -30,7 +30,8 @@ async fn first_of(tools: &[&str], args: &dyn Fn(&str) -> Vec<String>) -> io::Res
     let mut missing = Vec::new();
     for &tool in tools {
         let mut cmd = tokio::process::Command::new(tool);
-        cmd.args(args(tool)).stdin(std::process::Stdio::null());
+        // An app that stops meanwhile takes its dialog with it.
+        cmd.args(args(tool)).stdin(std::process::Stdio::null()).kill_on_drop(true);
         aio::lifecycle::scrub(cmd.as_std_mut(), false);
         #[cfg(windows)]
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console flashes up
@@ -428,5 +429,36 @@ mod tests {
             .to_string();
         assert!(e.contains("tried aio-no-such-dialog, aio-nor-this") && e.contains("not a cancel"), "{e}");
         assert_eq!(providers("linux"), ["zenity", "kdialog"]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_dialog_goes_when_its_asker_does() {
+        let d = tempfile::tempdir().unwrap();
+        let pid_file = d.path().join("pid");
+        let script = format!("echo $$ > {}; exec sleep 30", pid_file.display());
+        let args = |_: &str| vec!["-c".into(), script.clone()];
+        let mut asked = Box::pin(first_of(&["sh"], &args));
+        // Asked until the tool is up, then the app stops: the question is dropped.
+        let said = || std::fs::read_to_string(&pid_file).ok().filter(|p| p.ends_with('\n'));
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while said().is_none() && std::time::Instant::now() < end {
+            tokio::select! {
+                _ = &mut asked => panic!("the dialog tool ended by itself"),
+                _ = tokio::time::sleep(std::time::Duration::from_millis(20)) => {}
+            }
+        }
+        drop(asked);
+        let pid = said().expect("the dialog tool started").trim().to_string();
+        // Running: `Some(false)`; a zombie or gone: dead.
+        let state = || {
+            let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok();
+            stat.map(|s| s.rsplit(") ").next().unwrap_or("").starts_with('Z'))
+        };
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while state() == Some(false) && std::time::Instant::now() < end {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert_ne!(state(), Some(false), "the dialog tool {pid} still runs");
     }
 }
