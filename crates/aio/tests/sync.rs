@@ -104,6 +104,43 @@ async fn refusals_and_wrong_tokens() {
     assert!(Remote::<Board>::connect(&addr, "wrong", "eve").await.is_err());
 }
 
+/// Calls made at once on several threads reach the server in the order
+/// the copy queued (and predicted) them: each call's id is newer than the
+/// one queued before it.
+#[tokio::test(flavor = "multi_thread")]
+async fn calls_from_many_threads_are_sent_in_the_order_they_were_queued() {
+    const THREADS: usize = 4;
+    const CALLS: usize = 120;
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap().to_string();
+    let fake = tokio::spawn(async move {
+        let (s, _) = l.accept().await.unwrap();
+        let mut w = tokio_tungstenite::accept_async(s).await.unwrap();
+        next_text(&mut w).await;
+        let st = serde_json::json!({ "t": "state", "seq": 0, "state": Board::default() });
+        w.send(Message::text(st.to_string())).await.unwrap();
+        let mut ops = vec![];
+        while ops.len() < THREADS * CALLS {
+            let m = next_text(&mut w).await;
+            if m["t"] == "call" {
+                ops.push(m["op"].as_str().unwrap().to_string());
+            }
+        }
+        ops
+    });
+    let r = Remote::<Board>::connect(&addr, "t", "u").await.unwrap();
+    let threads: Vec<_> = (0..THREADS)
+        .map(|t| {
+            let r = r.clone();
+            std::thread::spawn(move || (0..CALLS).for_each(|i| _ = r.add(format!("{t}.{i}")).unwrap()))
+        })
+        .collect();
+    threads.into_iter().for_each(|t| t.join().unwrap());
+    let ops = tokio::time::timeout(Duration::from_secs(20), fake).await.unwrap().unwrap();
+    let late = ops.windows(2).filter(|w| w[0] >= w[1]).count();
+    assert_eq!(late, 0, "calls sent before one queued ahead of them");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_gap_takes_the_full_state() {
     // A fake server: a state at event 5, then an event that follows event 7.

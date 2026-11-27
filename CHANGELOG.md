@@ -164,6 +164,13 @@ version may break things.
   unreadable file, another app's server): the failed open had taken it,
   and every call the open copy made from then on was never saved, lost
   at the next start.
+- A synced copy sends calls in the order it queued and predicted them:
+  calls made at once on several threads could reach the server in
+  another order (12-19 of 480 in a test), so the confirmed state could
+  differ from the one shown. A call's reply waiter is set before it is
+  queued, so a link coming up at that moment can't send it and lose a
+  fast reply (`call_confirmed` waited out its timeout, an async call's
+  end never came).
 
 ## [0.5.0] - 2026-11-26
 

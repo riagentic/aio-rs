@@ -3324,7 +3324,7 @@ impl RawRemote {
         end: Option<crate::Reply>,
         parts: Option<OnPart>,
     ) -> Result<(String, Value)> {
-        let (op, out, p, dropped, link) = {
+        let (op, out, dropped) = {
             let mut c = lock(&self.inner.copy);
             let keep = *lock(&self.inner.keep);
             if self.inner.signed_out.load(Ordering::SeqCst) {
@@ -3365,11 +3365,24 @@ impl RawRemote {
             if c.pending.is_empty() {
                 c.base = Some((c.view.clone(), c.confirmed.clone()));
             }
+            // Its reply's waiters first: a link that goes live once it is
+            // queued sends it at once ([`Self::pump`]), and its reply may come back.
+            if let Some(tx) = waiter {
+                lock(&self.inner.waiting).insert(p.op.clone(), tx);
+            }
+            if let Some(end) = end {
+                lock(&self.inner.ends).insert(p.op.clone(), end);
+            }
+            if let Some(parts) = parts {
+                lock(&self.inner.streams).insert(p.op.clone(), parts);
+            }
             c.pending.push(p.clone());
-            // The link it goes on, taken with the queue: one that goes live
-            // after this took it in its queue ([`Self::pump`]).
-            let link = lock(&self.inner.out).clone();
-            (p.op.clone(), out, p, dropped, link)
+            // Sent with the queue's lock held: calls go out in the order they
+            // were queued (and predicted), whichever thread made them.
+            if let Some(tx) = lock(&self.inner.out).as_ref() {
+                _ = tx.send(p.msg());
+            }
+            (p.op, out, dropped)
         };
         if let Some((gone, waited)) = dropped {
             // aio's drop report: what is known, and only that.
@@ -3389,19 +3402,7 @@ impl RawRemote {
             let fs = lock(&self.inner.refusals).clone();
             fs.iter().for_each(|f| f(&gone.method, &why));
         }
-        if let Some(tx) = waiter {
-            lock(&self.inner.waiting).insert(op.clone(), tx);
-        }
-        if let Some(end) = end {
-            lock(&self.inner.ends).insert(op.clone(), end);
-        }
-        if let Some(parts) = parts {
-            lock(&self.inner.streams).insert(op.clone(), parts);
-        }
         self.update(|_| {});
-        if let Some(tx) = link {
-            _ = tx.send(p.msg());
-        }
         Ok((op, out))
     }
 
