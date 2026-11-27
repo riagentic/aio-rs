@@ -905,13 +905,18 @@ fn quit_app(window: Option<&(String, aio::paths::Plan)>, budget: Duration) {
 struct Session(PathBuf);
 
 impl Session {
-    fn open(logs: &Path) -> Option<Self> {
+    /// The session of app `name`; refused while another runs (one `ax dev`
+    /// per app: a second would take the first's pid file and marks).
+    fn open(logs: &Path, name: &str) -> Result<Option<Self>, String> {
+        if session(logs) {
+            return Err(format!("{name} already runs under ax dev: ax stop {name} ends it"));
+        }
         _ = std::fs::remove_file(logs.join(RESTART));
         _ = std::fs::remove_file(logs.join(STOP));
         _ = std::fs::remove_file(logs.join(PATCHED));
         let file = logs.join(SESSION);
-        aio::paths::private_dir(logs).and_then(|()| std::fs::write(&file, pid_record(std::process::id()))).ok()?;
-        Some(Session(file))
+        let made = aio::paths::private_dir(logs).and_then(|()| std::fs::write(&file, pid_record(std::process::id())));
+        Ok(made.ok().map(|()| Session(file)))
     }
 }
 
@@ -1151,6 +1156,11 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
     if let Some(gone) = paths.iter().find(|p| matches!(watching, Watching::Only(_)) && !p.exists()) {
         return Err(format!("--watch: {} isn't there", gone.display()));
     }
+    // `ax restart` finds the session by it, and asks it (its flags, its display).
+    let _session = match plan.as_ref().filter(|_| watching != Watching::Off) {
+        Some(p) => Session::open(&p.logs, name)?,
+        None => None,
+    };
     if fresh {
         throw_away(plan.as_ref())?;
     }
@@ -1213,8 +1223,6 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
     // Where a failed rebuild's errors are shown: the running app's window.
     let window = plan.clone().zip(crate::build::app_of(&pkg).ok()).map(|(p, (a, _))| (a.id, p));
     let logs = plan.map(|p| p.logs);
-    // `ax restart` finds the session by it, and asks it (its flags, its display).
-    let _session = logs.as_deref().filter(|_| watching != Watching::Off).and_then(Session::open);
     if watching == Watching::Off {
         // Built and run once, in the foreground, no reload.
         let (_w, rx) = crate::watch::Watch::new(&[])?;
@@ -2963,6 +2971,21 @@ mod tests {
         std::fs::write(&b, [vec![7u8; 3 << 20], vec![1]].concat()).unwrap();
         assert_ne!(digest(&a), digest(&b));
         assert_eq!(digest(&d.path().join("none")), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_second_session_of_an_app_is_refused_and_the_first_keeps_its_pid_file() {
+        let d = tempfile::tempdir().unwrap();
+        let mut first = Command::new("sleep").arg("30").spawn().unwrap();
+        std::fs::write(d.path().join(SESSION), pid_record(first.id())).unwrap();
+        let e = Session::open(d.path(), "notes").err().unwrap();
+        assert_eq!(e, "notes already runs under ax dev: ax stop notes ends it");
+        assert!(session(d.path()), "the first's pid file is kept");
+        _ = first.kill();
+        _ = first.wait();
+        let s = Session::open(d.path(), "notes").unwrap();
+        assert!(s.is_some() && session(d.path()), "one that ended is no session");
     }
 
     #[test]
