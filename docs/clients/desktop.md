@@ -387,7 +387,8 @@ Someone else's page shows in a view with `aio::kit::Browser` (needs
 with `aio_shell::open_window(&Child { url, preload, partition, origins,
 size, permissions, unsandboxed })` (needs `windows: true`). Both run
 sandboxed (a child window may ask not to, if `Web { unsandboxed_windows }`
-allows it), in a session that is never the app's. `aio_shell::clear_partition("persist:name").await`
+allows it), in a session that is never the app's. Closing the app's window
+closes its child windows too: the app ends with it. `aio_shell::clear_partition("persist:name").await`
 (aio's `clearPartition`) wipes what one of those sessions stored, its
 cache and its HTTP sign-ins: an app that locks drops its guests' data. The
 app's own session is refused, by any spelling. See

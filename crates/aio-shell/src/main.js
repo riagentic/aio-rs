@@ -899,6 +899,9 @@ app.whenReady().then(() => {
     const later = () => { clearTimeout(timer); timer = setTimeout(report, 400) }
     for (const ev of ['resize', 'move', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) w.on(ev, later)
     w.on('close', report)
+    // Closed, not hidden to the tray: the app's run ends, a child window
+    // open or not (it would hold the runtime up with no window of the app's).
+    w.on('closed', () => { if (!leaving) leave() })
     // shown once painted, at most SHELL.showCapMs later (Window { show_cap_ms }); 0: at once.
     // Rust learns it is on screen: the OS's splash (presplash.rs) goes after its minimum.
     // Maximized here, not at creation: maximize() shows a hidden window,

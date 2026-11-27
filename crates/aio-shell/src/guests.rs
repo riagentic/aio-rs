@@ -802,3 +802,27 @@ async fn a_key_s_answer_is_in_before_the_page_draws() {
     assert_eq!(v[0], json!("pressed 25"), "answered at once again after the late ones");
     _ = shell.child.kill().await;
 }
+
+/// The app's window closed by the person while a child window is open:
+/// the runtime ends (with the app), the child window with it.
+#[tokio::test(flavor = "multi_thread")]
+async fn closing_the_window_ends_the_runtime_with_a_child_window_open() {
+    let _turn = crate::WINDOW_TURN.lock().await;
+    if !runtime::exe(&runtime::dir()).exists() {
+        return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
+    }
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let base = serve(seen.clone()).await;
+    let win = Window { title: "child", web: guest::Web { windows: true, ..Default::default() }, ..Default::default() };
+    let (mut sh, _d) = open(&win, || rsx! { p { id: "p", "app" } }).await;
+    sh.until("document.getElementById('p') !== null").await;
+    let c = sh.ask(json!({ "t": "child", "url": format!("{base}/child") }), "opened").await;
+    assert!(c["error"].is_null(), "{c}");
+    let end = std::time::Instant::now() + PATIENCE;
+    while std::time::Instant::now() < end && !seen.lock().unwrap().iter().any(|p| p == "/child") {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    sh.ctl.write_all(b"close\n").await.unwrap();
+    let st = tokio::time::timeout(Duration::from_secs(20), sh.child.wait()).await.expect("the runtime ended").unwrap();
+    assert!(st.success(), "{st}");
+}
