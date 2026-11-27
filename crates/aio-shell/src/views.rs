@@ -63,7 +63,7 @@ pub(crate) mod on_air {
     use tokio::sync::mpsc::UnboundedSender;
 
     /// Each open window's way to be told to build its views again.
-    static WINDOWS: Mutex<Vec<UnboundedSender<()>>> = Mutex::new(Vec::new());
+    pub(super) static WINDOWS: Mutex<Vec<UnboundedSender<()>>> = Mutex::new(Vec::new());
 
     /// What a dev build keeps of each open window (by its thread's id): its
     /// component tree, its last renders and how many it rendered in all.
@@ -97,12 +97,14 @@ pub(crate) mod on_air {
         t.extend(kept.map(|(tree, renders, total)| Shown { thread, tree, renders, total }));
     }
 
-    /// Drops this window's tree when its pump ends, however it ends.
-    struct Kept;
+    /// Drops this window's tree and its way to be told (its sender in
+    /// [`WINDOWS`]) when its pump ends, however it ends.
+    struct Kept(UnboundedSender<()>);
 
     impl Drop for Kept {
         fn drop(&mut self) {
             keep_tree(None);
+            WINDOWS.lock().unwrap_or_else(|e| e.into_inner()).retain(|tx| !tx.same_channel(&self.0));
         }
     }
 
@@ -164,7 +166,8 @@ pub(crate) mod on_air {
         let w = woke.clone();
         air::on_wake(move || w.notify_one());
         let (tx, mut hot) = tokio::sync::mpsc::unbounded_channel();
-        WINDOWS.lock().unwrap_or_else(|e| e.into_inner()).push(tx);
+        WINDOWS.lock().unwrap_or_else(|e| e.into_inner()).push(tx.clone());
+        let _kept = Kept(tx);
         let (diag_tx, mut diags) = tokio::sync::mpsc::unbounded_channel();
         let _diag = cfg!(feature = "dev").then(|| {
             aio::report::subscribe(move |d| {
@@ -177,7 +180,6 @@ pub(crate) mod on_air {
         root.show(move || current(app));
         #[cfg(feature = "dev")]
         root.within(aio::ui::audit::watch_page);
-        let _kept = Kept;
         // An asked event (a key the page waits on) is answered after the
         // flush that follows it.
         let mut asked = false;
@@ -272,6 +274,26 @@ mod tests {
         );
         drop(page);
         window.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_closed_page_leaves_no_way_to_tell_it() {
+        use aio::ui::prelude::*;
+        use futures_util::StreamExt;
+        let _turn = crate::WINDOW_TURN.lock().await;
+        let open = || on_air::WINDOWS.lock().unwrap().len();
+        let before = open();
+        // A page loaded again and again (a reload, a crashed renderer's).
+        for _ in 0..3 {
+            let (ours, page) = tokio::io::duplex(1 << 20);
+            let window = tokio::spawn(async move { Views::new().launch(Box::new(ours), || rsx! { p { "hi" } }).await });
+            let mut page = tokio_util::codec::Framed::new(page, tokio_util::codec::LengthDelimitedCodec::new());
+            page.next().await.unwrap().unwrap();
+            drop(page);
+            window.await.unwrap().unwrap();
+        }
+        // At most as many as before: another test's window may be going meanwhile.
+        assert!(open() <= before, "each closed page's sender went with it: {} after, {before} before", open());
     }
 
     #[test]
