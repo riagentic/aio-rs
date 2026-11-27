@@ -106,11 +106,16 @@ const TAIL: usize = 5;
 /// noise dropped; returns the last lines kept, for the error when the
 /// runtime ends badly.
 pub async fn forward(r: impl AsyncRead + Unpin) -> Vec<String> {
-    let mut lines = tokio::io::BufReader::new(r).lines();
+    let mut r = tokio::io::BufReader::new(r);
     let (mut said, mut tail, mut full) = (vec![], std::collections::VecDeque::new(), false);
     // `ax dev --verbose` (the log at debug): every line, the noise too.
     let verbose = std::env::var("AIORT_LOG").is_ok_and(|v| matches!(v.trim(), "debug" | "trace"));
-    while let Ok(Some(l)) = lines.next_line().await {
+    let mut buf = vec![];
+    // Bytes, not text: a line that isn't UTF-8 (a path in another
+    // encoding) is said as near as it can be, never the end of the log.
+    while r.read_until(b'\n', &mut buf).await.is_ok_and(|n| n > 0) {
+        let l = String::from_utf8_lossy(&buf).trim_end_matches(['\n', '\r']).to_string();
+        buf.clear();
         match noise(&l).filter(|_| !verbose) {
             Some(n) => {
                 if !said.contains(&n) {
@@ -230,5 +235,6 @@ mod tests {
         let err = "a\nKMS: DRM_IOCTL_MODE_CREATE_DUMB failed: x\n\nb\nc\nd\ne\nf\nFATAL: gone\n";
         assert_eq!(forward(err.as_bytes()).await, ["c", "d", "e", "f", "FATAL: gone"]);
         assert!(forward(&b"pci id for fd 3: x\n"[..]).await.is_empty());
+        assert_eq!(forward(&b"a\n\xff\r\nb"[..]).await, ["a", "\u{FFFD}", "b"], "not UTF-8: said, and the log goes on");
     }
 }
