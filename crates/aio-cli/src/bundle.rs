@@ -16,7 +16,10 @@ use std::process::Command;
 /// is no Dock entry of its own (`LSUIElement`): its window's bundle is. Its
 /// `[app] schemes` are its URL types: macOS hands it their links (an Apple
 /// event to this bundle, `aio_shell`'s `macurl`), once it is in
-/// Applications or was opened once.
+/// Applications or was opened once. It starts the window, so macOS asks the
+/// person for the camera and the microphone in its name: their usage texts
+/// are here (without them a page's `getUserMedia` ends the app), and the
+/// window's permissions still decide what its page may ask for.
 pub fn info_plist(app: &App, bundle_id: &str) -> String {
     let x = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
     let icon = if app.icon.is_some() { "\t<key>CFBundleIconFile</key>\n\t<string>AppIcon</string>\n" } else { "" };
@@ -46,7 +49,9 @@ pub fn info_plist(app: &App, bundle_id: &str) -> String {
          {urls}\
          \t<key>LSMinimumSystemVersion</key>\n\t<string>11.0</string>\n\
          \t<key>LSUIElement</key>\n\t<true/>\n\
+         \t<key>NSCameraUsageDescription</key>\n\t<string>Used only when a page of this app asks for the camera.</string>\n\
          \t<key>NSHighResolutionCapable</key>\n\t<true/>\n\
+         \t<key>NSMicrophoneUsageDescription</key>\n\t<string>Used only when a page of this app asks to record.</string>\n\
          </dict>\n</plist>\n",
         id = x(&app.id),
         bundle_id = x(bundle_id),
@@ -300,6 +305,10 @@ mod tests {
         assert!(!info_plist(&app(false), "x.y").contains("CFBundleIconFile"));
         assert!(info_plist(&app(false), "com.example.notes").contains("<string>com.example.notes</string>"));
         assert!(!p.contains("CFBundleURLTypes"), "no schemes, no URL types");
+        // The window it starts asks macOS in its name.
+        for k in ["NSCameraUsageDescription", "NSMicrophoneUsageDescription"] {
+            assert!(p.contains(&format!("<key>{k}</key>\n\t<string>Used only when a page of this app asks")), "{k}");
+        }
         let linked = info_plist(&App { schemes: vec!["notes".into(), "n+x".into()], ..app(false) }, "aio.rt.notes");
         let urls = "\t<key>CFBundleURLTypes</key>\n\t<array>\n\t\t<dict>\n\
                     \t\t\t<key>CFBundleURLName</key>\n\t\t\t<string>aio.rt.notes</string>\n\

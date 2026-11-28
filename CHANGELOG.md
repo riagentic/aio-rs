@@ -928,6 +928,9 @@ version may break things.
   that loads its `.wasm` and model files with `fetch` failed. The page
   may fetch its own origin now, routes or not (`connect-src 'self'`,
   `aio://app`), and still no other host.
+- A macOS app's page that asked for the camera or the microphone ended
+  the app: its bundle's `Info.plist`, in whose name macOS asks, had no
+  usage text for them. It has both now.
 
 ### Changed
 

@@ -425,7 +425,9 @@ Support/aio/electron/`, `%LOCALAPPDATA%\aio\electron\`).
 - The `.app` holds the binary, its icon (an `.icns` made in Rust with every
   slot from 16 to 1024 px: `assets/icon.png` scaled, or the monogram drawn),
   `Info.plist` with `[build.macos] bundle_id` (else `aio.rt.<id>`; it is
-  the app's identity, never change it) and macOS 11 as the minimum. It is
+  the app's identity, never change it), macOS 11 as the minimum, and the
+  camera's and the microphone's usage texts (macOS asks in the app's name
+  once its page asks, `Window { permissions }` allowing it). It is
   signed ad hoc (Apple silicon runs nothing unsigned), not with a
   Developer ID, and not notarized: Gatekeeper asks on the first open of a
   downloaded copy (Control-click → Open once, or
