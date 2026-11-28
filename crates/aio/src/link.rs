@@ -451,7 +451,7 @@ pub(crate) async fn send_text(w: &mut Sock, text: String) -> std::result::Result
 /// What one client has been sent: its view and the event it is at.
 pub(crate) struct View {
     pub(crate) seq: u64,
-    pub(crate) shown: Value,
+    pub(crate) shown: Arc<Value>,
     /// The view's JSON size when last measured (0: not yet), for [`whole`].
     pub(crate) size: usize,
     /// The paths it subscribed to (empty: the whole view).
@@ -471,13 +471,13 @@ impl View {
         let (seq, shown) = h.shown(viewer);
         let shown = match paths.is_empty() {
             true => shown,
-            false => crate::filter::pick(&shown, &paths),
+            false => Arc::new(crate::filter::pick(&shown, &paths)),
         };
         Self { seq, shown, size: 0, paths, digested: None }
     }
 
     fn full(&self) -> Value {
-        let mut m = json!({ "t": "state", "seq": self.seq, "state": self.shown });
+        let mut m = json!({ "t": "state", "seq": self.seq, "state": *self.shown });
         if !self.paths.is_empty() {
             m["paths"] = json!(*self.paths);
         }
@@ -501,14 +501,14 @@ impl View {
             return None;
         }
         let (mut size, mut digested) = (self.size, self.digested);
-        let whole = whole(&ops, full_percent, &mut size, || patch::json_len(&now.shown));
+        let whole = whole(&ops, full_percent, &mut size, || patch::json_len(&*now.shown));
         let msg = match whole {
             true => now.full(),
             false => {
                 let mut m = json!({ "t": "patch", "prev": self.seq, "seq": now.seq, "ops": ops });
                 let due = digested.is_none_or(|t| t.elapsed() >= DIGEST_EVERY);
                 if due {
-                    size = patch::json_len(&now.shown);
+                    size = patch::json_len(&*now.shown);
                     digested = Some(tokio::time::Instant::now());
                 }
                 if due || size < DIGEST_FREE {
@@ -1023,7 +1023,7 @@ pub(crate) trait Linked: Send + Sync {
     fn events(&self) -> tokio::sync::broadcast::Receiver<(u64, crate::Event)>;
     fn tells(&self) -> tokio::sync::broadcast::Receiver<crate::tell::Tell>;
     /// The event it is at, and what `viewer` sees of it then.
-    fn shown(&self, viewer: &crate::Caller) -> (u64, Value);
+    fn shown(&self, viewer: &crate::Caller) -> (u64, Arc<Value>);
     /// Itself, calling as `by`.
     fn by(&self, by: By) -> Arc<dyn Linked>;
     /// [`Gate::ask`] on it.
@@ -1077,9 +1077,8 @@ impl Linked for Raw {
         Raw::tells(self)
     }
 
-    fn shown(&self, viewer: &crate::Caller) -> (u64, Value) {
-        let (seq, st) = self.snapshot();
-        (seq, crate::kind::shown(&*st, viewer))
+    fn shown(&self, viewer: &crate::Caller) -> (u64, Arc<Value>) {
+        self.viewed(viewer)
     }
 
     fn by(&self, by: By) -> Arc<dyn Linked> {
@@ -1720,7 +1719,7 @@ mod tests {
                 .flat_map(|p| parts.iter().map(move |paths| (p, paths.clone())))
                 .map(|(p, paths)| {
                     let v = View::at(&h.raw, &viewer, paths);
-                    let copy = v.shown.clone();
+                    let copy = (*v.shown).clone();
                     (v, copy, p)
                 })
                 .collect();
@@ -1770,7 +1769,6 @@ mod tests {
             }
         }
     }
-
 
     #[test]
     fn a_lagging_screen_steps_the_pace_as_aio_does() {

@@ -175,6 +175,11 @@ struct Inner {
     dir: Mutex<Option<Dir>>,
     /// The last committed state and its event, readable while a call runs.
     shown: Mutex<(u64, St)>,
+    /// States shown so far: each new one in `shown` counts one.
+    published: AtomicU64,
+    /// The view every viewer sees of the state shown as `published` counted
+    /// it, made once for all links (a cell no `visible` screens: [`Raw::viewed`]).
+    viewed: Mutex<Option<(u64, Arc<Value>)>>,
     listeners: Mutex<Vec<Listener>>,
     in_order: InOrder,
     /// Other cells' reactions to its committed calls ([`Handle::listens_to`]).
@@ -567,6 +572,8 @@ impl Raw {
             kind,
             cell,
             shown: Mutex::new((store.seq(), store.shared())),
+            published: AtomicU64::new(0),
+            viewed: Mutex::default(),
             file: store.file(),
             store: Mutex::new(store),
             dir: Mutex::default(),
@@ -622,6 +629,25 @@ impl Raw {
 
     pub(crate) fn state(&self) -> St {
         lock(&self.inner.shown).1.clone()
+    }
+
+    /// The event it is at and what `viewer` sees of it (`kind::shown`).
+    /// Unscreened, every viewer sees the same: made once per state, so each
+    /// link's patch costs its diff, not a fresh view of the whole state.
+    pub(crate) fn viewed(&self, viewer: &crate::Caller) -> (u64, Arc<Value>) {
+        let ((seq, st), at) = {
+            let shown = lock(&self.inner.shown);
+            (shown.clone(), self.inner.published.load(Ordering::SeqCst))
+        };
+        if crate::screened_as(self.inner.kind.screened) {
+            return (seq, Arc::new(crate::kind::shown(&*st, viewer)));
+        }
+        if let Some((_, v)) = lock(&self.inner.viewed).as_ref().filter(|(n, _)| *n == at) {
+            return (seq, v.clone());
+        }
+        let v = Arc::new(crate::kind::shown(&*st, viewer));
+        *lock(&self.inner.viewed) = Some((at, v.clone()));
+        (seq, v)
     }
 
     pub(crate) fn snapshot(&self) -> (u64, St) {
@@ -745,6 +771,7 @@ impl Raw {
                 let now = s.shared();
                 let changed = shown.0 != s.seq() || !Arc::ptr_eq(&shown.1, &now);
                 *shown = (s.seq(), now);
+                self.inner.published.fetch_add(1, Ordering::SeqCst);
                 (s.take_effects(), s.take_committed(), changed)
             };
             let acting = crate::action_hooks();

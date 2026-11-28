@@ -59,6 +59,9 @@ version may break things.
   of the server's 6.5 ms and as much of the copy's. A copy that drifted
   is still resynced by the next digest. Wire-compatible: every client
   already took a patch without one.
+- A served cell that no `visible` screens is viewed once per change for
+  all its links, not once per link: ten links on a 50 000-item cell took
+  24 ms of the server's time per change, now 8 ms.
 - A boot checks the store's file (`quick_check`) once, not once per persist
   cell: 8 cells on a 97 MB store boot in 90 ms instead of 629.
 - `ax backup` and timed backups write the backup with no journal and no
