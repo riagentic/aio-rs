@@ -1723,8 +1723,14 @@ pub(crate) mod browser {
     }
 
     /// The network between the browser and the server: up while its task
-    /// runs; `sockets` counts the sync sockets (`GET /ws`) it carries.
-    fn link(l: tokio::net::TcpListener, to: String, sockets: Arc<AtomicUsize>) -> tokio::task::JoinHandle<()> {
+    /// runs; `sockets` counts the sync sockets (`GET /ws`) it carries, or
+    /// (`!carried`) refuses (a socket fails while the server answers).
+    fn link(
+        l: tokio::net::TcpListener,
+        to: String,
+        sockets: Arc<AtomicUsize>,
+        carried: bool,
+    ) -> tokio::task::JoinHandle<()> {
         tokio::spawn(async move {
             let mut links = tokio::task::JoinSet::new();
             while let Ok((mut a, _)) = l.accept().await {
@@ -1736,6 +1742,9 @@ pub(crate) mod browser {
                     }
                     if &head == b"GET /ws?" {
                         sockets.fetch_add(1, Ordering::SeqCst);
+                        if !carried {
+                            return;
+                        }
                     }
                     let mut b = tokio::net::TcpStream::connect(to).await.unwrap();
                     _ = tokio::io::copy_bidirectional(&mut a, &mut b).await;
@@ -1841,7 +1850,7 @@ pub(crate) mod browser {
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = l.local_addr().unwrap().to_string();
         let sockets = Arc::new(AtomicUsize::new(0));
-        let up = link(l, server.clone(), sockets.clone());
+        let up = link(l, server.clone(), sockets.clone(), true);
         let url = format!("http://{addr}/?token={KEY}");
         let Some(c) = Chromium::open(&url) else {
             return skipped("no Chromium");
@@ -1956,7 +1965,7 @@ pub(crate) mod browser {
         // The network is back on its port: the call reaches the server once,
         // sent by both tabs (the server applies a call id once).
         let l = tokio::net::TcpListener::bind(&addr).await.unwrap();
-        let _up = link(l, server, sockets.clone());
+        let _up = link(l, server, sockets.clone(), true);
         for t in [&mut a, &mut b] {
             until(t, SHOWN, json!({ "items": ["a", "b"], "pending": 0, "online": true })).await;
         }
@@ -2002,6 +2011,68 @@ pub(crate) mod browser {
         // What the worker doesn't hold goes to the server as asked.
         let asked = "fetch('./missing.txt').then((r) => r.status, (e) => 'failed: ' + e)";
         assert_eq!(b.eval(asked).await.unwrap(), json!(404));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_page_keyed_by_its_address_alone_stays_signed_in_when_its_socket_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let Some(site) = tokio::task::spawn_blocking({
+            let d = dir.path().to_path_buf();
+            move || site(&d)
+        })
+        .await
+        .unwrap() else {
+            return;
+        };
+        let h = Handle::<Board>::memory();
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let server = l.local_addr().unwrap().to_string();
+        let opts = aio::sync::Options {
+            token: KEY.into(),
+            http: aio::http::Http::default().shell(&site),
+            ..Default::default()
+        };
+        tokio::spawn(aio::sync::serve_with(h.clone(), l, opts));
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap().to_string();
+        let sockets = Arc::new(AtomicUsize::new(0));
+        let up = link(l, server.clone(), sockets.clone(), true);
+        let url = format!("http://{addr}/?token={KEY}");
+        let Some(c) = Chromium::open(&url) else {
+            return skipped("no Chromium");
+        };
+        let mut t = c.tabs(&url, 1).await.remove(0);
+        until(&mut t, "window.ready", json!("yes")).await;
+        // A browser that keeps no cookie, with no offline cache in the way
+        // (plain http off localhost): the key is in the page's address only.
+        t.call("Network.enable", json!({})).await.unwrap();
+        t.call("Network.setBypassServiceWorker", json!({ "bypass": true })).await.unwrap();
+        t.call("Network.clearBrowserCookies", json!({})).await.unwrap();
+        up.abort();
+        _ = up.await;
+        until(&mut t, &format!("{SHOWN}.then((s) => s.online)"), json!(false)).await;
+        assert_eq!(t.eval(&format!("{APP}.then((m) => m.add('kept'))")).await.unwrap(), json!(true));
+        // The server answers, but its socket is refused, a few times over.
+        let l = tokio::net::TcpListener::bind(&addr).await.unwrap();
+        let refusing = link(l, server.clone(), sockets.clone(), false);
+        let before = sockets.load(Ordering::SeqCst);
+        for _ in 0..200 {
+            if sockets.load(Ordering::SeqCst) >= before + 3 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert!(sockets.load(Ordering::SeqCst) >= before + 3, "the page tried again");
+        let signed_out = format!("{APP}.then((m) => m.signed_out())");
+        assert_eq!(t.eval(&signed_out).await.unwrap(), json!(false), "its key still opens the server");
+        assert_eq!(t.eval(SHOWN).await.unwrap(), json!({ "items": ["kept"], "pending": 1, "online": false }));
+        // Linked again: the call it kept reaches the server.
+        refusing.abort();
+        _ = refusing.await;
+        let l = tokio::net::TcpListener::bind(&addr).await.unwrap();
+        let _up = link(l, server, sockets, true);
+        until(&mut t, SHOWN, json!({ "items": ["kept"], "pending": 0, "online": true })).await;
+        served(&h, &["kept"]).await;
     }
 
     #[tokio::test(flavor = "multi_thread")]

@@ -381,15 +381,20 @@ impl Drop for Link {
     }
 }
 
-/// Did the server stop taking this page's credential? A browser can't read
-/// a refused socket's 401, so it asks over HTTP, as aio's tab does: no
-/// user on the session doors (an app with accounts), or the page itself
-/// refused (an app's key).
-async fn dead() -> bool {
+/// Did the server at `url` stop taking this page's credential? A browser
+/// can't read a refused socket's 401, so it asks over HTTP, as aio's tab
+/// does: no user on the session doors (an app with accounts: the socket
+/// shows the session's cookie too), or the page itself refused, shown the
+/// key the socket showed (an app's key: its cookie may be blocked, or never
+/// sent to a page in another site's frame). A socket to another server
+/// than the page's is never judged by the page's.
+async fn dead(url: &str) -> bool {
+    let host = web_sys::window().and_then(|w| w.location().host().ok()).unwrap_or_default();
+    let Some(key) = super::shown_to(url, &host) else { return false };
     match super::fetch("/__aio/auth/me", None, None).await {
         Ok((200, me)) => me["user"].is_null(),
         Ok((401, _)) => true,
-        Ok(_) => super::fetch("/", None, None).await.is_ok_and(|(s, _)| s == 401),
+        Ok(_) => super::fetch("/", Some(key), None).await.is_ok_and(|(s, _)| s == 401),
         Err(_) => false,
     }
 }
@@ -902,7 +907,7 @@ async fn run<T: Cell>(weak: Weak<Inner<T>>, url: String, mut first: Option<Link>
                 Err(Failed::Refused(e)) => return say(&format!("sync {}: {e}; not retrying", T::ID)),
                 // A browser can't read a refused upgrade's 401: ask over HTTP
                 // whether this page's credential died (aio's "Signed out").
-                Err(Failed::Offline(_)) if dead().await => {
+                Err(Failed::Offline(_)) if dead(&url).await => {
                     let Some(inner) = weak.upgrade() else { return };
                     return Remote { inner }.signed_out_now();
                 }

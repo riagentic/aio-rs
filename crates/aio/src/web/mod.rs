@@ -45,6 +45,18 @@ pub fn ws_url(protocol: &str, host: &str, search: &str) -> String {
     format!("{scheme}://{host}/ws?wire=2{token}")
 }
 
+/// The key socket `url` shows (its `?token=`, `""`: none), when it goes to
+/// the page's own host `host`: what the page shows that server when it asks
+/// over HTTP whether it still takes the page (pure). `None`: another
+/// server, which the page's requests don't reach.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) fn shown_to<'a>(url: &'a str, host: &str) -> Option<&'a str> {
+    let rest = url.split_once("://")?.1;
+    let (at, query) = rest.split_once('?').unwrap_or((rest, ""));
+    let token = query.split('&').find_map(|p| p.strip_prefix("token=")).unwrap_or_default();
+    (at.split('/').next() == Some(host)).then_some(token)
+}
+
 /// What a server's first paint of this page says cell `id` starts from
 /// (`aio::ui::paint`'s seed: its `seq`, `state` and `user`), taken: a copy
 /// opened again links as usual.
@@ -461,5 +473,13 @@ mod tests {
     fn a_page_links_its_own_server_as_an_aio_rs_copy_with_its_key_if_its_address_has_one() {
         assert_eq!(super::ws_url("http:", "127.0.0.1:8080", ""), "ws://127.0.0.1:8080/ws?wire=2");
         assert_eq!(super::ws_url("https:", "app.example", "?a=1&token=K&b=2"), "wss://app.example/ws?wire=2&token=K");
+    }
+
+    #[test]
+    fn a_failed_link_asks_its_own_server_with_the_key_its_socket_showed() {
+        let url = super::ws_url("https:", "app.example", "?token=K");
+        assert_eq!(super::shown_to(&url, "app.example"), Some("K"));
+        assert_eq!(super::shown_to("ws://h:1/ws?wire=2", "h:1"), Some(""));
+        assert_eq!(super::shown_to("wss://api.example/ws?wire=2&token=K", "app.example"), None, "another server");
     }
 }

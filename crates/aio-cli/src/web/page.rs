@@ -110,6 +110,12 @@ pub fn tally() -> String {
     })
 }
 
+/// Whether the board's copy was signed out.
+#[wasm_bindgen]
+pub fn signed_out() -> bool {
+    copy().signed_out()
+}
+
 /// What the page shows, as JSON.
 #[wasm_bindgen]
 pub fn shown() -> String {
