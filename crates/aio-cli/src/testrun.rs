@@ -69,10 +69,19 @@ pub fn mutants(name: &str) -> Result<String, String> {
     if !have {
         return Err("--mutants runs cargo mutants, which isn't installed: cargo install cargo-mutants".into());
     }
-    let ok = Command::new("cargo").args(mutants_args(&all)).status().map_err(|e| format!("cargo mutants: {e}"))?;
-    match ok.success() {
-        true => Ok(format!("{name}: every mutant was caught")),
-        false => Err(format!("{name}: cargo mutants found breaks no test noticed (mutants.out/missed.txt)")),
+    let ran = Command::new("cargo").args(mutants_args(&all)).status().map_err(|e| format!("cargo mutants: {e}"))?;
+    mutants_said(name, ran.code())
+}
+
+/// What `cargo mutants` ending with `code` means for app `name` (pure): its
+/// exit codes say why it failed, and only 2 is a break no test noticed.
+pub fn mutants_said(name: &str, code: Option<i32>) -> Result<String, String> {
+    match code {
+        Some(0) => Ok(format!("{name}: every mutant was caught")),
+        Some(2) => Err(format!("{name}: cargo mutants found breaks no test noticed (mutants.out/missed.txt)")),
+        Some(3) => Err(format!("{name}: a break made a test hang past its timeout (mutants.out/timeout.txt)")),
+        Some(4) => Err(format!("{name}: the tests fail or hang with nothing broken: make ax test {name} pass first")),
+        _ => Err(format!("{name}: cargo mutants failed (its output above says why)")),
     }
 }
 
@@ -143,6 +152,10 @@ mod tests {
         let todo = ["todo-app".to_string(), "todo".into()];
         assert_eq!(args(&todo[1..], "aio", None, false), ["test", "-p", "todo"]);
         assert_eq!(mutants_args(&todo), ["mutants", "--package", "todo-app", "--package", "todo"]);
+        assert!(mutants_said("todo", Some(0)).is_ok());
+        assert!(mutants_said("todo", Some(2)).unwrap_err().contains("no test noticed"));
+        assert!(mutants_said("todo", Some(4)).unwrap_err().contains("with nothing broken"), "not a missed break");
+        assert!(!mutants_said("todo", None).unwrap_err().contains("no test noticed"), "killed: no verdict");
         assert_eq!(
             args(&todo, "aio", Some("adds"), true),
             ["test", "-p", "todo-app", "-p", "todo", "--features", "aio/video", "adds"]
