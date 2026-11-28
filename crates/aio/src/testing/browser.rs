@@ -236,11 +236,7 @@ fn flags(profile: &Path, os: &str) -> Vec<String> {
         "--disable-background-timer-throttling",
         "--disable-backgrounding-occluded-windows",
     ];
-    own.iter()
-        .chain(&all)
-        .map(|f| f.to_string())
-        .chain([format!("--user-data-dir={}", profile.display())])
-        .collect()
+    own.iter().chain(&all).map(|f| f.to_string()).chain([format!("--user-data-dir={}", profile.display())]).collect()
 }
 
 /// A HOME of its own inside `profile` (made here), for `os`; the user's

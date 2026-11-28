@@ -92,11 +92,23 @@ impl Device {
 /// A transfer the app made, as the device saw it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Transfer {
-    Write { endpoint: u8, data: Vec<u8> },
+    Write {
+        endpoint: u8,
+        data: Vec<u8>,
+    },
     /// A read the device had nothing queued for: up to `max` bytes.
-    Read { endpoint: u8, max: usize },
-    ControlIn { setup: Control, len: u16 },
-    ControlOut { setup: Control, data: Vec<u8> },
+    Read {
+        endpoint: u8,
+        max: usize,
+    },
+    ControlIn {
+        setup: Control,
+        len: u16,
+    },
+    ControlOut {
+        setup: Control,
+        data: Vec<u8>,
+    },
 }
 
 /// A device's answer to a [`Transfer`].
@@ -214,11 +226,7 @@ pub(crate) struct Bus {
 
 pub(crate) fn bus() -> Arc<Bus> {
     static BUS: LazyLock<Arc<Bus>> = LazyLock::new(|| {
-        Arc::new(Bus {
-            devices: Mutex::new(vec![]),
-            next: Mutex::new(0),
-            changed: tokio::sync::watch::Sender::new(0),
-        })
+        Arc::new(Bus { devices: Mutex::new(vec![]), next: Mutex::new(0), changed: tokio::sync::watch::Sender::new(0) })
     });
     BUS.clone()
 }
@@ -423,7 +431,10 @@ fn gone(what: &str) -> io::Error {
 }
 
 fn misreply(what: &str) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidInput, format!("the fake device answered {what} with Data: Done, Stall or Wait"))
+    io::Error::new(
+        io::ErrorKind::InvalidInput,
+        format!("the fake device answered {what} with Data: Done, Stall or Wait"),
+    )
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {

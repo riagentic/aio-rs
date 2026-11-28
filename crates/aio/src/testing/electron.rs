@@ -277,7 +277,11 @@ pub(crate) fn host_of(url: &str) -> &str {
     let rest = url.split_once("://").map_or(url, |(_, r)| r);
     let auth = rest.split(['/', '?', '#']).next().unwrap_or_default();
     let auth = auth.rsplit_once('@').map_or(auth, |(_, h)| h);
-    if auth.starts_with('[') { auth.split_inclusive(']').next().unwrap_or(auth) } else { auth.split(':').next().unwrap_or(auth) }
+    if auth.starts_with('[') {
+        auth.split_inclusive(']').next().unwrap_or(auth)
+    } else {
+        auth.split(':').next().unwrap_or(auth)
+    }
 }
 
 /// The `Fetch.fulfillRequest` of a paused request with the stub's answer
@@ -368,7 +372,8 @@ impl Page {
     /// `expr`'s value in the page (a promise awaited); a throw panics with it.
     #[track_caller]
     pub(crate) fn eval(&self, expr: &str) -> Value {
-        let r = self.cmd("Runtime.evaluate", json!({ "expression": expr, "returnByValue": true, "awaitPromise": true }));
+        let r =
+            self.cmd("Runtime.evaluate", json!({ "expression": expr, "returnByValue": true, "awaitPromise": true }));
         if let Some(e) = r.get("exceptionDetails") {
             let text = e["exception"]["description"].as_str().or(e["text"].as_str()).unwrap_or("an exception");
             panic!("the test page threw: {text}");
@@ -445,7 +450,8 @@ mod tests {
             .map(|e| e.path().join("aio-home"))
             .collect();
         // On Linux it writes its cache there at once: HOME was taken.
-        let wrote = |h: &std::path::PathBuf| if cfg!(target_os = "linux") { h.join(".cache").is_dir() } else { h.is_dir() };
+        let wrote =
+            |h: &std::path::PathBuf| if cfg!(target_os = "linux") { h.join(".cache").is_dir() } else { h.is_dir() };
         assert!(cfg!(target_os = "macos") || homes.iter().any(wrote), "{homes:?}");
     }
 

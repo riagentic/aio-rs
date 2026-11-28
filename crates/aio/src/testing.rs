@@ -19,10 +19,10 @@ pub mod usb;
 mod video;
 
 pub use browser::TestBrowser;
-#[cfg(feature = "server")]
-pub use sim::Sim;
 #[cfg(feature = "kit")]
 pub use electron::{Answered, Asked};
+#[cfg(feature = "server")]
+pub use sim::Sim;
 #[cfg(feature = "kit")]
 pub use ui::{Info, Key, Modifiers, Mount, MountedComponent, Surface, SurfaceElement, TestUi};
 
@@ -223,7 +223,8 @@ impl<T: Cell> Booted for Handle<T> {
 
     fn held_effects(&self) -> Vec<HeldEffect> {
         let cell = name::<T>();
-        self.raw.held_effects()
+        self.raw
+            .held_effects()
             .into_iter()
             .map(|(key, mode, timeout)| HeldEffect { cell, key, mode, timeout })
             .collect()
@@ -507,7 +508,11 @@ impl TestCells {
             .filter(|(m, _)| !skip.contains(m))
             .map(|(m, sig)| (*m, params(sig)))
             .collect();
-        assert!(!picks.is_empty(), "fuzz_methods: every method was skipped ({}): nothing would be called", skip.join(", "));
+        assert!(
+            !picks.is_empty(),
+            "fuzz_methods: every method was skipped ({}): nothing would be called",
+            skip.join(", ")
+        );
         self.run_fuzz(h, seed, n, holds, |rng| {
             let (method, types) = &picks[rng.below(picks.len() as u64) as usize];
             let args = match types.len() {
@@ -1106,7 +1111,8 @@ impl Captured {
 impl TestIo {
     /// A terminal without colour, `input` its stdin.
     pub fn new(input: &str) -> Self {
-        let prompt = crate::cli::Prompt { input: std::io::Cursor::new(input.into()), out: Captured::default(), tty: true };
+        let prompt =
+            crate::cli::Prompt { input: std::io::Cursor::new(input.into()), out: Captured::default(), tty: true };
         Self { prompt, style: crate::cli::Style { color: false }, err: Captured::default() }
     }
 
@@ -1171,11 +1177,9 @@ pub fn smoke(bundle: &std::path::Path) -> String {
 
 #[track_caller]
 fn smoke_with(mut ax: std::process::Command, bundle: &std::path::Path) -> String {
-    let out = ax
-        .arg("smoke")
-        .arg(bundle)
-        .output()
-        .unwrap_or_else(|e| panic!("smoke {}: ax doesn't start ({e}): install it, or name it in AIO_AX", bundle.display()));
+    let out = ax.arg("smoke").arg(bundle).output().unwrap_or_else(|e| {
+        panic!("smoke {}: ax doesn't start ({e}): install it, or name it in AIO_AX", bundle.display())
+    });
     let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert!(out.status.success(), "smoke {} failed ({}):\n{said}", bundle.display(), out.status);
     said
@@ -1252,8 +1256,12 @@ fn arbitrary(ty: &str, rng: &mut Rng) -> Value {
             Value::Array((0..n).map(|_| arbitrary(t, rng)).collect())
         }
         ("bool", None) => json!(rng.below(2) == 1),
-        ("u8" | "u16" | "u32" | "u64" | "u128" | "usize", None) => pick(&[json!(0), json!(1), json!(2), json!(7), json!(100), json!(255)]),
-        ("i8" | "i16" | "i32" | "i64" | "i128" | "isize", None) => pick(&[json!(0), json!(1), json!(-1), json!(7), json!(-100), json!(100)]),
+        ("u8" | "u16" | "u32" | "u64" | "u128" | "usize", None) => {
+            pick(&[json!(0), json!(1), json!(2), json!(7), json!(100), json!(255)])
+        }
+        ("i8" | "i16" | "i32" | "i64" | "i128" | "isize", None) => {
+            pick(&[json!(0), json!(1), json!(-1), json!(7), json!(-100), json!(100)])
+        }
         ("f32" | "f64", None) => pick(&[json!(0.0), json!(1.5), json!(-2.25), json!(100.0)]),
         ("String" | "str", None) => pick(&[json!(""), json!("a"), json!("Ana"), json!("two words"), json!("é ✓")]),
         ("char", None) => pick(&[json!("a"), json!("é"), json!(" ")]),
@@ -1434,7 +1442,10 @@ mod tests {
     #[test]
     fn a_signature_gives_its_parameter_types() {
         assert_eq!(params("add(text: String, at: Option<u32>) -> Uuid"), ["String", "Option<u32>"]);
-        assert_eq!(params("async load(m: HashMap<String, u32>, p: (u8, bool)) -> ()"), ["HashMap<String, u32>", "(u8, bool)"]);
+        assert_eq!(
+            params("async load(m: HashMap<String, u32>, p: (u8, bool)) -> ()"),
+            ["HashMap<String, u32>", "(u8, bool)"]
+        );
         assert!(params("tick() -> ()").is_empty());
     }
 
@@ -1447,7 +1458,11 @@ mod tests {
         assert!(of("&str").iter().all(Value::is_string) && of("bool").iter().all(Value::is_boolean));
         let opts = of("Option<String>");
         assert!(opts.iter().any(Value::is_null) && opts.iter().any(Value::is_string));
-        assert!(of("Vec<u8>").iter().all(|v| v.as_array().is_some_and(|a| a.iter().all(|n| n.as_u64().is_some_and(|n| n < 256)))));
+        assert!(
+            of("Vec<u8>")
+                .iter()
+                .all(|v| v.as_array().is_some_and(|a| a.iter().all(|n| n.as_u64().is_some_and(|n| n < 256))))
+        );
         assert!(of("(u8, bool)").iter().all(|v| v[0].is_u64() && v[1].is_boolean()));
         assert!(of("aio::Uuid").iter().all(|v| v.as_str().is_some_and(|s| s.parse::<uuid::Uuid>().is_ok())));
         assert!(of("Order").iter().all(Value::is_null), "a type it doesn't know: null");
@@ -1465,7 +1480,11 @@ mod tests {
         let b = std::path::Path::new("notes-0.1.0-x86_64.AppImage");
         assert_eq!(smoke_with(sh("0"), b), "smoke notes-0.1.0-x86_64.AppImage\n");
         let e = fails(|| _ = smoke_with(sh("1"), b));
-        assert!(e.contains("smoke notes-0.1.0-x86_64.AppImage failed") && e.ends_with("smoke notes-0.1.0-x86_64.AppImage\n"), "{e}");
+        assert!(
+            e.contains("smoke notes-0.1.0-x86_64.AppImage failed")
+                && e.ends_with("smoke notes-0.1.0-x86_64.AppImage\n"),
+            "{e}"
+        );
     }
 
     #[test]
@@ -1492,9 +1511,16 @@ mod tests {
     #[test]
     fn a_key_is_sent_as_the_keyboard_sends_it() {
         let k = |name, bits| cdp_key(name, bits).unwrap();
-        assert_eq!(k("Enter", 0), json!({ "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "text": "\r", "modifiers": 0 }));
+        assert_eq!(
+            k("Enter", 0),
+            json!({ "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "text": "\r", "modifiers": 0 })
+        );
         assert_eq!(k("a", 8)["text"], "a", "Shift still types");
-        assert_eq!((k("a", 2)["text"].clone(), k("a", 2)["code"].clone()), (json!(""), json!("KeyA")), "Ctrl+a types nothing");
+        assert_eq!(
+            (k("a", 2)["text"].clone(), k("a", 2)["code"].clone()),
+            (json!(""), json!("KeyA")),
+            "Ctrl+a types nothing"
+        );
         assert_eq!((k(" ", 0)["code"].clone(), k("7", 0)["code"].clone()), (json!("Space"), json!("Digit7")));
         assert_eq!(k("é", 0)["text"], "é");
         assert_eq!(cdp_key("Entr", 0), None);
@@ -1523,7 +1549,8 @@ mod tests {
         let mut io = TestIo::new("");
         assert_eq!(io.run(&["--nope"], main), crate::cli::USAGE);
         assert!(!io.stderr().is_empty());
-        let other = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| TestIo::new("").run(&[], |_| panic!("own"))));
+        let other =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| TestIo::new("").run(&[], |_| panic!("own"))));
         assert_eq!(other.unwrap_err().downcast_ref::<&str>(), Some(&"own"), "another panic goes on");
         assert!(crate::cli::HELD.with_borrow(Option::is_none), "the hold ends with the run");
     }

@@ -8,10 +8,10 @@
 // submit, scroll, observers) is the browser's own.
 use super::electron::{Answered, Asked, Page};
 use super::{PATIENCE, TRACES, UNSEEN, dump, failing_on_purpose, wire_refusals};
+pub use crate::ui::prelude::{Key, Modifiers};
+use crate::ui::{Component, View};
 use crate::{Cell, Door};
 use base64::Engine;
-use crate::ui::{Component, View};
-pub use crate::ui::prelude::{Key, Modifiers};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
@@ -61,10 +61,6 @@ pub(crate) const BRIDGE: &str = r#"window.__aioWire = (() => {
   });
   return { send: (u) => out.push(text(u)), listen: (f) => { on = f; early.splice(0).forEach(f); } };
 })();"#;
-
-
-
-
 
 /// How a `TestUi` mounts (aio's `testUI` options): the window size, light or
 /// dark (`prefers-color-scheme`), scrollbars or none, what runs in the
@@ -126,8 +122,6 @@ impl Mount {
         self
     }
 
-
-
     #[track_caller]
     pub fn app(self, app: fn() -> View) -> TestUi {
         self.mount(Box::new(app))
@@ -161,14 +155,29 @@ impl Mount {
             let view = root.owner();
             (local.spawn_local(pump(root, from_page, to_page)), view)
         };
-        Self::started(TestUi { task, local, view, to_view, from_view, video: super::video::Recorder::asked(), page, rt, hovering: false, sent: 0, scope: vec![], frozen: false, _sandbox: sandbox })
+        Self::started(TestUi {
+            task,
+            local,
+            view,
+            to_view,
+            from_view,
+            video: super::video::Recorder::asked(),
+            page,
+            rt,
+            hovering: false,
+            sent: 0,
+            scope: vec![],
+            frozen: false,
+            _sandbox: sandbox,
+        })
     }
 
     /// The test's page, sized and themed as asked.
     #[track_caller]
     fn page(&self) -> Page {
         // An answered host is reached (the network rule lets it by), never the network.
-        let reach: Vec<String> = self.network.iter().cloned().chain(self.stubs.iter().map(|(h, _)| h.clone())).collect();
+        let reach: Vec<String> =
+            self.network.iter().cloned().chain(self.stubs.iter().map(|(h, _)| h.clone())).collect();
         let page = Page::open(self.size.0, self.size.1, &reach);
         page.answer(self.stubs.clone());
         page.cmd("Emulation.setDeviceMetricsOverride", metrics(self.size));
@@ -176,7 +185,10 @@ impl Mount {
         // the focused window a person types into (`:focus`, Tab, focus events).
         page.cmd("Emulation.setFocusEmulationEnabled", json!({ "enabled": true }));
         let scheme = super::video::scheme_asked(self.dark);
-        page.cmd("Emulation.setEmulatedMedia", json!({ "features": [{ "name": "prefers-color-scheme", "value": scheme }] }));
+        page.cmd(
+            "Emulation.setEmulatedMedia",
+            json!({ "features": [{ "name": "prefers-color-scheme", "value": scheme }] }),
+        );
         if !self.scrollbars {
             page.cmd("Emulation.setScrollbarsHidden", json!({ "hidden": true }));
         }
@@ -202,7 +214,6 @@ impl Mount {
         }
         ui
     }
-
 }
 
 /// The views on air, on the window's wire: the page's frames to the root
@@ -264,7 +275,9 @@ fn churned(before: &[air::Mounted], after: &[air::Mounted]) -> Vec<String> {
     let (mut was, mut now) = (vec![], vec![]);
     walk(before, "", &mut was);
     walk(after, "", &mut now);
-    let same = |a: &air::Mounted, b: &air::Mounted| (&a.key, a.renders, a.updates, a.nodes) == (&b.key, b.renders, b.updates, b.nodes);
+    let same = |a: &air::Mounted, b: &air::Mounted| {
+        (&a.key, a.renders, a.updates, a.nodes) == (&b.key, b.renders, b.updates, b.nodes)
+    };
     let mut out: Vec<String> = vec![];
     for (path, c) in now {
         if !was.iter().any(|(p, w)| *p == path && same(w, c)) && !out.contains(&path) {
@@ -477,7 +490,9 @@ impl TestUi {
     #[track_caller]
     fn offline(&self) -> Vec<String> {
         let say = |u: String| {
-            format!("network: the page asked for {u}: a UI test refuses the real network (allow its host with Mount::network)")
+            format!(
+                "network: the page asked for {u}: a UI test refuses the real network (allow its host with Mount::network)"
+            )
         };
         self.page.refused().into_iter().map(say).collect()
     }
@@ -557,8 +572,11 @@ impl TestUi {
                 }
                 if pass == 1000 {
                     let busy = churned(&late, &self.drawn());
-                    let busy = if busy.is_empty() { "none (a page script or an effect?)".into() } else { busy.join(", ") };
-                    panic!("the views and their page never settle: each answers the other on and on; still rendering: {busy}");
+                    let busy =
+                        if busy.is_empty() { "none (a page script or an effect?)".into() } else { busy.join(", ") };
+                    panic!(
+                        "the views and their page never settle: each answers the other on and on; still rendering: {busy}"
+                    );
                 }
                 quiet();
                 self.drive(yields());
@@ -627,7 +645,6 @@ impl TestUi {
         self.in_root(|| g.get_untracked())
     }
 
-
     #[track_caller]
     fn in_root<R>(&self, f: impl FnOnce() -> R) -> R {
         let _in = self.rt.enter();
@@ -642,7 +659,6 @@ impl TestUi {
     pub fn wire_bytes(&self) -> usize {
         self.sent
     }
-
 
     /// The mounted components, as a tree (aio DevTools' `tree`): each one's
     /// name, its key in a list, its body runs (`renders`) and its holes'
@@ -682,7 +698,6 @@ impl TestUi {
         flat(self.drawn(), None, &mut out);
         out.into()
     }
-
 
     /// `op` of the page's reader (`aio::ui::SURFACE_JS`): its answer, or its
     /// refusal. A path is taken inside the [`within`](Self::within) scope.
@@ -953,7 +968,10 @@ impl TestUi {
     #[track_caller]
     pub fn set_os_dark(&mut self, dark: bool) {
         let scheme = if dark { "dark" } else { "light" };
-        self.page.cmd("Emulation.setEmulatedMedia", json!({ "features": [{ "name": "prefers-color-scheme", "value": scheme }] }));
+        self.page.cmd(
+            "Emulation.setEmulatedMedia",
+            json!({ "features": [{ "name": "prefers-color-scheme", "value": scheme }] }),
+        );
         self.settle();
     }
 
@@ -1296,7 +1314,9 @@ impl TestUi {
     #[track_caller]
     fn key(name: &str) -> Key {
         let Ok(k) = name.parse() else {
-            panic!("no key is named {name:?} (DOM key names: Enter, ArrowLeft, a, …; a chord: \"ctrl+n\", \"mod+shift+k\")")
+            panic!(
+                "no key is named {name:?} (DOM key names: Enter, ArrowLeft, a, …; a chord: \"ctrl+n\", \"mod+shift+k\")"
+            )
         };
         k
     }
@@ -1554,9 +1574,11 @@ mod tests {
             children,
         };
         let row = |k, n| c("Row", Some(k), 1, (n, n), vec![]);
-        let before = vec![c("List", None, 1, (1, 9), vec![row("a", 2), row("b", 3)]), c("Clock", None, 4, (10, 10), vec![])];
+        let before =
+            vec![c("List", None, 1, (1, 9), vec![row("a", 2), row("b", 3)]), c("Clock", None, 4, (10, 10), vec![])];
         assert!(churned(&before, &before).is_empty(), "nothing drew");
-        let after = vec![c("List", None, 1, (1, 9), vec![row("a", 2), row("c", 11)]), c("Clock", None, 5, (10, 10), vec![])];
+        let after =
+            vec![c("List", None, 1, (1, 9), vec![row("a", 2), row("c", 11)]), c("Clock", None, 5, (10, 10), vec![])];
         assert_eq!(churned(&before, &after), ["List/Row", "Clock"], "a new row, a body run again; each once, by path");
         let remounted = vec![c("List", None, 1, (1, 9), vec![row("a", 12), row("b", 3)]), before[1].clone()];
         assert_eq!(churned(&before, &remounted), ["List/Row"], "the same key drawn anew");

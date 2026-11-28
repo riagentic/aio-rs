@@ -62,8 +62,7 @@ impl Recorder {
         let name = std::thread::current().name().unwrap_or("test").to_string();
         let env = |k: &str| std::env::var(k).ok();
         let (out, pace) = asked(env("AIO_TEST_VIDEO").as_deref(), env("AIO_TEST_VIDEO_PACE").as_deref(), &name)?;
-        let dir =
-            std::env::temp_dir().join(format!("aio-video-{}-{}", std::process::id(), crate::uuid_v4().simple()));
+        let dir = std::env::temp_dir().join(format!("aio-video-{}-{}", std::process::id(), crate::uuid_v4().simple()));
         Some(Self { out, pace, dir, frames: vec![], last: vec![] })
     }
 
