@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 
 const ID: &str = "links-e2e";
 const TEST: &str = "a_link_reaches_the_app_whether_it_started_it_or_it_was_running";
+/// What the app shown in the browser says each time it opens its page.
+const OPENED: &str = "open http://127.0.0.1:7420/ in a browser (not opened (AIORT_NO_OPEN";
 
 /// The app this binary is, run again ([`TEST`] with `LINKS_ROLE` set):
 /// each link it hears goes on a line of `LINKS_OUT`.
@@ -89,6 +91,15 @@ fn a_link_reaches_the_app_whether_it_started_it_or_it_was_running() {
             launch(d.path(), role, &["lnk://cold/1?q=a%20b"]).stderr(err).stdout(Stdio::null()).spawn().unwrap();
         let said = || std::fs::read_to_string(d.path().join("first.err")).unwrap();
         assert_eq!(heard(d.path(), 1), ["lnk://cold/1?q=a%20b"], "{role}: the cold start's link: {}", said());
+        // Its link is heard as it starts, before it shows: shown in the
+        // browser, its page is opened once before a later launch opens it again.
+        if role == "browser" {
+            let end = Instant::now() + Duration::from_secs(30);
+            while !said().contains(OPENED) {
+                assert!(Instant::now() < end, "the page never opened: {}", said());
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
         // A link while it runs, its scheme in capitals as an OS may hand it,
         // with a file and text after `--` that would be flags before it.
         let args = ["--", "LNK://warm/2", "notes.md", "--quit", "--takeover", "other://x"];
@@ -103,7 +114,7 @@ fn a_link_reaches_the_app_whether_it_started_it_or_it_was_running() {
         assert!(first.contains("[aio] handed a launch"), "{role}: never a --quit or --takeover: {first}");
         if role == "browser" {
             // The page is opened again for the later launch (here: refused, said).
-            let opened = first.matches("open http://127.0.0.1:7420/ in a browser (not opened (AIORT_NO_OPEN").count();
+            let opened = first.matches(OPENED).count();
             assert_eq!(opened, 2, "{first}");
         }
     }
