@@ -583,6 +583,23 @@ ax shot notes --size 390x844
 ax clients notes              # its windows
 ```
 
+A voice or camera feature needs a microphone or a camera an agent can
+drive: these builds also take Chromium's fake ones through
+`AIORT_ELECTRON_ARGS` (a release refuses them, saying so). The page gets a
+beep and a test pattern, or a file's sound and picture, as a person's
+device; the window's permissions still decide (`Window { permissions:
+&["microphone"] }`):
+
+```sh
+# a spoken command, looped (a path with no spaces)
+AIORT_ELECTRON_ARGS="--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=/tmp/open-notes.wav" ax dev notes
+ax eval notes "navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => s.getAudioTracks()[0].label)"
+```
+
+`--use-file-for-fake-video-capture=<file.y4m or .mjpeg>` is the camera's.
+`--use-fake-ui-for-media-stream` is refused everywhere: it would grant the
+devices past the window's permissions.
+
 ## The thin client and other machines
 
 A window on another machine's cells is `[app] mode = "client"`: the same

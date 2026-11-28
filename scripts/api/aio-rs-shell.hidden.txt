@@ -172,7 +172,7 @@ aio_shell::swap::aside: fn aside(live: &std::path::Path) -> std::path::PathBuf
 aio_shell::swap::command: fn command(helper: &std::path::Path, plan: &Plan) -> io::Result<std::process::Command>
 aio_shell::swap::run: fn run(plan: &Plan) -> io::Result<()>
 aio_shell::switches::cdp: fn cdp(typed: Option<&str>, env: Option<&str>, debug: bool, devtools: bool) -> Result<Vec<String>, String>
-aio_shell::switches::from_env: fn from_env(raw: &str) -> (Vec<String>, Vec<(String, String)>)
+aio_shell::switches::from_env: fn from_env(raw: &str, agent: bool) -> (Vec<String>, Vec<(String, String)>)
 aio_shell::update::Next::Boot
 aio_shell::update::Next::Exit
 aio_shell::update::aio_build: fn aio_build(id: &str, src: &std::path::Path) -> io::Result<std::path::PathBuf>
@@ -229,6 +229,7 @@ const aio_shell::swap::BOOTS: u32
 const aio_shell::swap::FLAG: &str
 const aio_shell::swap::READY: &str
 const aio_shell::swap::SWAP_FAILED: &str
+const aio_shell::switches::FAKE_MEDIA: &[&str]
 const aio_shell::update::FIRST_BOOT: std::time::Duration
 const aio_shell::update::KEEP: usize
 const aio_shell::update::RELAUNCH: &str

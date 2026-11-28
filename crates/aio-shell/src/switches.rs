@@ -5,6 +5,8 @@
 //! Anything else is refused and said, with the reason where there is a
 //! better way. The DevTools protocol opens only on purpose, `AIORT_CDP`, and
 //! only in a debug build: a packaged app's page is never reachable by it.
+//! The builds of `ax dev` and `ax start` (an agent's run) also take
+//! Chromium's fake camera and microphone ([`FAKE_MEDIA`]); a release never.
 
 /// Switch names (left of `=`) the variable may carry.
 const ALLOWED: &[&str] = &[
@@ -35,6 +37,14 @@ const ALLOWED: &[&str] = &[
     "log-level",
 ];
 
+/// Chromium's fake camera and microphone, for the builds of `ax dev` and
+/// `ax start` only (an agent's run, a test): a test pattern and a beep, or a file's sound and picture
+/// (`--use-file-for-fake-audio-capture=<wav>`). The window's permissions
+/// still decide what the page gets. Never `use-fake-ui-for-media-stream`:
+/// it would grant past them.
+pub const FAKE_MEDIA: &[&str] =
+    &["use-fake-device-for-media-stream", "use-file-for-fake-audio-capture", "use-file-for-fake-video-capture"];
+
 /// Why a switch someone may reach for is refused, and the way instead.
 fn refused_why(name: &str) -> Option<&'static str> {
     Some(match name {
@@ -52,6 +62,8 @@ fn refused_why(name: &str) -> Option<&'static str> {
         }
         "disable-features" | "enable-features" => "it switches Chromium's own protections by name",
         "load-extension" | "disable-extensions-except" => "it loads someone else's code into the app",
+        "use-fake-ui-for-media-stream" => "it grants the camera and the microphone past the window's permissions",
+        n if FAKE_MEDIA.contains(&n) => "a fake camera or microphone is for the builds of ax dev and ax start only",
         "user-data-dir" => "it moves the app's own profile",
         "proxy-server" | "host-rules" | "host-resolver-rules" => "it redirects the app's traffic",
         "gpu-launcher" | "renderer-cmd-prefix" | "utility-cmd-prefix" | "browser-subprocess-path" => {
@@ -62,8 +74,9 @@ fn refused_why(name: &str) -> Option<&'static str> {
 }
 
 /// `raw` (space-separated) as (the switches passed, each refused one with
-/// why). Pure.
-pub fn from_env(raw: &str) -> (Vec<String>, Vec<(String, String)>) {
+/// why); `agent`: a build of `ax dev` or `ax start`, which also takes
+/// [`FAKE_MEDIA`]. Pure.
+pub fn from_env(raw: &str, agent: bool) -> (Vec<String>, Vec<(String, String)>) {
     let (mut ok, mut refused) = (vec![], vec![]);
     for tok in raw.split_whitespace() {
         let name = tok.strip_prefix("--").map(|t| t.split_once('=').map_or(t, |(n, _)| n));
@@ -73,7 +86,9 @@ pub fn from_env(raw: &str) -> (Vec<String>, Vec<(String, String)>) {
                 && !tok.chars().any(char::is_control)
         });
         match name {
-            Some(n) if well_formed && ALLOWED.contains(&n) => ok.push(tok.to_string()),
+            Some(n) if well_formed && (ALLOWED.contains(&n) || agent && FAKE_MEDIA.contains(&n)) => {
+                ok.push(tok.to_string())
+            }
             Some(n) if well_formed => refused.push((
                 tok.to_string(),
                 refused_why(n).unwrap_or("not one of the display, GPU, locale and logging switches it carries").into(),
@@ -120,13 +135,13 @@ fn asked(v: Option<&str>) -> Option<&str> {
 /// The switches this start adds, each refusal said once: `typed` is the
 /// launch's `--cdp`, `devtools` the app's `Window { devtools }`.
 pub(crate) fn extra(env: &dyn Fn(&str) -> Option<String>, typed: Option<&str>, devtools: bool) -> Vec<String> {
-    let (mut ok, refused) = from_env(&env("AIORT_ELECTRON_ARGS").unwrap_or_default());
-    for (tok, why) in refused {
-        eprintln!("[aio] AIORT_ELECTRON_ARGS: {tok} is not passed: {why}");
-    }
     // `ax dev`'s tooling, not `debug_assertions`: ax dev builds without them
     // (they run as the release does), and a plain debug build is no dev tool.
     let debug = cfg!(feature = "dev");
+    let (mut ok, refused) = from_env(&env("AIORT_ELECTRON_ARGS").unwrap_or_default(), cfg!(feature = "door"));
+    for (tok, why) in refused {
+        eprintln!("[aio] AIORT_ELECTRON_ARGS: {tok} is not passed: {why}");
+    }
     match cdp(typed, env("AIORT_CDP").as_deref(), debug, devtools) {
         Ok(c) => {
             if let Some(s) = c.first() {
@@ -153,6 +168,7 @@ mod tests {
         // aio tests/electron-args-env.test.ts.
         let (ok, no) = from_env(
             "--disable-gpu --use-gl=swiftshader  --remote-debugging-port=9222 --no-sandbox --frobnicate x --a\u{0}b --toString",
+            true,
         );
         assert_eq!(ok, ["--disable-gpu", "--use-gl=swiftshader"]);
         let why = |t: &str| no.iter().find(|(k, _)| k == t).map(|(_, w)| w.clone()).unwrap();
@@ -161,7 +177,16 @@ mod tests {
         assert!(why("--frobnicate").contains("not one of"));
         assert!(why("--toString").contains("not one of"), "no reason nobody wrote");
         assert!(why("x").contains("not a switch") && why("--a\u{0}b").contains("not a switch"));
-        assert_eq!(from_env(""), (vec![], vec![]));
+        assert_eq!(from_env("", true), (vec![], vec![]));
+        // A fake camera and microphone for an agent's run (ax dev, ax start) only,
+        // and never the switch that would grant them past the window.
+        let fake = "--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=/tmp/a.wav \
+                    --use-fake-ui-for-media-stream";
+        let (ok, no) = from_env(fake, true);
+        assert_eq!(ok, ["--use-fake-device-for-media-stream", "--use-file-for-fake-audio-capture=/tmp/a.wav"]);
+        assert!(no[0].1.contains("past the window's permissions"), "{no:?}");
+        let (ok, no) = from_env(fake, false);
+        assert!(ok.is_empty() && no.len() == 3 && no[0].1.contains("ax dev and ax start only"), "{no:?}");
         // Every allowed name is inert: none reads like a way in.
         for n in ALLOWED {
             assert!(

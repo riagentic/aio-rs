@@ -182,6 +182,14 @@ version may break things.
   shortcut, run in the app's views wherever the focus is; refused keys
   are an error, and on Wayland it goes through the desktop's
   GlobalShortcuts portal ([desktop](docs/clients/desktop.md#global-shortcuts)).
+- A fake microphone and camera for an agent's run: the builds of `ax dev`
+  and `ax start` take Chromium's `--use-fake-device-for-media-stream` and
+  `--use-file-for-fake-audio-capture=<wav>` (and the video one) in
+  `AIORT_ELECTRON_ARGS`, so a voice feature is driven with a recorded
+  utterance and `ax eval`; a release refuses them, and
+  `--use-fake-ui-for-media-stream` (a grant past the window's
+  permissions) is refused everywhere
+  ([desktop](docs/clients/desktop.md#inspecting-a-running-window)).
 
 ### Changed
 
