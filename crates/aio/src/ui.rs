@@ -576,6 +576,41 @@ pub fn local_file_url(abs: &str) -> String {
     out
 }
 
+/// `bytes` as a `data:` URL of type `mime`: a picked picture
+/// (`FileData::read_bytes`) as an `img`'s `src`.
+pub fn data_url(mime: &str, bytes: &[u8]) -> String {
+    format!("data:{mime};base64,{}", b64(bytes))
+}
+
+fn b64(bytes: &[u8]) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+/// `bytes` saved as file `name` of type `mime`, as a page saves a
+/// download: in a window the system's Save dialog asks where (a phone's
+/// too), in a browser it is a download. Where it went stays the user's: an
+/// app that needs the path asks with `aio_shell::page::save` and writes it.
+#[cfg(feature = "kit")]
+pub fn save_file(name: &str, mime: &str, bytes: &[u8]) {
+    // A blob has no size limit; Android's WebView saves `data:` URLs only.
+    let href = if cfg!(target_os = "android") {
+        serde_json::json!(data_url(mime, bytes)).to_string()
+    } else {
+        format!(
+            "URL.createObjectURL(new Blob([Uint8Array.from(atob({}), (c) => c.charCodeAt(0))], {{ type: {} }}))",
+            serde_json::json!(b64(bytes)),
+            serde_json::json!(mime)
+        )
+    };
+    _ = prelude::eval(&format!(
+        "const a = document.createElement('a'); a.download = {}; a.href = {href};\n\
+         document.body.append(a); a.click(); a.remove();\n\
+         if (a.href.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(a.href), 60000);",
+        serde_json::json!(name)
+    ));
+}
+
 /// A Back press waiting for the views' answer: did a handler take it?
 pub type BackAsk = tokio::sync::oneshot::Sender<bool>;
 

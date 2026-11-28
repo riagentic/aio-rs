@@ -2611,6 +2611,7 @@ aio::ui::clock::sleep: async fn sleep(d: std::time::Duration)
 aio::ui::collect_css: fn collect_css() -> String
 aio::ui::css: fn css(body: &str) -> String
 aio::ui::cx: fn cx(parts: &[(&str, bool)]) -> String
+aio::ui::data_url: fn data_url(mime: &str, bytes: &[u8]) -> String
 aio::ui::eval: fn eval(js: &str) -> Eval
 aio::ui::implied_role: fn implied_role(tag: &str, ty: &str, href: bool) -> &'static str
 aio::ui::input_cls: fn input_cls(extra: &str, invalid: bool) -> String
@@ -2633,6 +2634,7 @@ aio::ui::prelude::EvalError::Serialization(String)
 aio::ui::prelude::eval: fn eval(js: &str) -> Eval
 aio::ui::prelude::on_change: fn on_change<T: Clone + PartialEq + 'static>(read: impl FnMut() -> T + 'static, f: impl FnMut(&T, &T) + 'static)
 aio::ui::prelude::seeded_resource: fn seeded_resource<T, F>(f: impl FnMut() -> F + 'static) -> Resource<T> where T: Serialize + DeserializeOwned + 'static, F: std::future::Future<Output = T> + 'static
+aio::ui::save_file: fn save_file(name: &str, mime: &str, bytes: &[u8])
 aio::ui::scheme: fn scheme() -> Scheme
 aio::ui::seeded_resource: fn seeded_resource<T, F>(f: impl FnMut() -> F + 'static) -> Resource<T> where T: Serialize + DeserializeOwned + 'static, F: std::future::Future<Output = T> + 'static
 aio::ui::set_look: fn set_look(look: crate::config::Look)

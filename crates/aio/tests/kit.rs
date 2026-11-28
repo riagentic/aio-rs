@@ -1985,6 +1985,26 @@ fn the_theme_styles_the_kit_and_leaves_plain_html_alone() {
     assert_eq!(look, aio::serde_json::json!(["center", "inline-flex", "solid", "inline-flex"]), "with the look");
 }
 
+/// A save is the page's download of the bytes, under the name given.
+#[test]
+fn save_file_hands_the_page_a_download_of_the_bytes() {
+    fn app() -> View {
+        rsx! { button { "data-t": "save", onclick: |_| aio::ui::save_file("a \"b\".svg", "image/svg+xml", &[0, 1, 255, b'<']), "Save" } }
+    }
+    let mut ui = TestUi::new(app);
+    ui.eval(
+        "const made = URL.createObjectURL; URL.createObjectURL = (b) => { window.blob = b; return made(b) }; \
+         HTMLAnchorElement.prototype.click = function () { window.name_ = this.download; window.href = this.href }",
+    );
+    ui.click("save");
+    let got = ui.eval(
+        "(async (b) => [window.name_, b.type, [...new Uint8Array(await b.arrayBuffer())], \
+         window.href.startsWith('blob:'), document.querySelectorAll('a').length])(window.blob)",
+    );
+    assert_eq!(got, aio::serde_json::json!(["a \"b\".svg", "image/svg+xml", [0, 1, 255, 60], true, 0]));
+    assert_eq!(aio::ui::data_url("image/png", b"\x89PNG"), "data:image/png;base64,iVBORw==");
+}
+
 #[test]
 fn the_kit_stylesheet_is_the_theme_and_every_component_class() {
     for class in [

@@ -241,7 +241,6 @@ pub fn show(rt: &tokio::runtime::Handle, t: &aio::tell::Tell) {
 
 /// The control line for [`icon`]: each frame a PNG `data:` URL.
 fn icon_line(which: Icon, frames: &[&[u8]], fps: u8) -> io::Result<String> {
-    use base64::Engine;
     let bad = |m: String| io::Error::new(io::ErrorKind::InvalidInput, m);
     if frames.len() > ICON_FRAMES {
         return Err(bad(format!("an icon of {} frames: at most {ICON_FRAMES}", frames.len())));
@@ -254,8 +253,7 @@ fn icon_line(which: Icon, frames: &[&[u8]], fps: u8) -> io::Result<String> {
             return Err(bad(format!("icon frame {i} is {} KB: at most {} KB", f.len() >> 10, ICON_BYTES >> 10)));
         }
     }
-    let b64 = base64::engine::general_purpose::STANDARD;
-    let urls: Vec<String> = frames.iter().map(|f| format!("data:image/png;base64,{}", b64.encode(f))).collect();
+    let urls: Vec<String> = frames.iter().map(|f| aio::ui::data_url("image/png", f)).collect();
     let target = match which {
         Icon::Window => "window",
         Icon::Tray => "tray",

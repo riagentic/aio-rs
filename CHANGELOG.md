@@ -132,6 +132,12 @@ version may break things.
   `round(x)` (`Math.round`: a tie towards +∞, `-0` kept) and `number(x)`
   (`String(x)`: `1e+21`, `NaN`, `Infinity`). Checked against node on
   200 000 random numbers.
+- `aio::ui::save_file(name, mime, &bytes)`: bytes saved as a page saves a
+  download: in a window the system's Save dialog asks where (a phone's
+  too), in a browser a download; and `aio::ui::data_url(mime, &bytes)`, a
+  picked picture as an `img`'s `src`. An app no longer writes the script
+  and its own base64. Picking a file stays a file input, opened by its
+  label ([forms](docs/ui/forms.md#inputs)).
 
 ### Changed
 
@@ -717,6 +723,10 @@ version may break things.
   digest) took the upper of two shortest neighbours equally near an exact
   tie (`2.2727432250976563`); JavaScript takes the even one (`…62`), so
   such a number's digest differed from the page's.
+- `TestUi::pick_files` refused a file input hidden behind its label (the
+  usual picker button: the label opens it), saying it was hidden. A person
+  picks it through the label, and so does the test; one with no label
+  showing is still refused.
 
 ### Changed
 

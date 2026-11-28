@@ -461,6 +461,34 @@ fn a_file_input_hands_its_files_to_change_and_to_the_forms_submit() {
     );
 }
 
+fn hidden_file_inputs() -> View {
+    let picked = signal(String::new);
+    rsx! {
+        label { "Pick",
+            input { "data-t": "pick", r#type: "file", hidden: true,
+                onchange: move |e: FormEvent| picked.set(e.files().iter().map(|f| f.name()).collect()) }
+        }
+        input { "data-t": "unlabelled", r#type: "file", hidden: true }
+        p { "data-t": "picked", "{picked}" }
+    }
+}
+
+/// A file input hidden behind its label (the label opens the picker) is
+/// picked as a person picks it, through the label.
+#[test]
+fn a_hidden_file_input_is_picked_through_its_label() {
+    let mut ui = TestUi::new(hidden_file_inputs);
+    ui.pick_files("pick", &[("a.txt", "text/plain", b"a")]);
+    assert_eq!(ui.text("picked"), "a.txt");
+}
+
+/// One with no label showing: nothing a person sees opens it.
+#[test]
+#[should_panic(expected = "it is hidden")]
+fn a_hidden_file_input_with_no_label_cant_be_picked() {
+    TestUi::new(hidden_file_inputs).pick_files("unlabelled", &[("a.txt", "text/plain", b"a")]);
+}
+
 /// A step waits for the files its event reads (a submit's, read as the
 /// event goes out), however long the read takes (a loaded machine's).
 #[test]

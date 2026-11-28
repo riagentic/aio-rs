@@ -474,6 +474,45 @@ fn Pick() -> View {
 }
 ```
 
+A button that opens the picker is a `label` around a hidden file input:
+the label opens it, as a browser does, with no script. A picked picture
+shows through `aio::ui::data_url(mime, &bytes)`; `aio::ui::save_file(name,
+mime, &bytes)` saves bytes as the page saves a download: in a window the
+system's Save dialog asks where (a phone's too), in a browser it is a
+download. An app that needs the path itself asks
+`aio_shell::page::save` (or `pick` for an open dialog's path) and reads or
+writes the file in Rust.
+
+```rust
+use aio::ui::prelude::*;
+
+#[component]
+fn Picture() -> View {
+    let src = signal(String::new);
+    let picked = move |e: FormEvent| {
+        if let Some(f) = e.files().into_iter().next() {
+            spawn(async move {
+                let bytes = f.read_bytes().await.unwrap_or_default();
+                src.set(aio::ui::data_url(&f.content_type().unwrap_or_default(), &bytes));
+            });
+        }
+    };
+    rsx! {
+        label { class: aio::ui::btn("ghost"), "Pick a picture",
+            input { r#type: "file", accept: "image/*", hidden: true, "data-t": "pick", onchange: picked }
+        }
+        img { "data-t": "shown", src: "{src}", alt: "" }
+        button { onclick: move |_| aio::ui::save_file("dot.svg", "image/svg+xml", b"<svg/>"), "Save" }
+    }
+}
+
+# fn main() {
+let mut ui = aio::testing::TestUi::new(Picture);
+ui.pick_files("pick", &[("dot.png", "image/png", b"\x89PNG")]);
+assert_eq!(ui.attr("shown", "src").as_deref(), Some("data:image/png;base64,iVBORw=="));
+# }
+```
+
 ## Submitting
 
 - Put the inputs in a `form` with `onsubmit`, and a `Button { r#type:

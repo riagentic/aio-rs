@@ -266,7 +266,9 @@
   const target = (t, verb) => {
     const el = find(t);
     if (!el) return [null, missing(t)];
-    const why = hidden(el);
+    // A file input hidden behind a label that shows is picked through it.
+    const label = el.localName === "input" && el.type === "file" && [...el.labels].some((l) => !hidden(l));
+    const why = label ? null : hidden(el);
     if (why) return [null, { error: `data-t="${t}" can't be used: it is hidden (${why})` }];
     if (verb && disabled(el)) return [null, { error: `can't ${verb} data-t="${t}": it is disabled` }];
     return [el, null];

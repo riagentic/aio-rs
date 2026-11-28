@@ -266,6 +266,10 @@ once at the root · another module: use crate::prelude::*; · data-t on what tes
   main { class: \"container\", .. }. Never keep CSS or
   anything an edit should change in once(..): its value is made once, so a
   hot-patched edit never shows.
+- Files: pick with a file input hidden in the label that opens it (e.files(),
+  read_bytes; TestUi pick_files); save with aio::ui::save_file(name, mime,
+  &bytes) (a Save dialog in a window, a download in a browser);
+  aio::ui::data_url(mime, &bytes) is a picked picture's img src.
 - data-t=\"name\" is an element's handle for tests and agents; without one, an
   element is named from its label and role (SaveButton, EmailInput). A kit
   Tab's id is its handle too. A handle two showing elements share is
