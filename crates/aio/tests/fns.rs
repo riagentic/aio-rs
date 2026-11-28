@@ -185,8 +185,14 @@ async fn a_streamed_fn_sends_its_caller_parts_in_order_then_the_answer() {
     assert_eq!(n, 5);
 }
 
+/// A picker holds every server fn call in flight in the process, and a call
+/// held by two is started again only when both end (or never, once it has
+/// ended): the tests that open one take turns.
+static PICKERS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_person_at_a_picker_holds_the_callers_clock() {
+    let _turn = PICKERS.lock().await;
     let (addr, _) = server(None).await;
     let r = Remote::<Board>::connect(&addr, "secret", "ana").await.unwrap();
     let short = Duration::from_millis(200);
@@ -346,6 +352,7 @@ async fn an_aio_rs_app_runs_an_aio_apps_server_fns() {
 #[cfg(feature = "compat")]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_aio_page_calls_them_with_sfn_frames() {
+    let _turn = PICKERS.lock().await;
     let (addr, _) = server(None).await;
     let (mut w, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/ws?token=secret")).await.unwrap();
     let w = &mut w;
@@ -371,22 +378,25 @@ async fn an_aio_page_calls_them_with_sfn_frames() {
     ))
     .await
     .unwrap();
-    // (A picker of a test beside this one holds it too: every call in flight is.)
+    // Its text frames (the server pings it every 2 s).
+    let frame = async |w: &mut Ws| loop {
+        let m = tokio::time::timeout(Duration::from_secs(5), w.next()).await.unwrap().unwrap().unwrap();
+        if let Message::Text(t) = m {
+            return serde_json::from_str::<Value>(&t).unwrap();
+        }
+    };
     let mut holds = vec![];
     let answer = loop {
-        let m = tokio::time::timeout(Duration::from_secs(5), w.next()).await.unwrap().unwrap().unwrap();
-        let v: Value = serde_json::from_str(m.to_text().unwrap()).unwrap();
+        let v = frame(w).await;
         match v["t"].as_str() {
             Some("sfnh") if v["d"]["cid"] == "6" => holds.push(v["d"]["hold"].as_bool().unwrap()),
             Some("sfnr") => break v["d"].clone(),
             _ => {}
         }
     };
-    // The clock starts once no call holds it: a neighbour's picker can keep
-    // it held a little past this answer.
+    // The picker's end starts the clock again, maybe after the answer.
     while holds.last() != Some(&false) {
-        let m = tokio::time::timeout(Duration::from_secs(5), w.next()).await.unwrap().unwrap().unwrap();
-        let v: Value = serde_json::from_str(m.to_text().unwrap()).unwrap();
+        let v = frame(w).await;
         if v["t"] == "sfnh" && v["d"]["cid"] == "6" {
             holds.push(v["d"]["hold"].as_bool().unwrap());
         }
