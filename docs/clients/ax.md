@@ -223,10 +223,10 @@ after upgrading aio-rs. [Setup](../basics/setup.md).
 ### `ax create`
 
 ```text
-ax create <name> [--template t] [--id id] [--aio-version v] [--aio dir] [--target a,b] [--css tailwind] [--force]
+ax create <dir> [--name package] [--template t] [--id id] [--aio-version v] [--aio dir] [--target a,b] [--css tailwind] [--force]
 ```
 
-A new app in `./<name>` that runs, tests and builds as it is, on any
+A new app in `./<dir>` that runs, tests and builds as it is, on any
 machine after a clone: its own workspace and git repository (a first
 commit; not inside another repository), `aio.toml`, a test, a `README.md`,
 and for coding agents `AGENTS.md` (the rules and the loop inline, the rest
@@ -236,6 +236,7 @@ written in it.
 
 | Flag | Does |
 |---|---|
+| `--name package` | its package and binary, when the folder's name can't be one (`ax create 3d-print --name printer`); default: the folder's name |
 | `--template app` | a window app (the default) |
 | `--template cli` | a command-line tool ([cli apps](cli-apps.md)) |
 | `--template service` | a served app, no window |

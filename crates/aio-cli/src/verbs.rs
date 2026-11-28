@@ -20,14 +20,15 @@ const fn v(name: &'static str, usage: &'static str, about: &'static str) -> Verb
 pub const VERBS: &[Verb] = &[
     v(
         "create",
-        "create <name> [--template t] [--id id] [--aio-version v] [--aio dir] [--target a,b] [--css tailwind] [--force] [--no-warm]",
-        "a new app in ./<name> that runs, tests and builds as it is, on any
+        "create <dir> [--name package] [--template t] [--id id] [--aio-version v] [--aio dir] [--target a,b] [--css tailwind] [--force] [--no-warm]",
+        "a new app in ./<dir> that runs, tests and builds as it is, on any
 machine after a clone (its own workspace and git repository, aio.toml,
 README, the agent brief's pointer); --template app (a window, the
 default), cli (a command-line tool), service (served, no window), todo
 (a window on a saved list) or canvas (a window drawing a world a pure,
 tested function moves);
---id: its id (its data's home; default: the name, refused when an
+--name: its package and binary (default: the folder's name, which then
+must be one); --id: its id (its data's home; default: the name, refused when an
 installed app has it); --aio-version: its aio-rs release from git (default:
 this ax's; main, latest); --aio: an aio-rs checkout instead (a folder
 from here; Cargo.toml names it relative to the app); --target: its [build] targets (ax build --list); --css

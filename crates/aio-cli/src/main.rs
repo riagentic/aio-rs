@@ -1141,11 +1141,12 @@ fn run(args: &[String]) -> Result<String, Fail> {
             let (lib, dir) = app_lib(app)?;
             preview::run(&lib, &dir, component, props.first().copied(), has("--html"))
         }
-        ("create", [name]) => {
+        ("create", [dir]) => {
             let here = std::env::current_dir().map_err(|e| e.to_string())?;
+            let name = value("--name").unwrap_or(dir);
             let aio = match (value("--aio"), value("--aio-version")) {
                 (Some(_), Some(_)) => return Err(usage("--aio (a checkout) or --aio-version (a release), not both")),
-                (Some(d), None) => create::Aio::checkout(&here.join(name), Path::new(d))?,
+                (Some(d), None) => create::Aio::checkout(&here.join(dir), Path::new(d))?,
                 (None, Some(v)) => create::Aio::version(v, create::tags)?,
                 (None, None) => create::Aio::this(),
             };
@@ -1160,10 +1161,16 @@ fn run(args: &[String]) -> Result<String, Fail> {
                 aio,
                 targets: value("--target").map_or(vec![], |t| t.split(',').map(str::trim).collect()),
                 tailwind: css,
+                dir,
                 ..create::New::of(name)
             };
             // A name, template, target or --css that can't be is the command line's.
-            create::files(&new).map_err(usage)?;
+            create::files(&new).map_err(|e| match value("--name") {
+                None if create::name_ok(dir).is_err() => {
+                    usage(format!("{e}; the folder may be any: ax create {dir} --name <package>"))
+                }
+                _ => usage(e),
+            })?;
             // The folder the new app's builds go to: its toolchain is the template's pin.
             let rustup = std::env::var("RUSTUP_TOOLCHAIN").ok();
             let pin = rustup.as_deref().or(Some(crate::setup::toolchain()));

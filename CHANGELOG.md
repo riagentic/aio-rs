@@ -79,6 +79,9 @@ version may break things.
   port keeps an aio method named like one of `Handle`'s (`start`,
   `state`, `travel`…), so aio's journal replays and `am dispatch
   cad.start` works; a renamed fn keeps the name its logged calls have.
+- `ax create <dir> --name <package>`: the folder may have any name (one
+  starting with a digit, say); the package, its binary and the default id
+  are `--name`'s. A folder name that can't be a package's says so.
 - `Heatmap { label }`: what its cells are, their accessible name (it was
   always "Heat map"), said with their size and range.
 - `ZoomPan` by keyboard: it takes the focus (a focus ring shows) and the

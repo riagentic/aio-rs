@@ -398,7 +398,10 @@ pub fn manifests(root: &Path) -> Vec<(PathBuf, usize)> {
 
 /// What `ax create` is asked to make.
 pub struct New<'a> {
+    /// Its package and binary (`--name`, else the folder's).
     pub name: &'a str,
+    /// Its folder (any name).
+    pub dir: &'a str,
     pub template: &'a str,
     /// Its id (`--id`): its data's home.
     pub id: &'a str,
@@ -412,7 +415,7 @@ pub struct New<'a> {
 impl<'a> New<'a> {
     /// The window app `name` on this ax's aio-rs, nothing else asked.
     pub fn of(name: &'a str) -> Self {
-        New { name, template: "app", id: name, aio: Aio::this(), targets: vec![], tailwind: false }
+        New { name, dir: name, template: "app", id: name, aio: Aio::this(), targets: vec![], tailwind: false }
     }
 }
 
@@ -779,6 +782,8 @@ network = [{network}]            # hosts aio may reach besides this machine: "ap
 /// What `ax create` made.
 pub struct Made {
     pub at: PathBuf,
+    /// Its folder as asked (`cd` to it).
+    pub dir: String,
     pub name: String,
     pub template: String,
     pub aio: Aio,
@@ -791,8 +796,8 @@ impl Made {
     /// What to print: a line and its notes, or (`json`) one object with
     /// the files and the next steps.
     pub fn said(&self, json: bool) -> String {
-        let n = &self.name;
-        let next = [format!("cd {n}"), format!("ax dev {n}"), format!("ax test {n}"), format!("ax build {n}")];
+        let (n, dir) = (&self.name, &self.dir);
+        let next = [format!("cd {dir}"), format!("ax dev {n}"), format!("ax test {n}"), format!("ax build {n}")];
         match json {
             true => serde_json::json!({
                 "created": self.at, "name": n, "template": self.template, "aio": self.aio.to_string(),
@@ -800,7 +805,7 @@ impl Made {
             })
             .to_string(),
             false => format!(
-                "created {} ({}, {}): cd {n}; ax dev {n} runs it, ax test {n} tests it, ax build {n} builds it{}",
+                "created {} ({}, {}): cd {dir}; ax dev {n} runs it, ax test {n} tests it, ax build {n} builds it{}",
                 self.at.display(),
                 self.template,
                 self.aio,
@@ -838,7 +843,7 @@ pub(crate) fn write_all(at: &Path, all: &[(String, String)]) -> Result<(), Strin
     Err(format!("{e} (nothing of the new app is left)"))
 }
 
-/// Write app `n` into `dir/<name>`; a folder that holds anything is
+/// Write app `n` into `dir/<its folder>`; a folder that holds anything is
 /// refused unless `force` (then only the template's files are written), and
 /// so is a name another app builds in the shared build folder `target`. An
 /// id an app installed in `installed` has is refused: the two would share
@@ -853,7 +858,7 @@ pub fn run(dir: &Path, n: &New, (target, installed): (&Path, &Path), force: bool
         ));
     }
     let all = files(n)?;
-    let at = dir.join(name);
+    let at = dir.join(n.dir);
     if !force && std::fs::read_dir(&at).is_ok_and(|mut d| d.next().is_some()) {
         return Err(format!(
             "{} holds files already: another name, or --force to write the template over it",
@@ -865,6 +870,7 @@ pub fn run(dir: &Path, n: &New, (target, installed): (&Path, &Path), force: bool
     let prior = aio::paths::locate(id).ok().and_then(|(data, ..)| prior_data(id, &data));
     Ok(Made {
         at,
+        dir: n.dir.into(),
         name: name.into(),
         template: n.template.into(),
         aio: n.aio.clone(),
@@ -1424,5 +1430,12 @@ mod tests {
         assert!(toml.contains("id = \"todo-dev\"") && toml.contains("name = \"todo\""), "{toml}");
         let bad = run(d.path(), &New { id: "Bad", ..cli("x") }, (&target, &installed), false).err().unwrap();
         assert!(bad.starts_with("--id Bad: a name of lowercase"), "{bad}");
+        // The folder may be any name; the package, its binary and id are `--name`'s.
+        let cad = New { dir: "3d-cad", id: "cad", ..cli("cad") };
+        let made = run(d.path(), &cad, (&target, &installed), false).unwrap();
+        let manifest = std::fs::read_to_string(d.path().join("3d-cad/app/Cargo.toml")).unwrap();
+        assert!(manifest.contains("name = \"cad\""), "{manifest}");
+        assert!(made.said(false).contains("cd 3d-cad; ax dev cad runs it"), "{}", made.said(false));
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&made.said(true)).unwrap()["next"][0], "cd 3d-cad");
     }
 }

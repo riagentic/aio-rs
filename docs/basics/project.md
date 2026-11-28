@@ -27,7 +27,9 @@ Tests live beside the code (`#[cfg(test)] mod tests`) or in `tests/`.
 `ax create <name>`: lowercase letters, digits and `-`, starting with a
 letter, not `app` and not ending in `-app` (the launcher's package is
 `<name>-app`; its binary is `<name>`). The name is the app's binary, its
-library crate and, unless `--id` says otherwise, its `[app] id`.
+library crate and, unless `--id` says otherwise, its `[app] id`. The
+folder is named so too, unless `--name` gives the package another name
+(`ax create 3d-print --name printer`: any folder name).
 
 ### The app's root
 
