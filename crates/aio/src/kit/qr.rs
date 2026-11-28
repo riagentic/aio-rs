@@ -104,9 +104,9 @@ pub fn QrScanner(
                 }
             },
             ..attributes,
-            if !note.get().is_empty() {
-                p { class: "aio-qr__note", role: "status", "{note}" }
-            }
+            // The live region stays, empty while there is nothing to say:
+            // one that comes with its text is not read out.
+            p { class: "aio-qr__note", role: "status", "{note}" }
         }
     }
 }

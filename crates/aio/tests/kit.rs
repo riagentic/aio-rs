@@ -2565,6 +2565,9 @@ fn a_qr_scanner_reads_the_cameras_frames_itself_says_each_code_once_and_lets_the
     fake_camera(&mut ui, "none");
     ui.click("show");
     ui.until_text("state", "Scanning");
+    // Nothing to say, but the live region is there: what comes into it is read out.
+    assert_eq!(ui.count("[data-t=qr] [role=status]"), 1);
+    assert_eq!(ui.text("css=[data-t=qr] [role=status]"), "");
     ui.until_text("said", "https://example.org/r/42");
     assert_eq!(ui.count("[data-t=qr] video"), 1);
     assert_eq!(ui.attr("qr", "class").as_deref(), Some("aio-qr"));
