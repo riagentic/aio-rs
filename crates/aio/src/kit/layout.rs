@@ -229,10 +229,15 @@ impl<R: 'static> Column<R> {
         Self { width: Some(width.into()), ..self }
     }
 
-    fn style(&self) -> String {
-        let align = ["start", "center", "end"][self.align as usize];
-        let width = self.width.as_ref().map(|w| format!(";width:{w}")).unwrap_or_default();
-        format!("text-align:{align}{width}")
+    /// Its cells' inline style; none for a start-aligned column of no set
+    /// width (the sheet's look): most columns, a style attribute a cell fewer.
+    fn style(&self) -> Option<String> {
+        let align = match self.align {
+            Align::Start => String::new(),
+            a => format!("text-align:{};", ["start", "center", "end"][a as usize]),
+        };
+        let width = self.width.as_ref().map(|w| format!("width:{w}")).unwrap_or_default();
+        Some(align + &width).filter(|s| !s.is_empty())
     }
 }
 

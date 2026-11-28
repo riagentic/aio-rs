@@ -24,6 +24,9 @@ version may break things.
   `aio::kit::tab_step`, `progress_pct`, `conn_note`, `initials`,
   `avatar_hue` and `page_window`. They were public by accident, named in
   no docs, and bound the controls' insides.
+- A `Table` cell of a start-aligned column with no set width carries no
+  inline style (`text-align:start` came on every cell): a 1000-row,
+  3-column table sends 16% fewer bytes to the page (427 kB to 360 kB).
 
 ### Fixed
 

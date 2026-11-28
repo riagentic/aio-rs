@@ -371,7 +371,7 @@ body{
 
 .aio-table { border-collapse: collapse; width: 100%; font-family: var(--aio-ui-font); color: var(--aio-ui-ink); font-size: .92rem; }
 .aio-th { text-align: start; font-weight: 600; font-size: .76rem; letter-spacing: .04em; text-transform: uppercase; color: var(--aio-ui-ink-soft); padding: .55em .7em; border-bottom: 1px solid var(--aio-ui-line); }
-.aio-td { padding: .55em .7em; border-bottom: 1px solid var(--aio-ui-line); }
+.aio-td { text-align: start; padding: .55em .7em; border-bottom: 1px solid var(--aio-ui-line); }
 .aio-tr--click { cursor: pointer; }
 .aio-tr--click:hover { background: var(--aio-ui-surface); }
 .aio-table__empty { text-align: center; color: var(--aio-ui-ink-soft); padding: 1.4em; }
