@@ -2,8 +2,9 @@
 //! cursor, a drag pans (and the click that ends it doesn't reach the
 //! content), even with the pointer out of the box (a window-wide layer takes
 //! it while dragging: aio's pointer capture), the buttons zoom about the
-//! centre or fit. The camera math is
-//! pure, for tests without a DOM.
+//! centre or fit; focused, the arrow keys pan, `+` and `-` zoom about the
+//! centre and `0` goes back to the start. The camera math is pure, for
+//! tests without a DOM.
 use super::join;
 use crate::ui::prelude::*;
 use std::rc::Rc;
@@ -44,6 +45,8 @@ pub fn fit_view(content: (f64, f64), viewport: (f64, f64), pad: f64, (min, max):
 /// How far a press may move and still be a click, in px.
 const SLOP: f64 = 4.0;
 const STEP: f64 = 1.25;
+/// How far an arrow key pans, in px.
+const NUDGE: f64 = 40.0;
 
 /// A press being dragged: where it started, the view then, and its pointer.
 #[derive(Clone, Copy)]
@@ -55,6 +58,8 @@ struct Press {
 }
 
 /// The viewport; size it with `class` or `style` (it fills its box, `overflow: hidden`).
+/// It takes the focus (name it with `aria-label`; "Zoom and pan" unset):
+/// the arrow keys pan, `+` and `-` zoom about the centre, `0` resets to `initial`.
 #[component]
 pub fn ZoomPan(
     #[props(default = 0.1)] min_scale: f64,
@@ -97,9 +102,35 @@ pub fn ZoomPan(
         set(fit_view((inner.0 / s, inner.1 / s), outer, 16.0, range));
     };
     let dragging = memo(move || press.with(|p| p.is_some_and(|p| p.dragged)));
+    // The view moves the way the key points: its content the other way.
+    let key = move |e: KeyboardEvent| {
+        if e.in_field() {
+            return;
+        }
+        let now = *view.read_untracked();
+        let pan = |dx: f64, dy: f64| set(ZoomView { x: now.x + dx, y: now.y + dy, ..now });
+        match e.key() {
+            Key::ArrowLeft => pan(NUDGE, 0.0),
+            Key::ArrowRight => pan(-NUDGE, 0.0),
+            Key::ArrowUp => pan(0.0, NUDGE),
+            Key::ArrowDown => pan(0.0, -NUDGE),
+            Key::Character(c) if c == "+" || c == "=" => _ = spawn(zoom(STEP)),
+            Key::Character(c) if c == "-" => _ = spawn(zoom(1.0 / STEP)),
+            Key::Character(c) if c == "0" => set(initial),
+            _ => return,
+        }
+        e.prevent_default();
+    };
     rsx! {
         div {
             class: join("aio-zoompan", &class.get()),
+            tabindex: "0",
+            role: "group",
+            "aria-label": "Zoom and pan",
+            "aria-keyshortcuts": "ArrowLeft ArrowRight ArrowUp ArrowDown + - 0",
+            // The page keeps the arrows from scrolling it (a field inside keeps its own).
+            "data-aio-prevent": "ArrowLeft ArrowRight ArrowUp ArrowDown",
+            onkeydown: key,
             onmounted: move |e| *boxed.write() = Some(e.data()),
             onwheel: move |e: WheelEvent| {
                 e.prevent_default();

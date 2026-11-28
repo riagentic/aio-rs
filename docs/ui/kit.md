@@ -713,7 +713,7 @@ assert!(ui.present("comments"));
 | Component | Props |
 |---|---|
 | `Markdown` | `source`: headings, paragraphs, **strong**, *em*, `code`, fenced code, quotes, lists, rules, links and images, as safe elements (no raw HTML; `javascript:` and `data:` links dropped; an `http(s)` link opens outside) |
-| `ZoomPan` | `min_scale` (0.1), `max_scale` (10), `initial: ZoomView { x, y, scale }`, `onview(ZoomView)`, `controls` (the ＋ － fit buttons: `zoomIn`, `zoomOut`, `zoomFit`; true), children; size it with `class` or `style`. The wheel zooms at the pointer, a drag pans (`zoomStage`). `aio::kit::zoom_at` and `fit_view` are its pure math. |
+| `ZoomPan` | `min_scale` (0.1), `max_scale` (10), `initial: ZoomView { x, y, scale }`, `onview(ZoomView)`, `controls` (the ＋ － fit buttons: `zoomIn`, `zoomOut`, `zoomFit`; true), children; size it with `class` or `style`. The wheel zooms at the pointer, a drag pans (`zoomStage`). It takes the focus (`aria-label`: "Zoom and pan" unset): the arrow keys pan, `+` and `-` zoom about the centre, `0` resets to `initial`. `aio::kit::zoom_at` and `fit_view` are its pure math. |
 | `Defer` | `trigger: Trigger` (`Now`, `After(d)`, `Idle`: after the first frame, `Viewport`: when it scrolls into view, `Hover`, `Interaction`: a click or key on it), `placeholder: View`, children |
 
 ## Other parts

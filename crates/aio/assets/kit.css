@@ -402,6 +402,7 @@ body{
 .aio-page__btn:disabled { opacity: .45; cursor: default; }
 .aio-page__btn--current { background: var(--aio-ui-accent); border-color: var(--aio-ui-accent); color: var(--aio-ui-on-accent); }
 .aio-zoompan { position: relative; overflow: hidden; touch-action: none; user-select: none; cursor: grab; }
+.aio-zoompan:focus-visible { outline: 2px solid var(--aio-ui-accent); outline-offset: 2px; }
 .aio-zoompan__stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; } /* aio-ok: the stage is the origin of a physical translate/scale (pan x, zoomAt) — a logical inset would flip it in RTL and shift every point by the stage width */
 .aio-zoompan__capture { position: fixed; inset: -100vmax; z-index: 2147483647; cursor: grabbing; } /* past the window's edges wherever the box sits */
 .aio-zoompan__controls { position: absolute; inset-inline-end: .5em; bottom: .5em; display: flex; gap: .25em; }

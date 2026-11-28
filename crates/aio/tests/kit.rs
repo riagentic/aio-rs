@@ -1031,6 +1031,25 @@ fn a_pan_follows_the_pointer_out_of_the_box_and_ends_there() {
     assert_eq!(said(), ["content"], "and a click reaches the content again");
 }
 
+/// Focused, the keys move the camera: arrows pan, + and - zoom about the
+/// centre, 0 puts it back; nothing is announced as it moves.
+#[test]
+fn the_keys_pan_zoom_and_reset_a_focused_viewport() {
+    let mut ui = TestUi::new(|| styled(camera()));
+    tab_to(&mut ui, "zp");
+    assert_ne!(ui.style("zp", "outline-style"), "none", "a visible focus ring");
+    ui.press("zp", "ArrowRight");
+    ui.press("zp", "ArrowDown");
+    assert_eq!(said(), ["-40.0 0.0 1.000", "-40.0 -40.0 1.000"], "the view moves on, its content the other way");
+    ui.press("zp", "+");
+    let want = zoom_at(ZoomView { x: -40.0, y: -40.0, scale: 1.0 }, 1.25, (200.0, 150.0), (0.1, 10.0));
+    assert_eq!(said(), [format!("{:.1} {:.1} {:.3}", want.x, want.y, want.scale)]);
+    ui.press("zp", "-");
+    ui.press("zp", "0");
+    assert_eq!(said().last().map(String::as_str), Some("0.0 0.0 1.000"), "back where it started");
+    assert_eq!(ui.count("[data-t=zp] [aria-live], [data-t=zp][aria-live], [data-t=zp] [role=status]"), 0);
+}
+
 #[test]
 fn fit_shows_the_content_whole_and_centred() {
     let mut ui = TestUi::new(camera);

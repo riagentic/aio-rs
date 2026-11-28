@@ -47,6 +47,9 @@ version may break things.
 
 - `Heatmap { label }`: what its cells are, their accessible name (it was
   always "Heat map"), said with their size and range.
+- `ZoomPan` by keyboard: it takes the focus (a focus ring shows) and the
+  arrow keys pan, `+` and `-` zoom about the centre, `0` goes back to
+  `initial`. Before, only a pointer could pan it.
 
 ### Changed
 
