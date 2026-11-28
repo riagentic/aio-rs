@@ -1043,8 +1043,49 @@ fn watched_child() {
         return;
     }
     aio::lifecycle::watch_parent();
+    // A program it starts plainly (the environment inherited), an aio-rs app too.
+    if std::env::var_os("AIO_TEST_WATCHED").is_some_and(|v| v == "grand") {
+        let grand = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "watched_grandchild", "--nocapture", "--test-threads=1"])
+            .env("AIO_TEST_GRANDCHILD", "1")
+            .status()
+            .unwrap();
+        println!("grandchild: {grand}");
+    }
     println!("watching");
     std::thread::sleep(std::time::Duration::from_secs(60));
+}
+
+/// Run by `watched_child`: an aio-rs app its watched parent started.
+#[test]
+fn watched_grandchild() {
+    if std::env::var_os("AIO_TEST_GRANDCHILD").is_none() {
+        return;
+    }
+    aio::lifecycle::watch_parent();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_watched_childs_own_programs_never_watch_its_parent() {
+    use std::io::BufRead;
+    let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
+    cmd.args(["--exact", "watched_child", "--nocapture", "--test-threads=1"])
+        .env("AIO_TEST_WATCHED", "grand")
+        .stdout(std::process::Stdio::piped());
+    let _watch = aio::lifecycle::watched(&mut cmd).unwrap();
+    let mut child = cmd.spawn().unwrap();
+    let mut out = std::io::BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    while !line.contains("grandchild:") {
+        line.clear();
+        assert!(out.read_line(&mut line).unwrap() > 0, "the child ended early");
+    }
+    _ = child.kill();
+    _ = child.wait();
+    // It ran its time: it read no fd of its parent's, so never thought its parent gone.
+    assert!(line.trim_end().ends_with("grandchild: exit status: 0"), "{line}");
 }
 
 #[cfg(unix)]

@@ -208,6 +208,10 @@ pub fn watch_parent() {
     }
     #[cfg(unix)]
     if let Some(fd) = std::env::var(ENV).ok().and_then(|v| v.parse::<i32>().ok()) {
+        // Removed, as on Windows: a program this one starts never reads an
+        // fd number that isn't its parent's (closed there: "parent gone").
+        // SAFETY: before any other thread of this process reads the env.
+        unsafe { std::env::remove_var(ENV) };
         // SAFETY: the fd was handed to this process for this purpose only;
         // close-on-exec again, so this process's own children don't get it.
         unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
