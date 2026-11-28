@@ -174,6 +174,10 @@ version may break things.
   (`RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`) and the page may record
   (`getUserMedia({ audio: true })`, with the video or alone); Android
   granted the camera only.
+- `Window { always_on_top, fullscreen, unthrottled }`: Electron's
+  `alwaysOnTop`, fullscreen at launch, and `backgroundThrottling: false`
+  (a window hidden to the tray keeps its page's timers and frames at
+  pace, and the page `visible`) ([desktop](docs/clients/desktop.md#the-windows-behaviour)).
 
 ### Changed
 

@@ -21,11 +21,13 @@ aio_shell::Web.preloads: &'static [(&'static str, &'static str)]
 aio_shell::Web.schemes: &'static [&'static str]
 aio_shell::Web.unsandboxed_windows: bool
 aio_shell::Web.windows: bool
+aio_shell::Window.always_on_top: bool
 aio_shell::Window.background: Option<[&'static str; 2]>
 aio_shell::Window.chrome: Chrome
 aio_shell::Window.confirm_unload: bool
 aio_shell::Window.devtools: bool
 aio_shell::Window.dir: Dir
+aio_shell::Window.fullscreen: bool
 aio_shell::Window.head: Option<&'static str>
 aio_shell::Window.height: u32
 aio_shell::Window.icon: Option<&'static [u8]>
@@ -39,6 +41,7 @@ aio_shell::Window.spellcheck: Option<&'static str>
 aio_shell::Window.splash_show: Option<fn() -> SplashShow>
 aio_shell::Window.title: &'static str
 aio_shell::Window.tray: Option<desktop::Tray>
+aio_shell::Window.unthrottled: bool
 aio_shell::Window.viewport: Option<&'static str>
 aio_shell::Window.web: guest::Web
 aio_shell::Window.width: u32

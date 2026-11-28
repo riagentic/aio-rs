@@ -970,3 +970,27 @@ async fn the_page_fetches_its_own_files_and_never_the_network() {
     assert!(!seen.lock().unwrap().iter().any(|p| p.starts_with("/net") || p == "/"), "{:?}", seen.lock().unwrap());
     _ = sh.child.kill().await;
 }
+
+/// A page stays visible while its window is hidden only when the window is
+/// unthrottled.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hidden_window_keeps_its_pace_only_unthrottled() {
+    let _turn = crate::WINDOW_TURN.lock().await;
+    if !runtime::exe(&runtime::dir()).exists() {
+        return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
+    }
+    for unthrottled in [false, true] {
+        let win = Window { title: "opts", always_on_top: true, unthrottled, ..Default::default() };
+        let (mut sh, _d) = open(&win, || rsx! { p { id: "p", "app" } }).await;
+        sh.until("document.getElementById('p') !== null").await;
+        sh.ctl.write_all(b"hide\n").await.unwrap();
+        if unthrottled {
+            // As long as the throttled one took to be hidden, and more.
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            assert_eq!(sh.eval("document.visibilityState").await, json!("visible"));
+        } else {
+            sh.until("document.visibilityState === 'hidden'").await;
+        }
+        _ = sh.child.kill().await;
+    }
+}

@@ -155,6 +155,9 @@ pub(crate) fn shell_json(win: &Window) -> io::Result<String> {
         "keys": { "reload": win.keys.reload, "print": win.keys.print },
         "showCapMs": win.show_cap_ms.unwrap_or(5000),
         "frame": win.chrome == crate::Chrome::Standard,
+        "alwaysOnTop": win.always_on_top,
+        "fullscreen": win.fullscreen,
+        "throttle": !win.unthrottled,
         "spellcheck": spell,
         "dictionaries": dictionaries,
     })
@@ -364,6 +367,10 @@ mod tests {
         assert_eq!((v["allow"].clone(), v["confirmUnload"].clone()), (json!([]), json!(false)));
         assert_eq!(v["keys"], json!({ "reload": false, "print": false }), "the shell keeps its keys");
         assert_eq!(v["dictionaries"], "data:,", "no spellcheck dictionary from the internet");
+        assert_eq!(
+            (v["alwaysOnTop"].clone(), v["fullscreen"].clone(), v["throttle"].clone()),
+            (json!(false), json!(false), json!(true))
+        );
         static PRE: [(&str, &str); 2] = [("dapp/preload.js", "1"), ("reader.js", "2")];
         let win = Window {
             web: Web {
@@ -378,9 +385,16 @@ mod tests {
             permissions: &["clipboard-read"],
             confirm_unload: true,
             keys: Keys { reload: true, print: false },
+            always_on_top: true,
+            fullscreen: true,
+            unthrottled: true,
             ..Default::default()
         };
         let v: Value = aio::serde_json::from_str(&shell_json(&win).unwrap()).unwrap();
+        assert_eq!(
+            (v["alwaysOnTop"].clone(), v["fullscreen"].clone(), v["throttle"].clone()),
+            (json!(true), json!(true), json!(false))
+        );
         assert_eq!(v["preloads"], json!(["dapp/preload.js", "reader.js"]));
         assert_eq!((v["allow"].clone(), v["guestFullscreen"].clone()), (json!(["clipboard-read"]), json!(true)));
         assert_eq!(v["keys"]["reload"], true);

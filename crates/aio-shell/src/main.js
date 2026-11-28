@@ -962,7 +962,8 @@ app.whenReady().then(() => {
       backgroundColor: nativeTheme.shouldUseDarkColors ? dark : light,
       show: false,
       frame: SHELL.frame,
-      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(dir, 'preload.js'), webviewTag: SHELL.browser },
+      alwaysOnTop: SHELL.alwaysOnTop,
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(dir, 'preload.js'), webviewTag: SHELL.browser, backgroundThrottling: SHELL.throttle },
     })
     if (TRAY) openTray()
     for (const t of Object.keys(looks)) showIcon(t)
@@ -986,7 +987,9 @@ app.whenReady().then(() => {
     const show = () => endSplash(() => {
       if (w.isDestroyed() || told) return
       told = true
-      if (p.maximized) w.maximize()
+      // Fullscreen as maximized: once shown (Window { fullscreen }).
+      if (SHELL.fullscreen) w.setFullScreen(true)
+      else if (p.maximized) w.maximize()
       w.show()
       tell({ t: 'window', state: 'shown', normal: w.getNormalBounds() })
     })

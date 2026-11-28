@@ -76,6 +76,17 @@ pub struct Window {
     /// always-on keys and `--cdp`). Off, only `ax dev`'s builds (feature
     /// `dev`) have them: nothing outside the app reaches its page.
     pub devtools: bool,
+    /// The window stays above the others (Electron's `alwaysOnTop`).
+    pub always_on_top: bool,
+    /// The window opens fullscreen (Electron's `setFullScreen`); the person
+    /// leaves it with the OS's key (F11, Ctrl+Cmd+F on macOS).
+    pub fullscreen: bool,
+    /// The page's timers and frames keep their pace while the window is
+    /// hidden (to the tray), minimized or covered, and it stays `visible` to
+    /// the Page Visibility API (Electron's `backgroundThrottling: false`): a
+    /// voice detector or a live meter that must not stall. Off: Chromium
+    /// slows a hidden page's timers to once a second and stops its frames.
+    pub unthrottled: bool,
 }
 
 /// How much of the window the OS draws ([`Window::chrome`]).
