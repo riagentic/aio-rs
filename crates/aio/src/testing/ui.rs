@@ -7,7 +7,7 @@
 // mouse, typed into with the keyboard; what the page does then (focus,
 // submit, scroll, observers) is the browser's own.
 use super::electron::{Answered, Asked, Page};
-use super::{PATIENCE, TRACES, UNSEEN, dump, failing_on_purpose, wire_refusals};
+use super::{PATIENCE, TRACES, UNSEEN, dump, failing_on_purpose, patience, wire_refusals};
 pub use crate::ui::prelude::{Key, Modifiers};
 use crate::ui::{Component, View};
 use crate::{Cell, Door};
@@ -800,7 +800,7 @@ impl TestUi {
     /// Settle until `f` holds (async work such as file I/O finishes off-thread); panics after 5 s.
     #[track_caller]
     pub fn until(&mut self, what: &str, f: impl Fn() -> bool) {
-        self.until_within(PATIENCE, what, f)
+        self.until_within(patience(), what, f)
     }
 
     /// `until`, failing after `patience`; the failure shows the screen and leaves a trace.
@@ -858,7 +858,7 @@ impl TestUi {
 
     #[track_caller]
     fn until_shows(&mut self, t: &str, what: &str, ok: impl Fn(&str) -> bool) {
-        let (end, mut late) = (Instant::now() + PATIENCE, None);
+        let (end, mut late) = (Instant::now() + patience(), None);
         loop {
             self.mark(end, &mut late);
             let now = self.js("el", json!({ "path": t }));
@@ -870,7 +870,8 @@ impl TestUi {
                     Ok(e) => format!("it shows {:?}", e["text"].as_str().unwrap_or_default()),
                     Err(why) => why,
                 };
-                let why = format!("timed out after {PATIENCE:?} waiting for {t} to {what}: {seen}{}", self.busy(&late));
+                let why =
+                    format!("timed out after {:?} waiting for {t} to {what}: {seen}{}", patience(), self.busy(&late));
                 panic!("{why}\n  screen:\n{}{}", self.surface(), self.trace(&why));
             }
             self.wait(Duration::from_millis(10));
@@ -888,7 +889,7 @@ impl TestUi {
     /// ```
     #[track_caller]
     pub fn expect_cell<T: Cell>(&mut self, door: &impl Door<T>, what: &str, f: impl Fn(&T) -> bool) {
-        let (end, mut late) = (Instant::now() + PATIENCE, None);
+        let (end, mut late) = (Instant::now() + patience(), None);
         loop {
             self.mark(end, &mut late);
             self.settle();

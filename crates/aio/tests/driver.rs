@@ -99,6 +99,7 @@ fn expect_cell_retries_then_prints_the_state() {
     let why = fails(|| {
         let mut ui = TestUi::new(gpus);
         ui.click("dark");
+        aio::testing::patience_for_this_test(std::time::Duration::from_millis(300));
         ui.expect_cell(&Ui, "the theme is light", |p| p.theme == "light");
     });
     assert!(why.contains("the theme is light\n  state: {\"theme\":\"dark\""), "{why}");
@@ -893,6 +894,7 @@ fn a_css_selector_names_an_element_as_a_handle_does() {
 fn until_contains_waits_for_part_of_the_text() {
     let mut ui = TestUi::new(coach);
     ui.until_contains("note", "did not load.");
+    aio::testing::patience_for_this_test(std::time::Duration::from_millis(300));
     let why = fails(|| ui.until_text("note", "The validator list did not load."));
     assert!(why.contains("to show \"The validator list did not load.\": it shows \"The validator list"), "{why}");
 }

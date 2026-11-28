@@ -597,7 +597,10 @@ fn a_failed_step_points_at_the_test() {
         ("scroll", failed_in(|| ui.scroll("rows", 500.0, 0.0))),
         ("eval", failed_in(|| _ = ui.eval("throw new Error('x')"))),
         ("until", failed_in(|| ui.until_within(short, "never", || false))),
-        ("until_text", failed_in(|| ui.until_text("nope", "x"))),
+        ("until_text", {
+            aio::testing::patience_for_this_test(short);
+            failed_in(|| ui.until_text("nope", "x"))
+        }),
     ];
     for (step, at) in steps {
         assert_eq!(at, file!(), "{step}");

@@ -156,6 +156,7 @@ fn a_failure_points_at_the_test() {
     assert_eq!(failed_in(|| expect(&feed, "loaded", |s| !s.items.is_empty())), file!(), "expect");
     assert_eq!(failed_in(|| t.reset(&feed, json!({ "nope": 1 }))), file!(), "reset");
     feed.hang().unwrap();
+    aio::testing::patience_for_this_test(Duration::from_millis(300));
     assert_eq!(failed_in(|| t.settle()), file!(), "settle");
 }
 
@@ -187,8 +188,9 @@ fn effects_wait_for_settle_and_their_results_land() {
 }
 
 #[test]
-#[should_panic(expected = "still running after 5s: Feed.hang")]
+#[should_panic(expected = "still running after 300ms: Feed.hang")]
 fn settle_names_the_effects_still_running() {
+    aio::testing::patience_for_this_test(Duration::from_millis(300));
     let mut t = TestCells::new();
     t.cell::<Feed>().hang().unwrap();
     t.settle();

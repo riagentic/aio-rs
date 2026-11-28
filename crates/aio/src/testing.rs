@@ -34,6 +34,20 @@ use std::time::{Duration, Instant};
 /// How long `settle` (cells) and `until` (UI) wait before they fail.
 const PATIENCE: Duration = Duration::from_secs(5);
 
+thread_local!(static PATIENT: std::cell::Cell<Duration> = const { std::cell::Cell::new(PATIENCE) });
+
+/// How long the waits of the test on this thread last before they fail.
+fn patience() -> Duration {
+    PATIENT.get()
+}
+
+/// Not API: aio-rs's own tests of a wait that fails, waiting `d` instead of
+/// 5 s (on this thread, the test's own).
+#[doc(hidden)]
+pub fn patience_for_this_test(d: Duration) {
+    PATIENT.set(d);
+}
+
 thread_local!(static FAILING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
 
 /// Run `f`, which must fail: its panic message, for the test to check
@@ -426,7 +440,7 @@ impl TestCells {
     /// lead to, are done; panics after 5 s naming those still running.
     #[track_caller]
     pub fn settle(&mut self) {
-        let end = Instant::now() + PATIENCE;
+        let end = Instant::now() + patience();
         loop {
             let started: usize = {
                 let _in = self.rt.enter();
@@ -436,7 +450,7 @@ impl TestCells {
             if started == 0 && running.is_empty() {
                 return;
             }
-            assert!(Instant::now() < end, "still running after {PATIENCE:?}: {}", running.join(", "));
+            assert!(Instant::now() < end, "still running after {:?}: {}", patience(), running.join(", "));
             // Idle, the paused clock jumps to the next timer: an effect's, or this 1 ms.
             self.rt.block_on(async { tokio::time::sleep(Duration::from_millis(1)).await });
         }
@@ -765,7 +779,7 @@ impl<T: Cell> TestServer<T> {
     /// call waiting and shows the server's state; after 5 s, panics naming
     /// the ones that lag.
     pub async fn converged<U: Cell>(&self, clients: &[&crate::sync::Remote<U>]) {
-        let end = Instant::now() + PATIENCE;
+        let end = Instant::now() + patience();
         let served = self.cell::<U>();
         loop {
             let want = served.state();
@@ -783,7 +797,8 @@ impl<T: Cell> TestServer<T> {
             }
             assert!(
                 Instant::now() < end,
-                "not converged after {PATIENCE:?} on {}: {}",
+                "not converged after {:?} on {}: {}",
+                patience(),
                 dump(&*want, 300),
                 lag.join("; ")
             );
@@ -840,14 +855,14 @@ impl Patches {
     /// The first update, come or to come, that `pred` takes (aio's
     /// `waitForPatch`); after 5 s, panics naming the ones that came.
     pub async fn until(&self, pred: impl Fn(&Value) -> bool) -> Value {
-        let end = Instant::now() + PATIENCE;
+        let end = Instant::now() + patience();
         loop {
             if let Some(p) = self.all().into_iter().find(|p| pred(p)) {
                 return p;
             }
             if Instant::now() >= end {
                 let came: Vec<String> = self.all().iter().map(|p| dump(p, 200)).collect();
-                panic!("no such update after {PATIENCE:?}; came: [{}]", came.join(", "));
+                panic!("no such update after {:?}; came: [{}]", patience(), came.join(", "));
             }
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
