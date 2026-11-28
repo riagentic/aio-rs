@@ -82,8 +82,9 @@ pub(crate) fn key(id: &str, home: &Path, profile: Option<&str>, user: &Path, app
     }
 }
 
-/// aio's lock folder: `<XDG_RUNTIME_DIR or /tmp>/aio<scope>` (Windows:
-/// `%TEMP%`), made 0700 and this user's; else `aio-u<uid><scope>`.
+/// aio's lock folder: `<XDG_RUNTIME_DIR or /tmp>/aio<scope>`, made 0700 and
+/// this user's, else `aio-u<uid><scope>`; Windows: `<%TEMP% or C:\Temp>\aio<scope>`,
+/// this user's alone ([`crate::paths::private_dir`]), else refused.
 pub(crate) fn lock_dir() -> std::io::Result<PathBuf> {
     let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
     let apps = env("AIO_APPS_DIR").and_then(|a| resolve(&a).ok());
@@ -104,8 +105,9 @@ pub(crate) fn lock_dir() -> std::io::Result<PathBuf> {
     #[cfg(windows)]
     {
         let base = env("TEMP").or_else(|| env("TMP")).unwrap_or_else(|| r"C:\Temp".into());
+        // No other name to fall back to: the pipes are named after this one.
         let dir = base.join(format!("aio{scope}"));
-        std::fs::create_dir_all(&dir)?;
+        crate::paths::private_dir(&dir)?;
         Ok(dir)
     }
 }

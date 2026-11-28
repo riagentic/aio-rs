@@ -42,6 +42,31 @@ version may break things.
 - `[capabilities] network` held a request through a proxy (`HTTPS_PROXY`,
   which aio's HTTPS client reads) to the proxy's host alone: one on this
   machine let every host through. Each target is held now, proxied or not.
+- An aio-rs setting (`AIORT_*`, the sync key) whose value is not UTF-8 went
+  on to Electron and every other program the app started: it is removed
+  as any other is.
+- An aio page's `sync-req` took one call of `[limits] calls_per_sec` and
+  then ran each op it queued: one frame held tens of thousands of calls.
+  Each op is a call now.
+- `AioLink` grew an array by an aio app's patch of its length: a huge one
+  ended the process. Only a shrink applies (as Immer says it).
+- Windows: a private file (the control key, aio's lock record,
+  `sync.token`, sessions, reports) took its folder's permissions: in a
+  folder other users may read (a shared `--data`, `AIO_APPS_DIR`, the
+  `C:\Temp` fallback) it was theirs to read too. It is made with a DACL
+  that admits only the user now, as the app's named pipes are.
+- Windows: a private folder (`data/`, `logs/`, aio's lock folder
+  `%TEMP%\aio` or `C:\Temp\aio`) took its parent's permissions, and one another
+  user made first, or a junction planted there, was used as it was. A new
+  one is made with an inheritable DACL that admits only the user (what is
+  made in it takes the same); one there already must be a real folder of
+  the user's own, and is given it, as `chmod 0700` on Unix.
+- Under a nonce policy (`[server.security] nonce`) a `<SCRIPT>` or
+  `<Script>` got no nonce, so the browser refused it: a blank page. Tags
+  and attributes are matched in any case now.
+- An aio page that named one degraded part after another (`cdiag`) grew
+  the server's memory for its session's life, each frame costing more
+  than the last. The server keeps the 16 parts its health shows.
 
 ### Added
 

@@ -334,45 +334,78 @@ pub(crate) mod win {
     use windows_sys::Win32::Security::Authorization::{
         ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
     };
-    use windows_sys::Win32::Security::{GetTokenInformation, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser};
+    use windows_sys::Win32::Security::{
+        GetTokenInformation, PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, TOKEN_INFORMATION_CLASS, TOKEN_QUERY,
+        TokenOwner, TokenUser,
+    };
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
     /// This user's SID, as text (`S-1-5-21-…`).
     pub(crate) fn user_sid() -> io::Result<String> {
-        // SAFETY: Win32 calls on this process's own token; every buffer is
-        // sized by the call before it, and every handle freed.
+        token_sid(TokenUser)
+    }
+
+    /// Who owns what this process makes (its token's default owner: this
+    /// user, or the Administrators group for an elevated one), as text.
+    pub(crate) fn owner_sid() -> io::Result<String> {
+        token_sid(TokenOwner)
+    }
+
+    /// `TokenUser` or `TokenOwner`'s SID: each record starts with it.
+    fn token_sid(class: TOKEN_INFORMATION_CLASS) -> io::Result<String> {
+        // SAFETY: Win32 calls on this process's own token; the buffer is
+        // sized by the call before it, and the handle freed.
         unsafe {
             let mut token: HANDLE = std::ptr::null_mut();
             if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
                 return Err(io::Error::last_os_error());
             }
             let mut len = 0u32;
-            GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut len);
+            GetTokenInformation(token, class, std::ptr::null_mut(), 0, &mut len);
             let mut buf = vec![0u8; len as usize];
-            let ok = GetTokenInformation(token, TokenUser, buf.as_mut_ptr().cast(), len, &mut len);
+            let ok = GetTokenInformation(token, class, buf.as_mut_ptr().cast(), len, &mut len);
             CloseHandle(token);
             if ok == 0 {
                 return Err(io::Error::last_os_error());
             }
-            let user = &*(buf.as_ptr() as *const TOKEN_USER);
+            sid_text(*(buf.as_ptr() as *const PSID))
+        }
+    }
+
+    /// A SID as text.
+    ///
+    /// # Safety
+    /// `sid` is a valid SID.
+    pub(crate) unsafe fn sid_text(sid: PSID) -> io::Result<String> {
+        // SAFETY: a valid SID (the caller's word); the text is freed once.
+        unsafe {
             let mut s: *mut u16 = std::ptr::null_mut();
-            if ConvertSidToStringSidW(user.User.Sid, &mut s) == 0 {
+            if ConvertSidToStringSidW(sid, &mut s) == 0 {
                 return Err(io::Error::last_os_error());
             }
             let n = (0..).take_while(|&i| *s.add(i) != 0).count();
-            let sid = String::from_utf16_lossy(std::slice::from_raw_parts(s, n));
+            let text = String::from_utf16_lossy(std::slice::from_raw_parts(s, n));
             LocalFree(s.cast());
-            Ok(sid)
+            Ok(text)
         }
     }
 
     /// A security descriptor that admits only this user (full access) and
     /// no one else, the protected way (no inherited entries).
-    pub(crate) struct OnlyMe(*mut core::ffi::c_void);
+    pub(crate) struct OnlyMe(PSECURITY_DESCRIPTOR);
 
     impl OnlyMe {
         pub(crate) fn new() -> io::Result<Self> {
-            let sddl: Vec<u16> = format!("D:P(A;;GA;;;{})", user_sid()?).encode_utf16().chain([0]).collect();
+            Self::with("")
+        }
+
+        /// For a folder: what is made in it takes the same one entry.
+        pub(crate) fn folder() -> io::Result<Self> {
+            Self::with("OICI")
+        }
+
+        fn with(inherit: &str) -> io::Result<Self> {
+            let sddl: Vec<u16> = format!("D:P(A;{inherit};GA;;;{})", user_sid()?).encode_utf16().chain([0]).collect();
             let mut sd = std::ptr::null_mut();
             // SAFETY: a NUL-terminated SDDL string; the descriptor is freed on drop.
             if unsafe {
@@ -387,6 +420,10 @@ pub(crate) mod win {
                 return Err(io::Error::last_os_error());
             }
             Ok(Self(sd))
+        }
+
+        pub(crate) fn descriptor(&self) -> PSECURITY_DESCRIPTOR {
+            self.0
         }
 
         pub(crate) fn attributes(&self) -> SECURITY_ATTRIBUTES {

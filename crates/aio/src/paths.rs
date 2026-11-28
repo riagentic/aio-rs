@@ -233,23 +233,88 @@ fn cache_home_in(env: Env) -> PathBuf {
     }
 }
 
-/// Make `d` (and its parents) and keep it private: mode 0700.
+/// Make `d` (and its parents) and keep it private: mode 0700 (Windows: a
+/// protected DACL that admits only this user, passed to what is made in it).
 pub fn private_dir(d: &std::path::Path) -> io::Result<()> {
-    std::fs::create_dir_all(d)?;
-    #[cfg(unix)]
+    #[cfg(windows)]
+    return only_me_dir(d);
+    #[cfg(not(windows))]
     {
-        use std::os::unix::fs::{MetadataExt, PermissionsExt};
-        // A shared temp dir: another user may have made it first, or put a
-        // symlink there. Only a real dir of our own is used.
-        let m = std::fs::symlink_metadata(d)?;
-        // SAFETY: getuid has no preconditions.
-        if !m.is_dir() || m.uid() != unsafe { libc::getuid() } {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                format!("{} is not a directory of this user's; refusing to use it", d.display()),
-            ));
+        std::fs::create_dir_all(d)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{MetadataExt, PermissionsExt};
+            // A shared temp dir: another user may have made it first, or put a
+            // symlink there. Only a real dir of our own is used.
+            let m = std::fs::symlink_metadata(d)?;
+            // SAFETY: getuid has no preconditions.
+            if !m.is_dir() || m.uid() != unsafe { libc::getuid() } {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    format!("{} is not a directory of this user's; refusing to use it", d.display()),
+                ));
+            }
+            std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o700))?;
         }
-        std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o700))?;
+        Ok(())
+    }
+}
+
+/// [`private_dir`] on Windows. A new folder is made with the DACL, so no one
+/// else sees it even for a moment; one there before must be a real folder
+/// (no link) this process's owner owns, and is given it, as `chmod 0700`.
+#[cfg(windows)]
+fn only_me_dir(d: &std::path::Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::fs::MetadataExt;
+    use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, LocalFree};
+    use windows_sys::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
+    use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION, SetFileSecurityW};
+    use windows_sys::Win32::Storage::FileSystem::{CreateDirectoryW, FILE_ATTRIBUTE_REPARSE_POINT};
+    if let Some(up) = d.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(up)?;
+    }
+    let sd = crate::ipc::win::OnlyMe::folder()?;
+    let sa = sd.attributes();
+    let wide: Vec<u16> = d.as_os_str().encode_wide().chain([0]).collect();
+    // SAFETY: a NUL-terminated path; `sa` and its descriptor outlive the call.
+    if unsafe { CreateDirectoryW(wide.as_ptr(), &sa) } != 0 {
+        return Ok(());
+    }
+    let e = io::Error::last_os_error();
+    if e.raw_os_error() != Some(ERROR_ALREADY_EXISTS as i32) {
+        return Err(e);
+    }
+    let refused = || {
+        io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("{} is not a directory of this user's; refusing to use it", d.display()),
+        )
+    };
+    let m = std::fs::symlink_metadata(d)?;
+    if !m.is_dir() || m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return Err(refused());
+    }
+    let (mut owner, mut psd) = (std::ptr::null_mut(), std::ptr::null_mut());
+    // SAFETY: a NUL-terminated path; the descriptor (which holds `owner`) is
+    // freed once, after the owner is read.
+    let owner = unsafe {
+        use std::ptr::null_mut as null;
+        let info = OWNER_SECURITY_INFORMATION;
+        let got = GetNamedSecurityInfoW(wide.as_ptr(), SE_FILE_OBJECT, info, &mut owner, null(), null(), null(), &mut psd);
+        if got != 0 {
+            return Err(io::Error::from_raw_os_error(got as i32));
+        }
+        let text = crate::ipc::win::sid_text(owner);
+        LocalFree(psd);
+        text?
+    };
+    if owner != crate::ipc::win::owner_sid()? {
+        return Err(refused());
+    }
+    // SAFETY: a NUL-terminated path and a valid descriptor.
+    if unsafe { SetFileSecurityW(wide.as_ptr(), DACL_SECURITY_INFORMATION, sd.descriptor()) } == 0 {
+        return Err(io::Error::last_os_error());
     }
     Ok(())
 }
@@ -1146,6 +1211,31 @@ mod tests {
         // Not private: as its folder has it.
         write_atomic(&d.path().join("plain"), b"p", false).unwrap();
         assert_ne!(dacl(&d.path().join("plain")), only_me);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_private_folder_is_this_users_alone_on_windows_too() {
+        let d = tempfile::tempdir().unwrap();
+        let sid = crate::ipc::win::user_sid().unwrap();
+        // Made new (with its parent), and made before as its parent had it.
+        let (new, old) = (d.path().join("a").join("b"), d.path().join("old"));
+        std::fs::create_dir(&old).unwrap();
+        for p in [&new, &old] {
+            private_dir(p).unwrap();
+            assert_eq!(dacl(p), format!("D:P(A;OICI;FA;;;{sid})"), "{}", p.display());
+            // What is made inside is this user's alone too.
+            std::fs::write(p.join("f"), b"f").unwrap();
+            assert_eq!(dacl(&p.join("f")), format!("D:(A;ID;FA;;;{sid})"), "{}", p.display());
+        }
+        // Not a folder of its own: a file, a junction (to a folder of ours).
+        let (file, junction) = (d.path().join("file"), d.path().join("j"));
+        std::fs::write(&file, b"").unwrap();
+        let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(&junction).arg(&old).output();
+        assert!(made.unwrap().status.success());
+        for p in [&file, &junction] {
+            assert_eq!(private_dir(p).unwrap_err().kind(), io::ErrorKind::PermissionDenied, "{}", p.display());
+        }
     }
 
     /// Android's app sandbox has no hard links: there a new file is put in

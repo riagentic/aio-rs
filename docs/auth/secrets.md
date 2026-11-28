@@ -197,11 +197,12 @@ assert!(!serde_json::to_string(&events).unwrap().contains("482913"), "never the 
   ([the local door](README.md#the-local-door-and-the-window)).
 - `ax snapshot`, `ax backup` and the store itself hold the saved state
   raw, `#[server]` fields included: treat a backup as a secret.
-- `data/` and `logs/` are owner-only folders (mode `0700` on Unix), and
-  `sync.token`, profiles (`ax profile --out`) and reports owner-only
-  files (mode `0600` on Unix; on Windows a protected DACL naming only
-  you): another user of the machine reads none of it; any process of
-  yours can.
+- `data/` and `logs/` are owner-only folders, and `sync.token`, profiles
+  (`ax profile --out`) and reports owner-only files: mode `0700`/`0600` on
+  Unix; on Windows a protected DACL naming only you (a folder's passed to
+  what is made in it). Another user of the machine reads none of it; any
+  process of yours can. A folder that was there already must be a real
+  one (no symlink or junction) of yours, or it is refused.
 
 ## Secrets the app needs
 
