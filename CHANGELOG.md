@@ -216,6 +216,9 @@ version may break things.
 - Escape on a `Tooltip` inside a `Modal` closed the dialog too: dismissing
   a hint lost the form under it. A shown tooltip takes Escape, as an open
   `Menu` does; the next one closes the dialog.
+- A `Chart` was named by an SVG `<title>`, which the browser also shows as
+  a tooltip over the chart, beside the kit's own hover tip. It is named by
+  `aria-label` now.
 
 ## [0.5.0] - 2026-11-26
 

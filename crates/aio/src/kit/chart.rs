@@ -448,7 +448,7 @@ pub fn Chart(
             (a, drawn.with(|p| a / p.w * 100.0), b, format!("{lead}{xv}: {}", short(vy)))
         })
     });
-    let (tid, did, cid) = (format!("{id}-t"), format!("{id}-d"), format!("{id}-c"));
+    let (did, cid) = (format!("{id}-d"), format!("{id}-c"));
     let name = memo(move || if title.get().is_empty() { "Chart".to_string() } else { title.get() });
     let ink = "fill: var(--aio-muted, currentColor); font-size: 11px";
     let rule = "stroke: var(--aio-border, #8884); stroke-width: 1";
@@ -473,8 +473,10 @@ pub fn Chart(
             }
             div { style: "position: relative",
                 svg {
+                    // Named by `aria-label`, not a `<title>`: the browser shows one as a tooltip.
                     role: "img",
-                    "aria-labelledby": "{tid} {did}",
+                    "aria-label": "{name}",
+                    "aria-describedby": "{did}",
                     width: "100%",
                     height: height.get(),
                     view_box: drawn.with(|p| format!("0 0 {} {}", p.w, p.h)),
@@ -484,7 +486,6 @@ pub fn Chart(
                         hover.set(Some((p.x, p.y)))
                     },
                     onpointerleave: move |_| hover.set(None),
-                    title { id: "{tid}", "{name}" }
                     clipPath { id: "{cid}",
                         rect { x: drawn.with(|p| p.clip.0), y: drawn.with(|p| p.clip.1), width: drawn.with(|p| p.clip.2), height: drawn.with(|p| p.clip.3) }
                     }

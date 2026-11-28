@@ -276,8 +276,10 @@ fn a_chart_draws_its_series_on_round_ticks_with_a_legend_and_says_what_it_shows(
     assert_eq!(texts(&mut ui, "chart", ".aio-chart__legend"), ["loadpeaks"]);
     assert_eq!(ui.count("[data-t=chart] path"), 2);
     assert!(ui.attr("chart", "class").is_some_and(|c| c == "aio-chart"));
-    assert_eq!(texts(&mut ui, "chart", "svg title"), ["Load"]);
+    // A `<title>` would name it too, and show as the browser's tooltip over the kit's own.
+    assert_eq!((ui.count("[data-t=chart] svg[role=img][aria-label=Load]"), ui.count("svg title")), (1, 0));
     let desc = texts(&mut ui, "chart", "svg desc").join("");
+    assert_eq!(ui.attr("css=[data-t=chart] svg", "aria-describedby"), ui.attr("css=[data-t=chart] desc", "id"));
     assert_eq!(
         desc,
         "load (line): 5 points, time 0 to 4, jobs 0 to 4. peaks (dots): 2 points, time 1 to 3, jobs 2 to 6."
