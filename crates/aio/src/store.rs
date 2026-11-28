@@ -2212,7 +2212,8 @@ impl Core {
         // A #[redact] call keeps the state it made, never its arguments.
         let kept = redacted(method, &*self.state, &*next)?;
         let args = kept.as_ref().unwrap_or(args);
-        let (inputs_text, by_text) = (crate::json(&asks.inputs)?.to_string(), crate::json(by)?.to_string());
+        let text = |r: serde_json::Result<String>| r.map_err(|e| Rejected::new(format!("unserializable: {e}")));
+        let (inputs_text, by_text) = (text(serde_json::to_string(&asks.inputs))?, text(serde_json::to_string(by))?);
         // aio's slice is what is saved of it: no `#[transient]` field on disk.
         let saved = |st: &dyn AnyCell| match shaped(st)? {
             Some(v) => Ok(v),
