@@ -371,6 +371,23 @@ names the version, and versions past `keep` are removed (never the
 running one or the one before it). A swap that couldn't be made (a file
 held open) is tried again at the next start, three times at most.
 
+A stop at any point (a kill, a power cut, a full disk) leaves a working
+app and all its data:
+
+- Each install writes its journal (`pending.json` in the install dir)
+  before its first step; a start that finds one for an install that
+  never swapped puts the data back where it was and counts it as a swap
+  not made.
+- The new version is copied beside the app's place and swapped in in one
+  step (two renames back to back for a folder on Windows), flushed to
+  disk first; a rollback swaps the same way, and one that can't keeps
+  the new version in place and running.
+- Data that can't be put back after a failed update (a full disk, a file
+  held) starts no version on the wrong data: the start says where the
+  data is, and the next one tries again.
+- One release is staged at a time (`staging.lock`): the background
+  check, the `updates` cell's `apply` and `ax update` take turns.
+
 Where each OS keeps it:
 
 | OS | The installed app | An update |
