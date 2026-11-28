@@ -324,14 +324,22 @@ pub fn import_android(files: &Path, app: &str, store: &Path) -> io::Result<bool>
 /// Set the files `names` in `data` aside as `<name>.pre-migration`, each
 /// with its `-wal` and `-shm` and made private (0600), never deleted: a
 /// store the app no longer opens ([`crate::config::Data::retire`], aio's
-/// retired `state.db`). A name already set aside is left where it is, so
-/// the first copy is never replaced. Returns what was set aside.
+/// retired `state.db`). A name is set aside whole or not at all: one
+/// already set aside (or with any file whose aside is taken) is left where
+/// it is, so the first copy is never replaced and a database never parted
+/// from its WAL. Returns what was set aside.
 pub fn retire(data: &Path, names: &[String]) -> io::Result<Vec<PathBuf>> {
     let mut out = vec![];
     for name in names {
-        for ext in ["", "-wal", "-shm"] {
-            let (from, to) = (data.join(format!("{name}{ext}")), data.join(format!("{name}{ext}.pre-migration")));
-            if !from.is_file() || to.exists() {
+        let at = |ext: &str| (data.join(format!("{name}{ext}")), data.join(format!("{name}{ext}.pre-migration")));
+        // The database last: a crash midway leaves it in place, set aside next time.
+        let exts = ["-wal", "-shm", ""];
+        if at("").1.exists() || exts.iter().map(|e| at(e)).any(|(from, to)| from.is_file() && to.exists()) {
+            continue;
+        }
+        for ext in exts {
+            let (from, to) = at(ext);
+            if !from.is_file() {
                 continue;
             }
             #[cfg(unix)]

@@ -637,6 +637,19 @@ fn a_ported_app_opens_its_aio_store_by_name_and_retires_a_stray_one() {
     std::fs::write(data.join("state.db"), b"later").unwrap();
     assert!(aio::compat::data::retire(&data, &["state.db".into()]).unwrap().is_empty());
     assert_eq!(std::fs::read(data.join("state.db.pre-migration")).unwrap(), b"stale");
+    // With its WAL (aio ran on it again and crashed): the two stay together.
+    std::fs::write(data.join("state.db-wal"), b"later wal").unwrap();
+    std::fs::remove_file(data.join("state.db-wal.pre-migration")).unwrap();
+    assert!(aio::compat::data::retire(&data, &["state.db".into()]).unwrap().is_empty());
+    assert_eq!(std::fs::read(data.join("state.db-wal")).unwrap(), b"later wal", "never apart from its database");
+    // A WAL set aside before, and another beside the database: neither moves.
+    let fresh = |n: &str| (data.join(n), data.join(format!("{n}.pre-migration")));
+    let (db, wal) = (fresh("other.db"), fresh("other.db-wal"));
+    std::fs::write(&db.0, b"db").unwrap();
+    std::fs::write(&wal.0, b"its wal").unwrap();
+    std::fs::write(&wal.1, b"an older wal").unwrap();
+    assert!(aio::compat::data::retire(&data, &["other.db".into()]).unwrap().is_empty());
+    assert!(db.0.exists() && !db.1.exists() && std::fs::read(&wal.1).unwrap() == b"an older wal");
     drop(s);
     _ = std::fs::remove_dir_all(aio::paths::sockets(&cfg.app.id, &dirs.data).unwrap());
 }
