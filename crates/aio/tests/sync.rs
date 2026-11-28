@@ -3288,3 +3288,18 @@ async fn a_frame_past_the_limit_is_refused_before_it_is_read() {
     let ended = tokio::time::timeout(Duration::from_secs(2), s.read_to_end(&mut rest)).await;
     assert!(ended.is_ok(), "the server waited for the 8 MB");
 }
+
+/// A call's round trip is the network's, not Nagle's: the server's small
+/// answers go at once instead of waiting for the client's delayed ACK
+/// (40 ms each on Linux).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_s_round_trip_is_never_held_for_an_ack() {
+    let (_h, addr) = server().await;
+    let link = aio::sync::Link { addr, token: "secret".into(), root: None };
+    let mut tool = aio::sync::Live::connect(&link, "board", "me").await.unwrap();
+    let t = std::time::Instant::now();
+    for i in 0..20 {
+        tool.call("add", serde_json::json!([format!("n{i}")])).await.unwrap();
+    }
+    assert!(t.elapsed() < Duration::from_millis(400), "20 calls took {:?}", t.elapsed());
+}

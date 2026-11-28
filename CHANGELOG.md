@@ -37,6 +37,16 @@ version may break things.
 
 ### Changed
 
+- A boot checks the store's file (`quick_check`) once, not once per persist
+  cell: 8 cells on a 97 MB store boot in 90 ms instead of 629.
+- `ax backup` and timed backups write the backup with no journal and no
+  sync per file (it is flushed once, then renamed): 1000 files in 33 ms
+  instead of 17 s. A whole restore flushes each folder once: 5.3 s
+  instead of 7.9 s for 1000 files.
+- The server sends without Nagle's delay (`TCP_NODELAY`): a call's answer
+  and its patch no longer wait for the client's delayed ACK. Over
+  loopback a call's round trip went from 41 ms to 30 µs, and a copy's
+  stream of calls from about 250 to about 25 000 a second.
 - A keyed list's change keys its rows without cloning a key, and a row
   still in its place without a hash lookup: a swap, a removal or an update
   of some rows takes about a third less of air's work (`air`'s

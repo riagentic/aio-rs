@@ -373,6 +373,7 @@ impl TlsListener {
                     },
                     () = tx.closed() => return,
                 };
+                _ = tcp.set_nodelay(true);
                 let (acceptor, tx) = (acceptor.clone(), tx.clone());
                 tokio::spawn(async move {
                     if let Ok(Ok(s)) = tokio::time::timeout(Duration::from_secs(10), acceptor.accept(tcp)).await {
@@ -1170,7 +1171,12 @@ async fn serve_raw(
             async move { gated(&guard, req, next).await }
         }));
     match tls {
-        None => serve_http(listener, app).await,
+        // No Nagle: a small answer goes at once, never held for the
+        // client's delayed ACK (a call's round trip 41 ms → 30 µs).
+        None => {
+            use axum::serve::ListenerExt;
+            serve_http(listener.tap_io(|t| _ = t.set_nodelay(true)), app).await
+        }
         #[cfg(feature = "tls")]
         Some(t) => serve_http(TlsListener::new(listener, t.server)?, app).await,
         #[cfg(not(feature = "tls"))]
