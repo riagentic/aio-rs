@@ -247,12 +247,16 @@ pub fn Heatmap(
                 onblur: move |_| at.set(None),
                 Canvas { draw: draw, view: Some((cols.get().max(1) as f64, rows.get().max(1) as f64)),
                     onpointer: pointer, style: "position: absolute; inset: 0; height: auto; cursor: crosshair" }
+                // What the tip shows, read out: a live region there before its news.
+                span { role: "status", style: "position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap",
+                    {tip.get().map(|t| t.1)}
+                }
                 if let Some(rc) = sel.get() {
                     div { class: "aio-heatmap__sel", style: "{over(rc)}; outline: 2px solid var(--aio-text, CanvasText); box-shadow: 0 0 0 3px var(--aio-bg, Canvas)" }
                 }
                 if let Some((rc, text)) = tip.get() {
                     div { style: "{over(rc)}; outline: 1px solid var(--aio-bg, Canvas)" }
-                    div { class: "aio-heatmap__tip", "data-t": "heatmapTip", role: "status",
+                    div { class: "aio-heatmap__tip", "data-t": "heatmapTip", "aria-hidden": "true",
                         style: "position: absolute; pointer-events: none; z-index: 1; left: {(rc.1 as f64 + 0.5) * 100.0 / cols.get().max(1) as f64}%; top: {rc.0 as f64 * 100.0 / rows.get().max(1) as f64}%; transform: translate(-50%, calc(-100% - 6px)); padding: 2px 6px; border-radius: 4px; white-space: nowrap; font-size: .8em; background: var(--aio-text, CanvasText); color: var(--aio-bg, Canvas)",
                         "{text}"
                     }

@@ -189,6 +189,9 @@ fn small_heat() -> View {
 #[test]
 fn a_heatmap_picks_the_cell_clicked_or_chosen_with_keys_and_tells_the_hovered_value() {
     let mut ui = TestUi::new(small_heat);
+    // The live region is there before its news: one that comes with its text is not read out.
+    let said = |ui: &mut TestUi| texts(ui, "heat", "[role=status]");
+    assert_eq!(said(&mut ui), [""]);
     ui.click_at("heatmapCells", 0.6, 0.1);
     ui.until_text("sel", "Some((0, 2))");
     assert_eq!(ui.count("[data-t=heat] .aio-heatmap__sel"), 1, "the selection is outlined");
@@ -197,6 +200,7 @@ fn a_heatmap_picks_the_cell_clicked_or_chosen_with_keys_and_tells_the_hovered_va
     ui.focus("heatmapCells");
     ui.press("heatmapCells", "ArrowRight");
     ui.press("heatmapCells", "ArrowDown");
+    assert_eq!(said(&mut ui), ["3, d: 15"], "the cell the keys reached, said");
     ui.press("heatmapCells", "Enter");
     ui.until_text("sel", "Some((3, 3))");
     assert_eq!(ui.attr("heatmapCells", "aria-label").as_deref(), Some("Heat map, 4 rows by 4 columns, values 0 to 15"));

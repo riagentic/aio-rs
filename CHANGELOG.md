@@ -234,6 +234,10 @@ version may break things.
   news, text and all: a screen reader reads out changes to a live region
   already there, so "Reconnecting…" could go unsaid. The region stays now,
   empty while there is nothing to say.
+- A `Heatmap`'s cell value came in a `role="status"` tip made with its
+  text, so a keyboard user moving through the cells heard nothing. The
+  value is read out from a live region that stays; the visible tip is
+  hidden from screen readers.
 
 ## [0.5.0] - 2026-11-26
 
