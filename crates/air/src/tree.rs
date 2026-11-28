@@ -26,7 +26,7 @@ struct Comp {
     seq: u64,
     renders: u32,
     updates: u32,
-    nodes: Option<(u32, u32)>,
+    nodes: Option<(u64, u64)>,
     /// What its hooks keep (a hot reload hands it to the view built in its place).
     frame: Weak<Frame>,
 }
@@ -195,7 +195,7 @@ pub(crate) fn enter(id: Option<Id>) -> Enter {
 }
 
 /// Its body ran (from `t0`); its view is the page's nodes `first..=last`.
-pub(crate) fn rendered(id: Id, nodes: Option<(u32, u32)>, t0: Option<std::time::Instant>) {
+pub(crate) fn rendered(id: Id, nodes: Option<(u64, u64)>, t0: Option<std::time::Instant>) {
     let first = with(Some(id), |c| {
         c.renders += 1;
         c.nodes = nodes;
@@ -327,7 +327,7 @@ pub struct Mounted {
     /// of the page again: what a state change cost it.
     pub updates: u32,
     /// The page's ids of the first and last node it drew (none: nothing).
-    pub nodes: Option<(u32, u32)>,
+    pub nodes: Option<(u64, u64)>,
     pub children: Vec<Mounted>,
 }
 

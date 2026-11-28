@@ -230,7 +230,7 @@ pub(crate) struct Out {
     after_text: bool,
     raw: bool,
     /// Streamed: the waiting boundaries written (their first ids).
-    sent: Option<Vec<u32>>,
+    sent: Option<Vec<u64>>,
 }
 
 impl Out {
@@ -404,24 +404,27 @@ thread_local! {
 struct Extra {
     text: Option<String>,
     edits: Vec<(u8, String, String)>,
-    before: VecDeque<u32>,
+    before: VecDeque<u64>,
 }
 
 /// An id: the instance it is a node of ([`NONE`]: a text of its own, or
-/// `#main`), the node it was put before (its view's first: [`NONE`] while
-/// not in the page), what it holds.
+/// `#main`), the node it was put before (its view's first: [`NOWHERE`]
+/// while not in the page), what it holds.
 struct Slot {
     inst: u32,
-    at: u32,
+    at: u64,
     x: Option<Box<Extra>>,
 }
 
-const EMPTY: Slot = Slot { inst: NONE, at: NONE, x: None };
+/// No node: a view not in the page.
+const NOWHERE: u64 = u64::MAX;
+
+const EMPTY: Slot = Slot { inst: NONE, at: NOWHERE, x: None };
 
 /// A `Suspense` of a server root: its children's view and whether its
 /// fallback shows.
 struct Bound {
-    kids: Option<u32>,
+    kids: Option<u64>,
     showing: Rc<std::cell::Cell<bool>>,
 }
 
@@ -430,7 +433,7 @@ struct Bound {
 #[derive(Default)]
 pub(crate) struct Page {
     slots: Vec<Slot>,
-    insts: Vec<(Rc<Parsed>, u32)>,
+    insts: Vec<(Rc<Parsed>, u64)>,
     /// Streamed ([`stream`]): its waiting boundaries are marked.
     pub(crate) stream: bool,
     /// Its first markup is out.
@@ -440,10 +443,10 @@ pub(crate) struct Page {
     /// Seeded values loaded and not sent yet.
     pub(crate) data: Vec<(Rc<str>, String)>,
     /// Its boundaries by their first id, and by their anchor's.
-    bounds: HashMap<u32, Bound>,
-    anchors: HashMap<u32, u32>,
+    bounds: HashMap<u64, Bound>,
+    anchors: HashMap<u64, u64>,
     /// The boundaries sent with their fallback, not filled in yet.
-    sent: Vec<u32>,
+    sent: Vec<u64>,
 }
 
 impl Serve for Page {
@@ -451,41 +454,41 @@ impl Serve for Page {
         self
     }
 
-    fn clone_of(&mut self, t: &'static Template, hot: Option<(&[u8], u64)>, base: u32) {
+    fn clone_of(&mut self, t: &'static Template, hot: Option<(&[u8], u64)>, base: u64) {
         let key = (t as *const Template as usize, hot.map_or(0, |h| h.1));
         let p = PARSED.with_borrow_mut(|m| {
             m.entry(key).or_insert_with(|| Rc::new(parse(hot.map_or(t.nodes, |h| h.0), t.roots))).clone()
         });
         let inst = self.insts.len() as u32;
         self.insts.push((p, base));
-        let end = (base + t.marks) as usize;
+        let end = (base + u64::from(t.marks)) as usize;
         if self.slots.len() < end {
             self.slots.resize_with(end, || EMPTY);
         }
         self.slots[base as usize..end].iter_mut().for_each(|s| s.inst = inst);
     }
 
-    fn bound(&mut self, first: u32, at: u32, kids: Option<u32>, showing: Rc<std::cell::Cell<bool>>) {
+    fn bound(&mut self, first: u64, at: u64, kids: Option<u64>, showing: Rc<std::cell::Cell<bool>>) {
         if self.stream {
             self.bounds.insert(first, Bound { kids, showing });
             self.anchors.insert(at, first);
         }
     }
 
-    fn set_text(&mut self, id: u32, s: &str) {
+    fn set_text(&mut self, id: u64, s: &str) {
         self.extra(id).text = Some(s.to_owned());
     }
 
-    fn text_node(&mut self, id: u32, s: &str) {
+    fn text_node(&mut self, id: u64, s: &str) {
         *self.slot(id) =
-            Slot { inst: NONE, at: NONE, x: Some(Box::new(Extra { text: Some(s.into()), ..Extra::default() })) };
+            Slot { inst: NONE, at: NOWHERE, x: Some(Box::new(Extra { text: Some(s.into()), ..Extra::default() })) };
     }
 
-    fn edit(&mut self, id: u32, code: u8, name: &str, v: &str) {
+    fn edit(&mut self, id: u64, code: u8, name: &str, v: &str) {
         self.extra(id).edits.push((code, name.into(), v.into()));
     }
 
-    fn insert(&mut self, at: u32, first: u32) {
+    fn insert(&mut self, at: u64, first: u64) {
         self.unplace(first);
         if !self.heads(at) {
             self.extra(at).before.push_back(first);
@@ -495,7 +498,7 @@ impl Serve for Page {
         // Before a view's first node: next to that view, where it is
         // (nowhere while it is not in the page, as a fragment keeps it).
         let list = self.slots[at as usize].at;
-        if list == NONE {
+        if list == NOWHERE {
             return;
         }
         let before = &mut self.extra(list).before;
@@ -504,15 +507,15 @@ impl Serve for Page {
         self.slots[first as usize].at = list;
     }
 
-    fn append(&mut self, first: u32) {
+    fn append(&mut self, first: u64) {
         self.unplace(first);
         self.extra(0).before.push_back(first);
         self.slots[first as usize].at = 0;
     }
 
-    fn unplace(&mut self, first: u32) {
-        let list = std::mem::replace(&mut self.slot(first).at, NONE);
-        if list != NONE {
+    fn unplace(&mut self, first: u64) {
+        let list = std::mem::replace(&mut self.slot(first).at, NOWHERE);
+        if list != NOWHERE {
             let before = &mut self.extra(list).before;
             if let Some(i) = before.iter().position(|x| *x == first) {
                 before.remove(i);
@@ -520,7 +523,7 @@ impl Serve for Page {
         }
     }
 
-    fn style(&mut self, first: u32, property: &str, v: &str) {
+    fn style(&mut self, first: u64, property: &str, v: &str) {
         if let Some(el) = self.first_el(first) {
             self.edit(el, op::SET_ATTR, &format!("style:{property}"), v);
         }
@@ -528,7 +531,7 @@ impl Serve for Page {
 }
 
 impl Page {
-    fn slot(&mut self, id: u32) -> &mut Slot {
+    fn slot(&mut self, id: u64) -> &mut Slot {
         let i = id as usize;
         if self.slots.len() <= i {
             self.slots.resize_with(i + 1, || EMPTY);
@@ -536,17 +539,17 @@ impl Page {
         &mut self.slots[i]
     }
 
-    fn extra(&mut self, id: u32) -> &mut Extra {
+    fn extra(&mut self, id: u64) -> &mut Extra {
         self.slot(id).x.get_or_insert_default()
     }
 
     /// Is `id` the first node of a view in a list (a root's first, a text)?
-    fn heads(&self, id: u32) -> bool {
+    fn heads(&self, id: u64) -> bool {
         let s = &self.slots[id as usize];
         s.inst == NONE || self.insts[s.inst as usize].1 == id
     }
 
-    fn first_el(&self, first: u32) -> Option<u32> {
+    fn first_el(&self, first: u64) -> Option<u64> {
         let s = &self.slots[first as usize];
         if s.inst == NONE {
             return None;
@@ -554,7 +557,7 @@ impl Page {
         let (p, base) = &self.insts[s.inst as usize];
         p.roots.iter().find_map(|&r| {
             let n = &p.nodes[r as usize];
-            let id = base + n.mark;
+            let id = base + u64::from(n.mark);
             let before = self.slots[id as usize].x.as_ref().map(|x| &x.before);
             before.and_then(|b| b.iter().find_map(|v| self.first_el(*v))).or_else(|| match n.kind {
                 PKind::El(..) if self.text_of(id).is_none() => Some(id),
@@ -563,7 +566,7 @@ impl Page {
         })
     }
 
-    fn text_of(&self, id: u32) -> Option<&str> {
+    fn text_of(&self, id: u64) -> Option<&str> {
         self.slots.get(id as usize)?.x.as_ref()?.text.as_deref()
     }
 
@@ -617,7 +620,7 @@ impl Page {
     }
 
     /// A comment node `id`: a waiting boundary's start or end, streamed.
-    fn comment(&self, id: Option<u32>, out: &mut Out) {
+    fn comment(&self, id: Option<u64>, out: &mut Out) {
         if let (Some(id), Some(sent)) = (id, out.sent.as_mut()) {
             if self.bounds.get(&id).is_some_and(|b| b.showing.get()) {
                 sent.push(id);
@@ -630,13 +633,13 @@ impl Page {
         out.comment()
     }
 
-    fn before(&self, id: u32, out: &mut Out) {
+    fn before(&self, id: u64, out: &mut Out) {
         if let Some(x) = self.slots.get(id as usize).and_then(|s| s.x.as_ref()) {
             x.before.iter().for_each(|v| self.view(*v, out));
         }
     }
 
-    fn view(&self, first: u32, out: &mut Out) {
+    fn view(&self, first: u64, out: &mut Out) {
         let s = &self.slots[first as usize];
         if s.inst == NONE {
             return out.text(self.text_of(first).unwrap_or_default());
@@ -645,13 +648,13 @@ impl Page {
         p.roots.iter().for_each(|r| self.node(p, *base, *r, out));
     }
 
-    fn node(&self, p: &Parsed, base: u32, n: u32, out: &mut Out) {
+    fn node(&self, p: &Parsed, base: u64, n: u32, out: &mut Out) {
         let n = &p.nodes[n as usize];
         let x = match n.mark {
             NONE => None,
             m => {
-                self.before(base + m, out);
-                self.slots[(base + m) as usize].x.as_deref()
+                self.before(base + u64::from(m), out);
+                self.slots[(base + u64::from(m)) as usize].x.as_deref()
             }
         };
         // A node whose text was set is that text (as the page's would be).
@@ -660,7 +663,7 @@ impl Page {
         }
         match &n.kind {
             PKind::Text(t) => out.text(t),
-            PKind::Comment => self.comment((n.mark != NONE).then(|| base + n.mark), out),
+            PKind::Comment => self.comment((n.mark != NONE).then(|| base + u64::from(n.mark)), out),
             PKind::El(tag, attrs, start) => {
                 let kids = |out: &mut Out| n.children.iter().for_each(|c| self.node(p, base, *c, out));
                 match x.filter(|x| !x.edits.is_empty()) {

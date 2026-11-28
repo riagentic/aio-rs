@@ -92,10 +92,11 @@ struct EvalState {
 #[derive(Default)]
 struct Dom {
     out: Vec<u8>,
-    next: u32,
+    /// The next node id: never reused, so never one a stale edit could reach.
+    next: u64,
     /// Template address and its markup's edit (0: as built) → its id in the page.
     defined: HashMap<(usize, u64), u32>,
-    handlers: HashMap<u32, Vec<Listening>>,
+    handlers: HashMap<u64, Vec<Listening>>,
     evals: HashMap<u32, EvalState>,
     next_eval: u32,
     /// The mounted root's owner and the errors no boundary caught.
@@ -112,21 +113,21 @@ struct Dom {
 pub(crate) trait Serve {
     fn page(&mut self) -> &mut crate::ssr::Page;
     /// Template `t` cloned at `base` (`hot`: its markup sent live).
-    fn clone_of(&mut self, t: &'static Template, hot: Option<(&[u8], u64)>, base: u32);
+    fn clone_of(&mut self, t: &'static Template, hot: Option<(&[u8], u64)>, base: u64);
     /// A `Suspense` at `first..=at` (kids before anchor `at`), its fallback showing while `showing`.
-    fn bound(&mut self, first: u32, at: u32, kids: Option<u32>, showing: Rc<Cell<bool>>);
-    fn set_text(&mut self, id: u32, s: &str);
+    fn bound(&mut self, first: u64, at: u64, kids: Option<u64>, showing: Rc<Cell<bool>>);
+    fn set_text(&mut self, id: u64, s: &str);
     /// A text node of its own, not in the page yet.
-    fn text_node(&mut self, id: u32, s: &str);
+    fn text_node(&mut self, id: u64, s: &str);
     /// An attribute edit (`SET_ATTR`, `REMOVE_ATTR`, `SET_PROP`, `SET_BOOL`: `v` "true"/"false").
-    fn edit(&mut self, id: u32, code: u8, name: &str, v: &str);
+    fn edit(&mut self, id: u64, code: u8, name: &str, v: &str);
     /// The view `first..` put before node `at`.
-    fn insert(&mut self, at: u32, first: u32);
-    fn append(&mut self, first: u32);
+    fn insert(&mut self, at: u64, first: u64);
+    fn append(&mut self, first: u64);
     /// The view `first..` out of the page (removed or parked).
-    fn unplace(&mut self, first: u32);
+    fn unplace(&mut self, first: u64);
     /// CSS `property` of the first element of the view `first..` set to `v` (empty: removed).
-    fn style(&mut self, first: u32, property: &str, v: &str);
+    fn style(&mut self, first: u64, property: &str, v: &str);
 }
 
 thread_local! {
@@ -144,27 +145,36 @@ impl Dom {
         self.out.extend_from_slice(&v.to_le_bytes());
         self
     }
+    /// A node id: LEB128, 7 bits a byte, low first (`page.js`'s `nid`).
+    fn id(&mut self, mut v: u64) -> &mut Self {
+        while v >= 0x80 {
+            self.out.push(v as u8 | 0x80);
+            v >>= 7;
+        }
+        self.out.push(v as u8);
+        self
+    }
     fn str(&mut self, s: &str) -> &mut Self {
         self.u32(s.len() as u32);
         self.out.extend_from_slice(s.as_bytes());
         self
     }
-    fn alloc(&mut self, n: u32) -> u32 {
+    fn alloc(&mut self, n: u32) -> u64 {
         let base = self.next;
-        self.next += n;
+        self.next += u64::from(n);
         base
     }
-    fn insert(&mut self, at: u32, v: Range) {
+    fn insert(&mut self, at: u64, v: Range) {
         match (v.0, &mut self.server) {
             (Some((a, _)), Some(s)) => s.insert(at, a),
-            (Some((a, b)), None) => _ = self.op(op::INSERT).u32(at).u32(a).u32(b),
+            (Some((a, b)), None) => _ = self.op(op::INSERT).id(at).id(a).id(b),
             (None, _) => {}
         }
     }
     fn remove(&mut self, v: Range) {
         match (v.0, &mut self.server) {
             (Some((a, _)), Some(s)) => s.unplace(a),
-            (Some((a, b)), None) => _ = self.op(op::REMOVE).u32(a).u32(b),
+            (Some((a, b)), None) => _ = self.op(op::REMOVE).id(a).id(b),
             (None, _) => {}
         }
     }
@@ -178,9 +188,9 @@ impl Dom {
     /// View `now` in the place of `was` (before anchor `at`): the page's
     /// nodes stay where they are alike, taking `now`'s ids, listeners and
     /// what it set (focus, scroll and typed text kept).
-    fn morph(&mut self, at: u32, was: Range, now: Range) {
+    fn morph(&mut self, at: u64, was: Range, now: Range) {
         match (was.0, now.0, &mut self.server) {
-            (Some((a, b)), Some((c, d)), None) => _ = self.op(op::MORPH).u32(a).u32(b).u32(c).u32(d),
+            (Some((a, b)), Some((c, d)), None) => _ = self.op(op::MORPH).id(a).id(b).id(c).id(d),
             _ => {
                 self.remove(was);
                 self.insert(at, now);
@@ -190,29 +200,29 @@ impl Dom {
     fn park(&mut self, v: Range) {
         match (v.0, &mut self.server) {
             (Some((a, _)), Some(s)) => s.unplace(a),
-            (Some((a, b)), None) => _ = self.op(op::PARK).u32(a).u32(b),
+            (Some((a, b)), None) => _ = self.op(op::PARK).id(a).id(b),
             (None, _) => {}
         }
     }
-    fn set_text(&mut self, id: u32, s: &str) {
+    fn set_text(&mut self, id: u64, s: &str) {
         match &mut self.server {
             Some(p) => p.set_text(id, s),
-            None => _ = self.op(op::SET_TEXT).u32(id).str(s),
+            None => _ = self.op(op::SET_TEXT).id(id).str(s),
         }
     }
     /// A text node of its own, id `id`.
-    fn text_node(&mut self, id: u32, s: &str) {
+    fn text_node(&mut self, id: u64, s: &str) {
         match &mut self.server {
             Some(p) => p.text_node(id, s),
-            None => _ = self.op(op::TEXT).u32(id).str(s),
+            None => _ = self.op(op::TEXT).id(id).str(s),
         }
     }
     /// An attribute edit (`SET_BOOL`'s `v`: "true" or "false").
-    fn edit(&mut self, code: u8, id: u32, name: &str, v: &str) {
+    fn edit(&mut self, code: u8, id: u64, name: &str, v: &str) {
         if let Some(p) = &mut self.server {
             return p.edit(id, code, name, v);
         }
-        self.op(code).u32(id).str(name);
+        self.op(code).id(id).str(name);
         match code {
             op::REMOVE_ATTR => {}
             op::SET_BOOL => self.out.push((v == "true") as u8),
@@ -281,7 +291,7 @@ pub fn take_edits() -> Vec<u8> {
 /// Built nodes in the page: a range of siblings, first to last (none: empty).
 #[doc(hidden)]
 #[derive(Default, Debug, Clone, Copy, PartialEq)]
-pub struct Range(Option<(u32, u32)>);
+pub struct Range(Option<(u64, u64)>);
 
 /// A view not built yet: built where it is placed, and again each time it
 /// is placed (a dialog opened again, a tab shown again, a view placed in
@@ -443,13 +453,13 @@ fn place(v: View) -> Range {
 /// Clone `t` in the page: the base of its marked nodes' ids. The template
 /// itself is sent once per page.
 #[doc(hidden)]
-pub fn tpl(t: &'static Template) -> u32 {
+pub fn tpl(t: &'static Template) -> u64 {
     // Markup `ax dev` sent for it (a hot reload): defined anew in the page.
     let hot = crate::hot::markup_of(t);
     dom(|d| {
-        if let Some(s) = &mut d.server {
-            let base = d.next;
-            d.next += t.marks;
+        if d.server.is_some() {
+            let base = d.alloc(t.marks);
+            let s = d.server.as_mut().expect("a server root");
             s.clone_of(t, hot.as_ref().map(|o| (&o.nodes[..], o.generation)), base);
             return base;
         }
@@ -466,15 +476,15 @@ pub fn tpl(t: &'static Template) -> u32 {
             }
         };
         let base = d.alloc(t.marks);
-        d.op(op::CLONE).u32(id).u32(base);
+        d.op(op::CLONE).u32(id).id(base);
         base
     })
 }
 
 /// The built range of a cloned template: its roots, first to last.
 #[doc(hidden)]
-pub fn view(t: &'static Template, base: u32) -> Range {
-    Range(Some((base + t.first, base + t.last)))
+pub fn view(t: &'static Template, base: u64) -> Range {
+    Range(Some((base + u64::from(t.first), base + u64::from(t.last))))
 }
 
 /// Two empty comments: a range whose content goes before its second (an
@@ -489,7 +499,7 @@ static SLOT: Template = Template {
     at: crate::hot::At { file: "", line: 0, col: 0, idx: 0 },
 };
 
-pub(crate) fn slot() -> (Range, u32) {
+pub(crate) fn slot() -> (Range, u64) {
     let b = tpl(&SLOT);
     (view(&SLOT, b), b + 1)
 }
@@ -513,7 +523,7 @@ impl<R, F: Fn() -> R> Hole<R> for F {
 
 /// A text hole: node `id` shows `f()`, re-written when it changes.
 #[doc(hidden)]
-pub fn text(id: u32, f: Box<dyn Hole<String>>) {
+pub fn text(id: u64, f: Box<dyn Hole<String>>) {
     if serving() {
         let (s, read) = crate::reactive::probe(|| f.run());
         if !read {
@@ -538,7 +548,7 @@ pub fn text(id: u32, f: Box<dyn Hole<String>>) {
 /// alone, so every such hole of a type shares its code (a closure each
 /// was most of an `rsx!`-heavy crate's compile).
 #[doc(hidden)]
-pub fn text_of<T: std::fmt::Display + Clone + 'static>(id: u32, v: &T) {
+pub fn text_of<T: std::fmt::Display + Clone + 'static>(id: u64, v: &T) {
     let v = v.clone();
     text(id, Box::new(move || v.to_string()));
 }
@@ -656,7 +666,7 @@ impl<F: Fn(&mut AttrSlot)> AttrHole for F {
 /// An attribute hole's node, name and last value.
 #[doc(hidden)]
 pub struct AttrSlot {
-    id: u32,
+    id: u64,
     name: &'static str,
     last: Option<AttrValue<'static>>,
 }
@@ -695,14 +705,14 @@ impl AttrSlot {
 /// An attribute hole of one name shown as it is (`class: "{x}"`), as
 /// [`text_of`]: no closure of its own per hole.
 #[doc(hidden)]
-pub fn attr_of<T: std::fmt::Display + Clone + 'static>(id: u32, name: &'static str, v: &T) {
+pub fn attr_of<T: std::fmt::Display + Clone + 'static>(id: u64, name: &'static str, v: &T) {
     let v = v.clone();
     attr(id, name, Box::new(move |s: &mut AttrSlot| s.set(IntoAttr::into_attr(v.to_string()))));
 }
 
 /// An attribute hole: `name` of node `id` is what `f` hands its slot.
 #[doc(hidden)]
-pub fn attr(id: u32, name: &'static str, f: Box<dyn AttrHole>) {
+pub fn attr(id: u64, name: &'static str, f: Box<dyn AttrHole>) {
     let mut slot = AttrSlot { id, name, last: None };
     if serving() && !crate::reactive::probe(|| f.run(&mut slot)).1 {
         return;
@@ -711,7 +721,7 @@ pub fn attr(id: u32, name: &'static str, f: Box<dyn AttrHole>) {
 }
 
 /// `name` of node `id` set to `v` now (no hole).
-pub(crate) fn set_attr_now(id: u32, name: &str, v: &AttrValue<'_>) {
+pub(crate) fn set_attr_now(id: u64, name: &str, v: &AttrValue<'_>) {
     let bool = |b: bool| if b { "true" } else { "false" };
     let (code, v) = match (v, is_prop(name)) {
         (AttrValue::Bool(b), _) if is_text_bool(name) => (op::SET_ATTR, bool(*b)),
@@ -809,7 +819,7 @@ pub fn mounted_fn<M, R: HandlerReturn<M>>(
 
 /// An `onmounted` handler: it runs once the element is drawn.
 #[doc(hidden)]
-pub fn mounted<M>(id: u32, f: impl IntoHandler<MountedData, M>) {
+pub fn mounted<M>(id: u64, f: impl IntoHandler<MountedData, M>) {
     // A server's page is never drawn.
     if serving() {
         return;
@@ -829,7 +839,7 @@ pub fn mounted<M>(id: u32, f: impl IntoHandler<MountedData, M>) {
 
 /// An event hole: `name` on node `id` runs `h` (in a batch: its writes are drawn once).
 #[doc(hidden)]
-pub fn on(id: u32, name: &'static str, h: Handler) {
+pub fn on(id: u64, name: &'static str, h: Handler) {
     // A server's page sends no event.
     if serving() {
         return;
@@ -837,7 +847,7 @@ pub fn on(id: u32, name: &'static str, h: Handler) {
     let (owner, comp) = (current_owner(), crate::tree::current_frame());
     dom(|d| {
         d.handlers.entry(id).or_default().push(Listening { name, run: h, owner, comp });
-        d.op(op::LISTEN).u32(id).str(name);
+        d.op(op::LISTEN).id(id).str(name);
     });
     cleanup(move || {
         dom(|d| {
@@ -925,14 +935,14 @@ macro_rules! num_child {
 num_child!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64, char);
 
 enum Shown {
-    Text(u32, String),
+    Text(u64, String),
     Views(Vec<Range>),
 }
 
 /// A child hole: what `f()` gives goes before anchor `at`; a text is
 /// re-written in place, views are replaced (what made them is disposed).
 #[doc(hidden)]
-pub fn child(at: u32, f: Box<dyn Hole<Child>>) {
+pub fn child(at: u64, f: Box<dyn Hole<Child>>) {
     if serving() {
         let (c, read) = crate::reactive::probe(|| f.run());
         if !read {
@@ -944,7 +954,7 @@ pub fn child(at: u32, f: Box<dyn Hole<Child>>) {
 }
 
 /// [`child`] as a hole that follows what it reads (its first run too).
-fn child_live(at: u32, f: Box<dyn Hole<Child>>) {
+fn child_live(at: u64, f: Box<dyn Hole<Child>>) {
     let mut shown = Shown::Views(vec![]);
     render(move || {
         let c = f.run();
@@ -964,7 +974,7 @@ fn child_live(at: u32, f: Box<dyn Hole<Child>>) {
 }
 
 /// `c` put before anchor `at`.
-fn show_child(at: u32, c: Child) -> Shown {
+fn show_child(at: u64, c: Child) -> Shown {
     match c {
         Child::Text(s) => dom(|d| {
             let id = d.alloc(1);
@@ -1017,7 +1027,7 @@ pub fn styled(view: View, property: &'static str, f: impl Fn() -> Option<String>
                 if last.as_ref() != Some(&v) {
                     dom(|d| match &mut d.server {
                         Some(s) => s.style(a, property, v.as_deref().unwrap_or("")),
-                        None => _ = d.op(op::STYLE).u32(a).u32(b).str(property).str(v.as_deref().unwrap_or("")),
+                        None => _ = d.op(op::STYLE).id(a).id(b).str(property).str(v.as_deref().unwrap_or("")),
                     });
                     last = Some(v);
                 }
@@ -1046,7 +1056,7 @@ pub fn styled(view: View, property: &'static str, f: impl Fn() -> Option<String>
 /// tree of mounted components.
 #[doc(hidden)]
 pub fn comp<P: crate::Props + Clone + 'static, M: 'static, C: crate::Component<P, M>>(
-    at: u32,
+    at: u64,
     name: &'static str,
     key: Option<String>,
     c: C,
@@ -1061,7 +1071,7 @@ fn same_props<P: crate::Props + 'static>(a: &dyn Any, b: &dyn Any) -> bool {
 
 /// [`comp`], its props compared by `same` (`h`'s `comp`: given as a value, never changed).
 pub(crate) fn comp_with<P: Clone + 'static>(
-    at: u32,
+    at: u64,
     name: &'static str,
     key: Option<String>,
     props: impl Fn() -> P + 'static,
@@ -1124,7 +1134,7 @@ fn build(props: &dyn Fn() -> Box<dyn Any>, by: Owner, tracked: bool) -> (Built, 
     ((p, Some(s)), marks)
 }
 
-fn comp_as(at: u32, id: Option<crate::tree::Id>, b: Body) {
+fn comp_as(at: u64, id: Option<crate::tree::Id>, b: Body) {
     use crate::reactive::end_kept;
     let Body { props, same, clone, call } = b;
     let props: Rc<dyn Fn() -> Box<dyn Any>> = props.into();
@@ -1233,7 +1243,7 @@ fn follow_props(
 
 /// `then()` or `otherwise()` before anchor `at`, swapped only when `cond()` flips.
 #[doc(hidden)]
-pub fn show(at: u32, cond: Box<dyn Hole<bool>>, then: Box<dyn Hole<View>>, otherwise: Box<dyn Hole<View>>) {
+pub fn show(at: u64, cond: Box<dyn Hole<bool>>, then: Box<dyn Hole<View>>, otherwise: Box<dyn Hole<View>>) {
     if serving() {
         let (c, read) = crate::reactive::probe(|| cond.run());
         if !read {
@@ -1256,7 +1266,7 @@ pub fn show(at: u32, cond: Box<dyn Hole<bool>>, then: Box<dyn Hole<View>>, other
 /// the key changes, and on every change for key `u32::MAX` (an arm that
 /// binds names).
 #[doc(hidden)]
-pub fn branch(at: u32, f: Box<dyn Hole<(u32, View)>>) {
+pub fn branch(at: u64, f: Box<dyn Hole<(u32, View)>>) {
     if serving() {
         let ((_, v), read) = crate::reactive::probe(|| f.run());
         if !read {
@@ -1287,7 +1297,7 @@ pub fn branch(at: u32, f: Box<dyn Hole<(u32, View)>>) {
 /// is no `for` row's): `view()` before anchor `at`, made again (its state
 /// afresh) when `key()` changes, never else.
 #[doc(hidden)]
-pub fn keyed<K: PartialEq + 'static>(at: u32, key: Box<dyn Fn() -> K>, view: Box<dyn Hole<View>>) {
+pub fn keyed<K: PartialEq + 'static>(at: u64, key: Box<dyn Fn() -> K>, view: Box<dyn Hole<View>>) {
     let (k, marks) = crate::reactive::recorded(&key);
     if marks.is_empty() {
         // A key that reads nothing never changes: no hole.
@@ -1317,7 +1327,7 @@ struct Placed {
 /// longest increasing run of old places stay, the others move.
 #[doc(hidden)]
 pub fn each<I, K>(
-    at: u32,
+    at: u64,
     site: &'static crate::hot::At,
     items: impl Fn() -> Vec<I> + 'static,
     key: impl Fn(&I) -> K + 'static,
@@ -1332,7 +1342,7 @@ pub fn each<I, K>(
 
 #[allow(clippy::type_complexity)]
 fn each_dyn<I, K>(
-    at: u32,
+    at: u64,
     site: &'static crate::hot::At,
     items: Box<dyn Fn() -> Vec<I>>,
     key: Box<dyn Fn(&I) -> K>,
@@ -1438,7 +1448,7 @@ fn placed_rows() -> Rc<RefCell<Vec<Placed>>> {
 /// A list's rows in their new order (not generic: one copy for all
 /// lists): `src[i]`, row `i`'s old place (`-1`: new, made by `make(i)`);
 /// the old rows not kept are removed and ended.
-fn reconcile(at: u32, outer: Option<Owner>, placed: &mut Vec<Placed>, src: &[isize], make: &dyn Fn(usize) -> View) {
+fn reconcile(at: u64, outer: Option<Owner>, placed: &mut Vec<Placed>, src: &[isize], make: &dyn Fn(usize) -> View) {
     let mut old: Vec<Option<Placed>> = std::mem::take(placed).into_iter().map(Some).collect();
     for (i, s) in src.iter().enumerate() {
         let p = match usize::try_from(*s) {
@@ -1463,7 +1473,7 @@ fn reconcile(at: u32, outer: Option<Owner>, placed: &mut Vec<Placed>, src: &[isi
 
 /// Put rows in their new order before `at` (not generic: one copy for all
 /// lists). `src[i]`: row `i`'s old place, `-1` if new.
-fn put(at: u32, src: &[isize], rows: &[Range]) {
+fn put(at: u64, src: &[isize], rows: &[Range]) {
     let stay = longest_increasing(src);
     let lose = fault::lost_row().then(|| src.iter().rposition(|s| *s < 0)).flatten();
     dom(|d| {
@@ -1797,7 +1807,7 @@ fn eval_reply(b: &[u8]) -> bool {
 /// An element as `onmounted` hands it out: page calls on it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MountedData {
-    id: u32,
+    id: u64,
 }
 
 impl MountedData {
@@ -2044,7 +2054,7 @@ impl Root {
                 if let Some((a, b)) = r.0 {
                     dom(|d| match &mut d.server {
                         Some(s) => s.append(a),
-                        None => _ = d.op(op::APPEND).u32(0).u32(a).u32(b),
+                        None => _ = d.op(op::APPEND).id(0).id(a).id(b),
                     });
                 }
                 comp_as(at, None, Body::of(move || app()));
@@ -2162,7 +2172,7 @@ impl Root {
 /// root's listener walks the live path), but over the wire the page can
 /// send it first: a dev build says so once per event name, as AIR's
 /// handler that "silently never fires" is warned (`dev-events.ts:7-8,70-73`).
-fn stale(name: &str, ids: &[u32]) {
+fn stale(name: &str, ids: &[u64]) {
     thread_local!(static SAID: RefCell<std::collections::HashSet<String>> = RefCell::default());
     if SAID.with_borrow_mut(|s| s.insert(name.to_owned())) {
         crate::warn(
@@ -2258,6 +2268,23 @@ mod tests {
         assert_eq!(pick(&[2, 0, 1]), [1, 2], "one move: the first row to the end");
         assert_eq!(pick(&[-1, 0, -1, 1]), [1, 3], "new rows never stay");
         assert_eq!(pick(&[]), Vec::<usize>::new());
+    }
+
+    #[test]
+    fn node_ids_past_u32_name_their_own_nodes() {
+        let rows = crate::detached(|| Signal::new(vec![1, 2]));
+        let mut p = crate::testing::TestPage::mount(move || {
+            crate::rsx! { for r in rows.get() { p { key: "{r}", "data-t": "r{r}", "row {r}" } } }
+        });
+        // A dashboard's few days of replaced rows later: ids go past 2^32
+        // (a u32 wrapped back to `#main`'s 0, its edits on other nodes).
+        p.root().within(|| dom(|d| d.next = u64::from(u32::MAX) - 1));
+        p.root().within(|| rows.set(vec![3, 4, 5]));
+        p.flush();
+        assert_eq!((p.text("r3"), p.text("r5")), ("row 3".into(), "row 5".into()));
+        p.root().within(|| rows.set(vec![5]));
+        p.flush();
+        assert_eq!((p.present("r3"), p.text("r5")), (false, "row 5".into()));
     }
 
     #[test]

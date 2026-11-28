@@ -69,7 +69,7 @@
     // A key is asked (air::ASKED) where the wire can wait for its answer:
     // its edits are in before the frame is drawn.
     const ask = e.type === 'keydown' && !reading && window.__aioWire.ask
-    const parts = [['u8', ask ? 3 : 1], ['u16', ids.length], ...ids.map((i) => ['u32', i]), s(e.type), s(e.key), s(e.code), ['u8', e.location || 0]]
+    const parts = [['u8', ask ? 3 : 1], ['u16', ids.length], ...ids.map(f), s(e.type), s(e.key), s(e.code), ['u8', e.location || 0]]
     const flags = !!e.shiftKey | (!!e.ctrlKey << 1) | (!!e.altKey << 2) | (!!e.metaKey << 3) | (!!e.repeat << 4) |
       (!!e.isComposing << 5) | ((t.checked === true) << 6) | (!!e.isPrimary << 7) | (field(t) << 8)
     parts.push(['u16', flags], ['u8', typeof e.button === 'number' ? e.button : 255], ['u16', e.buttons || 0])
@@ -265,12 +265,18 @@
     const u8 = () => b[p++]
     const u16 = () => ((p += 2), v.getUint16(p - 2, true))
     const u32 = () => ((p += 4), v.getUint32(p - 4, true))
+    // A node id: LEB128 (`air::dom`), exact to 2^53 as a long session's grow.
+    const nid = () => {
+      let id = 0, m = 1, c
+      do (c = b[p++]), (id += (c & 127) * m), (m *= 128); while (c > 127)
+      return id
+    }
     const str = () => {
       const n = u32()
       return (p += n), n ? dec.decode(b.subarray(p - n, p)) : ''
     }
     const node = () => {
-      const id = u32(), n = nodes.get(id)
+      const id = nid(), n = nodes.get(id)
       if (!n) throw new Error('air: no node ' + id)
       return n
     }
@@ -318,7 +324,7 @@
           break
         }
         case 2: {
-          const t = tpls.get(u32()), base = u32(), frag = document.createDocumentFragment()
+          const t = tpls.get(u32()), base = nid(), frag = document.createDocumentFragment()
           const cl = t.roots.map((r) => frag.appendChild(r.cloneNode(true)))
           for (let j = 0; j < t.marks.length; j++) {
             const path = t.marks[j]
@@ -362,7 +368,7 @@
         }
         case 10: { const parent = node(); parent.append(...range()); break }
         case 11: for (const n of range()) forget(n), n.remove(); break
-        case 12: { const id = u32(), n = document.createTextNode(str()); n.__airId = id; nodes.set(id, n); break }
+        case 12: { const id = nid(), n = document.createTextNode(str()); n.__airId = id; nodes.set(id, n); break }
         case 13: { const frag = document.createDocumentFragment(); frag.append(...range()); break }
         case 14: { const id = u32(); run(id, str()); break }
         case 15: { const id = u32(), m = str(), e = evals.get(id); if (e) e.put(JSON.parse(m)); break }

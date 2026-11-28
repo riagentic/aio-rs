@@ -2030,7 +2030,7 @@ impl Tpl {
 
     fn mark(&mut self) -> TokenStream {
         let b = Ident::new("__air_b", Span::mixed_site());
-        let k = self.marks;
+        let k = Literal::u32_unsuffixed(self.marks);
         self.marks += 1;
         quote!(#b + #k)
     }

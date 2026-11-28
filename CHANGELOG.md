@@ -66,6 +66,13 @@ version may break things.
 - A `Table` cell of a start-aligned column with no set width carries no
   inline style (`text-align:start` came on every cell): a 1000-row,
   3-column table sends 16% fewer bytes to the page (427 kB to 360 kB).
+- **Breaking:** air's node ids are 64-bit: `Mounted.nodes` is
+  `Option<(u64, u64)>` and `Raw.ids` a `Vec<u64>`. The `u32` counter,
+  never reused, wrapped after 2^32 ids (some six days of a dashboard
+  replacing 8000 nodes a second) and its edits landed on other nodes. Ids
+  go to the page as LEB128: edit frames are a quarter smaller (1000 rows
+  made: 49.9 kB to 37.7 kB), air's `dom_speed` unchanged, the web build
+  0.8 kB bigger.
 
 ### Fixed
 

@@ -472,7 +472,7 @@ impl PartialEq for Attribute {
 
 /// `..attributes` on element `id`: each set there, a following one as a hole.
 #[doc(hidden)]
-pub fn spread(id: u32, attrs: Vec<Attribute>) {
+pub fn spread(id: u64, attrs: Vec<Attribute>) {
     for a in attrs {
         match a.value {
             AttrSrc::Const(v) => set_attr_now(id, a.name, &v),

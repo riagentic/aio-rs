@@ -253,9 +253,11 @@ mod tests {
         let codec = LengthDelimitedCodec::builder().max_frame_length(256 << 20).new_codec();
         let mut page = Framed::new(page, codec);
         let first = page.next().await.unwrap().unwrap();
-        // The `p`'s node id, in its listen edit: 8, the id, the name's length, "keydown".
+        // The `p`'s node id, in its listen edit: 8, the id (one byte under
+        // 128), the name's length, "keydown".
         let at = first.windows(7).position(|w| w == b"keydown").unwrap();
-        let id = u32::from_le_bytes(first[at - 8..at - 4].try_into().unwrap());
+        assert_eq!(first[at - 6], 8, "a listen edit");
+        let id = u64::from(first[at - 5]);
         let key = |kind: u8| {
             let mut f =
                 air::Raw { ids: vec![id], name: "keydown".into(), key: "a".into(), ..Default::default() }.encode();

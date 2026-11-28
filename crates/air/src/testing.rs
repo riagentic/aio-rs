@@ -23,7 +23,7 @@ pub(crate) struct Node {
     pub(crate) children: Vec<usize>,
     parent: Option<usize>,
     listen: Vec<String>,
-    id: Option<u32>,
+    id: Option<u64>,
     /// Properties set (`value`, `checked`).
     pub(crate) props: Vec<(String, String)>,
 }
@@ -38,8 +38,8 @@ struct Tpl {
 /// The page: `#main` and what the views put in it.
 pub struct TestPage {
     pub(crate) nodes: Vec<Node>,
-    /// Each id's node (ids are dense: the views hand them out in order).
-    ids: Vec<Option<usize>>,
+    /// Each named node, by id.
+    ids: HashMap<u64, usize>,
     tpls: HashMap<u32, Tpl>,
     root: Root,
     /// Scripts the views asked the page to run (`eval`), in order: id and code.
@@ -68,6 +68,18 @@ impl Rd<'_> {
         self.p += 4;
         u32::from_le_bytes(self.b[self.p - 4..self.p].try_into().unwrap())
     }
+    /// A node id (LEB128).
+    fn id(&mut self) -> u64 {
+        let (mut v, mut shift) = (0, 0);
+        loop {
+            let b = self.u8();
+            v |= u64::from(b & 0x7f) << shift;
+            if b < 0x80 {
+                return v;
+            }
+            shift += 7;
+        }
+    }
     pub(crate) fn str(&mut self) -> String {
         let n = self.u32() as usize;
         self.p += n;
@@ -95,7 +107,15 @@ impl TestPage {
     pub(crate) fn unsettled(root: Root) -> Self {
         let mut main = node(Kind::El("div".into(), vec![("id".into(), "main".into())]));
         main.id = Some(0);
-        Self { nodes: vec![main], ids: vec![Some(0)], tpls: HashMap::new(), root, scripts: vec![], bytes: 0, frames: 0 }
+        Self {
+            nodes: vec![main],
+            ids: HashMap::from([(0, 0)]),
+            tpls: HashMap::new(),
+            root,
+            scripts: vec![],
+            bytes: 0,
+            frames: 0,
+        }
     }
 
     pub fn root(&self) -> &Root {
@@ -148,11 +168,10 @@ impl TestPage {
     }
 
     fn at(&self, r: &mut Rd) -> usize {
-        let id = r.u32();
+        let id = r.id();
         self.ids
-            .get(id as usize)
+            .get(&id)
             .copied()
-            .flatten()
             .unwrap_or_else(|| panic!("air: an edit names node {id}, which the page doesn't have"))
     }
 
@@ -172,7 +191,7 @@ impl TestPage {
                     self.tpls.insert(id, t);
                 }
                 op::CLONE => {
-                    let (tid, base) = (r.u32(), r.u32());
+                    let (tid, base) = (r.u32(), r.id());
                     let t = &self.tpls[&tid];
                     let frag = self.nodes.len();
                     let off = frag + 1;
@@ -184,11 +203,9 @@ impl TestPage {
                         n.parent = Some(n.parent.map_or(frag, |p| p + off));
                         n
                     }));
-                    let end = (base as usize + t.marks.len()).max(self.ids.len());
-                    self.ids.resize(end, None);
                     for (j, m) in t.marks.iter().enumerate() {
-                        self.nodes[m + off].id = Some(base + j as u32);
-                        self.ids[base as usize + j] = Some(m + off);
+                        self.nodes[m + off].id = Some(base + j as u64);
+                        self.ids.insert(base + j as u64, m + off);
                     }
                 }
                 op::SET_TEXT => {
@@ -249,14 +266,11 @@ impl TestPage {
                     }
                 }
                 op::TEXT => {
-                    let id = r.u32();
+                    let id = r.id();
                     let mut n = node(Kind::Text(r.str()));
                     n.id = Some(id);
                     self.nodes.push(n);
-                    if self.ids.len() <= id as usize {
-                        self.ids.resize(id as usize + 1, None);
-                    }
-                    self.ids[id as usize] = Some(self.nodes.len() - 1);
+                    self.ids.insert(id, self.nodes.len() - 1);
                 }
                 op::PARK => {
                     let frag = self.nodes.len();
@@ -360,11 +374,11 @@ impl TestPage {
 
     fn retake(&mut self, v: usize, r: usize) {
         if let Some(id) = self.nodes[r].id.filter(|id| Some(*id) != self.nodes[v].id) {
-            self.ids[id as usize] = None;
+            self.ids.remove(&id);
         }
         self.nodes[r].id = self.nodes[v].id;
         if let Some(id) = self.nodes[v].id {
-            self.ids[id as usize] = Some(r);
+            self.ids.insert(id, r);
         }
         self.nodes[r].listen = std::mem::take(&mut self.nodes[v].listen);
         self.nodes[r].kind = self.nodes[v].kind.clone();
@@ -385,7 +399,7 @@ impl TestPage {
 
     fn forget(&mut self, n: usize) {
         if let Some(id) = self.nodes[n].id {
-            self.ids[id as usize] = None;
+            self.ids.remove(&id);
         }
         for c in self.nodes[n].children.clone() {
             self.forget(c);
@@ -394,7 +408,7 @@ impl TestPage {
 
     /// How many nodes the page can still name (a removed row's are forgotten).
     pub fn named(&self) -> usize {
-        self.ids.iter().flatten().count()
+        self.ids.len()
     }
 
     fn attrs(&self, n: usize) -> &[(String, String)] {

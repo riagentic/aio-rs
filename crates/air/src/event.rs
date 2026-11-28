@@ -15,7 +15,7 @@ pub use keyboard_types::{Code, Key, Location, Modifiers};
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Raw {
     /// The listening nodes it reached, innermost first.
-    pub ids: Vec<u32>,
+    pub ids: Vec<u64>,
     pub name: String,
     pub key: String,
     pub code: String,
@@ -122,7 +122,7 @@ impl Raw {
     pub fn encode(&self) -> Vec<u8> {
         let mut w = W(vec![EVENT]);
         w.u16(self.ids.len() as u16);
-        self.ids.iter().for_each(|i| w.u32(*i));
+        self.ids.iter().for_each(|i| w.f64(*i as f64));
         w.str(&self.name);
         w.str(&self.key);
         w.str(&self.code);
@@ -162,7 +162,7 @@ impl Raw {
             return None;
         }
         let n = r.u16()?;
-        let ids = (0..n).map(|_| r.u32()).collect::<Option<Vec<_>>>()?;
+        let ids = (0..n).map(|_| r.f64().map(|i| i as u64)).collect::<Option<Vec<_>>>()?;
         let (name, key, code) = (r.str()?, r.str()?, r.str()?);
         let location = r.u8()?;
         let f = r.u16()?;

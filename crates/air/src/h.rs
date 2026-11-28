@@ -98,7 +98,7 @@ impl H {
         for (i, f) in self.children.iter().enumerate() {
             let f = f.clone();
             child(
-                b + 1 + i as u32,
+                b + 1 + i as u64,
                 Box::new(move || match f() {
                     Child::Views(v) => Child::Views(v.into_iter().map(|v| within(inner, v)).collect()),
                     text => text,

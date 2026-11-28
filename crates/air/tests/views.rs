@@ -36,8 +36,8 @@ fn a_counter_counts_and_resets() {
     assert_eq!(p.attr("reset", "disabled"), None);
     let before = p.bytes;
     p.click("add");
-    // One SET_TEXT: op 1 + id 4 + len 4 + "2".
-    assert_eq!(p.bytes - before, 10, "a click sends one text edit");
+    // One SET_TEXT: op 1 + id 1 (LEB128, under 128) + len 4 + "2".
+    assert_eq!(p.bytes - before, 7, "a click sends one text edit");
     p.click("reset");
     assert_eq!(p.text("count"), "0");
 }

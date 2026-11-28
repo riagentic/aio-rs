@@ -102,7 +102,7 @@ air::Memo::with_untracked: fn with_untracked<R>(&self, f: impl FnOnce(&T) -> R) 
 air::Mounted.children: Vec<Mounted>
 air::Mounted.key: Option<String>
 air::Mounted.name: &'static str
-air::Mounted.nodes: Option<(u32, u32)>
+air::Mounted.nodes: Option<(u64, u64)>
 air::Mounted.renders: u32
 air::Mounted.updates: u32
 air::MountedData::eval: fn eval(&self, js: &str) -> Eval
@@ -162,7 +162,7 @@ air::Raw.delta: [f64; 3]
 air::Raw.delta_mode: u8
 air::Raw.field: bool
 air::Raw.files: Vec<FileData>
-air::Raw.ids: Vec<u32>
+air::Raw.ids: Vec<u64>
 air::Raw.key: String
 air::Raw.location: u8
 air::Raw.meta: bool
