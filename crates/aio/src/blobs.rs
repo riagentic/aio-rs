@@ -100,7 +100,7 @@ impl Blobs {
         let tmp = self.dir.join(format!(".tmp-{}", crate::uuid_v4()));
         let written = (|| {
             let mut f = std::fs::File::create_new(&tmp)?;
-            let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
+            let mut hash = crate::sha256::Sha256::new();
             let (mut buf, mut size) = (vec![0u8; 64 << 10], 0u64);
             loop {
                 let n = match r.read(&mut buf) {
@@ -114,7 +114,7 @@ impl Blobs {
                 size += n as u64;
             }
             f.sync_all()?;
-            let id: String = hash.finish().as_ref().iter().map(|b| format!("{b:02x}")).collect();
+            let id = crate::sha256::hex(&hash.finalize());
             Ok((id, size))
         })();
         let (id, size) = match written {
@@ -129,7 +129,7 @@ impl Blobs {
             _ = std::fs::remove_file(&tmp);
         } else {
             crate::paths::rename_over(&tmp, &at)?;
-            sync_dir(&self.dir);
+            _ = crate::paths::sync_dir(&self.dir);
         }
         let name = match name {
             Some(n) => self.first_name(&id, n)?,
@@ -160,7 +160,7 @@ impl Blobs {
         _ = std::fs::remove_file(&tmp);
         match made {
             Ok(()) => {
-                sync_dir(&self.dir);
+                _ = crate::paths::sync_dir(&self.dir);
                 Ok(Some(name.into()))
             }
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => self.name(id),
@@ -260,15 +260,6 @@ impl Blobs {
                 _ = std::fs::remove_file(e.path());
             }
         }
-    }
-}
-
-/// Make a rename in `dir` durable (Unix: fsync the dir; Windows needs none).
-fn sync_dir(dir: &Path) {
-    if cfg!(unix)
-        && let Ok(d) = std::fs::File::open(dir)
-    {
-        _ = d.sync_all();
     }
 }
 
