@@ -131,7 +131,12 @@ fn make(id: &str, store: &Path, to: &Path, all: bool) -> io::Result<()> {
         src.execute("VACUUM INTO ?1", [partial.to_string_lossy()]).map_err(err)?;
         drop(src);
         let db = Connection::open(&partial).map_err(err)?;
-        db.execute_batch("CREATE TABLE aio_backup (app TEXT NOT NULL, made INTEGER NOT NULL)").map_err(err)?;
+        // No journal, no syncs: a half-made backup is thrown away, a whole one flushed once below.
+        db.execute_batch(
+            "PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF;
+             CREATE TABLE aio_backup (app TEXT NOT NULL, made INTEGER NOT NULL)",
+        )
+        .map_err(err)?;
         db.execute("INSERT INTO aio_backup VALUES (?1, ?2)", rusqlite::params![id, crate::store::now_ms()])
             .map_err(err)?;
         if all {
