@@ -97,9 +97,11 @@ async fn routes_reach_the_window_over_its_socket_and_no_other_process() {
     assert!(ask(door, &get("/api/n")).await.ends_with("\r\n\r\n7"));
     assert!(!dirs.data.join("serving.json").exists(), "no TCP port");
 
-    // The window gone: no one again.
+    // The window gone: no one again, at either door (each waits out the
+    // gate's wait for a window: side by side).
     Only::window().disarm(std::process::id());
-    assert_eq!(ask(&at, &get("/api/hi/x")).await, "", "window gone: no answer");
-    assert_eq!(ask(door, &get("/api/n")).await, "", "window gone: no answer");
+    let (hi, n) = (get("/api/hi/x"), get("/api/n"));
+    let (hi, n) = tokio::join!(ask(&at, &hi), ask(door, &n));
+    assert_eq!((hi.as_str(), n.as_str()), ("", ""), "window gone: no answer");
     _ = std::fs::remove_dir_all(aio::paths::sockets(&id, &dirs.data).unwrap());
 }
