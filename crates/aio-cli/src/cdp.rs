@@ -58,12 +58,16 @@ pub fn open(logs: &std::path::Path, asked: Option<u16>) -> Result<Option<u16>, S
     Ok(Some(port))
 }
 
-/// The port the running app at `plan` was launched with `--cdp` on.
+/// The port the running app at `plan` was launched with `--cdp` on, while
+/// it listens there: the file of an earlier launch, the app since started
+/// another way, is no answer.
 pub fn recorded(plan: &aio::paths::Plan) -> Option<u16> {
     if !aio::paths::running(&plan.data) {
         return None;
     }
-    std::fs::read_to_string(plan.logs.join(PORT_FILE)).ok()?.trim().parse().ok()
+    let port = std::fs::read_to_string(plan.logs.join(PORT_FILE)).ok()?.trim().parse().ok()?;
+    let at = std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, port));
+    std::net::TcpStream::connect_timeout(&at, Duration::from_secs(1)).ok().map(|_| port)
 }
 
 /// Why a running app has no `ui` door, and the way to one.
@@ -487,8 +491,10 @@ pub(crate) mod tests {
             from: "default",
             asked: false,
         };
-        let p = open(&plan.logs, Some(0)).unwrap().unwrap();
-        assert!(p > 0);
+        // The app's DevTools port, listening.
+        let listening = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let p = listening.local_addr().unwrap().port();
+        assert_eq!(open(&plan.logs, Some(p)), Ok(Some(p)));
         assert_eq!(recorded(&plan), None, "a stopped app's port is no answer");
         assert_eq!(door("notes", &plan), None, "a stopped app has no door");
         {
@@ -498,6 +504,8 @@ pub(crate) mod tests {
             assert_eq!(recorded(&plan), Some(p));
             assert_eq!(reach(None, recorded(&plan), door("notes", &plan)), Ok(Reach::Port(p)), "found with no flag");
             assert_eq!(reach(Some("9333"), recorded(&plan), None), Ok(Reach::Port(9333)), "the flag wins");
+            drop(listening);
+            assert_eq!(recorded(&plan), None, "started since another way, no port open: the file is no answer");
             assert_eq!(open(&plan.logs, None), Ok(None));
             assert_eq!(recorded(&plan), None, "a launch without --cdp forgets it");
             assert_eq!(
