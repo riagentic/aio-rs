@@ -198,18 +198,31 @@ impl Drop for Nested {
         }
         _ = self.child.kill();
         _ = self.child.wait();
-        _ = std::fs::remove_file(format!("/tmp/.X11-unix/X{}", self.n));
-        _ = std::fs::remove_file(format!("/tmp/.X{}-lock", self.n));
+        // Its socket and lock only while they are still its server's: once
+        // that ended by itself (`-terminate`) the number may be another's.
+        let lock = format!("/tmp/.X{}-lock", self.n);
+        if std::fs::read_to_string(&lock).is_ok_and(|l| ours(&l, self.child.id())) {
+            _ = std::fs::remove_file(format!("/tmp/.X11-unix/X{}", self.n));
+            _ = std::fs::remove_file(&lock);
+        }
         _ = std::fs::remove_file(&self.auth);
     }
 }
 
-/// A fresh cookie for display `n`, in a file only this user can read.
+/// Whether an X lock file's text (the server's pid) names `pid` (pure).
+fn ours(lock: &str, pid: u32) -> bool {
+    lock.trim().parse() == Ok(pid)
+}
+
+/// A fresh cookie for display `n`, in a file only this user can read (its
+/// own name: two displays of one process never share one).
 fn cookie_file(n: u32) -> Result<PathBuf, String> {
+    static MADE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let mut cookie = [0u8; 16];
     std::io::Read::read_exact(&mut std::fs::File::open("/dev/urandom").map_err(|e| e.to_string())?, &mut cookie)
         .map_err(|e| e.to_string())?;
-    let file = std::env::temp_dir().join(format!("aio-display-{n}-{}.auth", std::process::id()));
+    let k = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let file = std::env::temp_dir().join(format!("aio-display-{n}-{}-{k}.auth", std::process::id()));
     let mut o = std::fs::OpenOptions::new();
     o.write(true).create_new(true);
     #[cfg(unix)]
@@ -220,6 +233,25 @@ fn cookie_file(n: u32) -> Result<PathBuf, String> {
     )
     .map_err(|e| e.to_string())?;
     Ok(file)
+}
+
+/// Remove the cookies in `dir` of displays that no longer run (`running`),
+/// made over a minute ago (one just made is for a server still starting):
+/// a display handed to an app (`ax start`) keeps its cookie as long as the
+/// app may still connect, so nothing removed it when that display ended.
+fn sweep(dir: &Path, running: impl Fn(u32) -> bool) {
+    let old = |e: &std::fs::DirEntry| {
+        e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|a| a > Duration::from_secs(60)))
+    };
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = e.file_name();
+        let n = name
+            .to_str()
+            .and_then(|f| f.strip_prefix("aio-display-")?.strip_suffix(".auth")?.split('-').next()?.parse().ok());
+        if n.is_some_and(|n| !running(n)) && old(&e) {
+            _ = std::fs::remove_file(e.path());
+        }
+    }
 }
 
 /// The display servers to try, in order (pure): `visible` with a desktop
@@ -239,6 +271,11 @@ pub fn servers(visible: bool, desktop: bool, xephyr: bool, xvfb: bool) -> Vec<&'
 /// Start a nested display: the first of [`servers`] that comes up, `held`
 /// by this process (see [`Nested`]).
 pub fn start(visible: bool, held: bool) -> Result<Nested, String> {
+    // One at a time in this process: two starts would pick the same free
+    // number before either server took it.
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _turn = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    sweep(&std::env::temp_dir(), |n| Path::new(&format!("/tmp/.X{n}-lock")).exists());
     let all = servers(visible, desktop(), on_path("Xephyr"), on_path("Xvfb"));
     let mut why = Vec::new();
     for s in &all {
@@ -347,11 +384,38 @@ pub fn onto(cmd: &mut Command, display: Option<&str>) {
 
 #[cfg(test)]
 mod tests {
-    /// One display started at a time: two would pick the same free number.
-    #[cfg(target_os = "linux")]
-    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
     use super::*;
+
+    #[test]
+    fn a_lock_is_ours_only_when_it_names_our_server() {
+        assert!(ours("      4242\n", 4242));
+        assert!(!ours("      4243\n", 4242), "the number is another server's now");
+        assert!(!ours("", 4242));
+    }
+
+    #[test]
+    fn the_cookies_of_displays_that_ended_are_swept_and_no_other_file() {
+        let d = tempfile::tempdir().unwrap();
+        let made = |f: &str, ago: u64| {
+            let file = std::fs::File::create(d.path().join(f)).unwrap();
+            file.set_modified(std::time::SystemTime::now() - Duration::from_secs(ago)).unwrap();
+        };
+        for f in [
+            "aio-display-91-7-0.auth",
+            "aio-display-92-7-1.auth",
+            "aio-display-93-8.auth",
+            "aio-display-x.auth",
+            "notes.auth",
+        ] {
+            made(f, 120);
+        }
+        made("aio-display-94-9-0.auth", 1);
+        sweep(d.path(), |n| n == 92);
+        let mut left: Vec<_> = std::fs::read_dir(d.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+        left.sort();
+        let kept = ["aio-display-92-7-1.auth", "aio-display-94-9-0.auth", "aio-display-x.auth", "notes.auth"];
+        assert_eq!(left, kept, "an ended display's cookie goes; a running or just made one stays");
+    }
 
     #[test]
     fn only_a_caller_with_no_terminal_is_nested_by_itself() {
@@ -385,7 +449,6 @@ mod tests {
         if !on_path("Xvfb") {
             return;
         }
-        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
         let d = start(false, false).unwrap();
         let sock = format!("/tmp/.X11-unix/X{}", &d.name[1..]);
         assert!(Path::new(&sock).exists());
@@ -402,7 +465,6 @@ mod tests {
             return;
         }
         for held in [true, false] {
-            let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
             let mut d = start(false, held).unwrap();
             let window = Command::new("xdpyinfo").env("DISPLAY", &d.name).env("XAUTHORITY", &d.auth).output();
             assert!(window.unwrap().status.success());
@@ -430,7 +492,6 @@ mod tests {
         if !on_path("Xvfb") || !on_path("xdpyinfo") {
             return;
         }
-        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
         let d = start(false, false).unwrap();
         let reach = |auth: Option<&Path>| {
             let mut c = Command::new("xdpyinfo");

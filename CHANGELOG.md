@@ -332,6 +332,11 @@ version may break things.
 
 ### Fixed
 
+- Two nested displays (`ax start`, `ax dev`, `ax build --smoke`) started
+  at once could take one display number, and one that ended removed the
+  socket of the next server on its number: they now start one at a time
+  in a process, and a display removes its socket and lock only while they
+  are its server's. The cookies of handed displays that ended are swept.
 - A global Space or Enter binding fired on a focused button, link,
   checkbox or switch, and the browser pressed the control as well: a
   binding and a button that flip one toggle flipped it twice, so nothing
