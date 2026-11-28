@@ -296,7 +296,16 @@ pub(crate) fn parent(p: &std::path::Path) -> &std::path::Path {
     p.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."))
 }
 
-/// D6: the temp files a crash left in `dir` mid-write ([`write_private`],
+/// What a start clears in its data folder `dir` once it holds the app's
+/// lock: [`sweep`]'s leftovers, and a crashed run's `health.json` (until
+/// this start writes its own, its pid and status would be taken for this
+/// one's). Only then: a store opened later sweeps too, past this start's own.
+fn taken(dir: &std::path::Path) {
+    _ = std::fs::remove_file(dir.join("health.json"));
+    sweep(dir);
+}
+
+/// D6: the temp files a crash left in the data folder `dir` mid-write ([`write_private`],
 /// [`write_atomic`]: `.<name>.<id>.tmp`, and a temp database's journal) removed. One under a minute old
 /// may be another thread's, mid-write (the health file): it stays, for the
 /// next start.
@@ -1016,7 +1025,7 @@ impl AppDirs {
                     return Err(refused(why));
                 }
                 let claim = crate::compat::data::Home::open(&home, &app, p.profile.as_deref())?.claim;
-                sweep(&p.data);
+                taken(&p.data);
                 private_dir(&p.logs)?;
                 std::fs::create_dir_all(&p.cache)?;
                 let (data, logs, cache, store, profile, from) = (p.data, p.logs, p.cache, p.store, p.profile, p.from);
@@ -1049,7 +1058,7 @@ impl AppDirs {
         })?;
         let _lock = std::sync::Arc::new(Held(lock));
         // Held: no other process writes here now.
-        sweep(&data);
+        taken(&data);
         Ok(AppDirs {
             id: id.into(),
             store: data.join("state.db"),
@@ -1099,6 +1108,27 @@ mod tests {
         assert!(!old.exists(), "a write's temp file a crash left is swept at start");
         assert!(new.exists(), "one under a minute old may be mid-write: kept");
         drop(dirs);
+    }
+
+    #[test]
+    fn a_start_forgets_the_health_a_crash_left_before_its_own_is_written() {
+        let root = tempfile::tempdir().unwrap();
+        let health = root.path().join("data/health.json");
+        std::fs::create_dir_all(health.parent().unwrap()).unwrap();
+        std::fs::write(&health, r#"{"status":"healthy","pid":1}"#).unwrap();
+        let dirs = AppDirs::at(root.path(), "notes").unwrap();
+        assert!(!health.exists(), "its pid and status are another process's");
+        drop(dirs);
+    }
+
+    #[test]
+    fn a_store_opened_after_the_start_keeps_its_health() {
+        let root = tempfile::tempdir().unwrap();
+        let dirs = AppDirs::at(root.path(), "notes").unwrap();
+        let health = dirs.data.join("health.json");
+        std::fs::write(&health, r#"{"status":"healthy","pid":1}"#).unwrap();
+        crate::store::sweep(&dirs.store);
+        assert!(health.exists(), "this run's own: ax stop reads its pid");
     }
 
     #[test]
