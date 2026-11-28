@@ -506,14 +506,17 @@ field. Signals in views: [views](../ui/views.md#local-state-and-hooks).
   `ax state <app> <id>`. Never change it once the app has run; to replace
   a cell, give the new one a new id and `retire = ["old"]`.
 - Methods are called by name in the log. Renaming a method that has run
-  breaks replay of the events that name it: keep the old one, or migrate.
+  breaks replay of the events that name it: keep the old name
+  (`#[name("old")]` on the renamed fn), or migrate.
 - `<Name>Calls` is the typed trait every door implements: import it
   (`use crate::todo::TodoCalls`) where you call methods outside the
   defining module.
-- A method can't be named like one of `Handle`'s or `aio::Door`'s own
+- A method's fn can't be named like one of `Handle`'s or `aio::Door`'s own
   (`start`, `state`, `call`, `read`, `travel`, `listen`, `pause`, `done`…):
   on a handle theirs would win, so `#[methods]` refuses it at build time,
-  naming the clash and a new name (`start_todo`). Rust itself refuses two
+  naming the clash. Its name can still be one: `#[name("start")] pub fn
+  start_todo(..)` is `start` in the log, on the wire, to `ax call` and
+  `listens_to`; Rust calls `h.start_todo(..)`. Rust itself refuses two
   methods with one name. A field and a method may share a name
   (`h.state().total` and `h.total()`), but a `#[derived]` value named like
   a field reads badly: name it for what it computes.

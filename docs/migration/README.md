@@ -146,10 +146,12 @@ cell flags, launch flags or nothing (built in). "None" says what to do instead.
 | `worker: true`, `workerRespawn` | none: every cell is native code on its own lock; heavy work goes to `aio::effect::off_thread` in an effect (a worker thread; in a browser a Web Worker), or `tokio::task::spawn_blocking` natively |
 | `bindCell`, `composeCells` | `aio::client!(Cell, name)`; one cell holding others as fields (`#[aio_cell]` in a port) |
 
-A method named like one of `Handle`'s own (`start`, `state`, `call`,
+A method's fn named like one of `Handle`'s own (`start`, `state`, `call`,
 `travel`, `pause`, `store`, `listen`, `events`…) would be shadowed by it on
-a handle, so `#[methods]` refuses it at build time, naming the clash.
-Rename it (`begin`) when porting.
+a handle, so `#[methods]` refuses it at build time, naming the clash. Keep
+aio's name anyway: `#[name("start")] pub fn start_cad(..)` is `start` on
+the wire, in the log (so aio's journal replays) and to `am dispatch
+cad.start`; Rust calls it `h.start_cad(..)` (`act!(start_cad(..))`).
 
 ### Async, effects, schedules
 
@@ -732,8 +734,8 @@ Details: [wire](wire.md).
 - [ ] `ax create <name>`; `[app] id` set; `[app] port_of` set to the aio
       app's appId if the port must open its data.
 - [ ] Every aio cell is a `#[cell]` with the same `id`, `version` and field
-      names on disk (`rename_all = "camelCase"`), the same methods, the
-      same refusals (`throw` → `reject!`/`ensure!`).
+      names on disk (`rename_all = "camelCase"`), the same method names
+      (`#[name("start")]` where `Handle` has one), the same refusals (`throw` → `reject!`/`ensure!`).
 - [ ] Methods are pure: `Date.now()`, ids and randomness come from `cx`;
       I/O moved into effects or async methods.
 - [ ] Every method called per keypress, scroll or pointer move is

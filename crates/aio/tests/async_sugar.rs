@@ -728,3 +728,44 @@ mod remote {
         assert_eq!(ana.state().placed, ["ref-book", "ref-pen"]);
     }
 }
+
+/// A port keeps an aio method's name, one `Handle` has too (`start`): the
+/// fn has another, `#[name("start")]` is its name on the wire and in the log.
+#[cell]
+pub struct Kiln {
+    pub said: Vec<String>,
+}
+
+#[methods]
+impl Kiln {
+    #[name("start")]
+    pub fn begin(&mut self, n: u32) -> Result<u32> {
+        self.said.push(format!("start {n}"));
+        Ok(n + 1)
+    }
+
+    #[name("travel")]
+    pub async fn go(&mut self, to: String) -> Result {
+        let at: String = async move { to }.await;
+        self.said.push(at);
+        Ok(())
+    }
+
+    #[name("state")]
+    #[every("1h")]
+    pub fn tick(&mut self) {}
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_named_method_is_its_name_on_the_wire_and_in_the_log() {
+    assert_eq!(<Kiln as Cell>::METHODS, ["start", "travel", "state"]);
+    assert_eq!(<Kiln as Cell>::SCHEDULES[0].method, "state");
+    let h = Handle::<Kiln>::memory();
+    assert_eq!(h.begin(1), Ok(2), "called by its fn");
+    assert_eq!(h.call("start", serde_json::json!([2])), Ok(serde_json::json!(3)), "and by its name");
+    assert_eq!(h.call("begin", serde_json::json!([2])), Err(Rejected::unknown("begin")));
+    h.go("far".into()).unwrap();
+    until("gone", || h.state().said.len() == 3).await;
+    let names: Vec<String> = h.store(|s| s.events().unwrap()).into_iter().map(|e| e.method).collect();
+    assert_eq!(names, ["start", "start", "travel", "travel.1"]);
+}

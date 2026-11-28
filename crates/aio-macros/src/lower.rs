@@ -81,6 +81,8 @@ pub(crate) enum Ceiling {
 
 struct Lower {
     m: Ident,
+    /// The method's name in the log (its steps are `name.1`, …).
+    name: String,
     cx: Ident,
     r: Type,
     ttl: Option<Tokens>,
@@ -458,7 +460,7 @@ impl Lower {
         rest.iter().for_each(|s| _ = names_of(quote!(#s), &mut after));
         self.awaits += 1;
         let n = self.awaits;
-        let (step, fun) = (format!("{}.{n}", self.m), format_ident!("__aio_{}_{n}", self.m));
+        let (step, fun) = (format!("{}.{n}", self.name), format_ident!("__aio_{}_{n}", self.m));
         // What the rest uses, then the result.
         let mut vars = live(scope, &after)?;
         let r_ty = self.r.clone();
@@ -481,7 +483,7 @@ impl Lower {
         };
         self.hidden(&fun, &params, body);
         let (names, tys) = (params.iter().map(|v| &v.name), params.iter().map(|v| v.ty.as_ref().expect("typed")));
-        let (names2, cx, m) = (names.clone(), &self.cx, self.m.to_string());
+        let (names2, cx, m) = (names.clone(), &self.cx, &self.name);
         let ttl = match &self.ttl {
             Some(ms) => quote!(::aio::ttl_key(cx, #m, #ms)),
             None => quote!(::std::option::Option::None),
@@ -783,6 +785,7 @@ impl VisitMut for Rewrite<'_> {
 /// `#[mode(newest)]`, a new call aborts the running one's await.
 pub(crate) fn lower(
     f: &mut ImplItemFn,
+    name: &str,
     r: Type,
     ttl: Option<Tokens>,
     long: Ceiling,
@@ -812,6 +815,7 @@ pub(crate) fn lower(
     let cached = ttl.is_some();
     let mut l = Lower {
         m: m.clone(),
+        name: name.to_string(),
         cx: cx.clone(),
         r: r.clone(),
         ttl,
@@ -829,14 +833,8 @@ pub(crate) fn lower(
     }
     // Keyed by its arguments too: a `#[ttl]` answer, a `#[mode(first)]` join.
     let key = match cached || join {
-        true => {
-            let name = m.to_string();
-            quote!(let __aio_key = ::aio::call_key(#cx, #name, &::aio::json(&(#(&#first,)*))?)?;)
-        }
-        false => {
-            let name = m.to_string();
-            quote!(let __aio_key = ::std::string::String::from(#name);)
-        }
+        true => quote!(let __aio_key = ::aio::call_key(#cx, #name, &::aio::json(&(#(&#first,)*))?)?;),
+        false => quote!(let __aio_key = ::std::string::String::from(#name);),
     };
     // A `let mut` may change only in a later step.
     f.attrs.push(parse_quote!(#[allow(unused_mut, unused_variables, unreachable_code, clippy::needless_return)]));

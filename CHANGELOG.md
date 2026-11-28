@@ -74,6 +74,11 @@ version may break things.
   focused control (a button, a link, a checkbox or radio, a `summary`, an
   element in such a role), which acts on it itself; `air::Raw::presses`
   carries it from the page.
+- `#[name("start")]` on a `#[methods]` fn: the method's name in the log,
+  on the wire, to `ax call` and `listens_to`, its fn named otherwise. A
+  port keeps an aio method named like one of `Handle`'s (`start`,
+  `state`, `travel`…), so aio's journal replays and `am dispatch
+  cad.start` works; a renamed fn keeps the name its logged calls have.
 - `Heatmap { label }`: what its cells are, their accessible name (it was
   always "Heat map"), said with their size and range.
 - `ZoomPan` by keyboard: it takes the focus (a focus ring shows) and the

@@ -160,7 +160,7 @@ changed) · cargo check → ax dev <app> → tests",
         deep: false,
         min: "#[cell(id, persist, coalesce, shared, version, migrate, restore, save, visible, machine)] ·
 fields #[transient] #[server] · methods #[client(role, allow, predict)] #[derived]
-#[invariant] #[every]/#[cron] #[ttl] #[long] #[redact] #[coalesce] · cx.run(Effect) cx.after/every/at",
+#[invariant] #[every]/#[cron] #[ttl] #[long] #[redact] #[coalesce] #[name] · cx.run(Effect) cx.after/every/at",
         body: "- #[cell(...)]: id = \"…\" (the data's identity: never change it; else the
   struct's name in snake case), persist (saved, an event per call), coalesce (every plain
   call shown at once and written within 100 ms, aio's debounced writes: the
@@ -186,7 +186,9 @@ fields #[transient] #[server] · methods #[client(role, allow, predict)] #[deriv
   keeps args out of logs; #[coalesce] on a cursor/scroll/selection method
   (called per keypress): each call shows at once, the run is written once,
   100 ms after it began (aio's persistDebounceMs), at a call that can't wait
-  or at close. Big state: fields in Arc or aio::imbl, so a call's copy is cheap.
+  or at close. #[name(\"start\")]: the name in the log and on the wire, the fn
+  named otherwise (Handle's own: start, state, travel…). Big state: fields
+  in Arc or aio::imbl, so a call's copy is cheap.
 - cx: cx.now(), cx.id(), cx.rand() (recorded, so replay is exact), cx.by();
   cx.run(Effect::new(\"key\", |h| async move { let r = io.await; _ = h.fetched(r); }))
   does the I/O after the commit and hands the result back as a call (Mode

@@ -667,6 +667,8 @@ fn ok_type(r: &ReturnType) -> syn::Result<Option<Type>> {
 /// `role = "admin"`, `allow = f`, `predict = false`); `#[redact]` keeps a
 /// method's arguments off disk and out of `ax events` (its resulting state
 /// is logged instead) and its cell's state out of problem reports;
+/// `#[name("start")]` is a method's name in the log and on the wire, its fn
+/// named otherwise (`start_cad`: `Handle` has a `start`; a fn renamed);
 /// `#[coalesce]` logs a run of a method's calls as one event (a cursor's
 /// steps: see `aio::Cell::COALESCED`); `#[derived] fn
 /// …(&self, …) -> T` is a derived value (aio selector), cached through
@@ -784,6 +786,19 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
             continue;
         }
         let inv = take(&mut f.attrs, "invariant").is_some();
+        // `#[name("start")]`: its name on the wire and in the log, the fn's own
+        // aside (a port keeps aio's names, also those `Handle` has).
+        let named = take(&mut f.attrs, "name");
+        let mname = match &named {
+            Some(a) => {
+                let n: LitStr = a.parse_args()?;
+                if n.value().is_empty() || n.value().starts_with('$') || n.value().contains('.') {
+                    return Err(syn::Error::new(n.span(), "a method's name is not empty and has no `$` or `.`"));
+                }
+                n.value()
+            }
+            None => f.sig.ident.to_string(),
+        };
         let ttl = match take(&mut f.attrs, "ttl") {
             Some(a) if f.sig.asyncness.is_none() => {
                 return Err(syn::Error::new(a.span(), "#[ttl] goes on a `pub async fn` method"));
@@ -792,7 +807,7 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
             None => None,
         };
         if take(&mut f.attrs, "skip_travel").is_some() {
-            untraveled.push(f.sig.ident.to_string());
+            untraveled.push(mname.clone());
         }
         let client = take(&mut f.attrs, "client");
         let redact = take(&mut f.attrs, "redact");
@@ -805,7 +820,7 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
                     "#[skip_if_running] goes on a `pub async fn` method: a plain one never runs on",
                 ));
             }
-            skipping.push(f.sig.ident.to_string());
+            skipping.push(mname.clone());
         }
         if let Some(a) = &long
             && f.sig.asyncness.is_none()
@@ -850,7 +865,7 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
             if slot.is_some() {
                 return Err(syn::Error::new(a.span(), format!("a cell has one #[{h}] method")));
             }
-            *slot = Some(m.to_string());
+            *slot = Some(mname.clone());
         }
         if let Some((h, a)) = timed {
             let args = f.sig.inputs.iter().skip(1).filter(|a| !matches!(a, FnArg::Typed(pt) if is_cx(&pt.ty))).count();
@@ -859,11 +874,13 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
                 return Err(syn::Error::new(a.span(), why));
             }
             let (every, cron, skip) = schedule(h, &a)?;
-            let name = m.to_string();
             schedules
-                .push(quote!(::aio::Declared { method: #name, every: #every, cron: #cron, skip_if_running: #skip }));
+                .push(quote!(::aio::Declared { method: #mname, every: #every, cron: #cron, skip_if_running: #skip }));
         }
         if !callable {
+            if let Some(a) = named {
+                return Err(syn::Error::new(a.span(), "#[name] goes on a `pub fn (&mut self, …)` method"));
+            }
             if let Some(c) = client {
                 return Err(syn::Error::new(c.span(), "#[client] goes on a `pub fn (&mut self, …)` method"));
             }
@@ -879,17 +896,23 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
             }
             continue;
         }
-        let mname = m.to_string();
-        if mname.starts_with('$') || mname == "call" || mname == "read" {
-            return Err(syn::Error::new(m.span(), "`call` and `read` are taken by aio::Door"));
-        }
-        if HANDLE_METHODS.contains(&mname.as_str()) {
+        let fname = m.to_string();
+        let taken = match fname.as_str() {
+            "call" | "read" => Some("aio::Door"),
+            n if HANDLE_METHODS.contains(&n) => Some("aio::Handle"),
+            _ => None,
+        };
+        if let Some(by) = taken {
             let cell = type_name.to_string().to_lowercase();
             let why = format!(
-                "`{mname}` is also `aio::Handle::{mname}`, which wins on a handle: `h.{mname}(..)` would \
-                 call `Handle::{mname}`, never this method. Rename it (e.g. `{mname}_{cell}`)"
+                "`{fname}` is also `{by}::{fname}`, which wins on a handle: `h.{fname}(..)` would call \
+                 `{by}::{fname}`, never this method. Rename the fn and keep its name: \
+                 `#[name(\"{fname}\")] pub fn {fname}_{cell}(..)`"
             );
             return Err(syn::Error::new(m.span(), why));
+        }
+        if names.contains(&mname) {
+            return Err(syn::Error::new(m.span(), format!("two methods are named `{mname}`")));
         }
         let is_async = f.sig.asyncness.is_some();
         // What the method answers: an async one's own type, before it is lowered.
@@ -907,7 +930,7 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
                 ));
             };
             let (newest, first) = (mode.to_string().contains("Newest"), mode.to_string().contains("First"));
-            let l = lower::lower(f, r, ttl.clone(), ceiling, newest, first)?;
+            let l = lower::lower(f, &mname, r, ttl.clone(), ceiling, newest, first)?;
             steps.extend(l.fns.into_iter().map(ImplItem::Fn));
             arms.extend(l.arms);
             asyncs.push(quote!((#mname, #mode)));
@@ -1617,14 +1640,35 @@ mod tests {
     #[test]
     fn a_method_named_like_a_handle_method_is_refused() {
         let r = refused(parse_quote!(impl S { pub fn start(&mut self, n: u32) {} }));
-        assert!(r.contains("`start` is also `aio::Handle::start`") && r.contains("Rename it"), "{r}");
+        assert!(
+            r.contains("`start` is also `aio::Handle::start`") && r.contains("#[name(\"start\")] pub fn start_s"),
+            "{r}"
+        );
         let r = refused(parse_quote!(impl S { pub async fn travel(&mut self) -> Result { Ok(()) } }));
         assert!(r.contains("`travel` is also"), "{r}");
+        let r = refused(parse_quote!(impl S { pub fn read(&mut self) {} }));
+        assert!(r.contains("`read` is also `aio::Door::read`"), "{r}");
+        assert!(
+            refused(parse_quote!(impl S { #[name("start")] pub fn begin(&mut self) {} })).is_empty(),
+            "its name kept"
+        );
         assert!(
             refused(parse_quote!(impl S { fn state(&mut self) {} })).is_empty(),
             "a private fn isn't on the handle"
         );
         assert!(refused(parse_quote!(impl S { pub fn begin(&mut self) {} })).is_empty());
+    }
+
+    #[test]
+    fn a_method_name_is_one_of_its_own() {
+        let r = refused(parse_quote!(impl S { #[name("a")] pub fn b(&mut self) {} pub fn a(&mut self) {} }));
+        assert!(r.contains("two methods are named `a`"), "{r}");
+        for bad in ["", "$undo", "a.1"] {
+            let r = refused(parse_quote!(impl S { #[name(#bad)] pub fn b(&mut self) {} }));
+            assert!(r.contains("no `$` or `.`"), "{bad}: {r}");
+        }
+        let r = refused(parse_quote!(impl S { #[name("a")] fn b(&mut self) {} }));
+        assert!(r.contains("#[name] goes on a `pub fn"), "{r}");
     }
 
     /// The list is `Handle`'s `&self` methods, as its sources define them.
