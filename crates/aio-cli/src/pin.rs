@@ -505,7 +505,10 @@ pub fn pin(
     if was.is_empty() {
         return Err(format!("{}: no aio-rs dependency in its Cargo.toml files", root.display()));
     }
-    let write = |f: &Path, t: &str| std::fs::write(f, t).map_err(|e| format!("{}: {e}", f.display()));
+    // Whole or not at all: a kill midway never leaves a manifest cut short.
+    let write = |f: &Path, t: &str| {
+        aio::paths::write_atomic(f, t.as_bytes(), false).map_err(|e| format!("{}: {e}", f.display()))
+    };
     let note = match was.iter().try_for_each(|(f, _, _, new)| write(f, new)).and_then(|()| relock(root, to)) {
         Ok(n) => n,
         Err(e) => {
@@ -994,11 +997,15 @@ version = "0.1.0"
         let now = info(&root, || Err("offline".into())).unwrap();
         assert_eq!(now.pinned(), Some(&Src::Tag(tag.clone())));
         assert_eq!(now.asks.len(), 4, "four aio-rs lines in two files (the tests' one too)");
+        let (manifest, seen) = (root.join("app/Cargo.toml"), d.path().join("seen"));
+        std::fs::hard_link(&manifest, &seen).unwrap();
         let said =
             pin(&root, "9.9.9", &Aio::Tag("v9.9.9".into()), now.pinned(), no_lock, no_api, false, false).unwrap();
         assert!(said.starts_with("pinned to aio-rs v9.9.9\n  recorded in Cargo.toml, app/Cargo.toml"), "{said}");
         assert!(said.ends_with("commit Cargo.toml and Cargo.lock so a clone builds against the same version"));
         let app = std::fs::read_to_string(root.join("app/Cargo.toml")).unwrap();
+        // Replaced whole, never written in place: a kill midway leaves one or the other.
+        assert_ne!(std::fs::read_to_string(&seen).unwrap(), app);
         assert!(
             app.contains(r#"package = "aio-rs-shell", git = "https://github.com/riagentic/aio-rs", tag = "v9.9.9", default-features = false }"#),
             "{app}"
