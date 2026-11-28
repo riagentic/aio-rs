@@ -70,6 +70,11 @@ version may break things.
 
 ### Added
 
+- `compat::AioLink::stream` and `AioPeer::stream`: a streamed method's
+  pieces (aio's `peer().stream()`, `emitChunk`; an aio-rs app's
+  `cx.part`), each to `on_part` before its answer, the wait counted from
+  the last piece. `AioPeer::call_for` waits as long as you say.
+
 - `KeyboardData::presses_control()` (air): Space or Enter pressed a
   focused control (a button, a link, a checkbox or radio, a `summary`, an
   element in such a role), which acts on it itself; `air::Raw::presses`
@@ -154,6 +159,47 @@ version may break things.
 
 ### Changed
 
+- **Breaking:** `compat::AioPeer::call` waits up to `CALL_TIMEOUT` for its
+  answer, as `AioLink::call` and a native `Peer::call` do; it waited
+  forever. `call_for(.., None)` waits as long as the aio app takes (a
+  queued request).
+
+- **Breaking:** six helpers the kit's controls use inside are private:
+  `aio::kit::tab_step`, `progress_pct`, `conn_note`, `initials`,
+  `avatar_hue` and `page_window`. They were public by accident, named in
+  no docs, and bound the controls' insides.
+- **Breaking:** air's node ids are 64-bit: `Mounted.nodes` is
+  `Option<(u64, u64)>` and `Raw.ids` a `Vec<u64>`. The `u32` counter,
+  never reused, wrapped after 2^32 ids (some six days of a dashboard
+  replacing 8000 nodes a second) and its edits landed on other nodes. Ids
+  go to the page as LEB128: edit frames are a quarter smaller (1000 rows
+  made: 49.9 kB to 37.7 kB), air's `dom_speed` unchanged, the web build
+  0.8 kB bigger.
+- **Breaking:** `Chart`'s accessible name is `label`, as every other
+  component's is (`title` is a visible one elsewhere): write
+  `Chart { label: "Load", .. }` for `Chart { title: "Load", .. }`.
+- **Breaking:** `toast_view` gives the `Toast`, as `toast_handle` does, so
+  a markup toast can be dismissed early too. A handler or match arm that
+  ended in `toast_view(..)` ends in `toast_view(..);` now.
+- **Breaking:** `video::plan` returns a `Result`: a frame name with a line
+  break is refused with a clear error. ffmpeg's concat list is read a line
+  at a time and has no escape for one (ffmpeg 6.1: "unknown keyword" for
+  the raw, quoted and backslashed forms), so the encode failed with
+  ffmpeg's own message about a list line.
+- **Breaking:** air's script ids are 64-bit as well:
+  `TestPage.scripts` is a `Vec<(u64, String)>` and `TestPage::answer`
+  takes a `u64`. Past 2^32 scripts the `u32` counter wrapped to 0, the id
+  of a script that keeps no reply. They go to the page as LEB128 and come
+  back as an `f64`, as node ids do; the web build is 155 bytes smaller.
+- **Breaking:** `aio::patch::js_number` is `aio::compat::js::number`.
+- **Breaking: `aio::kit::theme_css` styles only the kit's classes**: the
+  tokens and the kit's controls, as aio's `<UiStyles/>`. The look of plain
+  elements (a centred `button`, a boxed `kbd`, headings, tables) and the
+  layout classes are `aio::kit::theme::LOOK`, which a page takes after it:
+  a port that brings its own CSS looks as it did, with the kit's components
+  styled. The `ax create` templates pass both; an app made from one adds
+  `aio::kit::theme::LOOK` to its `use_css!` to keep its look. `UiStyles`
+  and `aio::kit::CSS` are the kit's alone too.
 - A new app's plain `cargo build` / `cargo test` builds in ax's shared
   build folder, not a `./target` of its own (GBs built twice): its
   `.cargo/config.toml` includes `.cargo/local.toml`, which ax writes on

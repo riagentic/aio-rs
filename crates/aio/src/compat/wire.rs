@@ -846,29 +846,63 @@ impl AioLink {
         args: Value,
         wait: Option<std::time::Duration>,
     ) -> crate::Result<Value> {
+        self.act(cell, method, args, wait, None).await
+    }
+
+    /// Call a method that streams (aio's `peer().stream()`, `emitChunk`;
+    /// `cx.part` in an aio-rs app's): each piece it sends reaches
+    /// `on_part`, in order, before its answer. `wait` ([`Self::call_for`])
+    /// counts from the last piece, so an answer that keeps coming never
+    /// times out.
+    pub async fn stream(
+        &mut self,
+        cell: &str,
+        method: &str,
+        args: Value,
+        wait: Option<std::time::Duration>,
+        mut on_part: impl FnMut(Value),
+    ) -> crate::Result<Value> {
+        self.act(cell, method, args, wait, Some(&mut on_part)).await
+    }
+
+    async fn act(
+        &mut self,
+        cell: &str,
+        method: &str,
+        args: Value,
+        wait: Option<std::time::Duration>,
+        mut on_part: Option<&mut dyn FnMut(Value)>,
+    ) -> crate::Result<Value> {
         let gone = |e: std::io::Error| {
             crate::Rejected::lost(format!("{cell}.{method}: the link dropped ({e}); it may have run"))
         };
         self.cid += 1;
         let cid = format!("v2-{}", self.cid);
-        let d = json!({ "type": format!("{cell}:{method}"), "payload": { "args": args }, "cid": cid });
+        let mut d = json!({ "type": format!("{cell}:{method}"), "payload": { "args": args }, "cid": cid });
+        if on_part.is_some() {
+            d["stream"] = true.into();
+        }
         self.send(&enc("action", d)).await.map_err(gone)?;
-        let ack = async {
-            loop {
-                let m = self.next().await?;
-                if m["t"] == "ack" && m["d"]["cid"] == cid.as_str() {
-                    return Ok(m["d"].clone());
+        let mut until = wait.map(|t| tokio::time::Instant::now() + t);
+        let d = loop {
+            let m = match until {
+                Some(at) => tokio::time::timeout_at(at, self.next()).await.map_err(|_| {
+                    crate::Rejected::new(format!("{cell}.{method}: no answer in {:?}", wait.unwrap_or_default()))
+                })?,
+                None => self.next().await,
+            }
+            .map_err(gone)?;
+            match m["t"].as_str() {
+                Some("ack") if m["d"]["cid"] == cid.as_str() => break m["d"].clone(),
+                Some("chunk") if m["d"]["cid"] == cid.as_str() => {
+                    if let Some(f) = on_part.as_mut() {
+                        f(m["d"]["value"].clone());
+                    }
+                    until = wait.map(|t| tokio::time::Instant::now() + t);
                 }
-                self.take(&m).await?;
+                _ => _ = self.take(&m).await.map_err(gone)?,
             }
         };
-        let d = match wait {
-            Some(t) => tokio::time::timeout(t, ack)
-                .await
-                .map_err(|_| crate::Rejected::new(format!("{cell}.{method}: no answer in {t:?}")))?,
-            None => ack.await,
-        }
-        .map_err(gone)?;
         match d["ok"].as_bool() {
             Some(true) => Ok(d["value"].clone()),
             _ => Err(crate::Rejected {

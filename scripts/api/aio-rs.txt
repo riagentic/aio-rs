@@ -595,11 +595,14 @@ aio::compat::AioLink::cells: fn cells(&self) -> &Value
 aio::compat::AioLink::changed: async fn changed(&mut self) -> std::io::Result<()>
 aio::compat::AioLink::connect: async fn connect(link: &crate::sync::Link) -> std::io::Result<Self>
 aio::compat::AioLink::run: async fn run(&mut self, ns: &str, name: &str, args: Value) -> crate::Result<Value>
+aio::compat::AioLink::stream: async fn stream(&mut self, cell: &str, method: &str, args: Value, wait: Option<std::time::Duration>, on_part: impl FnMut(Value)) -> crate::Result<Value>
 aio::compat::AioLink::subscribe: async fn subscribe(&mut self, cells: &[&str]) -> crate::Result<()>
 aio::compat::AioPeer::app: fn app(&self) -> &str
 aio::compat::AioPeer::call: async fn call(&self, cell: &str, method: &str, args: Value) -> crate::Result<Value>
+aio::compat::AioPeer::call_for: async fn call_for(&self, cell: &str, method: &str, args: Value, wait: Option<std::time::Duration>) -> crate::Result<Value>
 aio::compat::AioPeer::find: fn find(app: &str) -> io::Result<Option<Self>>
 aio::compat::AioPeer::link: async fn link(&self) -> io::Result<AioLink>
+aio::compat::AioPeer::stream: async fn stream(&self, cell: &str, method: &str, args: Value, wait: Option<std::time::Duration>, on_part: impl FnMut(Value)) -> crate::Result<Value>
 aio::compat::data::Home.data: std::path::PathBuf
 aio::compat::data::Home.home: std::path::PathBuf
 aio::compat::data::Home::open: fn open(home: &Path, app: &str, profile: Option<&str>) -> io::Result<Self>

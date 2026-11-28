@@ -552,9 +552,11 @@ session instead and the user is the session's ([accounts](../auth/README.md)).
   aio app ([wire](../migration/wire.md)). On this machine
   `aio::compat::AioPeer::find(app)` reaches a running aio app over its
   local socket as this app, proven (aio's `peer()`: its `resolvePeer`
-  sees this app's id): `call(cell, method, args)` waits as long as the
-  aio app takes; `link()` keeps one connection (state, many calls,
-  leases). On its first use the app files an aio lock record and a
+  sees this app's id): `call(cell, method, args)` waits up to
+  `CALL_TIMEOUT`, `call_for(.., wait)` as long as you say (`None`: as long
+  as the aio app takes), `stream(..)` takes a streamed method's pieces;
+  each opens a link of its own, so `link()` keeps one connection for
+  many calls (state, leases). On its first use the app files an aio lock record and a
   per-boot `control.key` (0600) for aio to check the proof with;
   `aio::shutdown` takes both back. On Windows it reaches aio's named pipe.
 

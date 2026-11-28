@@ -55,12 +55,38 @@ impl AioPeer {
     }
 
     /// Call `cell.method(args)` (a JSON list) in it, on a link of its own:
-    /// its answer, or its refusal in its words. It waits as long as the aio
-    /// app takes (a queued request may take minutes); a link that drops ends
-    /// it, said as maybe run. Bound it with `tokio::time::timeout` if needed.
+    /// its answer (up to `CALL_TIMEOUT`, as [`AioLink::call`]), or its
+    /// refusal in its words. Many calls: one [`Self::link`].
     pub async fn call(&self, cell: &str, method: &str, args: Value) -> crate::Result<Value> {
+        self.call_for(cell, method, args, Some(crate::sync::CALL_TIMEOUT)).await
+    }
+
+    /// [`Self::call`], waiting up to `wait` (`None`: as long as the aio app
+    /// takes, as a queued request may; a link that drops ends it, said as
+    /// maybe run).
+    pub async fn call_for(
+        &self,
+        cell: &str,
+        method: &str,
+        args: Value,
+        wait: Option<std::time::Duration>,
+    ) -> crate::Result<Value> {
         let unreachable = |e: io::Error| Rejected::new(format!("{}: {cell}.{method}: {e}", self.app));
-        self.link().await.map_err(unreachable)?.call_for(cell, method, args, None).await
+        self.link().await.map_err(unreachable)?.call_for(cell, method, args, wait).await
+    }
+
+    /// A streamed call on a link of its own ([`AioLink::stream`]): each
+    /// piece reaches `on_part` before its answer.
+    pub async fn stream(
+        &self,
+        cell: &str,
+        method: &str,
+        args: Value,
+        wait: Option<std::time::Duration>,
+        on_part: impl FnMut(Value),
+    ) -> crate::Result<Value> {
+        let unreachable = |e: io::Error| Rejected::new(format!("{}: {cell}.{method}: {e}", self.app));
+        self.link().await.map_err(unreachable)?.stream(cell, method, args, wait, on_part).await
     }
 }
 
@@ -221,11 +247,20 @@ mod tests {
         json!({ "v": 2, "t": t, "d": d })
     }
 
-    /// Its calls: each refused.
+    /// Its calls: a streamed one sends two pieces before its ack.
     fn calls(m: &Value) -> Vec<Value> {
-        match m["t"] == "action" {
-            true => vec![f("ack", json!({ "cid": m["d"]["cid"], "ok": false, "error": "no such method" }))],
-            false => vec![],
+        let d = &m["d"];
+        match (m["t"].as_str(), d["stream"] == true) {
+            (Some("action"), true) => vec![
+                f("chunk", json!({ "cid": d["cid"], "value": "a" })),
+                f("patches", json!([{ "op": "replace", "path": ["svc", "n"], "value": 1 }])),
+                f("chunk", json!({ "cid": d["cid"], "value": "b" })),
+                f("ack", json!({ "cid": d["cid"], "ok": true, "value": "ab" })),
+            ],
+            (Some("action"), false) => {
+                vec![f("ack", json!({ "cid": d["cid"], "ok": false, "error": "no such method" }))]
+            }
+            _ => vec![],
         }
     }
 
@@ -257,6 +292,10 @@ mod tests {
         for at in [&aio, &rs] {
             let mut l = AioLink::open(socket_wire(at).await.unwrap(), Some("v1 me 1 00")).await.unwrap();
             assert_eq!(l.cells()["svc"]["n"], 0, "{at}");
+            let mut parts = vec![];
+            let r = l.stream("svc", "talk", json!([]), Some(std::time::Duration::from_secs(5)), |p| parts.push(p));
+            assert_eq!(r.await.unwrap(), "ab", "{at}");
+            assert_eq!((parts, &l.cells()["svc"]["n"]), (vec![json!("a"), json!("b")], &json!(1)), "{at}");
             assert_eq!(l.call("svc", "nope", json!([])).await.unwrap_err().why, "no such method");
             _ = std::fs::remove_file(at);
         }

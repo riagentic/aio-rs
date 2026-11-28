@@ -296,8 +296,11 @@ With feature `compat`, an aio-rs app and an aio app work together:
   aio server: `cells()` and `cell::<C>(name)` read what it shows,
   `subscribe(&[..])` picks cells, `changed()` waits for the next patch,
   `call(cell, method, args)` makes a `<cell>:<method>` call and waits for
-  its answer, and `run(ns, name, args)` runs one of its server functions.
-  Nothing is predicted: each call waits for the aio server.
+  its answer (`call_for` with a wait of your own, `None`: as long as it
+  takes), `stream(cell, method, args, wait, on_part)` takes a streamed
+  method's pieces (aio's `peer().stream()`) before its answer, and
+  `run(ns, name, args)` runs one of its server functions. Nothing is
+  predicted: each call waits for the aio server.
 
 ## Who may connect, and AI agents
 
