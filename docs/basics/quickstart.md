@@ -380,8 +380,8 @@ a service: [setup](setup.md#run-at-startup-or-as-a-service).
 | Command | What it does |
 |---|---|
 | `ax dev notes` | build, run, and bring each saved edit in live (CSS and markup at once, Rust hot-patched; on Windows a Rust edit rebuilds and restarts) |
-| `ax dev notes --fresh` | the same on new, empty data |
 | `ax dev notes --instance try` | a private copy with data of its own |
+| `ax dev notes --instance try --fresh` | that copy on new, empty data (never the app's own) |
 | `ax dev notes --size 390x844` | the window at that size for this run |
 | `ax dev notes --web` | its browser build on loopback, the tabs live |
 | `ax dev notes --android` | on the attached phone or emulator, again on each saved change |

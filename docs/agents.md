@@ -52,7 +52,7 @@ optimizations ([performance](performance.md)).
 ## A throwaway run
 
 ```sh
-AIORT_DATA=/tmp/try-notes ax start notes --fresh
+AIORT_DATA=/tmp/try-notes ax dev notes --detach
 AIORT_DATA=/tmp/try-notes ax call notes counter add 2
 AIORT_DATA=/tmp/try-notes ax expect notes counter count eq 2
 AIORT_DATA=/tmp/try-notes ax stop notes
@@ -61,7 +61,10 @@ rm -rf /tmp/try-notes
 
 The same `AIORT_DATA` on every verb reaches the same copy; its data, logs
 and cache stay in that folder (only its sockets live under
-`$XDG_RUNTIME_DIR/aio-rt`, else the temp dir).
+`$XDG_RUNTIME_DIR/aio-rt`, else the temp dir). `ax dev`'s build takes
+`ax call` on any method; `ax start` runs the app as its release does, so
+only `#[client]` methods are called there, and `ax trigger` clicks as a
+person does.
 
 ## The brief's view examples
 
