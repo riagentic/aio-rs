@@ -473,9 +473,8 @@ pub fn run(root: &Path, kind: Kind, name: &str, json: bool) -> Result<String, St
     if launchers.is_empty() {
         notes.push(format!("no launcher in app/src: open {snake} where the app starts"));
     }
-    for (f, text) in &writes {
-        std::fs::write(f, text).map_err(|e| format!("{}: {e}", f.display()))?;
-    }
+    let all: Vec<(String, String)> = writes.iter().map(|(f, text)| (rel(root, f), text.clone())).collect();
+    crate::create::write_all(root, &all)?;
     let created = rel(root, &file);
     let changed: Vec<String> = writes.iter().skip(1).map(|(f, _)| rel(root, f)).collect();
     if json {
@@ -857,6 +856,16 @@ mod tests {
         );
         let before = get("src/lib.rs");
         assert!(run(d.path(), Kind::Cell, "tally", false).unwrap_err().contains("already"));
+        // A write that fails half way puts back what was written.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let main = d.path().join("app/src/main.rs");
+            std::fs::set_permissions(&main, std::fs::Permissions::from_mode(0o444)).unwrap();
+            assert!(run(d.path(), Kind::Cell, "other", false).is_err());
+            std::fs::set_permissions(&main, std::fs::Permissions::from_mode(0o644)).unwrap();
+            assert!(!d.path().join("src/other.rs").exists() && get("src/lib.rs") == before, "nothing of it left");
+        }
         let e = run(d.path(), Kind::Cell, "counter", false).unwrap_err();
         assert!(
             e.starts_with("src/lib.rs:") && e.contains("a cell of id counter already (Counter)"),

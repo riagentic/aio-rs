@@ -813,7 +813,7 @@ impl Made {
 /// Write `all` under `at`, all or nothing (aio's ScaffoldLedger): on a
 /// failure each file written over is put back, and each file and folder
 /// made goes again.
-fn write_all(at: &Path, all: &[(String, String)]) -> Result<(), String> {
+pub(crate) fn write_all(at: &Path, all: &[(String, String)]) -> Result<(), String> {
     let (mut made, mut saved): (Vec<PathBuf>, Vec<(PathBuf, Vec<u8>)>) = (vec![], vec![]);
     let mut step = |rel: &str, text: &str| -> Result<(), String> {
         let p = at.join(rel);
