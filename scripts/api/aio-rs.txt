@@ -2806,7 +2806,7 @@ aio::uuid_v7: fn uuid_v7() -> Uuid
 aio::video::encode: fn encode(dir: &std::path::Path, frames: &[(String, std::time::Duration)], end: std::time::Duration, out: &std::path::Path) -> Result<(), String>
 aio::video::ffmpeg_args: fn ffmpeg_args(list: &std::path::Path, out: &std::path::Path, format: &str) -> Vec<String>
 aio::video::format_of: fn format_of(path: &std::path::Path) -> Result<&'static str, String>
-aio::video::plan: fn plan(frames: &[(String, std::time::Duration)], end: std::time::Duration) -> String
+aio::video::plan: fn plan(frames: &[(String, std::time::Duration)], end: std::time::Duration) -> Result<String, String>
 aio::visible_by_default: fn visible_by_default(f: impl Fn(&str, serde_json::Value, &Caller) -> serde_json::Value + Send + Sync + 'static)
 aio::vitals::Hint.cause: String
 aio::vitals::Hint.evidence: Vec<String>

@@ -101,6 +101,11 @@ version may break things.
 - **Breaking:** `toast_view` gives the `Toast`, as `toast_handle` does, so
   a markup toast can be dismissed early too. A handler or match arm that
   ended in `toast_view(..)` ends in `toast_view(..);` now.
+- **Breaking:** `video::plan` returns a `Result`: a frame name with a line
+  break is refused with a clear error. ffmpeg's concat list is read a line
+  at a time and has no escape for one (ffmpeg 6.1: "unknown keyword" for
+  the raw, quoted and backslashed forms), so the encode failed with
+  ffmpeg's own message about a list line.
 
 ### Fixed
 

@@ -16,7 +16,12 @@ pub fn format_of(path: &Path) -> Result<&'static str, String> {
 
 /// The concat list ffmpeg plays (pure): each frame (`file`, painted `at`)
 /// for as long as it was on screen, the last until `end`; a ms at least.
-pub fn plan(frames: &[(String, Duration)], end: Duration) -> String {
+/// Refuses a name with a line break: ffmpeg reads the list a line at a
+/// time and has no escape for one.
+pub fn plan(frames: &[(String, Duration)], end: Duration) -> Result<String, String> {
+    if let Some((file, _)) = frames.iter().find(|(f, _)| f.contains(['\n', '\r'])) {
+        return Err(format!("video frame {file:?}: a line break in its name, which ffmpeg's concat list can't hold"));
+    }
     // Quoted as ffmpeg reads it: a `'` ends the quote, is escaped, opens another.
     let q = |f: &str| f.replace('\'', r"'\''");
     let mut out = String::from("ffconcat version 1.0\n");
@@ -29,7 +34,7 @@ pub fn plan(frames: &[(String, Duration)], end: Duration) -> String {
     if let Some((file, _)) = frames.last() {
         out += &format!("file '{}'\n", q(file));
     }
-    out
+    Ok(out)
 }
 
 /// ffmpeg's arguments to encode `list` into `out` as `format` (pure): the
@@ -54,7 +59,7 @@ pub fn ffmpeg_args(list: &Path, out: &Path, format: &str) -> Vec<String> {
 pub fn encode(dir: &Path, frames: &[(String, Duration)], end: Duration, out: &Path) -> Result<(), String> {
     let format = format_of(out)?;
     let list = dir.join("frames.txt");
-    std::fs::write(&list, plan(frames, end)).map_err(|e| e.to_string())?;
+    std::fs::write(&list, plan(frames, end)?).map_err(|e| e.to_string())?;
     let out = std::path::absolute(out).map_err(|e| e.to_string())?;
     match std::process::Command::new("ffmpeg").args(ffmpeg_args(&list, &out, format)).output() {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err("--video needs ffmpeg on PATH to encode".into()),
@@ -73,11 +78,14 @@ mod tests {
         let ms = Duration::from_millis;
         let f = |n: &str, at| (n.to_string(), ms(at));
         assert_eq!(
-            plan(&[f("a.jpg", 0), f("b.jpg", 40), f("c.jpg", 40)], ms(1000)),
+            plan(&[f("a.jpg", 0), f("b.jpg", 40), f("c.jpg", 40)], ms(1000)).unwrap(),
             "ffconcat version 1.0\nfile 'a.jpg'\nduration 0.040\nfile 'b.jpg'\nduration 0.001\nfile 'c.jpg'\nduration 0.960\nfile 'c.jpg'\n"
         );
-        assert_eq!(plan(&[], ms(5)), "ffconcat version 1.0\n");
-        assert_eq!(plan(&[f("it's.png", 0)], ms(1)), "ffconcat version 1.0\nfile 'it'\\''s.png'\nduration 0.001\nfile 'it'\\''s.png'\n");
+        assert_eq!(plan(&[], ms(5)).unwrap(), "ffconcat version 1.0\n");
+        assert_eq!(plan(&[f("it's.png", 0)], ms(1)).unwrap(), "ffconcat version 1.0\nfile 'it'\\''s.png'\nduration 0.001\nfile 'it'\\''s.png'\n");
+        for name in ["a\nb.png", "a\rb.png"] {
+            assert!(plan(&[f(name, 0)], ms(1)).unwrap_err().contains("a line break"), "{name:?}");
+        }
         assert_eq!(format_of(Path::new("x.webm")), Ok("webm"));
         assert!(format_of(Path::new("x.gif")).unwrap_err().contains(".mp4 or .webm"));
         let a = ffmpeg_args(Path::new("/t/l.txt"), Path::new("/o/v.webm"), "webm");
