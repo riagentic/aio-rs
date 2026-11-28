@@ -26,6 +26,8 @@ dependencies = [
  "flate2",
  "futures-util",
  "httpdate",
+ "hyper",
+ "hyper-util",
  "imbl",
  "jiff",
  "js-sys",

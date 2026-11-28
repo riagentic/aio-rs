@@ -316,20 +316,35 @@ impl PageBudget {
     }
 }
 
-/// A client's address, for `ConnectInfo` on any listener.
+/// A client's address, each request's `ConnectInfo` ([`serve_http`]).
 #[derive(Clone, Copy)]
 pub(crate) struct Peer(pub(crate) std::net::SocketAddr);
 
-impl axum::extract::connect_info::Connected<axum::serve::IncomingStream<'_, TcpListener>> for Peer {
-    fn connect_info(s: axum::serve::IncomingStream<'_, TcpListener>) -> Self {
-        Peer(*s.remote_addr())
-    }
-}
+/// How long a connection may take to send a request's head, or sit idle
+/// between requests, before it is closed (hyper's default, which axum's
+/// `serve` leaves off): no slow or silent client holds a socket for good.
+const HEAD_TIMEOUT: Duration = Duration::from_secs(30);
 
-#[cfg(feature = "tls")]
-impl axum::extract::connect_info::Connected<axum::serve::IncomingStream<'_, TlsListener>> for Peer {
-    fn connect_info(s: axum::serve::IncomingStream<'_, TlsListener>) -> Self {
-        Peer(*s.remote_addr())
+/// Serve `app` on `l`'s connections (axum's `serve`, with [`HEAD_TIMEOUT`]),
+/// each request told its client's address ([`Peer`]), until `l` ends.
+async fn serve_http<L>(mut l: L, app: axum::Router) -> std::io::Result<()>
+where
+    L: axum::serve::Listener<Addr = std::net::SocketAddr>,
+{
+    use hyper_util::rt::{TokioIo, TokioTimer};
+    loop {
+        let (io, from) = l.accept().await;
+        let app = hyper_util::service::TowerToHyperService::new(app.clone());
+        let app = hyper::service::service_fn(move |mut req: hyper::Request<hyper::body::Incoming>| {
+            req.extensions_mut().insert(axum::extract::ConnectInfo(Peer(from)));
+            hyper::service::Service::call(&app, req)
+        });
+        let conn = hyper::server::conn::http1::Builder::new()
+            .timer(TokioTimer::new())
+            .header_read_timeout(HEAD_TIMEOUT)
+            .serve_connection(TokioIo::new(io), app)
+            .with_upgrades();
+        tokio::spawn(async move { _ = conn.await });
     }
 }
 
@@ -1145,12 +1160,11 @@ async fn serve_raw(
         .layer(axum::middleware::from_fn(move |req: axum::extract::Request, next: axum::middleware::Next| {
             let guard = guard.clone();
             async move { gated(&guard, req, next).await }
-        }))
-        .into_make_service_with_connect_info::<Peer>();
+        }));
     match tls {
-        None => axum::serve(listener, app).await,
+        None => serve_http(listener, app).await,
         #[cfg(feature = "tls")]
-        Some(t) => axum::serve(TlsListener::new(listener, t.server)?, app).await,
+        Some(t) => serve_http(TlsListener::new(listener, t.server)?, app).await,
         #[cfg(not(feature = "tls"))]
         Some(t) => match t {},
     }

@@ -23,6 +23,9 @@ aio-config = { workspace = true }
 aio-config-macro = { workspace = true }
 tokio = { version = "1", features = ["rt", "time", "sync", "macros", "io-util"] }
 axum = { version = "0.8", default-features = false, features = ["ws", "tokio", "http1"], optional = true }
+# The server's connections, as axum's `serve` makes them but with a header timeout (axum's own crates).
+hyper = { version = "1", default-features = false, features = ["http1", "server"], optional = true }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio", "service"], optional = true }
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake"], optional = true }
 futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
 socket2 = { version = "0.6", optional = true }
@@ -61,7 +64,7 @@ default = []
 outbound = ["dep:ureq"]
 # Sync and its server (`aio::sync`, `aio::http`, server fns, accounts'
 # doors), plain HTTP and WebSocket.
-server = ["dep:axum", "dep:httpdate", "dep:tokio-tungstenite", "dep:percent-encoding", "dep:flate2", "aio-config/png"]
+server = ["dep:axum", "dep:hyper", "dep:hyper-util", "dep:httpdate", "dep:tokio-tungstenite", "dep:percent-encoding", "dep:flate2", "aio-config/png"]
 # The server over TLS, pairing (PIN, CPace) and LAN discovery.
 tls = ["server", "dep:rustls", "dep:tokio-rustls", "dep:time", "dep:curve25519-dalek", "dep:rcgen", "dep:socket2", "tokio-tungstenite/__rustls-tls"]
 # Sign-in with an identity provider (`aio::auth::oidc`).

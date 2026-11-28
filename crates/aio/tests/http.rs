@@ -1011,3 +1011,25 @@ async fn a_browser_with_no_key_pairs_on_the_servers_page_and_lands_in_the_app() 
     assert!(s == 200 && head.contains("set-cookie: aio_key_hooks=secret; path=/; httponly"), "{head}");
     assert_eq!(fetch(&addr, "GET", "/ok", &[nav, ("Cookie", "aio_key_hooks=secret")], "").await.2, "fine");
 }
+
+/// Reads `s` to its end, or until `secs` pass (virtual time): whether the
+/// server closed it.
+async fn closed_within(s: &mut tokio::net::TcpStream, secs: u64) -> bool {
+    use tokio::io::AsyncReadExt;
+    let mut sink = Vec::new();
+    tokio::time::timeout(std::time::Duration::from_secs(secs), s.read_to_end(&mut sink)).await.is_ok()
+}
+
+/// A connection that never finishes its request (slowloris), or sits idle
+/// between requests, is cut: no client holds the server's sockets for good.
+#[tokio::test(start_paused = true)]
+async fn a_connection_that_sends_no_whole_request_is_cut() {
+    use tokio::io::AsyncWriteExt;
+    let addr = serve(Handle::memory(), routes(&Handle::memory())).await;
+    let mut half = tokio::net::TcpStream::connect(&addr).await.unwrap();
+    half.write_all(b"GET /ok HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Slow: ").await.unwrap();
+    assert!(closed_within(&mut half, 600).await, "a request's head that never ends");
+    let mut idle = tokio::net::TcpStream::connect(&addr).await.unwrap();
+    idle.write_all(b"GET /ok HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer secret\r\n\r\n").await.unwrap();
+    assert!(closed_within(&mut idle, 600).await, "a kept-alive connection asked nothing more");
+}

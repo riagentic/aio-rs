@@ -13,6 +13,12 @@ version may break things.
   `style`'s or a `script`'s text as it was: text from data holding
   `</style>` ended the element, and what followed was the page's markup.
   An end tag in such text is written `<\/` now.
+- The server (`[server] listen`) kept a connection open for as long as
+  its client liked: one that sent half a request head (slowloris), or
+  none, or sat idle between requests held a socket for good, so a few
+  thousand of them, no key needed, left the app no descriptors. A
+  connection now has 30 s for each request's head and closes after 30 s
+  idle, as hyper's default is (axum's `serve` left it off).
 
 ### Changed
 
