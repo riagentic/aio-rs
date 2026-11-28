@@ -168,6 +168,44 @@ version may break things.
   `migrate` refused started fresh and saved over it at its first call. The
   state it held is kept at `<key>.unread-v<n>` in the page's storage first
   now, and said.
+- A split web build's lazy view whose own chunk failed to load dropped the
+  common chunk too: the next try instantiated it again over live memory.
+- `--instance=c:x` (a colon) is refused: on Windows it named a folder of
+  that drive's current one, not an instance.
+- Unix: a watched child (`ax dev`'s app, a test's) handed `AIORT_WATCH_FD`
+  on to every program it started: an aio-rs app among them read an fd
+  that wasn't its parent's and stopped at once. The child drops it now,
+  as on Windows.
+- A page whose key was only in its address (`?token=`, its cookie
+  blocked or not sent) was signed out, its waiting calls refused, when
+  its socket failed while the server answered: the page asked the server
+  without its key. It shows the key its socket shows now, and a copy of
+  another server than the page's (`Remote::open_at`) is never judged by
+  the page's own.
+- Under the page's offline cache (`sw.js`), a page whose key was only in
+  its address was never signed out when its key died: the cache answered
+  its check (`GET /` with the key) with the cached page. A request with
+  the page's session header (`x-aio-session`) passes the cache now.
+- In the page, a dropped synced copy kept its link and server session
+  (its pump held it) and its `storage` and `pagehide` listeners; a dropped
+  page cell's schedule still fired (on a copy no one held, which saved
+  over the cell's storage), and each re-armed timer left a callback
+  behind; and a web worker that ended (a cancelled or failed job) left
+  its two. Each goes with what it served now.
+- A page's notification icon was `./icon-192.png`, resolved against the
+  route the page shows (`/a/b` asked `/a/icon-192.png`): it is the app's
+  own now.
+- A USB `read` of `usize::MAX` ("whatever comes") overflowed: a panic in a
+  debug build, a 0-byte transfer in release. A read asks at most 16 MiB.
+- `video::plan` wrote a frame name with a `'` as it was: ffmpeg read
+  another file. It is escaped now.
+- A ported app (`[app] port_of`): an aio page's op stamped past any clock
+  ended its session in a debug build; a cell slice that is not an object
+  beside its `#[table]` ended the boot with a panic (it is refused, the
+  file kept); `[data] retire` could part a database from its WAL; and a
+  scattered layout's journal (and its watermark) could move without its
+  database, to be replayed onto another store. Each now refuses, or
+  moves whole.
 - A page script still running when its view ended (a listener that never
   returns: `use_dark`'s, an island's) was dropped by the views alone: the
   page kept it and went on sending what it heard. The page is told now

@@ -217,8 +217,9 @@ pub fn content_hash(files: &[(String, Vec<u8>)]) -> String {
 /// cache-first, but `served` (the app's own server serves the page, and may
 /// paint each one: `Http::painted`) a navigation asks the server first; a
 /// navigation the host can't answer (offline, or a client route it has no
-/// file for) given the page; the app's own server (its
-/// socket and `/__aio/`) never cached; older builds' caches dropped when
+/// file for) given the page; the app's own server (its socket, `/__aio/`,
+/// and a request with the page's session header, as its credential check
+/// sends) never cached; older builds' caches dropped when
 /// it takes over. A new build is a new `sw.js`, which installs it (pure).
 pub fn service_worker(id: &str, files: &[(String, Vec<u8>)], served: bool) -> String {
     let url = |f: &str| format!("./{}", f.replace('%', "%25").replace('#', "%23").replace('?', "%3F"));
@@ -234,6 +235,7 @@ pub fn service_worker(id: &str, files: &[(String, Vec<u8>)], served: bool) -> St
         .collect();
     let prefix = serde_json::Value::from(format!("aio-{id}-"));
     let version = serde_json::Value::from(format!("aio-{id}-{}@", content_hash(files)));
+    let session = serde_json::Value::from(aio::auth::client::SESSION_HEADER);
     format!(
         "// Made by aio: the offline cache of this build.\n\
 const PREFIX = {prefix};\n\
@@ -259,9 +261,10 @@ self.addEventListener('notificationclick', (e) => {{\n\
   e.waitUntil(self.clients.matchAll({{ type: 'window' }}).then((cs) => (cs[0] ? cs[0].focus() : self.clients.openWindow(self.registration.scope))));\n\
 }});\n\
 const own = (u) => u.pathname === '/ws' || u.pathname.startsWith('/__aio/');\n\
+const SESSION = {session};\n\
 self.addEventListener('fetch', (e) => {{\n\
   const r = e.request, u = new URL(r.url);\n\
-  if (r.method !== 'GET' || u.origin !== location.origin || own(u)) return;\n\
+  if (r.method !== 'GET' || u.origin !== location.origin || own(u) || r.headers.has(SESSION)) return;\n\
   const page = (c) => c.match('./');\n\
   const nav = r.mode === 'navigate';\n\
   e.respondWith(caches.open(V).then((c) => ((SERVED && nav) ? Promise.resolve() : c.match(r, {{ ignoreSearch: true }})).then((hit) => hit || fetch(r).then(\n\
@@ -1599,6 +1602,8 @@ mod tests {
         assert_eq!(sw, service_worker("notes", &files, false));
         // The app's own server is never cached.
         assert!(sw.contains("u.pathname === '/ws' || u.pathname.startsWith('/__aio/')"));
+        // Nor a request that carries the page's session (its credential check).
+        assert!(sw.contains(r#"const SESSION = "x-aio-session";"#) && sw.contains("r.headers.has(SESSION)"));
         // A static host's page from the cache at once; a server's asked first (it paints it fresh).
         assert!(
             sw.contains("const SERVED = false;")
@@ -2104,10 +2109,10 @@ pub(crate) mod browser {
         };
         let mut t = c.tabs(&url, 1).await.remove(0);
         until(&mut t, "window.ready", json!("yes")).await;
-        // A browser that keeps no cookie, with no offline cache in the way
-        // (plain http off localhost): the key is in the page's address only.
+        // A browser that keeps no cookie, under the page's offline cache: the
+        // key is in the page's address only.
+        until(&mut t, "!!navigator.serviceWorker.controller", json!(true)).await;
         t.call("Network.enable", json!({})).await.unwrap();
-        t.call("Network.setBypassServiceWorker", json!({ "bypass": true })).await.unwrap();
         t.call("Network.clearBrowserCookies", json!({})).await.unwrap();
         up.abort();
         _ = up.await;
@@ -2134,6 +2139,54 @@ pub(crate) mod browser {
         let _up = link(l, server, sockets, true);
         until(&mut t, SHOWN, json!({ "items": ["kept"], "pending": 0, "online": true })).await;
         served(&h, &["kept"]).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_page_keyed_by_its_address_alone_is_signed_out_past_its_offline_cache_when_its_key_dies() {
+        let dir = tempfile::tempdir().unwrap();
+        let Some(site) = tokio::task::spawn_blocking({
+            let d = dir.path().to_path_buf();
+            move || site(&d)
+        })
+        .await
+        .unwrap() else {
+            return;
+        };
+        let serve = |token: &str| {
+            let opts = aio::sync::Options {
+                token: token.into(),
+                http: aio::http::Http::default().shell(&site),
+                ..Default::default()
+            };
+            async move {
+                let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+                let at = l.local_addr().unwrap().to_string();
+                tokio::spawn(aio::sync::serve_with(Handle::<Board>::memory(), l, opts));
+                at
+            }
+        };
+        let server = serve(KEY).await;
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap().to_string();
+        let sockets = Arc::new(AtomicUsize::new(0));
+        let up = link(l, server, sockets.clone(), true);
+        let url = format!("http://{addr}/?token={KEY}");
+        let Some(c) = Chromium::open(&url) else {
+            return skipped("no Chromium");
+        };
+        let mut t = c.tabs(&url, 1).await.remove(0);
+        until(&mut t, "window.ready", json!("yes")).await;
+        // Installed: the offline cache answers the page's own GETs.
+        until(&mut t, "!!navigator.serviceWorker.controller", json!(true)).await;
+        until(&mut t, &format!("{SHOWN}.then((s) => s.online)"), json!(true)).await;
+        // The app comes back with another key: the page's is dead.
+        up.abort();
+        _ = up.await;
+        let other = serve("another-long-random-key-for-tests").await;
+        let l = tokio::net::TcpListener::bind(&addr).await.unwrap();
+        let _up = link(l, other, sockets, true);
+        let signed_out = format!("{APP}.then((m) => m.signed_out())");
+        until(&mut t, &signed_out, json!(true)).await;
     }
 
     #[tokio::test(flavor = "multi_thread")]

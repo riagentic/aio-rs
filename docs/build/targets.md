@@ -695,7 +695,9 @@ pub fn web() {
 - The service worker precaches every file of the build (code checked
   against its digest), answers same-origin requests cache-first, gives
   the page for a route the host has no file for, never caches the app's
-  socket or `/__aio/`, and drops older builds' caches. A new build is a
+  socket, `/__aio/` or a request with the page's session header (so a
+  page's credential check reaches the server), and drops older builds'
+  caches. A new build is a
   new `sw.js`: the browser installs it.
 - Installing needs a square icon of at least 144 px: a smaller or
   non-square `assets/icon.png` is said, and the generated one used.
