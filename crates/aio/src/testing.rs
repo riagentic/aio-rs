@@ -705,6 +705,8 @@ pub struct TestServer<T: Cell> {
     pub handle: Handle<T>,
     beside: Vec<std::sync::Arc<dyn crate::link::Beside>>,
     task: tokio::task::JoinHandle<std::io::Result<()>>,
+    /// The relays of its UI sources (`ui_source`), stopped with it.
+    relays: std::sync::Mutex<Vec<tokio::task::AbortHandle>>,
     _sandbox: crate::paths::Sandbox,
 }
 
@@ -740,7 +742,7 @@ impl<T: Cell> TestServer<T> {
         let opts = crate::sync::Options { token: token.clone(), ..opts };
         let beside = opts.http.beside.clone();
         let task = tokio::spawn(crate::sync::serve_with(h.clone(), l, opts));
-        Ok(Self { addr, token, handle: h, beside, task, _sandbox: sandbox })
+        Ok(Self { addr, token, handle: h, beside, task, relays: Default::default(), _sandbox: sandbox })
     }
 
     /// The handle of served cell `U`: the app's own or one `Http::cell`
@@ -777,7 +779,14 @@ impl<T: Cell> TestServer<T> {
     /// rules), and its refusals are the test's (`TestUi::failures`). Put it
     /// in the app's `HANDLE` with `Mount::before`.
     pub async fn ui_source(&self, user: &str, latency: Duration) -> std::io::Result<crate::Source<T>> {
-        let addr = if latency.is_zero() { self.addr.clone() } else { slow_relay(&self.addr, latency).await? };
+        let addr = match latency.is_zero() {
+            true => self.addr.clone(),
+            false => {
+                let (addr, relay) = slow_relay(&self.addr, latency).await?;
+                self.relays.lock().unwrap_or_else(|e| e.into_inner()).push(relay);
+                addr
+            }
+        };
         let r = crate::sync::Remote::connect(&addr, &self.token, user).await?;
         let said = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
         let to = said.clone();
@@ -1085,9 +1094,9 @@ fn parse(raw: &[u8]) -> Option<Fetched> {
 }
 
 /// A local relay to `to` that holds every chunk `latency` before passing
-/// it on, in order, both ways; its address.
+/// it on, in order, both ways; its address, and its listener's task.
 #[cfg(feature = "server")]
-async fn slow_relay(to: &str, latency: Duration) -> std::io::Result<String> {
+async fn slow_relay(to: &str, latency: Duration) -> std::io::Result<(String, tokio::task::AbortHandle)> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     async fn late(mut r: tokio::net::tcp::OwnedReadHalf, mut w: tokio::net::tcp::OwnedWriteHalf, d: Duration) {
         let mut buf = vec![0; 16 << 10];
@@ -1100,7 +1109,7 @@ async fn slow_relay(to: &str, latency: Duration) -> std::io::Result<String> {
     }
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let (addr, to) = (l.local_addr()?.to_string(), to.to_string());
-    tokio::spawn(async move {
+    let listening = tokio::spawn(async move {
         while let Ok((a, _)) = l.accept().await {
             let Ok(b) = tokio::net::TcpStream::connect(&to).await else { continue };
             let ((ar, aw), (br, bw)) = (a.into_split(), b.into_split());
@@ -1108,13 +1117,14 @@ async fn slow_relay(to: &str, latency: Duration) -> std::io::Result<String> {
             tokio::spawn(late(br, aw, latency));
         }
     });
-    Ok(addr)
+    Ok((addr, listening.abort_handle()))
 }
 
 #[cfg(feature = "server")]
 impl<T: Cell> Drop for TestServer<T> {
     fn drop(&mut self) {
         self.task.abort();
+        self.relays.lock().unwrap_or_else(|e| e.into_inner()).iter().for_each(|r| r.abort());
     }
 }
 
@@ -1498,6 +1508,46 @@ mod tests {
             assert_eq!(e.kind(), std::io::ErrorKind::TimedOut, "{e}");
             assert!(e.to_string().contains("GET /on: no whole answer in 300ms"), "{e}");
         });
+    }
+
+    /// What a server's lines and relays run goes with it: nothing of a test
+    /// stays on a runtime the next test shares (`aio::rt()`).
+    #[cfg(feature = "server")]
+    #[test]
+    fn a_dropped_server_leaves_no_relay_or_line_running() {
+        #[crate::cell(shared)]
+        struct Tick {
+            n: u32,
+        }
+        #[crate::methods]
+        impl Tick {
+            #[client]
+            pub fn add(&mut self) {
+                self.n += 1;
+            }
+        }
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+        rt.block_on(async {
+            let alive = || tokio::runtime::Handle::current().metrics().num_alive_tasks();
+            let settled = |want: usize| async move {
+                for _ in 0..200 {
+                    if alive() <= want {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                alive()
+            };
+            let before = alive();
+            let server = TestServer::start(Handle::<Tick>::memory(), Default::default()).await.unwrap();
+            drop(server.ui_source("ann", Duration::from_millis(1)).await.unwrap());
+            drop(server);
+            assert_eq!(settled(before).await, before, "the ui_source's relay");
+            let sim = super::Sim::start(Handle::<Tick>::memory(), 2, 7).await.unwrap();
+            drop(sim);
+            assert_eq!(settled(before).await, before, "the sim's lines");
+        });
+        _ = WIRED.take();
     }
 
     #[cfg(feature = "server")]

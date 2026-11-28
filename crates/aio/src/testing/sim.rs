@@ -18,10 +18,17 @@ const SETTLE: Duration = Duration::from_secs(30);
 /// The most a line holds one chunk.
 const LATENCY_MS: u64 = 8;
 
-/// One client's line to the server: up or cut.
+/// One client's line to the server: up or cut; dropped, it stops listening.
 struct Line {
     addr: String,
     up: watch::Sender<bool>,
+    listening: tokio::task::AbortHandle,
+}
+
+impl Drop for Line {
+    fn drop(&mut self) {
+        self.listening.abort();
+    }
 }
 
 /// A relay to `to` whose chunks are held `0..=LATENCY_MS` ms (from `seed`),
@@ -30,7 +37,7 @@ async fn line(to: String, seed: u64) -> std::io::Result<Line> {
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let (up, rx) = watch::channel(true);
     let addr = l.local_addr()?.to_string();
-    tokio::spawn(async move {
+    let listening = tokio::spawn(async move {
         let mut n = 0;
         while let Ok((a, _)) = l.accept().await {
             if !*rx.borrow() {
@@ -43,7 +50,7 @@ async fn line(to: String, seed: u64) -> std::io::Result<Line> {
             tokio::spawn(pipe(br, aw, rx.clone(), Rng(seed ^ (n + 1))));
         }
     });
-    Ok(Line { addr, up })
+    Ok(Line { addr, up, listening: listening.abort_handle() })
 }
 
 /// Pass `r` on to `w`, each chunk held a while, until either ends or the line is cut.
