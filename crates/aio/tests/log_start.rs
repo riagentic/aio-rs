@@ -72,3 +72,34 @@ fn an_exit_without_finish_keeps_the_last_line() {
     assert!(log.ends_with("Error: the reason\n"), "the log: {}", &log[log.len().saturating_sub(200)..]);
     _ = log;
 }
+
+/// A program the app leaves running (a browser `xdg-open` started, a
+/// daemon) holds nothing of the app's stderr but its own stdio: none of it
+/// keeps whoever reads the app's stderr (`ax dev`, a supervisor) waiting
+/// once the app is gone.
+#[cfg(unix)]
+#[test]
+fn a_program_left_running_holds_nothing_of_the_apps_stderr() {
+    use std::process::{Command, Stdio};
+    if let Some(logs) = std::env::var_os("AIO_TEST_HELD_LOGS") {
+        aio::log::start(std::path::Path::new(&logs)).unwrap();
+        let none = Stdio::null;
+        let left = Command::new("sleep").arg("20").stdin(none()).stdout(none()).stderr(none()).spawn().unwrap();
+        println!("left {}", left.id());
+        aio::log::finish();
+        std::process::exit(0);
+    }
+    let d = tempfile::tempdir().unwrap();
+    let t0 = std::time::Instant::now();
+    let out = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "a_program_left_running_holds_nothing_of_the_apps_stderr", "--nocapture"])
+        .env("AIO_TEST_HELD_LOGS", d.path())
+        .output()
+        .unwrap();
+    let took = t0.elapsed();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    if let Some(pid) = stdout.lines().find_map(|l| l.strip_prefix("left ")) {
+        _ = Command::new("kill").arg(pid).status();
+    }
+    assert!(took < std::time::Duration::from_secs(10), "the app's stderr was held open {took:?}: {stdout}");
+}

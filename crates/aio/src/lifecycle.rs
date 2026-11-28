@@ -106,23 +106,9 @@ pub struct Watch {
 /// [`Watch`]) goes away.
 #[cfg(unix)]
 pub fn watched(cmd: &mut Command) -> io::Result<Watch> {
-    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    use std::os::fd::AsRawFd;
     use std::os::unix::process::CommandExt;
-    let mut fds = [0; 2];
-    // SAFETY: a plain pipe; both ends are closed on exec unless cleared below.
-    #[cfg(any(target_os = "linux", target_os = "android"))]
-    let made = unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) } == 0;
-    // No pipe2 (macOS): the flag right after (a fork in between may inherit it).
-    // SAFETY: as above, on the fds just made.
-    #[cfg(not(any(target_os = "linux", target_os = "android")))]
-    let made = unsafe {
-        libc::pipe(fds.as_mut_ptr()) == 0 && fds.iter().all(|&fd| libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) == 0)
-    };
-    if !made {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: pipe() succeeded, so both fds are open and owned by nothing else: each OwnedFd takes sole ownership.
-    let (read, write) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
+    let [read, write] = pipe()?;
     let fd = read.as_raw_fd();
     cmd.env(ENV, fd.to_string());
     // SAFETY: only fcntl between fork and exec (async-signal-safe): the child
@@ -138,6 +124,28 @@ pub fn watched(cmd: &mut Command) -> io::Result<Watch> {
     }
     // `read` must stay open until the child is spawned: keep it with the watch.
     Ok(Watch { _write: write, _read: read })
+}
+
+/// A pipe (read end, write end), both ends closed on exec: no program
+/// this process starts holds either unless handed it.
+#[cfg(unix)]
+pub(crate) fn pipe() -> io::Result<[std::os::fd::OwnedFd; 2]> {
+    use std::os::fd::FromRawFd;
+    let mut fds = [0; 2];
+    // SAFETY: a plain pipe, close-on-exec as it is made.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    let made = unsafe { libc::pipe2(fds.as_mut_ptr(), libc::O_CLOEXEC) } == 0;
+    // No pipe2 (macOS): the flag right after (a fork in between may inherit it).
+    // SAFETY: as above, on the fds just made.
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    let made = unsafe {
+        libc::pipe(fds.as_mut_ptr()) == 0 && fds.iter().all(|&fd| libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) == 0)
+    };
+    if !made {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: the pipe was made, so both fds are open and owned by nothing else.
+    Ok(fds.map(|fd| unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) }))
 }
 
 /// The parent's end of the watch (Windows): a one-instance named pipe only

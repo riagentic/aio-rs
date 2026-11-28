@@ -299,27 +299,21 @@ impl Rotating {
 /// `logs/app.log`, and still to the terminal. Call once, early in `main`.
 #[cfg(unix)]
 pub fn start(logs: &Path) -> io::Result<()> {
-    use std::os::fd::{AsRawFd, FromRawFd};
+    use std::os::fd::{AsFd, AsRawFd, IntoRawFd};
     let log = Sinks::open(logs)?;
-    let mut fds = [0; 2];
-    // SAFETY: plain POSIX calls on fds this function owns; fd 2 is replaced
-    // by the pipe only after a copy of the old one is taken.
-    let term = unsafe {
-        if libc::pipe(fds.as_mut_ptr()) != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        let term = libc::dup(2);
-        if term < 0 || libc::dup2(fds[1], 2) < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        libc::close(fds[1]);
-        File::from_raw_fd(term)
-    };
-    // SAFETY: fds[0] is the pipe's read end, just made and owned by nothing else.
-    let pipe = unsafe { File::from_raw_fd(fds[0]) };
+    // Every copy close-on-exec: a program the app starts gets fd 2 (the
+    // pipe) as its stderr, and holds neither the terminal nor the pipe's
+    // read end (one left running would keep the app's stderr open).
+    let [read, write] = crate::lifecycle::pipe()?;
+    let term = File::from(io::stderr().as_fd().try_clone_to_owned()?);
     // A second copy of the terminal, to give fd 2 back at `finish`.
-    // SAFETY: dup(2) of an fd `term` holds open; the copy's ownership is `back`'s (closed at `finish`).
-    let back = unsafe { libc::dup(term.as_raw_fd()) };
+    let back = term.try_clone()?;
+    // SAFETY: fd 2 becomes a copy of the pipe's write end, both open.
+    if unsafe { libc::dup2(write.as_raw_fd(), 2) } < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    drop(write);
+    let (pipe, back) = (File::from(read), back.into_raw_fd());
     let paint = colour_for(&term);
     let copier =
         std::thread::Builder::new().name("aio-log".into()).spawn(move || copy(pipe, Some(term), paint, log, brief()))?;

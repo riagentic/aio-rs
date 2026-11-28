@@ -83,6 +83,11 @@ version may break things.
 - A program the app started (`aio::process`) that ignored or outlasted its
   TERM at the app's stop outlived the app: the KILL after its grace was left
   to a thread the exit ended. The stop now kills it before it returns.
+- Unix: every program the app started inherited the copies of its stderr
+  that the log keeps (the terminal, the log pipe's read end): one left
+  running (a browser `xdg-open` started, a daemon) kept whoever read the
+  app's stderr (`ax dev`, a supervisor) waiting until it ended. They are
+  close-on-exec now.
 - A page script still running when its view ended (a listener that never
   returns: `use_dark`'s, an island's) was dropped by the views alone: the
   page kept it and went on sending what it heard. The page is told now
