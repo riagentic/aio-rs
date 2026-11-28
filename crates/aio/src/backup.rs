@@ -181,6 +181,14 @@ pub fn timed_once(id: &str, store: &Path, dir: &Path, keep: usize) -> io::Result
     crate::paths::private_dir(dir)?;
     let stamp = crate::log::stamp(crate::store::now_ms()).replace([':', '.'], "-");
     let to = dir.join(format!("{id}-auto-{stamp}.aio-backup"));
+    // A timed backup a crash cut short (its name is never made again).
+    let prefix = format!("{id}-auto-");
+    for e in std::fs::read_dir(dir)?.flatten() {
+        let n = e.file_name().to_string_lossy().into_owned();
+        if n.starts_with(&prefix) && n.contains(".aio-backup.partial") {
+            _ = std::fs::remove_file(e.path());
+        }
+    }
     backup_all(id, store, &to)?;
     let names = std::fs::read_dir(dir)?.flatten().map(|e| e.file_name().to_string_lossy().into_owned());
     // Never the new one, though backups dated ahead of the clock sort after it.
@@ -411,6 +419,14 @@ mod tests {
             .collect();
         assert_eq!(app_of(&made[2]).unwrap(), "notes");
         assert!(!made[0].exists() && made[1].exists() && made[2].exists());
+        // What a crash midway left (the backup, its scratch copy, a journal) goes with the next.
+        let left = ["notes-auto-x.aio-backup.partial", "notes-auto-x.aio-backup.partial.db", "notes-auto-x.aio-backup.partial-journal"];
+        for f in left.iter().chain(&["todo-auto-x.aio-backup.partial"]) {
+            std::fs::write(dir.join(f), "x").unwrap();
+        }
+        timed_once("notes", &store, &dir, 2).unwrap();
+        assert!(left.iter().all(|f| !dir.join(f).exists()), "a crash's leftovers removed");
+        assert!(dir.join("todo-auto-x.aio-backup.partial").exists(), "never another app's");
     }
 
     /// Backups dated ahead of the clock (it was set back, or they came from
