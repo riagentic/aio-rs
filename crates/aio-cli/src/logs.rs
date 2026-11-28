@@ -229,10 +229,11 @@ pub fn follow(carry: Carry, new: &[&str], f: &Filter) -> (Vec<String>, Carry) {
     (out, next)
 }
 
-/// `--follow`: where in `app.log` it is, a line not yet whole, and the last
-/// event.
+/// `--follow`: where in `app.log` it is, which file that is, a line not
+/// yet whole, and the last event.
 pub struct Tailer {
     at: u64,
+    file: Option<(u64, u64)>,
     part: Vec<u8>,
     carry: Carry,
 }
@@ -245,6 +246,7 @@ impl Tailer {
             read_from(p, 0, &mut bytes);
         }
         // The bytes read, not a later size: a line written in between is not skipped.
+        let file = aio_shell::pidlock::file_id(&dir.join("app.log"));
         let at = read_from(&dir.join("app.log"), 0, &mut bytes);
         let end = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
         let part = bytes.split_off(end);
@@ -253,18 +255,24 @@ impl Tailer {
         let kept: Vec<&Vec<String>> = all.iter().filter(|e| f.keeps(e)).collect();
         let out = kept[kept.len().saturating_sub(n)..].iter().flat_map(|e| e.iter().cloned()).collect();
         let carry = all.last().map_or(Carry::default(), |e| Carry { shown: n > 0 && f.keeps(e), last: e.clone() });
-        (out, Tailer { at, part, carry })
+        (out, Tailer { at, file, part, carry })
     }
 
     /// The lines to print for what was written since. A rotation is seen as
-    /// `app.log` shrinking: the rest of what it was is read from `app.1.log`.
+    /// another file at `app.log` (where the OS can't tell, as it shrinking):
+    /// the rest of what it was is read from `app.1.log`.
     pub fn poll(&mut self, dir: &Path, f: &Filter) -> Vec<String> {
         let live = dir.join("app.log");
-        let len = std::fs::metadata(&live).map_or(0, |m| m.len());
-        if len < self.at {
+        let now = aio_shell::pidlock::file_id(&live);
+        let rotated = match (self.file, now) {
+            (Some(was), Some(is)) => was != is,
+            _ => std::fs::metadata(&live).map_or(0, |m| m.len()) < self.at,
+        };
+        if rotated {
             read_from(&dir.join("app.1.log"), self.at, &mut self.part);
             self.at = 0;
         }
+        self.file = now.or(self.file);
         self.at += read_from(&live, self.at, &mut self.part);
         // Whole lines only: the rest waits for its newline.
         let Some(end) = self.part.iter().rposition(|b| *b == b'\n') else { return vec![] };
@@ -484,5 +492,13 @@ mod tests {
         let out = t.poll(d.path(), &all);
         assert_eq!(out.len(), 2, "{out:?}");
         assert!(out[0].ends_with("last of the old file") && out[1].ends_with("new"), "{out:?}");
+        // A new file longer than the old one by the next look (an app's boot).
+        add(&log, &line("old again"));
+        std::fs::rename(&log, &old).unwrap();
+        let boot: String = (0..5).map(|i| line(&format!("boot {i}"))).collect();
+        add(&log, &boot);
+        let out = t.poll(d.path(), &all);
+        assert_eq!(out.len(), 6, "{out:?}");
+        assert!(out[0].ends_with("old again") && out[5].ends_with("boot 4"), "{out:?}");
     }
 }

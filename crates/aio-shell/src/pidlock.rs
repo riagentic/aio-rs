@@ -181,6 +181,35 @@ fn pause() {
     std::thread::sleep(Duration::from_millis(1 + u64::from(std::process::id() % 3)));
 }
 
+/// What tells the file at `p` from another later put at the same path: its
+/// device and inode (unix), its volume and file index (Windows; a creation
+/// time is no use there, as a new file at a name just freed inherits it).
+pub fn file_id(p: &Path) -> Option<(u64, u64)> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::metadata(p).ok().map(|m| (m.dev(), m.ino()))
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
+        let f = File::open(p).ok()?;
+        // SAFETY: a plain C struct of integers: all zeroes is valid.
+        let mut i: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+        // SAFETY: `f` is an open handle; `i` the buffer it fills.
+        let ok = unsafe { GetFileInformationByHandle(f.as_raw_handle(), &mut i) } != 0;
+        ok.then(|| {
+            (u64::from(i.dwVolumeSerialNumber), (u64::from(i.nFileIndexHigh) << 32) | u64::from(i.nFileIndexLow))
+        })
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        _ = p;
+        None
+    }
+}
+
 /// Is `f` (open) the file at `p` right now?
 fn same_file(f: &File, p: &Path) -> bool {
     #[cfg(unix)]
