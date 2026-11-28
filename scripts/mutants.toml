@@ -153,3 +153,33 @@ find = "dom(|d| d.faults.push(msg));"
 put = "drop(msg);"
 test = "aio-rs-air test:gates gate_2_two_rows_with_one_key_fail_a_test_saying_where_and_draw_on"
 fast = true
+
+[[break]]
+id = "air-effect-panic"
+what = "a panic in a view's hole or effect ends the window instead of showing its boundary's fallback"
+in = "source"
+file = "crates/air/src/reactive.rs"
+find = "crate::dom::caught(|| (body.borrow_mut())());"
+put = "(body.borrow_mut())();"
+test = "aio-rs-air test:panics a_panic_in_an_effect_shows_the_boundarys_fallback"
+fast = true
+
+[[break]]
+id = "air-handler-panic"
+what = "a panic in a view's event handler ends the window instead of showing its boundary's fallback"
+in = "source"
+file = "crates/air/src/dom.rs"
+find = "let run = || _ = caught(|| (h.borrow_mut())(&raw, &flow));"
+put = "let run = || (h.borrow_mut())(&raw, &flow);"
+test = "aio-rs-air test:panics a_panic_in_a_handler_shows_the_boundarys_fallback"
+fast = true
+
+[[break]]
+id = "air-mounted-panic"
+what = "a panic in onmounted escapes its boundary (to whichever owner drains it, or out of the window)"
+in = "source"
+file = "crates/air/src/dom.rs"
+find = "let run = || batch(|| _ = caught(|| f(Event::new(MountedData { id }))));"
+put = "let run = || batch(|| f(Event::new(MountedData { id })));"
+test = "aio-rs-air test:panics a_panic_in_onmounted_shows_the_boundarys_fallback"
+fast = true

@@ -317,13 +317,15 @@ fn take_cleanups(k: Key) -> Vec<Box<dyn FnOnce()>> {
 
 /// Run cleanups in order, under no owner and untracked: what one makes
 /// (a script, a task) belongs to no view, never to whichever owner is
-/// current as they run (often the one ending).
-fn run_cleanups(fs: Vec<Box<dyn FnOnce()>>) {
+/// current as they run (often the one ending). One that panics is told to
+/// the boundary above `at` (where they end, whoever ends it), and the
+/// others still run.
+fn run_cleanups(at: Option<Owner>, fs: Vec<Box<dyn FnOnce()>>) {
     if fs.is_empty() {
         return;
     }
     let _r = enter(None, None);
-    fs.into_iter().for_each(|f| f());
+    fs.into_iter().for_each(|f| _ = crate::dom::caught_under(at, f));
 }
 
 /// Dispose `k` and all it owns: their cleanups run (while what they own is
@@ -356,7 +358,9 @@ fn dispose_then(k: Key, soon: bool) {
     if bare {
         return;
     }
-    run_cleanups(take_cleanups(k));
+    // Where a cleanup's panic goes (a build that aborts on one catches none).
+    let above = cfg!(panic = "unwind").then(|| rt(|rt| rt.node(k).and_then(|n| n.parent)).map(Owner)).flatten();
+    run_cleanups(above, take_cleanups(k));
     let (mut cleanups, trash) = rt(|rt| {
         let mut stack = vec![k];
         let (mut cleanups, mut trash) = (vec![], vec![]);
@@ -383,7 +387,7 @@ fn dispose_then(k: Key, soon: bool) {
         false => drop(trash),
     }
     cleanups.reverse();
-    run_cleanups(cleanups);
+    run_cleanups(above, cleanups);
 }
 
 thread_local!(static LEFT: RefCell<Vec<Box<dyn Any>>> = const { RefCell::new(Vec::new()) });
@@ -407,7 +411,7 @@ fn reset(k: Key) {
     // Every cleanup first (what it owned is still there), then the slots go.
     let mut run: Vec<Box<dyn FnOnce()>> = owned.iter().rev().flat_map(|o| take_cleanups(*o)).collect();
     run.extend(cleanups.into_iter().rev());
-    run_cleanups(run);
+    run_cleanups(Some(Owner(k)), run);
     owned.into_iter().rev().for_each(dispose);
 }
 
@@ -598,7 +602,7 @@ fn run_effect(e: Key) {
     let Some(body) = body else { return };
     let _f = push_frame(None);
     let (_r, _e) = (enter(Some(e), Some(e)), running(e));
-    (body.borrow_mut())();
+    crate::dom::caught(|| (body.borrow_mut())());
 }
 
 /// An effect that read nothing and made, kept and provided nothing is
@@ -635,7 +639,8 @@ fn first_run(kind: Kind, body: &mut dyn FnMut(bool) -> Option<Run>) -> Key {
         {
             let _f = push_frame(None);
             let (_r, _e) = (enter(Some(e), Some(e)), running(e));
-            body(false);
+            // A memo has no value to give without its first: its maker fails with it.
+            _ = crate::dom::caught_under((kind != Kind::Memo).then_some(Owner(e)), || body(false));
         }
         if !idle(e) {
             let run = body(true);

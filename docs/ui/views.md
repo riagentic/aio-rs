@@ -646,10 +646,15 @@ assert!(ui.present("again"), "still failing: the fallback again");
 
 A view waiting for a [`resource`](#local-state-and-hooks) (`res.suspend()?`)
 shows the nearest `Suspense { fallback: rsx! { .. }, .. }`'s fallback until
-it loads. A panic in a view is a bug, not an error: a debug build stops on it,
-and `TestUi` fails the test with the component named. An error in a
-handler isn't caught by a boundary: a refused call through `act!` is
-logged and gives `None`.
+it loads. A panic in a view's code (its body, a hole, a handler or
+`onmounted`, an effect, a task, a cleanup) is caught as an error is: the
+nearest boundary shows its fallback, given the panic's message, so one
+view's bug ends that view, not the window; with no boundary above, the
+window logs it and goes on. It is still a bug: the log says where it
+happened, and `TestUi` fails the test when no boundary is above. A build
+that aborts on a panic (`panic = "abort"` in a profile, and a browser
+build, wasm32, always) still ends there. An error a handler returns isn't
+a boundary's: a refused call through `act!` is logged and gives `None`.
 
 ## Server state in a view
 

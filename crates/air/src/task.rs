@@ -239,7 +239,14 @@ fn poll(idx: u32, ver: u32, shared: &Arc<Shared>, inline: bool) -> bool {
         }
     }
     let mut back = Back { idx, fut: None, done: false };
-    let run = || crate::reactive::batch(|| untrack(|| fut.as_mut().poll(&mut Context::from_waker(&waker)).is_ready()));
+    // A task that panicked is done: its boundary is told, it is dropped
+    // (caught in the batch, so what it wrote before is drawn).
+    let run = || {
+        crate::reactive::batch(|| {
+            crate::dom::caught(|| untrack(|| fut.as_mut().poll(&mut Context::from_waker(&waker)).is_ready()))
+                .unwrap_or(true)
+        })
+    };
     back.done = match owner {
         _ if inline => fut.as_mut().poll(&mut Context::from_waker(&waker)).is_ready(),
         Some(o) if o.alive() => with_owner(o, run),

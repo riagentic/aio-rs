@@ -329,6 +329,14 @@ version may break things.
   styled. The `ax create` templates pass both; an app made from one adds
   `aio::kit::theme::LOOK` to its `use_css!` to keep its look. `UiStyles`
   and `aio::kit::CSS` are the kit's alone too.
+- A panic in a view's code (its body, a hole, a handler or `onmounted`,
+  an effect, a task, a cleanup) is caught as a view's error is: the
+  nearest `ErrorBoundary` shows its fallback with the panic's message,
+  and the window goes on (it ended the window before). With no boundary
+  above, the window logs it; `TestUi` still fails the test. A build that
+  aborts on a panic (`panic = "abort"`, and a wasm32 build always) still
+  ends there. A boundary shows its first error, not what ending its views
+  throws after it.
 
 ### Fixed
 

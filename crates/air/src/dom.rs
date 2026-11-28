@@ -415,6 +415,42 @@ struct Waiting {
     waiting: Signal<bool>,
 }
 
+/// `f`; a panic in it is an error told to the nearest boundary of the
+/// code running now (as a view's `Err` is), so one view's bug ends that
+/// view, not the app. Where no root is above (no boundary to tell), the
+/// panic goes on. A build that aborts on a panic (`panic = "abort"`, wasm32)
+/// has none to catch: there it is a plain call.
+pub(crate) fn caught<R>(f: impl FnOnce() -> R) -> Option<R> {
+    catching(f, try_context::<Catch>)
+}
+
+/// [`caught`], told to the boundary above owner `at` (code that runs for
+/// it, not under it: its cleanups); none (`None`): the panic goes on.
+pub(crate) fn caught_under<R>(at: Option<Owner>, f: impl FnOnce() -> R) -> Option<R> {
+    catching(f, || with_owner(at?, try_context::<Catch>))
+}
+
+/// `f`, a panic in it told to the boundary `above` finds (looked up only then).
+fn catching<R>(f: impl FnOnce() -> R, above: impl FnOnce() -> Option<Catch>) -> Option<R> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
+        .map_err(|p| match above() {
+            Some(c) => (c.0)(panic_text(&*p)),
+            // Raised again while another panic unwinds (a cleanup as a page
+            // drops), it would abort the process; the panic hook said it.
+            None if std::thread::panicking() => {}
+            None => std::panic::resume_unwind(p),
+        })
+        .ok()
+}
+
+/// A panic's message (pure).
+fn panic_text(p: &(dyn std::any::Any + Send)) -> String {
+    p.downcast_ref::<&str>()
+        .map(|s| (*s).to_owned())
+        .or_else(|| p.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "a panic".to_owned())
+}
+
 /// An error or a wait a view ended with, told to the boundary above
 /// (a wait also subscribes the running hole, so it is built again then).
 fn raise(e: ViewError) {
@@ -828,10 +864,11 @@ pub fn mounted<M>(id: u64, f: impl IntoHandler<MountedData, M>) {
     let (owner, comp) = (current_owner(), crate::tree::current_frame());
     crate::reactive::later(move || {
         if owner.is_none_or(|o| o.alive()) {
-            let mut run = || batch(|| f(Event::new(MountedData { id })));
+            let run = || batch(|| _ = caught(|| f(Event::new(MountedData { id }))));
             match owner {
                 Some(o) => with_owner(handler_owner(&comp, o), run),
-                None => run(),
+                // Not under whichever owner drains it (a handler's elsewhere).
+                None => detached(run),
             }
         }
     });
@@ -1530,8 +1567,10 @@ pub struct ErrorBoundaryProps {
 }
 
 /// Its children, or `fallback(error)` once one of them throws (`?` in a
-/// view's body): what the children made is ended in the same pass. The
-/// fallback may [`retry`]: the children are made anew.
+/// view's body) or panics (in its body, a hole, a handler, an effect, a
+/// task or a cleanup; the panic's message is the error): what the
+/// children made is ended in the same pass. The fallback may [`retry`]:
+/// the children are made anew.
 #[allow(non_snake_case)]
 pub fn ErrorBoundary(p: ErrorBoundaryProps) -> View {
     let error = Signal::new(None::<String>);
@@ -1545,7 +1584,9 @@ pub fn ErrorBoundary(p: ErrorBoundaryProps) -> View {
         Catch(Rc::new(move |e| match (f.get(), &outer) {
             (true, Some(c)) => (c.0)(e),
             (true, None) => panic!("air: a view failed outside any app root: {e}"),
-            (false, _) => error.set_quiet(Some(e)),
+            // The first error is the cause: what ending its views throws after it is not.
+            (false, _) if error.with_untracked(Option::is_none) => error.set_quiet(Some(e)),
+            (false, _) => {}
         })),
     );
     provide_on(owner, Retry(error));
@@ -2134,7 +2175,7 @@ impl Root {
                     ls.iter().filter(|l| l.name == raw.name).map(|l| (l.run.clone(), l.owner, l.comp.clone())).collect()
                 });
                 for (h, owner, comp) in hs {
-                    let run = || (h.borrow_mut())(&raw, &flow);
+                    let run = || _ = caught(|| (h.borrow_mut())(&raw, &flow));
                     match owner {
                         Some(o) if o.alive() => with_owner(handler_owner(&comp, o), run),
                         Some(_) => continue,
