@@ -1004,11 +1004,12 @@ pub fn build(
                 &step,
                 &["rustc", "--release", "--lib", "--crate-type", "cdylib", "-p", lib.pkg, "--target", target],
             )?;
-            crate::build::remap(&mut cargo, app_dir);
+            // The workspace as `/build`, as on desktop: its other crates too, not the app's folder alone.
+            let root = crate::dev::workspace_root(app_dir);
+            crate::build::remap(&mut cargo, &root);
             if !lib.features.is_empty() {
                 cargo.args(["--features", &lib.features.join(",")]);
             }
-            let root = crate::dev::workspace_root(app_dir);
             crate::credits::stamp(&mut cargo, &root, lib.target_dir, lib.pkg, target, lib.features)?;
             run(
                 cargo
