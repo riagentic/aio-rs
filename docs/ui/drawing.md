@@ -94,7 +94,7 @@ fn Occupancy() -> View {
     let sel = signal(|| None::<(usize, usize)>);
     let data: Vec<f32> = (0..64 * 64).map(|i| ((i % 64) * (i / 64)) as f32).collect();
     rsx! {
-        Heatmap { "data-t": "occ", rows: 64, cols: 64, data: data, palette: Palette::Magma,
+        Heatmap { "data-t": "occ", label: "SM occupancy", rows: 64, cols: 64, data: data, palette: Palette::Magma,
             sel: sel.get(), onpick: move |rc| sel.set(Some(rc)),
             row_labels: (0..64).map(|r| format!("SM {r}")).collect::<Vec<_>>(),
         }
@@ -106,6 +106,7 @@ fn Occupancy() -> View {
 let mut ui = aio::testing::TestUi::new(Occupancy);
 ui.click_at("heatmapCells", 0.01, 0.01);
 ui.until_text("picked", "Some((0, 0))");
+assert!(ui.attr("heatmapCells", "aria-label").unwrap().starts_with("SM occupancy, 64 rows by 64 columns"));
 # }
 ```
 
@@ -118,7 +119,9 @@ ui.until_text("picked", "Some((0, 0))");
 - `sel` outlines a cell; `onpick((row, col))` fires on a click, and on
   Enter once the arrow keys (Home, End) moved to a cell (`heatmapCells`
   takes the focus). The hovered or chosen cell's labels and value show
-  over it (`heatmapTip`, a live region).
+  over it (`heatmapTip`), and a screen reader hears them.
+- `label`: what the cells are, their accessible name ("Heat map" unset),
+  which a screen reader hears with their size and range.
 - `row_labels`, `col_labels`: as many as fit show (every 1st, 2nd, 5th,
   10th …); unset, the numbers. A colour key with the range sits under it.
 - `height` (240) is the cells' box; it is as wide as its own.

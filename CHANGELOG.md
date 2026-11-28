@@ -43,6 +43,11 @@ version may break things.
   which aio's HTTPS client reads) to the proxy's host alone: one on this
   machine let every host through. Each target is held now, proxied or not.
 
+### Added
+
+- `Heatmap { label }`: what its cells are, their accessible name (it was
+  always "Heat map"), said with their size and range.
+
 ### Changed
 
 - A boot checks the store's file (`quick_check`) once, not once per persist

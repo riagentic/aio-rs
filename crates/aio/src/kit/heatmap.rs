@@ -129,6 +129,8 @@ fn cell_text(rows: &[String], cols: &[String], (r, c): (usize, usize), v: Option
 /// - `sel`: the cell outlined; `onpick`: a click on a cell, or Enter on
 ///   the cell the arrow keys moved to, as `(row, col)`.
 /// - The hovered cell's labels and value show over it.
+/// - `label`: what the cells are, their accessible name ("Heat map"
+///   unset), then their size and range.
 ///
 /// As wide as its box; the cells `height` px tall (240). Left to right in
 /// a right-to-left page too, as the cells are drawn.
@@ -144,6 +146,7 @@ pub fn Heatmap(
     #[props(default)] row_labels: Prop<Vec<String>>,
     #[props(default)] col_labels: Prop<Vec<String>>,
     #[props(default = 240.0)] height: Prop<f64>,
+    #[props(default, into)] label: Prop<String>,
     #[props(default, into)] class: Prop<String>,
     #[props(extends = GlobalAttributes)] attributes: Vec<Attribute>,
 ) -> View {
@@ -242,7 +245,14 @@ pub fn Heatmap(
                 style: "position: relative; height: {height}px; outline-offset: 2px",
                 tabindex: "0",
                 role: "img",
-                "aria-label": format!("Heat map, {} rows by {} columns, values {} to {}", rows.get(), cols.get(), lo.get(), hi.get()),
+                "aria-label": label.with(|l| format!(
+                    "{}, {} rows by {} columns, values {} to {}",
+                    if l.is_empty() { "Heat map" } else { l },
+                    rows.get(),
+                    cols.get(),
+                    lo.get(),
+                    hi.get()
+                )),
                 onkeydown: key,
                 onblur: move |_| at.set(None),
                 Canvas { draw: draw, view: Some((cols.get().max(1) as f64, rows.get().max(1) as f64)),

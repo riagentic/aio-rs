@@ -214,7 +214,7 @@ fn a_heatmap_keeps_its_geometry_right_to_left() {
         rsx! {
             Direction { rtl: true,
                 div { style: "width: 440px",
-                    Heatmap { "data-t": "heat", rows: 2, cols: 2, data: vec![0.0, 1.0, 2.0, 3.0],
+                    Heatmap { "data-t": "heat", rows: 2, cols: 2, data: vec![0.0, 1.0, 2.0, 3.0], label: "Occupancy",
                         row_labels: vec!["r0".to_string(), "r1".into()], col_labels: vec!["a".to_string(), "b".into()] }
                 }
             }
@@ -226,6 +226,11 @@ fn a_heatmap_keeps_its_geometry_right_to_left() {
            return [at('r0').right <= cells.left, at('0').left < at('3').left]; })()",
     );
     assert_eq!(placed, serde_json::json!([true, true]), "[row names left of the cells, low key at the left]");
+    assert_eq!(
+        ui.attr("heatmapCells", "aria-label").as_deref(),
+        Some("Occupancy, 2 rows by 2 columns, values 0 to 3"),
+        "the label names the cells, with their size and range"
+    );
 }
 
 fn chart() -> View {
