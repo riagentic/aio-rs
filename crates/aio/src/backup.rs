@@ -324,11 +324,16 @@ pub fn restore(id: &str, file: &Path, store: &Path, _dirs: &crate::paths::AppDir
             set_aside(&crate::paths::parent(store).join(path), &mark, None)?;
         }
     }
+    let mut dirs = std::collections::BTreeSet::new();
     for path in &files {
         let to = crate::paths::parent(store).join(path);
         std::fs::create_dir_all(crate::paths::parent(&to))?;
         set_aside(&to, &mark, Some(&staged.join(path)))?;
-        crate::paths::sync_dir(crate::paths::parent(&to))?;
+        dirs.insert(crate::paths::parent(&to).to_path_buf());
+    }
+    // Each folder's renames flushed once, not once per file.
+    for d in dirs {
+        crate::paths::sync_dir(&d)?;
     }
     _ = std::fs::remove_dir_all(&staged);
     // The good copy is of the data set aside: the next boot makes a new one.
