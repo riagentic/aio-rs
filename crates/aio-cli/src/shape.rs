@@ -15,7 +15,9 @@ use std::collections::BTreeMap;
 /// Counter`, `fn Counter::add`), sorted. `None`: one of them doesn't parse
 /// (the compiler will say why).
 pub fn changed(before: &str, after: &str) -> Option<Vec<String>> {
-    let (a, b) = (shape(before)?, shape(after)?);
+    let shapes = shape(before).zip(shape(after));
+    crate::reload::forget_sources();
+    let (a, b) = shapes?;
     let mut out: Vec<String> = a.iter().filter(|(k, v)| b.get(*k) != Some(v)).map(|(k, _)| k.clone()).collect();
     out.extend(b.keys().filter(|k| !a.contains_key(*k) && is_kept(k)).cloned());
     // A method is a function as a person names it.

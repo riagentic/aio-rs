@@ -37,6 +37,19 @@ struct Call {
 /// outside the `rsx!` calls, and each call's holes, are the same. None: a
 /// change the code must be built for (or a file that doesn't parse).
 pub fn edited(built: &str, now: &str) -> Option<Vec<Edited>> {
+    let out = templates_edited(built, now);
+    forget_sources();
+    out
+}
+
+/// proc-macro2 keeps the text of every parse on this thread for its
+/// spans' places, for good: a long `ax dev` session grew by each file it
+/// read at each save. Let go once no span of them is left.
+pub fn forget_sources() {
+    proc_macro2::extra::invalidate_current_thread_spans();
+}
+
+fn templates_edited(built: &str, now: &str) -> Option<Vec<Edited>> {
     let (outside_b, calls_b) = read(built)?;
     let (outside_n, calls_n) = read(now)?;
     if outside_b != outside_n || calls_b.len() != calls_n.len() {
@@ -216,6 +229,23 @@ pub fn app() -> View {
 }
 fn other() -> View { aio::ui::prelude::rsx! { p { "x" } } }
 "#;
+
+    #[test]
+    fn reading_a_file_keeps_none_of_it() {
+        // Where a new token lands among the thread's kept sources (its Debug: `bytes(lo..hi)`).
+        let next = || {
+            let at = format!("{:?}", "x".parse::<TokenStream>().unwrap().into_iter().next().unwrap().span());
+            at.trim_start_matches("bytes(").split("..").next().unwrap().parse::<usize>().unwrap()
+        };
+        let big = APP.repeat(100);
+        let at = next();
+        for _ in 0..3 {
+            edited(&big, &big);
+            crate::shape::changed(&big, &big);
+        }
+        let kept = next().saturating_sub(at);
+        assert!(kept < big.len(), "{kept} bytes kept");
+    }
 
     #[test]
     fn a_markup_edit_is_its_templates_and_a_code_edit_is_none() {
