@@ -163,6 +163,8 @@ version may break things.
 - `[build.splash] margin` and `fade` had no upper bound: a fade near
   `u64::MAX` ms overflowed when the splash closed. `margin` is 0 to 512
   px, `fade` at most 2 s.
+- A `window.json` whose numbers no screen has (`x` near `i32::MAX`)
+  overflowed placing the window: it is ignored, as an unreadable one is.
 - An install helper given up at its start stayed a zombie for the app's
   whole run.
 - A line of the runtime's stderr that is not UTF-8 ended the forwarding

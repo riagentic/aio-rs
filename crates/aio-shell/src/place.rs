@@ -105,9 +105,13 @@ pub fn answer(screens: &Value, dw: u32, dh: u32, saved: Option<&Saved>) -> Value
     json!({ "t": "place", "x": p.rect.x, "y": p.rect.y, "width": p.rect.width, "height": p.rect.height, "maximized": p.maximized })
 }
 
-/// Read `window.json`; unreadable or missing is none (as Electron's own).
+/// Read `window.json`; unreadable, missing or out of any screen's reach
+/// (each number within 2^20 px, so no sum of them overflows) is none (as
+/// Electron's own).
 pub fn load(file: &std::path::Path) -> Option<Saved> {
-    serde_json::from_slice(&std::fs::read(file).ok()?).ok()
+    let s: Saved = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+    let r = s.normal;
+    [r.x, r.y, r.width, r.height].iter().all(|v| v.unsigned_abs() <= 1 << 20).then_some(s)
 }
 
 /// Save the runtime's report of the window (atomically).
@@ -231,6 +235,10 @@ mod tests {
         assert_eq!((s.normal.width, s.maximized, s.fullscreen, s.declared_width), (900, true, false, 1180));
         assert_eq!(std::fs::read_dir(d.path()).unwrap().count(), 1, "no temp file left");
         std::fs::write(&f, "{not json").unwrap();
+        assert_eq!(load(&f), None);
+        // Numbers no screen has (a sum of them would overflow): none.
+        let far = json!({ "normal": { "x": i32::MAX, "y": 20, "width": 900, "height": 600 } });
+        save(&f, &far, 1180, 780).unwrap();
         assert_eq!(load(&f), None);
         // The runtime's question, answered.
         let a = answer(&json!({ "screens": [FHD], "primary": FHD }), 1180, 780, None);
