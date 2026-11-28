@@ -2785,6 +2785,55 @@ fn a_claimed_key_goes_to_its_claim_before_anything_hears_it() {
     assert_eq!(said(), ["dialog Enter", "window Enter"], "the claim went with its component");
 }
 
+#[component]
+fn Undo() -> View {
+    use_key_claim("mod+z", |_| log("undo"));
+    rsx! {}
+}
+
+#[component]
+fn SpaceAsEnter() -> View {
+    use_key_claim(Chord::parse("space").unwrap().in_fields(), |_| log("enter"));
+    rsx! {}
+}
+
+#[component]
+fn Echo(text: String) -> View {
+    rsx! { p { "data-t": "echo", "{text}" } }
+}
+
+/// A claim that comes and goes as a line is typed in (Space is Enter on
+/// an empty line) leaves the page when it goes, with a component redrawn
+/// beside it (`GlobalKeys` watches its size): typed text keeps its spaces.
+#[test]
+fn a_claim_that_comes_and_goes_leaves_the_page_when_it_goes() {
+    let mut ui = TestUi::new(|| {
+        let text = signal(String::new);
+        rsx! {
+            GlobalKeys {
+                Undo {}
+                if text.get().is_empty() {
+                    SpaceAsEnter {}
+                }
+                input { "data-t": "line", aria_label: "line", value: text.get(), oninput: move |e| text.set(e.value()) }
+                Echo { text: text.get() }
+            }
+        }
+    });
+    let claimed = |ui: &mut TestUi| ui.eval("window.__aioClaims.map((c) => c.key)");
+    for _ in 0..3 {
+        assert_eq!(claimed(&mut ui), serde_json::json!(["z", " "]));
+        ui.type_text("line", " ");
+        assert_eq!((said(), ui.value("line")), (vec!["enter".to_string()], String::new()), "Space on an empty line");
+        ui.type_text("line", "a");
+        assert_eq!(claimed(&mut ui), serde_json::json!(["z"]), "the claim went with its component");
+        ui.press("line", "Backspace");
+    }
+    ui.type_text("line", "save drawing");
+    assert_eq!((ui.value("line"), ui.text("echo")), ("save drawing".into(), "save drawing".into()));
+    assert_eq!(said(), Vec::<String>::new());
+}
+
 /// Labels and titles take any content on air (aio's `string | VNode`): a
 /// view where text would go, text that follows state, a toast with a link.
 #[test]

@@ -157,6 +157,13 @@ version may break things.
 
 ### Fixed
 
+- A component drawn again with new props threw in the page and lost the
+  update once anything listened for `onresize` or `onvisible`: air asked
+  the observers to stop watching its text nodes (`GlobalKeys` listens for
+  `onresize`, so every app with global keys). The rest of that frame was
+  lost too: a `use_key_claim` whose component went in it stayed in the
+  page and took its key (a claimed Space ate the spaces typed in a field).
+  Only an element it observed is let go now.
 - `shutdown(budget)` waited for good on a reaction that never returned:
   saving a held `#[coalesce]` run and the last snapshot each waited for
   the file's turn with no limit. The first now waits until the deadline,

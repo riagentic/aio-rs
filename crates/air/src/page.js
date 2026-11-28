@@ -228,7 +228,7 @@
     if (v.__airId === undefined) delete r.__airId
     else (r.__airId = v.__airId), nodes.set(v.__airId, r)
     v.__airReal = r
-    resizes?.unobserve(r), visibles?.unobserve(r)
+    if (r.__airOn) resizes?.unobserve(r), visibles?.unobserve(r)
     if (v.__airOn) {
       resizes?.unobserve(v), visibles?.unobserve(v)
       r.__airOn = v.__airOn

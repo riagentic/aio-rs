@@ -793,3 +793,17 @@ fn a_component_taking_new_props_keeps_the_pages_focus_and_typed_text() {
     assert_eq!(ui.focused().as_deref(), Some("note-1"), "the focus stays");
     assert_eq!(ui.value("note-1"), "half a thought", "and what was typed");
 }
+
+/// A component drawn again with new props takes them when the page also
+/// observes a size (`onresize` anywhere): its text nodes are no observer's.
+#[test]
+fn a_component_taking_new_props_beside_a_resize_listener_takes_them() {
+    let mut ui = TestUi::new(|| {
+        rsx! {
+            div { onresize: move |_| {} }
+            ul { for pid in [1u32] { Proc { key: "{pid}", pid, data: LOADED.get() } } }
+        }
+    });
+    ui.run(|| LOADED.set(Some("cpu 7%".into())));
+    assert_eq!(ui.text("data-1"), "cpu 7%");
+}
