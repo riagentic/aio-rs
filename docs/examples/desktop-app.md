@@ -284,7 +284,7 @@ pub fn App() -> View {
     });
     let theme = aio::kit::theme_css(aio::kit::theme::hue("notes"));
     rsx! {
-        style { {aio::ui::page_css(&[theme.as_str()], false)} }
+        style { {aio::ui::page_css(&[theme.as_str(), aio::kit::theme::LOOK], false)} }
         GlobalKeys {
             ToastHost {}
             updates::Banner {}

@@ -1960,6 +1960,31 @@ fn space_and_enter_on_a_focused_control_press_it_and_fire_no_binding() {
     assert_eq!(ui.text("on"), "false", "nothing focused: the binding's");
 }
 
+/// A plain element on a page with the kit's theme looks as the browser
+/// draws it; the look restyles it only when the page takes it.
+#[test]
+fn the_theme_styles_the_kit_and_leaves_plain_html_alone() {
+    fn page(look: bool) -> View {
+        let css = theme_css(theme::hue("kit")) + if look { theme::LOOK } else { "" };
+        rsx! {
+            style { {aio::ui::page_css(&[&css], false)} }
+            button { "data-t": "plain", "Plain" }
+            button { "data-t": "kit", class: aio::ui::btn("primary"), "Kit" }
+            kbd { "data-t": "key", "K" }
+        }
+    }
+    let probe = "((s) => [s('plain').justifyContent, s('plain').display, s('key').borderTopStyle, s('kit').display])\
+                 ((t) => getComputedStyle(document.querySelector(`[data-t=${t}]`)))";
+    let plain = TestUi::new(|| page(false)).eval(probe);
+    assert_eq!(
+        plain,
+        aio::serde_json::json!(["normal", "inline-block", "none", "inline-flex"]),
+        "the kit styled, no more"
+    );
+    let look = TestUi::new(|| page(true)).eval(probe);
+    assert_eq!(look, aio::serde_json::json!(["center", "inline-flex", "solid", "inline-flex"]), "with the look");
+}
+
 #[test]
 fn the_kit_stylesheet_is_the_theme_and_every_component_class() {
     for class in [

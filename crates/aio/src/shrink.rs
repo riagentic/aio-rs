@@ -189,7 +189,9 @@ mod tests {
     #[test]
     fn the_kit_sheet_and_airs_interpreter_shrink_as_the_app_builds() {
         let min = shrunk!(css, crate::kit::CSS);
-        assert!(min.len() * 4 < crate::kit::CSS.len() * 3, "{} of {}", min.len(), crate::kit::CSS.len());
+        let look = shrunk!(css, crate::kit::theme::LOOK);
+        let (was, now) = (crate::kit::CSS.len() + crate::kit::theme::LOOK.len(), min.len() + look.len());
+        assert!(now * 4 < was * 3, "{now} of {was}; kit {} of {}", min.len(), crate::kit::CSS.len());
         assert_eq!(min.matches('{').count(), min.matches('}').count(), "every block closed");
         assert!(min.contains(".aio-btn{") && !min.contains("/*") && !min.contains('\n'));
         let air = shrunk!(js, air::PAGE_JS);

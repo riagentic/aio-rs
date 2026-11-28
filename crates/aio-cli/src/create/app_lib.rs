@@ -37,8 +37,10 @@ pub fn App() -> View {
     rsx! {
         // Light or dark as `[ui] scheme` says (the OS's, as it changes, by
         // default; `false`/`true` fix one). First the kit's theme (what
-        // `aio::ui::btn` and the kit's components are drawn with), then yours.
-        style { {aio::use_css!(aio::ui::scheme(), &theme; "assets/style.css")} }
+        // `aio::ui::btn` and the kit's components are drawn with), then the
+        // look (plain elements styled, `.container`, `.row`: leave it out to
+        // style them yourself, as a port does), then yours.
+        style { {aio::use_css!(aio::ui::scheme(), &theme, aio::kit::theme::LOOK; "assets/style.css")} }
         main { class: "container",
             h1 { "data-t": "count", "{n}" }
             controls::Controls {}

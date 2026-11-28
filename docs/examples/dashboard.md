@@ -281,7 +281,7 @@ pub fn App() -> View {
     use_live(); // once, in the root: commits from effects, schedules and other screens reach it
     let theme = aio::kit::theme_css(aio::kit::theme::hue("dash"));
     rsx! {
-        style { {aio::ui::page_css(&[theme.as_str()], false)} }
+        style { {aio::ui::page_css(&[theme.as_str(), aio::kit::theme::LOOK], false)} }
         ConnectionStatus { status: use_status().get() }
         main { class: "container", Cards {} Chart {} }
     }

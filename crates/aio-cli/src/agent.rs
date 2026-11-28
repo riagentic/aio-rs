@@ -256,12 +256,14 @@ once at the root · another module: use crate::prelude::*; · data-t on what tes
   a row's holes run only when its own props change), kit::VirtualList for long lists.
 - Views are rsx! over real HTML and CSS; aio::kit has the
   components (Button, Field, Modal, Tabs, VirtualList…). Styles: style {
-  {aio::use_css!(aio::ui::scheme(), &aio::kit::theme_css(aio::hue!());
-  \"assets/style.css\")} }: scheme() is light or dark as [ui] scheme says (the
-  OS's by default; false/true fix one), the kit's theme comes first (the kit's
-  classes, aio::ui::btn included, are unstyled without it), then the app's
-  files; a saved edit shows at once under ax dev, no compile. The theme's
-  page shell is opt-in: main { class: \"container\", .. }. Never keep CSS or
+  {aio::use_css!(aio::ui::scheme(), &aio::kit::theme_css(aio::hue!()),
+  aio::kit::theme::LOOK; \"assets/style.css\")} }: scheme() is light or dark as
+  [ui] scheme says (the OS's by default; false/true fix one), the kit's theme
+  comes first (it styles only the kit's classes, aio::ui::btn included, which
+  are unstyled without it), then the look (plain elements styled; a port
+  that brings its own CSS leaves it out), then the app's files; a saved edit
+  shows at once under ax dev, no compile. The look's page shell is opt-in:
+  main { class: \"container\", .. }. Never keep CSS or
   anything an edit should change in once(..): its value is made once, so a
   hot-patched edit never shows.
 - data-t=\"name\" is an element's handle for tests and agents; without one, an

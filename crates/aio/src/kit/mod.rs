@@ -97,14 +97,17 @@ pub use vlist::{VirtualList, window};
 pub use window::{WindowEvent, use_window_event, use_window_listener};
 pub use zoom::{ZoomPan, ZoomView, fit_view, zoom_at};
 
-/// The kit's stylesheet: the theme's visual rules (`@layer aio`, so any app
-/// rule wins) and every component's classes. Hue-free: the colours are tokens.
+/// The kit's stylesheet: every component's classes (`.aio-*`), and nothing
+/// else: a plain element keeps its browser look. Hue-free: the colours are
+/// tokens. The look of plain elements is [`theme::LOOK`].
 pub const CSS: &str = include_str!("../../assets/kit.css");
 
-/// The whole default theme for an app: its tokens (hue from its id, see
-/// [`theme::hue`]) and the kit. Pass it to [`crate::ui::page_css`] first.
-/// In the browser the kit's part comes without comments or needless
-/// spaces (a quarter smaller, the same rules): the page fetches it.
+/// The default theme for an app: its tokens (hue from its id, see
+/// [`theme::hue`]) and the kit's components. It styles only the kit's
+/// classes: a page of plain HTML looks as the browser and the app's own CSS
+/// draw it, unless the page takes [`theme::LOOK`] too. Pass it to
+/// [`crate::ui::page_css`] first. In the browser the kit's part comes
+/// without comments or needless spaces (the same rules, smaller).
 pub fn theme_css(hue: u16) -> String {
     #[cfg(target_arch = "wasm32")]
     let css = crate::shrunk!(css, CSS);
@@ -113,9 +116,9 @@ pub fn theme_css(hue: u16) -> String {
     theme::tokens_css(hue, false) + "\n" + css
 }
 
-/// The kit's whole stylesheet as an element, once near the app's root
-/// (aio's `<UiStyles/>`): the theme's tokens in hue `hue` (`aio::hue!()`:
-/// the app's), the look and every control's rules, light or dark as
+/// The kit's stylesheet as an element, once near the app's root (aio's
+/// `<UiStyles/>`): the theme's tokens in hue `hue` (`aio::hue!()`: the
+/// app's) and every control's rules, light or dark as
 /// `scheme` says (unset: the app's `[ui] scheme`). The same sheet as
 /// `style { {page_css(&[&theme_css(hue)], scheme)} }`, which an app adding
 /// sheets of its own writes instead.

@@ -99,7 +99,7 @@ pub fn App() -> View {
     });
     let theme = aio::kit::theme_css(aio::hue!());
     rsx! {
-        style { {aio::use_css!(aio::ui::scheme(), &theme; "assets/style.css")} }
+        style { {aio::use_css!(aio::ui::scheme(), &theme, aio::kit::theme::LOOK; "assets/style.css")} }
         main { class: "container",
             h1 { "Canvas" }
             canvas { "data-t": "canvas", width: "{width}", height: "{height}", style: "width:100%",

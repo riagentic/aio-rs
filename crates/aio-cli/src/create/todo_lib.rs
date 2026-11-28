@@ -95,7 +95,7 @@ pub fn App() -> View {
     };
     let left = move || items.with(|i| i.iter().filter(|t| !t.done).count());
     rsx! {
-        style { {aio::use_css!(aio::ui::scheme(), &theme; "assets/style.css")} }
+        style { {aio::use_css!(aio::ui::scheme(), &theme, aio::kit::theme::LOOK; "assets/style.css")} }
         main { class: "container", style: "max-width:36rem",
             h1 { "todos" }
             form { class: "row", onsubmit: add,

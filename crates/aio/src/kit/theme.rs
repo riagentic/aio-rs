@@ -166,8 +166,17 @@ const DANGER_INK_CSS: &str = r#"/* The ink ON a danger fill, solved from the fil
   --aio-shadow-2:none;
 }}"#;
 
-/// Where the kit's own controls start in [`super::CSS`]; the look is before.
-const KIT_START: &str = ":root {\n  --aio-ui-accent:";
+/// The look: plain elements styled (type, `button`, `input`, `table`,
+/// `kbd`, `dialog`…, each in `@layer aio` and `:where(..)`, so any rule of
+/// the app's wins), the `.container` page shell and the classes `.card`,
+/// `.stack`, `.row`, `.grid`, `.muted`, `.badge`. An app opts in by passing
+/// it after [`super::theme_css`]; a port that brings its own CSS leaves it
+/// out. In the browser without comments or needless spaces.
+#[cfg(not(target_arch = "wasm32"))]
+pub const LOOK: &str = LOOK_CSS;
+#[cfg(target_arch = "wasm32")]
+pub const LOOK: &str = crate::shrunk!(css, LOOK_CSS);
+const LOOK_CSS: &str = include_str!("../../assets/look.css");
 
 /// The look's layout regions (start and end banners; aio's `SHELL_REGIONS`):
 /// the `.container` page shell and the layout classes.
@@ -176,13 +185,11 @@ const LAYOUT: [(&str, &str); 2] =
 
 /// The aio CSS a page takes before its own, from `[ui]` (aio's `ui.theme`,
 /// `ui.hue`, `ui.layout`): the tokens, from `ui.hue` or the hue of app `id`,
-/// with the kit's controls, and the look unless `ui.theme` leaves it out
+/// with the kit's controls, and the [`LOOK`] unless `ui.theme` leaves it out
 /// (`Auto` does when the app `ships_css`). `Look::None`: nothing.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn sheet(ui: &crate::config::Ui, id: &str, ships_css: bool) -> String {
     use crate::config::{Look, Neutral};
-    let css = super::CSS;
-    let kit = css.find(KIT_START).expect("kit.css: the kit's controls start with the --aio-ui-* tokens");
     let look = match ui.theme {
         Look::None => return String::new(),
         Look::Tokens => false,
@@ -191,17 +198,17 @@ pub fn sheet(ui: &crate::config::Ui, id: &str, ships_css: bool) -> String {
     };
     let mut out = tokens_css(ui.hue.unwrap_or_else(|| hue(id)), ui.neutral == Neutral::Soft) + "\n";
     if look {
-        let mut part = &css[..kit];
+        let mut part = LOOK;
         let mut kept = String::new();
         for (start, end) in LAYOUT.iter().filter(|_| !ui.layout) {
-            let a = part.find(start).expect("kit.css: a layout banner");
-            let b = a + part[a..].find(end).expect("kit.css: the banner after a layout region");
+            let a = part.find(start).expect("look.css: a layout banner");
+            let b = a + part[a..].find(end).expect("look.css: the banner after a layout region");
             kept.push_str(&part[..a]);
             part = &part[b..];
         }
-        out += &(kept + part);
+        out += &(kept + part + "\n");
     }
-    out + &css[kit..]
+    out + super::CSS
 }
 
 #[cfg(test)]
@@ -229,7 +236,11 @@ mod tests {
         // aio tests/app-theme.test.ts, standalone-theme-auto-app-css.test.ts.
         let ui = |theme, hue, layout| Ui { theme, hue, layout, ..Ui::default() };
         let full = sheet(&ui(Look::Full, None, true), "kit", false);
-        assert_eq!(full, super::super::theme_css(hue("kit")), "the whole theme");
+        assert_eq!(
+            full,
+            format!("{}\n{LOOK}\n{}", tokens_css(hue("kit"), false), super::super::CSS),
+            "the whole theme"
+        );
         assert!(
             full.contains(":where(.container)") && !full.contains(":where(main)"),
             "the page shell is opt-in: a bare <main> is the app's"
@@ -239,6 +250,7 @@ mod tests {
         assert_eq!(sheet(&ui(Look::Auto, None, true), "kit", true), tokens, "and steps aside when it has");
         assert!(tokens.contains("--aio-hue:") && tokens.contains(".aio-btn {"), "tokens and the kit's controls");
         assert!(!tokens.contains("body{") && !tokens.contains(":where(.container)"), "nothing paints a bare element");
+        assert_eq!(super::super::theme_css(hue("kit")), tokens, "theme_css: the tokens and the kit's controls");
         assert_eq!(sheet(&ui(Look::None, None, true), "kit", false), "");
         assert!(sheet(&ui(Look::Full, Some(210), true), "kit", true).contains("--aio-hue:210;"), "the hue knob");
         let bare = sheet(&ui(Look::Full, None, false), "kit", false);

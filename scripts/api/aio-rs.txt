@@ -2954,6 +2954,7 @@ const aio::kit::CSS: &str
 const aio::kit::FRAME: std::time::Duration
 const aio::kit::MOVE_MS: u32
 const aio::kit::WEBVIEW_METHODS: &[&str]
+const aio::kit::theme::LOOK: &str
 const aio::lifecycle::STAYS_DOWN: u8
 const aio::merge::MAX_CELLS: usize
 const aio::merge::MAX_TOKENS: usize

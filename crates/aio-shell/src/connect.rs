@@ -22,7 +22,7 @@ fn gated() -> View {
     let Some((_, data, id)) = GATE.get().cloned() else { return rsx! {} };
     let why = aio::kit::use_connect_page();
     let hue = crate::instance::LOOK.get().map_or_else(|| aio::colors::hue(&id), |l| l.0);
-    let css = aio::ui::page_css(&[&aio::kit::theme_css(hue)], aio::ui::scheme());
+    let css = aio::ui::page_css(&[&aio::kit::theme_css(hue), aio::kit::theme::LOOK], aio::ui::scheme());
     rsx! {
         if why.with(Option::is_some) {
             style { {css.clone()} }

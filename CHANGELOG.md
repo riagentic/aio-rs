@@ -285,6 +285,14 @@ version may break things.
 - `ax smoke` and `ax build --smoke` end as soon as nothing of the app runs
   after its stop, up to 3 s sooner each.
 - **Breaking:** `aio::patch::js_number` is `aio::compat::js::number`.
+- **Breaking: `aio::kit::theme_css` styles only the kit's classes**: the
+  tokens and the kit's controls, as aio's `<UiStyles/>`. The look of plain
+  elements (a centred `button`, a boxed `kbd`, headings, tables) and the
+  layout classes are `aio::kit::theme::LOOK`, which a page takes after it:
+  a port that brings its own CSS looks as it did, with the kit's components
+  styled. The `ax create` templates pass both; an app made from one adds
+  `aio::kit::theme::LOOK` to its `use_css!` to keep its look. `UiStyles`
+  and `aio::kit::CSS` are the kit's alone too.
 
 ### Fixed
 

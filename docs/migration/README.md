@@ -220,7 +220,7 @@ cad.start`; Rust calls it `h.start_cad(..)` (`act!(start_cad(..))`).
 | `aio/ui`: `Alert` `Avatar` `Breadcrumb` `Button` `Card` `Checkbox` `Confirm` `ConfirmButton` `EmptyState` `Field` `Input` `Markdown` `Menu` `Modal` `Pagination` `Progress` `RadioGroup` `Row` `Select` `Skeleton` `Spinner` `Stack` `Switch` `Table` `Tabs` `Textarea` `ToastHost` `toast` `Tooltip` `ZoomPan` `fitView` `zoomAt` | `aio::kit`, the same names (`fit_view`, `zoom_at`) ([kit](../ui/kit.md)) |
 | `UI_CSS`, `UiStyles`, `css`, `collectCss`, `cx` | `aio::kit::CSS`, `aio::kit::UiStyles { hue }`, `aio::ui::css`, `collect_css`, `aio::use_css!`, `aio::ui::cx(&[("on", cond)])` |
 | `guestPreload` | built in: `aio::kit::Browser` loads aio-shell's guest script |
-| aio's theme, `ui.theme`, `ui.hue`, `ui.layout` | `aio::kit::theme_css(hue)`, `--aio-*` tokens, `[ui]` ([theming](../ui/theming.md)) |
+| aio's theme, `ui.theme`, `ui.hue`, `ui.layout` | `aio::kit::theme_css(hue)` (`"tokens"`: the kit's controls, plain elements untouched), `aio::kit::theme::LOOK` after it (`"full"`), `--aio-*` tokens, `[ui]` ([theming](../ui/theming.md)) |
 | CSS files, `build.css` | `aio::use_css!(dark, &theme; "assets/style.css")`, `[build] css` |
 | `<Transition>`, `useSpring` | `aio::kit::Transition`, `use_spring` |
 | `island`, `reactIsland`, `<Browser>` | `aio::kit::WebIsland` (`Island::js`, `Island::react`), `aio::kit::Browser` |

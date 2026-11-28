@@ -73,8 +73,9 @@ mod tests {
         let said = adopt(d.path(), "notes", &Ui::default(), false).unwrap();
         assert!(said.contains("page_css"), "{said}");
         let text = std::fs::read_to_string(d.path().join(FILE)).unwrap();
-        let theme = aio::kit::theme_css(aio::kit::theme::hue("notes"));
-        assert!(text.ends_with(&theme) && text.starts_with("/* aio-rs's default theme"));
+        let tokens = aio::kit::theme::tokens_css(aio::kit::theme::hue("notes"), false);
+        let whole = format!("{tokens}\n{}\n{}", aio::kit::theme::LOOK, aio::kit::CSS);
+        assert!(text.ends_with(&whole) && text.starts_with("/* aio-rs's default theme"), "the look and the kit");
         assert!(text.contains(&format!("--aio-hue:{};", aio::kit::theme::hue("notes"))));
         assert_ne!(css("notes", &Ui::default()), css("todo", &Ui::default()), "the hue is the app's");
         let knobs = Ui { theme: Look::Tokens, hue: Some(210), layout: false, ..Ui::default() };
