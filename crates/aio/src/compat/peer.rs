@@ -191,6 +191,98 @@ mod tests {
         assert!(!app_id_ok(&"a".repeat(201)) && app_id_ok(&"a".repeat(200)));
     }
 
+    /// An aio socket at `at` whose answers to each line a caller sends are
+    /// `answer`'s, for one caller.
+    async fn scripted(at: &str, answer: fn(&Value) -> Vec<Value>) {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+        let mut l = crate::ipc::Listener::bind(at).unwrap();
+        tokio::spawn(async move {
+            let (r, mut w) = tokio::io::split(l.accept().await.unwrap());
+            let mut lines = tokio::io::BufReader::new(r).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                for m in answer(&serde_json::from_str(&line).unwrap()) {
+                    w.write_all(format!("{m}\n").as_bytes()).await.unwrap();
+                }
+            }
+        });
+    }
+
+    fn at(name: &str) -> String {
+        match cfg!(windows) {
+            true => format!(r"\\.\pipe\aio-rs-test-{}-{name}", std::process::id()),
+            false => crate::paths::short_temp()
+                .join(format!("aio-rs-{}-{name}.sock", std::process::id()))
+                .display()
+                .to_string(),
+        }
+    }
+
+    fn f(t: &str, d: Value) -> Value {
+        json!({ "v": 2, "t": t, "d": d })
+    }
+
+    /// Its calls: each refused.
+    fn calls(m: &Value) -> Vec<Value> {
+        match m["t"] == "action" {
+            true => vec![f("ack", json!({ "cid": m["d"]["cid"], "ok": false, "error": "no such method" }))],
+            false => vec![],
+        }
+    }
+
+    #[tokio::test]
+    async fn the_identity_verdict_is_taken_before_or_after_proto() {
+        fn state() -> Value {
+            f("state", json!({ "svc": { "n": 0 } }))
+        }
+        fn proto(judges: bool) -> Value {
+            f("proto", json!({ "v": 3, "min": 3, "peerHello": judges }))
+        }
+        fn ok(m: &Value) -> Value {
+            f("ack", json!({ "cid": m["d"]["cid"], "ok": true }))
+        }
+        // aio: proto at once, the verdict once judged.
+        let aio = at("aio");
+        scripted(&aio, |m| match m["t"] == "type" {
+            true => vec![proto(true), state(), ok(m)],
+            false => calls(m),
+        })
+        .await;
+        // An aio-rs app's socket: the verdict first, then its session.
+        let rs = at("rs");
+        scripted(&rs, |m| match m["t"] == "type" {
+            true => vec![ok(m), proto(false), state()],
+            false => calls(m),
+        })
+        .await;
+        for at in [&aio, &rs] {
+            let mut l = AioLink::open(socket_wire(at).await.unwrap(), Some("v1 me 1 00")).await.unwrap();
+            assert_eq!(l.cells()["svc"]["n"], 0, "{at}");
+            assert_eq!(l.call("svc", "nope", json!([])).await.unwrap_err().why, "no such method");
+            _ = std::fs::remove_file(at);
+        }
+        // aio's production socket refuses another app's process at once, before any proto.
+        let locked = at("locked");
+        scripted(&locked, |m| {
+            vec![f("ack", json!({ "cid": m["d"]["cid"], "ok": false, "error": "local-peer lockdown" }))]
+        })
+        .await;
+        let e = AioLink::open(socket_wire(&locked).await.unwrap(), Some("v1 me 1 00")).await.err().unwrap();
+        assert_eq!(e.kind(), io::ErrorKind::PermissionDenied, "{e}");
+        assert!(e.to_string().ends_with("refused this app's identity: local-peer lockdown"), "{e}");
+        // A server that judges no identity, said before it runs calls anonymous.
+        let old = at("old");
+        scripted(&old, |m| match m["t"] == "type" {
+            true => vec![f("proto", json!({ "v": 3, "min": 3 })), f("state", json!({}))],
+            false => vec![],
+        })
+        .await;
+        let e = AioLink::open(socket_wire(&old).await.unwrap(), Some("v1 me 1 00")).await.err().unwrap();
+        assert_eq!(e.kind(), io::ErrorKind::Unsupported, "{e}");
+        for at in [&locked, &old] {
+            _ = std::fs::remove_file(at);
+        }
+    }
+
     #[test]
     fn a_dead_or_reused_pid_is_stale() {
         assert!(!stale(&json!({ "pid": std::process::id() })));

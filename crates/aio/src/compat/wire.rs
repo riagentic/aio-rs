@@ -736,31 +736,18 @@ impl AioLink {
     /// Agree on the protocol over `w` and take the first state. `proof`:
     /// over aio's local socket, aio's identity hello (an `x-aio-peer`
     /// value), sent as the first frame; its refusal is the error, in aio's
-    /// words.
+    /// words. Its verdict (`ack`) may come before the server's `proto` or
+    /// after it, as aio's own client takes it.
     pub(super) async fn open(w: crate::sync::Wire, proof: Option<&str>) -> std::io::Result<Self> {
         let mut l = Self { w, cells: json!({}), boot: String::new(), cid: 0 };
         let mut hello = proof.map(|_| crate::uuid_v4().to_string());
         if let (Some(proof), Some(cid)) = (proof, &hello) {
             l.send(&enc("type", json!({ "kind": "peer", "proof": proof, "cid": cid }))).await?;
         }
-        let first = tokio::time::timeout(crate::sync::CALL_TIMEOUT, l.next())
-            .await
-            .map_err(|_| std::io::Error::other("no answer"))??;
-        if first["t"] != "proto" {
-            return Err(std::io::Error::other(format!("not an aio app: it said {}", first["t"])));
-        }
-        negotiate(&first["d"]).map_err(|e| std::io::Error::new(std::io::ErrorKind::Unsupported, e))?;
-        if proof.is_some() && first["d"]["peerHello"] != true {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::Unsupported,
-                "the aio app predates aio's identity hello on its socket: it can't tell who calls (update its aio)",
-            ));
-        }
-        l.send(&enc("proto", json!({ "v": VERSION, "min": MIN, "ver": crate::BUILT_BY }))).await?;
         // aio's socket sends no `boot`: there its first state ends the hello.
-        let mut state = false;
-        let rest = async {
-            while (l.boot.is_empty() && !(proof.is_some() && state)) || hello.is_some() {
+        let (mut proto, mut state) = (false, false);
+        let agreed = async {
+            while !proto || (l.boot.is_empty() && !(proof.is_some() && state)) || hello.is_some() {
                 let m = l.next().await?;
                 if m["t"] == "ack" && hello.as_deref() == m["d"]["cid"].as_str() {
                     if m["d"]["ok"] != true {
@@ -771,6 +758,20 @@ impl AioLink {
                         ));
                     }
                     hello = None;
+                } else if !proto {
+                    if m["t"] != "proto" {
+                        return Err(std::io::Error::other(format!("not an aio app: it said {}", m["t"])));
+                    }
+                    negotiate(&m["d"]).map_err(|e| std::io::Error::new(std::io::ErrorKind::Unsupported, e))?;
+                    // Still unjudged: a server that judges none runs the calls anonymous.
+                    if hello.is_some() && m["d"]["peerHello"] != true {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::Unsupported,
+                            "the aio app predates aio's identity hello on its socket: it can't tell who calls (update its aio)",
+                        ));
+                    }
+                    l.send(&enc("proto", json!({ "v": VERSION, "min": MIN, "ver": crate::BUILT_BY }))).await?;
+                    proto = true;
                 } else {
                     state |= m["t"] == "state";
                     l.take(&m).await?;
@@ -778,7 +779,7 @@ impl AioLink {
             }
             Ok(())
         };
-        tokio::time::timeout(crate::sync::CALL_TIMEOUT, rest)
+        tokio::time::timeout(crate::sync::CALL_TIMEOUT, agreed)
             .await
             .map_err(|_| std::io::Error::other("no answer"))??;
         Ok(l)

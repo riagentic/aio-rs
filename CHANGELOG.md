@@ -356,6 +356,12 @@ version may break things.
   (`scripts/api/<crate>.hidden.txt`, checked by `--check`); such a use
   is said ("hidden now: may change without notice", `hiddenInUse` in
   `--json`), not refused.
+- `compat::AioPeer` refused an app whose socket answers the identity hello
+  before its `proto` (an aio-rs app serving aio's callers; aio's own
+  socket refusing another app's process): "not an aio app: it said
+  "ack"". The verdict is taken in either order, as aio's own client takes
+  it, and a refusal is said in the app's words.
+
 - A store dropped as its thread ends (a handle a thread-local holds, as a
   view's global does when a test calls a cell on a plain thread, outside
   `TestUi`) aborted the process ("cannot access a Thread Local Storage
