@@ -46,6 +46,15 @@ impl Meter {
             self.recent.pop_front();
         }
         if self.recent.back().is_none_or(|m| m.since != at) {
+            // A window reads the newest TIMES times: older ones are let go.
+            // Once a second, over at most an hour of seconds.
+            let mut newer = 0;
+            for m in self.recent.iter_mut().rev() {
+                match newer >= TIMES {
+                    true => m.times = VecDeque::new(),
+                    false => newer += m.times.len(),
+                }
+            }
             self.recent.push_back(Meter { since: at, ..Default::default() });
         }
         self.recent.back_mut().expect("just pushed")
@@ -209,6 +218,23 @@ mod tests {
         // An hour back at most; older seconds go.
         m.sent(&patch, 100, 10_000 + KEPT + 1);
         assert!(m.recent.iter().all(|s| s.since > 10_000), "{:?}", m.recent.iter().map(|s| s.since).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn an_hour_of_busy_calls_keeps_only_the_times_a_window_can_read() {
+        let mut m = Meter::default();
+        // Busy seconds between quiet ones too.
+        for sec in (0..3_600).filter(|s| s % 3 != 1) {
+            for i in 0..600 {
+                m.ran(Duration::from_micros(sec * 1_000 + i), sec as i64 * 1_000 + 1);
+            }
+        }
+        let kept: usize = m.recent.iter().map(|s| s.times.len()).sum();
+        assert!(kept <= 2 * TIMES, "{kept} times kept a second apart, of which a window reads {TIMES}");
+        // The newest TIMES, as before.
+        let w = m.report_window(3_600_000, KEPT);
+        assert_eq!(w["calls"].as_u64(), Some(TIMES as u64));
+        assert_eq!(w["p95Ms"].as_f64(), Some(3_599.574));
     }
 
     #[test]
