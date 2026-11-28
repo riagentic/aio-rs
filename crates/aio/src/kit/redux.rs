@@ -295,7 +295,9 @@ fn Instance(at: usize) -> View {
     let start = link.borrow_mut().init((b.state)(), (b.steps)());
     _ = calls_of(b.cell);
     let out = Rc::new(RefCell::new(Out::Waiting(vec![start])));
-    {
+    // Stopped once the page says it has no extension: a big state's JSON
+    // took tens of ms a commit, in every dev build.
+    let commits = {
         let (page, link, out) = (page.clone(), link.clone(), out.clone());
         effect(move || {
             let state = (b.state)();
@@ -308,14 +310,14 @@ fn Instance(at: usize) -> View {
                     Out::None => {}
                 }
             });
-        });
-    }
+        })
+    };
     spawn(async move {
         let mut page = page;
         let has = matches!(page.recv::<bool>().await, Ok(true));
         let kept = std::mem::replace(&mut *out.borrow_mut(), if has { Out::Page } else { Out::None });
         if !has {
-            return;
+            return commits.dispose();
         }
         if let Out::Waiting(kept) = kept {
             kept.into_iter().for_each(|m| _ = page.send(m));

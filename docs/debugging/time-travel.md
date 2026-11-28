@@ -231,9 +231,10 @@ Redux DevTools browser extension, as an instance named by the cell's id
 
 It needs a page the extension reaches: a web build's in a browser that has
 it. Electron puts no extension in a desktop window's own `aio://` page (its
-content scripts match web pages only), so there the bridge stays quiet; use
-the panel above, or `ax dev --web`. A synced copy's jumps are refused (its
-history is its server's). A release build carries none of it.
+content scripts match web pages only), so there the bridge stays quiet
+and, once the page said so, follows no commit (no state is turned into
+JSON); use the panel above, or `ax dev --web`. A synced copy's jumps are
+refused (its history is its server's). A release build carries none of it.
 
 ## How far back
 

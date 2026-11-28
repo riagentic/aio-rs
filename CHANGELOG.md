@@ -335,6 +335,11 @@ version may break things.
   another name of an app than the one it runs under on that data, blamed
   a server, a release build or an old aio-rs. They now say `no app runs as
   <name> on this data, but <id> does: name it <id>`.
+- A dev build's Redux DevTools bridge turned each `client!` cell's whole
+  state into JSON on every commit, with no extension in the page (every
+  desktop window): a 1 MB cell's step took 112-133 ms in a debug build,
+  26-29 ms now (22 ms with no bridge). Once the page says it has no
+  extension, the bridge follows no commit.
 - `shutdown(budget)` waited for good on a reaction that never returned:
   saving a held `#[coalesce]` run and the last snapshot each waited for
   the file's turn with no limit. The first now waits until the deadline,

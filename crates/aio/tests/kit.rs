@@ -2536,6 +2536,37 @@ mod redux {
         assert_eq!(ui.text("n"), "2");
         assert!(ui.failures().is_empty(), "{:?}", ui.failures());
     }
+
+    /// No extension: once the page said so, a commit never turns the state
+    /// into JSON (a big cell's took tens of ms per commit in every dev build).
+    #[test]
+    fn without_the_extension_a_commit_never_reads_the_state() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static READS: AtomicUsize = AtomicUsize::new(0);
+        fn counted() -> View {
+            aio::kit::redux::register(aio::kit::redux::Bridged {
+                cell: "counted",
+                state: || {
+                    READS.fetch_add(1, Ordering::SeqCst);
+                    json!(tally().n)
+                },
+                steps: || None,
+                jump: |_, _, _| Ok(()),
+                dispatch: |_, _| Ok(()),
+            });
+            app()
+        }
+        let mut ui = TestUi::new(counted);
+        ui.click("bridge");
+        ui.wait(Duration::from_millis(300));
+        let before = READS.load(Ordering::SeqCst);
+        for _ in 0..3 {
+            ui.click("add");
+        }
+        ui.settle();
+        assert_eq!(ui.text("n"), "6");
+        assert_eq!(READS.load(Ordering::SeqCst) - before, 0, "the state read on a commit with no extension");
+    }
 }
 
 #[derive(aio::serde::Serialize, Clone, PartialEq)]
