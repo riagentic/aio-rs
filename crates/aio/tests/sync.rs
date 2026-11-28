@@ -3261,3 +3261,30 @@ async fn a_server_that_never_answers_fails_the_connect_in_time() {
     assert_eq!(e.kind(), std::io::ErrorKind::TimedOut, "{e}");
     held.abort();
 }
+
+/// A message is refused as its frame says its size: a client never makes
+/// the server hold more than its `max_message` (here 1 KB), whatever it
+/// claims to send.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_frame_past_the_limit_is_refused_before_it_is_read() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap().to_string();
+    let limits = aio::sync::Limits { max_message: 1024, ..Default::default() };
+    let opts = aio::sync::Options { token: "secret".into(), limits, ..Default::default() };
+    tokio::spawn(aio::sync::serve_with(Handle::<Board>::memory(), l, opts));
+    let (w, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/ws?token=secret&wire=2")).await.unwrap();
+    let mut s = match w.into_inner() {
+        tokio_tungstenite::MaybeTlsStream::Plain(s) => s,
+        _ => unreachable!(),
+    };
+    // A masked text frame that says 8 MB, and its first 1 KB.
+    let mut head = vec![0x81, 0x80 | 127];
+    head.extend((8u64 << 20).to_be_bytes());
+    head.extend([0; 4]);
+    s.write_all(&head).await.unwrap();
+    s.write_all(&[b'x'; 1024]).await.unwrap();
+    let mut rest = vec![];
+    let ended = tokio::time::timeout(Duration::from_secs(2), s.read_to_end(&mut rest)).await;
+    assert!(ended.is_ok(), "the server waited for the 8 MB");
+}

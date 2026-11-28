@@ -19,6 +19,11 @@ version may break things.
   thousand of them, no key needed, left the app no descriptors. A
   connection now has 30 s for each request's head and closes after 30 s
   idle, as hyper's default is (axum's `serve` left it off).
+- A link on `/ws` took a message of up to 64 MB whole before it was held
+  to `[server.limits] max_message` (4 MB by default): a client with the
+  key could make the server hold 64 MB per link. A message is refused by
+  its frame's head now, past the link's own limit, and the close still
+  names it (1009).
 
 ### Changed
 

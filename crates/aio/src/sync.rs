@@ -635,8 +635,13 @@ fn ws(doors: Doors) -> axum::routing::MethodRouter {
                 let why = "this app speaks aio-rs's wire 2 only: send `x-aio-wire: 2` or `?wire=2` (aio clients need aio-rs's feature `compat`)";
                 return (StatusCode::UPGRADE_REQUIRED, why).into_response();
             }
+            // No message is read past the link's limit (a mux frame's
+            // channel and kind ride on top): one said bigger is refused
+            // by its frame's head, never held whole.
+            let most = doors.max_message().saturating_add(if mux { 16 } else { 0 });
             let mut reply = ws
-                .max_message_size(MAX_MESSAGE)
+                .max_message_size(most)
+                .max_frame_size(most)
                 .on_upgrade(move |s| doors.serve(Socket::Ws(Box::new(s)), a, mux, wire2))
                 .into_response();
             if mux {
@@ -729,6 +734,7 @@ fn ui_socket(
                 };
                 let ended_with = auth.clone().zip(who.as_ref().filter(|_| auth.is_some() && recheck.is_none()).map(|(_, t)| t.clone()));
                 ws.max_message_size(limits.max_message)
+                    .max_frame_size(limits.max_message)
                     .on_upgrade(move |s| async move {
                         let (ours, wire) = tokio::io::duplex(1 << 20);
                         let user = who.and_then(|(user, _)| user);

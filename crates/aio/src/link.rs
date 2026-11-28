@@ -53,8 +53,22 @@ impl Sock {
             Self::Pipe(rx, _) => rx.recv().await,
             #[cfg(feature = "server")]
             Self::Ws(w) => {
-                use axum::extract::ws::Message as M;
-                match w.recv().await?.ok()? {
+                use axum::extract::ws::{CloseFrame, Message as M};
+                use tokio_tungstenite::tungstenite::error::{CapacityError, Error};
+                let m = match w.recv().await? {
+                    Ok(m) => m,
+                    // Refused by its frame's head (the socket's limit is the link's): said, as `next_ax` does.
+                    Err(e) => {
+                        if let Ok(e) = e.into_inner().downcast::<Error>()
+                            && let Error::Capacity(CapacityError::MessageTooLong { size, max_size }) = *e
+                        {
+                            let reason = format!("message too big: {size} bytes, the limit is {max_size}");
+                            _ = w.send(M::Close(Some(CloseFrame { code: 1009, reason: reason.into() }))).await;
+                        }
+                        return None;
+                    }
+                };
+                match m {
                     M::Text(t) => Some(Msg::Text(t.to_string())),
                     M::Ping(p) => Some(Msg::Ping(p.to_vec())),
                     M::Pong(p) => Some(Msg::Pong(p.to_vec())),
