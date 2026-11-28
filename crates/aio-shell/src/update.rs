@@ -339,6 +339,11 @@ pub fn on_start(cfg: &aio::config::Config, version: &str, dirs: &aio::paths::App
     if !installed(id) {
         return Ok(Next::Boot);
     }
+    // Held through the swap's start: no staging replaces the release meanwhile.
+    let Some(_staging) = staging(&d, false)? else {
+        eprintln!("[aio] updates: a release is being staged (ax update?): it installs at a later start");
+        return Ok(Next::Boot);
+    };
     let Some(m) = to_install(cfg, &d, &dirs.data, version) else { return Ok(Next::Boot) };
     let to = m.release.version.clone();
     // The app's say first (aio's canApply, awaited at every install): "not
@@ -1304,6 +1309,7 @@ fn build_git(
     build: &dyn Fn(&Path) -> io::Result<PathBuf>,
 ) -> io::Result<String> {
     let id = &cfg.app.id;
+    let _staging = staging(d, true)?;
     let work = d.join("git-build");
     _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work)?;
@@ -1598,6 +1604,11 @@ fn download(cfg: &aio::config::Config, (m, raw): &Got, d: &Path, version: &str, 
         .and_then(|(app, _)| crate::macmove::blocker(&app.to_string_lossy(), &crate::macmove::can_write))
     {
         return Err(io::Error::other(why));
+    }
+    let _staging = staging(d, true)?;
+    // Staged by another while this one waited its turn.
+    if d.join("versions").join(&r.version).join("release.json").exists() {
+        return Ok(());
     }
     // The release's own channel: the one it was found on, signed.
     let at = up::release_dir(src, &r.channel);
@@ -1904,6 +1915,23 @@ pub(crate) fn open(cfg: &aio::config::Config, version: &str, dirs: &aio::paths::
     }
     *CELL.write().unwrap_or_else(|e| e.into_inner()) = Some(s);
     Ok(())
+}
+
+/// One staging at a time in install dir `d`, across threads and processes
+/// (the background check, the cell's `apply`, `ax update`, a start
+/// installing): `staging.lock`, held until the file returned is dropped.
+/// `wait`: false gives `None` at once when another holds it.
+fn staging(d: &Path, wait: bool) -> io::Result<Option<std::fs::File>> {
+    std::fs::create_dir_all(d)?;
+    let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(d.join("staging.lock"))?;
+    match wait {
+        true => f.lock().map(|()| Some(f)),
+        false => match f.try_lock() {
+            Ok(()) => Ok(Some(f)),
+            Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+            Err(std::fs::TryLockError::Error(e)) => Err(e),
+        },
+    }
 }
 
 /// Put a checked release into `versions/<v>` (whole, or not at all), its
@@ -3337,6 +3365,31 @@ mod tests {
         let v = t.path().join("versions");
         std::fs::rename(v.join("1.5.0"), v.join(".1.5.0.partial")).unwrap();
         assert!(staged(t.path(), "1.0.0", &|_| true).is_none());
+    }
+
+    /// Stagings at once (the background check, the cell's `apply`, `ax
+    /// update`) take turns: each finds the release whole, none breaks another's.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn stagings_at_once_take_turns() {
+        let (k, public) = up::keygen().unwrap();
+        let t = tempfile::tempdir().unwrap();
+        let bundle = tgz(t.path(), "1.5.0");
+        let m = release(&k, "1.5.0", &bundle, up::Contract::default());
+        let cfg = config(&serve(&m, &bundle), &public, "");
+        let (d, got) = (t.path().join("install"), (m.clone(), aio::serde_json::to_vec(&m).unwrap()));
+        for _ in 0..3 {
+            _ = std::fs::remove_dir_all(&d);
+            std::thread::scope(|s| {
+                let all: Vec<_> = (0..4).map(|_| s.spawn(|| download(&cfg, &got, &d, "1.0.0", &|_| {}))).collect();
+                for h in all {
+                    h.join().unwrap().unwrap();
+                }
+            });
+            let staged = d.join("versions/1.5.0");
+            assert!(staged.join("release.json").is_file() && staged.join("notes").is_file());
+            assert_eq!(std::fs::read_dir(d.join("versions")).unwrap().count(), 1, "no stage left behind");
+        }
     }
 
     /// "Not this release" holds with `auto` too: what was staged before the

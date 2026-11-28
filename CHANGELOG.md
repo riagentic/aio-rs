@@ -131,6 +131,9 @@ version may break things.
   failed new version whose data can't be put back no longer boots the old
   version on the wrong data: the start says where the data is and tries
   again next time.
+- Two update stagings at once (the background check and the `updates`
+  cell's `apply`, or `ax update` and the app) broke each other's half-made
+  stage: they take turns (`staging.lock`).
 - An install helper given up at its start stayed a zombie for the app's
   whole run.
 - A line of the runtime's stderr that is not UTF-8 ended the forwarding
