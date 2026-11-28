@@ -67,8 +67,9 @@ pub fn fails(f: impl FnOnce()) -> String {
 /// share one world of the process (a demo world an app builds in its
 /// sandbox, a global they change) take it first,
 /// `let _world = aio::testing::exclusive();`, and run one at a time; the
-/// rest of the suite still runs in parallel. Once per test: a second take
-/// on the same thread deadlocks. A test that failed holding it passes it on.
+/// rest of the suite still runs in parallel. Once at a time per test: a
+/// second take while this thread holds it fails the test, saying so (it
+/// would wait for itself). A test that failed holding it passes it on.
 ///
 /// ```
 /// let _world = aio::testing::exclusive();
@@ -77,9 +78,34 @@ pub fn fails(f: impl FnOnce()) -> String {
 /// let _ = aio::testing::exclusive(); // dropped at once: refused
 /// ```
 #[must_use = "the world is the test's only while the guard lives: `let _world = exclusive();`"]
+#[track_caller]
 pub fn exclusive() -> std::sync::MutexGuard<'static, ()> {
+    use std::sync::TryLockError;
+    use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
     static WORLD: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    WORLD.lock().unwrap_or_else(|e| e.into_inner())
+    // Each take numbered: the one this thread made last, and the last made.
+    static TAKES: AtomicU64 = AtomicU64::new(0);
+    thread_local!(static MINE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) });
+    let taken = loop {
+        match WORLD.try_lock() {
+            Ok(g) => break g,
+            Err(TryLockError::Poisoned(e)) => break e.into_inner(),
+            // Taken since this thread's take (or never by it): wait for it.
+            Err(TryLockError::WouldBlock) if MINE.get() != TAKES.load(SeqCst) => {
+                break WORLD.lock().unwrap_or_else(|e| e.into_inner());
+            }
+            // Nobody took it since this thread did: still this thread's, unless
+            // another is between taking it and numbering its take.
+            Err(TryLockError::WouldBlock) => {
+                std::thread::sleep(Duration::from_millis(50));
+                if WORLD.try_lock().is_err() && MINE.get() == TAKES.load(SeqCst) {
+                    panic!("exclusive() taken twice on this thread: it waits for itself; take it once per test");
+                }
+            }
+        }
+    };
+    MINE.set(TAKES.fetch_add(1, SeqCst) + 1);
+    taken
 }
 
 /// Is the failure under way one a test asked for (`fails`)?
@@ -1425,6 +1451,23 @@ mod tests {
             .map(|t| t.join().unwrap())
             .max();
         assert_eq!(most, Some(1));
+    }
+
+    #[test]
+    fn a_second_take_of_the_world_on_one_thread_fails_and_one_after_its_drop_is_fine() {
+        let why = fails(|| {
+            let _world = exclusive();
+            let _again = exclusive();
+        });
+        assert!(why.contains("taken twice on this thread"), "{why}");
+        drop(exclusive());
+        let _world = exclusive();
+        // Another thread's take waits for this one, as before.
+        let other = std::thread::spawn(|| drop(exclusive()));
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(!other.is_finished(), "it waits");
+        drop(_world);
+        other.join().unwrap();
     }
 
     #[cfg(feature = "server")]
