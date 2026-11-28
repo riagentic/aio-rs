@@ -44,7 +44,7 @@ public final class MainActivity extends Activity {
     /** A second renderer loss within this long is a page that kills it on load. */
     private static final long RENDERER_LOSS_LOOP_MS = 10_000;
     /** Results of the system picker: the app's question, the page's file input; the camera's prompt. */
-    private static final int ASK = 1, FILES = 2, CAMERA = 3, SAVE = 4;
+    private static final int ASK = 1, FILES = 2, MEDIA = 3, SAVE = 4;
     /** What the page may show from the phone's files (`aio::ui::local_file_url`):
      *  images only, as on the desktop; it never reads other files. */
     private static final java.util.regex.Pattern IMAGE =
@@ -69,7 +69,7 @@ public final class MainActivity extends Activity {
     private long splashShown, splashMin;
     /** The page's file input, while the system picker is open: answered exactly once. */
     private ValueCallback<Uri[]> pendingFiles;
-    private PermissionRequest pendingCamera;
+    private PermissionRequest pendingMedia;
     /** A `data:` download's bytes, while the system asks where to save them. */
     private byte[] pendingSave;
     /** The splash's fade out, ms. */
@@ -221,33 +221,43 @@ public final class MainActivity extends Activity {
                 return true;
             }
 
-            // The camera (getUserMedia): only when the app's window allows
-            // "media" (as on the desktop) and the APK declares the camera
-            // ([build.android] camera); Android asks the user once.
+            // The camera and the microphone (getUserMedia): each only when the
+            // app's window allows it ("camera", "microphone"; "media" is both,
+            // as on the desktop) and the APK declares it ([build.android]
+            // camera, microphone); Android asks the user once.
             @Override
             public void onPermissionRequest(PermissionRequest r) {
-                List<String> asked = Arrays.asList(r.getResources());
-                // The WebView grants a request whole or not at all: anything
-                // besides the camera denies it, before a prompt it can't use.
-                if (!asked.equals(java.util.Collections.singletonList(PermissionRequest.RESOURCE_VIDEO_CAPTURE))) {
-                    Log.w("aio", "permission DENIED to the page: " + asked + ": this app grants the camera"
-                            + " (video capture) only, and the WebView refuses a request it cannot grant whole:"
-                            + " ask for { video: true } alone");
-                    r.deny();
-                    return;
+                List<String> os = new ArrayList<>();
+                String why = null;
+                for (String res : r.getResources()) {
+                    boolean video = PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res);
+                    // The WebView grants a request whole or not at all: anything
+                    // else denies it, before a prompt it can't use.
+                    if (!video && !PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                        why = res + ": this app grants the camera and the microphone only, and the WebView refuses"
+                                + " a request it cannot grant whole: ask for { video, audio } alone";
+                        break;
+                    }
+                    String name = video ? "camera" : "microphone";
+                    String perm = video ? Manifest.permission.CAMERA : Manifest.permission.RECORD_AUDIO;
+                    if (!Host.allows(name)) {
+                        why = "the app's window does not allow \"" + name + "\" (Window { permissions })";
+                    } else if (!declared(perm)) {
+                        why = "the APK does not declare the " + name + " ([build.android] " + name + " = true)";
+                    } else if (checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) {
+                        os.add(perm);
+                    }
+                    if (why != null) break;
                 }
-                String why = !Host.allows("media") ? "the app's window does not allow \"media\" (Window { permissions })"
-                        : !declared(Manifest.permission.CAMERA) ? "the APK does not declare it ([build.android] camera = true)"
-                        : null;
                 if (why != null) {
-                    Log.e("aio", "camera DENIED to the page: " + why);
+                    Log.e("aio", "permission DENIED to the page: " + why);
                     r.deny();
-                } else if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                } else if (os.isEmpty()) {
                     r.grant(r.getResources());
                 } else {
-                    if (pendingCamera != null) pendingCamera.deny();
-                    pendingCamera = r;
-                    requestPermissions(new String[] {Manifest.permission.CAMERA}, CAMERA);
+                    if (pendingMedia != null) pendingMedia.deny();
+                    pendingMedia = r;
+                    requestPermissions(os.toArray(new String[0]), MEDIA);
                 }
             }
         });
@@ -504,12 +514,14 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
-        if (code != CAMERA || pendingCamera == null) return;
-        PermissionRequest r = pendingCamera;
-        pendingCamera = null;
-        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) r.grant(r.getResources());
+        if (code != MEDIA || pendingMedia == null) return;
+        PermissionRequest r = pendingMedia;
+        pendingMedia = null;
+        boolean all = results.length > 0;
+        for (int g : results) all &= g == PackageManager.PERMISSION_GRANTED;
+        if (all) r.grant(r.getResources());
         else {
-            Log.w("aio", "camera DENIED to the page: the user said no");
+            Log.w("aio", "permission DENIED to the page: the user said no to " + Arrays.toString(permissions));
             r.deny();
         }
     }

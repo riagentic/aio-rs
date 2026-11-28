@@ -317,8 +317,9 @@ pub fn splash_files(
     files
 }
 
-/// The manifest's lines for `cfg`: the camera's permission (its hardware
-/// optional: the app still installs where there is none), the fingerprint
+/// The manifest's lines for `cfg`: the camera's and the microphone's
+/// permissions (their hardware optional: the app still installs where there
+/// is none; the WebView records audio only with `MODIFY_AUDIO_SETTINGS`), the fingerprint
 /// or face's (`aio::secrets::set_biometric`), the launch mode and one VIEW
 /// filter per scheme, the app's (`[app] schemes`) and Android's own (a link
 /// reaches the copy that is open), USB host (optional) with the devices of
@@ -329,6 +330,13 @@ fn manifest_parts(cfg: &AndroidBuild, app: &[String], splashed: bool, usb: &[Str
     let camera = if cfg.camera {
         "\n  <uses-permission android:name=\"android.permission.CAMERA\" />\n  \
          <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />"
+    } else {
+        ""
+    };
+    let microphone = if cfg.microphone {
+        "\n  <uses-permission android:name=\"android.permission.RECORD_AUDIO\" />\n  \
+         <uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\" />\n  \
+         <uses-feature android:name=\"android.hardware.microphone\" android:required=\"false\" />"
     } else {
         ""
     };
@@ -365,7 +373,7 @@ fn manifest_parts(cfg: &AndroidBuild, app: &[String], splashed: bool, usb: &[Str
         .collect();
     let theme = if splashed { SPLASH_THEME } else { system_theme(cfg.color_scheme) };
     [
-        ("{{CAMERA}}", camera.into()),
+        ("{{CAMERA}}", format!("{camera}{microphone}")),
         ("{{BIOMETRIC}}", biometric.into()),
         ("{{USB}}", host.into()),
         ("{{LAUNCH_MODE}}", mode.into()),
@@ -1289,7 +1297,7 @@ mod tests {
     }
 
     #[test]
-    fn the_manifest_opens_the_apps_schemes_declares_the_camera_and_fixes_the_theme_only_when_asked() {
+    fn the_manifest_opens_the_apps_schemes_declares_the_camera_and_microphone_and_fixes_the_theme_only_when_asked() {
         // aio tests/android-deep-links.test.ts, build-android-camera.test.ts.
         let app =
             App { id: "notes".into(), name: "Notes".into(), version: "1.2.3".into(), icon: None, schemes: vec![] };
@@ -1299,7 +1307,7 @@ mod tests {
             String::from_utf8(m).unwrap()
         };
         let none = manifest(&AndroidBuild::default());
-        for absent in ["action.VIEW", "launchMode", "CAMERA", "BIOMETRIC", "uses-feature", "{{"] {
+        for absent in ["action.VIEW", "launchMode", "CAMERA", "AUDIO", "BIOMETRIC", "uses-feature", "{{"] {
             assert!(!none.contains(absent), "{absent} in {none}");
         }
         assert!(
@@ -1309,6 +1317,7 @@ mod tests {
         let cfg = AndroidBuild {
             schemes: vec!["myapp".into(), "other".into()],
             camera: true,
+            microphone: true,
             biometric: true,
             color_scheme: ColorScheme::Dark,
             ..Default::default()
@@ -1324,6 +1333,12 @@ mod tests {
             all.contains("android:name=\"android.hardware.camera\" android:required=\"false\""),
             "it still installs where there is no camera"
         );
+        for p in ["RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS"] {
+            assert!(all.contains(&format!("<uses-permission android:name=\"android.permission.{p}\" />")), "{all}");
+        }
+        assert!(all.contains("android:name=\"android.hardware.microphone\" android:required=\"false\""));
+        let mic = manifest(&AndroidBuild { microphone: true, ..Default::default() });
+        assert!(mic.contains("RECORD_AUDIO") && !mic.contains("CAMERA"), "the microphone alone: {mic}");
         assert!(all.contains("@android:style/Theme.DeviceDefault\""), "dark whatever the phone says");
         let light = manifest(&AndroidBuild { color_scheme: ColorScheme::Light, ..Default::default() });
         assert!(light.contains("@android:style/Theme.DeviceDefault.Light\""));
@@ -1395,14 +1410,19 @@ mod tests {
                 && result.contains("pendingFiles = null")
         );
         assert!(result.contains("getClipData()"), "several files");
-        // The camera: anything more is denied whole before any prompt; the
-        // window and the manifest decide, each named when it says no.
-        let camera = method(java, "public void onPermissionRequest(");
-        let deny = camera.find("r.deny()").unwrap();
-        assert!(deny < camera.find("requestPermissions(").unwrap() && deny < camera.find("r.grant(").unwrap());
-        assert!(camera.contains("refuses a request it cannot grant whole"));
-        assert!(camera.contains("Host.allows(\"media\")") && camera.contains("declared(Manifest.permission.CAMERA)"));
-        assert!(camera.contains("[build.android] camera = true") && camera.contains("Window { permissions }"));
+        // The camera and the microphone: anything more is denied whole
+        // before any prompt; the window and the manifest decide each, named
+        // when it says no; Android asks for those not granted yet at once.
+        let media = method(java, "public void onPermissionRequest(");
+        let deny = media.find("r.deny()").unwrap();
+        assert!(deny < media.find("requestPermissions(").unwrap() && deny < media.find("r.grant(").unwrap());
+        assert!(media.contains("refuses\"") && media.contains("a request it cannot grant whole"));
+        assert!(media.contains("String name = video ? \"camera\" : \"microphone\""));
+        assert!(media.contains("Manifest.permission.CAMERA : Manifest.permission.RECORD_AUDIO"));
+        assert!(media.contains("Host.allows(name)") && media.contains("declared(perm)"));
+        assert!(media.contains("([build.android] \" + name + \" = true)") && media.contains("Window { permissions }"));
+        let result = method(java, "public void onRequestPermissionsResult(");
+        assert!(result.contains("all &= g == PackageManager.PERMISSION_GRANTED"), "every one asked, or none");
         // A font size change keeps the page and its text follows.
         let config = method(java, "public void onConfigurationChanged(");
         assert!(config.contains("setTextZoom(Math.round(c.fontScale * 100))"));

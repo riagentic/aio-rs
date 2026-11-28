@@ -1275,6 +1275,10 @@ pub struct AndroidBuild {
     /// the APK declares it, and Android asks the user once. Off: refused.
     #[serde(default)]
     pub camera: bool,
+    /// The page may ask for the microphone (`getUserMedia({ audio: true })`):
+    /// the APK declares it, and Android asks the user once. Off: refused.
+    #[serde(default)]
+    pub microphone: bool,
     /// `aio::secrets::set_biometric` may ask for the user's fingerprint or
     /// face: the APK declares it (`USE_BIOMETRIC`). Off: refused.
     #[serde(default)]

@@ -36,6 +36,7 @@ aio_config::config::AndroidBuild.camera: bool
 aio_config::config::AndroidBuild.color_scheme: ColorScheme
 aio_config::config::AndroidBuild.key_alias: Option<String>
 aio_config::config::AndroidBuild.keystore: Option<String>
+aio_config::config::AndroidBuild.microphone: bool
 aio_config::config::AndroidBuild.schemes: Vec<String>
 aio_config::config::AndroidBuild.strict: bool
 aio_config::config::AndroidBuild.universal: bool

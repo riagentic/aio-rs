@@ -170,6 +170,10 @@ version may break things.
   (`"media"` is still both): a voice app's page gets the microphone and
   not the camera. On the desktop and on Android; a refusal names the one
   missing ([desktop](docs/clients/desktop.md)).
+- `[build.android] microphone = true`: the APK declares the microphone
+  (`RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`) and the page may record
+  (`getUserMedia({ audio: true })`, with the video or alone); Android
+  granted the camera only.
 
 ### Changed
 
