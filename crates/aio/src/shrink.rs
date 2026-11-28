@@ -27,10 +27,10 @@ pub const fn css(src: &[u8], out: &mut [u8]) -> usize {
         }
         if c == b'/' && i < src.len() && src[i] == b'*' {
             i += 1;
-            while i < src.len() && !(src[i - 1] == b'*' && src[i] == b'/') {
+            while i + 1 < src.len() && !(src[i] == b'*' && src[i + 1] == b'/') {
                 i += 1;
             }
-            (i, space) = (i + 1, true);
+            (i, space) = (i + 2, true);
             continue;
         }
         if c.is_ascii_whitespace() {
@@ -172,6 +172,9 @@ mod tests {
         assert_eq!(css_of(".a { b: c; /* x */ }\n.d{e:f;;}"), ".a{b:c}.d{e:f;}");
         assert_eq!(css_of("@layer a { @layer b; }\n@import \"x;y\";"), "@layer a{@layer b;}@import \"x;y\";");
         assert_eq!(css_of(".a { b: url(\"c;\"); }"), ".a{b:url(\"c;\")}");
+        // A comment's `/*` never ends it too.
+        assert_eq!(css_of("/*/ .x { } */ .a{b:c}"), ".a{b:c}");
+        assert_eq!(css_of(".a{b:c} /*/"), ".a{b:c}");
     }
 
     #[cfg(feature = "kit")]
