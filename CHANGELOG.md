@@ -375,6 +375,12 @@ version may break things.
   desktop window): a 1 MB cell's step took 112-133 ms in a debug build,
   26-29 ms now (22 ms with no bridge). Once the page says it has no
   extension, the bridge follows no commit.
+- Windows: a call made offline right before `std::process::exit` was
+  mostly lost, now and then with the process stuck at its exit. The
+  copy's writer thread, killed by the exit while it made the file's
+  security descriptor, left the system's lock for it held; the exit's own
+  save then needed it. The descriptor is now made once, when the copy
+  opens.
 - `shutdown(budget)` waited for good on a reaction that never returned:
   saving a held `#[coalesce]` run and the last snapshot each waited for
   the file's turn with no limit. The first now waits until the deadline,

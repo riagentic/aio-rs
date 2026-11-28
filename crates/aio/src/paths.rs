@@ -348,8 +348,7 @@ fn create_only_me(p: &std::path::Path) -> io::Result<std::fs::File> {
     use windows_sys::Win32::Storage::FileSystem::{
         CREATE_NEW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
     };
-    let sd = crate::ipc::win::OnlyMe::new()?;
-    let sa = sd.attributes();
+    let sa = only_me()?.attributes();
     let wide: Vec<u16> = p.as_os_str().encode_wide().chain([0]).collect();
     // As std opens a file: shared for reading, writing and deleting.
     let share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
@@ -362,6 +361,21 @@ fn create_only_me(p: &std::path::Path) -> io::Result<std::fs::File> {
     }
     // SAFETY: a fresh handle, owned from here on.
     Ok(unsafe { std::fs::File::from_raw_handle(h) })
+}
+
+/// [`create_only_me`]'s descriptor, made once per process. Made before a
+/// thread that may be killed at the exit writes such a file (a saved
+/// copy's writer, [`crate::sync`]): Windows ends a process whose exit
+/// enters the system's SDDL code another thread was killed in, so the
+/// exit's own last save would be lost.
+#[cfg(windows)]
+pub(crate) fn only_me() -> io::Result<&'static crate::ipc::win::OnlyMe> {
+    static SD: std::sync::OnceLock<crate::ipc::win::OnlyMe> = std::sync::OnceLock::new();
+    if let Some(sd) = SD.get() {
+        return Ok(sd);
+    }
+    let sd = crate::ipc::win::OnlyMe::new()?;
+    Ok(SD.get_or_init(|| sd))
 }
 
 /// Flush a file's bytes to disk (opened for writing: Windows flushes no

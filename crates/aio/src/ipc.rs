@@ -394,6 +394,12 @@ pub(crate) mod win {
     /// no one else, the protected way (no inherited entries).
     pub(crate) struct OnlyMe(PSECURITY_DESCRIPTOR);
 
+    // SAFETY: the descriptor is never written after it is made, only read
+    // by the calls it is given to, and freed once, on drop.
+    unsafe impl Send for OnlyMe {}
+    // SAFETY: as for `Send`: shared, it is only read.
+    unsafe impl Sync for OnlyMe {}
+
     impl OnlyMe {
         pub(crate) fn new() -> io::Result<Self> {
             Self::with("")
