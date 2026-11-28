@@ -543,7 +543,7 @@ fn install(
 /// Tests: this process is killed here when `AIO_TEST_KILL_AT` names `step`,
 /// as a crash or a power cut between two steps of an install would.
 #[cfg(all(test, unix))]
-fn reached(step: &str) {
+pub(crate) fn reached(step: &str) {
     if std::env::var("AIO_TEST_KILL_AT").is_ok_and(|s| s == step) {
         // SAFETY: a signal to this very process.
         unsafe { libc::kill(libc::getpid(), libc::SIGKILL) };
@@ -551,7 +551,7 @@ fn reached(step: &str) {
 }
 
 #[cfg(not(all(test, unix)))]
-fn reached(_: &str) {}
+pub(crate) fn reached(_: &str) {}
 
 /// The app's veto ([`up::veto`]), awaited on aio's runtime from a thread of
 /// its own (this one may be inside another runtime); a veto that panics

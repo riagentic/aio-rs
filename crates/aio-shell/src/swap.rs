@@ -1,13 +1,15 @@
 //! The update swap on macOS, Windows and of a Linux AppImage, as the
 //! Linux helper does with `current`: run from the staged new version (never
-//! from the place it
-//! fills), it waits for the old app to exit, copies the new version into the
-//! app's place (the old one set aside beside it), starts it and waits for it
-//! to claim its first boot. A version that exits before that is started once
-//! more ([`BOOTS`]); if it still doesn't claim it, the helper stops it, puts
-//! the old version back and starts that. A swap that could not be made (the
-//! place held) says so in [`SWAP_FAILED`] instead, so the release is tried
-//! again. Some version always ends up running.
+//! from the place it fills), it waits for the old app to exit, copies the
+//! new version beside the app's place, swaps the two (the old one set aside
+//! beside it: in one step, but for a folder on Windows), starts it and
+//! waits for it to claim its first boot. A version that exits before that,
+//! or can't be started, is started once more ([`BOOTS`]); if it still
+//! doesn't claim it, the helper stops it, puts the old version back and
+//! starts that. A swap that could not be made (the place held) says so in
+//! [`SWAP_FAILED`] instead, so the release is tried again. A stop at any
+//! point leaves a whole version in place, and some version always ends up
+//! running.
 use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -55,8 +57,65 @@ pub struct Plan {
 
 /// Where the old version waits beside `live` until the new one is kept.
 pub fn aside(live: &Path) -> PathBuf {
+    beside(live, "old")
+}
+
+/// `.<name>.aio-<what>` beside `live`: on its disk, so a rename moves it.
+fn beside(live: &Path, what: &str) -> PathBuf {
     let name = live.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    live.with_file_name(format!(".{name}.aio-old"))
+    live.with_file_name(format!(".{name}.aio-{what}"))
+}
+
+/// `next` takes `live`'s place, the version there moved to `old`: in one
+/// step where the OS can (a file: linked aside, then replaced by a rename;
+/// a folder: Linux's `RENAME_EXCHANGE`, macOS's `RENAME_SWAP`), else (a
+/// folder on Windows) in two renames back to back. A failure leaves `live`
+/// as it was.
+fn swap_in(next: &Path, live: &Path, old: &Path) -> io::Result<()> {
+    if !std::fs::symlink_metadata(live)?.is_dir() {
+        std::fs::hard_link(live, old).or_else(|_| std::fs::copy(live, old).map(drop))?;
+        return std::fs::rename(next, live);
+    }
+    if exchange(next, live)? {
+        return std::fs::rename(next, old);
+    }
+    std::fs::rename(live, old)?;
+    std::fs::rename(next, live).inspect_err(|_| _ = std::fs::rename(old, live))
+}
+
+/// Swap two paths in one step: false where the OS or the file system can't.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn exchange(a: &Path, b: &Path) -> io::Result<bool> {
+    use std::os::unix::ffi::OsStrExt;
+    let c = |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes()).map_err(io::Error::other);
+    let (a, b) = (c(a)?, c(b)?);
+    // SAFETY: two NUL-terminated paths that outlive the call.
+    #[cfg(target_os = "linux")]
+    let r = unsafe {
+        libc::syscall(
+            libc::SYS_renameat2,
+            libc::AT_FDCWD,
+            a.as_ptr(),
+            libc::AT_FDCWD,
+            b.as_ptr(),
+            libc::RENAME_EXCHANGE,
+        )
+    };
+    // SAFETY: as above.
+    #[cfg(target_os = "macos")]
+    let r = unsafe { libc::renamex_np(a.as_ptr(), b.as_ptr(), libc::RENAME_SWAP) };
+    if r == 0 {
+        return Ok(true);
+    }
+    match io::Error::last_os_error() {
+        e if matches!(e.raw_os_error(), Some(libc::EINVAL | libc::ENOSYS | libc::ENOTSUP)) => Ok(false),
+        e => Err(e),
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn exchange(_: &Path, _: &Path) -> io::Result<bool> {
+    Ok(false)
 }
 
 fn remove(p: &Path) -> io::Result<()> {
@@ -151,31 +210,38 @@ pub fn run(plan: &Plan) -> io::Result<()> {
         false => start(&plan.launch, &plan.args).map(Some),
     };
     aio::lifecycle::wait_gone(plan.parent, Duration::from_secs(60));
-    let old = aside(&plan.live);
-    let unmade = plan.failed.with_file_name(SWAP_FAILED);
+    let (old, next) = (aside(&plan.live), beside(&plan.live, "new"));
+    let unmade = || _ = std::fs::rename(&plan.first_boot, plan.failed.with_file_name(SWAP_FAILED));
+    // Copied beside the place first: a stop midway leaves the old version whole where it was.
+    if let Err(e) = remove(&next).and_then(|()| copy(&plan.new, &next)) {
+        eprintln!("ax update: could not put {} in place: {e}", plan.new.display());
+        _ = remove(&next);
+        unmade();
+        return start().map(drop);
+    }
+    crate::update::reached("copied");
     // Nothing moved yet (an aside a swap before left that can't go, too):
     // the old version stays and starts, the swap marked unmade.
-    if let Err(e) = remove(&old).and_then(|()| std::fs::rename(&plan.live, &old)) {
-        _ = std::fs::rename(&plan.first_boot, &unmade);
+    if let Err(e) = remove(&old).and_then(|()| swap_in(&next, &plan.live, &old)) {
+        _ = remove(&next);
+        unmade();
         start()?;
         return Err(io::Error::new(e.kind(), format!("could not set {} aside: {e}", plan.live.display())));
     }
-    let back = || -> io::Result<()> {
-        remove(&plan.live)?;
-        std::fs::rename(&old, &plan.live)?;
-        start().map(drop)
-    };
-    if let Err(e) = copy(&plan.new, &plan.live) {
-        eprintln!("ax update: could not put {} in place: {e}", plan.new.display());
-        _ = std::fs::rename(&plan.first_boot, &unmade);
-        return back();
-    }
+    crate::update::reached("swapped");
     let end = Instant::now() + plan.wait;
     // Supervised, a new version that dies is started again until the wait ends.
-    let mut child = start()?;
+    let mut child = None;
     let exited =
         |c: &mut Option<std::process::Child>| c.as_mut().map_or(Ok(None), |c| c.try_wait()).map(|e| e.is_some());
     for boot in 1..=BOOTS {
+        child = match start() {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("ax update: the new version could not be started: {e}");
+                break;
+            }
+        };
         while plan.first_boot.exists() && Instant::now() < end && !exited(&mut child)? {
             std::thread::sleep(Duration::from_millis(200));
         }
@@ -187,7 +253,6 @@ pub fn run(plan: &Plan) -> io::Result<()> {
             break;
         }
         eprintln!("ax update: the new version exited before its first boot; starting it once more");
-        child = start()?;
     }
     // Claiming `first-boot` first decides it: the new version, or this.
     if std::fs::rename(&plan.first_boot, &plan.failed).is_ok() {
@@ -201,7 +266,15 @@ pub fn run(plan: &Plan) -> io::Result<()> {
             _ = child.kill();
             _ = child.wait();
         }
-        return back();
+        // The new version leaves only once the old one is back in its place.
+        let failed = beside(&plan.live, "failed");
+        let back = remove(&failed).and_then(|()| swap_in(&old, &plan.live, &failed));
+        if back.is_ok() {
+            _ = remove(&failed);
+        }
+        // Whatever is in place starts: the old version, else (it could not come back) the new one.
+        start()?;
+        return back.map_err(|e| io::Error::new(e.kind(), format!("could not put the old version back: {e}")));
     }
     remove(&old)
 }
@@ -445,6 +518,89 @@ mod tests {
         run(&plan(d, new)).unwrap();
         assert_eq!(ran(&mark, 2), "new\napp a file.md\n", "started once, then the old one");
         assert!(d.join("update-failed").exists() && in_place(d, "app"));
+    }
+
+    /// The swap [`a_swap_killed_at_any_step_leaves_a_whole_version_in_place`]
+    /// runs in a process of its own (`AIO_TEST_SWAP`: its plan), killed at a step.
+    #[test]
+    fn swap_child() {
+        let Ok(p) = std::env::var("AIO_TEST_SWAP") else { return };
+        _ = run(&aio::serde_json::from_str(&p).unwrap());
+        unreachable!("killed before");
+    }
+
+    /// Killed (SIGKILL) before and after the swap, a whole bundle is in the
+    /// app's place: the old one, then the new one; never half of either.
+    #[cfg(unix)]
+    #[test]
+    fn a_swap_killed_at_any_step_leaves_a_whole_version_in_place() {
+        use std::os::unix::process::ExitStatusExt;
+        for (step, now) in [("copied", "old"), ("swapped", "new")] {
+            let t = tempfile::tempdir().unwrap();
+            let (d, mark) = (t.path(), t.path().join("ran"));
+            let fb = d.join("first-boot");
+            let bundle = |at: &Path, name: &str| {
+                let exe = at.join("Counter.app/Contents/MacOS");
+                std::fs::create_dir_all(&exe).unwrap();
+                version(&exe, "counter", true, &mark, &fb);
+                for n in 0..50 {
+                    std::fs::write(exe.join(format!("{name}-{n}")), name).unwrap();
+                }
+                at.join("Counter.app")
+            };
+            let (live, new) = (bundle(d, "old"), bundle(&d.join("staged"), "new"));
+            std::fs::write(&fb, "2").unwrap();
+            let launch = live.join("Contents/MacOS/counter");
+            let p = Plan { launch, live: live.clone(), new, ..plan(d, PathBuf::new()) };
+            let st = Command::new(std::env::current_exe().unwrap())
+                .args(["swap::tests::swap_child", "--exact", "--nocapture", "--test-threads=1"])
+                .env("AIO_TEST_SWAP", aio::serde_json::to_string(&p).unwrap())
+                .env("AIO_TEST_KILL_AT", step)
+                .stdout(std::process::Stdio::null())
+                .status()
+                .unwrap();
+            assert_eq!(st.signal(), Some(libc::SIGKILL), "killed at {step}");
+            let files = std::fs::read_dir(live.join("Contents/MacOS")).unwrap().count();
+            assert_eq!(files, 51, "a whole bundle ({step})");
+            assert!(live.join(format!("Contents/MacOS/{now}-49")).exists(), "{now} in place ({step})");
+        }
+    }
+
+    /// A new version that can't even be started (its binary not runnable)
+    /// is undone like one that never booted.
+    #[cfg(unix)]
+    #[test]
+    fn a_new_version_that_cannot_be_started_is_undone() {
+        let t = tempfile::tempdir().unwrap();
+        let (d, mark) = (t.path(), t.path().join("ran"));
+        let fb = d.join("first-boot");
+        std::fs::create_dir(d.join("staged")).unwrap();
+        version(d, "app", true, &mark, &fb);
+        let new = d.join("staged/new");
+        std::fs::write(&new, "not a program").unwrap();
+        std::fs::write(&fb, "2").unwrap();
+        run(&plan(d, new)).unwrap();
+        assert_eq!(ran(&mark, 1), "app a file.md\n", "the old one runs");
+        assert!(d.join("update-failed").exists() && in_place(d, "app"));
+    }
+
+    /// The old version can't come back (its aside gone): the new one stays
+    /// in place and runs, never an empty place.
+    #[cfg(unix)]
+    #[test]
+    fn a_rollback_that_fails_leaves_the_new_version_in_place() {
+        let t = tempfile::tempdir().unwrap();
+        let (d, mark) = (t.path(), t.path().join("ran"));
+        let fb = d.join("first-boot");
+        std::fs::create_dir(d.join("staged")).unwrap();
+        version(d, "app", true, &mark, &fb);
+        let new = script(&d.join("staged"), "new");
+        let gone = format!("rm -f '{}'", aside(&script(d, "app")).display());
+        write_script(&new, &format!("{}\n{gone}\n{}\n", echo_cmd("new", &mark), exit_cmd(3)));
+        std::fs::write(&fb, "2").unwrap();
+        assert!(run(&plan(d, new)).unwrap_err().to_string().contains("could not put the old version back"));
+        assert_eq!(ran(&mark, 3), "new\nnew\nnew\n", "two boots, then it runs again");
+        assert!(in_place(d, "new") && d.join("update-failed").exists());
     }
 
     #[test]

@@ -134,6 +134,12 @@ version may break things.
 - Two update stagings at once (the background check and the `updates`
   cell's `apply`, or `ax update` and the app) broke each other's half-made
   stage: they take turns (`staging.lock`).
+- An update swap (macOS, Windows, AppImage) killed while copying left
+  half a bundle in the app's place; a new version that could not be
+  started left nothing running; a rollback that failed left no app. The
+  new version is swapped in in one step (two renames back to back for a
+  folder on Windows), one that can't start is rolled back, and a rollback
+  that fails keeps the new version in place and running.
 - An install helper given up at its start stayed a zombie for the app's
   whole run.
 - A line of the runtime's stderr that is not UTF-8 ended the forwarding
