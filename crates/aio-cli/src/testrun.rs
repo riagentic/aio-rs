@@ -1,11 +1,15 @@
-//! `ax test <app> [filter] [--video out] [--pace ms]`: the app's tests
-//! (`cargo test`); `--video` records each UI test with no change to it (aio
+//! `ax test <app> [filter] [--video out] [--pace ms] [--jobs n]`: the app's
+//! tests (`cargo test`); `--video` records each UI test with no change to it (aio
 //! `deno test -- --video`): a frame per step, `out` a folder (one video per
 //! test) or one .mp4/.webm file, each step `--pace` ms on screen. Every
 //! package of the app is tested (its library holds the tests, its launcher
 //! the binary), and a run in which no test ran fails: a green run tested.
+//! Built once, its test binaries then run one after another, as cargo
+//! runs them, their output shown as it comes; `--jobs n` (or
+//! `AIO_TEST_JOBS`) runs n side by side, each one's output shown whole as
+//! it ends, and opens at most n UI tests' pages at once on the machine.
 use std::io::BufRead;
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 
 /// The name the app's package gives aio (`aio = { package = "aio-rs" }`).
 pub fn aio_dep(pkg: &serde_json::Value) -> Option<String> {
@@ -50,6 +54,103 @@ pub fn args(pkgs: &[String], aio: &str, filter: Option<&str>, video: bool) -> Ve
     a
 }
 
+/// The target selections that run each of the packages' test targets
+/// by itself (pure): each one `cargo test` runs (`test = true`: a
+/// library, binaries, integration tests), and the libraries' doc tests.
+/// Each is run with every package selected, as the build was: cargo then
+/// unifies the same features and builds nothing again.
+pub fn targets(meta: &serde_json::Value, pkgs: &[String]) -> Vec<Vec<String>> {
+    let mut out: Vec<Vec<String>> = Vec::new();
+    let mut add = |t: Vec<String>| {
+        if !out.contains(&t) {
+            out.push(t);
+        }
+    };
+    let ours =
+        meta["packages"].as_array().into_iter().flatten().filter(|p| pkgs.iter().any(|n| p["name"] == n.as_str()));
+    for t in ours.flat_map(|p| p["targets"].as_array().into_iter().flatten()) {
+        let (name, kinds) = (t["name"].as_str().unwrap_or_default(), t["kind"].as_array().cloned().unwrap_or_default());
+        let lib = kinds.iter().any(|k| k.as_str().is_some_and(|k| k.ends_with("lib") || k == "proc-macro"));
+        let flag = match kinds.first().and_then(|k| k.as_str()) {
+            _ if lib => vec!["--lib".to_string()],
+            Some(k @ ("bin" | "test" | "example" | "bench")) => vec![format!("--{k}"), name.to_string()],
+            _ => continue,
+        };
+        if t["test"] == true {
+            add(flag);
+        }
+        if lib && t["doctest"] == true {
+            add(vec!["--doc".into()]);
+        }
+    }
+    out
+}
+
+/// How many test binaries run at once (and pages open on the machine),
+/// and who said so: `--jobs`, else `AIO_TEST_JOBS`; `None`: one binary
+/// at a time, the pages as many as the CPUs free. Side by side was no
+/// faster on a loaded machine (16 binaries of one UI test each, best of
+/// 3: 13.6 s one at a time, 14.7 s four at a time), so it is asked for.
+fn jobs(flag: Option<&str>) -> Result<Option<(usize, &'static str)>, String> {
+    let n = |v: &str| v.trim().parse::<usize>().ok().filter(|n| *n > 0);
+    match (flag, std::env::var("AIO_TEST_JOBS").ok().as_deref().and_then(n)) {
+        (Some(f), _) => n(f).map(|n| Some((n, "--jobs"))).ok_or(format!("--jobs {f}: how many at once, 1 or more")),
+        (None, e) => Ok(e.map(|n| (n, "AIO_TEST_JOBS"))),
+    }
+}
+
+/// Run each of `runs` (cargo's arguments), `jobs` at once: one at a time
+/// its output shows as it comes, side by side each one's shows whole as it
+/// ends. Did all pass, and what libtest said.
+fn side_by_side(runs: Vec<Vec<String>>, jobs: usize, env: &[(&str, String)]) -> (bool, String) {
+    let cargo = |a: &[String]| {
+        let mut c = Command::new("cargo");
+        c.args(a).envs(env.iter().map(|(k, v)| (k, v)));
+        c
+    };
+    let (mut ok, mut said) = (true, String::new());
+    if jobs == 1 || runs.len() == 1 {
+        for a in &runs {
+            let Ok(mut child) = cargo(a).stdout(Stdio::piped()).spawn() else {
+                ok = false;
+                continue;
+            };
+            for line in std::io::BufReader::new(child.stdout.take().expect("piped")).lines().map_while(Result::ok) {
+                println!("{line}");
+                said.push_str(&line);
+                said.push('\n');
+            }
+            ok &= child.wait().is_ok_and(|s| s.success());
+        }
+        return (ok, said);
+    }
+    let queue = std::sync::Mutex::new(runs.iter());
+    let (to, done) = std::sync::mpsc::channel::<std::io::Result<Output>>();
+    std::thread::scope(|s| {
+        for _ in 0..jobs {
+            let (to, queue, cargo) = (to.clone(), &queue, &cargo);
+            s.spawn(move || {
+                while let Some(a) = queue.lock().unwrap_or_else(|e| e.into_inner()).next() {
+                    _ = to.send(cargo(a).output());
+                }
+            });
+        }
+        drop(to);
+        for o in done {
+            let Ok(o) = o else {
+                ok = false;
+                continue;
+            };
+            let out = String::from_utf8_lossy(&o.stdout);
+            eprint!("{}", String::from_utf8_lossy(&o.stderr));
+            print!("{out}");
+            ok &= o.status.success();
+            said.push_str(&out);
+        }
+    });
+    (ok, said)
+}
+
 /// `cargo mutants`' arguments for the app's packages (pure).
 pub fn mutants_args(pkgs: &[String]) -> Vec<String> {
     let mut a: Vec<String> = vec!["mutants".into()];
@@ -85,12 +186,13 @@ pub fn mutants_said(name: &str, code: Option<i32>) -> Result<String, String> {
     }
 }
 
-/// Run app `name`'s tests, a video of each UI test into `video`.
+/// Run app `name`'s tests, a video of each UI test into `video`, `jobs`
+/// binaries at once.
 pub fn run(
     name: &str,
     filter: Option<&str>,
     video: Option<&str>,
-    (pace, scheme): (Option<&str>, Option<&str>),
+    (pace, scheme, jobs_flag): (Option<&str>, Option<&str>, Option<&str>),
 ) -> Result<String, String> {
     if let Some(s) = scheme.filter(|s| !["light", "dark"].contains(s)) {
         return Err(format!("--video-scheme {s}: light or dark"));
@@ -100,31 +202,41 @@ pub fn run(
     {
         return Err(format!("--pace {p}: a number of ms"));
     }
+    if let Some(j) = jobs_flag {
+        jobs(Some(j))?;
+    }
     let meta = crate::dev::metadata()?;
     let pkg = crate::dev::locate(&meta, name)?;
     let found = meta["packages"].as_array().into_iter().flatten().find(|p| p["name"] == pkg.name.as_str());
     let aio = found.and_then(aio_dep).ok_or(format!("{} doesn't depend on aio-rs", pkg.name))?;
     let all = packages(&meta, &pkg.dirs);
-    let mut cmd = Command::new("cargo");
-    cmd.args(args(&all, &aio, filter, video.is_some())).args(crate::dev::layout()).stdout(Stdio::piped());
+    let base = args(&all, &aio, None, video.is_some());
+    let built = Command::new("cargo").args(&base).arg("--no-run").args(crate::dev::layout()).status();
+    if !built.map_err(|e| format!("can't run cargo: {e}"))?.success() {
+        return Err(format!("{name}: the tests don't build"));
+    }
+    let jobs = jobs(jobs_flag)?;
+    let mut env: Vec<(&str, String)> = jobs.iter().map(|(n, _)| ("AIO_TEST_JOBS", n.to_string())).collect();
     if let Some(v) = video {
-        cmd.env("AIO_TEST_VIDEO", std::path::absolute(v).map_err(|e| e.to_string())?);
+        env.push(("AIO_TEST_VIDEO", std::path::absolute(v).map_err(|e| e.to_string())?.display().to_string()));
     }
-    if let Some(p) = pace {
-        cmd.env("AIO_TEST_VIDEO_PACE", p);
+    env.extend(pace.map(|p| ("AIO_TEST_VIDEO_PACE", p.to_string())));
+    env.extend(scheme.map(|s| ("AIO_TEST_VIDEO_SCHEME", s.to_string())));
+    // Each target as `cargo test` runs it: its folder, its variables.
+    let features = video.map_or(vec![], |_| vec!["--features".to_string(), format!("{aio}/video")]);
+    let runs = targets(&meta, &all).into_iter().map(|t| {
+        let tail = filter.map(String::from);
+        [args(&all, &aio, None, false), t, features.clone(), crate::dev::layout(), tail.into_iter().collect()].concat()
+    });
+    let runs: Vec<_> = runs.collect();
+    let at_once = jobs.map_or(1, |(n, _)| n.min(runs.len()));
+    if let Some((n, by)) = jobs.filter(|_| at_once > 1) {
+        eprintln!(
+            "ax test: {} test targets, {at_once} at a time ({by} {n}): each one's output shows when it ends",
+            runs.len()
+        );
     }
-    if let Some(s) = scheme {
-        cmd.env("AIO_TEST_VIDEO_SCHEME", s);
-    }
-    let mut child = cmd.spawn().map_err(|e| format!("can't run cargo: {e}"))?;
-    // libtest's lines shown as they come, and kept to count what ran.
-    let mut out = String::new();
-    for line in std::io::BufReader::new(child.stdout.take().ok_or("cargo: no output")?).lines().map_while(Result::ok) {
-        println!("{line}");
-        out.push_str(&line);
-        out.push('\n');
-    }
-    let ok = child.wait().map_err(|e| format!("cargo: {e}"))?.success();
+    let (ok, out) = side_by_side(runs, at_once, &env);
     match (ok, ran(&out)) {
         (false, _) => Err(format!("{name}: tests failed")),
         (true, 0) => Err(match filter {
@@ -160,10 +272,29 @@ mod tests {
             args(&todo, "aio", Some("adds"), true),
             ["test", "-p", "todo-app", "-p", "todo", "--features", "aio/video", "adds"]
         );
-        assert!(run("x", None, None, (Some("0"), None)).unwrap_err().contains("--pace 0"));
+        assert!(run("x", None, None, (Some("0"), None, None)).unwrap_err().contains("--pace 0"));
         assert!(
-            run("x", None, None, (None, Some("sepia"))).unwrap_err().contains("--video-scheme sepia: light or dark")
+            run("x", None, None, (None, Some("sepia"), None))
+                .unwrap_err()
+                .contains("--video-scheme sepia: light or dark")
         );
+        assert_eq!(run("x", None, None, (None, None, Some("0"))).unwrap_err(), "--jobs 0: how many at once, 1 or more");
+    }
+
+    /// Each target `cargo test` runs, by itself: the libraries (and their
+    /// doc tests), binaries, integration tests; not a build script, nor an
+    /// example or a bench that isn't a test.
+    #[test]
+    fn each_test_target_runs_by_itself() {
+        let t = |kind: &str, name: &str, test: bool| json!({ "kind": [kind], "name": name, "test": test, "doctest": kind == "lib" });
+        let meta = json!({ "packages": [
+            { "name": "notes", "targets": [t("lib", "notes", true), t("test", "ui", true), t("custom-build", "build-script-build", false), t("example", "demo", false), t("bench", "speed", false)] },
+            { "name": "notes-app", "targets": [t("bin", "notes-app", true)] },
+            { "name": "other", "targets": [t("lib", "other", true)] },
+        ]});
+        let got = targets(&meta, &["notes-app".into(), "notes".into()]);
+        let want: Vec<Vec<&str>> = vec![vec!["--lib"], vec!["--doc"], vec!["--test", "ui"], vec!["--bin", "notes-app"]];
+        assert_eq!(got, want);
     }
 
     #[test]

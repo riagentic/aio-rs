@@ -203,8 +203,10 @@ a11y, cell ids, plus clippy (exit 1: errors; `ax lint --help`)",
     ),
     v(
         "test",
-        "test <app> [filter] [--video out] [--pace ms] [--video-scheme s] [--android] [--device serial] [--mutants]",
-        "the app's tests (cargo test); --video records each UI test, no test
+        "test <app> [filter] [--jobs n] [--video out] [--pace ms] [--video-scheme s] [--android] [--device serial] [--mutants]",
+        "the app's tests (cargo test); --jobs n: n test binaries side by side
+and at most n UI pages open (AIO_TEST_JOBS; default: one binary at a
+time, as many pages as CPUs are free); --video records each UI test, no test
 changed: out a folder (a video per test) or one .mp4/.webm, a frame per
 step, each --pace ms (800) on screen, drawn --video-scheme light or dark
 (aio's AIO_VIDEO_SCHEME; default: the test's own); --android: the emulator lane instead (its

@@ -103,6 +103,19 @@ version may break things.
   accessibility audit (`TestUi::a11y`, a dev build's page, `ax lint`) no
   longer warns that its click still runs. A panel of such commands said it
   once per greyed row in every test binary.
+- `ax test --jobs n`: how many test binaries run at once, and UI pages
+  open at once on the machine (default: the CPUs free; `AIO_TEST_JOBS`).
+- `TestUi::pointer(t)`: the mouse over an element for what `click` and
+  `drag_by` don't say: another button (`MouseButton::Secondary`,
+  `Auxiliary`), keys held, a point in px from its box's top left, a
+  press, moves and a release apart, the wheel at a point:
+  `ui.pointer("sheet").at(40.0, 25.0).button(MouseButton::Auxiliary).down().move_to(90.0, 25.0).up()`.
+- `ax test --jobs n` (`AIO_TEST_JOBS`): n test binaries side by side,
+  each one's output shown whole as it ends, and at most n UI pages open
+  at once on the machine. By default the binaries run one after another
+  as before (side by side was no faster on a loaded machine).
+  `AIO_TEST_TIMEOUT` (seconds, 30) is how long the test browser may take
+  to answer one call.
 
 ### Changed
 
@@ -648,6 +661,13 @@ version may break things.
 - `ax lint` read files git ignores (scratch bundles in `.gitignore`) and
   left a text file over 1 MiB unread (an island's built bundle); it reads
   what git keeps, of any size, now.
+- UI tests on a loaded machine failed with `test browser did not answer
+  in 30s` (an app's 3D pages at a load of 90 on 32 cores: 5 of 13 UI
+  tests; none one at a time): each test binary opened as many pages at
+  once as it had test threads, and each page draws on the CPU, WebGL
+  too. The pages open at once on the machine, across test binaries and
+  runs, are now as many as there were CPUs free (13 of 13 passed), and
+  the failure says how busy the machine was and what to do.
 
 ### Changed
 

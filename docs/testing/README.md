@@ -58,6 +58,7 @@ Which harness:
 ax test notes                      # every test of the app (cargo test on each of its packages)
 ax test notes adds                 # the tests whose name contains "adds"
 ax test notes --video videos/      # and a video of each UI test
+ax test notes --jobs 4             # four test binaries, and at most four UI pages, at a time
 cargo test -p notes --lib          # plain cargo works too
 ```
 
@@ -67,9 +68,19 @@ cargo test -p notes --lib          # plain cargo works too
 - `--video out` records each UI test without changing it (a folder: one
   video per test; a `.mp4` or `.webm` file: one video), `--pace ms` per
   step on screen (800). See [a video of a test](ui.md#a-video-of-a-test).
+- Built once, the app's test binaries run one after another, each as
+  `cargo test` runs it, their output shown as it comes. `--jobs n` (or
+  `AIO_TEST_JOBS=n`) runs n side by side, each one's output shown whole
+  as it ends, and opens at most n UI pages at once.
 - UI tests need the pinned Electron runtime: `ax setup` fetches it once.
   They run headless, in parallel like any test (one browser per test
-  binary, a hidden page per `TestUi`).
+  binary, a hidden page per `TestUi`). A page draws on the CPU (WebGL
+  too), so the pages open at once on the machine, across test binaries
+  and runs, are as many as there were CPUs free when the first opened
+  (or `ax test`'s `--jobs`, `AIO_TEST_JOBS`): more at once than there is
+  CPU for left each waiting for a frame. A call the browser doesn't
+  answer in 30 s fails, saying how busy the machine was;
+  `AIO_TEST_TIMEOUT=60` waits longer.
 - Where tests go: a cell's tests in a `#[cfg(test)] mod tests` beside it
   (the template's shape), cross-cell and server tests in `tests/*.rs`.
   `cargo test --lib` is the fast loop; the whole run is the gate.

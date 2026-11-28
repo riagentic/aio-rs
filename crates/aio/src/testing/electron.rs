@@ -13,8 +13,86 @@ use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::Duration;
 
 /// How long the browser may take to start, or to answer one call (a cold
-/// start on a loaded machine).
-const WAIT: Duration = Duration::from_secs(30);
+/// start on a loaded machine): `AIO_TEST_TIMEOUT` seconds, else 30.
+fn wait() -> Duration {
+    static WAIT: OnceLock<Duration> = OnceLock::new();
+    *WAIT.get_or_init(|| {
+        let secs = std::env::var("AIO_TEST_TIMEOUT").ok().and_then(|s| s.trim().parse().ok()).filter(|s| *s > 0);
+        Duration::from_secs(secs.unwrap_or(30))
+    })
+}
+
+/// How many test pages this machine's tests may have open at once:
+/// `AIO_TEST_JOBS` (`ax test --jobs`), else the CPUs free as the first
+/// opens. A page draws on the CPU (WebGL too): more at once than there is
+/// CPU for left each waiting past [`wait`] for a frame (an app's 3D
+/// pages at a load of 90 on 32 cores: 6 of 14 tests failed, none one at a time).
+fn jobs() -> usize {
+    static JOBS: OnceLock<usize> = OnceLock::new();
+    *JOBS.get_or_init(|| {
+        let asked = std::env::var("AIO_TEST_JOBS").ok().and_then(|s| s.trim().parse().ok()).filter(|n| *n > 0);
+        asked.unwrap_or_else(super::free_cpus)
+    })
+}
+
+/// The pages this process has open now.
+static OPEN: AtomicU64 = AtomicU64::new(0);
+
+thread_local!(static TURNS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+
+/// A turn to have pages open: one of [`jobs`] lock files that every test
+/// process of this machine shares (in the temp dir), held until dropped (a
+/// process that dies lets go of its own). A test's second page shares its
+/// first's turn: one test never waits for itself.
+struct Turn {
+    _held: Option<std::fs::File>,
+}
+
+impl Turn {
+    fn take() -> Self {
+        Self::take_in(&std::env::temp_dir().join("aio-test-turns"), jobs())
+    }
+
+    fn take_in(dir: &std::path::Path, jobs: usize) -> Self {
+        if TURNS.replace(TURNS.get() + 1) > 0 {
+            return Self { _held: None };
+        }
+        // One thread of this process looks at a time; the rest wait here
+        // for their turn to look, using no CPU.
+        static LOOKING: Mutex<()> = Mutex::new(());
+        let _looking = lock(&LOOKING);
+        _ = std::fs::create_dir_all(dir);
+        let open = |i: usize| {
+            std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(i.to_string()))
+        };
+        loop {
+            for i in 0..jobs {
+                match open(i) {
+                    Ok(f) if f.try_lock().is_ok() => return Self { _held: Some(f) },
+                    // No lock file to be had (a read-only temp dir): no turns.
+                    Err(_) => return Self { _held: None },
+                    Ok(_) => {}
+                }
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        TURNS.set(TURNS.get().saturating_sub(1));
+    }
+}
+
+/// Why a call may have gone unanswered, and what to do (pure).
+fn unanswered(wait: Duration, open: u64, jobs: usize, load: Option<f64>, cpus: usize) -> String {
+    let load = load.map_or(String::new(), |l| format!(", load {l:.0} on {cpus} CPUs"));
+    format!(
+        "the test browser did not answer in {wait:?} ({open} pages of this test binary open at once, {jobs} allowed on this machine{load}): \
+         fewer at once (ax test --jobs 1, or AIO_TEST_JOBS=1) or a longer wait (AIO_TEST_TIMEOUT=60, in seconds)"
+    )
+}
 
 /// Lines of the browser's own stderr kept, for a failure to show.
 const TAIL: usize = 20;
@@ -253,12 +331,12 @@ fn start(page: String) -> Result<Browser, String> {
         let why = format!("the test browser exited ({code}): {}", Vec::from(lock(&t).clone()).join("\n"));
         lock(&a).drain().for_each(|(_, to)| _ = to.send(Err(why.clone())));
     });
-    if up.recv_timeout(WAIT).is_err() {
+    if up.recv_timeout(wait()).is_err() {
         _ = lock(&child).kill();
         _ = lock(&child).wait();
         _ = std::fs::remove_dir_all(&dir);
         let said = Vec::from(lock(&tail).clone()).join("\n");
-        return Err(format!("[TestUi] {} did not come up in {WAIT:?}: {said}", exe.display()));
+        return Err(format!("[TestUi] {} did not come up in {:?}: {said}", exe.display(), wait()));
     }
     Ok(Browser {
         stdin: Mutex::new(stdin),
@@ -337,9 +415,11 @@ impl Browser {
             lock(&self.asks).remove(&id);
             return Err(format!("the test browser is gone ({e}): {}", self.said()));
         }
-        from.recv_timeout(WAIT).unwrap_or_else(|_| {
+        from.recv_timeout(wait()).unwrap_or_else(|_| {
             lock(&self.asks).remove(&id);
-            Err(format!("the test browser did not answer in {WAIT:?}: {m}"))
+            let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
+            let why = unanswered(wait(), OPEN.load(Ordering::Relaxed), jobs(), super::load(), cpus);
+            Err(format!("{why}: {m}"))
         })
     }
 
@@ -352,6 +432,7 @@ impl Browser {
 pub(crate) struct Page {
     browser: Arc<Browser>,
     id: u64,
+    _turn: Turn,
 }
 
 impl Page {
@@ -359,13 +440,15 @@ impl Page {
     /// this machine and `network`'s hosts (`*`: any) only.
     #[track_caller]
     pub(crate) fn open(width: u32, height: u32, network: &[String]) -> Self {
+        let turn = Turn::take();
         let browser = browser();
         let r = browser.call(json!({ "open": { "width": width, "height": height, "network": network } }));
         let id = match r.and_then(|v| v["page"].as_u64().ok_or(format!("no page in {v}"))) {
             Ok(id) => id,
             Err(e) => panic!("{e}"),
         };
-        Self { browser, id }
+        OPEN.fetch_add(1, Ordering::Relaxed);
+        Self { browser, id, _turn: turn }
     }
 
     /// A DevTools protocol call on the page; a refusal panics, naming it.
@@ -425,6 +508,7 @@ impl Page {
 
 impl Drop for Page {
     fn drop(&mut self) {
+        OPEN.fetch_sub(1, Ordering::Relaxed);
         _ = self.browser.call(json!({ "close": self.id }));
         lock(&self.browser.console).remove(&self.id);
         lock(&self.browser.refused).remove(&self.id);
@@ -461,6 +545,39 @@ mod tests {
         let wrote =
             |h: &std::path::PathBuf| if cfg!(target_os = "linux") { h.join(".cache").is_dir() } else { h.is_dir() };
         assert!(cfg!(target_os = "macos") || homes.iter().any(wrote), "{homes:?}");
+    }
+
+    /// Pages at once never pass the machine's budget, and a test's second
+    /// page never waits for its first.
+    #[test]
+    fn a_page_waits_for_a_turn_but_never_for_its_own_test() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = Turn::take_in(dir.path(), 1);
+        assert!(first._held.is_some());
+        let second = Turn::take_in(dir.path(), 1);
+        assert!(second._held.is_none(), "the same test's: shared");
+        let took = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (t, d) = (took.clone(), dir.path().to_path_buf());
+        let other = std::thread::spawn(move || {
+            let turn = Turn::take_in(&d, 1);
+            t.store(true, Ordering::SeqCst);
+            turn._held.is_some()
+        });
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!took.load(Ordering::SeqCst), "another test waits while the only turn is taken");
+        drop((second, first));
+        assert!(other.join().unwrap(), "and takes it once it is let go");
+    }
+
+    #[test]
+    fn an_unanswered_call_says_how_busy_the_machine_was_and_what_to_do() {
+        let why = unanswered(Duration::from_secs(30), 6, 6, Some(77.4), 32);
+        assert_eq!(
+            why,
+            "the test browser did not answer in 30s (6 pages of this test binary open at once, 6 allowed on this machine, load 77 on 32 CPUs): \
+             fewer at once (ax test --jobs 1, or AIO_TEST_JOBS=1) or a longer wait (AIO_TEST_TIMEOUT=60, in seconds)"
+        );
+        assert!(!unanswered(Duration::from_secs(5), 1, 1, None, 4).contains("load"));
     }
 
     #[test]

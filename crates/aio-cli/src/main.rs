@@ -1135,7 +1135,8 @@ fn run(args: &[String]) -> Result<String, Fail> {
         ("test", [name]) if has("--android") => install::lane(name, value("--device")),
         ("test", [name]) if has("--mutants") => testrun::mutants(name),
         ("test", [name, filter @ ..]) if filter.len() <= 1 => {
-            testrun::run(name, filter.first().copied(), value("--video"), (value("--pace"), value("--video-scheme")))
+            let tuning = (value("--pace"), value("--video-scheme"), value("--jobs"));
+            testrun::run(name, filter.first().copied(), value("--video"), tuning)
         }
         ("preview", [app, component, props @ ..]) if props.len() <= 1 => {
             let (lib, dir) = app_lib(app)?;

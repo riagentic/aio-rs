@@ -108,6 +108,62 @@ pub fn exclusive() -> std::sync::MutexGuard<'static, ()> {
     taken
 }
 
+/// The CPUs free now, at most this process's own: on Linux, the idle
+/// share over 100 ms of the CPUs it may run on (`/proc/stat`: a build
+/// that just ended weighs nothing, where a load average still counts it),
+/// at least 1; elsewhere this process's CPUs. Not API: `ax test`'s budget.
+#[doc(hidden)]
+pub fn free_cpus() -> usize {
+    let mine = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let read = |f: &str| std::fs::read_to_string(f).ok();
+    let before = read("/proc/stat");
+    std::thread::sleep(Duration::from_millis(100));
+    let status = read("/proc/self/status").unwrap_or_default();
+    let allowed = status.lines().find_map(|l| l.strip_prefix("Cpus_allowed_list:")).map(str::trim);
+    match (before, read("/proc/stat")) {
+        (Some(a), Some(b)) => idle_cpus(&a, &b, allowed).map_or(mine, |idle| (idle.floor() as usize).clamp(1, mine)),
+        _ => mine,
+    }
+}
+
+/// How many of the CPUs in `allowed` (`0-11,16`; `None`: all) were idle
+/// between two reads of `/proc/stat` (pure): each one's idle and I/O-wait
+/// share of the time it counted.
+fn idle_cpus(before: &str, after: &str, allowed: Option<&str>) -> Option<f64> {
+    let ok = |n: usize| {
+        allowed.is_none_or(|l| {
+            l.split(',').any(|r| match r.split_once('-') {
+                Some((a, b)) => {
+                    a.trim().parse().is_ok_and(|a: usize| a <= n) && b.trim().parse().is_ok_and(|b: usize| n <= b)
+                }
+                None => r.trim().parse() == Ok(n),
+            })
+        })
+    };
+    let cpus = |stat: &str| -> std::collections::HashMap<usize, (u64, u64)> {
+        let line = |l: &str| {
+            let (n, rest) = l.strip_prefix("cpu")?.split_once(' ')?;
+            let t: Vec<u64> = rest.split_whitespace().filter_map(|v| v.parse().ok()).collect();
+            Some((n.parse().ok().filter(|n| ok(*n))?, (t.iter().take(8).sum(), t.get(3)? + t.get(4).unwrap_or(&0))))
+        };
+        stat.lines().filter_map(line).collect()
+    };
+    let (was, now) = (cpus(before), cpus(after));
+    let idle = now.iter().filter_map(|(n, (t1, i1))| {
+        let (t0, i0) = was.get(n)?;
+        let spent = t1.checked_sub(*t0).filter(|t| *t > 0)?;
+        Some(i1.saturating_sub(*i0) as f64 / spent as f64)
+    });
+    let shares: Vec<f64> = idle.collect();
+    (!shares.is_empty()).then(|| shares.iter().sum())
+}
+
+/// The machine's load over the last minute (Linux), for a failure to say.
+#[cfg(feature = "kit")]
+fn load() -> Option<f64> {
+    std::fs::read_to_string("/proc/loadavg").ok()?.split_whitespace().next()?.parse().ok()
+}
+
 /// Is the failure under way one a test asked for (`fails`)?
 #[cfg(feature = "kit")]
 fn failing_on_purpose() -> bool {
@@ -1445,6 +1501,22 @@ pub fn cdp_key(name: &str, bits: u32) -> Option<Value> {
 
 #[cfg(test)]
 mod tests {
+    /// Two reads of `/proc/stat` 100 ms apart: CPU 0 busy, 1 idle, 2 half
+    /// idle, 3 idle but not this process's to run on.
+    #[test]
+    fn the_free_cpus_are_the_idle_share_of_the_cpus_it_may_run_on() {
+        let at = |t: u64| {
+            let cpu = |n: u32, busy: u64, idle: u64| format!("cpu{n} {busy} 0 0 {idle} 0 0 0 0 0 0\n");
+            format!("cpu  9 9 9 9\n{}{}{}{}intr 5\n", cpu(0, t, 0), cpu(1, 0, t), cpu(2, t / 2, t / 2), cpu(3, 0, t))
+        };
+        let idle = |allowed| super::idle_cpus(&at(100), &at(200), allowed).unwrap();
+        assert!((idle(Some("0-2")) - 1.5).abs() < 1e-9);
+        assert!((idle(Some("1,3")) - 2.0).abs() < 1e-9);
+        assert!((idle(None) - 2.5).abs() < 1e-9);
+        assert_eq!(super::idle_cpus(&at(1), &at(1), None), None, "no time passed");
+        assert_eq!(super::idle_cpus(&at(1), &at(2), Some("7")), None, "none of them");
+    }
+
     use super::*;
     use serde_json::json;
 
