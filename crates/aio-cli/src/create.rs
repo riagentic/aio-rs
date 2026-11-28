@@ -131,7 +131,12 @@ fn main() -> std::io::Result<std::process::ExitCode> {
 /// The build's own settings: the bundled SQLite without the extensions aio
 /// never uses (full-text search, R-tree, extension loading…), 330 KB off
 /// each binary, so a server fits its 7 MB budget.
-const CARGO_CONFIG: &str = "# Cargo's settings for this app's builds.
+pub(crate) const CARGO_CONFIG: &str = "# Cargo's settings for this app's builds.
+# This machine's own, never committed: ax writes local.toml so plain cargo
+# builds in ax's shared build folder (one copy, no ./target). `cargo clean`
+# there empties that folder for every app: `ax prune` cleans it.
+include = [{ path = \"local.toml\", optional = true }]
+
 [env]
 # SQLite as aio uses it: no FTS3/FTS5, R-tree, dbstat, STAT4, soundex,
 # extension loading, shared cache or deprecated calls (330 KB). An app that
@@ -550,7 +555,7 @@ fn agents(n: &New, ui: bool) -> String {
          ## This app\n\n\
          - `src/lib.rs` is the app: {lib}. `app/` is its launcher; `aio.toml` its one config.\n\
          - `ax build {name}` makes its installable app; ax builds into one build folder per machine\n  \
-         (plain `cargo` builds its own `target/`). A missing tool: `ax setup --check` names it.\n\
+         (plain `cargo` too, by `.cargo/local.toml`, which ax writes). A missing tool: `ax setup --check` names it.\n\
          {platforms}\
          - Its aio-rs: {} (`ax pin` says which and moves it).\n",
         n.aio
@@ -749,7 +754,7 @@ network = [{network}]            # hosts aio may reach besides this machine: "ap
         crate::setup::toolchain()
     );
     let ignore = format!(
-        "/target\n/.data\n/dist\n# ax shot's pictures, named {id}-<time>.png where it runs\n/{id}-*.png\n\n\
+        "/target\n/.cargo/local.toml\n/.data\n/dist\n# ax shot's pictures, named {id}-<time>.png where it runs\n/{id}-*.png\n\n\
          # Secrets and release keys: never committed\n.env\n*.key\n*.p12\n*.jks\n*.keystore\n"
     );
     let attributes = "# LF line endings in every checkout, whatever git's core.autocrlf says:\n\
@@ -867,6 +872,7 @@ pub fn run(dir: &Path, n: &New, (target, installed): (&Path, &Path), force: bool
     }
     crate::dev::claim(target, name, &at)?;
     write_all(&at, &all)?;
+    crate::dev::point_cargo(&at, &crate::dev::cargo_store(&at));
     let prior = aio::paths::locate(id).ok().and_then(|(data, ..)| prior_data(id, &data));
     Ok(Made {
         at,
@@ -1290,6 +1296,12 @@ mod tests {
                 while let Some(p) = todo.pop() {
                     if p.is_dir() {
                         todo.extend(std::fs::read_dir(&p).unwrap().map(|e| e.unwrap().path()));
+                        continue;
+                    }
+                    // This machine's own build folder, never committed.
+                    if p.ends_with(".cargo/local.toml") {
+                        let ignored = std::fs::read_to_string(made.at.join(".gitignore")).unwrap();
+                        assert!(ignored.lines().any(|l| l == "/.cargo/local.toml"), "{ignored}");
                         continue;
                     }
                     seen += 1;

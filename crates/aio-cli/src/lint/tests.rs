@@ -1408,7 +1408,7 @@ fn a_target_folder_a_plain_cargo_made_is_pointed_at_with_its_size() {
     let i = stray_target(&d.path().join("app"), ax.path()).unwrap();
     assert_eq!((i.severity, i.area), (Severity::Hint, "build"));
     assert!(i.message.contains("target/ holds 3.0 MB a plain cargo built"), "{}", i.message);
-    assert!(i.fix.unwrap().contains(&format!("CARGO_TARGET_DIR={}", ax.path().display())));
+    assert!(i.fix.unwrap().contains("include = [{ path = \"local.toml\", optional = true }]"));
     // ax's own folder, or a `target` that isn't cargo's: nothing to say.
     assert_eq!(stray_target(d.path(), &d.path().join("target")), None);
     std::fs::remove_file(d.path().join("target/CACHEDIR.TAG")).unwrap();

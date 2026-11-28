@@ -106,6 +106,11 @@ version may break things.
 
 ### Changed
 
+- A new app's plain `cargo build` / `cargo test` builds in ax's shared
+  build folder, not a `./target` of its own (GBs built twice): its
+  `.cargo/config.toml` includes `.cargo/local.toml`, which ax writes on
+  each machine with that folder (git ignores it). An app made before:
+  `ax lint`'s hint on a stray `target/` names the line to add.
 - `ax shot --json` names the file it wrote by its absolute path (the
   default `<id>-<time>.png` included), and so does a `--video`'s.
 - `ax call` refused by `ax start`'s build (a method that isn't

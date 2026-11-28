@@ -271,8 +271,9 @@ fn stray_target(dir: &Path, ax: &Path) -> Option<Issue> {
         crate::places::human(crate::places::size(&t)),
         ax.display()
     );
-    let fix = format!("delete it; to share ax's folder with cargo: export CARGO_TARGET_DIR={}", ax.display());
-    Some(Issue::new(Severity::Hint, "build", msg, &rel, 0).fix(&fix))
+    let fix = "delete it; for plain cargo to build in ax's folder: `include = [{ path = \"local.toml\", optional = true }]` \
+               at the top of .cargo/config.toml (ax writes local.toml; git ignores /.cargo/local.toml)";
+    Some(Issue::new(Severity::Hint, "build", msg, &rel, 0).fix(fix))
 }
 
 /// The lines of Rust in one crate past which `ax dev`'s patch of an edit

@@ -72,6 +72,14 @@ pub fn workspace_root(dir: &Path) -> PathBuf {
     found.unwrap_or(dir).to_path_buf()
 }
 
+/// The build folder plain cargo in the workspace at `root` shares with
+/// ax ([`point_cargo`]): the toolchain its file names picks it, as rustup
+/// picks the compiler there; a folder ax is told to use instead
+/// (`AIORT_TARGET_DIR`, `CARGO_TARGET_DIR`) is one run's, not the app's.
+pub fn cargo_store(root: &Path) -> PathBuf {
+    aio::paths::cache_home().join("target").join(toolchain_key(root, None))
+}
+
 /// [`shared_target`] for the app in `dir`, built with toolchain `asked`
 /// when one is (an app `ax create` is about to write: the template's pin).
 pub fn shared_target_with(dir: &Path, asked: Option<&str>) -> PathBuf {
@@ -122,6 +130,7 @@ pub unsafe fn set_shared_target() {
     let asked = std::env::var("RUSTUP_TOOLCHAIN").ok().filter(|t| !t.is_empty());
     let pinned = toolchain_at(&root, asked.as_deref(), &rustup_active);
     let t = shared_target_with(&root, pinned.as_deref());
+    point_cargo(&root, &cargo_store(&root));
     // SAFETY: the caller's.
     unsafe {
         // Every cargo ax runs (in whatever folder: rustup picks by it) builds
@@ -131,6 +140,30 @@ pub unsafe fn set_shared_target() {
         }
         std::env::set_var("CARGO_TARGET_DIR", &t);
         std::env::set_var(SET_BY_AX, &t);
+    }
+}
+
+/// What starts a `.cargo/local.toml` ax wrote (and may write again).
+const LOCAL_MARK: &str = "# Written by ax";
+
+/// Plain cargo in the workspace at `root` builds in `store`, ax's build
+/// folder, when its `.cargo/config.toml` includes `local.toml` (a new
+/// app's does): written there when missing, or when ax wrote it for
+/// another folder; one the person wrote stays. Best effort.
+pub fn point_cargo(root: &Path, store: &Path) {
+    let dir = root.join(".cargo");
+    let asks = std::fs::read_to_string(dir.join("config.toml")).is_ok_and(|t| t.contains("\"local.toml\""));
+    let file = dir.join("local.toml");
+    let was = std::fs::read_to_string(&file).ok();
+    // A JSON string is a TOML one (its escapes are TOML's).
+    let path = serde_json::Value::from(store.display().to_string());
+    let text = format!(
+        "{LOCAL_MARK} (`.cargo/config.toml` includes it; never committed): plain cargo\n\
+         # builds in ax's shared build folder, one copy of the builds, no ./target.\n\
+         [build]\ntarget-dir = {path}\n"
+    );
+    if asks && was.as_ref().is_none_or(|w| w.starts_with(LOCAL_MARK) && *w != text) {
+        _ = std::fs::write(&file, text);
     }
 }
 
@@ -2563,6 +2596,25 @@ mod tests {
         std::fs::write(w.join("plain/aio.toml"), feed.replace("\"fed\"", "\"plain\"")).unwrap();
         let req = fat_request(&plain, "plain", &Stop::default()).unwrap();
         assert!(req.cargo_args.contains(&"aio-shell/dev,aio-shell/updates".into()), "{:?}", req.cargo_args);
+    }
+
+    #[test]
+    fn plain_cargo_builds_where_ax_does_in_an_app_that_asks() {
+        let d = tempfile::tempdir().unwrap();
+        let (app, store) = (d.path().join("notes"), d.path().join("store/1.98.0"));
+        std::fs::create_dir_all(app.join(".cargo")).unwrap();
+        let local = app.join(".cargo/local.toml");
+        point_cargo(&app, &store);
+        assert!(!local.exists(), "no cargo config that includes it: nothing written");
+        std::fs::write(app.join(".cargo/config.toml"), crate::create::CARGO_CONFIG).unwrap();
+        point_cargo(&app, &store);
+        let cfg: toml::Table = toml::from_str(&std::fs::read_to_string(&local).unwrap()).unwrap();
+        assert_eq!(cfg["build"]["target-dir"].as_str(), store.to_str());
+        point_cargo(&app, &d.path().join("store/2.0.0"));
+        assert!(std::fs::read_to_string(&local).unwrap().contains("2.0.0"), "ax's own file follows ax");
+        std::fs::write(&local, "[build]\ntarget-dir = \"/mine\"\n").unwrap();
+        point_cargo(&app, &store);
+        assert_eq!(std::fs::read_to_string(&local).unwrap(), "[build]\ntarget-dir = \"/mine\"\n", "the person's stays");
     }
 
     #[test]
