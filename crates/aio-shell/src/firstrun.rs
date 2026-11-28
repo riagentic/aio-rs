@@ -465,12 +465,34 @@ impl Drop for Progress {
     }
 }
 
-/// A fresh dir for one helper's files.
+/// A fresh dir for one helper's files (`aio-dialog-<pid>-<at>` in the temp
+/// dir); those a start killed before it cleaned up left are cleared first.
 pub(crate) fn helper_dir() -> io::Result<PathBuf> {
+    let tmp = std::env::temp_dir();
+    sweep_helper_dirs(&tmp, &aio::lifecycle::alive, Duration::from_secs(60));
     let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    let dir = std::env::temp_dir().join(format!("aio-dialog-{}-{at}", std::process::id()));
+    let dir = tmp.join(format!("aio-dialog-{}-{at}", std::process::id()));
     std::fs::create_dir_all(&dir)?;
     Ok(dir)
+}
+
+/// Remove the helper dirs in `tmp` whose process is gone (not `alive`) and
+/// that were last changed over `older` ago (a process in another pid
+/// namespace looks gone: its dir is never one just made).
+fn sweep_helper_dirs(tmp: &Path, alive: &dyn Fn(u32) -> bool, older: Duration) {
+    let Ok(all) = std::fs::read_dir(tmp) else { return };
+    for e in all.flatten() {
+        let name = e.file_name();
+        let Some(pid) = name.to_str().and_then(|n| n.strip_prefix("aio-dialog-")?.split('-').next()?.parse().ok())
+        else {
+            continue;
+        };
+        let old =
+            e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|a| a >= older);
+        if pid != std::process::id() && old && !alive(pid) {
+            _ = std::fs::remove_dir_all(e.path());
+        }
+    }
 }
 
 pub(crate) fn quiet(mut cmd: Command) -> Command {
@@ -1026,6 +1048,26 @@ function run(argv) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn helper_dirs_a_killed_start_left_are_cleared() {
+        let t = tempfile::tempdir().unwrap();
+        let mine = format!("aio-dialog-{}-1", std::process::id());
+        for d in [mine.as_str(), "aio-dialog-7-1", "aio-dialog-8-1", "aio-dialog-x", "other-7-1"] {
+            std::fs::create_dir(t.path().join(d)).unwrap();
+        }
+        sweep_helper_dirs(t.path(), &|pid| pid == 8, Duration::ZERO);
+        let mut left: Vec<String> =
+            std::fs::read_dir(t.path()).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        left.sort();
+        let mut want = vec![mine.clone(), "aio-dialog-8-1".into(), "aio-dialog-x".into(), "other-7-1".into()];
+        want.sort();
+        assert_eq!(left, want, "only a gone process's");
+        // One just made stays, whoever made it.
+        std::fs::create_dir(t.path().join("aio-dialog-7-2")).unwrap();
+        sweep_helper_dirs(t.path(), &|_| false, Duration::from_secs(60));
+        assert!(t.path().join("aio-dialog-7-2").exists());
+    }
 
     #[test]
     fn the_backend_follows_the_os_and_the_desktop() {

@@ -157,6 +157,9 @@ version may break things.
 - `page::pick`, `pick_many` and `save` asked before the window was open
   (or after it closed) failed with "the window is not open": the runtime
   shows the dialog as the app's own then.
+- The splash's and the download window's helper folders (`aio-dialog-*`
+  in the temp dir) were left behind by a start that was killed: the next
+  one clears those whose process is gone.
 - An install helper given up at its start stayed a zombie for the app's
   whole run.
 - A line of the runtime's stderr that is not UTF-8 ended the forwarding
