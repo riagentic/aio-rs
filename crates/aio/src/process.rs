@@ -435,9 +435,19 @@ pub(crate) fn reap() {
     }
 }
 
-/// End each of `left`; what is said, if any was.
+/// End each of `left`; what is said, if any was. The app exits right
+/// after, and the kill threads with it: a tree still running when its
+/// grace is up is killed here, before this returns.
 fn kill_all(left: &[Arc<Group>]) -> Option<String> {
     left.iter().for_each(|g| g.end());
+    #[cfg(unix)]
+    {
+        let until = std::time::Instant::now() + left.iter().map(|g| g.grace).max().unwrap_or_default();
+        while left.iter().any(|g| !ended(g.pid)) && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        left.iter().for_each(|g| _ = g.group_signal(libc::SIGKILL));
+    }
     let names: Vec<String> = left.iter().map(|g| format!("{} (pid {})", g.name, g.pid)).collect();
     (!left.is_empty())
         .then(|| format!("[aio] stopping: killed {} program(s) still running: {}", left.len(), names.join(", ")))
@@ -465,6 +475,19 @@ fn exited(pid: u32) -> io::Result<ExitStatus> {
         libc::CLD_DUMPED => st | 0x80,
         _ => st,
     }))
+}
+
+/// Unix: has `pid`, a child of this process, exited (left unreaped)?
+#[cfg(unix)]
+fn ended(pid: u32) -> bool {
+    // SAFETY: all zeros is a valid `siginfo_t`; `waitid` fills it.
+    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    let how = libc::WEXITED | libc::WNOHANG | libc::WNOWAIT;
+    // SAFETY: this process's own child, left as it is (`WNOWAIT`); a pid
+    // that isn't one is an error, read as ended.
+    let r = unsafe { libc::waitid(libc::P_PID, pid as libc::id_t, &mut info, how) };
+    // SAFETY: `si_pid` of a siginfo `waitid` filled (0: none exited).
+    r != 0 || unsafe { info.si_pid() } != 0
 }
 
 /// Read `r` to its end, each line (`\n`, `\r\n` or `\r` ended; the last
@@ -767,6 +790,31 @@ mod tests {
         assert!(!st.success());
     }
 
+    /// A tree that shrugs off its TERM is killed before the stop returns,
+    /// not by a thread the app's exit ends first.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_apps_stop_kills_a_tree_that_ignores_its_term_before_it_returns() {
+        let (ready, mut up) = tokio::sync::mpsc::unbounded_channel();
+        let c = Command::new("sh")
+            .args(["-c", "trap '' TERM; echo up; sleep 30"])
+            .grace(Duration::from_millis(200))
+            .on_line(move |_, _| _ = ready.send(()))
+            .spawn()
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(5), up.recv()).await.unwrap().expect("TERM ignored from here");
+        let pid = c.id();
+        let mine: Vec<_> = lock().iter().filter(|g| g.pid == pid).cloned().collect();
+        let t0 = std::time::Instant::now();
+        kill_all(&mine);
+        assert!(t0.elapsed() >= Duration::from_millis(200), "its grace was given");
+        let until = std::time::Instant::now() + Duration::from_secs(2);
+        while !ended(pid) && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(ended(pid), "killed once its grace was up");
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn the_apps_stop_kills_what_still_runs() {
@@ -774,7 +822,9 @@ mod tests {
         let pid = c.id();
         // Other tests' programs share the registry: this one's alone.
         let mine: Vec<_> = lock().iter().filter(|g| g.pid == pid).cloned().collect();
+        let t0 = std::time::Instant::now();
         let said = kill_all(&mine).unwrap();
+        assert!(t0.elapsed() < Duration::from_secs(1), "a tree that ends on its TERM is not waited for its grace");
         assert_eq!(said, format!("[aio] stopping: killed 1 program(s) still running: sleep (pid {pid})"));
         assert_eq!(kill_all(&[]), None);
         let st = tokio::time::timeout(Duration::from_secs(5), c.wait()).await.unwrap().unwrap();

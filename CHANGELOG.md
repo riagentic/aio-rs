@@ -77,6 +77,9 @@ version may break things.
   receive on a UDP socket whose last datagram bounced (`WSAECONNRESET`),
   and that ended the answering loop; a probe's own wait ended early the
   same way. Such a bounce is skipped now.
+- A program the app started (`aio::process`) that ignored or outlasted its
+  TERM at the app's stop outlived the app: the KILL after its grace was left
+  to a thread the exit ended. The stop now kills it before it returns.
 - A page script still running when its view ended (a listener that never
   returns: `use_dark`'s, an island's) was dropped by the views alone: the
   page kept it and went on sending what it heard. The page is told now
