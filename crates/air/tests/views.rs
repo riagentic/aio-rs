@@ -505,6 +505,39 @@ fn a_format_in_a_hole_reads_inline_names() {
     assert_eq!(p.text("log"), "2 $3");
 }
 
+#[component]
+fn Label(text: String) -> View {
+    rsx! { span { "data-t": "label", "{text}" } }
+}
+
+/// A string an attribute's value ends in (an `if`'s, a `match` arm's, a
+/// block's) reads `{name}`s, as a value written alone does.
+#[test]
+fn a_string_in_a_branch_of_an_attribute_reads_its_names() {
+    fn app() -> View {
+        let (open, name) = (Signal::new(false), "Ada".to_string());
+        let n = Signal::new(2u32);
+        rsx! {
+            button {
+                "data-t": "b",
+                "aria-label": if open.get() { "Hide {name}'s {n}" } else { "Show {name}" },
+                title: match n.get() { 0 => "none", 1 => { "one {name}" } _ => "{n} of {name}" },
+                "data-x": { let k = n.get() * 2; "{k} {{x}}" },
+                onclick: move |_| open.set(true),
+            }
+            Label { text: if open.get() { "Hide {name}" } else { "Show" } }
+        }
+    }
+    let mut p = TestPage::mount(app);
+    assert_eq!(p.attr("b", "aria-label").as_deref(), Some("Show Ada"));
+    assert_eq!(p.attr("b", "title").as_deref(), Some("2 of Ada"));
+    assert_eq!(p.attr("b", "data-x").as_deref(), Some("4 {x}"), "a block's tail; an escaped brace");
+    assert_eq!(p.text("label"), "Show");
+    p.click("b");
+    assert_eq!(p.attr("b", "aria-label").as_deref(), Some("Hide Ada's 2"));
+    assert_eq!(p.text("label"), "Hide Ada");
+}
+
 /// A field's `value` (and `innerHTML`) is a property: an `Option`'s `None`
 /// clears it, as removing the attribute alone would leave the old text shown.
 #[test]

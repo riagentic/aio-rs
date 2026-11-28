@@ -330,6 +330,7 @@ compile error naming it.
 | text with `format!`'s arguments | `"By threads ({} per SM)", g.threads_sm` (as many as its `{}`s take, then `w = 2` named ones; `{x}` beside them still reads `x`) |
 | a value that follows state | any expression in a text, attribute or `{child}`: `{n.get() * 2}`, `disabled: !ok.get()` |
 | an attribute | `class: "row"`, `"data-t": "x"`, `"aria-label": "Close"`; any string (`String`, `&str`, `Cow`), number or `bool`: `title: t(&name.get())` |
+| an attribute by condition | `"aria-label": if open { "Hide {c.name}" } else { "Show {c.name}" }`: a string an attribute or prop ends in (an `if`'s, a `match` arm's, a block's last) reads its `{…}`s as one written alone does; each is then a `String` |
 | a value that may be absent | `title: tip` where `tip: Option<String>`: `None` leaves it out |
 | classes by condition | `class: aio::ui::cx(&[("row", true), ("on", on)])` |
 | each attribute once | a name given twice on one element or component is a compile error (classes go in one: `class: "a b"`, or `cx`) |

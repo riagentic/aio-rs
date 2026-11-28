@@ -13,7 +13,7 @@
 //! and what its templates are now (template hot reload).
 // Read by `ax dev` (and by this crate's tests) without the macros: not all of it is used there.
 #![cfg_attr(not(proc_macro), allow(dead_code))]
-use proc_macro2::{Delimiter, Ident, Literal, Spacing, Span, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Group, Ident, Literal, Spacing, Span, TokenStream, TokenTree};
 use quote::{ToTokens, format_ident, quote, quote_spanned};
 use std::cell::RefCell;
 
@@ -1001,9 +1001,10 @@ fn element(path: Vec<TokenTree>, toks: &[TokenTree], comp: bool) -> Res<Node> {
                     Node::Fmt(f, _) => quote!(::std::format!(#f)),
                     _ => value,
                 },
-                _ => value,
+                _ => fmt_tails(&value).unwrap_or(value),
             });
         } else if comp {
+            let value = fmt_tails(&value).unwrap_or(value);
             props.push(match name_tok {
                 TokenTree::Ident(id) => (PropName::Field(id), value),
                 _ => (PropName::Attr(name), value),
@@ -1526,8 +1527,92 @@ fn attr_val(name: &str, value: TokenStream) -> Val {
             None => Val::Static(l.to_string()),
         },
         [t] if is_ident(t, "true") || is_ident(t, "false") => Val::Present(is_ident(t, "true")),
-        _ => Val::Expr(value),
+        _ => Val::Expr(fmt_tails(&value).unwrap_or(value)),
     }
+}
+
+/// `value` with the strings it may end in (an `if`'s or `else`'s, a `match`
+/// arm's, a block's last) formatted as a string written alone is: `"{n}"`
+/// reads `n`. Each is then a `String`, so the branches agree. `None`: none
+/// has a `{…}` (the value as written) (pure).
+fn fmt_tails(value: &TokenStream) -> Option<TokenStream> {
+    let mut any = false;
+    let out = tails(&value.clone().into_iter().collect::<Vec<_>>(), &mut any);
+    any.then_some(out)
+}
+
+fn tails(toks: &[TokenTree], any: &mut bool) -> TokenStream {
+    let group = |g: &Group, inner: TokenStream| {
+        let mut n = Group::new(g.delimiter(), inner);
+        n.set_span(g.span());
+        TokenTree::Group(n)
+    };
+    match toks {
+        [TokenTree::Literal(l)] if let Some(s) = lit_str(l) => {
+            let sp = l.span();
+            match text(&s, sp) {
+                Node::Fmt(f, _) => {
+                    *any = true;
+                    quote_spanned!(sp=> ::std::format!(#f))
+                }
+                _ => quote_spanned!(sp=> ::std::string::String::from(#l)),
+            }
+        }
+        // A block: its statements, then its last expression's strings.
+        [TokenTree::Group(g)] if matches!(g.delimiter(), Delimiter::Brace | Delimiter::Parenthesis) => {
+            let inner: Vec<TokenTree> = g.stream().into_iter().collect();
+            let at = inner.iter().rposition(|t| is_punct(Some(t), ';')).map_or(0, |k| k + 1);
+            let mut out: TokenStream = inner[..at].iter().cloned().collect();
+            out.extend(tails(&inner[at..], any));
+            group(g, out).into()
+        }
+        [first, ..] if is_ident(first, "if") || is_ident(first, "match") => {
+            // Its first `{ … }` is the `if`'s branch, or the `match`'s arms.
+            let Some(b) =
+                toks.iter().position(|t| matches!(t, TokenTree::Group(g) if g.delimiter() == Delimiter::Brace))
+            else {
+                return toks.iter().cloned().collect();
+            };
+            let TokenTree::Group(g) = &toks[b] else { unreachable!() };
+            let mut out: TokenStream = toks[..b].iter().cloned().collect();
+            if is_ident(first, "match") {
+                out.extend([group(g, arm_tails(&g.stream().into_iter().collect::<Vec<_>>(), any))]);
+                out.extend(toks[b + 1..].iter().cloned());
+                return out;
+            }
+            out.extend(tails(&toks[b..=b], any));
+            if let Some(e) = toks.get(b + 1).filter(|t| is_ident(t, "else")) {
+                out.extend([e.clone()]);
+                out.extend(tails(&toks[b + 2..], any));
+            }
+            out
+        }
+        _ => toks.iter().cloned().collect(),
+    }
+}
+
+/// A `match`'s arms, each body's strings formatted ([`tails`]).
+fn arm_tails(toks: &[TokenTree], any: &mut bool) -> TokenStream {
+    let (mut out, mut i) = (TokenStream::new(), 0);
+    while i < toks.len() {
+        let start = i;
+        while i < toks.len() && !(is_punct(toks.get(i), '=') && is_punct(toks.get(i + 1), '>')) {
+            i += 1;
+        }
+        i = (i + 2).min(toks.len());
+        out.extend(toks[start..i].iter().cloned());
+        let body = match toks.get(i) {
+            Some(TokenTree::Group(g)) if g.delimiter() == Delimiter::Brace => i + 1,
+            _ => i + split_top(&toks[i..]).first().map_or(0, Vec::len),
+        };
+        out.extend(tails(&toks[i..body], any));
+        i = body;
+        if is_punct(toks.get(i), ',') {
+            out.extend([toks[i].clone()]);
+            i += 1;
+        }
+    }
+    out
 }
 
 /// An expression up to the next top-level `,` (a closure's `|a, b|` kept whole).
@@ -1883,7 +1968,17 @@ fn scan(toks: &[TokenTree], out: &mut Vec<String>, bound: &mut Vec<String>, lets
                     out.push(s);
                 }
             }
-            TokenTree::Group(g) => scan(&g.stream().into_iter().collect::<Vec<_>>(), out, bound, lets),
+            TokenTree::Group(g) => {
+                scan(&g.stream().into_iter().collect::<Vec<_>>(), out, bound, lets);
+                // An arm's `=> { … }` needs no `,`: the next pattern starts after it.
+                if arrows
+                    && g.delimiter() == Delimiter::Brace
+                    && is_punct(prev, '>')
+                    && is_punct(i.checked_sub(2).and_then(|k| toks.get(k)), '=')
+                {
+                    pat_start = i + 1;
+                }
+            }
             TokenTree::Punct(p) if p.as_char() == ';' => lets.append(&mut pending),
             _ => {}
         }
@@ -1933,16 +2028,7 @@ fn node_captures(nodes: &[Node], out: &mut Vec<String>) {
                 node_captures(children, out);
             }
             Node::Comp { props, spreads, children, key, .. } => {
-                for (_, e) in props {
-                    match e.clone().into_iter().collect::<Vec<_>>().as_slice() {
-                        [TokenTree::Literal(l)] => {
-                            if let Some(Node::Fmt(_, r)) = lit_str(l).map(|s| text(&s, l.span())) {
-                                out.extend(r)
-                            }
-                        }
-                        _ => captures(e, out),
-                    }
-                }
+                props.iter().for_each(|(_, e)| captures(e, out));
                 spreads.iter().for_each(|e| captures(e, out));
                 key.iter().for_each(|k| captures(k, out));
                 node_captures(children, out);
@@ -2344,15 +2430,6 @@ fn comp(n: &Node) -> TokenStream {
     };
     let mut calls = vec![];
     for (k, v) in props {
-        // `"row-{key}"`: formatted, as in an attribute.
-        let formatted = match v.clone().into_iter().collect::<Vec<_>>().as_slice() {
-            [TokenTree::Literal(l)] => match lit_str(l).map(|s| text(&s, l.span())) {
-                Some(Node::Fmt(f, _)) => Some(quote!(::std::format!(#f))),
-                _ => None,
-            },
-            _ => None,
-        };
-        let v = formatted.as_ref().unwrap_or(v);
         let closure = is_closure(v);
         calls.push(match k {
             // A constant needs no closure (and a `Prop` of it holds no state).
@@ -2659,6 +2736,11 @@ mod tests {
             "a format's inline name: a let's own, once"
         );
         assert_eq!(names("move |_| if let Some(f) = on { f.call(v) }"), ["on", "v"]);
+        assert_eq!(
+            names("match n { 1 => { a } Some(b) => b, _ => c }"),
+            ["n", "a", "c"],
+            "an arm's block needs no `,`"
+        );
         assert_eq!(names("for x in xs { g(x) }"), ["xs"]);
         assert_eq!(names("if a && let Some(t) = top() { t.go() }"), ["a"], "a let chain");
         assert_eq!(names("form.bind(aio::field!(name))"), ["form"], "field!(name) names a field");
@@ -2695,6 +2777,26 @@ mod tests {
         assert_eq!(bound("crate::Tab::A"), none, "a path's segments");
         assert_eq!(bound("self::tabs::Tab::B(_) | super::Tab::C { .. }"), none);
         assert_eq!(bound("(Mode::Edit, true) | None | MAX"), none, "variants, keywords, constants");
+    }
+
+    #[test]
+    fn a_string_an_attribute_ends_in_is_formatted_when_any_reads_a_name() {
+        let made = |src: &str| fmt_tails(&src.parse().unwrap()).map(|t| t.to_string());
+        assert_eq!(
+            made("if a { \"x {n}\" } else if b { \"y\" } else { z }").as_deref(),
+            Some(
+                "if a { :: std :: format ! (\"x {}\" , n) } else if b { :: std :: string :: String :: from (\"y\") } else { z }"
+            )
+        );
+        assert_eq!(
+            made("match k { 0 => \"a\", Some(v) if v > 1 => { let w = 2; \"{w}\" } _ => f(\"{q}\") }").as_deref(),
+            Some(
+                "match k { 0 => :: std :: string :: String :: from (\"a\") , Some (v) if v > 1 => { let w = 2 ; :: std :: format ! (\"{}\" , w) } _ => f (\"{q}\") }"
+            ),
+            "a call's argument is its own"
+        );
+        assert_eq!(made("if a { \"x\" } else { y }"), None, "no placeholder: as written");
+        assert_eq!(made("t.label(\"{n}\")"), None);
     }
 
     #[test]

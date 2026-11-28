@@ -189,6 +189,12 @@ version may break things.
   lost too: a `use_key_claim` whose component went in it stayed in the
   page and took its key (a claimed Space ate the spaces typed in a field).
   Only an element it observed is let go now.
+- In `rsx!` a string an attribute's or a prop's value ends in (an `if`'s
+  or `else`'s, a `match` arm's, a block's last) showed its `{name}`s as
+  written: `"aria-label": if open { "Hide {c.name}" } else { "Show {c.name}" }`
+  read `Show {c.name}` aloud. It is formatted as a string written alone
+  is. A hole whose `match` arm is a block with no `,` after it took the
+  names read in it for the next arm's pattern, and so never cloned them.
 - `shutdown(budget)` waited for good on a reaction that never returned:
   saving a held `#[coalesce]` run and the last snapshot each waited for
   the file's turn with no limit. The first now waits until the deadline,
