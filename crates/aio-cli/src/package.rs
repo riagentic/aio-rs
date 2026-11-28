@@ -43,17 +43,22 @@ pub fn deb_arch(arch: &str) -> &str {
 const DEPENDS: &str = "libgtk-3-0t64 | libgtk-3-0, libnss3, libgbm1, libasound2t64 | libasound2, libxss1, libxtst6, \
                        libatspi2.0-0t64 | libatspi2.0-0, libsecret-1-0, xdg-utils";
 
-/// `DEBIAN/control`.
-pub fn deb_control(app: &App, arch: &str, maintainer: &str, installed_kb: u64) -> String {
+/// `DEBIAN/control`; `window`: the app opens one, so it needs the
+/// runtime's libraries (a server or a CLI needs none of them).
+pub fn deb_control(app: &App, arch: &str, maintainer: &str, installed_kb: u64, window: bool) -> String {
+    let (depends, runtime) = match window {
+        true => {
+            (format!("Depends: {DEPENDS}\n"), " Its runtime (Electron) is fetched once per machine, on first start.")
+        }
+        false => (String::new(), ""),
+    };
+    let name = app.name.replace('\n', " ");
     format!(
         "Package: {}\nVersion: {}\nArchitecture: {}\nMaintainer: {maintainer}\nInstalled-Size: {installed_kb}\n\
-         Depends: {DEPENDS}\nSection: utils\nPriority: optional\nDescription: {}\n \
-         {} is an aio-rs app. Its runtime (Electron) is fetched once per machine, on first start.\n",
+         {depends}Section: utils\nPriority: optional\nDescription: {name}\n {name} is an aio-rs app.{runtime}\n",
         deb_name(&app.id),
         deb_version(&app.version),
         deb_arch(arch),
-        app.name.replace('\n', " "),
-        app.name.replace('\n', " "),
     )
 }
 
@@ -125,18 +130,21 @@ pub fn deb(b: &Built) -> Result<PathBuf, String> {
     let root = dist.join(format!(".{}-deb", app.id));
     _ = std::fs::remove_dir_all(&root);
     let made = (|| {
-        let id = &app.id;
+        let (id, window) = (&app.id, b.cfg.app.mode.has_window());
         put(&root.join(format!("usr/lib/{id}/{id}")), &std::fs::read(&b.binary).map_err(|e| e.to_string())?, 0o755)?;
         crate::build::put_runtime(b, &root.join(format!("usr/lib/{id}")))?;
         std::fs::create_dir_all(root.join("usr/bin")).map_err(|e| e.to_string())?;
         std::os::unix::fs::symlink(format!("../lib/{id}/{id}"), root.join(format!("usr/bin/{id}")))
             .map_err(|e| e.to_string())?;
-        put(
-            &root.join(format!("usr/share/applications/{id}.desktop")),
-            desktop_entry(app, &format!("/usr/bin/{id}")).as_bytes(),
-            0o644,
-        )?;
-        if let Some(icon) = &app.icon {
+        // A menu entry and its icon only for an app with a window.
+        if window {
+            put(
+                &root.join(format!("usr/share/applications/{id}.desktop")),
+                desktop_entry(app, &format!("/usr/bin/{id}")).as_bytes(),
+                0o644,
+            )?;
+        }
+        if let Some(icon) = app.icon.as_ref().filter(|_| window) {
             let png = std::fs::read(icon).map_err(|e| e.to_string())?;
             put(&root.join(format!("usr/share/icons/hicolor/256x256/apps/{id}.png")), &png, 0o644)?;
             if let Ok(svg) = std::fs::read(icon.with_extension("svg")) {
@@ -147,7 +155,7 @@ pub fn deb(b: &Built) -> Result<PathBuf, String> {
         if let Some(rules) = aio_config::capabilities::udev_rules(id, &b.cfg.capabilities.usb) {
             put(&root.join(format!("usr/lib/udev/rules.d/70-{id}.rules")), rules.as_bytes(), 0o644)?;
         }
-        let control = deb_control(app, b.platform.arch, maintainer, dir_kb(&root));
+        let control = deb_control(app, b.platform.arch, maintainer, dir_kb(&root), window);
         put(&root.join("DEBIAN/control"), control.as_bytes(), 0o644)?;
         open_dirs(&root)?;
         let out =
@@ -263,12 +271,50 @@ mod tests {
         assert_eq!(deb_version("1.2.0-rc.1+b7"), "1.2.0~rc.1", "a prerelease sorts before its release");
         let app =
             App { id: "notes".into(), name: "Notes".into(), version: "1.2.0".into(), icon: None, schemes: vec![] };
-        let c = deb_control(&app, "aarch64", "Ann <ann@example.org>", 9000);
+        let c = deb_control(&app, "aarch64", "Ann <ann@example.org>", 9000, true);
         assert!(c.starts_with("Package: notes\nVersion: 1.2.0\nArchitecture: arm64\n"), "{c}");
         assert_eq!(deb_arch("x86_64"), "amd64");
         assert!(
             c.contains("\nMaintainer: Ann <ann@example.org>\nInstalled-Size: 9000\n") && c.ends_with("first start.\n")
         );
+    }
+
+    #[test]
+    fn only_a_windowed_apps_deb_needs_the_runtimes_libraries_and_has_a_menu_entry() {
+        if std::process::Command::new("dpkg-deb").arg("--version").output().is_err() {
+            eprintln!("skipped: no dpkg-deb on this machine");
+            return;
+        }
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("notes"), "#!/bin/sh\n").unwrap();
+        for (mode, windowed) in [("standalone", true), ("server", false), ("cli", false)] {
+            let listen = if mode == "server" { "[server]\nlisten = \"127.0.0.1:8080\"\n" } else { "" };
+            let cfg =
+                format!("[app]\nid = \"notes\"\nmode = \"{mode}\"\nmaintainer = \"Ann <ann@notes.dev>\"\n{listen}");
+            let b = Built {
+                app: App {
+                    id: "notes".into(),
+                    name: "Notes".into(),
+                    version: "1.2.0".into(),
+                    icon: None,
+                    schemes: vec![],
+                },
+                cfg: aio::config::Config::parse(&cfg).unwrap(),
+                binary: d.path().join("notes"),
+                dist: d.path().join(mode),
+                platform: crate::platform::host().unwrap(),
+                runtime: None,
+                look: Default::default(),
+            };
+            let deb = deb(&b).unwrap();
+            let out = |args: &[&str]| {
+                let o = std::process::Command::new("dpkg-deb").args(args).arg(&deb).output().unwrap();
+                String::from_utf8_lossy(&o.stdout).into_owned()
+            };
+            assert_eq!(out(&["-c"]).contains("usr/share/applications/notes.desktop"), windowed, "{mode}");
+            assert_eq!(out(&["-f"]).contains("Depends: libgtk-3-0"), windowed, "{mode}");
+            assert!(out(&["-c"]).contains("./usr/bin/notes"), "{mode}: on PATH either way");
+        }
     }
 
     #[test]

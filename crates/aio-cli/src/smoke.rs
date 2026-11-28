@@ -660,7 +660,8 @@ pub fn run(artifact: &Path, id: &str, wait: Wait) -> Result<String, String> {
     }
     forget_starts(&aio_shell::runtime::root(), &dir);
     let r = report(id, wait, &Seen { booted, answer, stop, left, log: read_log(), memory }, "SIGTERM");
-    match artifact.extension().is_some_and(|x| x == "deb") {
+    // A windowed app's package has a menu entry to check; a server's or a CLI's none.
+    match artifact.extension().is_some_and(|x| x == "deb") && matches!(wait, Wait::Window) {
         true => with_package(r, &desktop_problems(&dir.join("unpack"), id)),
         false => r,
     }
