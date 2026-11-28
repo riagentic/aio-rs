@@ -4,7 +4,7 @@
 //! the page (aio did these on its DOM) or one line to the runtime; with no
 //! window (headless tests) they do nothing, but a pick asks the desktop.
 use aio::serde_json::json;
-use aio::ui::prelude::{Eval, EvalError, TextSelection, eval};
+use aio::ui::prelude::{Eval, EvalError, EvalExt, TextSelection, eval};
 use std::io;
 
 fn run(js: &str) {

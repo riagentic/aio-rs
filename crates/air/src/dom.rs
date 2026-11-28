@@ -81,7 +81,7 @@ fn handler_owner(comp: &Weak<Frame>, owner: Owner) -> Owner {
     comp.upgrade().map_or(owner, |f| f.owner())
 }
 
-/// What a page script sent ([`Eval::recv`]): a JSON value (`aio.send`) or
+/// What a page script sent ([`Eval::recv_sent`]): a JSON value (`aio.send`) or
 /// bytes (`aio.sendBytes`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sent {
@@ -1720,7 +1720,7 @@ pub fn Fragment(p: FragmentProps) -> View {
 /// A script run in the page (`aio.send(v)` hands a JSON value to the view,
 /// `await aio.recv()` takes one from it, `return v` ends it, `aio.node(id)`
 /// is an element of the views'): focus, measuring, the page's own APIs.
-/// Values are JSON text here; `aio::ui::eval` types them.
+/// Values are JSON text here; `aio::ui::EvalExt` types them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Eval {
     held: Rc<Held>,
@@ -1793,8 +1793,8 @@ impl Eval {
 
     /// The next thing the script sent (`aio.send(v)`, `aio.sendBytes(u8)`);
     /// an error once it failed or its view ended. A script that returned may
-    /// still send (its listeners, its timers), so its return ends no `recv`.
-    pub fn recv(&self) -> impl std::future::Future<Output = Result<Sent, String>> + use<> {
+    /// still send (its listeners, its timers), so its return ends no `recv_sent`.
+    pub fn recv_sent(&self) -> impl std::future::Future<Output = Result<Sent, String>> + use<> {
         let held = self.held.clone();
         std::future::poll_fn(move |cx| {
             dom(|d| {
@@ -1813,10 +1813,10 @@ impl Eval {
         })
     }
 
-    /// The next JSON value the script sent (`aio.send(v)`), as [`recv`](Self::recv);
+    /// The next JSON value the script sent (`aio.send(v)`), as [`recv_sent`](Self::recv_sent);
     /// bytes sent instead are an error.
     pub fn recv_json(&self) -> impl std::future::Future<Output = Result<String, String>> + use<> {
-        let next = self.recv();
+        let next = self.recv_sent();
         async move {
             match next.await? {
                 Sent::Json(v) => Ok(v),

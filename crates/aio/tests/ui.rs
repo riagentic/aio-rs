@@ -804,6 +804,28 @@ fn the_row_with_the_cursor_is_scrolled_into_view_without_a_script_from_the_app()
     assert!((next - top - 20.0).abs() < 1.0, "one row on: {top} → {next}");
 }
 
+/// An element's script and the page's speak the same typed values.
+#[test]
+fn an_elements_script_is_typed_as_the_pages_is() {
+    let mut ui = TestUi::new(|| {
+        let got = signal(String::new);
+        rsx! {
+            p { "data-t": "got", "{got}" }
+            div { style: "width: 120px",
+                onmounted: move |e| async move {
+                    let mut el = e.data().eval("aio.send(el.offsetWidth); return [await aio.recv(), el.tagName];");
+                    let width: u32 = el.recv().await.expect("its width");
+                    el.send(width * 2).expect("sent");
+                    let (n, tag): (u32, String) = el.join().await.expect("its answer");
+                    let page: bool = eval("return !!document.body").join().await.expect("the page's");
+                    got.set(format!("{n} {tag} {page}"));
+                },
+            }
+        }
+    });
+    ui.until_text("got", "240 DIV true");
+}
+
 static WALKED: AtomicUsize = AtomicUsize::new(0);
 
 /// A list that is one Tab stop (its third row disabled, `pick` marking a

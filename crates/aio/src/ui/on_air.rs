@@ -93,52 +93,72 @@ impl std::fmt::Display for EvalError {
 
 impl std::error::Error for EvalError {}
 
-/// A script run in the page (`aio.send(v)` hands a value to the view,
+/// A script run in the page: [`eval`], or `e.data().eval(js)` on an
+/// element (`el` in it). `aio.send(v)` hands a value to the view,
 /// `aio.sendBytes(u8)` bytes, `await aio.recv()` takes one from it,
-/// `return v` ends it): focus, measuring, the page's own APIs.
-#[derive(Clone, Debug)]
-pub struct Eval(air::Eval);
+/// `return v` ends it: focus, measuring, the page's own APIs. [`EvalExt`]
+/// types its values.
+pub use air::{Eval, eval};
 
-pub fn eval(js: &str) -> Eval {
-    Eval(air::eval(js))
-}
-
-impl Eval {
+/// [`Eval`]'s values as serde types (in the prelude), whichever way the
+/// script was started.
+pub trait EvalExt {
     /// Hand the script `v` (its `await aio.recv()`).
-    pub fn send(&self, v: impl Serialize) -> Result<(), EvalError> {
-        let json = serde_json::to_string(&v).map_err(|e| EvalError::Serialization(e.to_string()))?;
-        self.0.send_json(&json).map_err(EvalError::Finished)
-    }
+    fn send(&self, v: impl Serialize) -> Result<(), EvalError>;
 
     /// The next value the script sent (`aio.send(v)`); bytes sent instead
     /// (`aio.sendBytes`) are a [`EvalError::Serialization`].
-    pub async fn recv<T: DeserializeOwned>(&mut self) -> Result<T, EvalError> {
-        match self.0.recv().await.map_err(EvalError::Finished)? {
-            air::Sent::Json(json) => serde_json::from_str(&json).map_err(|e| EvalError::Serialization(e.to_string())),
-            air::Sent::Bytes(_) => {
-                Err(EvalError::Serialization("the script sent bytes (aio.sendBytes): recv_bytes takes them".into()))
-            }
-        }
-    }
+    fn recv<T: DeserializeOwned>(&mut self) -> impl Future<Output = Result<T, EvalError>>;
 
     /// The next bytes the script sent (`aio.sendBytes(u8)`: an `ArrayBuffer`
     /// or a typed array, as they are): audio, a file, a frame, with no JSON
     /// or base64 on the way. A value sent instead (`aio.send`) is a
     /// [`EvalError::Serialization`].
-    pub async fn recv_bytes(&mut self) -> Result<Vec<u8>, EvalError> {
-        match self.0.recv().await.map_err(EvalError::Finished)? {
-            air::Sent::Bytes(b) => Ok(b),
-            air::Sent::Json(_) => {
-                Err(EvalError::Serialization("the script sent a value (aio.send): recv takes it".into()))
+    fn recv_bytes(&mut self) -> impl Future<Output = Result<Vec<u8>, EvalError>>;
+
+    /// What the script returned.
+    fn join<T: DeserializeOwned>(self) -> impl Future<Output = Result<T, EvalError>>;
+}
+
+impl EvalExt for Eval {
+    fn send(&self, v: impl Serialize) -> Result<(), EvalError> {
+        let json = serde_json::to_string(&v).map_err(|e| EvalError::Serialization(e.to_string()))?;
+        self.send_json(&json).map_err(EvalError::Finished)
+    }
+
+    fn recv<T: DeserializeOwned>(&mut self) -> impl Future<Output = Result<T, EvalError>> {
+        let next = self.recv_sent();
+        async move {
+            match next.await.map_err(EvalError::Finished)? {
+                air::Sent::Json(json) => parse(&json),
+                air::Sent::Bytes(_) => {
+                    Err(EvalError::Serialization("the script sent bytes (aio.sendBytes): recv_bytes takes them".into()))
+                }
             }
         }
     }
 
-    /// What the script returned.
-    pub async fn join<T: DeserializeOwned>(self) -> Result<T, EvalError> {
-        let json = self.0.join_json().await.map_err(EvalError::Finished)?;
-        serde_json::from_str(&json).map_err(|e| EvalError::Serialization(e.to_string()))
+    fn recv_bytes(&mut self) -> impl Future<Output = Result<Vec<u8>, EvalError>> {
+        let next = self.recv_sent();
+        async move {
+            match next.await.map_err(EvalError::Finished)? {
+                air::Sent::Bytes(b) => Ok(b),
+                air::Sent::Json(_) => {
+                    Err(EvalError::Serialization("the script sent a value (aio.send): recv takes it".into()))
+                }
+            }
+        }
     }
+
+    fn join<T: DeserializeOwned>(self) -> impl Future<Output = Result<T, EvalError>> {
+        let done = self.join_json();
+        async move { parse(&done.await.map_err(EvalError::Finished)?) }
+    }
+}
+
+/// A script's JSON as `T`.
+fn parse<T: DeserializeOwned>(json: &str) -> Result<T, EvalError> {
+    serde_json::from_str(json).map_err(|e| EvalError::Serialization(e.to_string()))
 }
 
 /// Is a view's body running now (`client!`'s whole-state hint)?

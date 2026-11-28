@@ -31,6 +31,7 @@ pub(crate) fn contrast(all: &Value) -> Vec<String> {
 /// (a MutationObserver's mark): the a11y rules', then the contrast ones'.
 #[cfg(feature = "dev")]
 async fn findings() -> Option<Vec<String>> {
+    use crate::ui::EvalExt;
     let js = format!(
         "if (!window.__aioAudit) {{ const a = window.__aioAudit = {{ dirty: true, read: ({}) }}; \
          new MutationObserver(() => {{ a.dirty = true }}).observe(document.body, {{ subtree: true, childList: true, attributes: true, characterData: true }}) }} \
@@ -38,7 +39,7 @@ async fn findings() -> Option<Vec<String>> {
          return [a.read('a11y', {{}}).ok, a.read('contrast', {{}}).ok]",
         crate::ui::SURFACE_JS
     );
-    let v: Value = crate::ui::prelude::eval(&js).join().await.ok()?;
+    let v: Value = crate::ui::eval(&js).join().await.ok()?;
     let a11y = v[0].as_array()?.iter().filter_map(Value::as_str).map(|f| format!("accessibility: {f}"));
     Some(a11y.chain(contrast(&v[1]).into_iter().map(|f| format!("text a person can't read: {f}"))).collect())
 }

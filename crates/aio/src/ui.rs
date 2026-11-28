@@ -70,12 +70,12 @@ pub fn hot_markup(params: &serde_json::Value) -> Result<(Vec<String>, Vec<air::h
 pub mod prelude {
     pub use super::on_air::events::*;
     pub use super::on_air::{
-        Attribute, Callback, Component, ErrorBoundary, ErrorBoundaryProps, Eval, EvalError, EventHandler, Fragment,
-        FragmentProps, Global, GlobalMemo, H, Key, KeyCode, Location, Memo, Modifiers, MouseButton, Optimistic, Prop,
-        Props, Resource, Signal, Suspense, SuspenseProps, Task, TrackedMemo, View, ViewError, callback, comp,
-        component, context, effect, eval, geometry, h, in_views, key_event, memo, on_cleanup, once, provide,
-        provide_root, resource, rsx, seeded_resource, signal, spawn, spawn_forever, task, try_context, untrack,
-        use_optimistic, watch,
+        Attribute, Callback, Component, ErrorBoundary, ErrorBoundaryProps, Eval, EvalError, EvalExt, EventHandler,
+        Fragment, FragmentProps, Global, GlobalMemo, H, Key, KeyCode, Location, Memo, Modifiers, MouseButton,
+        Optimistic, Prop, Props, Resource, Signal, Suspense, SuspenseProps, Task, TrackedMemo, View, ViewError,
+        callback, comp, component, context, effect, eval, geometry, h, in_views, key_event, memo, on_cleanup, once,
+        provide, provide_root, resource, rsx, seeded_resource, signal, spawn, spawn_forever, task, try_context,
+        untrack, use_optimistic, watch,
     };
     pub use super::on_air::{Retry, effect_quiet, on_change, retry};
     pub use crate::{act, use_css};

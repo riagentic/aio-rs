@@ -2593,13 +2593,12 @@ aio::ui::BrowserTab.user: Option<String>
 aio::ui::BrowserTab::new: fn new(user: Option<String>) -> Self
 aio::ui::BrowserTab::source: fn source<T: crate::Cell>(&self) -> Option<crate::Source<T>>
 aio::ui::BrowserTab::with: fn with<T: crate::Cell>(self, s: crate::Source<T>) -> Self
-aio::ui::Eval(_)
-aio::ui::Eval::join: async fn join<T: DeserializeOwned>(self) -> Result<T, EvalError>
-aio::ui::Eval::recv: async fn recv<T: DeserializeOwned>(&mut self) -> Result<T, EvalError>
-aio::ui::Eval::recv_bytes: async fn recv_bytes(&mut self) -> Result<Vec<u8>, EvalError>
-aio::ui::Eval::send: fn send(&self, v: impl Serialize) -> Result<(), EvalError>
 aio::ui::EvalError::Finished(String)
 aio::ui::EvalError::Serialization(String)
+aio::ui::EvalExt::join: fn join<T: DeserializeOwned>(self) -> impl Future<Output = Result<T, EvalError>>
+aio::ui::EvalExt::recv: fn recv<T: DeserializeOwned>(&mut self) -> impl Future<Output = Result<T, EvalError>>
+aio::ui::EvalExt::recv_bytes: fn recv_bytes(&mut self) -> impl Future<Output = Result<Vec<u8>, EvalError>>
+aio::ui::EvalExt::send: fn send(&self, v: impl Serialize) -> Result<(), EvalError>
 aio::ui::Part::get: fn get(&self) -> <R as >::Owned where R: ToOwned
 aio::ui::Part::get_untracked: fn get_untracked(&self) -> <R as >::Owned where R: ToOwned
 aio::ui::Part::ver: fn ver(&self) -> u64
@@ -2617,7 +2616,6 @@ aio::ui::collect_css: fn collect_css() -> String
 aio::ui::css: fn css(body: &str) -> String
 aio::ui::cx: fn cx(parts: &[(&str, bool)]) -> String
 aio::ui::data_url: fn data_url(mime: &str, bytes: &[u8]) -> String
-aio::ui::eval: fn eval(js: &str) -> Eval
 aio::ui::implied_role: fn implied_role(tag: &str, ty: &str, href: bool) -> &'static str
 aio::ui::input_cls: fn input_cls(extra: &str, invalid: bool) -> String
 aio::ui::light_dark: fn light_dark(css: &str, dark: bool) -> String
@@ -2630,14 +2628,12 @@ aio::ui::open_link: fn open_link(url: &str)
 aio::ui::page_css: fn page_css(sheets: &[&str], scheme: impl Into<Scheme>) -> String
 aio::ui::page_sheet: fn page_sheet() -> String
 aio::ui::paint: fn paint(app: fn() -> super::View, viewer: &crate::http::Viewer, seed: Seed) -> Result<crate::http::Paint, String>
-aio::ui::prelude::Eval(_)
-aio::ui::prelude::Eval::join: async fn join<T: DeserializeOwned>(self) -> Result<T, EvalError>
-aio::ui::prelude::Eval::recv: async fn recv<T: DeserializeOwned>(&mut self) -> Result<T, EvalError>
-aio::ui::prelude::Eval::recv_bytes: async fn recv_bytes(&mut self) -> Result<Vec<u8>, EvalError>
-aio::ui::prelude::Eval::send: fn send(&self, v: impl Serialize) -> Result<(), EvalError>
 aio::ui::prelude::EvalError::Finished(String)
 aio::ui::prelude::EvalError::Serialization(String)
-aio::ui::prelude::eval: fn eval(js: &str) -> Eval
+aio::ui::prelude::EvalExt::join: fn join<T: DeserializeOwned>(self) -> impl Future<Output = Result<T, EvalError>>
+aio::ui::prelude::EvalExt::recv: fn recv<T: DeserializeOwned>(&mut self) -> impl Future<Output = Result<T, EvalError>>
+aio::ui::prelude::EvalExt::recv_bytes: fn recv_bytes(&mut self) -> impl Future<Output = Result<Vec<u8>, EvalError>>
+aio::ui::prelude::EvalExt::send: fn send(&self, v: impl Serialize) -> Result<(), EvalError>
 aio::ui::prelude::on_change: fn on_change<T: Clone + PartialEq + 'static>(read: impl FnMut() -> T + 'static, f: impl FnMut(&T, &T) + 'static)
 aio::ui::prelude::seeded_resource: fn seeded_resource<T, F>(f: impl FnMut() -> F + 'static) -> Resource<T> where T: Serialize + DeserializeOwned + 'static, F: std::future::Future<Output = T> + 'static
 aio::ui::save_file: fn save_file(name: &str, mime: &str, bytes: &[u8])
@@ -3163,7 +3159,6 @@ impl Clone for EmptyStateProps
 impl Clone for Encoding
 impl Clone for Episode
 impl Clone for Error
-impl Clone for Eval
 impl Clone for EvalError
 impl Clone for Event
 impl Clone for Feedback
@@ -3448,7 +3443,6 @@ impl Debug for Due
 impl Debug for Encoding
 impl Debug for Episode
 impl Debug for Error
-impl Debug for Eval
 impl Debug for EvalError
 impl Debug for Event
 impl Debug for Feedback
@@ -4753,10 +4747,8 @@ struct aio::testing::usb::Io
 struct aio::testing::usb::Plugged
 struct aio::tls::Tls
 struct aio::ui::BrowserTab
-struct aio::ui::Eval
 struct aio::ui::Part<T: 'static, R: ?Sized, F>
 struct aio::ui::Seed
-struct aio::ui::prelude::Eval
 struct aio::update::Blocked
 struct aio::update::Contract
 struct aio::update::Expect<'a>
@@ -4792,6 +4784,8 @@ trait aio::machine::Machine: Copy + PartialEq + std::fmt::Debug + 'static
 trait aio::prelude::Cell: CellData
 trait aio::prelude::CellData: Clone + Default + PartialEq + Serialize + DeserializeOwned + Send + Sync + 'static
 trait aio::prelude::Door<T: Cell>
+trait aio::ui::EvalExt
+trait aio::ui::prelude::EvalExt
 trait aio::update::Runtime: Send + Sync + 'static
 trait aio::update::UpdatesCalls
 trait aio::web::storage::Kv
@@ -4878,6 +4872,7 @@ use aio::ui::Component = air::Component
 use aio::ui::Effect = air::reactive::Effect
 use aio::ui::ErrorBoundary = air::dom::ErrorBoundary
 use aio::ui::ErrorBoundaryProps = air::dom::ErrorBoundaryProps
+use aio::ui::Eval = air::dom::Eval
 use aio::ui::EventHandler = air::reactive::EventHandler
 use aio::ui::Fragment = air::dom::Fragment
 use aio::ui::FragmentProps = air::dom::FragmentProps
@@ -4913,6 +4908,7 @@ use aio::ui::component = air_macro::component
 use aio::ui::context = air::reactive::context
 use aio::ui::effect = air::reactive::effect
 use aio::ui::effect_quiet = air::reactive::effect_quiet
+use aio::ui::eval = air::dom::eval
 use aio::ui::events::AnimationEvent = air::event::AnimationEvent
 use aio::ui::events::ClipboardEvent = air::event::ClipboardEvent
 use aio::ui::events::CompositionEvent = air::event::CompositionEvent
@@ -4969,6 +4965,7 @@ use aio::ui::prelude::DragData = air::event::DragData
 use aio::ui::prelude::DragEvent = air::event::DragEvent
 use aio::ui::prelude::ErrorBoundary = air::dom::ErrorBoundary
 use aio::ui::prelude::ErrorBoundaryProps = air::dom::ErrorBoundaryProps
+use aio::ui::prelude::Eval = air::dom::Eval
 use aio::ui::prelude::Event = air::event::Event
 use aio::ui::prelude::EventHandler = air::reactive::EventHandler
 use aio::ui::prelude::FileData = air::event::FileData
@@ -5031,6 +5028,7 @@ use aio::ui::prelude::component = air_macro::component
 use aio::ui::prelude::context = air::reactive::context
 use aio::ui::prelude::effect = air::reactive::effect
 use aio::ui::prelude::effect_quiet = air::reactive::effect_quiet
+use aio::ui::prelude::eval = air::dom::eval
 use aio::ui::prelude::geometry = air::event::geometry
 use aio::ui::prelude::h = air::h::h
 use aio::ui::prelude::in_views = air::reactive::in_views

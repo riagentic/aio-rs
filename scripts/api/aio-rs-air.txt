@@ -19,8 +19,8 @@ air::ErrorBoundary: fn ErrorBoundary(p: ErrorBoundaryProps) -> View
 air::ErrorBoundaryProps.children: View
 air::ErrorBoundaryProps.fallback: crate::reactive::Callback<String, View>
 air::Eval::join_json: fn join_json(&self) -> impl std::future::Future<Output = Result<String, String>> + use<>
-air::Eval::recv: fn recv(&self) -> impl std::future::Future<Output = Result<Sent, String>> + use<>
 air::Eval::recv_json: fn recv_json(&self) -> impl std::future::Future<Output = Result<String, String>> + use<>
+air::Eval::recv_sent: fn recv_sent(&self) -> impl std::future::Future<Output = Result<Sent, String>> + use<>
 air::Eval::send_json: fn send_json(&self, json: &str) -> Result<(), String>
 air::Event::data: fn data(&self) -> Rc<T>
 air::Event::default_action_enabled: fn default_action_enabled(&self) -> bool

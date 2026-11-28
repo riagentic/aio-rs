@@ -341,7 +341,7 @@ fn a_page_script_sends_bytes_as_they_are_in_order_with_its_values() {
         task(|| async {
             let e = eval("aio.sendBytes(new Uint8Array([0, 1, 255])); aio.send(7);");
             for _ in 0..3 {
-                let got = format!("{:?}", e.recv().await);
+                let got = format!("{:?}", e.recv_sent().await);
                 GOT.with_borrow_mut(|g| g.push(got));
             }
         });

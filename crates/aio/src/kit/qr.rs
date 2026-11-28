@@ -68,13 +68,9 @@ pub fn QrScanner(
         div {
             class: join("aio-qr", &class),
             onmounted: move |e| async move {
-                let page = e.data().eval(SCRIPT);
+                let mut page = e.data().eval(SCRIPT);
                 // A letter, then its text (the script says which).
-                while let Ok(m) = page.recv_json().await {
-                    let said = match serde_json::from_str(&m) {
-                        Ok(serde_json::Value::String(s)) => s,
-                        _ => String::new(),
-                    };
+                while let Ok(said) = page.recv::<String>().await {
                     let (kind, text) = said.split_at(said.len().min(1));
                     match kind {
                         "o" => set(QrState::Scanning),
@@ -88,7 +84,7 @@ pub fn QrScanner(
                                     found(t);
                                 }
                             }
-                            _ = page.send_json("0");
+                            _ = page.send(0);
                         }
                         "d" => {
                             crate::warn!(cat: "ui", "[QrScanner] camera denied: {text}");

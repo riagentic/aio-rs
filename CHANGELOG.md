@@ -177,7 +177,7 @@ version may break things.
   ([aio.toml](docs/reference/aio-toml.md#buildislands)).
 - A page script sends bytes to its view: `aio.sendBytes(u8)` (an
   `ArrayBuffer` or a typed array, as they are), taken by
-  `Eval::recv_bytes()` (`air::Eval::recv`, `air::Sent`). Audio or a file
+  `Eval::recv_bytes()` (`air::Eval::recv_sent`, `air::Sent`). Audio or a file
   no longer goes as base64 in JSON: 1 MB reaches the view in about 2 ms
   in a desktop window, against 7.5 ms (measured, 20 MB in 1 MB parts).
 - `Window { permissions }` takes `"camera"` and `"microphone"` apart
@@ -219,6 +219,11 @@ version may break things.
   forever. `call_for(.., None)` waits as long as the aio app takes (a
   queued request).
 
+- One typed page script: an element's `e.data().eval(js)` hands values as
+  serde types (`.recv::<T>()`, `.recv_bytes()`, `.send(v)`, `.join::<T>()`),
+  as `eval(js)` does; it gave JSON text. Both are `Eval` now, typed by `EvalExt`.
+  **Breaking:** only for code that calls them without the prelude's glob
+  (`use aio::ui::prelude::*`): it takes `aio::ui::EvalExt` in its `use`.
 - **Breaking:** six helpers the kit's controls use inside are private:
   `aio::kit::tab_step`, `progress_pct`, `conn_note`, `initials`,
   `avatar_hue` and `page_window`. They were public by accident, named in
