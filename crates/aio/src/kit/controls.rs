@@ -479,7 +479,7 @@ pub fn Alert(
     }
 }
 
-/// What the connection pill says and how: `None` hides it. `lost`: the link
+/// What the connection pill says and how: `None`, nothing. `lost`: the link
 /// was down since the page opened (only then is "Connected" news).
 fn conn_note(conn: crate::Conn, lost: bool) -> Option<(&'static str, Tone)> {
     use crate::Conn;
@@ -511,15 +511,15 @@ pub fn ConnectionStatus(
             lost.set(true);
         }
     });
+    // The live region stays, empty while there is no news: one that comes
+    // with its text is not read out.
     rsx! {
-        if note.with(Option::is_some) {
-            div {
-                class: join(&format!("aio-conn aio-conn--{}", note.get().map_or("info", |n| n.1.key())), &class.get()),
-                role: "status",
-                "data-t": "connStatus",
-                ..attributes.clone(),
-                {note.get().map(|n| n.0)}
-            }
+        div {
+            class: note.get().map(|n| join(&format!("aio-conn aio-conn--{}", n.1.key()), &class.get())),
+            role: "status",
+            "data-t": "connStatus",
+            ..attributes,
+            {note.get().map(|n| n.0)}
         }
     }
 }

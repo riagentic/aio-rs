@@ -230,6 +230,10 @@ version may break things.
   connection pill, a `CodeArea` warning line) were fixed colours: an app's
   `--aio-ok` and `--aio-warn` reached none of them. They read the new kit
   tokens `--aio-ui-ok` and `--aio-ui-warn`, which default to the theme's.
+- `ConnectionStatus` made its `role="status"` region only when it had
+  news, text and all: a screen reader reads out changes to a live region
+  already there, so "Reconnecting…" could go unsaid. The region stays now,
+  empty while there is nothing to say.
 
 ## [0.5.0] - 2026-11-26
 

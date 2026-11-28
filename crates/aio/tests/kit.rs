@@ -1930,10 +1930,12 @@ fn the_connection_pill_says_reconnecting_then_connected() {
         ui.run(|| CONN.with(|s| s.borrow_mut().as_mut().unwrap().set(c)));
         ui.settle();
     };
-    // Up from the start: nothing to say, nothing shown.
-    assert!(ui.absent("connStatus"));
+    // Up from the start: nothing to say, nothing shown, but the live region
+    // is there, so what comes into it is read out.
+    let quiet = |ui: &TestUi| (ui.text("connStatus"), ui.attr("connStatus", "role"), ui.attr("connStatus", "class"));
+    assert_eq!(quiet(&ui), (String::new(), Some("status".into()), None));
     to(&mut ui, aio::Conn::Syncing);
-    assert!(ui.absent("connStatus"));
+    assert_eq!(quiet(&ui), (String::new(), Some("status".into()), None));
     to(&mut ui, aio::Conn::Offline);
     assert_eq!(ui.text("connStatus"), "Reconnecting…");
     assert_eq!(ui.attr("connStatus", "role").as_deref(), Some("status"));
