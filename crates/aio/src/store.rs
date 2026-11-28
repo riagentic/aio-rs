@@ -466,14 +466,14 @@ fn make_good(db: &Connection, path: &Path) -> Result<(), Error> {
     db.execute_batch("PRAGMA synchronous = OFF")?;
     let copied = db.execute("VACUUM INTO ?1", [tmp.to_string_lossy()]);
     db.execute_batch(&format!("PRAGMA synchronous = {was}"))?;
-    copied?;
-    if let Err(why) = healthy(&tmp) {
+    // A half copy (a full disk) never stays taking the disk.
+    let made = copied.map_err(|e| e.to_string()).and_then(|_| healthy(&tmp).map_err(|w| format!("it fails its check ({w})"))).and_then(|()| {
+        crate::paths::sync_file(&tmp).and_then(|()| crate::paths::rename_over(&tmp, &good)).map_err(|e| e.to_string())
+    });
+    if let Err(why) = made {
         _ = std::fs::remove_file(&tmp);
-        return Err(Error(format!("good copy: the copy fails its check ({why}); the last good one is kept")));
+        return Err(Error(format!("good copy: {why}; the last good one is kept")));
     }
-    crate::paths::sync_file(&tmp)
-        .and_then(|()| crate::paths::rename_over(&tmp, &good))
-        .map_err(|e| Error(format!("good copy: {e}")))?;
     crate::paths::sync_dir(crate::paths::parent(path)).map_err(|e| Error(e.to_string()))
 }
 

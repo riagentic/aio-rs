@@ -83,7 +83,10 @@ fn put(db: &Connection, rel: &str, file: &Path, scratch: &Path) -> io::Result<()
     let from = if head[..n] == *b"SQLite format 3\0" {
         _ = std::fs::remove_file(scratch);
         let src = Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(err)?;
-        src.execute("VACUUM INTO ?1", [scratch.to_string_lossy()]).map_err(err)?;
+        if let Err(e) = src.execute("VACUUM INTO ?1", [scratch.to_string_lossy()]) {
+            _ = std::fs::remove_file(scratch);
+            return Err(err(format!("{rel}: {e}")));
+        }
         scratch
     } else {
         file
@@ -123,9 +126,10 @@ fn make(id: &str, store: &Path, to: &Path, all: bool) -> io::Result<()> {
     }
     let partial = with_suffix(to, ".partial");
     _ = std::fs::remove_file(&partial);
-    let src = Connection::open_with_flags(store, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(err)?;
-    src.execute("VACUUM INTO ?1", [partial.to_string_lossy()]).map_err(err)?;
     let made = (|| {
+        let src = Connection::open_with_flags(store, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(err)?;
+        src.execute("VACUUM INTO ?1", [partial.to_string_lossy()]).map_err(err)?;
+        drop(src);
         let db = Connection::open(&partial).map_err(err)?;
         db.execute_batch("CREATE TABLE aio_backup (app TEXT NOT NULL, made INTEGER NOT NULL)").map_err(err)?;
         db.execute("INSERT INTO aio_backup VALUES (?1, ?2)", rusqlite::params![id, crate::store::now_ms()])

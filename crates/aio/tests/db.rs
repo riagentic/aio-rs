@@ -243,6 +243,27 @@ async fn a_snapshot_is_a_consistent_copy_and_check_finds_nothing_wrong() {
     std::fs::rename(&to, dir.path().join("moved.db")).unwrap();
 }
 
+/// A snapshot that fails midway (here its timeout; a full disk alike)
+/// leaves no half copy taking the disk, and the last snapshot stays.
+#[tokio::test]
+async fn a_failed_snapshot_leaves_no_half_copy() {
+    let (dir, db) = with_notes(Opts::default()).await;
+    let many = "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c LIMIT 200000)";
+    db.execute(&format!("INSERT INTO n (t) {many} SELECT printf('%0100d', x) FROM c"), vec![]).await.unwrap();
+    let to = dir.path().join("copy.db");
+    db.snapshot(&to).await.unwrap();
+    let last = std::fs::read(&to).unwrap();
+    db.close().await;
+    let hasty =
+        Db::open(dir.path().join("sub/app.db"), Opts { timeout: Some(Duration::from_millis(1)), ..Default::default() })
+            .unwrap();
+    assert!(hasty.snapshot(&to).await.is_err());
+    let names: Vec<String> =
+        std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into()).collect();
+    assert_eq!(names.iter().filter(|n| *n != "sub").collect::<Vec<_>>(), ["copy.db"], "no half copy");
+    assert_eq!(std::fs::read(&to).unwrap(), last, "the last snapshot stays");
+}
+
 #[tokio::test]
 async fn a_guarded_file_that_is_damaged_boots_from_its_good_copy() {
     let dir = tempfile::tempdir().unwrap();

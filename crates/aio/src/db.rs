@@ -555,20 +555,22 @@ impl Db {
         let run = self.writer.run(self.timeout, move |c| {
             let fail = |e: String| Error(format!("db: snapshot {}: {e}", to.display()));
             _ = std::fs::remove_file(&tmp);
-            c.execute("VACUUM INTO ?1", [tmp.to_string_lossy()]).map_err(said)?;
-            let checked = Connection::open_with_flags(&tmp, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
-                .and_then(|copy| copy.query_row("PRAGMA quick_check", [], |r| r.get::<_, String>(0)));
-            match checked {
-                Ok(ok) if ok == "ok" => {}
-                found => {
-                    _ = std::fs::remove_file(&tmp);
-                    return Err(fail(format!("the copy failed its check ({found:?}); the last snapshot is kept")));
+            let made = (|| {
+                c.execute("VACUUM INTO ?1", [tmp.to_string_lossy()]).map_err(said)?;
+                let checked = Connection::open_with_flags(&tmp, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                    .and_then(|copy| copy.query_row("PRAGMA quick_check", [], |r| r.get::<_, String>(0)));
+                match checked {
+                    Ok(ok) if ok == "ok" => {}
+                    found => return Err(fail(format!("the copy failed its check ({found:?})"))),
                 }
+                crate::paths::sync_file(&tmp).and_then(|()| std::fs::rename(&tmp, &to)).map_err(|e| fail(e.to_string()))
+            })();
+            // A half copy never stays taking the disk.
+            if let Err(e) = made {
+                _ = std::fs::remove_file(&tmp);
+                return Err(Error(format!("{e}; the last snapshot is kept")));
             }
-            crate::paths::sync_file(&tmp)
-                .and_then(|()| std::fs::rename(&tmp, &to))
-                .and_then(|()| crate::paths::sync_dir(crate::paths::parent(&to)))
-                .map_err(|e| fail(e.to_string()))
+            crate::paths::sync_dir(crate::paths::parent(&to)).map_err(|e| fail(e.to_string()))
         });
         run.await.map(|(r, _)| r)
     }
