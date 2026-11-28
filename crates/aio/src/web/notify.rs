@@ -51,7 +51,8 @@ pub(crate) fn show(t: &Tell) {
     }
     let opts = NotificationOptions::new();
     opts.set_body(body);
-    opts.set_icon("./icon-192.png");
+    // Beside the app's files, not the route the page shows (`/a/b`'s `./` is `/a/`).
+    opts.set_icon(&format!("{}icon-192.png", super::lazy::base()));
     opts.set_silent(Some(*silent));
     if let Some(tag) = tag {
         opts.set_tag(tag);

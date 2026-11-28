@@ -1961,7 +1961,9 @@ pub(crate) mod browser {
         until(&mut a, TALLY, json!({ "n": 13, "busy": true, "running": 0 })).await;
         // A tell of the page's cell: the page's own notification, the app's icon on it.
         assert_eq!(a.eval(&format!("{APP}.then((m) => m.finish())")).await.unwrap(), json!(true));
-        until(&mut a, "window.notices", json!([["Done", "the tally", "tally", "./icon-192.png", true]])).await;
+        // The icon beside the app's files, whatever route the page shows.
+        let icon = format!("http://{addr}/icon-192.png");
+        until(&mut a, "window.notices", json!([["Done", "the tally", "tally", icon, true]])).await;
         // The network is back on its port: the call reaches the server once,
         // sent by both tabs (the server applies a call id once).
         let l = tokio::net::TcpListener::bind(&addr).await.unwrap();
