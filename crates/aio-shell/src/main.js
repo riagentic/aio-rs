@@ -841,16 +841,17 @@ app.whenReady().then(() => {
     if (frames.length > 1) timers[target] = setInterval(() => put(frames[++n % frames.length]), 1000 / m.fps)
   }
 
-  // O3: the dialog belongs to the window; every outcome is answered.
-  // A failure is told as one, never as a cancel (no paths).
+  // O3: the dialog belongs to the window, or to the app while no window is
+  // open (yet); every outcome is answered. A failure is told as one, never
+  // as a cancel (no paths).
+  const owner = () => (w && !w.isDestroyed() ? [w] : [])
   function pick(m) {
     const answer = (r) => tell({ t: 'picked', id: m.id, ...r })
-    if (!w || w.isDestroyed()) return answer({ error: 'the window is not open' })
     const properties = [m.folder ? 'openDirectory' : 'openFile']
     if (m.many) properties.push('multiSelections')
     const o = { title: m.title, properties, filters: m.filters }
     if (m.start) o.defaultPath = m.start
-    dialog.showOpenDialog(w, o).then(
+    dialog.showOpenDialog(...owner(), o).then(
       (r) => answer({ paths: r.canceled ? [] : r.filePaths }),
       (e) => answer({ error: e.message }),
     )
@@ -860,10 +861,9 @@ app.whenReady().then(() => {
   // so a path that comes back is one the user agreed to write.
   function save(m) {
     const answer = (r) => tell({ t: 'picked', id: m.id, ...r })
-    if (!w || w.isDestroyed()) return answer({ error: 'the window is not open' })
     const o = { title: m.title, properties: ['showOverwriteConfirmation', 'createDirectory'], filters: m.filters }
     if (m.path) o.defaultPath = m.path
-    dialog.showSaveDialog(w, o).then(
+    dialog.showSaveDialog(...owner(), o).then(
       (r) => answer({ paths: r.canceled || !r.filePath ? [] : [r.filePath] }),
       (e) => answer({ error: e.message }),
     )

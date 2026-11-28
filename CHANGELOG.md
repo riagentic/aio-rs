@@ -154,6 +154,9 @@ version may break things.
 - Window verbs told one after another (`page::hide` then `page::show`)
   could reach the runtime in the other order: they are queued and sent in
   the order they were told.
+- `page::pick`, `pick_many` and `save` asked before the window was open
+  (or after it closed) failed with "the window is not open": the runtime
+  shows the dialog as the app's own then.
 - An install helper given up at its start stayed a zombie for the app's
   whole run.
 - A line of the runtime's stderr that is not UTF-8 ended the forwarding

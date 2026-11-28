@@ -133,8 +133,9 @@ pub struct Pick {
 }
 
 /// The path the user picked; `None` if cancelled. The runtime opens the
-/// dialog, owned by the window (O3); with no window, the desktop's own tool
-/// does (`dialog.rs`). An error is never a cancel: no dialog tool, no desktop
+/// dialog, owned by the window (O3), or by the app while its window is not
+/// open yet; with no runtime (a server, a CLI), the desktop's own tool does
+/// (`dialog.rs`). An error is never a cancel: no dialog tool, no desktop
 /// session, a dialog that failed. While it is open, no server fn caller's
 /// clock runs (`aio::deciding::start`).
 pub async fn pick(p: &Pick) -> io::Result<Option<String>> {
@@ -176,7 +177,7 @@ pub struct Save {
 /// The path to write to, which may not exist yet; `None` if cancelled.
 /// Every dialog asks before replacing a file, so a path that comes back is
 /// one the user agreed to write; writing it is the caller's. As [`pick`]:
-/// the window's dialog, else the desktop's tool; an error is never a cancel.
+/// the runtime's dialog, else the desktop's tool; an error is never a cancel.
 pub async fn save(s: &Save) -> io::Result<Option<String>> {
     let _deciding = aio::deciding::start();
     let title = if s.title.is_empty() { "Save as".to_string() } else { s.title.clone() };
@@ -406,6 +407,8 @@ mod tests {
         assert_eq!(rx.await.unwrap(), Ok(None), "an empty path is no choice, never ''");
         let js = include_str!("main.js");
         assert!(js.contains("showSaveDialog") && js.contains("'showOverwriteConfirmation'"));
+        // Asked before the window is open: the app's own dialog, never an error.
+        assert!(js.contains("showSaveDialog(...owner(), o)") && js.contains("showOpenDialog(...owner(), o)"));
     }
 
     #[test]
