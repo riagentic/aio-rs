@@ -60,11 +60,15 @@ pub fn end(
     if gone(alive, signalled) { Ok(How::Killed) } else { Err(format!("pid {pid} is still running after SIGKILL")) }
 }
 
-/// The pid in `data/health.json`, written by the app itself.
-fn pid(data: &Path) -> Option<u32> {
-    let doc: aio::serde_json::Value =
-        aio::serde_json::from_slice(&std::fs::read(data.join("health.json")).ok()?).ok()?;
-    doc["pid"].as_u64().and_then(|p| u32::try_from(p).ok())
+/// `data/health.json`, written by the app itself (or by `ax restore`
+/// holding its data: `maintenance`).
+fn health(data: &Path) -> Option<aio::serde_json::Value> {
+    aio::serde_json::from_slice(&std::fs::read(data.join("health.json")).ok()?).ok()
+}
+
+/// The pid in a health document.
+fn pid(doc: Option<&aio::serde_json::Value>) -> Option<u32> {
+    doc?["pid"].as_u64().and_then(|p| u32::try_from(p).ok())
 }
 
 /// How a stop went, for its line or its JSON.
@@ -132,7 +136,13 @@ pub fn stopped(name: &str, t: &crate::target::Target, hard: bool, wait: Option<D
         let verb = if hard { "kill" } else { "stop" };
         return Err(format!("{name} isn't running: nothing to {verb} (`ax {verb} {name} || true` when that's fine)"));
     }
-    let pid = pid(data);
+    let doc = health(data);
+    // `ax restore` holds the data, not the app: ended, it would leave the store half written.
+    if let Some(d) = doc.as_ref().filter(|d| d["status"] == "maintenance") {
+        let op = d["op"].as_str().unwrap_or("restore");
+        return Err(format!("{name}: `ax {op}` holds its data (pid {}): wait for it to end, then ask again", d["pid"]));
+    }
+    let pid = pid(doc.as_ref());
     let asked = (!hard).then(|| aio_shell::instance::quit_at(&t.id, data));
     let done = |how, discarded| Stopped {
         name: name.into(),
@@ -335,6 +345,37 @@ pub fn kill_stale(found: &[Stale], json: bool) -> Out {
 #[cfg(test)]
 mod stale_tests {
     use super::*;
+
+    /// `ax restore` holds the app's lock and writes its own pid as the
+    /// app's (`maintenance`): neither a stop nor a kill ends it half way.
+    #[cfg(unix)]
+    #[test]
+    fn a_restore_in_progress_is_never_stopped() {
+        let t = tempfile::tempdir().unwrap();
+        let _held = aio::paths::AppDirs::at(t.path(), "notes").unwrap();
+        let mut restore = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+        let mut doc = aio::health::maintenance("notes", "restore");
+        doc["pid"] = restore.id().into();
+        std::fs::write(t.path().join("data/health.json"), doc.to_string()).unwrap();
+        let plan = aio::paths::Plan {
+            data: t.path().join("data"),
+            logs: t.path().join("logs"),
+            cache: t.path().join("cache"),
+            store: t.path().join("data/state.db"),
+            profile: None,
+            port_of: None,
+            from: "--home",
+            asked: true,
+        };
+        let target = crate::target::Target { name: "notes".into(), id: "notes".into(), plan, pkg: None };
+        for hard in [false, true] {
+            let e = stopped("notes", &target, hard, Some(Duration::ZERO)).unwrap_err();
+            assert!(e.contains("`ax restore` holds its data"), "{e}");
+        }
+        assert!(restore.try_wait().unwrap().is_none(), "the restore runs on");
+        _ = restore.kill();
+        _ = restore.wait();
+    }
 
     #[test]
     fn stop_all_finds_each_app_where_it_was_asked() {
