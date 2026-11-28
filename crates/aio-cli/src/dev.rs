@@ -1296,6 +1296,11 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
         )
     };
     let (mut built, bin, mut resumed) = match resumed {
+        Some(r) if r.changed.is_empty() => {
+            eprintln!("ax dev: nothing changed since its last build: the last fat binary runs (no build, no link)");
+            fat = Some(r.fat);
+            (Some(r.built), Some(r.exe), None)
+        }
         Some(r) => {
             let (mut fat, files) = (r.fat, r.changed.clone());
             let compile = std::thread::spawn(move || {
@@ -1958,10 +1963,10 @@ struct Resumed {
 }
 
 /// A start whose sources changed since the last fat build of `name` only
-/// in what a patch takes (`.rs` files of its crates, no type's shape):
-/// that build, kept as it was, to patch the change into. `None`:
-/// nothing changed (cargo finds the build current), or a build is needed
-/// (a manifest, the lock, `aio.toml`, a file outside the crates, a shape).
+/// in what a patch takes (`.rs` files of its crates, no type's shape), or
+/// not at all: that build, kept as it was, to run (and patch the change
+/// into), with no cargo run first. `None`: a build is needed (a manifest,
+/// the lock, `aio.toml`, a file outside the crates, a shape).
 fn resume(pkg: &Pkg, name: &str, target: &Path, stop: &Stop, cwd: &Path) -> Option<Resumed> {
     let (fat, read) = crate::hotpatch::last(target, &fat_request(pkg, name, stop)?)?;
     let at = std::fs::metadata(&fat.exe).and_then(|m| m.modified()).ok()?;
@@ -1969,9 +1974,6 @@ fn resume(pkg: &Pkg, name: &str, target: &Path, stop: &Stop, cwd: &Path) -> Opti
     let mut changed: Vec<PathBuf> =
         now.iter().filter(|(f, t)| read.get(*f) != Some(*t)).map(|(f, _)| f.clone()).collect();
     changed.extend(read.keys().filter(|f| !now.contains_key(*f)).cloned());
-    if changed.is_empty() {
-        return None;
-    }
     // Anything else the build read, saved since: a build's.
     let root = workspace_root(pkg.dirs.first()?);
     let manifests =
