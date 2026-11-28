@@ -1037,6 +1037,24 @@ mod tests {
     }
 
     #[test]
+    fn an_island_step_is_argv_and_paths_in_the_apps_folder() {
+        let c = |t: &str| Config::parse(&format!("[app]\nid = \"t\"\n[build.islands.chart]\n{t}"));
+        let i = c("run = \"npm run build\"\nout = \"assets/chart.js\"\nwatch = [\"web/src\"]").unwrap();
+        let i = &i.build.islands["chart"];
+        assert_eq!(
+            (i.run.join(" "), i.out.to_str(), i.watch.len()),
+            ("npm run build".into(), Some("assets/chart.js"), 1)
+        );
+        assert!(c("run = \"\"\nout = \"a.js\"").unwrap_err().contains("[build.islands] run: give it a command"));
+        assert!(c("run = \"x\"").unwrap_err().contains("out"), "out is needed");
+        assert!(c("run = \"x\"\nout = \"a.js\"\nbuild = \"y\"").unwrap_err().contains("unknown field"));
+        for bad in ["out = \"/tmp/a.js\"", "out = \"../a.js\"", "out = \"a.js\"\nwatch = [\"../web\"]"] {
+            let e = c(&format!("run = \"x\"\n{bad}")).unwrap_err();
+            assert!(e.contains("[build.islands.chart]") && e.contains("a path in the app's folder"), "{e}");
+        }
+    }
+
+    #[test]
     fn the_token_is_made_once_and_private() {
         let d = std::env::temp_dir().join(format!("aio-token-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();

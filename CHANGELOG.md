@@ -138,6 +138,13 @@ version may break things.
   picked picture as an `img`'s `src`. An app no longer writes the script
   and its own base64. Picking a file stays a file input, opened by its
   label ([forms](docs/ui/forms.md#inputs)).
+- `[build.islands.<name>]` in `aio.toml`: a step that makes a file the
+  app builds in (an island's script bundle: `run`, `out`, `watch`). `ax
+  dev`, `ax build` and `ax test` run it first while `out` is missing or
+  older than a file it watches, and `ax dev` watches those files: a bundle
+  built by hand, committed and forgotten after an edit no longer ships
+  stale. A step that leaves `out` unwritten fails the build
+  ([aio.toml](docs/reference/aio-toml.md#buildislands)).
 
 ### Changed
 

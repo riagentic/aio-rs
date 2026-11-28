@@ -70,6 +70,11 @@ platforms = ["linux", "macos-arm64"]
 runtime = "bundled"
 chromium_extras = "strip"
 assets = { "/built" = "media" }
+[build.islands.chart]
+run = ["npm", "run", "build"]
+out = "assets/chart.js"
+watch = ["web/src", "web/package.json"]
+
 [build.android]
 application_id = "org.example.lit"
 schemes = ["lit"]

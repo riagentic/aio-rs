@@ -678,7 +678,7 @@ impl Site {
     /// Its CSS step, the bundle and the page into `out` (`hot`: [`bind`]'s);
     /// what was said, and what a patch is linked against.
     fn make(&self, out: &Path, dev: bool, hot: Option<(&Path, &Path)>) -> Made {
-        if let Some(did) = crate::css::step(&self.cfg, &app_dir(&self.pkg)?)? {
+        for did in crate::css::step(&self.cfg, &app_dir(&self.pkg)?)? {
             eprintln!("ax build: {did}");
         }
         let lib = (self.lib_pkg.as_str(), self.lib.as_str(), self.aio.as_str());
@@ -931,7 +931,8 @@ pub fn dev_then(
     let mut hot = dev.session(dev.make()?.1);
     let live = std::sync::Arc::new(Live::default());
     let dirs: Vec<PathBuf> = dev.site.pkg.dirs.iter().filter_map(|d| d.canonicalize().ok()).collect();
-    let paths = crate::dev::watched(&dev.site.pkg, Path::new(""), &crate::dev::Watching::All);
+    let mut paths = crate::dev::watched(&dev.site.pkg, Path::new(""), &crate::dev::Watching::All);
+    paths.extend(crate::dev::island_inputs(&dev.site.pkg));
     let (w, rx) = crate::watch::Watch::new(&paths)?;
     // What the wasm build read beside the app's folders (`aio.toml`, an aio-rs checkout).
     let deps = dev.site.target.join("wasm32-unknown-unknown").join("debug").join(format!("{}.wasm", dev.site.lib));

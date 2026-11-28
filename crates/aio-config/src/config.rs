@@ -853,6 +853,11 @@ pub struct Build {
     /// a list. Never through a shell.
     #[serde(default)]
     pub css: Option<Css>,
+    /// Steps that make a file the app builds in (an island's script bundle),
+    /// by name: each runs before `ax dev`, `ax build` and `ax test` build,
+    /// while its `out` is missing or older than a file it `watch`es.
+    #[serde(default)]
+    pub islands: std::collections::BTreeMap<String, IslandBuild>,
     #[serde(default)]
     pub android: AndroidBuild,
     #[serde(default)]
@@ -1458,36 +1463,61 @@ pub fn application_id_ok(id: &str) -> bool {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Lit)]
 pub struct Css(pub Vec<String>);
 
-// By hand, not through `toml::Value`: its deserializer would be in every app.
 impl<'de> Deserialize<'de> for Css {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        struct Argv;
-        impl<'de> serde::de::Visitor<'de> for Argv {
-            type Value = Vec<String>;
-            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("[build] css: a command or an argv list")
-            }
-            fn visit_str<E>(self, s: &str) -> Result<Vec<String>, E> {
-                Ok(s.split_whitespace().map(String::from).collect())
-            }
-            fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut a: A) -> Result<Vec<String>, A::Error> {
-                let mut argv = vec![];
-                while let Some(s) =
-                    a.next_element::<String>().map_err(|e| serde::de::Error::custom(format!("[build] css: {e}")))?
-                {
-                    argv.push(s);
-                }
-                Ok(argv)
-            }
-        }
-        let argv = d.deserialize_any(Argv)?;
-        if argv.is_empty() || argv.iter().any(String::is_empty) {
-            return Err(serde::de::Error::custom(
-                "[build] css: give it a command (`tailwindcss -i src/app.css -o assets/style.css`) or remove it",
-            ));
-        }
-        Ok(Self(argv))
+        argv(d, "[build] css", "tailwindcss -i src/app.css -o assets/style.css").map(Self)
     }
+}
+
+/// A command as argv, from a command line split on spaces or a list; `key`
+/// and an `example` name it in an error. By hand, not through
+/// `toml::Value`: its deserializer would be in every app.
+fn argv<'de, D: serde::Deserializer<'de>>(d: D, key: &'static str, example: &str) -> Result<Vec<String>, D::Error> {
+    struct Argv(&'static str);
+    impl<'de> serde::de::Visitor<'de> for Argv {
+        type Value = Vec<String>;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            write!(f, "{}: a command or an argv list", self.0)
+        }
+        fn visit_str<E>(self, s: &str) -> Result<Vec<String>, E> {
+            Ok(s.split_whitespace().map(String::from).collect())
+        }
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut a: A) -> Result<Vec<String>, A::Error> {
+            let mut argv = vec![];
+            while let Some(s) =
+                a.next_element::<String>().map_err(|e| serde::de::Error::custom(format!("{}: {e}", self.0)))?
+            {
+                argv.push(s);
+            }
+            Ok(argv)
+        }
+    }
+    let argv = d.deserialize_any(Argv(key))?;
+    if argv.is_empty() || argv.iter().any(String::is_empty) {
+        return Err(serde::de::Error::custom(format!("{key}: give it a command (`{example}`) or remove it")));
+    }
+    Ok(argv)
+}
+
+/// `[build.islands.<name>]`: a step that makes file `out` (an island's
+/// bundle) from what it `watch`es, so the file need not be committed.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize, Lit)]
+#[serde(deny_unknown_fields)]
+pub struct IslandBuild {
+    /// The command, run in the app's folder: a command line split on
+    /// spaces, or argv as a list. Never through a shell.
+    #[serde(deserialize_with = "island_run")]
+    pub run: Vec<String>,
+    /// The file it writes, from the app's folder.
+    pub out: std::path::PathBuf,
+    /// Files and folders it reads, from the app's folder; none: it runs
+    /// before every build.
+    #[serde(default)]
+    pub watch: Vec<std::path::PathBuf>,
+}
+
+fn island_run<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    argv(d, "[build.islands] run", "npm run build")
 }
 
 /// One build target, labelled `name`, of kind `kind` (else `name`).
@@ -2041,6 +2071,11 @@ impl Config {
         crate::security::headers(&c.server.security, &c.server.hosts, true).map_err(|e| format!("aio.toml: {e}"))?;
         if let Some(e) = dirs_problem(&c.server) {
             return Err(format!("aio.toml: {e}"));
+        }
+        for (name, i) in &c.build.islands {
+            if let Some(p) = std::iter::once(&i.out).chain(&i.watch).find(|p| !inside(&p.to_string_lossy())) {
+                return Err(format!("aio.toml: [build.islands.{name}] {p:?}: a path in the app's folder"));
+            }
         }
         // `[build] assets`: the same rules, in the app's folder.
         if let Some((p, _)) = c.build.assets.iter().find(|(_, d)| d.is_absolute() || d.has_root()) {

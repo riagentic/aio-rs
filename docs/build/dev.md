@@ -20,6 +20,7 @@ What happens to a saved file:
 | Rust in any workspace crate (views, cell methods, effects) | a thin patch built by ax against the first ("fat") build, applied in the running process: ~0.3 s; cells and view state stay |
 | a stylesheet `aio::use_css!` reads | read by the window within 20 ms; nothing built ([theming](../ui/theming.md)) |
 | a source `[build] css` reads (Tailwind, Sass) | its toolchain runs, then the stylesheet shows |
+| a file a `[build.islands]` step watches | the step makes its bundle again, then the app is built with it |
 | a `Cargo.toml` (a new dependency, a feature), or a patch that fails | full rebuild, the app restarted |
 
 A burst of saves is one change: it settles after 100 ms of quiet, and

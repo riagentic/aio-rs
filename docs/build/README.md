@@ -257,7 +257,8 @@ texts for a window app).
 
 - `aio.toml` parses (it is built into the binary: a typo fails the build,
   naming the key).
-- `[build] css` runs first, when set; a failure stops the build.
+- `[build] css` runs first, when set, then each `[build.islands]` step
+  whose file is stale; a failure stops the build.
 - The release binary says the version the build gave it: a launcher that
   passes `env!("CARGO_PKG_VERSION")` instead of `aio::app_version!()` to
   `aio_shell::start` is refused (its updates would never match).

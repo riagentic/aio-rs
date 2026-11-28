@@ -584,6 +584,29 @@ css = ["tailwindcss", "-i", "src/app.css", "-o", "assets/style.css"]
 budget_mb = 14
 ```
 
+### [build.islands]
+
+Steps that make a file the app builds in, by name: an island's script
+bundle ([islands](../ui/islands.md#bundling)), or any file a tool writes
+from sources. `ax dev`, `ax build` and `ax test` run each first, in the
+app's folder, while its `out` is missing or older than a file under
+`watch`; under `ax dev` a save there makes it again. A step that fails, or
+runs and leaves `out` unwritten, stops the build. A plain `cargo build`
+runs none.
+
+| Key | Type | Default | What it is |
+|---|---|---|---|
+| `run` | command or list | needed | The command: a command line split on spaces, or an argv list. Never through a shell. |
+| `out` | file | needed | The file it writes, in the app's folder. |
+| `watch` | list | `[]` | Files and folders it reads, in the app's folder. Empty: it runs before every build. |
+
+```toml
+[build.islands.chart]
+run = ["npm", "run", "build", "--prefix", "web"]
+out = "assets/chart.js"
+watch = ["web/src", "web/package.json"]
+```
+
 ### [build.assets]
 
 Folders built into the app by URL prefix (aio's `assets`): each file is

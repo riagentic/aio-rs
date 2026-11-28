@@ -1,14 +1,17 @@
-//! The app's CSS toolchain (`[build] css`, aio's `build.css`): Tailwind, Sass
-//! or a script, run in the app's dir before every build, so what
-//! `include_str!` embeds is fresh. It fails loud: a step that did not run
-//! would ship yesterday's stylesheet with every check green. A build stops on
-//! it; `ax dev` says so and keeps the running app.
-use std::path::Path;
+//! The app's build steps, run in the app's dir before a build so what
+//! `include_str!` embeds is fresh: its CSS toolchain (`[build] css`, aio's
+//! `build.css`: Tailwind, Sass or a script) before every build, and each
+//! `[build.islands.<name>]` (an island's bundle) while its file is older
+//! than what it watches. They fail loud: a step that did not run would ship
+//! yesterday's file with every check green. A build stops on it; `ax dev`
+//! says so and keeps the running app.
+use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
-/// Run `argv` in `dir`: what it did, or why it failed (its output).
-pub fn run(argv: &[String], dir: &Path) -> Result<String, String> {
+/// Run `argv` in `dir` for step `key` (`css`, `islands.chart`): what it
+/// did, or why it failed (its output).
+pub fn run(argv: &[String], dir: &Path, key: &str) -> Result<String, String> {
     let command = argv.join(" ");
     let started = Instant::now();
     let spawn = |program: &str| Command::new(program).args(&argv[1..]).current_dir(dir).output();
@@ -24,18 +27,74 @@ pub fn run(argv: &[String], dir: &Path) -> Result<String, String> {
         }
         r => r,
     }
-    .map_err(|e| format!("[build] css could not run `{command}`: {e}"))?;
+    .map_err(|e| format!("[build] {key} could not run `{command}`: {e}"))?;
     let ms = started.elapsed().as_millis();
     if !out.status.success() {
         let said = String::from_utf8_lossy(&out.stderr).into_owned() + &String::from_utf8_lossy(&out.stdout);
-        return Err(format!("[build] css `{command}` failed ({}):\n{}", out.status, said.trim()));
+        return Err(format!("[build] {key} `{command}` failed ({}):\n{}", out.status, said.trim()));
     }
-    Ok(format!("css: `{command}` ({ms} ms)"))
+    Ok(format!("{key}: `{command}` ({ms} ms)"))
 }
 
-/// The app's step, if it declares one.
-pub fn step(cfg: &aio::config::Config, dir: &Path) -> Result<Option<String>, String> {
-    cfg.build.css.as_ref().map(|c| run(&c.0, dir)).transpose()
+/// The app's steps that ran, in order: its CSS step, then [`islands`].
+pub fn step(cfg: &aio::config::Config, dir: &Path) -> Result<Vec<String>, String> {
+    let css = cfg.build.css.as_ref().map(|c| run(&c.0, dir, "css")).transpose()?;
+    Ok(css.into_iter().chain(islands(cfg, dir)?).collect())
+}
+
+/// Each island whose file is stale, made again: what ran.
+pub fn islands(cfg: &aio::config::Config, dir: &Path) -> Result<Vec<String>, String> {
+    let mut did = vec![];
+    for (name, i) in &cfg.build.islands {
+        let (out, watch) = (dir.join(&i.out), i.watch.iter().map(|w| dir.join(w)).collect::<Vec<_>>());
+        if !stale(mtime(&out), newest(&watch), watch.is_empty()) {
+            continue;
+        }
+        let began = SystemTime::now();
+        did.push(run(&i.run, dir, &format!("islands.{name}"))?);
+        // Written by this run (its time, or one a tool kept from a newer input).
+        if mtime(&out).is_none_or(|t| t < began && stale(Some(t), newest(&watch), false)) {
+            return Err(format!(
+                "[build] islands.{name} `{}` ran but did not write {}",
+                i.run.join(" "),
+                i.out.display()
+            ));
+        }
+    }
+    Ok(did)
+}
+
+/// Whether a file last written `out` (`None`: missing) is to be made again:
+/// missing, older than the newest file it watches, or watching nothing
+/// (`always`) (pure).
+fn stale(out: Option<SystemTime>, newest: Option<SystemTime>, always: bool) -> bool {
+    match (out, newest) {
+        (None, _) => true,
+        _ if always => true,
+        (Some(o), Some(n)) => n > o,
+        (Some(_), None) => false,
+    }
+}
+
+fn mtime(p: &Path) -> Option<SystemTime> {
+    std::fs::metadata(p).and_then(|m| m.modified()).ok()
+}
+
+/// When a file under `paths` (files, or folders walked) last changed.
+fn newest(paths: &[PathBuf]) -> Option<SystemTime> {
+    paths.iter().filter_map(|p| walk(p)).max()
+}
+
+/// [`newest`] of one path. A link to a folder in a folder is passed by: a
+/// package manager's links back up the tree would never end.
+fn walk(p: &Path) -> Option<SystemTime> {
+    let Ok(rd) = std::fs::read_dir(p) else { return mtime(p) };
+    rd.flatten()
+        .filter_map(|e| match e.file_type() {
+            Ok(t) if t.is_dir() => walk(&e.path()),
+            _ => std::fs::metadata(e.path()).ok().filter(|m| !m.is_dir()).and_then(|m| m.modified().ok()),
+        })
+        .max()
 }
 
 #[cfg(test)]
@@ -49,12 +108,12 @@ mod tests {
     #[test]
     fn absent_means_nothing_runs() {
         let cfg = aio::config::Config::parse("[app]\nid = \"t\"").unwrap();
-        assert_eq!(step(&cfg, Path::new("/nowhere")), Ok(None));
+        assert_eq!(step(&cfg, Path::new("/nowhere")), Ok(vec![]));
     }
 
     #[test]
     fn a_missing_command_names_the_command_and_the_reason() {
-        let e = run(&argv(&["aio-no-such-css-tool", "-o", "x.css"]), &std::env::temp_dir()).unwrap_err();
+        let e = run(&argv(&["aio-no-such-css-tool", "-o", "x.css"]), &std::env::temp_dir(), "css").unwrap_err();
         assert!(e.starts_with("[build] css could not run `aio-no-such-css-tool -o x.css`: "), "{e}");
     }
 
@@ -64,18 +123,53 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         std::fs::write(d.path().join("tool.cmd"), "@echo ran %1> out.txt\r\n").unwrap();
         let tool = d.path().join("tool").display().to_string();
-        run(&argv(&[&tool, "x"]), d.path()).unwrap();
+        run(&argv(&[&tool, "x"]), d.path(), "css").unwrap();
         assert_eq!(std::fs::read_to_string(d.path().join("out.txt")).unwrap().trim(), "ran x");
+    }
+
+    #[test]
+    fn a_file_is_made_again_when_missing_older_than_an_input_or_watching_nothing() {
+        let t = |s| Some(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(s));
+        assert!(stale(None, t(1), false), "missing");
+        assert!(stale(t(1), t(2), false), "an input changed since");
+        assert!(!stale(t(2), t(1), false) && !stale(t(2), t(2), false), "fresh");
+        assert!(!stale(t(2), None, false), "no input there");
+        assert!(stale(t(2), None, true) && stale(t(2), t(1), true), "watching nothing: every build");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_island_is_made_while_stale_and_one_that_writes_nothing_fails() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(d.path().join("web/src")).unwrap();
+        std::fs::write(d.path().join("web/src/a.js"), "1").unwrap();
+        // A link back up the tree is not walked into (npm's workspaces make them).
+        std::os::unix::fs::symlink(d.path(), d.path().join("web/src/up")).unwrap();
+        let toml = |run: &str| {
+            format!("[app]\nid = \"t\"\n[build.islands.chart]\nrun = {run}\nout = \"chart.js\"\nwatch = [\"web\"]")
+        };
+        let cfg = aio::config::Config::parse(&toml(r#"["sh", "-c", "cat web/src/a.js >> chart.js"]"#)).unwrap();
+        let did = islands(&cfg, d.path()).unwrap();
+        assert!(did.len() == 1 && did[0].starts_with("islands.chart: `sh -c cat web/src/a.js >> chart.js` ("));
+        assert_eq!(step(&cfg, d.path()).unwrap(), Vec::<String>::new(), "fresh: not run");
+        let out = std::fs::File::options().write(true).open(d.path().join("chart.js")).unwrap();
+        out.set_modified(SystemTime::now() - std::time::Duration::from_secs(60)).unwrap();
+        assert_eq!(islands(&cfg, d.path()).unwrap().len(), 1, "an input changed since");
+        assert_eq!(std::fs::read_to_string(d.path().join("chart.js")).unwrap(), "11");
+        let lazy = aio::config::Config::parse(&toml(r#"["sh", "-c", "true"]"#)).unwrap();
+        std::fs::remove_file(d.path().join("chart.js")).unwrap();
+        let e = islands(&lazy, d.path()).unwrap_err();
+        assert_eq!(e, "[build] islands.chart `sh -c true` ran but did not write chart.js");
     }
 
     #[cfg(unix)]
     #[test]
     fn a_step_runs_in_the_apps_dir_and_a_failing_one_fails_with_its_output() {
         let d = tempfile::tempdir().unwrap();
-        let ok = run(&argv(&["sh", "-c", "printf 'a{}' > style.css"]), d.path()).unwrap();
+        let ok = run(&argv(&["sh", "-c", "printf 'a{}' > style.css"]), d.path(), "css").unwrap();
         assert!(ok.starts_with("css: `sh -c printf 'a{}' > style.css` ("), "{ok}");
         assert_eq!(std::fs::read_to_string(d.path().join("style.css")).unwrap(), "a{}");
-        let e = run(&argv(&["sh", "-c", "echo 'unknown class' >&2; exit 3"]), d.path()).unwrap_err();
+        let e = run(&argv(&["sh", "-c", "echo 'unknown class' >&2; exit 3"]), d.path(), "css").unwrap_err();
         assert!(e.contains("failed (exit status: 3)") && e.ends_with("unknown class"), "{e}");
     }
 }

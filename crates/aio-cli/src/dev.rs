@@ -728,6 +728,13 @@ pub fn watched(pkg: &Pkg, app: &Path, w: &Watching) -> Vec<PathBuf> {
     }
 }
 
+/// What `pkg`'s islands are made from (`[build.islands] watch`): watched
+/// beside its own folders, so an edit there makes the bundle again.
+pub fn island_inputs(pkg: &Pkg) -> Vec<PathBuf> {
+    let (Ok((_, cfg)), Ok(dir)) = (crate::build::app_of(pkg), crate::build::app_dir(pkg)) else { return vec![] };
+    cfg.build.islands.values().flat_map(|i| i.watch.iter().map(|w| dir.join(w))).collect()
+}
+
 /// Whether `changed` has a `Cargo.toml` (a dependency) or the `aio.toml`
 /// (the features it turns on, the config built in): no patch takes it in,
 /// so the app is built again (pure).
@@ -784,13 +791,14 @@ impl Storm {
     }
 }
 
-/// The app's `[build] css` step, if any: a failure is said, the app kept.
-/// None: no step; else what was saved while it ran ([`saved_meanwhile`]).
+/// The app's build steps (`[build] css`, a stale island's): a failure is
+/// said, the app kept. None: none ran; else what was saved while they ran
+/// ([`saved_meanwhile`]).
 fn css(pkg: &Pkg, rx: &mpsc::Receiver<Vec<PathBuf>>) -> Option<Vec<PathBuf>> {
     let (_, cfg) = crate::build::app_of(pkg).ok()?;
     match crate::build::app_dir(pkg).and_then(|dir| crate::css::step(&cfg, &dir)) {
-        Ok(Some(did)) => eprintln!("ax dev: {did}"),
-        Ok(None) => return None,
+        Ok(did) if did.is_empty() => return None,
+        Ok(did) => did.iter().for_each(|d| eprintln!("ax dev: {d}")),
         Err(e) => eprintln!("ax dev: {e}"),
     }
     Some(saved_meanwhile(rx))
@@ -1065,7 +1073,8 @@ pub fn android(name: &str, device: Option<&str>, native: bool) -> Result<String,
         crate::install::unreverse(&dev.serial, &reversed);
         return ran;
     }
-    let (_w, rx) = crate::watch::Watch::new(&watched(&pkg, Path::new(""), &Watching::All))?;
+    let (_w, rx) =
+        crate::watch::Watch::new(&[watched(&pkg, Path::new(""), &Watching::All), island_inputs(&pkg)].concat())?;
     let cwd = std::env::current_dir().unwrap_or_default();
     let abi = crate::install::abi_of(&crate::install::adb_out(&[
         "-s",
@@ -1197,7 +1206,10 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
     let (args, watching) = take_watch(&args)?;
     let watching = or_config(watching, crate::build::app_of(&pkg).map(|(_, c)| c.dev.watch).unwrap_or_default());
     let args: &[String] = &args;
-    let paths = watched(&pkg, &crate::build::app_dir(&pkg).unwrap_or_default(), &watching);
+    let mut paths = watched(&pkg, &crate::build::app_dir(&pkg).unwrap_or_default(), &watching);
+    if watching == Watching::All {
+        paths.extend(island_inputs(&pkg));
+    }
     if let Some(gone) = paths.iter().find(|p| matches!(watching, Watching::Only(_)) && !p.exists()) {
         return Err(format!("--watch: {} isn't there", gone.display()));
     }

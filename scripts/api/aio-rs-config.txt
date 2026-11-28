@@ -66,6 +66,7 @@ aio_config::config::Build.budget_mb: Option<f64>
 aio_config::config::Build.chromium_extras: Extras
 aio_config::config::Build.css: Option<Css>
 aio_config::config::Build.download_window: DownloadWindow
+aio_config::config::Build.islands: std::collections::BTreeMap<String, IslandBuild>
 aio_config::config::Build.macos: MacBuild
 aio_config::config::Build.out: Option<String>
 aio_config::config::Build.platforms: Vec<String>
@@ -148,6 +149,9 @@ aio_config::config::Home.dir: Option<String>
 aio_config::config::Home.env: Option<String>
 aio_config::config::Home.moved: Vec<Moved>
 aio_config::config::Home.portable: Option<String>
+aio_config::config::IslandBuild.out: std::path::PathBuf
+aio_config::config::IslandBuild.run: Vec<String>
+aio_config::config::IslandBuild.watch: Vec<std::path::PathBuf>
 aio_config::config::Limits.bytes_per_sec: u32
 aio_config::config::Limits.calls_per_sec: u32
 aio_config::config::Limits.clients: usize
@@ -414,6 +418,7 @@ impl Clone for Fit
 impl Clone for History
 impl Clone for Home
 impl Clone for Hsts
+impl Clone for IslandBuild
 impl Clone for Level
 impl Clone for Limits
 impl Clone for Log
@@ -499,6 +504,7 @@ impl Debug for Fit
 impl Debug for History
 impl Debug for Home
 impl Debug for Hsts
+impl Debug for IslandBuild
 impl Debug for Level
 impl Debug for Limits
 impl Debug for Log
@@ -550,6 +556,7 @@ impl Default for Feedback
 impl Default for Fit
 impl Default for History
 impl Default for Home
+impl Default for IslandBuild
 impl Default for Level
 impl Default for Limits
 impl Default for Log
@@ -602,6 +609,7 @@ impl Eq for Fit
 impl Eq for History
 impl Eq for Home
 impl Eq for Hsts
+impl Eq for IslandBuild
 impl Eq for Level
 impl Eq for Limits
 impl Eq for Log
@@ -657,6 +665,7 @@ impl Lit for Fit
 impl Lit for History
 impl Lit for Home
 impl Lit for Hsts
+impl Lit for IslandBuild
 impl Lit for Level
 impl Lit for Limits
 impl Lit for Log
@@ -713,6 +722,7 @@ impl PartialEq for Fit
 impl PartialEq for History
 impl PartialEq for Home
 impl PartialEq for Hsts
+impl PartialEq for IslandBuild
 impl PartialEq for Level
 impl PartialEq for Limits
 impl PartialEq for Log
@@ -769,6 +779,7 @@ impl Serialize for Fit
 impl Serialize for History
 impl Serialize for Home
 impl Serialize for Hsts
+impl Serialize for IslandBuild
 impl Serialize for Level
 impl Serialize for Limits
 impl Serialize for Log
@@ -823,6 +834,7 @@ impl StructuralPartialEq for Fit
 impl StructuralPartialEq for History
 impl StructuralPartialEq for Home
 impl StructuralPartialEq for Hsts
+impl StructuralPartialEq for IslandBuild
 impl StructuralPartialEq for Level
 impl StructuralPartialEq for Limits
 impl StructuralPartialEq for Log
@@ -878,6 +890,7 @@ impl<'de> Deserialize<'de> for Fit
 impl<'de> Deserialize<'de> for History
 impl<'de> Deserialize<'de> for Home where Home: _serde::__private229::Default
 impl<'de> Deserialize<'de> for Hsts
+impl<'de> Deserialize<'de> for IslandBuild
 impl<'de> Deserialize<'de> for Level
 impl<'de> Deserialize<'de> for Limits where Limits: _serde::__private229::Default
 impl<'de> Deserialize<'de> for Log where Log: _serde::__private229::Default
@@ -936,6 +949,7 @@ struct aio_config::config::DownloadWindow
 struct aio_config::config::Feedback
 struct aio_config::config::History
 struct aio_config::config::Home
+struct aio_config::config::IslandBuild
 struct aio_config::config::Limits
 struct aio_config::config::Log
 struct aio_config::config::MacBuild

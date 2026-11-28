@@ -150,6 +150,19 @@ const CHART: Island = Island::js(include_str!("../assets/chart.js"));
 `chart.js` exports `default` as the `mount` function. The bundle ships
 inside the app on every target (desktop, Android, the web build).
 
+Let ax make it, so it is never stale and need not be committed: a
+`[build.islands.<name>]` step runs before `ax dev`, `ax build` and
+`ax test` build, while its `out` is older than a file it `watch`es
+([aio.toml](../reference/aio-toml.md#buildislands)):
+
+```toml
+[build.islands.chart]
+run = ["esbuild", "web/chart.js", "--bundle", "--format=iife", "--global-name=m",
+       "--footer:js=return m.default", "--outfile=assets/chart.js"]
+out = "assets/chart.js"
+watch = ["web"]
+```
+
 ### Trust: `sandboxed()`
 
 An island's script runs in the page itself: it shares the page's DOM and

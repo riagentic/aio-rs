@@ -779,7 +779,7 @@ fn compile(
         app.icon = Some(default_icon(target, &app, cfg.hue(), os == "macos")?);
     }
     eprintln!("ax build: {} {} for {} (release)…", app.name, app.version, p.name);
-    if let Some(did) = crate::css::step(&cfg, &app_dir(&pkg)?)? {
+    for did in crate::css::step(&cfg, &app_dir(&pkg)?)? {
         eprintln!("ax build: {did}");
     }
     let features = shell_features(&meta, &pkg.name, &cfg, true);
@@ -1265,7 +1265,7 @@ pub(crate) fn android(name: &str, ask: crate::android::Ask) -> Result<(String, V
     let debug = ask.debug;
     let flavour = if debug { "debug" } else { "release" };
     eprintln!("ax build: {} {} for Android ({flavour})…", app.name, app.version);
-    if let Some(did) = crate::css::step(&cfg, &app_dir(&pkg)?)? {
+    for did in crate::css::step(&cfg, &app_dir(&pkg)?)? {
         eprintln!("ax build: {did}");
     }
     let dist = dist(Path::new(root), &cfg);
