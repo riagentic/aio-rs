@@ -40,7 +40,19 @@ function Install-Ax {
     $got = (Get-FileHash -Algorithm SHA256 "$tmp\$file").Hash.ToLower()
     if ($got -ne $want) { throw "ax: $file has SHA-256 $got, expected ${want}: not installed" }
     Expand-Archive "$tmp\$file" -DestinationPath "$tmp\x"
-    Move-Item -Force "$tmp\x\ax.exe" (Join-Path $bin 'ax.exe')
+    # A running ax.exe (ax dev in another window) can't be overwritten, only
+    # renamed: the new one is copied beside it, the old moved aside, the new
+    # renamed in (the old put back if that fails).
+    $exe = Join-Path $bin 'ax.exe'
+    $new = "$exe.new"
+    $old = Join-Path $bin 'ax.old.exe'
+    Copy-Item -Force "$tmp\x\ax.exe" $new
+    Remove-Item -Force $old -ErrorAction SilentlyContinue
+    if (Test-Path $old) { $old = Join-Path $bin ("ax.old-" + [Guid]::NewGuid() + ".exe") }
+    if (Test-Path $exe) { Move-Item $exe $old }
+    try { Move-Item $new $exe } catch { if (Test-Path $old) { Move-Item $old $exe }; Remove-Item -Force $new; throw }
+    # Gone at once unless it still runs (then the next install or ax upgrade takes it).
+    Remove-Item -Force $old -ErrorAction SilentlyContinue
   } finally {
     Remove-Item -Recurse -Force $tmp
   }
