@@ -1203,7 +1203,18 @@ impl Kv {
         }
         let mut st = self.raw(db, cell)?;
         for (field, v) in bound(db, tables)? {
-            st.get_or_insert_with(|| json!({}))[field] = v;
+            let slice = st.get_or_insert_with(|| json!({}));
+            if slice.is_null() {
+                *slice = json!({});
+            }
+            let Some(m) = slice.as_object_mut() else {
+                let held: String = slice.to_string().chars().take(80).collect();
+                return Err(format!(
+                    "{}: cell {cell} holds {held}, not an object its table {field} can go in",
+                    self.app
+                ));
+            };
+            m.insert(field, v);
         }
         let Some(mut st) = st else { return Ok(None) };
         let parked = self.parked(db, cell)?;

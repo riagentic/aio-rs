@@ -852,6 +852,16 @@ fn an_empty_table_aio_never_synced_adopts_the_array_and_rows_aio_cant_hold_are_r
 }
 
 #[test]
+fn a_slice_that_isnt_an_object_beside_its_tables_is_refused_never_a_panic() {
+    let (_d, p) = bound_file(true);
+    let c = rusqlite::Connection::open(&p).unwrap();
+    c.execute("UPDATE aio_kv SET v = ?1 WHERE k = 'state'", [json!({ "book": 5 }).to_string()]).unwrap();
+    drop(c);
+    let e = Store::<Book>::open_aio(&p, "app").err().expect("refused").to_string();
+    assert!(e.contains("book") && e.contains("not an object"), "{e}");
+}
+
+#[test]
 fn without_its_table_a_bound_field_stays_in_the_slice_for_aio_to_adopt() {
     let (_d, p) = aio_file(&[("state", json!({ "book": { "title": "T" } }))]);
     let mut s = Store::<Book>::open_aio(&p, "app").unwrap();
