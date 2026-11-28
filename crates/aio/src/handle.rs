@@ -1315,7 +1315,9 @@ impl Raw {
     pub(crate) async fn shutdown(&self, budget: Duration) -> Drained {
         let drained = self.drain(budget).await;
         // Last, its state snapshotted: the next start reads what the calls
-        // left, never replaying them with code changed meanwhile.
+        // left, never replaying them with code changed meanwhile. In the
+        // file's turn first, as calls take it: an effect's call may still run.
+        let _hold = self.inner.file.call();
         lock(&self.inner.store).close();
         drained
     }

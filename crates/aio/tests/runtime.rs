@@ -433,6 +433,60 @@ async fn shutdown_drains_effects_within_its_budget_and_refuses_new_calls() {
     assert_eq!(h.state().ticks, ticks);
 }
 
+#[cell(persist)]
+pub struct Src {
+    pub hits: u32,
+}
+
+#[methods]
+impl Src {
+    /// An effect whose call runs off the runtime's threads (its reaction blocks).
+    pub fn go(&mut self, cx: &Cx) {
+        cx.run(Effect::new("go", |h: Handle<Src>| async move {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            _ = tokio::task::spawn_blocking(move || h.hit()).await;
+        }));
+    }
+
+    pub fn hit(&mut self) {
+        self.hits += 1;
+    }
+}
+
+#[cell]
+pub struct Watcher {
+    pub n: u32,
+}
+
+#[methods]
+impl Watcher {
+    pub fn saw(&mut self) {
+        self.n += 1;
+    }
+}
+
+#[test]
+fn shutdown_while_an_effects_call_reacts_takes_the_turn_before_the_store() {
+    let (h, w) = (Handle::<Src>::memory(), Handle::<Watcher>::memory());
+    // The effect's call holds the source's turn while the reaction runs.
+    w.listens_to(&h, "hit", |_, _| {
+        std::thread::sleep(Duration::from_millis(600));
+        Ok(())
+    });
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+        let d = rt.block_on(async {
+            h.go().unwrap();
+            // Cut while the reaction runs: the snapshot waits for its call.
+            h.shutdown(Duration::from_millis(200)).await
+        });
+        tx.send((d.aborted, h.state().hits)).unwrap();
+    });
+    let got = rx.recv_timeout(Duration::from_secs(10)).expect("shutdown deadlocked with the effect's call");
+    assert_eq!(got, (vec!["go".to_string()], 1));
+}
+
 #[test]
 fn schedules_follow_the_wall_clock_through_steps_sleep_and_long_delays() {
     let h = Handle::<Feed>::memory();
