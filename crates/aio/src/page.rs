@@ -85,7 +85,7 @@ window.__aioRun = (code) => {
 pub fn body(bridge: &str) -> String {
     let bridge = if bridge.is_empty() { String::new() } else { format!("<script>{bridge}</script>") };
     format!(
-        r#"<div id="main"></div>{bridge}<script>{}{RENDER}</script><script>{RUN}</script><script>{}</script><script>{KEYS}</script><script>{REVEAL}</script><script>{WHEEL}</script><script>{FOCUS}</script><script>{DRAG}</script><script>{DIALOG}</script><script>{PREVENT}</script><script>{ENTER}</script>{}"#,
+        r#"<div id="main"></div>{bridge}<script>{}{RENDER}</script><script>{RUN}</script><script>{}</script><script>{KEYS}</script><script>{REVEAL}</script><script>{WHEEL}</script><script>{FOCUS}</script><script>{DRAG}</script><script>{DIALOG}</script><script>{PREVENT}</script><script>{ROVE}</script><script>{TYPING}</script><script>{ENTER}</script>{}"#,
         render_probe(&crate::vitals::get()),
         air::PAGE_JS,
         overlay(cfg!(feature = "dev"))
@@ -259,6 +259,63 @@ pub const PREVENT: &str = "(() => {
     if (hold) try { hold.setPointerCapture(e.pointerId); } catch {}
   }, { capture: true, passive: false });
 })();";
+
+/// A box with `data-aio-roving` is one Tab stop whose controls (buttons,
+/// links, checkboxes, radios, `[tabindex]`) the arrows walk, as WAI-ARIA's
+/// roving tabindex: ↑ and ↓ (← and → with `horizontal` in the value,
+/// mirrored right to left) move the focus, wrapping, Home and End jump,
+/// skipping disabled ones. Tab leaves the box; Tab back in lands on its
+/// marked item (`aria-selected`, `aria-checked`, `aria-pressed`,
+/// `aria-current`), else the one it left, else its first. With `click` in
+/// the value the item moved to is clicked too (selection follows focus: a
+/// segmented choice, tabs). Done in the key event itself, so the focus
+/// moves before the browser acts on the key; the view still hears it.
+/// Typing in a field inside is the field's.
+pub const ROVE: &str = "(() => {
+  const ITEMS = 'button,a[href],[tabindex],input[type=checkbox],input[type=radio]';
+  const MARK = '[aria-selected=true],[aria-checked=true],[aria-pressed=true],[aria-current]:not([aria-current=false])';
+  const items = (box) => [...box.querySelectorAll(ITEMS)].filter((el) => el.closest('[data-aio-roving]') === box && !el.disabled && !el.closest('[hidden],[inert]'));
+  const has = (box, w) => box.getAttribute('data-aio-roving').split(' ').includes(w);
+  document.addEventListener('keydown', (e) => {
+    const t = e.target;
+    if (e.defaultPrevented || e.isComposing || !(t instanceof Element)) return;
+    if (e.key === 'Tab') {
+      for (const box of document.querySelectorAll('[data-aio-roving]')) {
+        const all = items(box);
+        const at = all.find((el) => el.contains(t)) || all.find((el) => el.matches(MARK)) || all.find((el) => el.getAttribute('tabindex') === '0') || all[0];
+        for (const el of all) el.tabIndex = el === at ? 0 : -1;
+      }
+      return;
+    }
+    const box = !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && t.closest('[data-aio-roving]');
+    if (!box || t.matches('textarea,select,input:not([type=checkbox],[type=radio],[type=button],[type=submit],[type=reset])') || t.isContentEditable) return;
+    const all = items(box), n = all.length, i = all.findIndex((el) => el.contains(t));
+    const flip = has(box, 'horizontal') && getComputedStyle(box).direction === 'rtl';
+    const [next, back] = has(box, 'horizontal') ? (flip ? ['ArrowLeft', 'ArrowRight'] : ['ArrowRight', 'ArrowLeft']) : ['ArrowDown', 'ArrowUp'];
+    const to = { [next]: i + 1, [back]: i - 1 + n, Home: n, End: n - 1 }[e.key];
+    if (i < 0 || to === undefined) return;
+    e.preventDefault();
+    const el = all[to % n];
+    el.focus();
+    if (el !== all[i] && has(box, 'click')) el.click();
+  }, true);
+})();";
+
+/// Typing with no field focused goes to the field marked
+/// `data-aio-typing` (the first one shown and enabled; inside the open
+/// modal dialog, its own): a launcher's or a list's search box. The focus
+/// moves in the key event itself, so the key's character lands in the
+/// field. A printable key only (Shift and AltGr as typing makes them; no
+/// Ctrl, Alt or ⌘ shortcut), and Space only when nothing has focus (on a
+/// control it presses it).
+pub const TYPING: &str = "document.addEventListener('keydown', (e) => {
+  const a = document.activeElement;
+  if (e.defaultPrevented || e.isComposing || [...e.key].length !== 1 || (e.key === ' ' && a && a !== document.body)) return;
+  if ((e.ctrlKey || e.altKey || e.metaKey) && !e.getModifierState('AltGraph')) return;
+  if (a && (a.matches('textarea,select,input:not([type=checkbox],[type=radio],[type=button],[type=submit],[type=reset])') || a.isContentEditable)) return;
+  const to = [...((a && a.closest('[aria-modal=\"true\"]')) || document).querySelectorAll('[data-aio-typing]')].find((el) => !el.disabled && el.getClientRects().length);
+  if (to) to.focus();
+}, true);";
 
 /// An element that gets `data-aio-reveal` (or a new value of it: the
 /// cursor's index) is scrolled into view, nearest edge, as its frame is

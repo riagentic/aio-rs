@@ -2976,9 +2976,11 @@ const aio::page::OVERLAY: &str
 const aio::page::PREVENT: &str
 const aio::page::RENDER: &str
 const aio::page::REVEAL: &str
+const aio::page::ROVE: &str
 const aio::page::RUN: &str
 const aio::page::SWAP: &str
 const aio::page::TRAVEL_KEY: &str
+const aio::page::TYPING: &str
 const aio::page::WEB: &str
 const aio::page::WHEEL: &str
 const aio::pairing::OFFER_TTL: std::time::Duration

@@ -449,6 +449,67 @@ assert_eq!(ui.text("editor"), "1");
 - Only arrows, PageUp/PageDown and Backspace repeat when held (aio's
   `REPEATABLE_KEYS`); `Chord::repeating(bool)` overrides.
 
+### Keyboard-first pages
+
+The page does the WAI-ARIA keyboard patterns itself, from an attribute,
+inside the key event (no round trip: the focus moves before the browser
+acts on the key, and the view still hears it):
+
+```rust
+use aio::ui::prelude::*;
+
+#[component]
+fn Launcher() -> View {
+    let size = signal(|| "m");
+    rsx! {
+        input { "data-t": "find", "aria-label": "Find", "data-aio-typing": true }
+        // One Tab stop: ↑ ↓ Home End walk the rows.
+        ul { "data-aio-roving": "",
+            li { button { "data-t": "notes", "Notes" } }
+            li { button { "data-t": "mail", "Mail" } }
+        }
+        // ← → move and pick (selection follows focus).
+        div { role: "radiogroup", "aria-label": "Size", "data-aio-roving": "horizontal click",
+            for s in ["s", "m", "l"] {
+                button { key: "{s}", "data-t": s, role: "radio", "aria-checked": if size.get() == s { "true" } else { "false" },
+                    onclick: move |_| size.set(s), "{s}"
+                }
+            }
+        }
+    }
+}
+# fn main() {
+use aio::ui::prelude::{Key, Modifiers};
+let mut ui = aio::testing::TestUi::new(Launcher);
+ui.focus("notes");
+ui.press_key(Key::ArrowDown, Modifiers::empty());
+assert_eq!(ui.focused().as_deref(), Some("mail"));
+ui.press_key(Key::Character("n".into()), Modifiers::empty());
+assert_eq!(ui.value("find"), "n");
+ui.press("m", "ArrowRight");
+assert_eq!(ui.attr("l", "aria-checked").as_deref(), Some("true"));
+# }
+```
+
+- `data-aio-roving` on a box (a list, a toolbar, a radio group, tabs): its
+  controls (buttons, links, checkboxes, radios, `[tabindex]`) are one Tab
+  stop. ↑ and ↓ move the focus among them, wrapping and skipping disabled
+  ones; Home and End jump. The value's words: `horizontal` takes ← and →
+  instead (mirrored right to left), `click` clicks the item moved to. Tab
+  leaves the box; Tab back in lands on its marked item (`aria-selected`,
+  `aria-checked`, `aria-pressed` or `aria-current`), else the one it left,
+  else its first. The page sets the items' `tabindex`: the view sets none.
+  A field inside keeps its arrows. The kit's `NavList` and `Tabs` do the
+  same themselves.
+- `data-aio-typing` on a field: a printable key pressed while no field
+  has focus focuses it, and the character lands there (a launcher's or a
+  list's search box). The first such field shown and enabled; in an open
+  modal dialog, its own. No Ctrl, Alt or ⌘ shortcut moves there, nor Space
+  on a control (it presses it). A global key bound to a plain character
+  (`/`, `?`) fires as well: give it a modifier on such a page.
+- A `switch` toggles with Space (the WAI-ARIA pattern); ← and → turning it
+  off and on is an app's `onkeydown`.
+
 ## Forms
 
 ```rust

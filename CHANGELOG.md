@@ -80,6 +80,14 @@ version may break things.
   `cx.part`), each to `on_part` before its answer, the wait counted from
   the last piece. `AioPeer::call_for` waits as long as you say.
 
+- Keyboard-first pages with no script of the app's: `data-aio-roving` on
+  a list, toolbar or radio group makes it one Tab stop that ↑ ↓ Home End
+  walk (WAI-ARIA's roving tabindex; `horizontal`: ← →, `click`: picking as
+  the focus moves, a segmented choice), coming back to its marked item or
+  the one it left; `data-aio-typing` on a field takes the typing done while
+  no field has focus (a launcher's search box). The page does both inside
+  the key event, before the browser acts on it (`aio::page::ROVE`,
+  `TYPING`; 2.5 KB of page script).
 - `KeyboardData::presses_control()` (air): Space or Enter pressed a
   focused control (a button, a link, a checkbox or radio, a `summary`, an
   element in such a role), which acts on it itself; `air::Raw::presses`

@@ -295,6 +295,10 @@ once at the root · another module: use crate::prelude::*; · data-t on what tes
   \"data-aio-capture\": true captures a press. The keyboard cursor's row:
   \"data-aio-reveal\": selected.then(|| i.to_string()) scrolls it into view,
   no eval per step.
+- Keyboard-first in the page, no script: \"data-aio-roving\": \"\" on a list
+  makes it one Tab stop walked with arrows/Home/End (\"horizontal click\":
+  ←→, picking as it moves: a segmented choice); \"data-aio-typing\": true on
+  a field takes typing while no field has focus.
 - cell() in a view's body is read once and never follows (a dev build says
   where, once: [hint]); read the field in a hole with part(|c| ..),
   and build row lists once per list (aio::Cache), not per cursor step.

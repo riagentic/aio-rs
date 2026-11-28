@@ -804,6 +804,129 @@ fn the_row_with_the_cursor_is_scrolled_into_view_without_a_script_from_the_app()
     assert!((next - top - 20.0).abs() < 1.0, "one row on: {top} → {next}");
 }
 
+static WALKED: AtomicUsize = AtomicUsize::new(0);
+
+/// A list that is one Tab stop (its third row disabled, `pick` marking a
+/// row), between two buttons; a field typing goes to.
+fn walked() -> View {
+    let picked = signal(|| None::<&'static str>);
+    rsx! {
+        button { "data-t": "before", "Before" }
+        ul { "data-aio-roving": "", onkeydown: move |_| _ = WALKED.fetch_add(1, SeqCst),
+            for (t, off) in [("a", false), ("b", false), ("c", true), ("d", false)] {
+                li { key: "{t}",
+                    button { "data-t": t, disabled: off, "aria-current": (picked.get() == Some(t)).then_some("true"), "{t}" }
+                }
+            }
+        }
+        button { "data-t": "after", onclick: move |_| picked.set(Some("b")), "After" }
+        input { "data-t": "find", "aria-label": "Find", "data-aio-typing": true }
+    }
+}
+
+#[test]
+fn a_roving_box_is_one_tab_stop_the_arrows_walk() {
+    use aio::ui::prelude::{Key, Modifiers};
+    let none = Modifiers::empty();
+    let mut ui = TestUi::new(walked);
+    ui.focus("before");
+    ui.press_key(Key::Tab, none);
+    assert_eq!(ui.focused().as_deref(), Some("a"), "in on its first");
+    let heard = WALKED.load(SeqCst);
+    let mut walk = |key: Key, want: &str| {
+        ui.press_key(key.clone(), none);
+        assert_eq!(ui.focused().as_deref(), Some(want), "{key:?}");
+    };
+    walk(Key::ArrowDown, "b");
+    walk(Key::ArrowDown, "d");
+    walk(Key::ArrowDown, "a");
+    walk(Key::ArrowUp, "d");
+    walk(Key::Home, "a");
+    walk(Key::End, "d");
+    walk(Key::ArrowRight, "d");
+    assert!(WALKED.load(SeqCst) >= heard + 7, "the view heard every key");
+    ui.press_key(Key::Tab, none);
+    assert_eq!(ui.focused().as_deref(), Some("after"), "Tab leaves it whole");
+    ui.press_key(Key::Tab, Modifiers::SHIFT);
+    assert_eq!(ui.focused().as_deref(), Some("d"), "back on the one it left");
+    ui.press_key(Key::Tab, Modifiers::SHIFT);
+    assert_eq!(ui.focused().as_deref(), Some("before"));
+    ui.click("after");
+    ui.press_key(Key::Tab, Modifiers::SHIFT);
+    assert_eq!(ui.focused().as_deref(), Some("b"), "the marked one wins");
+}
+
+#[test]
+fn typing_with_no_field_focused_goes_to_the_marked_field() {
+    use aio::ui::prelude::{Key, Modifiers};
+    let mut ui = TestUi::new(walked);
+    ui.focus("b");
+    ui.press_key(Key::Character("H".into()), Modifiers::SHIFT);
+    assert_eq!((ui.focused().as_deref(), ui.value("find")), (Some("find"), "H".to_string()), "the key typed there");
+    ui.press_key(Key::Character("i".into()), Modifiers::empty());
+    assert_eq!(ui.value("find"), "Hi");
+    ui.focus("b");
+    ui.press_key(Key::Character("k".into()), Modifiers::CONTROL);
+    ui.press_key(Key::Character(" ".into()), Modifiers::empty());
+    assert_eq!((ui.focused().as_deref(), ui.value("find")), (Some("b"), "Hi".to_string()), "a shortcut, a press");
+}
+
+#[test]
+fn typing_in_a_modal_dialog_goes_to_its_own_marked_field() {
+    use aio::ui::prelude::{Key, Modifiers};
+    let mut ui = TestUi::new(|| {
+        rsx! {
+            input { "data-t": "find", "aria-label": "Find", "data-aio-typing": true }
+            div { role: "dialog", "aria-modal": "true", "aria-label": "Rename",
+                button { "data-t": "ok", "OK" }
+                input { "data-t": "name", "aria-label": "Name", "data-aio-typing": true }
+            }
+        }
+    });
+    ui.focus("ok");
+    ui.press_key(Key::Character("x".into()), Modifiers::empty());
+    assert_eq!((ui.value("name"), ui.value("find")), ("x".to_string(), String::new()));
+}
+
+/// Two segmented choices, selection following focus; the second right to left.
+fn segmented() -> View {
+    let size = signal(|| "m");
+    let side = signal(|| "centre");
+    let group = move |v: Signal<&'static str>, all: [&'static str; 3]| {
+        rsx! {
+            for t in all {
+                button { key: "{t}", "data-t": t, role: "radio", "aria-checked": if v.get() == t { "true" } else { "false" },
+                    onclick: move |_| v.set(t), "{t}"
+                }
+            }
+        }
+    };
+    rsx! {
+        div { role: "radiogroup", "aria-label": "Size", "data-aio-roving": "horizontal click", {group(size, ["s", "m", "l"])} }
+        div { role: "radiogroup", "aria-label": "Side", dir: "rtl", "data-aio-roving": "horizontal click", {group(side, ["left", "centre", "right"])} }
+    }
+}
+
+#[test]
+fn a_horizontal_roving_box_takes_left_and_right_and_can_pick_as_it_moves() {
+    use aio::ui::prelude::{Key, Modifiers};
+    let none = Modifiers::empty();
+    let mut ui = TestUi::new(segmented);
+    ui.focus("m");
+    ui.press_key(Key::ArrowRight, none);
+    assert_eq!(
+        (ui.focused().as_deref(), ui.attr("l", "aria-checked").as_deref()),
+        (Some("l"), Some("true")),
+        "moved and picked"
+    );
+    ui.press_key(Key::ArrowDown, none);
+    assert_eq!(ui.focused().as_deref(), Some("l"), "not its axis");
+    ui.focus("centre");
+    ui.press_key(Key::ArrowLeft, none);
+    assert_eq!(ui.focused().as_deref(), Some("right"), "right to left: ← goes on");
+    assert_eq!(ui.attr("right", "aria-checked").as_deref(), Some("true"));
+}
+
 /// `part`: a view follows the one field it reads (aio's `trackCell`), and
 /// commits made off the UI thread render at most once per `BACKGROUND`.
 mod parts {
