@@ -409,7 +409,8 @@ mod tests {
 
     #[test]
     fn a_start_on_a_display_it_did_not_make_is_still_contained() {
-        let log = std::env::temp_dir().join(format!("aio-start-test-{}.log", std::process::id()));
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("start.log");
         let mut cmd = command(Path::new("/bin/true"), &[], &log, Some(":9")).unwrap();
         drop(std::fs::File::open(&log));
         put_display(&mut cmd, Some(":9"), None, None);
