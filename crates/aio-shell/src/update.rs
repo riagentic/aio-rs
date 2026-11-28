@@ -16,8 +16,11 @@
 //! is started once more). If it doesn't, the helper stops it and starts the
 //! old version again, which puts the backup back (the data the new one wrote
 //! is kept aside) and never offers that release again. A swap that could not
-//! be made is tried again at the next start, three times at most. Some
-//! version always ends up running.
+//! be made is tried again at the next start, three times at most. Each
+//! install writes its journal (`pending.json`) before its first step, so a
+//! start after one stopped midway (a kill, a power cut) undoes it, and a
+//! failed one whose data can't be put back yet starts nothing until it is:
+//! some version always ends up running, on its own data.
 //!
 //! With `[updates] auto = false` a release is only offered. The app sees it
 //! in its `updates` cell ([`cell`], `aio::update::Updates`), and its `apply`
@@ -264,42 +267,55 @@ fn to_install(cfg: &aio::config::Config, d: &Path, data: &Path, version: &str) -
     })
 }
 
+/// An install that never swapped, undone: the data set aside for its fresh
+/// start comes back, and its journal (`pending.json`) and marks go. Data
+/// that can't come back is an error and the journal stays, so the next
+/// start tries again: no version boots on data set aside.
+fn unstage(d: &Path, pending: Option<&aio::serde_json::Value>, data: &Path) -> io::Result<()> {
+    // Gone already: a start before put it back and was stopped before the journal went.
+    if let Some(a) = pending.and_then(|p| p["retired"].as_str()).map(PathBuf::from).filter(|a| a.exists()) {
+        retire(&a, data, &[]).and_then(|()| std::fs::remove_dir(&a)).map_err(|e| {
+            let at = a.display();
+            io::Error::new(
+                e.kind(),
+                format!("the data set aside for an update could not be put back ({e}); it is whole in {at}: free some space or close what holds it, then start the app again"),
+            )
+        })?;
+    }
+    for f in ["first-boot", crate::swap::SWAP_FAILED, "pending.json"] {
+        _ = std::fs::remove_file(d.join(f));
+    }
+    Ok(())
+}
+
 /// The swap was never made: the new version never ran, and what held the
-/// place (a file in use) is usually gone soon. The data set aside for a
-/// fresh start comes back, and the release stays staged for the next start
-/// unless that was its last try (never this start: that would restart the
-/// app in a loop). What happened, said.
+/// place (a file in use) is usually gone soon, as is what stopped an
+/// install midway (a kill, a full disk). The install is undone
+/// ([`unstage`]), and the release stays staged for the next start unless
+/// that was its last try (never this start: that would restart the app in
+/// a loop). What happened, said.
 fn swap_unmade(d: &Path, pending: Option<&aio::serde_json::Value>, data: &Path, version: &str) -> io::Result<String> {
     let to = pending.and_then(|p| p["to"].as_str()).unwrap_or_default().to_string();
-    let mut why = String::new();
-    if let Some(a) = pending.and_then(|p| p["retired"].as_str()).map(PathBuf::from)
-        && let Err(e) = retire(&a, data, &[]).and_then(|()| std::fs::remove_dir(&a))
-    {
-        why = format!("; the data set aside for it could not be put back: {e} (it is in {})", a.display());
-    }
+    unstage(d, pending, data)?;
     // Counted per release: another release starts again at one.
     let n = read_json::<aio::serde_json::Value>(&d.join("swaps.json"))
         .filter(|s| s["to"] == to.as_str())
         .map_or(0, |s| s["count"].as_u64().unwrap_or(0))
         + 1;
-    let head = if n < MAX_FAILED_SWAPS {
+    if n < MAX_FAILED_SWAPS {
         write_json(&d.join("swaps.json"), &aio::serde_json::json!({ "to": to, "count": n }))?;
-        format!(
+        return Ok(format!(
             "{to} could not be put in place, so {version} runs; it is tried again at the next start ({n} of {MAX_FAILED_SWAPS})"
-        )
-    } else {
-        _ = std::fs::remove_file(d.join("swaps.json"));
-        if up::parse_version(&to).is_some() && to != version {
-            dismiss(d, &to)?;
-            _ = std::fs::remove_dir_all(d.join("versions").join(&to));
-        }
-        format!(
-            "{to} could not be put in place {n} times, so it is given up; close what holds the app's files, then install it by hand"
-        )
-    };
-    _ = std::fs::remove_file(d.join(crate::swap::SWAP_FAILED));
-    _ = std::fs::remove_file(d.join("pending.json"));
-    Ok(head + &why)
+        ));
+    }
+    _ = std::fs::remove_file(d.join("swaps.json"));
+    if up::parse_version(&to).is_some() && to != version {
+        dismiss(d, &to)?;
+        _ = std::fs::remove_dir_all(d.join("versions").join(&to));
+    }
+    Ok(format!(
+        "{to} could not be put in place {n} times, so it is given up; close what holds the app's files, then install it by hand"
+    ))
 }
 
 /// What `start` does about updates before the app boots.
@@ -317,61 +333,7 @@ pub enum Next {
 pub fn on_start(cfg: &aio::config::Config, version: &str, dirs: &aio::paths::AppDirs) -> io::Result<Next> {
     let id = &cfg.app.id;
     let d = dir(id);
-    let pending = read_json(&d.join("pending.json"));
-    if d.join(crate::swap::SWAP_FAILED).exists() {
-        let why = swap_unmade(&d, pending.as_ref(), &dirs.data, version)?;
-        eprintln!("[aio] update failed: {why}");
-        aio::report::problem("update:failed", &why);
-        return Ok(Next::Boot);
-    }
-    // The helper gave up on the new version: back to our data, never again.
-    if d.join("update-failed").exists() {
-        let to = pending.as_ref().and_then(|p| p["to"].as_str().map(String::from)).unwrap_or_default();
-        let backup = pending.as_ref().and_then(|p| p["backup"].as_str().map(PathBuf::from));
-        let retired = pending.as_ref().and_then(|p| p["retired"].as_str().map(PathBuf::from));
-        let restored = match (retired, backup) {
-            // Started fresh: its data goes aside, the data from before comes back whole.
-            (Some(a), _) => {
-                let aside = a.with_file_name(format!("{}-{to}-failed", a.file_name().unwrap_or_default().display()));
-                retire(&dirs.data, &aside, &kept(dirs))
-                    .and_then(|()| retire(&a, &dirs.data, &[]))
-                    .and_then(|()| std::fs::remove_dir(&a))
-                    .map(|()| format!("; the data from before it is back, its own kept at {}", aside.display()))
-                    .unwrap_or_else(|e| {
-                        format!("; the data from before it could not be put back: {e} (it is in {})", a.display())
-                    })
-            }
-            (None, Some(b)) => aio::backup::restore(id, &b, &dirs.store, dirs)
-                .map(|aside| match aside {
-                    Some(a) => format!("; the data from before it is back, its own kept at {}", a.display()),
-                    None => "; the data from before it is back".into(),
-                })
-                .unwrap_or_else(|e| format!("; the backup could not be restored: {e}")),
-            (None, None) => String::new(),
-        };
-        let why = format!("{to} did not start, so {version} runs again{restored}");
-        eprintln!("[aio] update failed: {why}");
-        aio::report::problem("update:failed", &why);
-        if up::parse_version(&to).is_some() && to != version {
-            _ = ROLLED_BACK.set(to.clone());
-            dismiss(&d, &to)?;
-            _ = std::fs::remove_dir_all(d.join("versions").join(&to));
-        }
-        _ = std::fs::remove_file(d.join("update-failed"));
-        _ = std::fs::remove_file(d.join(crate::swap::BACK));
-        _ = std::fs::remove_file(d.join(TRIED));
-        _ = std::fs::remove_file(d.join("pending.json"));
-        return Ok(Next::Boot);
-    }
-    // The new version's first boot: it confirms once its window is up.
-    if let Some(p) = pending.as_ref().filter(|p| p["to"] == version && d.join("first-boot").exists()) {
-        if let Some(b) = p["backup"].as_str() {
-            _ = BACKUP.set(b.into());
-        }
-        if let Some(a) = p["retired"].as_str() {
-            _ = RETIRED.set(a.into());
-        }
-        eprintln!("[aio] first start of {version} after an update: it is kept once the window opens");
+    if settle(&d, id, version, dirs)? {
         return Ok(Next::Boot);
     }
     if !installed(id) {
@@ -392,8 +354,7 @@ pub fn on_start(cfg: &aio::config::Config, version: &str, dirs: &aio::paths::App
         Some(Ok(())) => {}
     }
     // Checked again now: the data may have moved on since the download.
-    let store = dirs.store.clone();
-    let local = up::local_data(&store).map_err(io::Error::other)?;
+    let local = up::local_data(&dirs.store).map_err(io::Error::other)?;
     let blocked = local.map(|l| up::blockers(&m.release.data, &l)).unwrap_or_default();
     let how = std::fs::read_to_string(d.join("versions").join(&to).join(DATA_MARK)).unwrap_or_default();
     match (blocked.is_empty(), how.as_str()) {
@@ -412,54 +373,180 @@ pub fn on_start(cfg: &aio::config::Config, version: &str, dirs: &aio::paths::App
         }
         _ => {}
     }
-    // Start fresh: the data moves aside whole (`archive/` beside it), never deleted.
-    let retired = if how == "retire" {
-        let stamp = aio::log::stamp(now_ms()).replace([':', '.'], "-");
-        let a = dirs.data.parent().unwrap_or(&dirs.data).join("archive").join(format!("{id}-{version}-{stamp}"));
-        retire(&dirs.data, &a, &kept(dirs))?;
-        eprintln!("[aio] the data is set aside for {to}'s fresh start: {}", a.display());
-        Some(a)
-    } else {
-        None
-    };
-    let backup = if let Some(a) = &retired {
-        aside_store(a, &store, &dirs.data)
-    } else if store.exists() {
-        let b = dirs
-            .data
-            .join("backups")
-            .join(format!("pre-{to}-{}.db", aio::log::stamp(now_ms()).replace([':', '.'], "-")));
-        aio::paths::private_dir(&dirs.data.join("backups"))?;
-        aio::backup::backup(id, &store, &b)?;
-        prune_backups(&dirs.data.join("backups"));
-        eprintln!("[aio] data backed up before the update: {}", b.display());
-        Some(b)
-    } else {
-        None
-    };
-    let keep = cfg.updates.keep;
-    write_json(
-        &d.join("pending.json"),
-        &aio::serde_json::json!({ "from": version, "to": to, "backup": backup, "retired": retired, "keep": keep }),
-    )?;
-    aio::paths::write_atomic(&d.join("first-boot"), to.as_bytes(), false)?;
     eprintln!("[aio] installing {to} (from {version})");
     // The new version starts as this one was: same arguments.
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if let Err(e) = spawn_helper(&d, id, version, &to, &args, &dirs.logs.join("update.log"), supervised(cfg)) {
-        // Nothing was swapped: this version runs on, and that release is never offered again.
+    let (log, by_supervisor) = (dirs.logs.join("update.log"), supervised(cfg));
+    let at = Install { id, from: version, to: &to, fresh: how == "retire", keep: cfg.updates.keep };
+    install(&d, dirs, &at, || spawn_helper(&d, id, version, &to, &args, &log, by_supervisor))
+}
+
+/// What a start found of an update before it, settled: a swap not made or
+/// an install stopped midway undone, a failed new version's data put back
+/// (the helper went back to this one), or this start the new version's
+/// first boot. True: that was it, boot now. Data that can't be put back is
+/// an error, and the journal stays for the next start to try again.
+fn settle(d: &Path, id: &str, version: &str, dirs: &aio::paths::AppDirs) -> io::Result<bool> {
+    let pending = read_json::<aio::serde_json::Value>(&d.join("pending.json"));
+    let to = pending.as_ref().and_then(|p| p["to"].as_str()).unwrap_or_default().to_string();
+    // The helper gave up on the new version: back to our data, never again.
+    if d.join("update-failed").exists() {
+        let failed = |e: io::Error| {
+            let why = format!("{to} did not start, and the data from before it could not be put back: {e}");
+            aio::report::problem("update:failed", &why);
+            io::Error::new(e.kind(), why)
+        };
+        let backup = pending.as_ref().and_then(|p| p["backup"].as_str().map(PathBuf::from));
+        let retired = pending.as_ref().and_then(|p| p["retired"].as_str().map(PathBuf::from));
+        let restored = match (retired, backup) {
+            // Started fresh: its data goes aside, the data from before comes back whole.
+            (Some(a), _) if a.exists() => {
+                let aside = a.with_file_name(format!("{}-{to}-failed", a.file_name().unwrap_or_default().display()));
+                retire(&dirs.data, &aside, &kept(dirs))
+                    .and_then(|()| retire(&a, &dirs.data, &[]))
+                    .and_then(|()| std::fs::remove_dir(&a))
+                    .map_err(failed)?;
+                format!("; the data from before it is back, its own kept at {}", aside.display())
+            }
+            // Put back by a start that was stopped before it was done.
+            (Some(_), _) => "; the data from before it is back".into(),
+            (None, Some(b)) => match aio::backup::restore(id, &b, &dirs.store, dirs).map_err(failed)? {
+                Some(a) => format!("; the data from before it is back, its own kept at {}", a.display()),
+                None => "; the data from before it is back".into(),
+            },
+            (None, None) => String::new(),
+        };
+        let why = format!("{to} did not start, so {version} runs again{restored}");
+        eprintln!("[aio] update failed: {why}");
+        aio::report::problem("update:failed", &why);
+        if up::parse_version(&to).is_some() && to != version {
+            _ = ROLLED_BACK.set(to.clone());
+            dismiss(d, &to)?;
+            _ = std::fs::remove_dir_all(d.join("versions").join(&to));
+        }
+        // The journal last: a start stopped before this puts the data back again.
+        for f in ["update-failed", crate::swap::BACK, TRIED, "pending.json"] {
+            _ = std::fs::remove_file(d.join(f));
+        }
+        return Ok(true);
+    }
+    let Some(p) = pending else {
+        // Marks with no journal to go by: nothing was set aside.
+        for f in [crate::swap::SWAP_FAILED, "first-boot"] {
+            _ = std::fs::remove_file(d.join(f));
+        }
+        return Ok(false);
+    };
+    if to == version {
+        // The new version's first boot: it confirms once its window is up.
+        if d.join("first-boot").exists() {
+            if let Some(b) = p["backup"].as_str() {
+                _ = BACKUP.set(b.into());
+            }
+            if let Some(a) = p["retired"].as_str() {
+                _ = RETIRED.set(a.into());
+            }
+            eprintln!("[aio] first start of {version} after an update: it is kept once the window opens");
+            return Ok(true);
+        }
+        // Confirmed, the journal left by a stop before it went.
+        _ = std::fs::remove_file(d.join("pending.json"));
+        return Ok(false);
+    }
+    // The swap was not made (`swap-failed`), or the install stopped before
+    // it (killed, a power cut): undone, tried again at a later start.
+    let why = swap_unmade(d, Some(&p), &dirs.data, version)?;
+    eprintln!("[aio] update failed: {why}");
+    aio::report::problem("update:failed", &why);
+    Ok(true)
+}
+
+/// One install, as its journal says it.
+struct Install<'a> {
+    id: &'a str,
+    from: &'a str,
+    to: &'a str,
+    /// The new version starts on fresh data, this one's set aside.
+    fresh: bool,
+    keep: usize,
+}
+
+/// Install `at.to` over this version: its journal (`pending.json`) first,
+/// then the data set aside whole (`archive/`, never deleted) for a fresh
+/// start, else backed up, then `first-boot`, then `swap` starts the
+/// helper. A start stopped at any step finds the journal and undoes it
+/// ([`settle`]); a step that fails undoes it now, and a helper that can't
+/// start never gets that release offered again.
+fn install(
+    d: &Path,
+    dirs: &aio::paths::AppDirs,
+    at: &Install,
+    swap: impl FnOnce() -> io::Result<()>,
+) -> io::Result<Next> {
+    let (id, version, to) = (at.id, at.from, at.to);
+    let stamp = aio::log::stamp(now_ms()).replace([':', '.'], "-");
+    let retired = at
+        .fresh
+        .then(|| dirs.data.parent().unwrap_or(&dirs.data).join("archive").join(format!("{id}-{version}-{stamp}")));
+    let backup = match &retired {
+        Some(a) => aside_store(a, &dirs.store, &dirs.data),
+        None => dirs.store.exists().then(|| dirs.data.join("backups").join(format!("pre-{to}-{stamp}.db"))),
+    };
+    let journal =
+        aio::serde_json::json!({ "from": version, "to": to, "backup": backup, "retired": retired, "keep": at.keep });
+    if let Err(e) = write_json(&d.join("pending.json"), &journal) {
+        eprintln!("[aio] update {to} waits: its journal could not be written ({e}); it installs at a later start");
+        return Ok(Next::Boot);
+    }
+    reached("journal");
+    let made = (|| {
+        if let Some(a) = &retired {
+            retire(&dirs.data, a, &kept(dirs))?;
+            reached("retired");
+            eprintln!("[aio] the data is set aside for {to}'s fresh start: {}", a.display());
+        } else if let Some(b) = &backup {
+            aio::paths::private_dir(&dirs.data.join("backups"))?;
+            aio::backup::backup(id, &dirs.store, b)?;
+            prune_backups(&dirs.data.join("backups"));
+            reached("backed-up");
+            eprintln!("[aio] data backed up before the update: {}", b.display());
+        }
+        aio::paths::write_atomic(&d.join("first-boot"), to.as_bytes(), false)
+    })();
+    reached("first-boot");
+    if let Err(e) = made {
+        let why = swap_unmade(d, Some(&journal), &dirs.data, version)?;
+        let why = format!("{to} could not be made ready ({e}): {why}");
+        eprintln!("[aio] update failed: {why}");
+        aio::report::problem("update:failed", &why);
+        return Ok(Next::Boot);
+    }
+    if let Err(e) = swap() {
+        // Nothing was swapped: this version runs on its own data, and that release is never offered again.
+        unstage(d, Some(&journal), &dirs.data)?;
         let why = format!("{to} could not be installed ({e}), so {version} runs on");
         eprintln!("[aio] update failed: {why}");
         aio::report::problem("update:failed", &why);
-        _ = std::fs::remove_file(d.join("first-boot"));
-        _ = std::fs::remove_file(d.join("pending.json"));
-        _ = ROLLED_BACK.set(to.clone());
-        dismiss(&d, &to)?;
-        _ = std::fs::remove_dir_all(d.join("versions").join(&to));
+        _ = ROLLED_BACK.set(to.to_string());
+        dismiss(d, to)?;
+        _ = std::fs::remove_dir_all(d.join("versions").join(to));
         return Ok(Next::Boot);
     }
     Ok(Next::Exit)
 }
+
+/// Tests: this process is killed here when `AIO_TEST_KILL_AT` names `step`,
+/// as a crash or a power cut between two steps of an install would.
+#[cfg(all(test, unix))]
+fn reached(step: &str) {
+    if std::env::var("AIO_TEST_KILL_AT").is_ok_and(|s| s == step) {
+        // SAFETY: a signal to this very process.
+        unsafe { libc::kill(libc::getpid(), libc::SIGKILL) };
+    }
+}
+
+#[cfg(not(all(test, unix)))]
+fn reached(_: &str) {}
 
 /// The app's veto ([`up::veto`]), awaited on aio's runtime from a thread of
 /// its own (this one may be inside another runtime); a veto that panics
@@ -488,10 +575,10 @@ pub fn go_back(id: &str) -> io::Result<()> {
     std::fs::write(dir(id).join(crate::swap::BACK), b"")
 }
 
-/// A fresh start's backup: the store it set aside in `retired` (aio's
-/// `updates-retire.ts` ⑤), when the store was in `data`.
+/// A fresh start's backup: where the store goes as `data` is set aside in
+/// `retired` (aio's `updates-retire.ts` ⑤), when there is one in `data`.
 fn aside_store(retired: &Path, store: &Path, data: &Path) -> Option<PathBuf> {
-    Some(retired.join(store.strip_prefix(data).ok()?)).filter(|b| b.exists())
+    store.exists().then(|| Some(retired.join(store.strip_prefix(data).ok()?))).flatten()
 }
 
 /// What stays in the data dir when it starts fresh: the lock, the release
@@ -2396,6 +2483,9 @@ mod tests {
             std::fs::write(data.join(f), f).unwrap();
         }
         let keep = ["instance.lock", "update-keys.json"].map(String::from);
+        // The new version's first start is told the store set aside as its backup.
+        assert_eq!(aside_store(&archive, &data.join("state.db"), &data), Some(archive.join("state.db")));
+        assert_eq!(aside_store(&archive, &t.path().join("elsewhere.db"), &data), None);
         retire(&data, &archive, &keep).unwrap();
         let names = |d: &Path| {
             let mut n: Vec<String> =
@@ -2406,9 +2496,6 @@ mod tests {
         assert_eq!(names(&data), ["instance.lock", "update-keys.json"]);
         assert_eq!(names(&archive), ["backups", "state.db"]);
         assert_eq!(std::fs::read_to_string(archive.join("backups/pre.db")).unwrap(), "backups/pre.db");
-        // The new version's first start is told the store set aside as its backup.
-        assert_eq!(aside_store(&archive, &data.join("state.db"), &data), Some(archive.join("state.db")));
-        assert_eq!(aside_store(&archive, &t.path().join("elsewhere.db"), &data), None);
         // The new version wrote its own; going back keeps that aside.
         std::fs::write(data.join("state.db"), "new").unwrap();
         retire(&data, &t.path().join("archive/failed"), &keep).unwrap();
@@ -2421,6 +2508,127 @@ mod tests {
         std::fs::write(blocked.join("state.db/x"), "").unwrap();
         assert!(retire(&data, &blocked, &keep).is_err());
         assert_eq!(names(&data), ["backups", "instance.lock", "state.db", "update-keys.json"]);
+    }
+
+    /// An app's data dir under `root` holding notes at 1 and a file of its own.
+    fn app_data(root: &Path) {
+        let dirs = aio::paths::AppDirs::at(root, "notes").unwrap();
+        let h = aio::Handle::<Notes>::open(&dirs.store).unwrap();
+        h.add().unwrap();
+        drop(h);
+        std::fs::write(dirs.data.join("notes.md"), "mine").unwrap();
+    }
+
+    /// The data in `dirs` is the app's as [`app_data`] made it, and no update is pending in `d`.
+    fn whole(d: &Path, dirs: &aio::paths::AppDirs) {
+        assert_eq!(std::fs::read_to_string(dirs.data.join("notes.md")).unwrap(), "mine");
+        assert_eq!(aio::Handle::<Notes>::open(&dirs.store).unwrap().state().n, 1);
+        for f in ["pending.json", "first-boot", "update-failed"] {
+            assert!(!d.join(f).exists(), "{f} left");
+        }
+    }
+
+    /// The install [`an_install_stopped_at_any_step_is_undone_and_the_data_is_whole`]
+    /// starts in a process of its own (`AIO_TEST_INSTALL_AT`), killed at a step.
+    #[test]
+    fn install_child() {
+        let Some(root) = std::env::var_os("AIO_TEST_INSTALL_AT").map(PathBuf::from) else { return };
+        let dirs = aio::paths::AppDirs::at(&root, "notes").unwrap();
+        let fresh = std::env::var_os("AIO_TEST_FRESH").is_some();
+        let at = Install { id: "notes", from: "1.0.0", to: "2.0.0", fresh, keep: KEEP };
+        _ = install(&root.join("install"), &dirs, &at, || Ok(()));
+        unreachable!("killed before");
+    }
+
+    /// Killed at every step of an install (SIGKILL: nothing of it runs on),
+    /// the next start finds the journal, puts the data back whole and boots
+    /// the version it had.
+    #[cfg(unix)]
+    #[test]
+    fn an_install_stopped_at_any_step_is_undone_and_the_data_is_whole() {
+        use std::os::unix::process::ExitStatusExt;
+        for (fresh, steps) in
+            [(true, ["journal", "retired", "first-boot"]), (false, ["journal", "backed-up", "first-boot"])]
+        {
+            for step in steps {
+                let t = tempfile::tempdir().unwrap();
+                let d = t.path().join("install");
+                std::fs::create_dir_all(d.join("versions/2.0.0")).unwrap();
+                app_data(t.path());
+                let mut child = Command::new(std::env::current_exe().unwrap());
+                child
+                    .args(["update::tests::install_child", "--exact", "--nocapture", "--test-threads=1"])
+                    .env("AIO_TEST_INSTALL_AT", t.path())
+                    .env("AIO_TEST_KILL_AT", step)
+                    .stdout(std::process::Stdio::null());
+                if fresh {
+                    child.env("AIO_TEST_FRESH", "1");
+                }
+                let st = child.status().unwrap();
+                assert_eq!(st.signal(), Some(libc::SIGKILL), "killed at {step}");
+                assert!(d.join("pending.json").exists(), "the journal comes first ({step})");
+                let dirs = aio::paths::AppDirs::at(t.path(), "notes").unwrap();
+                assert!(settle(&d, "notes", "1.0.0", &dirs).unwrap(), "{step}");
+                whole(&d, &dirs);
+                assert!(!t.path().join("archive").read_dir().is_ok_and(|mut r| r.next().is_some()), "{step}");
+                assert!(d.join("versions/2.0.0").exists() && dismissed(&d).is_empty(), "tried again later ({step})");
+            }
+        }
+    }
+
+    /// A helper that can't start (a fresh start's data already set aside):
+    /// the version here runs on with its data back, never on an empty dir.
+    #[test]
+    fn a_helper_that_cannot_start_leaves_the_data_where_it_was() {
+        let t = tempfile::tempdir().unwrap();
+        let d = t.path().join("install");
+        std::fs::create_dir_all(d.join("versions/2.0.0")).unwrap();
+        app_data(t.path());
+        let dirs = aio::paths::AppDirs::at(t.path(), "notes").unwrap();
+        let at = Install { id: "notes", from: "1.0.0", to: "2.0.0", fresh: true, keep: KEEP };
+        let next = install(&d, &dirs, &at, || Err(io::Error::other("its install helper ended at its start"))).unwrap();
+        assert!(matches!(next, Next::Boot));
+        whole(&d, &dirs);
+        assert_eq!(dismissed(&d), ["2.0.0"]);
+    }
+
+    /// A new version that failed, and its data that can't be put back yet:
+    /// no version boots on the wrong data, and the next start tries again.
+    #[cfg(unix)]
+    #[test]
+    fn a_restore_that_fails_is_tried_again_and_nothing_boots_on_the_wrong_data() {
+        use std::os::unix::fs::PermissionsExt;
+        let t = tempfile::tempdir().unwrap();
+        let d = t.path().join("install");
+        std::fs::create_dir_all(&d).unwrap();
+        app_data(t.path());
+        let dirs = aio::paths::AppDirs::at(t.path(), "notes").unwrap();
+        // The fresh start set the data aside; the new version wrote its own.
+        let a = t.path().join("archive/notes-1.0.0-x");
+        retire(&dirs.data, &a, &kept(&dirs)).unwrap();
+        std::fs::write(dirs.data.join("notes.md"), "the new one's").unwrap();
+        let p = aio::serde_json::json!({ "from": "1.0.0", "to": "2.0.0", "retired": a });
+        write_json(&d.join("pending.json"), &p).unwrap();
+        std::fs::write(d.join("update-failed"), "").unwrap();
+        std::fs::set_permissions(&a, std::fs::Permissions::from_mode(0o500)).unwrap();
+        let first = settle(&d, "notes", "1.0.0", &dirs);
+        std::fs::set_permissions(&a, std::fs::Permissions::from_mode(0o700)).unwrap();
+        // Root moves out of a read-only dir anyway: only a refusal is checked.
+        if let Err(e) = first {
+            assert!(e.to_string().contains("could not be put back"), "{e}");
+            assert!(d.join("pending.json").exists() && d.join("update-failed").exists(), "the journal stays");
+            assert!(settle(&d, "notes", "1.0.0", &dirs).unwrap());
+        }
+        whole(&d, &dirs);
+        // A backup that can't be restored is the same.
+        write_json(
+            &d.join("pending.json"),
+            &aio::serde_json::json!({ "to": "2.0.0", "backup": t.path().join("none.db") }),
+        )
+        .unwrap();
+        std::fs::write(d.join("update-failed"), "").unwrap();
+        assert!(settle(&d, "notes", "1.0.0", &dirs).is_err());
+        assert!(d.join("pending.json").exists() && d.join("update-failed").exists());
     }
 
     #[test]

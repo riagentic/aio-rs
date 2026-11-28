@@ -124,6 +124,13 @@ version may break things.
   runs and the swap is retried, as when the set-aside itself fails.
 - A stage a crash left half-made (`.<version>.partial`) was taken for the
   staged release, which then failed to install and was dismissed.
+- An update install stopped midway (a kill, a power cut) or whose helper
+  could not start left a fresh start's data in `archive/` and booted the
+  old version on an empty data dir. Each install writes its journal
+  (`pending.json`) first, and the next start undoes what it finds. A
+  failed new version whose data can't be put back no longer boots the old
+  version on the wrong data: the start says where the data is and tries
+  again next time.
 - An install helper given up at its start stayed a zombie for the app's
   whole run.
 - A line of the runtime's stderr that is not UTF-8 ended the forwarding
