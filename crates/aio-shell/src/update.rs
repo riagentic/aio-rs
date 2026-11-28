@@ -1958,10 +1958,13 @@ fn stage(d: &Path, m: &Manifest, raw: &[u8], bin: &str, fill: impl FnOnce(&Path)
         if String::from_utf8_lossy(&said.stdout).trim() != want {
             return Err(io::Error::other(format!("the bundle's binary is not {want}")));
         }
+        // On disk before its manifest says it is whole: a power cut never leaves an empty binary staged.
+        crate::swap::sync_tree(&partial)?;
         aio::paths::write_atomic(&partial.join("release.json"), raw, false)?;
         let target = d.join("versions").join(v);
         _ = std::fs::remove_dir_all(&target);
-        std::fs::rename(&partial, &target)
+        std::fs::rename(&partial, &target)?;
+        crate::swap::sync_dir(&d.join("versions"))
     })();
     if made.is_err() {
         _ = std::fs::remove_dir_all(&partial);

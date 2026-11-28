@@ -566,13 +566,16 @@ fn staged(
             codesign(&stage.join("Electron.app"), true)?;
         }
         std::fs::write(stage.join(COMPLETE), format!("{url}\nsha256:{got}\n"))?;
+        // On disk before it is in place: never a complete runtime a power cut emptied.
+        crate::swap::sync_tree(stage)?;
         // One that took over a lock it thought dead may have finished first:
         // a runtime whose Electron may be starting is not replaced.
         if usable(os, dir) {
             return Ok(());
         }
         _ = std::fs::remove_dir_all(dir);
-        aio::paths::rename_over(stage, dir)
+        aio::paths::rename_over(stage, dir)?;
+        crate::swap::sync_dir(dir.parent().unwrap_or(dir))
     };
     finish().map_err(|e| (e, false))
 }

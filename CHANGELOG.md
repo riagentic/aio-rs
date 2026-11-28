@@ -143,6 +143,10 @@ version may break things.
 - An offline build (`[build] runtime = "bundled"`) checked the Electron it
   bundles against the mirror's `SHASUMS256.txt`, so a mirror could serve
   another Electron: it is checked against the hash the build pins.
+- A runtime, a staged update and an update swapped into place were not
+  flushed to disk before they were marked whole: a power cut could leave
+  an empty Electron stamped complete (never fetched again) or an empty
+  binary staged. They are flushed first.
 - An install helper given up at its start stayed a zombie for the app's
   whole run.
 - A line of the runtime's stderr that is not UTF-8 ended the forwarding

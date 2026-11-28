@@ -140,6 +140,34 @@ pub(crate) fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// `path` (a file, or a folder and all under it) flushed to disk, its
+/// folders' entries too: a power cut after the rename that puts it in use
+/// finds it whole. Links are left as they are.
+pub(crate) fn sync_tree(path: &Path) -> io::Result<()> {
+    let kind = std::fs::symlink_metadata(path)?.file_type();
+    if kind.is_dir() {
+        for e in std::fs::read_dir(path)? {
+            sync_tree(&e?.path())?;
+        }
+        return sync_dir(path);
+    }
+    if kind.is_file() {
+        // Windows flushes no read-only handle.
+        std::fs::OpenOptions::new().read(true).write(cfg!(windows)).open(path)?.sync_all()?;
+    }
+    Ok(())
+}
+
+/// A folder's entries (what was made or renamed in it) flushed to disk.
+/// Windows flushes no folder: NTFS logs its renames.
+pub(crate) fn sync_dir(dir: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    std::fs::File::open(dir)?.sync_all()?;
+    #[cfg(not(unix))]
+    let _ = dir;
+    Ok(())
+}
+
 /// Copy a version into place: a file, or a bundle with its links and
 /// signature intact (`ditto` on macOS), or on Windows a folder.
 fn copy(from: &Path, to: &Path) -> io::Result<()> {
@@ -213,7 +241,7 @@ pub fn run(plan: &Plan) -> io::Result<()> {
     let (old, next) = (aside(&plan.live), beside(&plan.live, "new"));
     let unmade = || _ = std::fs::rename(&plan.first_boot, plan.failed.with_file_name(SWAP_FAILED));
     // Copied beside the place first: a stop midway leaves the old version whole where it was.
-    if let Err(e) = remove(&next).and_then(|()| copy(&plan.new, &next)) {
+    if let Err(e) = remove(&next).and_then(|()| copy(&plan.new, &next)).and_then(|()| sync_tree(&next)) {
         eprintln!("ax update: could not put {} in place: {e}", plan.new.display());
         _ = remove(&next);
         unmade();
@@ -228,6 +256,7 @@ pub fn run(plan: &Plan) -> io::Result<()> {
         start()?;
         return Err(io::Error::new(e.kind(), format!("could not set {} aside: {e}", plan.live.display())));
     }
+    _ = sync_dir(plan.live.parent().unwrap_or(Path::new(".")));
     crate::update::reached("swapped");
     let end = Instant::now() + plan.wait;
     // Supervised, a new version that dies is started again until the wait ends.
