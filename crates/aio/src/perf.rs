@@ -278,6 +278,57 @@ pub(crate) fn method(cell: &'static str, method: &str, p: Phases) {
     });
 }
 
+/// A commit a caller waits longer for than a frame, more than [`OFTEN`]
+/// times a second, is said (a cursor step held down): the budget leaves the
+/// commit out, the caller does not.
+const FRAME: Duration = Duration::from_millis(16);
+const OFTEN: u32 = 10;
+
+/// Commits over a frame, per method label: the second counted and how many
+/// (pure detector).
+#[derive(Debug, Default)]
+struct Waits(HashMap<String, (i64, u32)>);
+
+impl Waits {
+    /// One more at `now` (ms): did `label` just pass [`OFTEN`] in a second?
+    fn seen(&mut self, label: &str, now: i64) -> bool {
+        let e = self.0.entry(label.into()).or_insert((now, 0));
+        if now - e.0 >= 1000 {
+            *e = (now, 0);
+        }
+        e.1 += 1;
+        e.1 == OFTEN + 1
+    }
+}
+
+/// A method not coalesced committed in `commit`, its caller waiting: one
+/// over a frame, often, names `#[coalesce]`.
+pub(crate) fn waited(cell: &str, method: &str, commit: Duration) {
+    if commit <= FRAME {
+        return;
+    }
+    static WAITS: Mutex<Option<Waits>> = Mutex::new(None);
+    let label = format!("{cell}.{method}");
+    let now = crate::store::now_ms();
+    if !WAITS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().seen(&label, now) {
+        return;
+    }
+    let key = format!("commit {label}");
+    if SAID.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().admit(&key, Instant::now()).is_some() {
+        crate::warn!(cat: "perf", "{}", crate::report::teach(&waits(&label, commit), COALESCE));
+    }
+}
+
+/// What [`waited`] says (pure).
+fn waits(label: &str, commit: Duration) -> String {
+    format!(
+        "method {label} commit={:.1}ms, over {OFTEN} times a second: each call waits for its commit (a key held down)",
+        commit.as_secs_f64() * 1e3
+    )
+}
+
+const COALESCE: &str = "#[coalesce] on it: each call shows at once and a run of them is written in one transaction";
+
 /// A test's own budgets on this thread (`TestCells::budget`), by
 /// `cell.method`, and the calls over them so far.
 type Watched = (HashMap<String, Duration>, Vec<String>);
@@ -407,6 +458,22 @@ mod tests {
         assert!(fix("method", "notes.add", 14 * MS).ends_with("[perf.methods] \"notes.add\" = 30"));
         assert!(fix("effect", "notes.fetch", MS / 2).ends_with("[perf.effects] \"notes.fetch\" = 10"));
         assert!(fix("effect", "x.y", MS).contains("spawn_blocking"));
+    }
+
+    #[test]
+    fn a_commit_waited_for_often_names_coalesce() {
+        let mut w = Waits::default();
+        let said: Vec<bool> = (0..12).map(|i| w.seen("w.step", i * 50)).collect();
+        assert_eq!(said.iter().filter(|s| **s).count(), 1, "said once, as it passes 10 in a second");
+        assert!(said[10]);
+        // 10 a second, spread out: never.
+        let mut w = Waits::default();
+        assert!(!(0..40).any(|i| w.seen("w.slow", i * 101)));
+        assert_eq!(
+            waits("w.step", Duration::from_micros(22_400)),
+            "method w.step commit=22.4ms, over 10 times a second: each call waits for its commit (a key held down)"
+        );
+        assert!(COALESCE.starts_with("#[coalesce]"));
     }
 
     #[test]

@@ -174,6 +174,10 @@ version may break things.
   where they were typed. A word that names no app here stays an installed
   app's id; when the verb fails, it says what it tried and what is here.
   `ax lint <app>` takes an app as well as a folder.
+- `[perf]` says a method whose commit, which its caller waits for, is
+  over a frame (16 ms) more than 10 times a second (a cursor step on a
+  key held down), naming `#[coalesce]`; the budget still leaves the
+  commit out.
 - **Breaking:** six helpers the kit's controls use inside are private:
   `aio::kit::tab_step`, `progress_pct`, `conn_note`, `initials`,
   `avatar_hue` and `page_window`. They were public by accident, named in

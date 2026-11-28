@@ -470,6 +470,15 @@ method notes.add 43ms > 16ms (clone=0.1ms apply=42.6ms check=0.2ms commit=0.4ms)
 | `check` | the cell's invariants | an invariant that walks a big list on every call |
 | `commit` | writing the event (and now and then a snapshot) | not counted against the budget: it is the disk's and `[data] durability`'s |
 
+A caller waits for the commit all the same: a method not coalesced whose
+commit is over a frame (16 ms) more than 10 times a second (a cursor step
+on a key held down, with `durability = "full"` on a busy disk) is said
+once per spell, naming `#[coalesce]`:
+
+```text
+method notes.cursor commit=22.4ms, over 10 times a second: each call waits for its commit (a key held down) → fix: #[coalesce] on it: each call shows at once and a run of them is written in one transaction
+```
+
 The warning names the fix, and the budget that would fit this one method
 (the next 10 ms step over twice what it took), so a method that is slow on
 purpose is one line in `[perf.methods]`, not a looser budget for all.

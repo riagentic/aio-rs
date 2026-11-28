@@ -2080,6 +2080,9 @@ impl Core {
         }
         self.took.push_back((self.seq, p.own()));
         crate::perf::method(k.id, method, p);
+        if !coalesced {
+            crate::perf::waited(k.id, method, p.commit);
+        }
         self.effects.extend(asks.effects);
         Ok(out)
     }
