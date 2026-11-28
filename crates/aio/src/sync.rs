@@ -114,9 +114,8 @@ pub(crate) async fn next(w: &mut Wire) -> Option<Value> {
 
 /// `view` with patch message `m` applied; an error when its ops don't fit or
 /// what they make isn't what the server has (its `digest`).
-fn patched(view: &Value, m: &Value) -> std::result::Result<Value, String> {
+fn patched(mut view: Value, m: &Value) -> std::result::Result<Value, String> {
     let ops: Vec<Op> = serde_json::from_value(m["ops"].clone()).map_err(|_| "bad ops".to_string())?;
-    let mut view = view.clone();
     patch::apply(&mut view, &ops)?;
     match m["digest"].as_str() {
         Some(d) if d != patch::digest(&view) => Err("the patched copy isn't the server's (digest)".into()),
@@ -1696,7 +1695,7 @@ impl Copy {
         if self.pending.is_empty() {
             self.base = None;
         }
-        let mut st = self.replayed(&*self.confirmed);
+        let mut st = self.replayed(&self.confirmed);
         // A predicted call shows only in the parts the copy holds: the rest
         // stay the defaults, never a guess made from them.
         if !self.paths.is_empty()
@@ -1707,7 +1706,7 @@ impl Copy {
         }
         self.shown = match &self.base {
             Some((view, base)) if !self.merges.is_empty() => {
-                let local = self.replayed(&**base).to_json();
+                let local = self.replayed(base).to_json();
                 match (local, st.to_json()) {
                     (Ok(local), Ok(mut shown)) => {
                         crate::merge::show(&self.merges, view, &local, &self.view, &mut shown);
@@ -1720,9 +1719,13 @@ impl Copy {
         };
     }
 
-    /// The calls still waiting, replayed on `from`.
-    fn replayed(&self, from: &dyn AnyCell) -> St {
-        (self.kind.replayed)(from, &self.pending, &self.by)
+    /// The calls still waiting, replayed on `from`: `from` itself when
+    /// none is replayed (no copy of the state).
+    fn replayed(&self, from: &St) -> St {
+        match self.pending.iter().all(|p| p.waits) {
+            true => from.clone(),
+            false => (self.kind.replayed)(&**from, &self.pending, &self.by),
+        }
     }
 
 
@@ -1750,17 +1753,19 @@ impl Copy {
 /// no longer applies is skipped (the server will refuse it). Typed: it runs
 /// for each waiting call on every call made ([`Kind::replayed`]).
 pub(crate) fn replayed<T: Cell>(from: &dyn AnyCell, pending: &[Pending], by: &By) -> St {
-    let mut st = crate::kind::typed_ref::<T>(from).clone();
+    let from = crate::kind::typed_ref::<T>(from);
+    // `None`: still `from` (each call tried on a copy, kept if it applies).
+    let mut st = None::<T>;
     for p in pending.iter().filter(|p| !p.waits) {
         let cx = Cx::replay(p.at, p.inputs.clone(), by);
-        let mut next = st.clone();
+        let mut next = st.as_ref().unwrap_or(from).clone();
         let applied =
             crate::store::apply_guarded(&mut next, &cx, &p.method, p.args.clone()).map_err(Rejected::from);
         if applied.and_then(|_| next.check()).is_ok() {
-            st = next;
+            st = Some(next);
         }
     }
-    Arc::new(st)
+    Arc::new(st.unwrap_or_else(|| from.clone()))
 }
 
 /// What a copy keeps on disk (`Remote::connect_saved`): the server's view it
@@ -2995,7 +3000,7 @@ impl RawRemote {
                 if prev != mine {
                     return self.resync(); // a gap: never guess
                 }
-                let st = patched(&view, &m)
+                let st = patched(view, &m)
                     .and_then(|v| held(self.inner.kind, &paths, &v).map(|st| (v, st)).map_err(|e| e.to_string()));
                 match st {
                     Ok((view, st)) => {
@@ -4185,7 +4190,7 @@ impl Live {
                 Ok(changed)
             }
             Some("patch") if m["seq"].as_u64() > Some(before) => {
-                let view = (m["prev"].as_u64() == Some(before)).then(|| patched(&self.view, m));
+                let view = (m["prev"].as_u64() == Some(before)).then(|| patched(self.view.clone(), m));
                 let Some(Ok(view)) = view else {
                     self.w.send(frame(&json!({ "t": "resync" }))).await.map_err(std::io::Error::other)?;
                     return Ok(false);
@@ -4253,3 +4258,4 @@ fn a_saved_copy_is_read_again_while_it_fails_a_moment() {
     assert_eq!(read_retried(&gone, &held).unwrap_err().kind(), std::io::ErrorKind::NotFound);
     assert!(paused.lock().unwrap().is_empty(), "not there: no wait");
 }
+

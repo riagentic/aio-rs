@@ -62,6 +62,11 @@ version may break things.
 - A served cell that no `visible` screens is viewed once per change for
   all its links, not once per link: ten links on a 50 000-item cell took
   24 ms of the server's time per change, now 8 ms.
+- A synced copy (`Remote`) takes a patch with one copy of its view less,
+  and shows the server's state as it is, without copying it, when none of
+  its calls waits. With the changes above, a change reaching five copies
+  of a 50 000-item cell (one process, loopback) takes 24 ms instead of
+  52 ms; of a 5 000-item one, 2.5 ms instead of 7.
 - A boot checks the store's file (`quick_check`) once, not once per persist
   cell: 8 cells on a 97 MB store boot in 90 ms instead of 629.
 - `ax backup` and timed backups write the backup with no journal and no
