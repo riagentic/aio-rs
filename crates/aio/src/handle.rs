@@ -196,9 +196,11 @@ struct Inner {
     /// Shutting down: new calls are refused, schedules stop, effects finish.
     closing: AtomicBool,
     /// Each committed event with the cell's event before it, for synced copies.
-    events: tokio::sync::broadcast::Sender<(u64, crate::Event)>,
+    /// Made at the first subscriber (a channel holds its 1024 slots, ~240
+    /// KB, from the start): most cells never have one.
+    events: std::sync::OnceLock<tokio::sync::broadcast::Sender<(u64, crate::Event)>>,
     /// What its calls told the people using the app, for synced clients.
-    tells: tokio::sync::broadcast::Sender<crate::tell::Tell>,
+    tells: std::sync::OnceLock<tokio::sync::broadcast::Sender<crate::tell::Tell>>,
     /// Set by a test (`aio::testing`): effects wait here until it starts them.
     held: Mutex<Option<Vec<Erased>>>,
     /// Held, what its last commit asked for, stamped in commit order
@@ -581,8 +583,8 @@ impl Raw {
             ended: Notify::new(),
             wake: Notify::new(),
             closing: AtomicBool::new(false),
-            events: tokio::sync::broadcast::channel(1024).0,
-            tells: tokio::sync::broadcast::channel(64).0,
+            events: std::sync::OnceLock::new(),
+            tells: std::sync::OnceLock::new(),
             held: Mutex::default(),
             #[cfg(feature = "testing")]
             last_held: Mutex::default(),
@@ -750,9 +752,9 @@ impl Raw {
                 if acting.is_empty() { vec![] } else { events.iter().map(|(_, e)| e.clone()).collect() };
             #[cfg(feature = "testing")]
             let committed = !events.is_empty();
-            for e in events {
-                // No subscribers is fine: nobody syncs this cell.
-                _ = self.inner.events.send(e);
+            // None yet is fine: nobody syncs this cell.
+            if let Some(tx) = self.inner.events.get() {
+                events.into_iter().for_each(|e| _ = tx.send(e));
             }
             let started = !effects.is_empty();
             #[cfg(feature = "testing")]
@@ -1396,11 +1398,11 @@ impl Raw {
     }
 
     pub(crate) fn events(&self) -> tokio::sync::broadcast::Receiver<(u64, crate::Event)> {
-        self.inner.events.subscribe()
+        self.inner.events.get_or_init(|| tokio::sync::broadcast::channel(1024).0).subscribe()
     }
 
     pub(crate) fn tells(&self) -> tokio::sync::broadcast::Receiver<crate::tell::Tell> {
-        self.inner.tells.subscribe()
+        self.inner.tells.get_or_init(|| tokio::sync::broadcast::channel(64).0).subscribe()
     }
 
     /// Show `t` in this process and send it to the synced clients; with
@@ -1408,7 +1410,7 @@ impl Raw {
     fn say(&self, t: crate::tell::Tell) {
         let k = self.inner.kind;
         let shown = crate::tell::show(&t);
-        if self.inner.tells.send(t.clone()).is_err() && !shown {
+        if self.inner.tells.get().is_none_or(|tx| tx.send(t.clone()).is_err()) && !shown {
             eprintln!(
                 "[aio] {}: nobody to tell (no window, no client): {}",
                 k.id,
