@@ -104,7 +104,8 @@ impl Where {
                 .map(|(op, v)| {
                     let op = match op.as_str() {
                         "in" => {
-                            let vs = v.as_array().ok_or_else(|| Error(format!("db: where {col}: `in` takes a list")))?;
+                            let vs =
+                                v.as_array().ok_or_else(|| Error(format!("db: where {col}: `in` takes a list")))?;
                             return Ok(Where::In(col.clone(), vs.iter().map(value).collect::<Result<_, _>>()?));
                         }
                         "gt" => Op::Gt,
@@ -160,7 +161,8 @@ impl Where {
             Self::Or(ws) if ws.is_empty() => "0 = 1".into(),
             Self::And(ws) | Self::Or(ws) => {
                 let join = if matches!(self, Self::And(_)) { " AND " } else { " OR " };
-                let parts: Vec<String> = ws.iter().map(|w| w.sql(params).map(|s| format!("({s})"))).collect::<Result<_, _>>()?;
+                let parts: Vec<String> =
+                    ws.iter().map(|w| w.sql(params).map(|s| format!("({s})"))).collect::<Result<_, _>>()?;
                 parts.join(join)
             }
         })

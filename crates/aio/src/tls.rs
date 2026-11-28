@@ -273,7 +273,10 @@ mod tests {
         assert!(!accepts(&root_pem, chain, &k, "example.com").await);
         let (chain, k) = leaf(vec![SanType::IpAddress("203.0.113.8".parse().unwrap())]);
         assert!(!accepts(&root_pem, chain, &k, "203.0.113.8").await);
-        let mail = vec![SanType::DnsName("localhost".try_into().unwrap()), SanType::Rfc822Name("a@example.com".try_into().unwrap())];
+        let mail = vec![
+            SanType::DnsName("localhost".try_into().unwrap()),
+            SanType::Rfc822Name("a@example.com".try_into().unwrap()),
+        ];
         let (chain, k) = leaf(mail);
         assert!(!accepts(&root_pem, chain, &k, "localhost").await, "no email name either");
     }

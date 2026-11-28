@@ -19,8 +19,7 @@ const ICON: &str = "/__aio/connect.png";
 
 /// What the page's own requests may do: its own script and icon, its
 /// inline style, and talk to this server only; framed by nobody.
-const CSP: &str =
-    "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; \
+const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; \
      manifest-src 'self'; worker-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /// Is this request a person's browser opening a page (not a script's fetch)?
@@ -157,16 +156,19 @@ pub fn routes(app: axum::Router, title: &str, hue: u16) -> axum::Router {
     let (html, man) = (page(title), manifest(title));
     // Drawn on the first ask, never at a start.
     let (name, png) = (title.to_string(), std::sync::Arc::new(std::sync::OnceLock::<Vec<u8>>::new()));
-    app.route(PAGE, get(move || async move { reply("text/html; charset=utf-8", html, &[("content-security-policy", CSP)]) }))
-        .route(SCRIPT, get(|| async { reply("text/javascript; charset=utf-8", JS, &[]) }))
-        .route(WORKER, get(|| async { reply("text/javascript; charset=utf-8", SW, &[("service-worker-allowed", "/")]) }))
-        .route(MANIFEST, get(move || async move { reply("application/manifest+json", man, &[]) }))
-        .route(
-            ICON,
-            get(move || async move {
-                reply("image/png", png.get_or_init(|| aio_config::icon::icon_png(&name, hue, 512)).clone(), &[])
-            }),
-        )
+    app.route(
+        PAGE,
+        get(move || async move { reply("text/html; charset=utf-8", html, &[("content-security-policy", CSP)]) }),
+    )
+    .route(SCRIPT, get(|| async { reply("text/javascript; charset=utf-8", JS, &[]) }))
+    .route(WORKER, get(|| async { reply("text/javascript; charset=utf-8", SW, &[("service-worker-allowed", "/")]) }))
+    .route(MANIFEST, get(move || async move { reply("application/manifest+json", man, &[]) }))
+    .route(
+        ICON,
+        get(move || async move {
+            reply("image/png", png.get_or_init(|| aio_config::icon::icon_png(&name, hue, 512)).clone(), &[])
+        }),
+    )
 }
 
 #[cfg(test)]

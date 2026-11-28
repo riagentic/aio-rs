@@ -213,7 +213,13 @@ pub async fn lan(app: &str, wait: std::time::Duration) -> std::io::Result<Vec<Ne
         let found = crate::discovery::probe_lan(crate::discovery::port(), wait).await?;
         let near = found.into_iter().filter(|f| f.name == app);
         Ok(near
-            .filter_map(|f| Some(Near { addr: std::net::SocketAddr::new(f.host?, f.port).to_string(), title: f.title, auth: f.needs_auth }))
+            .filter_map(|f| {
+                Some(Near {
+                    addr: std::net::SocketAddr::new(f.host?, f.port).to_string(),
+                    title: f.title,
+                    auth: f.needs_auth,
+                })
+            })
             .collect())
     }
     #[cfg(not(feature = "tls"))]
@@ -239,9 +245,10 @@ pub(crate) fn url_link(url: &str, paired: Option<&crate::sync::Link>, own: &str)
     if crate::capabilities::host_port(addr).1.is_none() {
         return Err(format!("--server-url {url}: name host:port"));
     }
-    let token = query.split(['?', '&']).find_map(|kv| kv.strip_prefix("token=")).map(|t| {
-        percent_encoding::percent_decode_str(t).decode_utf8_lossy().into_owned()
-    });
+    let token = query
+        .split(['?', '&'])
+        .find_map(|kv| kv.strip_prefix("token="))
+        .map(|t| percent_encoding::percent_decode_str(t).decode_utf8_lossy().into_owned());
     let same = paired.filter(|l| l.addr == addr);
     let root = same.and_then(|l| l.root.clone());
     if tls && root.is_none() {
@@ -277,7 +284,10 @@ pub(crate) async fn pinned(link: crate::sync::Link, strict: bool, data: &Path) -
     let no = |why: String| std::io::Error::new(std::io::ErrorKind::PermissionDenied, why);
     let again = "pair with it again (its code on the connect page, or ax pair)";
     if strict {
-        return Err(no(format!("{}'s certificate changed and the pin is strict: nothing was sent; {again}", link.addr)));
+        return Err(no(format!(
+            "{}'s certificate changed and the pin is strict: nothing was sent; {again}",
+            link.addr
+        )));
     }
     match crate::pairing::reprove(&link.addr, &link.token).await {
         Ok(root) => {

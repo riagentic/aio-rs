@@ -990,7 +990,10 @@ mod tests {
         memory_changed(Memory::Critical, 9 * GB, 10 * GB, Trend::Rising);
         memory_changed(Memory::Ok, GB, 10 * GB, Trend::Falling);
         let got = heard.lock().unwrap().clone();
-        assert_eq!(got.iter().map(|g| (g.0, g.1)).collect::<Vec<_>>(), [(Memory::High, 6 * GB), (Memory::Critical, 9 * GB), (Memory::Ok, GB)]);
+        assert_eq!(
+            got.iter().map(|g| (g.0, g.1)).collect::<Vec<_>>(),
+            [(Memory::High, 6 * GB), (Memory::Critical, 9 * GB), (Memory::Ok, GB)]
+        );
         assert_eq!(got[2].2, got[0].2, "the biggest gauge, if any, by name and value");
         *MEMORY_HOOK.lock().unwrap() = None;
     }

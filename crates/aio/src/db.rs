@@ -323,11 +323,7 @@ fn lock(m: &Mutex<Seen>) -> std::sync::MutexGuard<'_, Seen> {
 }
 
 impl Worker {
-    fn start(
-        name: String,
-        mut c: Connection,
-        feed: Option<Arc<Feed>>,
-    ) -> Result<Self, Error> {
+    fn start(name: String, mut c: Connection, feed: Option<Arc<Feed>>) -> Result<Self, Error> {
         use rusqlite::hooks::{AuthAction as A, Authorization};
         let seen = Arc::new(Mutex::new(Seen::default()));
         let s = seen.clone();

@@ -38,7 +38,11 @@ pub fn rows(
         row("history", format!("{} days", cfg.history.keep.as_secs() / 86_400), "aio.toml"),
         {
             let (level, from) = log_level(cfg.log.level, set("AIORT_LOG").as_deref());
-            row("log", serde_json::to_value(level).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default(), from)
+            row(
+                "log",
+                serde_json::to_value(level).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default(),
+                from,
+            )
         },
         // Phones always save hard (`Source::for_app`): the OS may end the app.
         if cfg!(any(target_os = "android", target_os = "ios")) {
@@ -138,7 +142,8 @@ fn updates(u: &crate::config::Updates, env: Option<&str>) -> Row {
         _ if url.starts_with("file:") => "folder",
         _ => "manifest",
     };
-    let every = u.every_on(ch).map_or("checks only when asked".into(), |e| format!("every {}", crate::config::span_text(e)));
+    let every =
+        u.every_on(ch).map_or("checks only when asked".into(), |e| format!("every {}", crate::config::span_text(e)));
     let install = if u.auto { "auto" } else { "ask first" };
     row("updates", format!("{ch} · {source} {url} · {every} · {install}"), from)
 }

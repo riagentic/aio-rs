@@ -273,7 +273,8 @@ impl Run {
             let (method, args, at) = self.calls.last().expect("a run has a call");
             self.calls.iter().all(|c| c.0 == *method) && {
                 let mut st = self.base.dup();
-                apply_guarded(own(&mut st), &Cx::live(*at, &self.by), method, args.clone()).is_ok() && st.same(&*self.now)
+                apply_guarded(own(&mut st), &Cx::live(*at, &self.by), method, args.clone()).is_ok()
+                    && st.same(&*self.now)
             }
         };
         Weighed { calls: self.calls.len(), now: self.now, same, alone }
@@ -390,9 +391,8 @@ pub(crate) fn healthy(path: &Path) -> Result<(), String> {
         return Ok(());
     }
     let rows: rusqlite::Result<Vec<String>> =
-        Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).and_then(|db| {
-            db.prepare("PRAGMA quick_check").and_then(|mut q| q.query_map([], |r| r.get(0))?.collect())
-        });
+        Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .and_then(|db| db.prepare("PRAGMA quick_check").and_then(|mut q| q.query_map([], |r| r.get(0))?.collect()));
     match rows {
         Ok(rows) if rows == ["ok"] => Ok(()),
         Ok(rows) => Err(rows.join("; ")),
@@ -471,9 +471,12 @@ fn copy_whole(db: &Connection, to: &Path) -> std::result::Result<(), String> {
     db.execute_batch("PRAGMA synchronous = OFF").map_err(|e| e.to_string())?;
     let copied = db.execute("VACUUM INTO ?1", [tmp.to_string_lossy()]);
     db.execute_batch(&format!("PRAGMA synchronous = {was}")).map_err(|e| e.to_string())?;
-    let made = copied.map_err(|e| e.to_string()).and_then(|_| healthy(&tmp).map_err(|w| format!("the copy fails its check ({w})"))).and_then(|()| {
-        crate::paths::sync_file(&tmp).and_then(|()| crate::paths::rename_over(&tmp, to)).map_err(|e| e.to_string())
-    });
+    let made = copied
+        .map_err(|e| e.to_string())
+        .and_then(|_| healthy(&tmp).map_err(|w| format!("the copy fails its check ({w})")))
+        .and_then(|()| {
+            crate::paths::sync_file(&tmp).and_then(|()| crate::paths::rename_over(&tmp, to)).map_err(|e| e.to_string())
+        });
     if made.is_err() {
         remove_db(&tmp);
     }
@@ -609,7 +612,8 @@ pub(crate) const SCHEMA: i64 = 2;
 const TABLES: [&str; 5] = ["log", "snap", "floor", "sched", "ops"];
 
 /// aio-rs's tables.
-const LAYOUT: &str = "CREATE TABLE IF NOT EXISTS log (seq INTEGER PRIMARY KEY AUTOINCREMENT, cell TEXT NOT NULL, method TEXT NOT NULL,
+const LAYOUT: &str =
+    "CREATE TABLE IF NOT EXISTS log (seq INTEGER PRIMARY KEY AUTOINCREMENT, cell TEXT NOT NULL, method TEXT NOT NULL,
        args TEXT NOT NULL, inputs TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, v INTEGER NOT NULL);
      CREATE INDEX IF NOT EXISTS log_cell ON log (cell, seq);
      CREATE TABLE IF NOT EXISTS snap (cell TEXT NOT NULL, seq INTEGER NOT NULL, v INTEGER NOT NULL,
@@ -769,7 +773,10 @@ fn open(
         db.execute_batch(crate::compat::data::KV_TABLE)?;
         if let Some(code) = code {
             let own = tables.iter().map(|t| (id, t));
-            (code.declare)(&db, &own.chain(slices.iter().flat_map(|s| s.tables.iter().map(|t| (s.cell, t)))).collect::<Vec<_>>())?;
+            (code.declare)(
+                &db,
+                &own.chain(slices.iter().flat_map(|s| s.tables.iter().map(|t| (s.cell, t)))).collect::<Vec<_>>(),
+            )?;
         }
     }
     // One cell, aio's: its slice; many (`#[aio_cell]` fields): each slice by field,
@@ -1039,7 +1046,8 @@ fn quick_saved(next: &dyn AnyCell, was: &dyn AnyCell, mut prev: Value) -> std::r
         return Err(prev);
     }
     let mask = next.changed_fields(was);
-    let changed = |name: &str| k.fields.iter().position(|f| f.name == name).is_none_or(|i| mask & (1 << i.min(63)) != 0);
+    let changed =
+        |name: &str| k.fields.iter().position(|f| f.name == name).is_none_or(|i| mask & (1 << i.min(63)) != 0);
     let mut news = vec![];
     for s in k.aio_cells.iter().filter(|s| changed(s.field)) {
         let Some(Ok(mut v)) = next.slice_json(s.field) else { return Err(prev) };
@@ -1063,7 +1071,8 @@ fn quick_saved(next: &dyn AnyCell, was: &dyn AnyCell, mut prev: Value) -> std::r
 /// cell's own (`None`) and its `#[aio_cell]` slices' (`Some(field)`).
 fn filters(k: &'static Kind) -> impl Iterator<Item = (Option<&'static str>, crate::filter::Filter)> {
     let own = crate::filter::Filter { include: k.persist_include, exclude: k.transient };
-    let slices = k.aio_cells.iter().map(|s| (Some(s.field), crate::filter::Filter { include: s.include, exclude: s.transient }));
+    let slices =
+        k.aio_cells.iter().map(|s| (Some(s.field), crate::filter::Filter { include: s.include, exclude: s.transient }));
     std::iter::once((None, own)).chain(slices).filter(|(_, f)| !f.is_all())
 }
 
@@ -1353,7 +1362,15 @@ fn read_log(
         // The caller, as the method saw it (`Cx::by`).
         let by: By = serde_json::from_str(&by).map_err(|e| bad(e.to_string()))?;
         let older = (upgrading && v < version && method != REWIND && made(&args).is_none()).then_some(v);
-        let ev = Event { seq: seq as u64, method: method.clone(), args, inputs, by, at, v: if older.is_some() { version } else { v } };
+        let ev = Event {
+            seq: seq as u64,
+            method: method.clone(),
+            args,
+            inputs,
+            by,
+            at,
+            v: if older.is_some() { version } else { v },
+        };
         apply(ev, older).map_err(bad)?;
     }
     Ok(())
@@ -1629,7 +1646,8 @@ impl Core {
             return Ok(Self::memory(k));
         }
         let _one = BOOT.lock().unwrap_or_else(|e| e.into_inner());
-        let Opened { db, recovered, aio_kv, seed } = open(path, app, k.id, k.version, k.tables, k.aio_cells, k.bound_code)?;
+        let Opened { db, recovered, aio_kv, seed } =
+            open(path, app, k.id, k.version, k.tables, k.aio_cells, k.bound_code)?;
         if let Some(r) = &recovered {
             told_recovered(k.id, r);
         }
@@ -1769,7 +1787,8 @@ impl Core {
                             (st, cx.into_asks())
                         }
                     };
-                    let args = serde_json::json!({ "v1": v, "state": crate::kind::json(&*st).map_err(|e| Error(e.why))? });
+                    let args =
+                        serde_json::json!({ "v1": v, "state": crate::kind::json(&*st).map_err(|e| Error(e.why))? });
                     let st = repaired(st);
                     st.check().map_err(refused)?;
                     s.commit(&By::System, REWIND, &args, &asks, now_ms(), st, None, &[]).map_err(|e| Error(e.why))?;
@@ -2114,7 +2133,9 @@ impl Core {
         self.joining().map_err(|e| Rejected::new(format!("storage: {e}")))?;
         let Some(h) = self.held.take() else { return Ok(()) };
         let weighed = weighed.filter(|w| w.calls == h.calls.len() && Arc::ptr_eq(&w.now, &self.state));
-        let w = weighed.unwrap_or_else(|| Run { by: h.by.clone(), calls: h.calls.clone(), base: h.base.clone(), now: self.state.clone() }.weigh());
+        let w = weighed.unwrap_or_else(|| {
+            Run { by: h.by.clone(), calls: h.calls.clone(), base: h.base.clone(), now: self.state.clone() }.weigh()
+        });
         let now = std::mem::replace(&mut self.state, h.base.clone());
         if w.same {
             return Ok(());
@@ -2207,7 +2228,8 @@ impl Core {
     ) -> Result {
         let k = self.kind;
         if let Some(why) = &self.quarantined {
-            let why = format!("{} is quarantined (its log no longer replays: {why}): fix the build and start again", k.id);
+            let why =
+                format!("{} is quarantined (its log no longer replays: {why}): fix the build and start again", k.id);
             return Err(Rejected::coded(crate::Code::PersistError, why));
         }
         // A schedule names a method by its name: a typo is refused now, by the
@@ -2217,7 +2239,11 @@ impl Core {
                 && !m.contains(':')
                 && !k.methods.contains(&m.as_str())
             {
-                crate::reject!("schedule `{key}`: {} has no method `{m}` (its methods: {})", k.id, k.methods.join(", "));
+                crate::reject!(
+                    "schedule `{key}`: {} has no method `{m}` (its methods: {})",
+                    k.id,
+                    k.methods.join(", ")
+                );
             }
         }
         // A #[redact] call keeps the state it made, never its arguments.
@@ -2277,14 +2303,14 @@ impl Core {
         if newer {
             eprintln!(
                 "[aio] storage: another writer added to {}'s log after event {}; refusing writes",
-                k.id,
-                self.seq
+                k.id, self.seq
             );
             crate::reject!("storage: something else wrote to this app's data; restart the app to see it");
         }
         self.joining().map_err(db)?;
         let keep = kv_prev.is_some() || quick.is_some();
-        let calls = earlier.iter().map(|(m, a, t)| (m.as_str(), a, *t, "{}")).chain([(method, args, at, &*inputs_text)]);
+        let calls =
+            earlier.iter().map(|(m, a, t)| (m.as_str(), a, *t, "{}")).chain([(method, args, at, &*inputs_text)]);
         let w = Write {
             cell: k.id,
             version: k.version,
@@ -2308,7 +2334,15 @@ impl Core {
         self.effects.extend(asks.plans.iter().map(|p| Box::new(p.clone()) as Box<dyn std::any::Any + Send>));
         self.journal_wm = None;
         for ((m, a, t), s) in earlier.iter().zip(logged_seqs) {
-            let ev = Event { seq: s, method: m.clone(), args: a.clone(), inputs: Default::default(), by: by.clone(), at: *t, v: k.version };
+            let ev = Event {
+                seq: s,
+                method: m.clone(),
+                args: a.clone(),
+                inputs: Default::default(),
+                by: by.clone(),
+                at: *t,
+                v: k.version,
+            };
             if let Some(r) = &mut self.to_react {
                 r.push(ev.clone());
             }
@@ -2461,8 +2495,8 @@ impl Core {
     pub(crate) fn schedules(&self) -> Result<Vec<Due>, Error> {
         let k = self.kind;
         let c = self.db.conn();
-        let mut q = c
-            .prepare("SELECT key, due, every, method, args, cron FROM sched WHERE cell = ?1 ORDER BY due, key")?;
+        let mut q =
+            c.prepare("SELECT key, due, every, method, args, cron FROM sched WHERE cell = ?1 ORDER BY due, key")?;
         let rows = q.query_map([k.id], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get::<_, String>(4)?, r.get(5)?))
         })?;
@@ -2618,7 +2652,8 @@ impl Core {
     fn newest_of(&self, n: usize, keep: impl Fn(&str) -> bool) -> Result<Vec<Event>, Error> {
         let k = self.kind;
         let c = self.db.conn();
-        let mut q = c.prepare("SELECT seq, method, args, inputs, by, at, v FROM log WHERE cell = ?1 ORDER BY seq DESC")?;
+        let mut q =
+            c.prepare("SELECT seq, method, args, inputs, by, at, v FROM log WHERE cell = ?1 ORDER BY seq DESC")?;
         let rows = q.query_map(params![k.id], |r| {
             Ok((
                 r.get::<_, i64>(0)?,
@@ -2630,21 +2665,24 @@ impl Core {
                 r.get(6)?,
             ))
         })?;
-        let kept = rows.filter(|row| row.as_ref().map_or(true, |r: &(i64, String, String, String, String, i64, u32)| keep(&r.1)));
-        let mut out = kept.take(n).map(|row| {
-            let (seq, method, args, inputs, by, at, v) = row?;
-            let bad = |e: serde_json::Error| Error(format!("{}: corrupt event {seq}: {e}", k.id));
-            Ok(Event {
-                seq: seq as u64,
-                method,
-                args: serde_json::from_str(&args).map_err(bad)?,
-                inputs: serde_json::from_str(&inputs).map_err(bad)?,
-                by: serde_json::from_str(&by).map_err(bad)?,
-                at,
-                v,
+        let kept = rows
+            .filter(|row| row.as_ref().map_or(true, |r: &(i64, String, String, String, String, i64, u32)| keep(&r.1)));
+        let mut out = kept
+            .take(n)
+            .map(|row| {
+                let (seq, method, args, inputs, by, at, v) = row?;
+                let bad = |e: serde_json::Error| Error(format!("{}: corrupt event {seq}: {e}", k.id));
+                Ok(Event {
+                    seq: seq as u64,
+                    method,
+                    args: serde_json::from_str(&args).map_err(bad)?,
+                    inputs: serde_json::from_str(&inputs).map_err(bad)?,
+                    by: serde_json::from_str(&by).map_err(bad)?,
+                    at,
+                    v,
+                })
             })
-        })
-        .collect::<Result<Vec<Event>, Error>>()?;
+            .collect::<Result<Vec<Event>, Error>>()?;
         out.reverse();
         Ok(out)
     }
@@ -2750,7 +2788,8 @@ impl Core {
             return Err(Rejected::new("time travel is off ([history] travel = false)"));
         }
         self.flush()?;
-        let (log, floor) = (self.steps().map_err(|e| Rejected::new(e.0))?, self.floor().map_err(|e| Rejected::new(e.0))?);
+        let (log, floor) =
+            (self.steps().map_err(|e| Rejected::new(e.0))?, self.floor().map_err(|e| Rejected::new(e.0))?);
         let to = Position::target(&log, floor, t).map_err(Rejected::new)?;
         self.rewind(by, to)?;
         Ok(to)
@@ -2818,10 +2857,11 @@ impl Core {
     pub(crate) fn fold_before(&mut self, before: i64) -> Result<usize, Error> {
         let k = self.kind;
         self.flush().map_err(|e| Error(e.why))?;
-        let cut: Option<i64> =
-            self.db.conn().query_row("SELECT MAX(seq) FROM log WHERE cell = ?1 AND at < ?2", params![k.id, before], |r| {
-                r.get(0)
-            })?;
+        let cut: Option<i64> = self.db.conn().query_row(
+            "SELECT MAX(seq) FROM log WHERE cell = ?1 AND at < ?2",
+            params![k.id, before],
+            |r| r.get(0),
+        )?;
         self.fold_at(cut)
     }
 
@@ -2869,17 +2909,22 @@ impl Core {
         let c = self.db.conn();
         let tx = Atomic::new(&c)?;
         match text {
-            Some(text) => _ = tx.execute(
-                "INSERT OR REPLACE INTO snap (cell, seq, v, state) VALUES (?1, ?2, ?3, ?4)",
-                params![k.id, cut, k.version, text],
-            )?,
+            Some(text) => {
+                _ = tx.execute(
+                    "INSERT OR REPLACE INTO snap (cell, seq, v, state) VALUES (?1, ?2, ?3, ?4)",
+                    params![k.id, cut, k.version, text],
+                )?
+            }
             // Thinned since it was read: no fold (read in this transaction,
             // so a thinning after it fails the fold's writes instead).
             None if !tx.query_row(
                 "SELECT EXISTS (SELECT 1 FROM snap WHERE cell = ?1 AND seq = ?2)",
                 params![k.id, cut],
                 |r| r.get::<_, bool>(0),
-            )? => return Ok(0),
+            )? =>
+            {
+                return Ok(0);
+            }
             None => {}
         }
         let n = tx.execute("DELETE FROM log WHERE cell = ?1 AND seq <= ?2", params![k.id, cut])?;
@@ -2970,7 +3015,9 @@ fn written(c: &Kept, w: Write<'_>) -> Result<(Vec<u64>, u64, Value)> {
                 })
                 .map(|_| st)
         }
-        (Some(kv), Some(st), Some(prev)) if !w.slices.is_empty() => kv.write_slices(&tx, w.slices, &st, prev).map(|_| st),
+        (Some(kv), Some(st), Some(prev)) if !w.slices.is_empty() => {
+            kv.write_slices(&tx, w.slices, &st, prev).map(|_| st)
+        }
         (Some(kv), Some(st), prev) => {
             let copy = st.clone();
             kv.write(&tx, w.cell, w.version, st, prev, w.tables).map(|_| copy)
@@ -3315,7 +3362,10 @@ mod tests {
     fn a_panic_is_said_with_the_state_it_ran_on_masked_and_bounded() {
         let mut c = Cursor { rows: vec!["a link with token=0123456789abcdef".into()], at: 3 };
         let said = panicked("add", "boom", 1, &c);
-        assert!(said.starts_with("[aio] cursor.add panicked: boom (1 within a minute)\n  the state it ran on: {"), "{said}");
+        assert!(
+            said.starts_with("[aio] cursor.add panicked: boom (1 within a minute)\n  the state it ran on: {"),
+            "{said}"
+        );
         assert!(said.contains("\"at\":3") && !said.contains("0123456789"), "masked: {said}");
         c.rows = vec!["x".repeat(5000)];
         assert!(panicked("add", "boom", 1, &c).ends_with("…"), "bounded");

@@ -273,7 +273,8 @@ impl Shared {
         };
         let mut c = Connection::open(path)?;
         c.execute_batch("PRAGMA synchronous = NORMAL")?;
-        let checkpoints = Arc::new(Checkpoints { path: key.0.clone(), state: Mutex::new((false, false, None)), due: Condvar::new() });
+        let checkpoints =
+            Arc::new(Checkpoints { path: key.0.clone(), state: Mutex::new((false, false, None)), due: Condvar::new() });
         checkpoints.watch(&mut c)?;
         let s = Self::new(c, Some(checkpoints));
         open.push((key.0, key.1, Arc::downgrade(&s.0)));
@@ -339,7 +340,9 @@ impl Shared {
         let turn = self.turn();
         let c = self.0.conn.try_lock().unwrap_or_else(|e| match e {
             std::sync::TryLockError::Poisoned(p) => p.into_inner(),
-            std::sync::TryLockError::WouldBlock => panic!("[aio] a store's connection used twice at once (a bug in aio-rs)"),
+            std::sync::TryLockError::WouldBlock => {
+                panic!("[aio] a store's connection used twice at once (a bug in aio-rs)")
+            }
         });
         FileConn { c, _turn: turn }
     }
@@ -518,7 +521,9 @@ pub(crate) enum Then {
     /// A refused call: its failures counted.
     Failures,
     /// Listeners told, effects started; `wake`: the scheduler too.
-    Told { wake: bool },
+    Told {
+        wake: bool,
+    },
     /// The schedules fired: told, then those due on other cells called.
     Fired,
 }

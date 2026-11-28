@@ -359,9 +359,8 @@ fn nfc_corpus() -> impl Iterator<Item = String> {
     let alone = all().map(String::from);
     let marked = all().map(|c| format!("{c}\u{301}"));
     let reordered = all().flat_map(|c| [format!("a{c}\u{323}\u{302}"), format!("{c}\u{302}\u{323}")]);
-    let jamo = (0x1100..0x1113u32).flat_map(|l| {
-        (0x1161..0x1176u32).flat_map(move |v| (0x11A7..0x11C3u32).map(move |t| [l, v, t]))
-    });
+    let jamo = (0x1100..0x1113u32)
+        .flat_map(|l| (0x1161..0x1176u32).flat_map(move |v| (0x11A7..0x11C3u32).map(move |t| [l, v, t])));
     let jamo = jamo.map(|j| j.iter().filter_map(|&c| char::from_u32(c)).collect::<String>());
     alone.chain(marked).chain(reordered).chain(jamo)
 }

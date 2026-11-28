@@ -435,7 +435,8 @@ mod tests {
         assert_eq!(s.backup.as_deref(), Some("/data/backups/pre-1.0.0.db"), "the update's backup is seen");
         // A fresh start's first start: where the data went, and its store there as the backup.
         let aside = "/home/archive/notes-1.0.0-x";
-        let fresh = Ready { retired: Some(aside.into()), backup: Some(format!("{aside}/state.db")), ..on("beta", None) };
+        let fresh =
+            Ready { retired: Some(aside.into()), backup: Some(format!("{aside}/state.db")), ..on("beta", None) };
         h.ready(fresh).unwrap();
         assert_eq!(h.state().retired.as_deref(), Some(aside));
         assert_eq!(h.state().backup, Some(format!("{aside}/state.db")));

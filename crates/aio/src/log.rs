@@ -319,8 +319,9 @@ pub fn start(logs: &Path) -> io::Result<()> {
     drop(write);
     let (pipe, back) = (File::from(read), back.into_raw_fd());
     let paint = colour_for(&term);
-    let copier =
-        std::thread::Builder::new().name("aio-log".into()).spawn(move || copy(pipe, Some(term), paint, log, brief()))?;
+    let copier = std::thread::Builder::new()
+        .name("aio-log".into())
+        .spawn(move || copy(pipe, Some(term), paint, log, brief()))?;
     *tee() = Some((copier, back));
     finish_at_exit();
     heartbeat();
@@ -398,7 +399,9 @@ fn copy(pipe: File, mut term: Option<impl Write>, paint: bool, mut log: Sinks, b
             && now_ms() - HEARD.load(Relaxed) >= 100
         {
             HEARD.store(now_ms(), Relaxed);
-            _ = std::thread::Builder::new().name("aio-vitals".into()).spawn(move || crate::vitals::render_heard(status, ms));
+            _ = std::thread::Builder::new()
+                .name("aio-vitals".into())
+                .spawn(move || crate::vitals::render_heard(status, ms));
         }
         tally.count(&line);
         ERRORS.store(tally.errors, Relaxed);
@@ -467,7 +470,8 @@ impl BriefBoot {
         let split = |r: &String| {
             let (key, rest) = r.split_once(' ').unwrap_or((r, ""));
             let rest = rest.trim();
-            let (value, from) = rest.rsplit_once(" (").map_or((rest, ""), |(v, f)| (v, f.strip_suffix(')').unwrap_or(f)));
+            let (value, from) =
+                rest.rsplit_once(" (").map_or((rest, ""), |(v, f)| (v, f.strip_suffix(')').unwrap_or(f)));
             (key.to_string(), value.to_string(), from.to_string())
         };
         let mut said: Vec<String> = vec![];
@@ -915,7 +919,11 @@ mod tests {
         let app = std::fs::read_to_string(logs.join("app.log")).unwrap();
         let first = app.lines().next().unwrap();
         assert!(first.len() < super::MAX_LINE + 100, "{}", first.len());
-        assert!(first.ends_with(&format!(" … [truncated {} bytes]", 2 * super::MAX_LINE + 12)), "{}", &first[first.len() - 60..]);
+        assert!(
+            first.ends_with(&format!(" … [truncated {} bytes]", 2 * super::MAX_LINE + 12)),
+            "{}",
+            &first[first.len() - 60..]
+        );
         assert!(app.lines().nth(1).unwrap().ends_with("INFO  [app] after"), "{app:.200}");
     }
 

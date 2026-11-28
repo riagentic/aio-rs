@@ -53,7 +53,8 @@ pub(super) fn dropped(snaps: &[Snap], now: i64) -> Vec<i64> {
 /// oldest snapshot (a fold may have just made it the floor's): a crash
 /// leaves every snapshot or the batch's gone, never a needed one.
 pub(crate) fn thin(c: &mut Connection, now: i64) -> rusqlite::Result<usize> {
-    let cells: Vec<String> = c.prepare("SELECT DISTINCT cell FROM snap")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    let cells: Vec<String> =
+        c.prepare("SELECT DISTINCT cell FROM snap")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
     let mut n = 0;
     for cell in cells {
         let snaps: Vec<Snap> = c

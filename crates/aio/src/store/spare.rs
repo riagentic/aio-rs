@@ -137,7 +137,9 @@ mod tests {
 
     fn wait(s: &Spare) {
         let t = std::time::Instant::now();
-        while !lock(&s.slot).as_ref().is_some_and(|(_, c)| c.is_some()) && t.elapsed() < std::time::Duration::from_secs(10) {
+        while !lock(&s.slot).as_ref().is_some_and(|(_, c)| c.is_some())
+            && t.elapsed() < std::time::Duration::from_secs(10)
+        {
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
     }
@@ -152,7 +154,11 @@ mod tests {
         assert!(s.on, "they were slow: copies are made ahead from now on");
         s.ahead(&a);
         wait(&s);
-        assert!(lock(&s.slot).as_ref().is_some_and(|(of, t)| Arc::ptr_eq(of, &a) && t.as_ref().is_some_and(|(t, _)| t.same(&*a))));
+        assert!(
+            lock(&s.slot)
+                .as_ref()
+                .is_some_and(|(of, t)| Arc::ptr_eq(of, &a) && t.as_ref().is_some_and(|(t, _)| t.same(&*a)))
+        );
         assert!(s.copy(&a).same(&*a), "taken");
         assert!(lock(&s.slot).is_none());
         // Made for a state that moved on: not taken, a fresh copy instead.

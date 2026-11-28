@@ -24,13 +24,13 @@
 //! its server what is degraded on its side (`diag {down}`), so the app's
 //! health shows a client that keeps failing.
 //! Not yet: a binary wire.
-use crate::patch::{self, Op};
 use crate::handle::{Listener, Raw};
 use crate::kind::{AnyCell, Kind, KindOf, St, own, typed};
-use crate::{By, Cell, Cx, Door, Handle, Inputs, Rejected, Result};
-use crate::link::{Gate, MAX_MESSAGE, Pace, Sock, clients, limits_from_wire, live, session};
 #[cfg(feature = "compat")]
 use crate::link::{Client, Heard, Listed};
+use crate::link::{Gate, MAX_MESSAGE, Pace, Sock, clients, limits_from_wire, live, session};
+use crate::patch::{self, Op};
+use crate::{By, Cell, Cx, Door, Handle, Inputs, Rejected, Result};
 use axum::extract::ws::{Message as AxMsg, WebSocket, WebSocketUpgrade};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
@@ -45,7 +45,6 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 /// The header an aio-rs client sends; without it the server speaks aio's protocol
 /// (feature `compat`) or refuses.
 const WIRE_HEADER: &str = "x-aio-wire";
-
 
 /// `call_confirmed` waits this long for its reply (bounded, never forever).
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(15);
@@ -63,7 +62,10 @@ const CLIENT_JS: &str = include_str!("../client/index.js");
 pub(crate) type Wire = Box<dyn Duplex>;
 
 pub(crate) trait Duplex:
-    futures_util::Stream<Item = std::result::Result<TMsg, WsError>> + futures_util::Sink<TMsg, Error = WsError> + Send + Unpin
+    futures_util::Stream<Item = std::result::Result<TMsg, WsError>>
+    + futures_util::Sink<TMsg, Error = WsError>
+    + Send
+    + Unpin
 {
 }
 impl<D> Duplex for D where
@@ -111,7 +113,6 @@ pub(crate) async fn next(w: &mut Wire) -> Option<Value> {
     }
 }
 
-
 /// `view` with patch message `m` applied; an error when its ops don't fit or
 /// what they make isn't what the server has (its `digest`).
 fn patched(mut view: Value, m: &Value) -> std::result::Result<Value, String> {
@@ -122,7 +123,6 @@ fn patched(mut view: Value, m: &Value) -> std::result::Result<Value, String> {
         _ => Ok(view),
     }
 }
-
 
 /// Key guessing on one server's doors ([`crate::auth::budget::Guesses`]).
 pub(crate) type Guessed = Arc<Mutex<crate::auth::budget::Guesses>>;
@@ -196,8 +196,6 @@ fn fn_headers(mut h: axum::http::HeaderMap) -> axum::http::HeaderMap {
     h
 }
 
-
-
 /// Serve `h` at `/ws` to clients that show `token`, until the listener fails
 /// (at once for a cell without `shared`). An empty `token` admits no one
 /// ([`Options::open`] serves without a key).
@@ -206,8 +204,6 @@ pub async fn serve<T: Cell>(h: Handle<T>, listener: TcpListener, token: String) 
 }
 
 pub use crate::config::Limits;
-
-
 
 /// Where a server tells same-machine tools it serves (`data/serving.json`).
 #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -312,7 +308,11 @@ impl PageBudget {
     /// Room for one more line this second (else it is counted as dropped).
     fn room(&mut self) -> bool {
         let ok = self.taken < PAGE_LINES_PER_SEC;
-        if ok { self.taken += 1 } else { self.dropped += 1 }
+        if ok {
+            self.taken += 1
+        } else {
+            self.dropped += 1
+        }
         ok
     }
 }
@@ -528,7 +528,8 @@ impl Doors {
             }
             // A session only in the header: tokens never go in URLs.
             Some(a) => {
-                let (a, t) = (a.clone(), crate::auth::routes::session_token(&headers, self.h.kind().id).unwrap_or_default());
+                let (a, t) =
+                    (a.clone(), crate::auth::routes::session_token(&headers, self.h.kind().id).unwrap_or_default());
                 match tokio::task::spawn_blocking(move || (live(&a, &t), t)).await {
                     Ok((Some(s), t)) => Some((By::User(s.user), t)),
                     // Not a session: a service's key beside the accounts, if the app knows it.
@@ -548,7 +549,8 @@ impl Doors {
             self.open_links.fetch_sub(1, Ordering::SeqCst);
             let why = format!("too many clients (the limit is {}): try again later", self.limits.clients);
             return Err(Box::new(
-                (StatusCode::SERVICE_UNAVAILABLE, crate::http::json(json!({ "error": why, "retryAfterMs": 5000 }))).into_response(),
+                (StatusCode::SERVICE_UNAVAILABLE, crate::http::json(json!({ "error": why, "retryAfterMs": 5000 })))
+                    .into_response(),
             ));
         }
         let from = ext.get::<ConnectInfo<Peer>>().map_or("door".into(), |c| c.0.0.to_string());
@@ -568,7 +570,13 @@ impl Doors {
     /// Serve admitted client `a` on `s` until it ends, then give back its
     /// slot: every link of it on the one socket (`mux`), else one aio-rs
     /// link (`wire2`) or, with `compat`, an aio client.
-    pub(crate) async fn serve(self, s: Socket, a: Admitted, mux: bool, #[cfg_attr(not(feature = "compat"), allow(unused_variables))] wire2: bool) {
+    pub(crate) async fn serve(
+        self,
+        s: Socket,
+        a: Admitted,
+        mux: bool,
+        #[cfg_attr(not(feature = "compat"), allow(unused_variables))] wire2: bool,
+    ) {
         #[cfg(feature = "compat")]
         let aio = self.aio;
         let Self { h, auth, limits, fns, on_link, beside, open_links, .. } = self;
@@ -590,8 +598,15 @@ impl Doors {
                         Socket::Polled(ends) => ends,
                     };
                     let run: crate::mux::Run = Arc::new(move |w| {
-                        let (h, beside, from, gate, viewer, calls, on_link) =
-                            (h.clone(), beside.clone(), from.clone(), gate.clone(), viewer.clone(), calls.clone(), on_link.clone());
+                        let (h, beside, from, gate, viewer, calls, on_link) = (
+                            h.clone(),
+                            beside.clone(),
+                            from.clone(),
+                            gate.clone(),
+                            viewer.clone(),
+                            calls.clone(),
+                            on_link.clone(),
+                        );
                         Box::pin(linked(h, beside, w, limits, from, gate, viewer, calls, on_link))
                     });
                     return crate::mux::serve(ends, run, slots, limits.clients, limits.max_message).await;
@@ -648,7 +663,8 @@ fn ws(doors: Doors) -> axum::routing::MethodRouter {
             let wire2 = headers.get(WIRE_HEADER).is_some_and(|v| v == "2") || q.get("wire").is_some_and(|v| v == "2");
             // Every link of the client on this one socket (a page asks by protocol).
             let ws = if wire2 { ws.protocols([crate::mux::PROTOCOL]) } else { ws };
-            let mux = wire2 && (headers.get(crate::mux::HEADER).is_some_and(|v| v == "1") || ws.selected_protocol().is_some());
+            let mux = wire2
+                && (headers.get(crate::mux::HEADER).is_some_and(|v| v == "1") || ws.selected_protocol().is_some());
             let a = match doors.admit(headers, &q, &ext).await {
                 Ok(a) => a,
                 Err(r) => return *r,
@@ -714,66 +730,67 @@ fn ui_socket(
     use axum::extract::ConnectInfo;
     use axum::http::{Extensions, HeaderMap};
     use axum::response::IntoResponse;
-    axum::routing::get(
-        move |ws: WebSocketUpgrade, headers: HeaderMap, ext: Extensions, Query(q): Query| {
-            let (ui, creds, auth) = (ui.clone(), creds.clone(), auth.clone());
-            async move {
-                let ip = ext.get::<ConnectInfo<Peer>>().map_or(std::net::Ipv4Addr::LOCALHOST.into(), |c| c.0.0.ip());
-                let session = crate::auth::routes::session_token(&headers, id);
-                let mut recheck = None;
-                // (user, credential): `None` is a signed-out tab.
-                let who: Option<(Option<String>, String)> = match (&auth, &creds.users, &creds.key) {
-                    (Some(a), users, _) => {
-                        let (a, t) = (a.clone(), session.unwrap_or_default());
-                        match tokio::task::spawn_blocking(move || (live(&a, &t), t)).await.ok() {
-                            Some((Some(s), t)) => Some((Some(s.user), t)),
-                            Some((None, t)) => match (users, who_off(users.as_ref(), Some(t.clone())).await) {
-                                (Some(u), Some(s)) => {
-                                    recheck = Some((u.clone(), t.clone(), s.clone()));
-                                    Some((Some(s.user), t))
-                                }
-                                _ => None,
-                            },
-                            None => None,
-                        }
+    axum::routing::get(move |ws: WebSocketUpgrade, headers: HeaderMap, ext: Extensions, Query(q): Query| {
+        let (ui, creds, auth) = (ui.clone(), creds.clone(), auth.clone());
+        async move {
+            let ip = ext.get::<ConnectInfo<Peer>>().map_or(std::net::Ipv4Addr::LOCALHOST.into(), |c| c.0.0.ip());
+            let session = crate::auth::routes::session_token(&headers, id);
+            let mut recheck = None;
+            // (user, credential): `None` is a signed-out tab.
+            let who: Option<(Option<String>, String)> = match (&auth, &creds.users, &creds.key) {
+                (Some(a), users, _) => {
+                    let (a, t) = (a.clone(), session.unwrap_or_default());
+                    match tokio::task::spawn_blocking(move || (live(&a, &t), t)).await.ok() {
+                        Some((Some(s), t)) => Some((Some(s.user), t)),
+                        Some((None, t)) => match (users, who_off(users.as_ref(), Some(t.clone())).await) {
+                            (Some(u), Some(s)) => {
+                                recheck = Some((u.clone(), t.clone(), s.clone()));
+                                Some((Some(s.user), t))
+                            }
+                            _ => None,
+                        },
+                        None => None,
                     }
-                    (None, Some(u), _) => match who_off(Some(u), session.clone()).await {
-                        Some(s) => {
-                            let t = session.unwrap_or_default();
-                            recheck = Some((u.clone(), t.clone(), s.clone()));
-                            Some((Some(s.user), t))
-                        }
-                        None => return unauthorized(&creds.guessed, ip, session.is_some(), "wrong or missing token"),
-                    },
-                    (None, None, Some(key)) => {
-                        let cookie = crate::http::parse_cookies(&headers).remove(&format!("aio_key_{id}"));
-                        match shown_key(&headers, &q).or(cookie) {
-                            _ if creds.open => Some((None, key.to_string())),
-                            Some(k) if same(&k, key) => Some((None, k)),
-                            k => return unauthorized(&creds.guessed, ip, k.is_some(), "wrong or missing key"),
-                        }
+                }
+                (None, Some(u), _) => match who_off(Some(u), session.clone()).await {
+                    Some(s) => {
+                        let t = session.unwrap_or_default();
+                        recheck = Some((u.clone(), t.clone(), s.clone()));
+                        Some((Some(s.user), t))
                     }
-                    (None, None, None) => Some((None, String::new())),
-                };
-                let ended_with = auth.clone().zip(who.as_ref().filter(|_| auth.is_some() && recheck.is_none()).map(|(_, t)| t.clone()));
-                ws.max_message_size(limits.max_message)
-                    .max_frame_size(limits.max_message)
-                    .on_upgrade(move |s| async move {
-                        let (ours, wire) = tokio::io::duplex(1 << 20);
-                        let user = who.and_then(|(user, _)| user);
-                        let tab = tokio::spawn((ui.tab)(crate::http::TabWire { user, wire }));
-                        let pump = tab_pump(s, ours);
-                        match (ended_with, recheck) {
-                            (Some((a, t)), _) => tokio::select! { () = pump => {}, () = ended(a, t) => {} },
-                            (_, Some((u, t, was))) => tokio::select! { () = pump => {}, () = users_ended(u, t, was, None) => {} },
-                            _ => pump.await,
+                    None => return unauthorized(&creds.guessed, ip, session.is_some(), "wrong or missing token"),
+                },
+                (None, None, Some(key)) => {
+                    let cookie = crate::http::parse_cookies(&headers).remove(&format!("aio_key_{id}"));
+                    match shown_key(&headers, &q).or(cookie) {
+                        _ if creds.open => Some((None, key.to_string())),
+                        Some(k) if same(&k, key) => Some((None, k)),
+                        k => return unauthorized(&creds.guessed, ip, k.is_some(), "wrong or missing key"),
+                    }
+                }
+                (None, None, None) => Some((None, String::new())),
+            };
+            let ended_with =
+                auth.clone().zip(who.as_ref().filter(|_| auth.is_some() && recheck.is_none()).map(|(_, t)| t.clone()));
+            ws.max_message_size(limits.max_message)
+                .max_frame_size(limits.max_message)
+                .on_upgrade(move |s| async move {
+                    let (ours, wire) = tokio::io::duplex(1 << 20);
+                    let user = who.and_then(|(user, _)| user);
+                    let tab = tokio::spawn((ui.tab)(crate::http::TabWire { user, wire }));
+                    let pump = tab_pump(s, ours);
+                    match (ended_with, recheck) {
+                        (Some((a, t)), _) => tokio::select! { () = pump => {}, () = ended(a, t) => {} },
+                        (_, Some((u, t, was))) => {
+                            tokio::select! { () = pump => {}, () = users_ended(u, t, was, None) => {} }
                         }
-                        tab.abort();
-                    })
-                    .into_response()
-            }
-        },
-    )
+                        _ => pump.await,
+                    }
+                    tab.abort();
+                })
+                .into_response()
+        }
+    })
 }
 
 /// A tab's socket to and from its handler's frames, until either side ends.
@@ -870,9 +887,9 @@ async fn serve_raw(
     opts: Options,
 ) -> std::io::Result<()> {
     use axum::extract::ConnectInfo;
+    use axum::http::HeaderMap;
     #[cfg(feature = "tls")]
     use axum::http::StatusCode;
-    use axum::http::HeaderMap;
     use axum::response::IntoResponse;
     // Fail closed: only a cell that says `shared` has its state on the
     // network (`/ws`, `/__aio/ui`); another serves its HTTP routes alone.
@@ -881,8 +898,21 @@ async fn serve_raw(
         eprintln!("[aio] {} isn't #[cell(shared)]: only its HTTP routes are served, never its state", k.id);
     }
     #[cfg(feature = "tls")]
-    let Options { token, pairing, app: named, tls, limits, hosts, http, auth, strict_origin, trust_proxy, security, open, page_log } =
-        opts;
+    let Options {
+        token,
+        pairing,
+        app: named,
+        tls,
+        limits,
+        hosts,
+        http,
+        auth,
+        strict_origin,
+        trust_proxy,
+        security,
+        open,
+        page_log,
+    } = opts;
     #[cfg(not(feature = "tls"))]
     let (Options { token, limits, hosts, http, auth, strict_origin, trust_proxy, security, open, page_log }, tls) =
         (opts, None::<std::convert::Infallible>);
@@ -893,16 +923,18 @@ async fn serve_raw(
     let title = k.id.to_string();
     // `[server] hosts` and the plugins' `allowed_origins`, merged (aio's `allowedOrigins`).
     let mut hosts = hosts;
-    http.hosts.iter().for_each(|h| if !hosts.contains(h) { hosts.push(h.clone()) });
+    http.hosts.iter().for_each(|h| {
+        if !hosts.contains(h) {
+            hosts.push(h.clone())
+        }
+    });
     // Users known by token; with accounts, asked after the sessions (service keys).
     let users = http.users.clone();
     #[cfg(feature = "tls")]
     let own_cert = tls.as_ref().is_some_and(|t| t.own);
     #[cfg(not(feature = "tls"))]
     let own_cert = false;
-    let page = crate::security::Page::new(&security, &hosts, own_cert)
-        .map(Arc::new)
-        .map_err(std::io::Error::other)?;
+    let page = crate::security::Page::new(&security, &hosts, own_cert).map(Arc::new).map_err(std::io::Error::other)?;
     let local = listener.local_addr()?;
     let token = Arc::new(token);
     let fns = Arc::new(http.fns.clone());
@@ -1003,7 +1035,12 @@ async fn serve_raw(
                         let cookie = crate::http::parse_cookies(&headers).remove(&format!("aio_key_{}", k.id));
                         let keyed = cookie.is_some_and(|c| same(&c, &who.key));
                         if !keyed && !who.admits(here, &headers, &q, k.id).await {
-                            return unauthorized(&guessed, from.ip(), shown_key(&headers, &q).is_some(), "sign in first");
+                            return unauthorized(
+                                &guessed,
+                                from.ip(),
+                                shown_key(&headers, &q).is_some(),
+                                "sign in first",
+                            );
                         }
                         let client = crate::gate::client(from.ip(), &headers, trust.as_deref());
                         let now = std::time::Instant::now();
@@ -1123,9 +1160,7 @@ async fn serve_raw(
         };
         app = app.route(
             "/__aio/snapshot",
-            axum::routing::get(snap.clone())
-                .post(snap)
-                .layer(axum::extract::DefaultBodyLimit::max(SNAPSHOT_MAX_BODY)),
+            axum::routing::get(snap.clone()).post(snap).layer(axum::extract::DefaultBodyLimit::max(SNAPSHOT_MAX_BODY)),
         );
     }
     #[cfg(feature = "tls")]
@@ -1187,11 +1222,10 @@ async fn serve_raw(
     });
     let hosts = hosts.into_iter().chain(crate::gate::machine_name()).collect();
     let guard = Arc::new(Guard { hosts, strict_origin: strict_origin && !local.ip().is_loopback(), trust_proxy, page });
-    let app = app
-        .layer(axum::middleware::from_fn(move |req: axum::extract::Request, next: axum::middleware::Next| {
-            let guard = guard.clone();
-            async move { gated(&guard, req, next).await }
-        }));
+    let app = app.layer(axum::middleware::from_fn(move |req: axum::extract::Request, next: axum::middleware::Next| {
+        let guard = guard.clone();
+        async move { gated(&guard, req, next).await }
+    }));
     match tls {
         // No Nagle: a small answer goes at once, never held for the
         // client's delayed ACK (a call's round trip 41 ms → 30 µs).
@@ -1362,8 +1396,9 @@ fn pair_reply(
     use crate::pairing::Refused;
     use axum::http::{StatusCode, header};
     use axum::response::IntoResponse;
-    let reply =
-        |status: StatusCode, v: Value| (status, [(header::CACHE_CONTROL, "no-store")], crate::http::json(v)).into_response();
+    let reply = |status: StatusCode, v: Value| {
+        (status, [(header::CACHE_CONTROL, "no-store")], crate::http::json(v)).into_response()
+    };
     let refused = |r: Refused| match r {
         Refused::Invalid => reply(
             StatusCode::UNAUTHORIZED,
@@ -1456,7 +1491,13 @@ struct Diagnostics {
 }
 
 impl Diagnostics {
-    async fn admits(&self, here: bool, headers: &axum::http::HeaderMap, query: &HashMap<String, String>, id: &str) -> bool {
+    async fn admits(
+        &self,
+        here: bool,
+        headers: &axum::http::HeaderMap,
+        query: &HashMap<String, String>,
+        id: &str,
+    ) -> bool {
         if (self.open || here) && self.auth.is_none() && self.users.is_none() {
             return true;
         }
@@ -1511,7 +1552,12 @@ async fn ended(a: Arc<crate::auth::Auth>, token: String) {
 /// called again until it answers. A changed role for the same user is
 /// `push`ed: its links see that role's view at once; without one (a tab)
 /// it ends it, and the reconnect has the new role.
-async fn users_ended(u: crate::auth::Users, token: String, mut was: crate::auth::Session, push: Option<crate::link::Push>) {
+async fn users_ended(
+    u: crate::auth::Users,
+    token: String,
+    mut was: crate::auth::Session,
+    push: Option<crate::link::Push>,
+) {
     let mut changes = u.changes();
     let mut asked: Option<tokio::task::JoinHandle<Option<crate::auth::Session>>> = None;
     loop {
@@ -1535,7 +1581,10 @@ async fn users_ended(u: crate::auth::Users, token: String, mut was: crate::auth:
             }
             Ok(_) => return,
             Err(_) => {
-                eprintln!("[aio] auth: the users resolver has not answered in {:?}: its socket keeps its last verdict", crate::auth::USERS_WAIT);
+                eprintln!(
+                    "[aio] auth: the users resolver has not answered in {:?}: its socket keeps its last verdict",
+                    crate::auth::USERS_WAIT
+                );
                 asked = Some(call);
             }
         }
@@ -1728,8 +1777,6 @@ impl Copy {
         }
     }
 
-
-
     /// Own call `op` is in the confirmed copy (the server sends its change
     /// before its reply): no longer replayed on top of it.
     fn ran(&mut self, op: &Value) {
@@ -1759,8 +1806,7 @@ pub(crate) fn replayed<T: Cell>(from: &dyn AnyCell, pending: &[Pending], by: &By
     for p in pending.iter().filter(|p| !p.waits) {
         let cx = Cx::replay(p.at, p.inputs.clone(), by);
         let mut next = st.as_ref().unwrap_or(from).clone();
-        let applied =
-            crate::store::apply_guarded(&mut next, &cx, &p.method, p.args.clone()).map_err(Rejected::from);
+        let applied = crate::store::apply_guarded(&mut next, &cx, &p.method, p.args.clone()).map_err(Rejected::from);
         if applied.and_then(|_| next.check()).is_ok() {
             st = Some(next);
         }
@@ -1868,7 +1914,10 @@ fn read_saved(k: &Kind, file: &std::path::Path) -> std::io::Result<Option<Saved>
         Err(e) => {
             return Err(std::io::Error::new(
                 e.kind(),
-                format!("{}: the saved copy can't be read ({e}); it is left as it is, open it again once it can be", file.display()),
+                format!(
+                    "{}: the saved copy can't be read ({e}); it is left as it is, open it again once it can be",
+                    file.display()
+                ),
             ));
         }
         Ok(b) => b,
@@ -2106,7 +2155,9 @@ impl Saver {
 /// ([`crate::shutdown`], the process's exit): the files not saved by then.
 pub(crate) fn flush_saves(wait: Duration) -> Vec<std::path::PathBuf> {
     let by = std::time::Instant::now() + wait;
-    let all: Vec<_> = lock_by(&SAVERS, Some(by)).map(|a| a.values().filter_map(std::sync::Weak::upgrade).collect()).unwrap_or_default();
+    let all: Vec<_> = lock_by(&SAVERS, Some(by))
+        .map(|a| a.values().filter_map(std::sync::Weak::upgrade).collect())
+        .unwrap_or_default();
     all.iter().filter(|s| !s.flush(by)).map(|s| s.file.clone()).collect()
 }
 
@@ -2452,7 +2503,10 @@ async fn dial_now(link: &Link, wire2: bool) -> std::io::Result<Wire> {
                     // Refused, or nothing listens: polling would be too.
                     Err(e) if blocked(&e) => match polled.await {
                         Ok(w) => {
-                            eprintln!("[aio] sync: {} took no WebSocket ({e}): its links go over plain HTTP", link.addr);
+                            eprintln!(
+                                "[aio] sync: {} took no WebSocket ({e}): its links go over plain HTTP",
+                                link.addr
+                            );
                             Ok(w)
                         }
                         Err(_) => Err(e),
@@ -2490,8 +2544,15 @@ fn transport() -> Transport {
 /// refusing or not being there?
 fn blocked(e: &std::io::Error) -> bool {
     use std::io::ErrorKind as K;
-    !matches!(e.kind(), K::PermissionDenied | K::ConnectionRefused | K::TimedOut | K::AddrNotAvailable | K::HostUnreachable | K::NetworkUnreachable)
-        && !e.to_string().starts_with("refused (503)")
+    !matches!(
+        e.kind(),
+        K::PermissionDenied
+            | K::ConnectionRefused
+            | K::TimedOut
+            | K::AddrNotAvailable
+            | K::HostUnreachable
+            | K::NetworkUnreachable
+    ) && !e.to_string().starts_with("refused (503)")
 }
 
 /// A new socket to `link`'s `/ws` (`wire2`: asking for every link on it); is
@@ -2549,7 +2610,9 @@ fn door_wire(f: crate::door::Frames) -> impl Duplex {
             TMsg::Text(t) => Ok(Msg::Text(t.as_str().into())),
             TMsg::Ping(p) => Ok(Msg::Ping(p.to_vec())),
             TMsg::Pong(p) => Ok(Msg::Pong(p.to_vec())),
-            TMsg::Close(c) => Ok(c.map_or(Msg::Close(1000, String::new()), |c| Msg::Close(c.code.into(), c.reason.as_str().into()))),
+            TMsg::Close(c) => {
+                Ok(c.map_or(Msg::Close(1000, String::new()), |c| Msg::Close(c.code.into(), c.reason.as_str().into())))
+            }
             TMsg::Binary(_) | TMsg::Frame(_) => Err(WsError::Io(std::io::Error::other("the door carries no binary"))),
         };
         futures_util::future::ready(m.map(crate::door::encode))
@@ -2606,7 +2669,9 @@ impl RawRemote {
             Some(n) => Some(n.clone()),
             // Off the async threads: a failing read is tried again for 315 ms.
             None => match file.clone() {
-                Some(f) => tokio::task::spawn_blocking(move || read_saved(k, &f)).await.map_err(std::io::Error::other)??,
+                Some(f) => {
+                    tokio::task::spawn_blocking(move || read_saved(k, &f)).await.map_err(std::io::Error::other)??
+                }
                 None => None,
             },
         };
@@ -2687,7 +2752,12 @@ impl RawRemote {
             conflicts: Mutex::default(),
             patches: Mutex::default(),
             owned: Mutex::default(),
-            slot: Arc::new(Slot { link: Mutex::new(link), wake: tokio::sync::Notify::new(), moves: AtomicU64::new(0), later }),
+            slot: Arc::new(Slot {
+                link: Mutex::new(link),
+                wake: tokio::sync::Notify::new(),
+                moves: AtomicU64::new(0),
+                later,
+            }),
             unreached: Mutex::default(),
             token: Mutex::default(),
             signed_out: AtomicBool::new(false),
@@ -2939,7 +3009,8 @@ impl RawRemote {
         // Never re-sent: what waited is told now (after `out`, so none slips in).
         lock(&self.inner.running).clear();
         // Replied to, its end to come on this link: that end went with it.
-        let sent: std::collections::HashSet<String> = lock(&self.inner.copy).pending.iter().map(|p| p.op.clone()).collect();
+        let sent: std::collections::HashSet<String> =
+            lock(&self.inner.copy).pending.iter().map(|p| p.op.clone()).collect();
         let gone: Vec<_> = {
             let mut ends = lock(&self.inner.ends);
             let ops: Vec<String> = ends.keys().filter(|op| !sent.contains(*op)).cloned().collect();
@@ -3249,7 +3320,12 @@ impl RawRemote {
         let Some(said) = first["user"].as_str() else { return };
         let was = lock(&self.inner.copy).seen.clone();
         if !was.is_empty() && was != said {
-            self.unsent("other-user", "sync:other-user", &format!("the server now says this is {said}, not {was}"), false);
+            self.unsent(
+                "other-user",
+                "sync:other-user",
+                &format!("the server now says this is {said}, not {was}"),
+                false,
+            );
         }
         lock(&self.inner.copy).seen = said.into();
     }
@@ -3266,7 +3342,11 @@ impl RawRemote {
         let kept = match self.inner.file.as_deref().map(|f| aside(f, tag, &saved)) {
             Some(Ok(p)) => format!("; kept as {}", p.display()),
             Some(Err(e)) if stay => {
-                let msg = format!("{}: {why}: {} calls made offline can't be kept aside ({e}): they stay waiting", self.id(), saved.pending.len());
+                let msg = format!(
+                    "{}: {why}: {} calls made offline can't be kept aside ({e}): they stay waiting",
+                    self.id(),
+                    saved.pending.len()
+                );
                 eprintln!("[aio] WARN {msg}");
                 return crate::report::tell(kind, &msg);
             }
@@ -3407,7 +3487,8 @@ impl RawRemote {
         let saved = (self.inner.kind.default)().to_json().unwrap_or_default();
         let has = saved.get(field).is_some() || self.inner.kind.fields.iter().any(|f| f.name == field);
         if !has {
-            let names: Vec<&str> = saved.as_object().map(|o| o.keys().map(String::as_str).collect()).unwrap_or_default();
+            let names: Vec<&str> =
+                saved.as_object().map(|o| o.keys().map(String::as_str).collect()).unwrap_or_default();
             panic!("{}: merge(\"{field}\"): no such field (it has {})", self.id(), names.join(", "));
         }
         self.update(|c| {
@@ -3435,7 +3516,10 @@ impl RawRemote {
             }
             let room = evictable(c.pending.first().map(|p| p.at), keep, crate::store::now_ms());
             if !(c.pending.len() < PENDING_MAX || room.is_some()) {
-                return Err(crate::Rejected::coded(crate::Code::QueueOverflow, format!("blocked: {PENDING_MAX} calls wait for the server")));
+                return Err(crate::Rejected::coded(
+                    crate::Code::QueueOverflow,
+                    format!("blocked: {PENDING_MAX} calls wait for the server"),
+                ));
             }
             let op = crate::cx::Op::new();
             let cx = Cx::synced(crate::store::now_ms(), self.id(), &self.inner.by, &op);
@@ -3525,7 +3609,11 @@ impl RawRemote {
     /// `on_part` (typed `C`), in order, before the answer. The timeout counts
     /// from the last part, so a long answer that keeps coming never times out.
     /// A part that isn't a `C` fails the call.
-    pub(crate) async fn run_streamed<A: serde::Serialize, R: serde::de::DeserializeOwned, C: serde::de::DeserializeOwned>(
+    pub(crate) async fn run_streamed<
+        A: serde::Serialize,
+        R: serde::de::DeserializeOwned,
+        C: serde::de::DeserializeOwned,
+    >(
         &self,
         f: crate::fns::ServerFn<A, R>,
         args: A,
@@ -3716,7 +3804,9 @@ impl<T: Cell> Remote<T> {
     /// be reached it starts from the saved copy (offline-first), and calls
     /// still waiting for the server survive a restart and are sent later.
     pub async fn connect_saved(link: Link, user: &str, file: &std::path::Path) -> std::io::Result<Self> {
-        RawRemote::start(T::KIND, Some(link), user, Some(file.to_path_buf()), false, false, vec![]).await.map(|(r, _)| Self::of(r))
+        RawRemote::start(T::KIND, Some(link), user, Some(file.to_path_buf()), false, false, vec![])
+            .await
+            .map(|(r, _)| Self::of(r))
     }
 
     /// [`Self::connect_saved`] that never fails to start (a window's
@@ -4103,7 +4193,9 @@ impl Live {
             let m = match next.await {
                 Ok(m) => m.map_err(gone)?,
                 Err(_) if held => continue,
-                Err(_) => return Err(Rejected::new(format!("{name}: no answer in {CALL_TIMEOUT:?} (it may still run)"))),
+                Err(_) => {
+                    return Err(Rejected::new(format!("{name}: no answer in {CALL_TIMEOUT:?} (it may still run)")));
+                }
             };
             match m["t"].as_str() {
                 Some("sfnr") => {
@@ -4208,7 +4300,8 @@ impl Live {
 #[test]
 fn a_pages_console_lines_are_cut_masked_and_paced() {
     use crate::log::Level;
-    let body = br#"[{"level":"warn","msg":"low"},{"level":"log","msg":"a\u001b[2Jb"},{"msg":7},{"msg":"\u001b[31mred"}]"#;
+    let body =
+        br#"[{"level":"warn","msg":"low"},{"level":"log","msg":"a\u001b[2Jb"},{"msg":7},{"msg":"\u001b[31mred"}]"#;
     let got = page_entries(body);
     assert_eq!(got.len(), 3, "a line with no text is none");
     assert_eq!(got[0], (Level::Warn, "low".into()));
@@ -4258,4 +4351,3 @@ fn a_saved_copy_is_read_again_while_it_fails_a_moment() {
     assert_eq!(read_retried(&gone, &held).unwrap_err().kind(), std::io::ErrorKind::NotFound);
     assert!(paused.lock().unwrap().is_empty(), "not there: no wait");
 }
-

@@ -112,9 +112,11 @@ pub(crate) fn route(doors: crate::sync::Doors) -> axum::routing::MethodRouter {
             };
             let Some(s) = lock(&polls).get(id).cloned() else { return gone() };
             *lock(&s.heard) = tokio::time::Instant::now();
-            let (Some(n), Ok(frames)) = (q.get("n").and_then(|n| n.parse::<u64>().ok()), serde_json::from_slice::<Vec<String>>(&body))
+            let (Some(n), Ok(frames)) =
+                (q.get("n").and_then(|n| n.parse::<u64>().ok()), serde_json::from_slice::<Vec<String>>(&body))
             else {
-                return (StatusCode::BAD_REQUEST, crate::http::json(json!({ "error": "frames: [\"…\"] with n" }))).into_response();
+                return (StatusCode::BAD_REQUEST, crate::http::json(json!({ "error": "frames: [\"…\"] with n" })))
+                    .into_response();
             };
             let mut took = lock(&s.took);
             if n > *took {
@@ -144,14 +146,20 @@ pub(crate) fn route(doors: crate::sync::Doors) -> axum::routing::MethodRouter {
                 // Asked for before looking: a frame put between them wakes it.
                 let more = s.more.notified();
                 let Some((from, frames)) = s.after(ack) else {
-                    return (StatusCode::BAD_REQUEST, crate::http::json(json!({ "error": "acked more than was sent" })))
+                    return (
+                        StatusCode::BAD_REQUEST,
+                        crate::http::json(json!({ "error": "acked more than was sent" })),
+                    )
                         .into_response();
                 };
                 if !frames.is_empty() || s.closed() || tokio::time::Instant::now() >= until {
                     if frames.is_empty() && s.closed() {
                         return gone();
                     }
-                    return ([(axum::http::header::CACHE_CONTROL, "no-store")], crate::http::json(json!({ "from": from, "frames": frames })))
+                    return (
+                        [(axum::http::header::CACHE_CONTROL, "no-store")],
+                        crate::http::json(json!({ "from": from, "frames": frames })),
+                    )
                         .into_response();
                 }
                 _ = tokio::time::timeout_at(until, more).await;
@@ -164,7 +172,8 @@ pub(crate) fn route(doors: crate::sync::Doors) -> axum::routing::MethodRouter {
 /// A socket polled no more (or never opened).
 fn gone() -> axum::response::Response {
     use axum::response::IntoResponse;
-    (axum::http::StatusCode::NOT_FOUND, crate::http::json(json!({ "error": "no such socket: open another" }))).into_response()
+    (axum::http::StatusCode::NOT_FOUND, crate::http::json(json!({ "error": "no such socket: open another" })))
+        .into_response()
 }
 
 /// A new socket in `polls`: its id, it, and its ends for
@@ -197,9 +206,11 @@ fn open(polls: &Polls) -> (String, Arc<Polled>, (crate::mux::Sends, crate::mux::
         }
         Ok::<_, axum::Error>(s)
     });
-    let takes = futures_util::stream::unfold(rx, |mut rx| async move {
-        rx.recv().await.map(|t| (Ok(AxMsg::Text(t.into())), rx))
-    });
+    let takes =
+        futures_util::stream::unfold(
+            rx,
+            |mut rx| async move { rx.recv().await.map(|t| (Ok(AxMsg::Text(t.into())), rx)) },
+        );
     (id, it, (Box::pin(sends), Box::pin(takes)))
 }
 
@@ -329,7 +340,10 @@ impl Drop for Polling {
 impl futures_util::Stream for Polling {
     type Item = std::result::Result<crate::sync::TMsg, crate::sync::WsError>;
 
-    fn poll_next(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Option<Self::Item>> {
+    fn poll_next(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Self::Item>> {
         self.get_mut().rx.poll_recv(cx)
     }
 }
@@ -337,7 +351,10 @@ impl futures_util::Stream for Polling {
 impl futures_util::Sink<crate::sync::TMsg> for Polling {
     type Error = crate::sync::WsError;
 
-    fn poll_ready(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Result<(), Self::Error>> {
+    fn poll_ready(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), Self::Error>> {
         self.get_mut().sink.as_mut().poll_ready(cx)
     }
 
@@ -345,11 +362,17 @@ impl futures_util::Sink<crate::sync::TMsg> for Polling {
         self.get_mut().sink.as_mut().start_send(m)
     }
 
-    fn poll_flush(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Result<(), Self::Error>> {
+    fn poll_flush(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), Self::Error>> {
         self.get_mut().sink.as_mut().poll_flush(cx)
     }
 
-    fn poll_close(self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> std::task::Poll<Result<(), Self::Error>> {
+    fn poll_close(
+        self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), Self::Error>> {
         self.get_mut().sink.as_mut().poll_close(cx)
     }
 }
@@ -432,7 +455,8 @@ impl Http {
         match (chunked, len) {
             (true, _) => loop {
                 self.line(&mut line).await?;
-                let n = usize::from_str_radix(line.trim().split(';').next().unwrap_or(""), 16).map_err(|_| bad("chunk size"))?;
+                let n = usize::from_str_radix(line.trim().split(';').next().unwrap_or(""), 16)
+                    .map_err(|_| bad("chunk size"))?;
                 if n > MOST - out.len() {
                     return Err(too_long());
                 }

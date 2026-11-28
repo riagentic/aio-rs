@@ -448,9 +448,14 @@ mod tests {
         let page = sealed(&page, "'none'");
         let csp = policy(&page, "'none'");
         let scripts = csp.split("script-src ").nth(1).unwrap().split(';').next().unwrap();
-        assert!(!csp.contains("'unsafe-eval'") && !scripts.contains("unsafe-inline") && !scripts.contains('*'), "{csp}");
+        assert!(
+            !csp.contains("'unsafe-eval'") && !scripts.contains("unsafe-inline") && !scripts.contains('*'),
+            "{csp}"
+        );
         assert!(scripts.ends_with("blob: 'wasm-unsafe-eval'"), "wasm compiles, as in aio: {scripts}");
-        assert!(csp.contains("base-uri 'none'") && csp.contains("form-action 'none'") && csp.contains("connect-src 'none'"));
+        assert!(
+            csp.contains("base-uri 'none'") && csp.contains("form-action 'none'") && csp.contains("connect-src 'none'")
+        );
         // Every inline script by its hash, the one with a src by none.
         let n = inline_scripts(&page).count();
         assert!(n >= 10, "{n}");
@@ -491,7 +496,10 @@ mod tests {
         let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
         assert_eq!((v[0].as_u64(), v[1].as_u64()), (Some(1), Some(0)), "said once: {v}");
         let w = v[2][0].as_str().unwrap();
-        assert!(w.starts_with("[aio-dev] your stylesheet styles #app, and no element has that id") && w.contains("#main"), "{w}");
+        assert!(
+            w.starts_with("[aio-dev] your stylesheet styles #app, and no element has that id") && w.contains("#main"),
+            "{w}"
+        );
     }
 
     /// Ctrl+. clicks the dev panel's switch; another key, Ctrl+Alt+., or the

@@ -146,7 +146,13 @@ pub fn lan_ipv4() -> Option<std::net::Ipv4Addr> {
 /// said to substitute it) and what it must show. The key itself is never
 /// printed (logs mask it anyway): its file is named, and with `pairing`,
 /// `ax pair` for a code.
-pub fn share_says(l: &Listen, lan: Option<std::net::Ipv4Addr>, gate: Gate, key_file: &std::path::Path, pairing: bool) -> Vec<String> {
+pub fn share_says(
+    l: &Listen,
+    lan: Option<std::net::Ipv4Addr>,
+    gate: Gate,
+    key_file: &std::path::Path,
+    pairing: bool,
+) -> Vec<String> {
     let (host, port) = l.addr.rsplit_once(':').unwrap_or((l.addr.as_str(), "0"));
     let wildcard = matches!(host, "0.0.0.0" | "[::]");
     let (host, note) = match (wildcard, lan) {
@@ -321,8 +327,8 @@ mod tests {
         assert!(e.contains("[updates] keys") && e.contains("ax keygen"), "{e}");
         let k = "ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
         assert!(c(&format!("url = \"http://x.example/todo\"\nkeys = [\"{k}\"]")).unwrap_err().contains("https"));
-        let ok =
-            c(&format!("url = \"https://x.example/todo\"\nkeys = [\"{k}\"]\nchannel = \"beta\"\nevery = \"1h\"")).unwrap();
+        let ok = c(&format!("url = \"https://x.example/todo\"\nkeys = [\"{k}\"]\nchannel = \"beta\"\nevery = \"1h\""))
+            .unwrap();
         assert_eq!((ok.updates.channel.as_str(), ok.updates.every), ("beta", Some(Duration::from_secs(3600))));
         let d = c("").unwrap().updates;
         assert_eq!((d.auto, d.prerelease, d.keep, d.every), (true, None, 3, Some(Duration::from_secs(6 * 3600))));
@@ -418,12 +424,18 @@ mod tests {
     #[test]
     fn the_look_its_hue_and_layout_are_config() {
         let c = Config::parse("[app]\nid = \"t\"").unwrap();
-        assert_eq!(c.ui, Ui { theme: Look::Auto, scheme: Scheme::System, hue: None, neutral: Neutral::Tinted, layout: true });
+        assert_eq!(
+            c.ui,
+            Ui { theme: Look::Auto, scheme: Scheme::System, hue: None, neutral: Neutral::Tinted, layout: true }
+        );
         let c = Config::parse(
             "[app]\nid = \"t\"\n[ui]\ntheme = \"full\"\nscheme = \"dark\"\nhue = 210\nneutral = \"soft\"\nlayout = false",
         )
         .unwrap();
-        assert_eq!(c.ui, Ui { theme: Look::Full, scheme: Scheme::Dark, hue: Some(210), neutral: Neutral::Soft, layout: false });
+        assert_eq!(
+            c.ui,
+            Ui { theme: Look::Full, scheme: Scheme::Dark, hue: Some(210), neutral: Neutral::Soft, layout: false }
+        );
         assert!(Config::parse("[app]\nid = \"t\"\n[ui]\nscheme = \"auto\"").is_err());
         assert!(Config::parse("[app]\nid = \"t\"\n[ui]\nneutral = \"grey\"").is_err());
         for t in ["tokens", "none"] {
@@ -461,7 +473,10 @@ mod tests {
             assert_eq!(app(v, "[]").unwrap().app.spellcheck, v);
         }
         let e = app("google", "[]").unwrap_err();
-        assert_eq!(e, "aio.toml: [app] spellcheck \"google\" reaches redirector.gvt1.com: add \"*.gvt1.com\" to [capabilities] network");
+        assert_eq!(
+            e,
+            "aio.toml: [app] spellcheck \"google\" reaches redirector.gvt1.com: add \"*.gvt1.com\" to [capabilities] network"
+        );
         assert!(app("google", "[\"redirector.gvt1.com\"]").is_err(), "it redirects to another host");
         assert!(app("google", "[\"*.gvt1.com\"]").is_ok());
         assert!(app("google", "[\"*\"]").is_ok());
@@ -470,9 +485,14 @@ mod tests {
         assert!(e.ends_with("reaches dl.example.org: add \"dl.example.org\" to [capabilities] network"), "{e}");
         assert!(app(own, "[\"dl.example.org\"]").is_ok());
         assert!(app("http://127.0.0.1:8080/d/", "[]").is_ok(), "this machine, for tests");
-        for bad in ["", "on", "Google", "https://dl.example.org/d", "http://dl.example.org/d/", "file:///d/", "https:///"] {
+        for bad in
+            ["", "on", "Google", "https://dl.example.org/d", "http://dl.example.org/d/", "file:///d/", "https:///"]
+        {
             let e = app(bad, "[\"*\"]").unwrap_err();
-            assert!(e.contains("is \"os\" (nothing fetched), \"off\", \"google\" or the https:// folder"), "{bad:?}: {e}");
+            assert!(
+                e.contains("is \"os\" (nothing fetched), \"off\", \"google\" or the https:// folder"),
+                "{bad:?}: {e}"
+            );
         }
     }
 
@@ -571,8 +591,13 @@ mod tests {
         }
         assert!(Config::parse("[app]\nid = \"t\"\n[home]\nenv = \"X\"").unwrap_err().contains("needs [app] port_of"));
         // Any app's: a fixed home (aio's appDir), a log folder, one home only.
-        let c = Config::parse("[app]\nid = \"t\"\nprofiles = false\n[home]\ndir = \"/srv/t\"\n[log]\ndir = \"~/logs/t\"").unwrap();
-        assert_eq!((c.home.dir.as_deref(), c.log.dir.as_deref(), c.app.profiles), (Some("/srv/t"), Some("~/logs/t"), false));
+        let c =
+            Config::parse("[app]\nid = \"t\"\nprofiles = false\n[home]\ndir = \"/srv/t\"\n[log]\ndir = \"~/logs/t\"")
+                .unwrap();
+        assert_eq!(
+            (c.home.dir.as_deref(), c.log.dir.as_deref(), c.app.profiles),
+            (Some("/srv/t"), Some("~/logs/t"), false)
+        );
         assert!(Config::parse("[app]\nid = \"t\"").unwrap().app.profiles, "profiles by default");
         // Any OS's absolute paths, on every build host: the app may be built for another.
         for d in [r"C:\\srv\\t", "C:/srv/t", r"\\\\host\\share\\t", "/srv/t"] {
@@ -588,7 +613,9 @@ mod tests {
         assert_eq!(Config::parse("[app]\nid = \"t\"\nflags = [\"--seed\"]").unwrap().app.flags, ["--seed"]);
         assert!(Config::parse("[app]\nid = \"t\"\nflags = [\"seed\"]").unwrap_err().contains("[app] flags"));
         let kiosk = "[build]\ntargets = [{ name = \"kiosk\", kind = \"desktop\", ui = \"browser\" }]";
-        assert!(Config::parse(&format!("[app]\nid = \"t\"\n{kiosk}")).unwrap_err().contains("needs mode \"client-server\""));
+        assert!(
+            Config::parse(&format!("[app]\nid = \"t\"\n{kiosk}")).unwrap_err().contains("needs mode \"client-server\"")
+        );
     }
 
     #[test]
@@ -700,7 +727,9 @@ mod tests {
         assert!(say[0].contains("/d/sync.token") && say[1].contains("ax pair <app>"), "{say:?}");
         let say = share_says(&at("0.0.0.0:80", false), None, Gate::Accounts, key, true);
         assert_eq!(say.len(), 1, "a code pairs with the key only");
-        assert!(say[0].starts_with("share: http://0.0.0.0:80/ (substitute this machine's LAN address) — users sign in"));
+        assert!(
+            say[0].starts_with("share: http://0.0.0.0:80/ (substitute this machine's LAN address) — users sign in")
+        );
         let say = share_says(&at("10.0.0.9:1", true), lan, Gate::Sessions, key, false);
         assert!(say[0].starts_with("share: https://10.0.0.9:1/ — with a session the app issued"), "{say:?}");
         assert!(share_says(&at("0.0.0.0:1", true), lan, Gate::Open, key, false)[0].contains("OPEN"));
@@ -780,7 +809,8 @@ mod tests {
         let strict = Config::parse(&format!("{base}[accounts]\non = true\nrequire_verified = true")).unwrap();
         assert!(strict.accounts.policy().require_verified);
         // Anyone may sign up, no one unverified may sign in: a mail hook verifies.
-        let open = Config::parse(&format!("{base}[accounts]\non = true\nsignup = true\nrequire_verified = true")).unwrap();
+        let open =
+            Config::parse(&format!("{base}[accounts]\non = true\nsignup = true\nrequire_verified = true")).unwrap();
         assert!(open.accounts.unverifiable(false).unwrap().contains("Http::mail"));
         assert_eq!(open.accounts.unverifiable(true), None);
         assert_eq!(strict.accounts.unverifiable(false), None, "no signup: the operator verifies");
@@ -803,7 +833,10 @@ mod tests {
     fn typos_and_bad_values_are_errors() {
         assert!(Config::parse("[app]\nid = \"t\"\nmdoe = \"server\"").unwrap_err().contains("unknown field"));
         assert!(Config::parse("[app]\nid = \"../x\"").is_err());
-        assert_eq!(Config::parse("[app]\nid = \"t\"\nport_of = \"notes\"").unwrap().app.port_of.as_deref(), Some("notes"));
+        assert_eq!(
+            Config::parse("[app]\nid = \"t\"\nport_of = \"notes\"").unwrap().app.port_of.as_deref(),
+            Some("notes")
+        );
         assert!(Config::parse("[app]\nid = \"t\"\nport_of = \"../x\"").unwrap_err().contains("[app] port_of"));
         assert!(Config::parse("[app]\nid = \"t\"\n[history]\nkeep = \"3w\"").is_err());
         assert!(parse_span("10").is_err());
@@ -818,15 +851,20 @@ mod tests {
         assert!(parse_span("1.5s").unwrap_err().contains("ms, s, m, h or d"));
         assert!(parse_span("ms").unwrap_err().contains("expected a whole number"));
         let c = |toml: &str| Config::parse(&format!("[app]\nid = \"t\"\n{toml}"));
-        let spans = c("[data]\ncoalesce = \"250ms\"\n[server.limits]\nsync_interval = \"1s\"\n[log]\nheartbeat = \"off\"\n\
+        let spans =
+            c("[data]\ncoalesce = \"250ms\"\n[server.limits]\nsync_interval = \"1s\"\n[log]\nheartbeat = \"off\"\n\
                        [perf]\ncall_ceiling = \"2m\"\n[perf.methods]\n\"t.m\" = \"2s\"")
-        .unwrap();
+            .unwrap();
         let numbers = c("[data]\ncoalesce_ms = 250\n[server.limits]\nsync_interval_ms = 1000\n[log]\nheartbeat = 0\n\
                          [perf]\ncall_ceiling = 120000\n[perf.methods]\n\"t.m\" = 2000")
         .unwrap();
         assert_eq!(spans, numbers, "a `_ms` key and a bare number are the old spelling of the same span");
         assert_eq!((spans.data.coalesce, spans.log.heartbeat), (Duration::from_millis(250), None));
-        assert_eq!(c("[log]\nheartbeat = 60").unwrap().log.heartbeat, Some(Duration::from_secs(60)), "seconds, as before");
+        assert_eq!(
+            c("[log]\nheartbeat = 60").unwrap().log.heartbeat,
+            Some(Duration::from_secs(60)),
+            "seconds, as before"
+        );
         assert!(c("[data]\ncoalesce = \"2m\"").unwrap_err().contains("over a minute"));
         assert!(c("[data]\nbackup_every = \"500ms\"").unwrap_err().contains("[data] backup_every must be at least 1s"));
         assert!(c("[history]\nkeep = 90").is_err(), "a span key that never took a number still doesn't");
@@ -846,7 +884,11 @@ mod tests {
         let got: Vec<_> = t.iter().map(|t| (t.name.as_str(), t.kind.as_deref(), t.bin.as_deref())).collect();
         assert_eq!(got, [("desktop", None, None), ("pro", Some("desktop"), Some("notes-pro")), ("deb", None, None)]);
         assert!(c(r#"[{ name = "pro", knd = "desktop" }]"#).unwrap_err().contains("unknown field"));
-        assert!(c("[1]").unwrap_err().contains("expected [build] targets: a kind or { name, kind, bin, platforms, title, ui }"));
+        assert!(
+            c("[1]")
+                .unwrap_err()
+                .contains("expected [build] targets: a kind or { name, kind, bin, platforms, title, ui }")
+        );
     }
 
     #[test]
@@ -873,7 +915,8 @@ mod tests {
         assert_eq!(c("").unwrap().build.budget_mb, None);
         assert_eq!(c("budget_mb = 25").unwrap().build.budget_mb, Some(25.0));
         // A fraction, or a size as `[budgets]` writes one.
-        for (t, mb) in [("14.5", 14.5), ("\"14.5MB\"", 14.5), ("\"25 MB\"", 25.0), ("\"512KB\"", 0.5), ("\"12\"", 12.0)] {
+        for (t, mb) in [("14.5", 14.5), ("\"14.5MB\"", 14.5), ("\"25 MB\"", 25.0), ("\"512KB\"", 0.5), ("\"12\"", 12.0)]
+        {
             assert_eq!(c(&format!("budget_mb = {t}")).unwrap().build.budget_mb, Some(mb), "{t}");
         }
         for bad in ["-1", "0", "\"0MB\"", "\"lots\"", "\"14.5 XB\"", "nan", "inf"] {
@@ -932,8 +975,12 @@ mod tests {
     #[test]
     fn the_android_schemes_camera_and_colour_scheme_are_declared_and_checked() {
         let c = |t: &str| Config::parse(&format!("[app]\nid = \"t\"\n[build.android]\n{t}"));
-        let a = c("schemes = [\"myapp\", \"my-app.b2+x\"]\ncamera = true\ncolor_scheme = \"dark\"").unwrap().build.android;
-        assert_eq!((a.schemes, a.camera, a.color_scheme), (vec!["myapp".into(), "my-app.b2+x".into()], true, ColorScheme::Dark));
+        let a =
+            c("schemes = [\"myapp\", \"my-app.b2+x\"]\ncamera = true\ncolor_scheme = \"dark\"").unwrap().build.android;
+        assert_eq!(
+            (a.schemes, a.camera, a.color_scheme),
+            (vec!["myapp".into(), "my-app.b2+x".into()], true, ColorScheme::Dark)
+        );
         let none = AndroidBuild::default();
         assert_eq!((none.schemes.len(), none.camera, none.color_scheme), (0, false, ColorScheme::System), "all opt-in");
         for bad in ["MyApp", "1app", "my app", "", "my_app"] {

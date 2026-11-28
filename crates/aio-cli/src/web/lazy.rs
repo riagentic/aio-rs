@@ -41,7 +41,10 @@ fn heavy_sum(n: u64) -> (u64, bool) {
 }
 
 /// Shows a job's end in `to`.
-fn shown<T: std::fmt::Debug + 'static>(to: Signal<String>, job: impl std::future::Future<Output = aio::Result<T>> + 'static) {
+fn shown<T: std::fmt::Debug + 'static>(
+    to: Signal<String>,
+    job: impl std::future::Future<Output = aio::Result<T>> + 'static,
+) {
     spawn(async move {
         to.set(match job.await {
             Ok(v) => format!("{v:?}"),

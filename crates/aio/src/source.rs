@@ -1,9 +1,9 @@
 //! Where a UI's cell lives: in this process, or synced from a server (the
 //! `server` feature).
-#[cfg(feature = "server")]
-use crate::sync::Remote;
 use crate::handle::Raw;
 use crate::kind::KindOf;
+#[cfg(feature = "server")]
+use crate::sync::Remote;
 use crate::{By, Cell, Door, Handle, Result, Status};
 use serde_json::Value;
 use std::sync::Arc;
@@ -30,7 +30,6 @@ impl<T: Cell> Clone for Source<T> {
         }
     }
 }
-
 
 impl<T: Cell> Source<T> {
     /// The app's own store at `path`, its schedules running.
@@ -265,7 +264,11 @@ impl<T: Cell> Source<T> {
         named.iter().for_each(|l| crate::capabilities::grant(&l.addr));
         #[cfg(feature = "tls")]
         let named = match named {
-            Some(l) => Some(crate::rt().block_on(crate::connect::pinned(l, cfg.client.strict_pin || ask.strict_pin, &dirs.data))),
+            Some(l) => Some(crate::rt().block_on(crate::connect::pinned(
+                l,
+                cfg.client.strict_pin || ask.strict_pin,
+                &dirs.data,
+            ))),
             None => None,
         };
         #[cfg(not(feature = "tls"))]
@@ -275,7 +278,11 @@ impl<T: Cell> Source<T> {
             let link = named.ok_or_else(|| {
                 std::io::Error::new(
                     std::io::ErrorKind::NotFound,
-                    format!("{} isn't paired: run `ax pair {} <host:port> <code>` or set [client] server", T::ID, cfg.app.id),
+                    format!(
+                        "{} isn't paired: run `ax pair {} <host:port> <code>` or set [client] server",
+                        T::ID,
+                        cfg.app.id
+                    ),
                 )
             })??;
             return Self::linked(cfg, crate::rt().block_on(Remote::connect_saved(link, &user, &copy))?);
@@ -299,7 +306,8 @@ impl<T: Cell> Source<T> {
         let refused = |e: &std::io::Error| {
             matches!(e.kind(), std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::Unsupported)
         };
-        let why = why.or_else(|| failed.filter(|e| refused(e) || !had_copy).map(|e| said(&e, at.as_deref().unwrap_or("?"))));
+        let why =
+            why.or_else(|| failed.filter(|e| refused(e) || !had_copy).map(|e| said(&e, at.as_deref().unwrap_or("?"))));
         if let Some(w) = why {
             eprintln!("[aio] {}: the connect page shows: {w}", T::ID);
             crate::connect::ask(w);
@@ -436,7 +444,9 @@ fn boot(
         crate::compat::scatter::adopt_here(app, dirs);
         #[cfg(not(feature = "compat"))]
         if std::path::Path::new("data.db").exists() {
-            eprintln!("[aio] data: ./data.db may be {app}'s aio store from before its home: it is not moved in without aio-rs's feature `compat`");
+            eprintln!(
+                "[aio] data: ./data.db may be {app}'s aio store from before its home: it is not moved in without aio-rs's feature `compat`"
+            );
         }
     }
     crate::compat::scatter::moved_here(&cfg.home.moved, dirs);
@@ -482,11 +492,18 @@ fn boot(
 
 /// Client-server and server modes: serve the store as `[server]` says.
 #[cfg(feature = "server")]
-fn serve_app(h: &Raw, op: &Opener, cfg: &crate::config::Config, dirs: &crate::paths::AppDirs, http: Http) -> std::io::Result<()> {
+fn serve_app(
+    h: &Raw,
+    op: &Opener,
+    cfg: &crate::config::Config,
+    dirs: &crate::paths::AppDirs,
+    http: Http,
+) -> std::io::Result<()> {
     let id = h.kind().id;
     let args: Vec<String> = std::env::args().skip(1).collect();
     let ask = crate::paths::Ask::parse(&args).map_err(std::io::Error::other)?;
-    let decided = crate::config::listen(&cfg.server, &ask, &|k| std::env::var_os(k).map(Into::into)).map_err(std::io::Error::other)?;
+    let decided = crate::config::listen(&cfg.server, &ask, &|k| std::env::var_os(k).map(Into::into))
+        .map_err(std::io::Error::other)?;
     let listen = decided.addr.as_str();
     #[cfg(feature = "tls")]
     let tls = {
@@ -496,8 +513,8 @@ fn serve_app(h: &Raw, op: &Opener, cfg: &crate::config::Config, dirs: &crate::pa
             _ => (cfg.server.cert.clone(), cfg.server.key.clone()),
         };
         match (decided.tls, &cert, &key) {
-        (false, ..) => None,
-        (true, Some(cert), Some(key)) => Some(crate::tls::own(cert, key)?),
+            (false, ..) => None,
+            (true, Some(cert), Some(key)) => Some(crate::tls::own(cert, key)?),
             (true, ..) => Some(crate::tls::server(&crate::paths::tool_home().join("tls"), id)?),
         }
     };
@@ -519,7 +536,8 @@ fn serve_app(h: &Raw, op: &Opener, cfg: &crate::config::Config, dirs: &crate::pa
     if let Some(why) = cfg.accounts.unverifiable(http.mail.is_some()) {
         return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, why));
     }
-    let auth_db = || crate::auth::Auth::open(dirs.data.join("auth.db"), cfg.accounts.policy()).map_err(std::io::Error::other);
+    let auth_db =
+        || crate::auth::Auth::open(dirs.data.join("auth.db"), cfg.accounts.policy()).map_err(std::io::Error::other);
     // Sessions without accounts: a session is a user known by its token.
     if cfg.accounts.sessions && !cfg.accounts.on {
         let a = std::sync::Arc::new(auth_db()?);
@@ -555,8 +573,7 @@ fn serve_app(h: &Raw, op: &Opener, cfg: &crate::config::Config, dirs: &crate::pa
     let tls = false;
     let serving = crate::sync::Serving { port: 0, tls, host };
     let port = serve(h.clone(), op.serve, listen, opts)?;
-    let serving =
-        serde_json::to_string(&crate::sync::Serving { port, ..serving }).map_err(std::io::Error::other)?;
+    let serving = serde_json::to_string(&crate::sync::Serving { port, ..serving }).map_err(std::io::Error::other)?;
     crate::paths::write_atomic(&dirs.data.join("serving.json"), serving.as_bytes(), false)?;
     let bound = format!("{}:{port}", listen.rsplit_once(':').map_or(listen, |(h, _)| h));
     let bound = crate::config::Listen { addr: bound, ..decided.clone() };
@@ -608,15 +625,20 @@ fn serve_door(h: &Raw, dirs: &crate::paths::AppDirs, http: &Http) {
     let (h, id) = (h.clone(), h.kind().id);
     let _in = crate::rt().enter();
     let addr = crate::door::at(&dirs.id, &dirs.data, id);
-    let l = addr.as_ref().map_err(|e| std::io::Error::new(e.kind(), e.to_string())).and_then(|a| crate::ipc::Listener::bind(a));
+    let l = addr
+        .as_ref()
+        .map_err(|e| std::io::Error::new(e.kind(), e.to_string()))
+        .and_then(|a| crate::ipc::Listener::bind(a));
     // aio's tools see the app too (`am instances`, `am state`).
     #[cfg(feature = "compat")]
     if let (Ok(a), Ok(_)) = (&addr, &l) {
         crate::compat::local::serve(&dirs.id, &dirs.data, dirs.profile.as_deref(), id, a.clone());
     }
     #[cfg(feature = "server")]
-    let (calls, hooks) =
-        (crate::fns::Served { fns: std::sync::Arc::new(http.fns.clone()), ..crate::link::no_calls() }, http.door_hooks());
+    let (calls, hooks) = (
+        crate::fns::Served { fns: std::sync::Arc::new(http.fns.clone()), ..crate::link::no_calls() },
+        http.door_hooks(),
+    );
     #[cfg(not(feature = "server"))]
     let (calls, hooks, _) = (crate::link::no_calls(), crate::link::Hooks::default(), http);
     match l {
@@ -668,10 +690,15 @@ fn serve_window(h: &Raw, cfg: &crate::config::Config, dirs: &crate::paths::AppDi
 fn serve_window(_: &Raw, _: &crate::config::Config, _: &crate::paths::AppDirs, _: &Http) {}
 
 #[cfg(not(feature = "server"))]
-fn serve_app(_: &Raw, _: &Opener, _: &crate::config::Config, _: &crate::paths::AppDirs, _: Http) -> std::io::Result<()> {
+fn serve_app(
+    _: &Raw,
+    _: &Opener,
+    _: &crate::config::Config,
+    _: &crate::paths::AppDirs,
+    _: Http,
+) -> std::io::Result<()> {
     Err(crate::left_out("server", "serving (client-server and server modes)"))
 }
-
 
 impl<T: Cell> Door<T> for Source<T> {
     fn call(&self, method: &str, args: Value) -> Result<Value> {

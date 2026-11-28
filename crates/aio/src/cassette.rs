@@ -95,9 +95,8 @@ impl Cassette {
             Some(v) => return Err(format!("AIO_CASSETTE={v}: the one value is `rerecord`")),
         }
         match std::fs::read_to_string(&path) {
-            Ok(text) => Self::replay(&text).map_err(|e| {
-                format!("{e} ({}): record it again with AIO_CASSETTE=rerecord", path.display())
-            }),
+            Ok(text) => Self::replay(&text)
+                .map_err(|e| format!("{e} ({}): record it again with AIO_CASSETTE=rerecord", path.display())),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::record(Some(path))),
             Err(e) => Err(format!("cassette {}: {e}", path.display())),
         }
@@ -286,7 +285,8 @@ mod tests {
     /// map holds them in (a new process, a new hasher seed).
     #[test]
     fn a_maps_arguments_key_the_same_whatever_its_order() {
-        let pairs = [("q", "x"), ("page", "1"), ("sort", "new"), ("lang", "cs"), ("tz", "utc"), ("n", "20"), ("f", "a")];
+        let pairs =
+            [("q", "x"), ("page", "1"), ("sort", "new"), ("lang", "cs"), ("tz", "utc"), ("n", "20"), ("f", "a")];
         let hashed: HashMap<&str, &str> = pairs.into_iter().collect();
         let sorted: std::collections::BTreeMap<&str, &str> = pairs.into_iter().collect();
         assert_eq!(key_of("api.search", &hashed, false), key_of("api.search", &sorted, false));

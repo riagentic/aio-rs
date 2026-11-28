@@ -284,7 +284,8 @@ pub fn restore(id: &str, file: &Path, store: &Path, _dirs: &crate::paths::AppDir
         Err(_) => (false, Vec::new()),
     };
     // Never a path out of the data dir, whatever the file says.
-    if let Some(bad) = files.iter().find(|p| p.split('/').any(|c| c.is_empty() || c == "." || c == "..") || left_out(p)) {
+    if let Some(bad) = files.iter().find(|p| p.split('/').any(|c| c.is_empty() || c == "." || c == "..") || left_out(p))
+    {
         drop(db);
         _ = std::fs::remove_file(&incoming);
         return Err(io::Error::new(io::ErrorKind::InvalidData, format!("{} holds a bad path: {bad}", file.display())));
@@ -356,7 +357,9 @@ fn unpack(db: &Connection, path: &str, to: &Path) -> io::Result<()> {
     f.write_all(&first)?;
     // A backup made before files were kept in parts has no `aio_parts`.
     let parted: bool = db
-        .query_row("SELECT count(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'aio_parts'", [], |r| r.get(0))
+        .query_row("SELECT count(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'aio_parts'", [], |r| {
+            r.get(0)
+        })
         .map_err(err)?;
     if parted {
         let mut q = db.prepare("SELECT bytes FROM aio_parts WHERE path = ?1 ORDER BY n").map_err(err)?;
@@ -374,7 +377,14 @@ mod tests {
 
     #[test]
     fn timed_backups_keep_the_newest_and_never_a_hand_made_one() {
-        let names = ["notes-auto-2026-01-03.aio-backup", "notes-2026-01-01.aio-backup", "notes-auto-2026-01-01.aio-backup", "notes-auto-2026-01-02.aio-backup", "todo-auto-2026-01-01.aio-backup", "notes-auto-x.aio-backup.partial"];
+        let names = [
+            "notes-auto-2026-01-03.aio-backup",
+            "notes-2026-01-01.aio-backup",
+            "notes-auto-2026-01-01.aio-backup",
+            "notes-auto-2026-01-02.aio-backup",
+            "todo-auto-2026-01-01.aio-backup",
+            "notes-auto-x.aio-backup.partial",
+        ];
         let (ours, gone) = timed_names("notes", names.iter().map(|n| n.to_string()), 2);
         assert_eq!(ours.len(), 3);
         assert_eq!(gone, ["notes-auto-2026-01-01.aio-backup"]);
@@ -404,7 +414,8 @@ mod tests {
             assert_eq!(std::fs::read(data.join(format!("media/{n}.bin"))).unwrap(), body(n), "{n} bytes");
         }
         let db = Connection::open(&store).unwrap();
-        let left: i64 = db.query_row("SELECT count(*) FROM sqlite_master WHERE name LIKE 'aio_%'", [], |r| r.get(0)).unwrap();
+        let left: i64 =
+            db.query_row("SELECT count(*) FROM sqlite_master WHERE name LIKE 'aio_%'", [], |r| r.get(0)).unwrap();
         assert_eq!(left, 0, "the backup's own tables go");
         assert!(!with_suffix(&store, ".restoring.tmp").exists());
     }
@@ -425,7 +436,11 @@ mod tests {
         assert_eq!(app_of(&made[2]).unwrap(), "notes");
         assert!(!made[0].exists() && made[1].exists() && made[2].exists());
         // What a crash midway left (the backup, its scratch copy, a journal) goes with the next.
-        let left = ["notes-auto-x.aio-backup.partial", "notes-auto-x.aio-backup.partial.db", "notes-auto-x.aio-backup.partial-journal"];
+        let left = [
+            "notes-auto-x.aio-backup.partial",
+            "notes-auto-x.aio-backup.partial.db",
+            "notes-auto-x.aio-backup.partial-journal",
+        ];
         for f in left.iter().chain(&["todo-auto-x.aio-backup.partial"]) {
             std::fs::write(dir.join(f), "x").unwrap();
         }

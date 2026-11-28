@@ -312,7 +312,9 @@ mod tests {
     /// past it) and 10 000 pseudo-random inputs (a SHA-512 chain).
     fn inputs() -> Vec<[u8; 32]> {
         let mut out: Vec<[u8; 32]> = (0..64).map(|k| std::array::from_fn(|i| if i == 0 { k } else { 0 })).collect();
-        out.extend((0..64).map(|k| std::array::from_fn(|i| [0xc0 + k, 0xff, 0x7f][usize::from(i > 0) + usize::from(i == 31)])));
+        out.extend(
+            (0..64).map(|k| std::array::from_fn(|i| [0xc0 + k, 0xff, 0x7f][usize::from(i > 0) + usize::from(i == 31)])),
+        );
         let mut h = sha512(b"aio-cpace elligator2");
         for _ in 0..10_000 {
             let mut r: [u8; 32] = h[..32].try_into().unwrap();
@@ -329,7 +331,10 @@ mod tests {
         // every input, in order; it matched this one input by input on 1 010 128
         // inputs (these and a million random ones) before num-bigint went.
         let all: Vec<u8> = inputs().iter().flat_map(elligator2).collect();
-        assert_eq!(to_hex(digest::digest(&digest::SHA256, &all).as_ref()), "0726eb0a68eb27430d8842355b104d6eabcddbf6e88eb6f3a08c899f0ba59dd7");
+        assert_eq!(
+            to_hex(digest::digest(&digest::SHA256, &all).as_ref()),
+            "0726eb0a68eb27430d8842355b104d6eabcddbf6e88eb6f3a08c899f0ba59dd7"
+        );
     }
 
     const CI: &str = "0b415f696e69746961746f720b425f726573706f6e646572";

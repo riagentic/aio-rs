@@ -149,7 +149,8 @@ fn shared_socket(port: u16) -> std::io::Result<UdpSocket> {
 /// Answer probes on `port` with `apps`, until the socket fails.
 pub async fn respond(port: u16, apps: Vec<Found>) -> std::io::Result<()> {
     let sock = shared_socket(port)?;
-    let own: Vec<Ipv4Addr> = crate::tls::interfaces().into_iter().map(|(a, _)| a).filter(|a| !a.is_loopback()).collect();
+    let own: Vec<Ipv4Addr> =
+        crate::tls::interfaces().into_iter().map(|(a, _)| a).filter(|a| !a.is_loopback()).collect();
     let mut seen: HashMap<IpAddr, Vec<Instant>> = HashMap::new();
     let mut buf = [0u8; 512];
     loop {
@@ -253,7 +254,11 @@ mod tests {
         let (back, nonce, addrs) = parse_reply(&reply(&app, Some("n1"), &[own]), host).unwrap();
         assert_eq!(back, Found { host: Some(host), ..app.clone() });
         assert_eq!((nonce.as_deref(), addrs), (Some("n1"), vec![host]));
-        assert_eq!(parse_reply(&reply(&app, None, &[]), host).unwrap().2, Vec::<IpAddr>::new(), "an aio before 1.0.21: no list");
+        assert_eq!(
+            parse_reply(&reply(&app, None, &[]), host).unwrap().2,
+            Vec::<IpAddr>::new(),
+            "an aio before 1.0.21: no list"
+        );
         assert!(parse_reply(br#"AIO1 {"name":"x","port":0}"#, host).is_none());
     }
 

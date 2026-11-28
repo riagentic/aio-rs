@@ -62,7 +62,9 @@ pub(super) struct Txs {
 fn conflict(k: &Kind, method: &str, path: &str, warn: bool) -> String {
     let then = match warn {
         true => "committed anyway (transaction(conflict = \"warn\"))",
-        false => "nothing it wrote committed. Read cx.live_state() to work from the state now, call it again, or set #[cell(transaction(conflict = \"warn\"))] to commit anyway",
+        false => {
+            "nothing it wrote committed. Read cx.live_state() to work from the state now, call it again, or set #[cell(transaction(conflict = \"warn\"))] to commit anyway"
+        }
     };
     format!(
         "[{}] {method}(): {path} was changed by another call while this transaction awaited, and its reads are of the state when it was called: committing would overwrite that change with a value computed from stale state; {then}",
@@ -188,7 +190,10 @@ impl Core {
                 self.panics.retain(|t| now.duration_since(*t) < PANIC_WINDOW);
                 self.panics.push(now);
                 eprintln!("{}", super::panicked(method, &why, self.panics.len(), &*self.state));
-                return Err(Rejected::coded(crate::Code::ReduceError, format!("{}.{method} panicked: {why}", self.kind.id)));
+                return Err(Rejected::coded(
+                    crate::Code::ReduceError,
+                    format!("{}.{method} panicked: {why}", self.kind.id),
+                ));
             }
             Err(Applied::Refused(e)) => return Err(e),
             Ok(out) => out,
@@ -299,7 +304,8 @@ impl Core {
     /// dropped, with what they wrote; then the next serialized call's turn.
     /// Whether anything changed (effects may wait to be started).
     pub(crate) fn tx_sweep(&mut self) -> bool {
-        let gone: Vec<usize> = self.txs.open.iter().filter(|(_, t)| t.reply.strong_count() == 0).map(|(i, _)| *i).collect();
+        let gone: Vec<usize> =
+            self.txs.open.iter().filter(|(_, t)| t.reply.strong_count() == 0).map(|(i, _)| *i).collect();
         let freed = self.txs.turn.is_some_and(|t| !self.txs.open.contains_key(&t) || gone.contains(&t));
         gone.iter().for_each(|i| _ = self.txs.open.remove(i));
         if freed {
@@ -339,10 +345,11 @@ mod tests {
 
     #[test]
     fn a_path_overlaps_its_own_inside_and_outside_never_a_sibling() {
-        let (a, ab, ac) = ([Step::Key("a".into())], [Step::Key("a".into()), Step::Key("b".into())], [
-            Step::Key("a".into()),
-            Step::Key("c".into()),
-        ]);
+        let (a, ab, ac) = (
+            [Step::Key("a".into())],
+            [Step::Key("a".into()), Step::Key("b".into())],
+            [Step::Key("a".into()), Step::Key("c".into())],
+        );
         assert!(overlaps(&a, &ab) && overlaps(&ab, &a) && overlaps(&ab, &ab));
         assert!(!overlaps(&ab, &ac));
         assert_eq!(dotted(&[Step::Key("items".into()), Step::Index(0)]), "self.items.0");

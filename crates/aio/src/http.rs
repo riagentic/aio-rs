@@ -406,12 +406,9 @@ impl Reply {
     {
         use futures_util::StreamExt;
         let body = axum::body::Body::from_stream(parts.map(|b| Ok::<_, std::convert::Infallible>(b.into())));
-        Self {
-            stream: Some(Once::new(body)),
-            ..Self::of(content_type, Vec::new())
-        }
-        .header("cache-control", "no-cache")
-        .header("x-accel-buffering", "no")
+        Self { stream: Some(Once::new(body)), ..Self::of(content_type, Vec::new()) }
+            .header("cache-control", "no-cache")
+            .header("x-accel-buffering", "no")
     }
 
     pub fn text(body: impl Into<String>) -> Self {
@@ -428,7 +425,14 @@ impl Reply {
 
     /// 302 to `to`; `.status(303)` etc. for another.
     pub fn redirect(to: &str) -> Self {
-        Self { status: 302, headers: vec![("location".into(), to.into())], body: Vec::new(), window: None, stream: None, upgrade: None }
+        Self {
+            status: 302,
+            headers: vec![("location".into(), to.into())],
+            body: Vec::new(),
+            window: None,
+            stream: None,
+            upgrade: None,
+        }
     }
 
     pub fn status(mut self, code: u16) -> Self {
@@ -726,7 +730,6 @@ pub fn painted(page: &str, p: &Paint) -> String {
     page.replacen("</head>", &format!("{}</head>", p.head), 1)
 }
 
-
 /// An app's HTTP surface: routes, then files; and the server functions its
 /// clients call over `/ws`, and who hears of their links.
 #[derive(Clone)]
@@ -930,7 +933,11 @@ impl Http {
     pub(crate) fn under(mut self, p: Http) -> Self {
         self.plugin_routes.extend(p.routes);
         self.fns.under(p.fns);
-        p.hosts.into_iter().for_each(|h| if !self.hosts.contains(&h) { self.hosts.push(h) });
+        p.hosts.into_iter().for_each(|h| {
+            if !self.hosts.contains(&h) {
+                self.hosts.push(h)
+            }
+        });
         self.on_link = match (self.on_link.take(), p.on_link) {
             (Some(own), Some(theirs)) => Some(Arc::new(move |l: &Presence| {
                 for f in [&theirs, &own] {
@@ -1494,10 +1501,7 @@ async fn answer_in(http: &Http, key: &Key, req: axum::extract::Request, ip: IpAd
     };
     let compress = http.compress;
     if let (Some((ws, max)), Some(take)) = (upgrading, reply.upgrade.as_ref().and_then(Once::take)) {
-        return ws
-            .max_message_size(max)
-            .max_frame_size(max)
-            .on_upgrade(move |s| take(side::Frames::new(s)));
+        return ws.max_message_size(max).max_frame_size(max).on_upgrade(move |s| take(side::Frames::new(s)));
     }
     // Streamed: each part goes as it comes, untouched.
     if reply.stream.is_some() {
@@ -1581,9 +1585,8 @@ async fn serve_blob(blobs: &crate::blobs::Blobs, asked: &HeaderMap, method: &str
 async fn paint_reply(r: Reply, f: OnPaint, viewer: Viewer, page: &crate::security::Page) -> Reply {
     use futures_util::StreamExt;
     let html = r.headers.iter().any(|(k, v)| k == "content-type" && v.starts_with("text/html"));
-    let Some(shell) = (r.status == 200 && r.window.is_none() && html)
-        .then(|| String::from_utf8(r.body.clone()).ok())
-        .flatten()
+    let Some(shell) =
+        (r.status == 200 && r.window.is_none() && html).then(|| String::from_utf8(r.body.clone()).ok()).flatten()
     else {
         return r;
     };
@@ -1741,7 +1744,10 @@ mod tests {
     fn a_file_named_by_its_content_is_immutable() {
         let name = super::content_name("page.js", b"x()");
         assert!(name.starts_with("page.") && name.ends_with(".js") && name.len() == "page..js".len() + 16, "{name}");
-        assert_eq!(super::content_name("LICENSE", b"x"), format!("LICENSE.{}", &super::content_name("a.b", b"x")[2..18]));
+        assert_eq!(
+            super::content_name("LICENSE", b"x"),
+            format!("LICENSE.{}", &super::content_name("a.b", b"x")[2..18])
+        );
         assert!(super::named_by_content(&name, b"x()"));
         assert!(!super::named_by_content(&name, b"y()") && !super::named_by_content("page.js", b"x()"));
         let d = tempfile::tempdir().unwrap();
@@ -1977,7 +1983,8 @@ mod tests {
 
     #[test]
     fn a_painted_page_has_its_view_in_main_and_its_head_and_nothing_else_moves() {
-        let page = "<html><head><title>A</title></head><body><div id=\"main\"></div><script src=x></script></body></html>";
+        let page =
+            "<html><head><title>A</title></head><body><div id=\"main\"></div><script src=x></script></body></html>";
         let p = Paint { title: None, head: "<meta name=\"d\" content=\"1\">".into(), body: "<p>3 items</p>".into() };
         assert_eq!(
             painted(page, &p),

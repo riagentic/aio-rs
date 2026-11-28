@@ -190,7 +190,8 @@ impl Fns {
             });
             let run = run.clone();
             Box::pin(async move {
-                let args = args.map_err(|e| crate::Rejected::new(format!("server fn \"{name}\": bad arguments: {e}")))?;
+                let args =
+                    args.map_err(|e| crate::Rejected::new(format!("server fn \"{name}\": bad arguments: {e}")))?;
                 let answer = run(by, args, chunks).await?;
                 serde_json::to_value(answer).map_err(|e| {
                     crate::Rejected::new(format!(
@@ -212,7 +213,10 @@ impl Fns {
                 format!("user={u} role={}", by.who.role.as_deref().unwrap_or("?"))
             });
             eprintln!("[aio] auth: server fn \"{name}\" denied for {who}");
-            return Err(Failed { why: format!("server fn \"{name}\": access denied"), code: Some(crate::Code::AccessDenied) });
+            return Err(Failed {
+                why: format!("server fn \"{name}\": access denied"),
+                code: Some(crate::Code::AccessDenied),
+            });
         }
         let ran = std::panic::AssertUnwindSafe(run(by, args, chunks)).catch_unwind().await;
         match ran {

@@ -802,7 +802,9 @@ impl Raw {
             let mut note = |a| _ = holding.then(|| asked.push(a));
             for e in effects {
                 match e.downcast::<Erased>() {
-                    Ok(e) if e.cell != self.inner.cell => eprintln!("[aio] {}: an effect for another cell was dropped", k.id),
+                    Ok(e) if e.cell != self.inner.cell => {
+                        eprintln!("[aio] {}: an effect for another cell was dropped", k.id)
+                    }
                     Ok(e) => match lock(&self.inner.held).as_mut() {
                         #[cfg(feature = "testing")]
                         Some(held) => {
@@ -983,7 +985,8 @@ impl Raw {
         self.call(m, Value::Null).map(drop).map_err(|e| {
             let msg = format!("{}: #[{hook}] {m} refused: {e}", k.id);
             eprintln!("[aio] {msg}");
-            let (kind, code) = if on { ("hook", crate::Code::InitError) } else { ("hook:stop", crate::Code::DestroyError) };
+            let (kind, code) =
+                if on { ("hook", crate::Code::InitError) } else { ("hook:stop", crate::Code::DestroyError) };
             self.problem(kind, &msg);
             crate::Rejected::coded(code, msg)
         })
@@ -1124,7 +1127,8 @@ impl Raw {
             return Ok((Some(Value::Null), running));
         }
         if let (Some(mode), Some(r)) = (mode, &reply)
-            && let Some(shared) = self.inner.inflight.enter(mode, crate::answer::key_of(k.ttl, Some(mode), method, &args, who), r)
+            && let Some(shared) =
+                self.inner.inflight.enter(mode, crate::answer::key_of(k.ttl, Some(mode), method, &args, who), r)
         {
             return Ok((Some(Value::Null), shared));
         }
@@ -1143,7 +1147,8 @@ impl Raw {
                 Err(e)
             }
             (Ok(None), Some(_), _) => {
-                let why = format!("{method}: ran before, when this call was first sent; its answer went with that link");
+                let why =
+                    format!("{method}: ran before, when this call was first sent; its answer went with that link");
                 Ok((None, crate::Answer::ready(Err(crate::Rejected::new(why)))))
             }
             (Ok(v), _, Some(a)) => Ok((v, a)),
@@ -1206,7 +1211,11 @@ impl Raw {
             held.retain(|e| !crate::answer::aborts((k.async_mode)(key).is_some(), key, &e.key));
         }
         let running = lock(&self.inner.running);
-        running.iter().filter(|(r, _)| crate::answer::aborts((k.async_mode)(key).is_some(), key, r)).flat_map(|(_, rs)| rs).for_each(|(_, a)| a.abort());
+        running
+            .iter()
+            .filter(|(r, _)| crate::answer::aborts((k.async_mode)(key).is_some(), key, r))
+            .flat_map(|(_, rs)| rs)
+            .for_each(|(_, a)| a.abort());
     }
 
     pub(crate) async fn done(&self, key: &str) {
@@ -1356,7 +1365,9 @@ impl Raw {
         // file's turn first, as calls take it: an effect's call may still run.
         match self.inner.file.call_until(Some(std::time::Instant::now() + budget)) {
             Some(_hold) => lock(&self.inner.store).close(),
-            None => eprintln!("[aio] {}: a call still runs {budget:?} past shutdown; not snapshotted", self.inner.kind.id),
+            None => {
+                eprintln!("[aio] {}: a call still runs {budget:?} past shutdown; not snapshotted", self.inner.kind.id)
+            }
         }
         drained
     }
@@ -1455,22 +1466,14 @@ impl Raw {
         let k = self.inner.kind;
         let shown = crate::tell::show(&t);
         if self.inner.tells.get().is_none_or(|tx| tx.send(t.clone()).is_err()) && !shown {
-            eprintln!(
-                "[aio] {}: nobody to tell (no window, no client): {}",
-                k.id,
-                crate::json(&t).unwrap_or_default()
-            );
+            eprintln!("[aio] {}: nobody to tell (no window, no client): {}", k.id, crate::json(&t).unwrap_or_default());
         }
     }
-
-
-
 
     pub(crate) fn pending(&self, method: Option<&str>) -> usize {
         let of = |k: &str| method.is_none_or(|m| k.strip_prefix(m).is_some_and(|r| r.is_empty() || r.starts_with(':')));
         lock(&self.inner.running).iter().filter(|(k, _)| of(k)).map(|(_, rs)| rs.len()).sum()
     }
-
 
     pub(crate) fn busy(&self, key: &str) -> bool {
         lock(&self.inner.running).contains_key(key)
@@ -1482,8 +1485,10 @@ impl Raw {
     pub(crate) fn skips(&self, d: &crate::Due) -> bool {
         let k = self.inner.kind;
         let m = d.method.as_str();
-        let declared = d.key.strip_prefix('@') == Some(m) && k.schedules.iter().any(|s| s.skip_if_running && s.method == m);
-        let runs = || lock(&self.inner.running).keys().any(|key| crate::answer::aborts((k.async_mode)(m).is_some(), m, key));
+        let declared =
+            d.key.strip_prefix('@') == Some(m) && k.schedules.iter().any(|s| s.skip_if_running && s.method == m);
+        let runs =
+            || lock(&self.inner.running).keys().any(|key| crate::answer::aborts((k.async_mode)(m).is_some(), m, key));
         let skip = (declared || k.skip_if_running.contains(&m)) && runs();
         let mut skipped = lock(&self.inner.skipped);
         match skip {
@@ -1494,8 +1499,7 @@ impl Raw {
                 if *n == 10 {
                     let msg = format!(
                         "{}: schedule `{}` skipped 10 ticks in a row: {m} runs longer than its interval; space the ticks out or make it faster",
-                        k.id,
-                        d.key
+                        k.id, d.key
                     );
                     eprintln!("[aio] WARN {msg}");
                     crate::report::tell("schedule:skipping", &msg);
@@ -1749,7 +1753,9 @@ fn snapshot_state(k: &Kind, snap: &Value, force: bool) -> Result<Value> {
                 Value::Number(_) => "a number",
                 _ => "a boolean",
             };
-            crate::reject!("snapshot value for cell \"{c}\" must be an object (a cell's state is always an object), got {got}");
+            crate::reject!(
+                "snapshot value for cell \"{c}\" must be an object (a cell's state is always an object), got {got}"
+            );
         }
     }
     let names = snapshot_names(k);

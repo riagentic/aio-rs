@@ -71,7 +71,8 @@ pub fn with_nonce(html: &str, nonce: &str) -> String {
         out.push_str(&html[at..i]);
         let after = &lower[i..];
         let tag = &after[..after.find('>').unwrap_or(after.len())];
-        let has = tag.split(|c: char| c.is_ascii_whitespace() || c == '/').any(|a| a.split('=').next() == Some("nonce"));
+        let has =
+            tag.split(|c: char| c.is_ascii_whitespace() || c == '/').any(|a| a.split('=').next() == Some("nonce"));
         if after.starts_with(['>', ' ', '\t', '\n', '\r', '/']) && !has {
             out.push_str(&format!(" nonce=\"{nonce}\""));
         }
@@ -215,8 +216,15 @@ mod tests {
         let mut s = d(&[]);
         (s.csp, s.nonce) = ("strict".into(), true);
         let c = csp(&s, Some("n0"));
-        assert!(c.contains("script-src 'self' blob: 'wasm-unsafe-eval' 'nonce-n0'") && c.contains("style-src 'self' 'unsafe-inline'"), "{c}");
-        assert!(csp(&with(|s| s.csp = "strict".into()), None).contains("script-src 'self' blob: 'wasm-unsafe-eval' 'unsafe-inline'"));
+        assert!(
+            c.contains("script-src 'self' blob: 'wasm-unsafe-eval' 'nonce-n0'")
+                && c.contains("style-src 'self' 'unsafe-inline'"),
+            "{c}"
+        );
+        assert!(
+            csp(&with(|s| s.csp = "strict".into()), None)
+                .contains("script-src 'self' blob: 'wasm-unsafe-eval' 'unsafe-inline'")
+        );
         // An app's script host and the nonce, not one or the other.
         let mut s = d(&[("script-src", Directive::Set("'self' https://cdn.example".into()))]);
         (s.csp, s.nonce) = ("strict".into(), true);
@@ -273,6 +281,10 @@ mod tests {
         assert!(sent.contains(&format!("<script nonce=\"{n}\">a()")), "{sent}");
         assert_ne!(page.stamp(html).unwrap().1, csp, "per answer");
         // Everything else gets the strict policy without a nonce.
-        assert!(get(&page.headers, "content-security-policy").unwrap().contains("script-src 'self' blob: 'wasm-unsafe-eval' 'unsafe-inline'"));
+        assert!(
+            get(&page.headers, "content-security-policy")
+                .unwrap()
+                .contains("script-src 'self' blob: 'wasm-unsafe-eval' 'unsafe-inline'")
+        );
     }
 }

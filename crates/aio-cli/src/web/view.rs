@@ -32,7 +32,8 @@ fn view() -> View {
     use_live();
     let items = part(|b| &b.items);
     aio::head::use_head(move || {
-        aio::head::Head::title(format!("{} items", items.with(Vec::len))).meta(&[("name", "description"), ("content", "board")])
+        aio::head::Head::title(format!("{} items", items.with(Vec::len)))
+            .meta(&[("name", "description"), ("content", "board")])
     });
     let status = use_status();
     let link = memo(move || if status.get().online { "online" } else { "offline" });

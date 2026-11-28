@@ -125,7 +125,12 @@ pub(crate) struct Tx {
 #[allow(clippy::type_complexity)]
 pub(crate) struct BoundCode {
     pub declare: fn(&rusqlite::Connection, &[(&str, &Bound)]) -> std::result::Result<(), crate::store::Error>,
-    pub bind: fn(&rusqlite::Connection, &str, u32, &[Bound]) -> std::result::Result<Option<(Value, u32)>, crate::store::Error>,
+    pub bind: fn(
+        &rusqlite::Connection,
+        &str,
+        u32,
+        &[Bound],
+    ) -> std::result::Result<Option<(Value, u32)>, crate::store::Error>,
 }
 
 /// Whether a cell binds `db:` tables: its own, or an `#[aio_cell]`'s.

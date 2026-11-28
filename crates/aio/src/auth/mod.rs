@@ -240,7 +240,9 @@ impl Users {
         let changes = Some(auth.changes());
         let resolve = move |t: &str| match auth.session(t) {
             Ok(Some(s)) => Some(Known { user: s.user, role: s.role, extra: s.extra }),
-            Ok(None) => then.as_ref().and_then(|u| u.who(t)).map(|s| Known { user: s.user, role: s.role, extra: s.extra }),
+            Ok(None) => {
+                then.as_ref().and_then(|u| u.who(t)).map(|s| Known { user: s.user, role: s.role, extra: s.extra })
+            }
             Err(e) => {
                 eprintln!("[aio] sync: {e}");
                 None

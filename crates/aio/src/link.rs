@@ -3,11 +3,11 @@
 //! change, and calls. The same protocol runs over a WebSocket (`sync`, with
 //! `net`) and over the app's local door (`door`: frames on a private socket,
 //! in every build), so this user's tools reach any running app.
-use crate::patch;
 use crate::handle::Raw;
+use crate::patch;
+use crate::{By, Rejected, Result};
 #[cfg(feature = "server")]
 use crate::{Cell, Handle};
-use crate::{By, Rejected, Result};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -274,7 +274,12 @@ pub(crate) struct Calls;
 /// No server fns: a link that calls one is told so.
 pub(crate) fn no_calls() -> Calls {
     #[cfg(feature = "server")]
-    return crate::fns::Served { fns: Default::default(), account: None, known: None, from: (None, Default::default()) };
+    return crate::fns::Served {
+        fns: Default::default(),
+        account: None,
+        known: None,
+        from: (None, Default::default()),
+    };
     #[cfg(not(feature = "server"))]
     Calls
 }
@@ -648,7 +653,9 @@ impl Stale {
             Some((was, now)) if now > was => {
                 crate::warn!(cat: "vitals", "{who}: its screen lags {ms} ms: its changes go {now}x apart (were {was}x)")
             }
-            Some((was, now)) => crate::info!(cat: "vitals", "{who}: its screen caught up: its changes go {now}x apart (were {was}x)"),
+            Some((was, now)) => {
+                crate::info!(cat: "vitals", "{who}: its screen caught up: its changes go {now}x apart (were {was}x)")
+            }
             None => {}
         }
     }
@@ -740,9 +747,11 @@ impl Gate {
             }
             Gate::Local | Gate::Key => None,
             Gate::Known(k) => Some(k.now()),
-            Gate::Signed(a, t) => {
-                Some(live(a, t).ok_or_else(|| Rejected::coded(crate::Code::AccessDenied, "sign in first: this session ended"))?.role)
-            }
+            Gate::Signed(a, t) => Some(
+                live(a, t)
+                    .ok_or_else(|| Rejected::coded(crate::Code::AccessDenied, "sign in first: this session ended"))?
+                    .role,
+            ),
         };
         h.call_by(&crate::Caller { by: viewer.clone(), role }, from, method, args, op)
     }
@@ -763,9 +772,11 @@ impl Gate {
             Gate::Door => return h.ask_by(None, None, method, args, op, parts),
             Gate::Local | Gate::Key => None,
             Gate::Known(k) => Some(k.now()),
-            Gate::Signed(a, t) => {
-                Some(live(a, t).ok_or_else(|| Rejected::coded(crate::Code::AccessDenied, "sign in first: this session ended"))?.role)
-            }
+            Gate::Signed(a, t) => Some(
+                live(a, t)
+                    .ok_or_else(|| Rejected::coded(crate::Code::AccessDenied, "sign in first: this session ended"))?
+                    .role,
+            ),
         };
         h.ask_by(Some(&crate::Caller { by: viewer.clone(), role }), from, method, args, op, parts)
     }
@@ -1128,7 +1139,10 @@ impl Linked for Raw {
                 let st = self.store(|s| s.state_at(at)).map_err(|e| e.0)?;
                 st.to_json().map_err(|e| e.to_string())
             }
-            _ => self.store(|s| s.shape()).map(|shape| json!({ "v": self.kind().version, "shape": shape })).map_err(|e| e.0),
+            _ => self
+                .store(|s| s.shape())
+                .map(|shape| json!({ "v": self.kind().version, "shape": shape }))
+                .map_err(|e| e.0),
         }
     }
 }
@@ -1564,7 +1578,8 @@ pub(crate) fn peer(st: &dyn crate::kind::AnyCell, ask: &Value) -> Value {
         by: By::User(ask["user"].as_str().unwrap_or("peer").into()),
         role: ask["role"].as_str().map(String::from),
     };
-    let methods: Vec<Value> = k.methods
+    let methods: Vec<Value> = k
+        .methods
         .iter()
         .enumerate()
         .map(|(i, m)| {
@@ -1740,7 +1755,8 @@ mod tests {
                     10 => h.bump(r as i64 - 500),
                     11 if r % 20 == 0 => {
                         // A state loaded whole: no view made of the last one is reused.
-                        h.store(|s| s.load(&crate::By::System, serde_json::json!({ "n": r, "text": word(r) }))).map(|_| ())
+                        h.store(|s| s.load(&crate::By::System, serde_json::json!({ "n": r, "text": word(r) })))
+                            .map(|_| ())
                     }
                     _ => h.set_opt((r % 2 == 0).then(|| word(r))),
                 };

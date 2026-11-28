@@ -20,7 +20,9 @@ use std::path::Path;
 mod cell;
 #[cfg(feature = "updates")]
 mod updates;
-pub use cell::{Blocked, Data, Found, Offer, Phase, ProgressOf, Ready, Runtime, Step, Stub, can_apply, install, installed, veto};
+pub use cell::{
+    Blocked, Data, Found, Offer, Phase, ProgressOf, Ready, Runtime, Step, Stub, can_apply, install, installed, veto,
+};
 mod error;
 pub use error::UpdateError;
 #[cfg(all(feature = "updates", feature = "server"))]
@@ -167,11 +169,7 @@ pub fn check(m: &Manifest, trusted: &[String], expect: &Expect) -> Result<Vec<St
 /// a field this build doesn't know (a newer `ax release`'s) is signed too,
 /// so it is read past, never trusted unsigned. The manifest, and the keys
 /// to trust from now on.
-pub fn check_served(
-    bytes: &[u8],
-    trusted: &[String],
-    expect: &Expect,
-) -> Result<(Manifest, Vec<String>), UpdateError> {
+pub fn check_served(bytes: &[u8], trusted: &[String], expect: &Expect) -> Result<(Manifest, Vec<String>), UpdateError> {
     #[derive(Deserialize)]
     struct Served<'a> {
         #[serde(borrow)]
@@ -558,7 +556,9 @@ mod tests {
         };
         let p = sign_patches(&m, vec![patch("1.0.0", 4), patch("0.9.0", 5)], &k).unwrap();
         assert_eq!(patch_for(&p, &m, "1.0.0").unwrap(), &patch("1.0.0", 4));
-        assert!(patch_for(&p, &m, "1.0.1").unwrap_err().to_string().contains("none of its 2 patches starts from 1.0.1"));
+        assert!(
+            patch_for(&p, &m, "1.0.1").unwrap_err().to_string().contains("none of its 2 patches starts from 1.0.1")
+        );
         // Over half the release is not worth it.
         let big = sign_patches(&m, vec![patch("1.0.0", 6)], &k).unwrap();
         assert!(patch_for(&big, &m, "1.0.0").unwrap_err().to_string().contains("over half"));
@@ -585,7 +585,9 @@ mod tests {
         assert_eq!(check(&m, std::slice::from_ref(&public), &EXPECT).unwrap(), vec![public.clone()]);
         // No trust on first use: a key the app wasn't built with fails.
         let foreign = sign(release("1.1.0"), &other).unwrap();
-        assert!(check(&foreign, std::slice::from_ref(&public), &EXPECT).unwrap_err().to_string().contains("doesn't trust"));
+        assert!(
+            check(&foreign, std::slice::from_ref(&public), &EXPECT).unwrap_err().to_string().contains("doesn't trust")
+        );
         // Any field changed after signing breaks it.
         for change in [
             |r: &mut Release| r.sha256 = "cd".repeat(32),
@@ -672,7 +674,9 @@ mod tests {
         assert_eq!(git_remote("git+https://git.example/me/notes.git"), Some("https://git.example/me/notes.git"));
         assert_eq!(git_remote("git+ssh://git@git.example:2222/me/notes"), Some("ssh://git@git.example:2222/me/notes"));
         assert_eq!(git_remote("git+file:///srv/notes.git"), Some("file:///srv/notes.git"));
-        for bad in ["https://x.example/notes", "git+http://x.example/n", "git+https://", "git+ext::sh -c x", "github:me/n"] {
+        for bad in
+            ["https://x.example/notes", "git+http://x.example/n", "git+https://", "git+ext::sh -c x", "github:me/n"]
+        {
             assert_eq!(git_remote(bad), None, "{bad}");
         }
         let (a, b, c) = ("a".repeat(40), "b".repeat(40), "c".repeat(40));
@@ -714,7 +718,10 @@ mod tests {
         // Stripping minFrom off a signed release breaks its signature.
         let mut stripped = m.clone();
         stripped.release.min_from = None;
-        assert_eq!(check(&stripped, std::slice::from_ref(&public), &EXPECT).unwrap_err().to_string(), "its signature is wrong");
+        assert_eq!(
+            check(&stripped, std::slice::from_ref(&public), &EXPECT).unwrap_err().to_string(),
+            "its signature is wrong"
+        );
         let bad = sign(Release { min_from: Some("soon".into()), ..release("2.0.0") }, &k).unwrap();
         assert_eq!(
             check(&bad, std::slice::from_ref(&public), &EXPECT).unwrap_err().to_string(),
@@ -786,7 +793,10 @@ mod tests {
         // As `ax release` writes it: pretty, no minFrom, no commit.
         let served = serde_json::to_string_pretty(&sign(release("1.1.0"), &k).unwrap()).unwrap();
         let old: v02::Manifest = serde_json::from_str(&served).expect("aio-rs 0.2 parses it");
-        assert!(verify(&old.key, &serde_json::to_vec(&old.release).unwrap(), &old.signature), "and checks its signature");
+        assert!(
+            verify(&old.key, &serde_json::to_vec(&old.release).unwrap(), &old.signature),
+            "and checks its signature"
+        );
         assert!(check_served(served.as_bytes(), trusted, &EXPECT).is_ok());
         // A field a later ax signs in: read past, the signature over it all.
         let mut later: serde_json::Value = serde_json::from_str(&served).unwrap();
@@ -806,7 +816,10 @@ mod tests {
         // Verified before it is read: a release that isn't one, unsigned, is a wrong signature.
         let mut odd: serde_json::Value = serde_json::from_str(&served).unwrap();
         odd["release"]["size"] = "big".into();
-        assert_eq!(check_served(&serde_json::to_vec(&odd).unwrap(), trusted, &EXPECT).unwrap_err().to_string(), "its signature is wrong");
+        assert_eq!(
+            check_served(&serde_json::to_vec(&odd).unwrap(), trusted, &EXPECT).unwrap_err().to_string(),
+            "its signature is wrong"
+        );
         // Whitespace inside a string is the release's own.
         assert_eq!(compact("{ \"a\" : \"x y\\\" z\" ,\n \"b\": [1, 2] }"), b"{\"a\":\"x y\\\" z\",\"b\":[1,2]}");
     }

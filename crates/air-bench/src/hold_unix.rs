@@ -39,8 +39,8 @@ impl List {
 
 mod on_air {
     use super::{List, ListCalls, rows};
-    use air::{Key, KeyboardEvent, View, rsx};
     use aio::CellData;
+    use air::{Key, KeyboardEvent, View, rsx};
 
     thread_local!(static CELL: aio::Handle<List> = aio::Handle::memory());
 

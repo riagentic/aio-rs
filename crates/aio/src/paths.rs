@@ -301,7 +301,8 @@ fn only_me_dir(d: &std::path::Path) -> io::Result<()> {
     let owner = unsafe {
         use std::ptr::null_mut as null;
         let info = OWNER_SECURITY_INFORMATION;
-        let got = GetNamedSecurityInfoW(wide.as_ptr(), SE_FILE_OBJECT, info, &mut owner, null(), null(), null(), &mut psd);
+        let got =
+            GetNamedSecurityInfoW(wide.as_ptr(), SE_FILE_OBJECT, info, &mut owner, null(), null(), null(), &mut psd);
         if got != 0 {
             return Err(io::Error::from_raw_os_error(got as i32));
         }
@@ -952,7 +953,13 @@ pub fn plan(id: &str, port_of: Option<(&str, &crate::config::Home)>, ask: &Ask, 
 /// dir` (aio's `appDir`) is any app's base home, under `AIORT_DATA` and
 /// `--instance`, over the default (a ported app's: after its own rules,
 /// over `AIO_APPS_DIR`).
-pub fn plan_in(id: &str, port_of: Option<&str>, rules: &crate::config::Home, ask: &Ask, env: Env) -> Result<Plan, String> {
+pub fn plan_in(
+    id: &str,
+    port_of: Option<&str>,
+    rules: &crate::config::Home,
+    ask: &Ask,
+    env: Env,
+) -> Result<Plan, String> {
     id_ok(id).map_err(|e| e.to_string())?;
     let port_of = port_of.map(|a| (a, rules));
     if let Some(n) = &ask.instance
@@ -1087,9 +1094,7 @@ fn logs_of(dir: Option<&str>, p: &Plan, user: &std::path::Path) -> PathBuf {
             Some(d),
             "default" | "[home] dir" | "[home] env" | "[home] portable" | "[home] dev" | "AIO_APPS_DIR"
             | "AIORT_APPS_DIR",
-        ) => {
-            crate::compat::data::expand(d, user)
-        }
+        ) => crate::compat::data::expand(d, user),
         _ => p.logs.clone(),
     }
 }
@@ -1179,7 +1184,8 @@ mod tests {
         use std::os::windows::ffi::OsStrExt;
         use windows_sys::Win32::Foundation::LocalFree;
         use windows_sys::Win32::Security::Authorization::{
-            ConvertSecurityDescriptorToStringSecurityDescriptorW, GetNamedSecurityInfoW, SDDL_REVISION_1, SE_FILE_OBJECT,
+            ConvertSecurityDescriptorToStringSecurityDescriptorW, GetNamedSecurityInfoW, SDDL_REVISION_1,
+            SE_FILE_OBJECT,
         };
         use windows_sys::Win32::Security::DACL_SECURITY_INFORMATION;
         let wide: Vec<u16> = p.as_os_str().encode_wide().chain([0]).collect();
@@ -1188,8 +1194,14 @@ mod tests {
         unsafe {
             use std::ptr::null_mut as null;
             let info = DACL_SECURITY_INFORMATION;
-            assert_eq!(GetNamedSecurityInfoW(wide.as_ptr(), SE_FILE_OBJECT, info, null(), null(), null(), null(), &mut sd), 0);
-            assert_ne!(ConvertSecurityDescriptorToStringSecurityDescriptorW(sd, SDDL_REVISION_1, info, &mut s, null()), 0);
+            assert_eq!(
+                GetNamedSecurityInfoW(wide.as_ptr(), SE_FILE_OBJECT, info, null(), null(), null(), null(), &mut sd),
+                0
+            );
+            assert_ne!(
+                ConvertSecurityDescriptorToStringSecurityDescriptorW(sd, SDDL_REVISION_1, info, &mut s, null()),
+                0
+            );
             let n = (0..).take_while(|&i| *s.add(i) != 0).count();
             let sddl = String::from_utf16_lossy(std::slice::from_raw_parts(s, n));
             LocalFree(s.cast());
@@ -1308,7 +1320,8 @@ mod tests {
         drop(s);
         // Outside it, the person's: `HOME`, else `USERPROFILE` (read through a
         // given environment: other tests' sandboxes come and go meanwhile).
-        let of = |vars: &'static [(&str, &str)]| move |k: &str| vars.iter().find(|v| v.0 == k).map(|v| PathBuf::from(v.1));
+        let of =
+            |vars: &'static [(&str, &str)]| move |k: &str| vars.iter().find(|v| v.0 == k).map(|v| PathBuf::from(v.1));
         assert_eq!(home_in(&of(&[("HOME", "/h"), ("USERPROFILE", "/u")])), PathBuf::from("/h"));
         assert_eq!(home_in(&of(&[("USERPROFILE", "/u")])), PathBuf::from("/u"));
     }
@@ -1326,8 +1339,8 @@ mod tests {
         assert_eq!(refused(&["--profil=x"]).as_deref(), Some("--profil: no such flag (did you mean --profile?)"));
         for fine in [
             &["--verbose", "--seed=4", "--profile=w", "--route=/a", "--quit"][..],
-            &["--trace-warnings"],     // far from every name: the app's (or Electron's) own
-            &["--", "--verbos"],       // after `--`: the app's alone
+            &["--trace-warnings"], // far from every name: the app's (or Electron's) own
+            &["--", "--verbos"],   // after `--`: the app's alone
             &["verbos", "-v"],
         ] {
             assert_eq!(refused(fine), None, "{fine:?}");
@@ -1344,10 +1357,16 @@ mod tests {
         };
         let home = with(&[("HOME", "/u")]);
         assert_eq!(electron_store_in("linux", &home), p("/u/.local/share/aio/electron"));
-        assert_eq!(electron_store_in("linux", &with(&[("HOME", "/u"), ("XDG_DATA_HOME", "/x/")])), p("/x/aio/electron"));
+        assert_eq!(
+            electron_store_in("linux", &with(&[("HOME", "/u"), ("XDG_DATA_HOME", "/x/")])),
+            p("/x/aio/electron")
+        );
         assert_eq!(electron_store_in("macos", &home), p("/u/Library/Application Support/aio/electron"));
         assert_eq!(electron_store_in("windows", &with(&[("USERPROFILE", "/w")])), p("/w/AppData/Local/aio/electron"));
-        assert_eq!(electron_store_in("windows", &with(&[("LOCALAPPDATA", "/l"), ("HOME", "/u")])), p("/l/aio/electron"));
+        assert_eq!(
+            electron_store_in("windows", &with(&[("LOCALAPPDATA", "/l"), ("HOME", "/u")])),
+            p("/l/aio/electron")
+        );
         // The override wins on every OS, made absolute.
         for os in ["linux", "macos", "windows"] {
             let moved = electron_store_in(os, &with(&[("HOME", "/u"), ("AIO_SHARED_ELECTRON_DIR", "rel/store")]));
@@ -1635,7 +1654,11 @@ mod tests {
         assert_eq!(at(port_of, &[], &[("AIO_APPS_DIR", "/srv")]).unwrap().0, "/srv/notes-v1/data");
         let dev = s("/u/.notes-v1-dev/data", "/u/.notes-v1-dev/cache", Some("dev"), "AIO_PROFILE");
         assert_eq!(at(port_of, &[], &[("AIO_PROFILE", "dev")]), dev);
-        assert_eq!(at(port_of, &["--home=~/.notes-v1-qa"], &[]).unwrap().2, Some("qa".into()), "a profile's folder is it");
+        assert_eq!(
+            at(port_of, &["--home=~/.notes-v1-qa"], &[]).unwrap().2,
+            Some("qa".into()),
+            "a profile's folder is it"
+        );
         let inst = at(port_of, &["--instance=a1"], &[("AIO_APPS_DIR", "/srv")]).unwrap();
         assert_eq!((inst.0.as_str(), inst.3), ("/u/.aio-instances/a1/notes-v1/data", "--instance"));
         for bad in ["--instance=..", "--instance=a/b", "--instance=", "--instance=c:x"] {
@@ -1652,7 +1675,10 @@ mod tests {
         let rules = crate::config::Home { dir: Some("~/notes-home".into()), ..Default::default() };
         let at = |port_of, a: &[&str], env: Env| plan_in("notes", port_of, &rules, &Ask::parse(&args(a)).unwrap(), env);
         let p = at(None, &[], &user).unwrap();
-        assert_eq!((p.data, p.cache, p.from), ("/u/notes-home/data".into(), "/u/notes-home/cache".into(), "[home] dir"));
+        assert_eq!(
+            (p.data, p.cache, p.from),
+            ("/u/notes-home/data".into(), "/u/notes-home/cache".into(), "[home] dir")
+        );
         assert_eq!(at(None, &["--profile=qa"], &user).unwrap().data, PathBuf::from("/u/notes-home-qa/data"));
         let boxed = |k: &str| (k == "AIORT_DATA").then(|| PathBuf::from("/box")).or_else(|| user(k));
         assert_eq!(at(None, &[], &boxed).unwrap().from, "AIORT_DATA", "a sandbox wins");
@@ -1663,17 +1689,27 @@ mod tests {
         let root = |k: &str| (k == "AIORT_APPS_DIR").then(|| PathBuf::from("/srv/apps")).or_else(|| user(k));
         let none = crate::config::Home::default();
         let p = plan_in("notes", None, &none, &Ask::default(), &root).unwrap();
-        assert_eq!((p.data, p.cache, p.from), ("/srv/apps/notes/data".into(), "/srv/apps/notes/cache".into(), "AIORT_APPS_DIR"));
+        assert_eq!(
+            (p.data, p.cache, p.from),
+            ("/srv/apps/notes/data".into(), "/srv/apps/notes/cache".into(), "AIORT_APPS_DIR")
+        );
         assert_eq!(at(None, &[], &root).unwrap().from, "[home] dir");
         // [app] profiles = false: one home.
         assert!(one_home(false, "--profile").unwrap_err().contains("[app] profiles = false"));
         assert!(one_home(false, "AIORT_PROFILE").is_err() && one_home(false, "--home").is_err());
-        assert!(one_home(false, "--instance").is_ok() && one_home(false, "default").is_ok() && one_home(true, "--profile").is_ok());
+        assert!(
+            one_home(false, "--instance").is_ok()
+                && one_home(false, "default").is_ok()
+                && one_home(true, "--profile").is_ok()
+        );
         // [log] dir: the own home's logs only.
         let own = at(None, &[], &user).unwrap();
         assert_eq!(logs_of(Some("~/logs/notes"), &own, std::path::Path::new("/u")), PathBuf::from("/u/logs/notes"));
         let qa = at(None, &["--profile=qa"], &user).unwrap();
-        assert_eq!(logs_of(Some("/var/log/notes"), &qa, std::path::Path::new("/u")), PathBuf::from("/u/notes-home-qa/logs"));
+        assert_eq!(
+            logs_of(Some("/var/log/notes"), &qa, std::path::Path::new("/u")),
+            PathBuf::from("/u/notes-home-qa/logs")
+        );
         assert_eq!(logs_of(None, &own, std::path::Path::new("/u")), PathBuf::from("/u/notes-home/logs"));
     }
 

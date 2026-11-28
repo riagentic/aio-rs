@@ -41,7 +41,10 @@ pub fn set_usb(usb: &[String]) {
 /// held: any)?
 #[cfg(feature = "usb")]
 pub(crate) fn usb_allows(vendor: u16, product: u16) -> bool {
-    USB.read().unwrap_or_else(|e| e.into_inner()).as_deref().is_none_or(|u| aio_config::capabilities::allows_usb(u, vendor, product))
+    USB.read()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_deref()
+        .is_none_or(|u| aio_config::capabilities::allows_usb(u, vendor, product))
 }
 
 /// A UI test's hold (`TestUi`): this machine and `hosts`, besides the hosts

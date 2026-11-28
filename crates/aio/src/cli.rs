@@ -1017,7 +1017,8 @@ mod cursor {
                     }
                     libc::SIG_IGN => {}
                     f if old.sa_flags & libc::SA_SIGINFO != 0 => {
-                        let f: extern "C" fn(libc::c_int, *mut libc::siginfo_t, *mut libc::c_void) = std::mem::transmute(f);
+                        let f: extern "C" fn(libc::c_int, *mut libc::siginfo_t, *mut libc::c_void) =
+                            std::mem::transmute(f);
                         f(sig, info, cx)
                     }
                     f => std::mem::transmute::<libc::sighandler_t, extern "C" fn(libc::c_int)>(f)(sig),
@@ -1121,7 +1122,14 @@ mod tests {
         assert!(refused(&["add", "--also", "300"]).starts_with("--also expects a u8"));
         assert!(refused(&["ad"]).contains("did you mean add"));
         let help = Opts::spec().help();
-        for line in ["notes on the command line", "-t, --tag=<text>", "--limit=<number>", "at most this many (default: \"20\")", "--dry-run", "--also=<u8>"] {
+        for line in [
+            "notes on the command line",
+            "-t, --tag=<text>",
+            "--limit=<number>",
+            "at most this many (default: \"20\")",
+            "--dry-run",
+            "--also=<u8>",
+        ] {
             assert!(help.contains(line), "{line} in {help}");
         }
         assert_eq!(Opts::parse(&["--version"]), Err(Stop::Say("notes 0.1.0".into())));
@@ -1206,7 +1214,8 @@ mod tests {
             ("int", libc::SIG_IGN, Some(3), None),
         ] {
             let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
-            cmd.args(["--exact", "cli::tests::cursor_child", "--nocapture", "--test-threads=1"]).env("AIO_TEST_CURSOR", how);
+            cmd.args(["--exact", "cli::tests::cursor_child", "--nocapture", "--test-threads=1"])
+                .env("AIO_TEST_CURSOR", how);
             // SAFETY: only signal(), async-signal-safe, between fork and exec.
             unsafe {
                 cmd.pre_exec(move || {

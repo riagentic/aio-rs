@@ -209,7 +209,10 @@ mod tests {
         m.ran(Duration::from_millis(2), 71_200);
         let w = m.report_window(80_000, 60_000);
         assert_eq!(w["windowS"], 60.0, "the window asked for, since the app saw things before it");
-        assert_eq!((w["pushes"].as_u64(), w["bytes"].as_u64(), w["fullResends"].as_u64()), (Some(2), Some(200), Some(0)));
+        assert_eq!(
+            (w["pushes"].as_u64(), w["bytes"].as_u64(), w["fullResends"].as_u64()),
+            (Some(2), Some(200), Some(0))
+        );
         assert_eq!((w["calls"].as_u64(), w["p95Ms"].as_f64()), (Some(1), Some(2.0)));
         assert_eq!(w["keys"][0]["key"], "count");
         assert_eq!(m.report(80_000)["pushes"], 3, "the whole meter still counts all");
@@ -217,7 +220,11 @@ mod tests {
         assert_eq!(m.report_window(12_000, 60_000)["windowS"], 2.0);
         // An hour back at most; older seconds go.
         m.sent(&patch, 100, 10_000 + KEPT + 1);
-        assert!(m.recent.iter().all(|s| s.since > 10_000), "{:?}", m.recent.iter().map(|s| s.since).collect::<Vec<_>>());
+        assert!(
+            m.recent.iter().all(|s| s.since > 10_000),
+            "{:?}",
+            m.recent.iter().map(|s| s.since).collect::<Vec<_>>()
+        );
     }
 
     #[test]

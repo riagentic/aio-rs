@@ -443,7 +443,8 @@ pub async fn mint(data: &std::path::Path, plain: bool) -> std::io::Result<String
         Box::new(tcp)
     };
     let (status, v) =
-        crate::http::request(s, "127.0.0.1", "/__aio/pin", Some(&key), Some(&serde_json::json!({ "plain": plain }))).await?;
+        crate::http::request(s, "127.0.0.1", "/__aio/pin", Some(&key), Some(&serde_json::json!({ "plain": plain })))
+            .await?;
     match v["pin"].as_str() {
         Some(pin) if status == 200 => Ok(pin.to_string()),
         _ => Err(refused(status, &v)),

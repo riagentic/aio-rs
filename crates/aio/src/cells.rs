@@ -281,7 +281,9 @@ fn isolated(var: Option<&str>, ids: &[&'static str]) -> std::result::Result<Opti
     for n in var.split(',').map(str::trim).filter(|n| !n.is_empty()) {
         match ids.iter().find(|i| **i == n) {
             Some(i) => only.push(*i),
-            None => return Err(format!("AIORT_ISOLATE names `{n}`, no cell of this app; its cells: {}", ids.join(", "))),
+            None => {
+                return Err(format!("AIORT_ISOLATE names `{n}`, no cell of this app; its cells: {}", ids.join(", ")));
+            }
         }
     }
     Ok(Some(only))

@@ -82,7 +82,10 @@ mod tests {
             "ffconcat version 1.0\nfile 'a.jpg'\nduration 0.040\nfile 'b.jpg'\nduration 0.001\nfile 'c.jpg'\nduration 0.960\nfile 'c.jpg'\n"
         );
         assert_eq!(plan(&[], ms(5)).unwrap(), "ffconcat version 1.0\n");
-        assert_eq!(plan(&[f("it's.png", 0)], ms(1)).unwrap(), "ffconcat version 1.0\nfile 'it'\\''s.png'\nduration 0.001\nfile 'it'\\''s.png'\n");
+        assert_eq!(
+            plan(&[f("it's.png", 0)], ms(1)).unwrap(),
+            "ffconcat version 1.0\nfile 'it'\\''s.png'\nduration 0.001\nfile 'it'\\''s.png'\n"
+        );
         for name in ["a\nb.png", "a\rb.png"] {
             assert!(plan(&[f(name, 0)], ms(1)).unwrap_err().contains("a line break"), "{name:?}");
         }

@@ -25,10 +25,7 @@ pub enum UpdateError {
     UnsignedPatches,
     /// The release served at `url` was refused, and why (a runtime's
     /// [`check_served`](super::check_served) of what it downloaded).
-    Refused {
-        url: String,
-        why: Box<UpdateError>,
-    },
+    Refused { url: String, why: Box<UpdateError> },
     /// A manifest format this build doesn't read (a newer `ax release`'s).
     Format(u32),
     /// A release for another app, channel, OS or CPU (`what`: `app`,
@@ -39,10 +36,7 @@ pub enum UpdateError {
     /// Its `minFrom` is not a version.
     MinFrom(String),
     /// Bytes that aren't a manifest, or a release (`what`), as JSON.
-    Malformed {
-        what: &'static str,
-        error: serde_json::Error,
-    },
+    Malformed { what: &'static str, error: serde_json::Error },
     /// The patch list is for another release (or another build of it).
     PatchesForAnotherRelease,
     /// None of the release's patches starts from the version installed: the

@@ -940,18 +940,32 @@ mod tests {
         assert_eq!(kinds(&mut b, "budget:method", QUIET_MS), Some(2), "the next one says how many were held");
         assert_eq!(kinds(&mut b, "budget:method", 3 * QUIET_MS), Some(0), "a quiet kind carries no count");
         for i in 0..RECENT + 10 {
-            b.publish(&format!("mine:{i}"), &format!("mine:{i}"), &"x".repeat(5000), Severity::Warn, 100 * QUIET_MS, vec![]);
+            b.publish(
+                &format!("mine:{i}"),
+                &format!("mine:{i}"),
+                &"x".repeat(5000),
+                Severity::Warn,
+                100 * QUIET_MS,
+                vec![],
+            );
         }
         assert_eq!(b.recent.len(), RECENT, "capped");
         assert_eq!((b.recent[0].kind.as_str(), b.recent[0].message.len()), ("mine:10", 2000));
         // Stale kinds go when there are many: the map is bounded too.
         for i in 0..2000 {
-            b.publish(&format!("flood:{i}"), &format!("flood:{i}"), "m", Severity::Warn, 200 * QUIET_MS + i * 10, vec![]);
+            b.publish(
+                &format!("flood:{i}"),
+                &format!("flood:{i}"),
+                "m",
+                Severity::Warn,
+                200 * QUIET_MS + i * 10,
+                vec![],
+            );
         }
         assert!(b.last.len() <= 1024 + 1, "{}", b.last.len());
     }
 
-        #[test]
+    #[test]
     fn a_clients_diagnostic_is_relayed_bounded_and_never_echoed() {
         let mut w = (0, 0);
         let d = json!({ "kind": "window:frozen", "message": "token=abc stuck", "held": 3 });
@@ -974,7 +988,14 @@ mod tests {
             ["panic", "tripped", "budget:method", "budget:effect", "effect:timeout", "degraded:sync"].map(Problem::of);
         assert_eq!(
             codes,
-            [Problem::Panic, Problem::Tripped, Problem::BudgetMethod, Problem::BudgetEffect, Problem::EffectTimeout, Problem::Degraded]
+            [
+                Problem::Panic,
+                Problem::Tripped,
+                Problem::BudgetMethod,
+                Problem::BudgetEffect,
+                Problem::EffectTimeout,
+                Problem::Degraded
+            ]
         );
         assert_eq!((Problem::of("budget:other"), Problem::of("mine")), (Problem::Other, Problem::Other));
         assert!(Problem::Panic.tip().unwrap().contains("aio::reject!"));

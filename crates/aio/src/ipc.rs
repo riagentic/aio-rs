@@ -594,7 +594,9 @@ mod tests {
             ConvertSecurityDescriptorToStringSecurityDescriptorW, ConvertStringSidToSidW, GetSecurityInfo,
             SDDL_REVISION_1, SE_KERNEL_OBJECT,
         };
-        use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, EqualSid, ImpersonateAnonymousToken, RevertToSelf};
+        use windows_sys::Win32::Security::{
+            DACL_SECURITY_INFORMATION, EqualSid, ImpersonateAnonymousToken, RevertToSelf,
+        };
         use windows_sys::Win32::System::Threading::GetCurrentThread;
         let a = addr(Path::new("x"), &format!("acl{}", std::process::id()));
         let l = Listener::bind(&a).unwrap();

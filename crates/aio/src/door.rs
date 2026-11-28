@@ -62,7 +62,8 @@ pub fn open(app: &str, data: &std::path::Path) -> Vec<String> {
         ),
         false => (dir, "cell-".to_string()),
     };
-    let names = std::fs::read_dir(at).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned());
+    let names =
+        std::fs::read_dir(at).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned());
     let mut cells: Vec<String> =
         names.filter_map(|n| Some(n.strip_prefix(&prefix)?.trim_end_matches(".sock").to_string())).collect();
     cells.sort();
@@ -231,7 +232,14 @@ mod tests {
         let l = crate::ipc::Listener::bind(&addr).unwrap();
         let h = Handle::<Vault>::memory();
         h.store(|s| s.load(&crate::By::System, serde_json::json!({ "n": 1, "secret": "key" }))).unwrap();
-        tokio::spawn(serve_with(h.raw.clone(), l, Limits::default(), crate::link::no_calls(), operator, Default::default()));
+        tokio::spawn(serve_with(
+            h.raw.clone(),
+            l,
+            Limits::default(),
+            crate::link::no_calls(),
+            operator,
+            Default::default(),
+        ));
         let mut s = crate::ipc::connect(&addr).await.unwrap();
         tokio::io::AsyncWriteExt::write_u8(&mut s, VERSION).await.unwrap();
         let mut f = frames(s);
@@ -274,5 +282,4 @@ mod tests {
         assert!(got[0]["err"].is_null(), "{}", got[0]);
         assert!(got[2..].iter().all(|g| g["err"].is_null()), "{got:?}");
     }
-
 }

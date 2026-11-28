@@ -147,7 +147,8 @@ pub fn hint(s: &Snapshot, t: &Vitals, loopback: bool) -> Option<Hint> {
         });
     }
     if tr.status == Status::Frozen && r.status == Status::Healthy && lp.layer.status == Status::Healthy {
-        let evidence = format!("transport frozen: {} ms (threshold: {} ms)", tr.measured, t.transport.frozen.as_millis());
+        let evidence =
+            format!("transport frozen: {} ms (threshold: {} ms)", tr.measured, t.transport.frozen.as_millis());
         return Some(match loopback {
             true => Hint {
                 cause: format!(
@@ -221,7 +222,12 @@ static NOW: Mutex<Option<Now>> = Mutex::new(None);
 
 fn now<R>(f: impl FnOnce(&mut Now) -> R) -> R {
     let mut g = NOW.lock().unwrap_or_else(|e| e.into_inner());
-    let n = g.get_or_insert_with(|| Now { snap: Snapshot::default(), loopback: false, link: None, freezes: Default::default() });
+    let n = g.get_or_insert_with(|| Now {
+        snap: Snapshot::default(),
+        loopback: false,
+        link: None,
+        freezes: Default::default(),
+    });
     f(n)
 }
 
@@ -485,7 +491,8 @@ pub fn says(step: Status, lp: &Loop, t: &Vitals) -> String {
     let (snap, loopback) = snapshot();
     let snap = Snapshot { event_loop: lp.clone(), ..snap };
     let slow = lp.last.as_ref().filter(|(_, ms)| Duration::from_millis(*ms) > t.event_loop.degraded);
-    let h = hint(&snap, t, loopback).map(|h| h.cause).or_else(|| slow.map(|(c, ms)| format!("the call {c} took {ms} ms")));
+    let h =
+        hint(&snap, t, loopback).map(|h| h.cause).or_else(|| slow.map(|(c, ms)| format!("the call {c} took {ms} ms")));
     if let Some(h) = h.filter(|_| t.hints) {
         line += &format!(" · likely: {h}");
     }
@@ -548,7 +555,9 @@ mod tests {
         let spans = cfg("[vitals.transport]\ndegraded = \"250ms\"\nwarning = 1000\nfrozen = \"5s\"").unwrap().vitals;
         assert_eq!(spans.transport, Tier { degraded: ms(250), warning: ms(1000), frozen: ms(5000) });
         assert_eq!(spans.transport.grade(4999), Status::Warning);
-        assert!(cfg("[vitals.loop]\ndegraded = \"1.5s\"\nwarning = \"2s\"\nfrozen = \"3s\"").unwrap_err().contains("1.5s"));
+        assert!(
+            cfg("[vitals.loop]\ndegraded = \"1.5s\"\nwarning = \"2s\"\nfrozen = \"3s\"").unwrap_err().contains("1.5s")
+        );
         // A queue is a count of effects, never a span.
         assert!(cfg("[vitals.queue]\ndegraded = \"1s\"\nwarning = 2\nfrozen = 3").is_err());
         assert_eq!(cfg("[vitals.queue]\ndegraded = 1\nwarning = 2\nfrozen = 3").unwrap().vitals.queue.frozen, 3);
@@ -627,8 +636,12 @@ mod tests {
             render_step("INFO  [page] [vitals] render recovered: an update painted in 12 ms"),
             Some((Status::Recovered, 12))
         );
-        assert_eq!(render_step("WARN  [page] [vitals] render warning: an update took 600 ms to paint"), Some((Status::Warning, 600)));
-        for no in ["WARN  [app] [vitals] render frozen: an update took 1 ms", "[page] [vitals] render slow: 3 ms", "x"] {
+        assert_eq!(
+            render_step("WARN  [page] [vitals] render warning: an update took 600 ms to paint"),
+            Some((Status::Warning, 600))
+        );
+        for no in ["WARN  [app] [vitals] render frozen: an update took 1 ms", "[page] [vitals] render slow: 3 ms", "x"]
+        {
             assert_eq!(render_step(no), None, "{no}");
         }
     }
@@ -666,7 +679,16 @@ mod tests {
         // The worst link is the transport; when it goes, the layer is healthy again.
         linked(7, true, Layer { status: Status::Frozen, measured: 4000, since: Some(1) });
         linked(8, false, Layer { status: Status::Healthy, measured: 10, since: None });
-        assert_eq!(snapshot(), (Snapshot { transport: Layer { status: Status::Frozen, measured: 4000, since: Some(1) }, ..snapshot().0 }, true));
+        assert_eq!(
+            snapshot(),
+            (
+                Snapshot {
+                    transport: Layer { status: Status::Frozen, measured: 4000, since: Some(1) },
+                    ..snapshot().0
+                },
+                true
+            )
+        );
         unlinked(7);
         assert_eq!(snapshot().0.transport.status, Status::Healthy);
     }
@@ -716,7 +738,10 @@ mod tests {
             v["clients"][0],
             serde_json::json!({ "id": 1, "cell": "notes", "status": "healthy", "gap": 800, "lastPayloadBytes": 40, "totalBytes": 900 })
         );
-        assert_eq!((v["clients"][1]["status"].as_str(), v["clients"][1]["frozenFor"].as_u64()), (Some("frozen"), Some(2500)));
+        assert_eq!(
+            (v["clients"][1]["status"].as_str(), v["clients"][1]["frozenFor"].as_u64()),
+            (Some("frozen"), Some(2500))
+        );
         assert_eq!(v["cellSizes"], serde_json::json!({ "notes": 128, "wallet": 4096 }));
         assert_eq!(v["breakers"], serde_json::json!(["wallet"]));
     }
@@ -726,7 +751,6 @@ mod tests {
         let before = DRAINED.load(Ordering::Relaxed);
         drop([Waiting::new(), Waiting::new(), Waiting::new()]);
         assert!(DRAINED.load(Ordering::Relaxed) >= before + 3);
-
     }
 
     #[test]

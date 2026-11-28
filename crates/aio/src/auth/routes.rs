@@ -244,8 +244,7 @@ impl Doors {
                 "me" => {
                     let user = self.caller(bearer).map_err(fail)?.map(|u| json!({ "id": u.id, "role": u.role }));
                     let (mail, oidc) = (self.mail.is_some(), self.oidc.is_some());
-                    let features =
-                        json!({ "signup": self.auth.policy().signup, "totp": self.auth.policy().totp, "oidc": oidc, "mail": mail });
+                    let features = json!({ "signup": self.auth.policy().signup, "totp": self.auth.policy().totp, "oidc": oidc, "mail": mail });
                     Ok((200, json!({ "user": user, "features": features })))
                 }
                 _ => Err(err(404, "unknown_auth_route")),
@@ -403,7 +402,8 @@ impl Doors {
                         let u = self.auth.user(id).map_err(fail)?.filter(|u| !u.id.starts_with(super::EXTERNAL_PREFIX));
                         let subject = u.as_ref().map_or(DECOY, |u| u.id.as_str());
                         let to = u.as_ref().and_then(|u| u.email.clone());
-                        let token = self.auth.one_shot_with("reset", subject, super::RESET_MS, to.as_deref()).map_err(fail)?;
+                        let token =
+                            self.auth.one_shot_with("reset", subject, super::RESET_MS, to.as_deref()).map_err(fail)?;
                         if let Some(to) = to {
                             let text = format!(
                                 "Your password reset token (valid 15 minutes): {token}\n\nPOST {{ token, password }} to /__aio/auth/reset."
@@ -541,7 +541,8 @@ pub(crate) fn router(doors: Arc<Doors>) -> axum::Router {
             let cookie = doors.cookie(&op, status, &v, &headers).filter(|_| jar);
             // A page that keeps its session in the cookie only gets no token to hold.
             let mut v = v;
-            if jar && headers.get(super::client::SESSION_HEADER).is_some_and(|h| h == "cookie")
+            if jar
+                && headers.get(super::client::SESSION_HEADER).is_some_and(|h| h == "cookie")
                 && let Some(o) = v.as_object_mut()
             {
                 o.remove("token");

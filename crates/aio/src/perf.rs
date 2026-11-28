@@ -351,7 +351,10 @@ mod tests {
         // Alone in a process of its own: the suite's other tests share the
         // meters' locks and caches (0.6 us beside them here, 0.4 us alone).
         if std::env::var_os("AIO_PERF_ALONE").is_none() {
-            let name = format!("{}::a_calls_accounting_costs_under_two_microseconds", module_path!().split_once("::").unwrap().1);
+            let name = format!(
+                "{}::a_calls_accounting_costs_under_two_microseconds",
+                module_path!().split_once("::").unwrap().1
+            );
             let out = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", &name, "--nocapture", "--test-threads", "1"])
                 .env("AIO_PERF_ALONE", "1")
