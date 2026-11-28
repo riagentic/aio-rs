@@ -851,7 +851,8 @@ pub fn plan_in(id: &str, port_of: Option<&str>, rules: &crate::config::Home, ask
     id_ok(id).map_err(|e| e.to_string())?;
     let port_of = port_of.map(|a| (a, rules));
     if let Some(n) = &ask.instance
-        && (n.is_empty() || n.contains(['/', '\\']) || n == "." || n == "..")
+        // `:` too: on Windows `c:x` is a drive's folder, joined over the base.
+        && (n.is_empty() || n.contains(['/', '\\', ':']) || n == "." || n == "..")
     {
         return Err(format!("--instance needs a simple name: --instance=agent1 (got {n:?})"));
     }
@@ -1446,7 +1447,7 @@ mod tests {
         assert_eq!(at(port_of, &["--home=~/.notes-v1-qa"], &[]).unwrap().2, Some("qa".into()), "a profile's folder is it");
         let inst = at(port_of, &["--instance=a1"], &[("AIO_APPS_DIR", "/srv")]).unwrap();
         assert_eq!((inst.0.as_str(), inst.3), ("/u/.aio-instances/a1/notes-v1/data", "--instance"));
-        for bad in ["--instance=..", "--instance=a/b", "--instance="] {
+        for bad in ["--instance=..", "--instance=a/b", "--instance=", "--instance=c:x"] {
             assert!(at(port_of, &[bad], &[]).unwrap_err().contains("simple name"), "{bad}");
         }
         assert!(at(port_of, &["--home=/x", "--profile=dev"], &[]).unwrap_err().contains("two different folders"));
