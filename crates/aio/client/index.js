@@ -12,6 +12,10 @@ const DONE_MAX = 1024;
 /** A muxed link heard nothing for this long (ms) is dead: the server pings every 2 s. */
 export const DEAD = 5000;
 const MUX = "aio-mux";
+/** A copy's new state waits this long (ms) to be kept: one write for the patches in between. */
+export const KEEP_MS = 500;
+/** Each kept copy's write still waiting, by storage key: a read of it writes it first. */
+const unsaved = new Map();
 
 /** The server's `/ws` for a page at `loc` (its `?token=` passed on). */
 export function wsUrl(loc) {
@@ -321,8 +325,14 @@ function open({ id, v, paths }, link, saved) {
     listeners.forEach((f) => f());
   };
   let snap = { state: view, status: status() };
-  const keep = () => {
-    if (!saved || view === undefined) return;
+  // The copy is kept at once when its waiting calls (or its user) changed,
+  // so no call is lost to a closed tab or a crash; a new state alone waits
+  // KEEP_MS for those after it, and is written as the page hides or goes.
+  let calls = null, later = null;
+  const flush = () => {
+    clearTimeout(later);
+    later = null;
+    if (unsaved.get(saved.key) === flush) unsaved.delete(saved.key);
     const d = { v, user, seq, view, pending: pending.map(({ op, method, args, at, done }) => ({ op, method, args, at, ...(done ? { done } : {}) })) };
     try {
       saved.storage.setItem(saved.key, JSON.stringify(d));
@@ -330,6 +340,16 @@ function open({ id, v, paths }, link, saved) {
       // A full or refused storage: the copy goes on in this page.
     }
   };
+  const keep = () => {
+    if (!saved || view === undefined) return;
+    const now = JSON.stringify([user, pending.map((q) => [q.op, q.done])]);
+    if (now !== calls) return (calls = now), flush();
+    if (later) return;
+    later = setTimeout(flush, KEEP_MS);
+    unsaved.set(saved.key, flush);
+  };
+  const hidden = () => globalThis.document?.visibilityState === "hidden" && later && flush();
+  const gone = () => later && flush();
   const send = (m) => l?.send(JSON.stringify(m));
   const msg = (q) => ({ t: "call", op: q.op, method: q.method, args: q.args });
   const settle = (q, f) => {
@@ -448,7 +468,11 @@ function open({ id, v, paths }, link, saved) {
     fresh.forEach((q) => send(msg(q)));
     tell();
   };
-  if (saved) globalThis.addEventListener?.("storage", twin);
+  if (saved) {
+    globalThis.addEventListener?.("storage", twin);
+    globalThis.addEventListener?.("pagehide", gone);
+    globalThis.document?.addEventListener("visibilitychange", hidden);
+  }
 
   const get = () => snap.state;
   const listen = (f) => (listeners.add(f), () => listeners.delete(f));
@@ -493,7 +517,12 @@ function open({ id, v, paths }, link, saved) {
     onRefused: (f) => (refusals.add(f), () => refusals.delete(f)),
     close() {
       closed = true;
-      if (saved) globalThis.removeEventListener?.("storage", twin);
+      if (saved) {
+        gone();
+        globalThis.removeEventListener?.("storage", twin);
+        globalThis.removeEventListener?.("pagehide", gone);
+        globalThis.document?.removeEventListener("visibilitychange", hidden);
+      }
       clearTimeout(timer);
       l?.close();
     },
@@ -503,6 +532,7 @@ function open({ id, v, paths }, link, saved) {
 /** A kept copy of cell `id` at version `v`, if this storage has one. */
 function load(saved, id, v) {
   if (!saved) return null;
+  unsaved.get(saved.key)?.();
   try {
     const d = JSON.parse(saved.storage.getItem(saved.key));
     return d && d.v === v ? d : null;

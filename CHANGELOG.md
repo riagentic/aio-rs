@@ -92,6 +92,12 @@ version may break things.
   its calls waits. With the changes above, a change reaching five copies
   of a 50 000-item cell (one process, loopback) takes 24 ms instead of
   52 ms; of a 5 000-item one, 2.5 ms instead of 7.
+- The JS client keeps a cell's copy in `storage` once per `KEEP_MS`
+  (500 ms) for new states, and at once for a call made or answered and
+  as the page hides or goes: a patch of a 5000-row cell cost 0.5 ms of
+  the page's CPU (a whole copy stringified and written each time), now
+  0.02 ms, and twin tabs re-read it as seldom. No waiting call is lost to
+  a tab closed or killed.
 - A boot checks the store's file (`quick_check`) once, not once per persist
   cell: 8 cells on a 97 MB store boot in 90 ms instead of 629.
 - `ax backup` and timed backups write the backup with no journal and no

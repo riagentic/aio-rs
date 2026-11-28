@@ -97,7 +97,12 @@ its server:
   survives a reload and is sent once linked, and the server applies each
   call id once. A copy kept by another user is shown, never its calls.
   A reloaded call shows by its method's predictor (`cell.predict`); one
-  the server's view already holds is not shown twice.
+  the server's view already holds is not shown twice. A call is kept the
+  moment it is made (or answered), so a tab closed or killed right after
+  loses none; a new state alone is kept within `KEEP_MS` (500 ms: one
+  write for the patches in between, where a write per patch of a large
+  cell cost 0.5 ms of the page's CPU), and at once as the page hides or
+  goes.
 - **Twin tabs.** Two pages of the app in one browser share their waiting
   calls through `storage` (as the wasm copy does): a call made in a tab
   that is offline is shown and sent by a linked one, once; a call either

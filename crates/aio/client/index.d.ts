@@ -96,6 +96,7 @@ export interface Options {
 
 export const PENDING_MAX: 500;
 export const DEAD: 5000;
+export const KEEP_MS: 500;
 export function connect(opts?: Options): Client;
 export function wsUrl(loc: { protocol: string; host: string; search: string }): string;
 export function uuidv7(now?: number): string;

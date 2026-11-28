@@ -4,7 +4,7 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { DEAD, PENDING_MAX, apply, connect, jsDigest, sha256, uuidv7, wsUrl } from "../index.js";
+import { DEAD, KEEP_MS, PENDING_MAX, apply, connect, jsDigest, sha256, uuidv7, wsUrl } from "../index.js";
 
 // Each test's clients, closed after it: no timer outlives it.
 const clients = [];
@@ -285,6 +285,51 @@ test("calls made offline wait, survive a reload and are sent once linked", async
   all[n].push(state({ n: 1 }, 1, "ana"));
   assert.equal(all[n].of().filter((m) => m.t === "call").length, 0);
   assert.equal(bo.status.get().pending, 0);
+});
+
+test("a state is kept once a while, a call at once: one made just before the tab dies survives its reload", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const storage = memory();
+  let writes = 0;
+  const counted = { getItem: storage.getItem, setItem: (k, v) => (writes++, storage.setItem(k, v)) };
+  const bus = new EventTarget();
+  const [on, off] = [globalThis.addEventListener, globalThis.removeEventListener];
+  globalThis.addEventListener = bus.addEventListener.bind(bus);
+  globalThis.removeEventListener = bus.removeEventListener.bind(bus);
+  try {
+    const { WS, all } = fakes();
+    const cell = open({ url: "u", WebSocket: WS, storage: counted }).cell({ id: "tally", v: 1 });
+    all[0].accept();
+    await micro();
+    all[0].push(state({ n: 0 }));
+    await cell.ready;
+    const kept = () => JSON.parse(storage.m.get("aio-rs::tally"));
+    for (let i = 1; i <= 5; i++) all[0].push({ t: "patch", prev: i, seq: i + 1, ops: [{ op: "set", path: ["n"], value: i }] });
+    assert.deepEqual([writes, kept().view.n], [1, 0], "the patches wait: one write for them all");
+    t.mock.timers.tick(KEEP_MS);
+    assert.deepEqual([writes, kept().view.n], [2, 5]);
+    all[0].push({ t: "patch", prev: 6, seq: 7, ops: [{ op: "set", path: ["n"], value: 6 }] });
+    bus.dispatchEvent(new Event("pagehide"));
+    assert.deepEqual([writes, kept().view.n], [3, 6], "the page going writes what waits");
+    // A call is kept as it is made; then the tab dies (nothing closed, nothing flushed).
+    all[0].push({ t: "patch", prev: 7, seq: 8, ops: [{ op: "set", path: ["n"], value: 7 }] });
+    cell.call("add", [1]);
+    const op = all[0].of().at(-1).op;
+    assert.deepEqual([kept().view.n, kept().pending.map((q) => q.op)], [7, [op]]);
+    const { WS: WS2, all: all2 } = fakes();
+    const after = memory();
+    storage.m.forEach((v, k) => after.m.set(k, v));
+    const back = open({ url: "u", WebSocket: WS2, storage: after }).cell({ id: "tally", v: 1 });
+    await back.ready;
+    assert.equal(back.status.get().pending, 1, "the reloaded page holds the call");
+    all2[0].accept();
+    await micro();
+    all2[0].push(state({ n: 7 }, 8));
+    assert.deepEqual(all2[0].of().filter((m) => m.t === "call").map((m) => m.op), [op], "and sends it");
+  } finally {
+    globalThis.addEventListener = on;
+    globalThis.removeEventListener = off;
+  }
 });
 
 test("a full queue refuses the next call", async () => {
