@@ -6,7 +6,6 @@
 use super::form::{Opt, use_field};
 use super::{join, use_id};
 use crate::ui::prelude::*;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 /// Native radios sharing one `name` in a `role="group"`: the browser gives
@@ -136,15 +135,6 @@ impl Tab {
     }
 }
 
-/// The enabled tab `delta` steps from `from` (wrapping, skipping disabled
-/// ones); `from` may sit one past either end (Home: -1, End: len).
-fn tab_step(disabled: &[bool], from: isize, delta: isize) -> Option<usize> {
-    let n = disabled.len() as isize;
-    (1..=n)
-        .map(|step| (from + delta * step).rem_euclid(n.max(1)) as usize)
-        .find(|&i| !disabled.get(i).copied().unwrap_or(true))
-}
-
 /// A tab id as a DOM id piece: whitespace and `%` percent-escaped, so
 /// "General settings" stays one id and two ids never collide.
 fn dom_id(id: &str) -> String {
@@ -153,28 +143,22 @@ fn dom_id(id: &str) -> String {
         .collect()
 }
 
-/// Which way the controls inside run: right to left reads mirrored
-/// (`<Direction rtl>` sets it).
-#[derive(Clone, Copy)]
-struct Rtl(Memo<bool>);
-
 /// A part of the page whose text runs right to left (`rtl`) or left to
 /// right: a `dir` box with no layout of its own (`display: contents`), and
 /// the kit controls inside follow it (aio read the closest `[dir]`). An app in
 /// a right-to-left language wraps its root in one.
 #[component]
 pub fn Direction(rtl: Prop<bool>, children: View) -> View {
-    let now = memo(move || rtl.get());
-    provide(|| Rtl(now));
     rsx! {
-        div { dir: if now.get() { "rtl" } else { "ltr" }, style: "display:contents", {children} }
+        div { dir: if rtl.get() { "rtl" } else { "ltr" }, style: "display:contents", {children} }
     }
 }
 
 /// Tabs: arrows move (wrapping, skipping disabled tabs; mirrored right to
-/// left: `rtl`, else the [`Direction`] around them),
-/// Home/End jump, and only the active tab is in the tab order, so Tab moves
-/// on into the panel. Controlled with `value`; else it remembers its own,
+/// left: `rtl`, else the page's direction there, as a [`Direction`] sets
+/// it), Home/End jump, in the page itself (`aio::page::ROVE`), and only
+/// the active tab is in the tab order, so Tab moves on into the panel.
+/// Controlled with `value`; else it remembers its own,
 /// starting at the first enabled tab (also when the chosen one is gone).
 /// Tabs that don't fit wrap to another row; `scroll` keeps them on one,
 /// scrolling sideways.
@@ -190,13 +174,10 @@ pub fn Tabs(
     #[props(extends = GlobalAttributes)] attributes: Vec<Attribute>,
 ) -> View {
     let base = use_id("tabs");
-    let around = try_context::<Rtl>();
-    let rtl = memo(move || rtl.get().unwrap_or_else(|| around.is_some_and(|Rtl(r)| r.get())));
     let first = memo(move || {
         tabs.with(|t| t.iter().find(|t| !t.disabled).or(t.first()).map(|t| t.id.clone()).unwrap_or_default())
     });
     let inner = signal(|| value.get_untracked().unwrap_or(first.get_untracked()));
-    let els = signal(HashMap::<String, Rc<MountedData>>::new);
     let controlled = value.is_live() || value.with_untracked(Option::is_some);
     let active = memo(move || {
         value.get().unwrap_or_else(|| {
@@ -219,7 +200,13 @@ pub fn Tabs(
     rsx! {
         div { class: join("aio-tabs", &class.get()), ..attributes,
             div { class: if scroll.get() { "aio-tablist aio-tablist--scroll" } else { "aio-tablist" }, role: "tablist", "aria-label": label,
-                for (i, (id, name, off)) in rows.get().into_iter().enumerate() {
+                // The page moves and picks (`aio::page::ROVE`): no round trip per arrow.
+                "data-aio-roving": match rtl.get() {
+                    Some(true) => "horizontal vertical click rtl",
+                    Some(false) => "horizontal vertical click ltr",
+                    None => "horizontal vertical click",
+                },
+                for (id, name, off) in rows.get() {
                     button {
                         key: "{id}",
                         "data-t": "{id}",
@@ -231,34 +218,9 @@ pub fn Tabs(
                         "aria-controls": "{base}-panel",
                         tabindex: if stop.get() == id { "0" } else { "-1" },
                         disabled: off,
-                        onmounted: {
-                            let id = id.clone();
-                            move |e: MountedEvent| _ = els.write().insert(id.clone(), e.data())
-                        },
                         onclick: {
                             let id = id.clone();
                             move |_| if !off { select(id.clone()) }
-                        },
-                        onkeydown: move |e: KeyboardEvent| {
-                            let (fwd, back) = if rtl.get_untracked() { (Key::ArrowLeft, Key::ArrowRight) } else { (Key::ArrowRight, Key::ArrowLeft) };
-                            let k = e.key();
-                            let all = rows.get_untracked();
-                            let (from, delta) = match k {
-                                _ if k == fwd || k == Key::ArrowDown => (i as isize, 1),
-                                _ if k == back || k == Key::ArrowUp => (i as isize, -1),
-                                Key::Home => (-1, 1),
-                                Key::End => (all.len() as isize, -1),
-                                _ => return,
-                            };
-                            e.prevent_default();
-                            let disabled: Vec<bool> = all.iter().map(|r| r.2).collect();
-                            if let Some(to) = tab_step(&disabled, from, delta) {
-                                select(all[to].0.clone());
-                                // Roving focus: the next arrow must start from the new tab.
-                                if let Some(el) = els.read_untracked().get(&all[to].0).cloned() {
-                                    spawn(async move { _ = el.set_focus(true).await });
-                                }
-                            }
                         },
                         {name}
                     }
@@ -322,24 +284,17 @@ pub fn NavList(
             if items.with(|v| v.iter().any(|v| v.id == i)) { i } else { first.get() }
         })
     });
-    // The item focus last left, and the page current then.
-    let left = signal(|| None::<(String, String)>);
+    // The stop before the page's script moves it (`aio::page::ROVE`).
     let stop = memo(move || {
         let cur = active.get();
-        let open = |id: &str| items.with(|v| v.iter().any(|i| i.id == id && !i.disabled));
-        match left.get() {
-            Some((f, at)) if at == cur && open(&f) => f,
-            _ if open(&cur) => cur,
-            _ => first.get(),
-        }
+        if items.with(|v| v.iter().any(|i| i.id == cur && !i.disabled)) { cur } else { first.get() }
     });
-    let els = signal(HashMap::<String, Rc<MountedData>>::new);
     let rows =
         memo(move || items.with(|v| v.iter().map(|i| (i.id.clone(), i.label.clone(), i.disabled)).collect::<Vec<_>>()));
     rsx! {
         nav { class: join("aio-nav", &class.get()), "aria-label": label, ..attributes,
-            ul { class: "aio-nav__list",
-                for (i, (id, name, off)) in rows.get().into_iter().enumerate() {
+            ul { class: "aio-nav__list", "data-aio-roving": "",
+                for (id, name, off) in rows.get() {
                     li { key: "{id}",
                         button {
                             "data-t": "{id}",
@@ -348,14 +303,6 @@ pub fn NavList(
                             "aria-current": (active.get() == id).then_some("page"),
                             tabindex: if stop.get() == id { "0" } else { "-1" },
                             disabled: off,
-                            onmounted: {
-                                let id = id.clone();
-                                move |e: MountedEvent| _ = els.write().insert(id.clone(), e.data())
-                            },
-                            onfocus: {
-                                let id = id.clone();
-                                move |_| left.set(Some((id.clone(), active.get_untracked())))
-                            },
                             onclick: {
                                 let id = id.clone();
                                 move |_| if !off {
@@ -363,21 +310,6 @@ pub fn NavList(
                                         inner.set(id.clone());
                                     }
                                     if let Some(f) = onchange { f.call(id.clone()) }
-                                }
-                            },
-                            onkeydown: move |e: KeyboardEvent| {
-                                let all = rows.get_untracked();
-                                let (from, delta) = match e.key() {
-                                    Key::ArrowDown => (i as isize, 1),
-                                    Key::ArrowUp => (i as isize, -1),
-                                    Key::Home => (-1, 1),
-                                    Key::End => (all.len() as isize, -1),
-                                    _ => return,
-                                };
-                                e.prevent_default();
-                                let disabled: Vec<bool> = all.iter().map(|r| r.2).collect();
-                                if let Some(el) = tab_step(&disabled, from, delta).and_then(|to| els.read_untracked().get(&all[to].0).cloned()) {
-                                    spawn(async move { _ = el.set_focus(true).await });
                                 }
                             },
                             {name}
@@ -877,18 +809,6 @@ pub fn EmptyState(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn tab_steps_wrap_and_skip_disabled_tabs() {
-        let d = [false, true, false, false];
-        assert_eq!(tab_step(&d, 0, 1), Some(2), "skips the disabled one");
-        assert_eq!(tab_step(&d, 3, 1), Some(0), "wraps forward");
-        assert_eq!(tab_step(&d, 0, -1), Some(3), "wraps back");
-        assert_eq!(tab_step(&d, -1, 1), Some(0), "Home");
-        assert_eq!(tab_step(&d, 4, -1), Some(3), "End");
-        assert_eq!(tab_step(&[true, true], 0, 1), None);
-        assert_eq!(tab_step(&[], 0, 1), None);
-    }
 
     #[test]
     fn a_tab_id_is_one_dom_id() {

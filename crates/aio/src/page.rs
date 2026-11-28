@@ -262,40 +262,51 @@ pub const PREVENT: &str = "(() => {
 
 /// A box with `data-aio-roving` is one Tab stop whose controls (buttons,
 /// links, checkboxes, radios, `[tabindex]`) the arrows walk, as WAI-ARIA's
-/// roving tabindex: ↑ and ↓ (← and → with `horizontal` in the value,
-/// mirrored right to left) move the focus, wrapping, Home and End jump,
-/// skipping disabled ones. Tab leaves the box; Tab back in lands on its
-/// marked item (`aria-selected`, `aria-checked`, `aria-pressed`,
-/// `aria-current`), else the one it left, else its first. With `click` in
-/// the value the item moved to is clicked too (selection follows focus: a
-/// segmented choice, tabs). Done in the key event itself, so the focus
-/// moves before the browser acts on the key; the view still hears it.
-/// Typing in a field inside is the field's.
+/// roving tabindex: ↑ and ↓ move the focus, wrapping, Home and End jump,
+/// skipping disabled ones. The value's words: `horizontal` takes ← and →
+/// instead (mirrored right to left: the box's direction, or `rtl` or
+/// `ltr` in the value), `horizontal vertical` both pairs, `click` clicks
+/// the item moved to (selection follows focus: a segmented choice, tabs).
+/// The focused item is the stop; Tab leaves the box, and Tab back in lands
+/// on the one it left, unless the marked item (`aria-selected`,
+/// `aria-checked`, `aria-pressed`, `aria-current`) changed since: then on
+/// that, and with neither on its first. Done in the key event itself, so
+/// the focus moves before the browser acts on the key; the view still
+/// hears it. Typing in a field inside is the field's.
 pub const ROVE: &str = "(() => {
   const ITEMS = 'button,a[href],[tabindex],input[type=checkbox],input[type=radio]';
   const MARK = '[aria-selected=true],[aria-checked=true],[aria-pressed=true],[aria-current]:not([aria-current=false])';
   const items = (box) => [...box.querySelectorAll(ITEMS)].filter((el) => el.closest('[data-aio-roving]') === box && !el.disabled && !el.closest('[hidden],[inert]'));
   const has = (box, w) => box.getAttribute('data-aio-roving').split(' ').includes(w);
+  const mark = (all) => all.find((el) => el.matches(MARK));
+  const stop = (all, at) => { for (const el of all) el.tabIndex = el === at ? 0 : -1; };
+  document.addEventListener('focusin', (e) => {
+    const t = e.target, box = t instanceof Element && t.closest('[data-aio-roving]');
+    const all = box ? items(box) : [], at = all.find((el) => el.contains(t));
+    if (!at) return;
+    box.aioLeft = [at, mark(all)];
+    stop(all, at);
+  });
   document.addEventListener('keydown', (e) => {
     const t = e.target;
     if (e.defaultPrevented || e.isComposing || !(t instanceof Element)) return;
     if (e.key === 'Tab') {
       for (const box of document.querySelectorAll('[data-aio-roving]')) {
-        const all = items(box);
-        const at = all.find((el) => el.contains(t)) || all.find((el) => el.matches(MARK)) || all.find((el) => el.getAttribute('tabindex') === '0') || all[0];
-        for (const el of all) el.tabIndex = el === at ? 0 : -1;
+        if (box.contains(t)) continue;
+        const all = items(box), m = mark(all), [left, then] = box.aioLeft || [];
+        stop(all, all.includes(left) && then === m ? left : m || all[0]);
       }
       return;
     }
     const box = !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && t.closest('[data-aio-roving]');
     if (!box || t.matches('textarea,select,input:not([type=checkbox],[type=radio],[type=button],[type=submit],[type=reset])') || t.isContentEditable) return;
-    const all = items(box), n = all.length, i = all.findIndex((el) => el.contains(t));
-    const flip = has(box, 'horizontal') && getComputedStyle(box).direction === 'rtl';
-    const [next, back] = has(box, 'horizontal') ? (flip ? ['ArrowLeft', 'ArrowRight'] : ['ArrowRight', 'ArrowLeft']) : ['ArrowDown', 'ArrowUp'];
-    const to = { [next]: i + 1, [back]: i - 1 + n, Home: n, End: n - 1 }[e.key];
-    if (i < 0 || to === undefined) return;
+    const all = items(box), n = all.length, i = all.findIndex((el) => el.contains(t)), to = { Home: n, End: n - 1 };
+    const rtl = has(box, 'rtl') || (!has(box, 'ltr') && getComputedStyle(box).direction === 'rtl');
+    if (has(box, 'horizontal')) Object.assign(to, { [rtl ? 'ArrowLeft' : 'ArrowRight']: i + 1, [rtl ? 'ArrowRight' : 'ArrowLeft']: i - 1 + n });
+    if (!has(box, 'horizontal') || has(box, 'vertical')) Object.assign(to, { ArrowDown: i + 1, ArrowUp: i - 1 + n });
+    if (i < 0 || to[e.key] === undefined) return;
     e.preventDefault();
-    const el = all[to % n];
+    const el = all[to[e.key] % n];
     el.focus();
     if (el !== all[i] && has(box, 'click')) el.click();
   }, true);

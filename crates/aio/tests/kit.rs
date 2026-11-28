@@ -522,6 +522,21 @@ fn the_tab_arrows_move_focus_with_the_choice() {
     assert_eq!(ui.focused().as_deref(), Some("c"));
 }
 
+/// An arrow's focus move is the page's, inside the key event: no round
+/// trip to the views before the next key.
+#[test]
+fn tabs_and_a_nav_list_move_the_focus_in_the_key_event_itself() {
+    let arrow = |t: &str| {
+        format!(
+            "(() => {{ const el = document.querySelector('[data-t=\"{t}\"]'); el.focus(); \
+             el.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'ArrowDown', bubbles: true, cancelable: true }})); \
+             return document.activeElement.dataset.t }})()"
+        )
+    };
+    assert_eq!(TestUi::new(tabs).eval(&arrow("general settings")), "c");
+    assert_eq!(TestUi::new(rail).eval(&arrow("home")), "jobs");
+}
+
 #[test]
 fn choosing_reports_the_id_and_a_disabled_item_does_nothing() {
     let mut ui = TestUi::new(menu);

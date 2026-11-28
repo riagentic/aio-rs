@@ -506,12 +506,14 @@ assert_eq!(ui.attr("l", "aria-checked").as_deref(), Some("true"));
   controls (buttons, links, checkboxes, radios, `[tabindex]`) are one Tab
   stop. ↑ and ↓ move the focus among them, wrapping and skipping disabled
   ones; Home and End jump. The value's words: `horizontal` takes ← and →
-  instead (mirrored right to left), `click` clicks the item moved to. Tab
-  leaves the box; Tab back in lands on its marked item (`aria-selected`,
-  `aria-checked`, `aria-pressed` or `aria-current`), else the one it left,
-  else its first. The page sets the items' `tabindex`: the view sets none.
-  A field inside keeps its arrows. The kit's `NavList` and `Tabs` do the
-  same themselves.
+  instead (mirrored right to left: the page's direction there, or `rtl` or
+  `ltr` in the value), `horizontal vertical` both pairs, `click` clicks the
+  item moved to. Tab leaves the box; Tab back in lands on the one it left,
+  unless its marked item (`aria-selected`, `aria-checked`, `aria-pressed`
+  or `aria-current`) changed since: then on that; with neither, on the
+  marked one, else its first. The page sets the items' `tabindex` as the
+  focus moves. A field inside keeps its arrows. The kit's `NavList` and
+  `Tabs` are built on it.
 - `data-aio-typing` on a field: a printable key pressed while no field
   has focus focuses it, and the character lands there (a launcher's or a
   list's search box). The first such field shown and enabled; in an open

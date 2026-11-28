@@ -83,8 +83,8 @@ version may break things.
 - Keyboard-first pages with no script of the app's: `data-aio-roving` on
   a list, toolbar or radio group makes it one Tab stop that ↑ ↓ Home End
   walk (WAI-ARIA's roving tabindex; `horizontal`: ← →, `click`: picking as
-  the focus moves, a segmented choice), coming back to its marked item or
-  the one it left; `data-aio-typing` on a field takes the typing done while
+  the focus moves, a segmented choice), coming back to the one it left, or
+  to its marked item once that changed; `data-aio-typing` on a field takes the typing done while
   no field has focus (a launcher's search box). The page does both inside
   the key event, before the browser acts on it (`aio::page::ROVE`,
   `TYPING`; 2.5 KB of page script).
@@ -219,6 +219,10 @@ version may break things.
   forever. `call_for(.., None)` waits as long as the aio app takes (a
   queued request).
 
+- `Tabs` and `NavList` move the focus in the page, inside the key event
+  (`data-aio-roving`): an arrow no longer waits for a round trip to the
+  app before the focus moves, so keys pressed fast never start from the
+  old item. Keys, focus, selection and right to left work as before.
 - One typed page script: an element's `e.data().eval(js)` hands values as
   serde types (`.recv::<T>()`, `.recv_bytes()`, `.send(v)`, `.join::<T>()`),
   as `eval(js)` does; it gave JSON text. Both are `Eval` now, typed by `EvalExt`.
