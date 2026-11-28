@@ -672,6 +672,24 @@ fn a_host_the_test_answers_never_reaches_the_network() {
     assert!(ui.failures().is_empty(), "nothing refused: it never went out");
 }
 
+/// A test's answer that panics is a 500 at once: the page's request never
+/// waits on an answer that will not come.
+#[test]
+fn an_answer_that_panics_is_a_500_at_once() {
+    let mut ui =
+        aio::testing::Mount::default().fetch("cdn.example.invalid", |_| panic!("the stub broke")).component(Remote, ());
+    let done = "[...document.images].every((i) => i.complete)";
+    for _ in 0..120 {
+        if ui.eval(done) == serde_json::json!(true) {
+            break;
+        }
+        ui.wait(std::time::Duration::from_millis(25));
+    }
+    assert_eq!(ui.eval(done), serde_json::json!(true), "no picture left waiting");
+    let sizes = "[...document.images].map((i) => i.naturalWidth)";
+    assert_eq!(ui.eval(sizes), serde_json::json!([0, 0]), "a 500 draws nothing");
+}
+
 static HEARD: AtomicUsize = AtomicUsize::new(0);
 
 /// Two buttons whose box keeps Tab and ArrowDown, one outside it, and a

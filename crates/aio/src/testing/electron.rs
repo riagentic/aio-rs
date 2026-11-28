@@ -310,7 +310,15 @@ fn answer(page: u64, paused: &Value, stub: Option<Stub>) {
                 url: r["url"].as_str().unwrap_or_default().into(),
                 body: r["postData"].as_str().unwrap_or_default().into(),
             };
-            ("Fetch.fulfillRequest", fulfil(request, &stub(&asked)))
+            // A stub that panics is a 500 saying so, never a request left paused.
+            let answered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| stub(&asked)));
+            let answered = answered.unwrap_or_else(|p| {
+                let why =
+                    p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string()));
+                let why = format!("the test's answer to {} panicked: {}", asked.url, why.unwrap_or_default());
+                Answered::new(500, "text/plain", why)
+            });
+            ("Fetch.fulfillRequest", fulfil(request, &answered))
         }
         None => ("Fetch.continueRequest", json!({ "requestId": request })),
     };
