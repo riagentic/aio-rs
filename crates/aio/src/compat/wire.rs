@@ -679,8 +679,10 @@ pub(crate) fn immer(cells: &mut Value, ops: &Value) -> Result<(), String> {
                 (Some(Value::String(s)), Value::String(more)) => s.push_str(&more),
                 _ => return Err(format!("append to {k}, not a string")),
             },
+            // Immer says a shorter array by its length (a longer one by its adds).
             ("replace", Value::Array(a), Value::String(k)) if k == "length" => {
-                a.resize(value.as_u64().ok_or("a length that is not a number")? as usize, Value::Null)
+                let n = value.as_u64().filter(|n| *n <= a.len() as u64).ok_or("a length past the array's")?;
+                a.truncate(n as usize)
             }
             (kind, Value::Array(a), s) => {
                 let i = index(s).filter(|i| *i <= a.len()).ok_or_else(|| format!("no index {s}"))?;
@@ -1078,6 +1080,9 @@ mod tests {
             json!([{ "op": "replace", "path": ["c", "__proto__", "x"], "value": 1 }]),
             json!([{ "op": "replace", "path": [], "value": 1 }]),
             json!({ "op": "replace" }),
+            // A length is never grown (a huge one would be all of memory).
+            json!([{ "op": "replace", "path": ["c", "a", "length"], "value": 2 }]),
+            json!([{ "op": "replace", "path": ["c", "a", "length"], "value": u64::MAX }]),
         ] {
             assert!(immer(&mut s.clone(), &bad).is_err(), "{bad}");
         }
