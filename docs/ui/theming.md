@@ -114,10 +114,12 @@ looks finished:
 
 - type: headings, paragraphs, links, lists, `blockquote`, `hr`, `code`,
   `pre`, `kbd`;
-- controls: `button` (quiet by default; `class: "primary"` and a
+- controls: `button` (quiet by default: a border, a soft shadow, its
+  label centred, as a button's is; `class: "primary"` and a
   `type="submit"` button take the accent, `ghost` and `danger` the other
-  two), `input`, `select`, `textarea`, checkboxes and radios, `label`,
-  `fieldset`, `legend`, `progress`;
+  two; a list row made of a button takes `class: "aio-plain"`), `input`,
+  `select`, `textarea`, checkboxes and radios, `label`, `fieldset`,
+  `legend`, `progress`;
 - data: `table` (rows light up under the pointer), `img`, `video`,
   `canvas`, `svg` (never wider than their box), `dialog`, `details`;
 - the page, opt in: `class="container"` on `<main>` (or any box) makes it
@@ -414,6 +416,11 @@ differently are both here ([class names](#class-names)).
   adopted file) first; the dev log names the control.
 - A port whose buttons centre and whose `kbd`s grow boxes: the look is on
   the page; `[ui] theme = "tokens"` keeps the kit and drops it.
+- A list whose rows are buttons (a launcher, search results) showing
+  centred, shadowed rows, and `text-align: left` moving nothing: the look's
+  button centres its label as a flex box. Give the rows `class:
+  "aio-plain"` (no look of a button), or your own rule
+  (`justify-content: flex-start; box-shadow: none`): it wins.
 - Expecting the OS's dark mode: the app passes `dark`.
 - `!important` to beat the theme: not needed, an unlayered rule wins.
 - `[ui] theme = "none"` and the kit: the controls are then bare, by design.

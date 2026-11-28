@@ -423,6 +423,34 @@ fn a_plain_button_and_the_kits_quiet_ones_keep_the_looks_button_out() {
     assert_eq!(ui.style("edit", "box-shadow"), "none");
 }
 
+/// Under the look, a button's label is centred as a flex box's: a row
+/// takes `.aio-plain` or an app's rule; `text-align` moves nothing.
+#[test]
+fn under_the_look_a_list_row_of_buttons_starts_where_the_app_says() {
+    let mut ui = TestUi::new(|| {
+        let css = theme_css(theme::hue("kit")) + theme::LOOK;
+        rsx! {
+            style { {aio::ui::page_css(&[&css], false)} }
+            style { ".hit {{ justify-content: flex-start; box-shadow: none }} .left {{ text-align: left }}" }
+            aside { style: "width: 240px",
+                button { "data-t": "look", style: "width: 100%", "Look" }
+                button { "data-t": "left", class: "left", style: "width: 100%", "Left" }
+                button { "data-t": "row", class: "aio-plain", style: "width: 100%", "Row" }
+                button { "data-t": "own", class: "hit", style: "width: 100%", "Own" }
+            }
+        }
+    });
+    assert!(label_start(&mut ui, "look") > 40.0, "a button's label is centred");
+    assert!(label_start(&mut ui, "left") > 40.0, "text-align moves no flex box's label");
+    assert!(label_start(&mut ui, "row") < 1.0, "a plain row starts at the start");
+    assert!(label_start(&mut ui, "own") < 20.0, "an app's rule beats the look's");
+    assert_eq!(
+        ["look", "row", "own"].map(|t| ui.style(t, "box-shadow") == "none"),
+        [false, true, true],
+        "and its shadow"
+    );
+}
+
 // Unstyled: the menu as markup, its placement not under test.
 fn menu() -> View {
     rsx! {
