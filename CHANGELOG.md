@@ -199,6 +199,9 @@ version may break things.
   longer stays on screen after its app stopped.
 - A truncated runtime binary panicked when its fuses were read: it is
   refused with the reason.
+- `ax stop` and `<app> --quit` failed with "the running app said """
+  when the app stopped before answering (asked while it was still
+  starting, or on a busy machine): the app answers first, then stops.
 - A stop (SIGTERM, `ax stop`) waits at most 5 s to tell the runtime to
   quit; a runtime reading nothing held it forever.
 - A close-to-tray app whose tray could not be made hid its window on

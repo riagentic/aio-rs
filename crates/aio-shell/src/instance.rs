@@ -568,6 +568,21 @@ mod tests {
         assert_eq!(STOPPED.load(std::sync::atomic::Ordering::SeqCst), 1, "asked once, stopped once");
     }
 
+    /// A stop that ends the process at once (asked before the app listens
+    /// for one, it is SIGTERM's default) or before the door's task runs
+    /// again (the main thread exits first): the asker still has its "ok".
+    #[test]
+    fn a_stop_that_ends_the_process_at_once_is_still_answered() {
+        let d = tempfile::tempdir().unwrap();
+        let addr = aio::ipc::addr(d.path(), &format!("ends{}", std::process::id()));
+        let _in = aio::rt().enter();
+        let l = aio::ipc::Listener::bind(&addr).unwrap();
+        // Nothing after the stop runs in the door's task, as when the process is gone.
+        let ends = || panic!("the process ended");
+        aio::rt().spawn(crate::take_launches(l, Default::default(), ends, || false));
+        exchange(&addr, QUIT.into()).unwrap();
+    }
+
     #[test]
     fn an_ending_instance_takes_no_launch_and_the_launch_starts_after_it() {
         let d = tempfile::tempdir().unwrap();

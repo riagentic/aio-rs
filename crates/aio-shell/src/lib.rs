@@ -1229,9 +1229,12 @@ async fn take_launch(s: aio::ipc::Stream, ctl: Ctl, stop: fn(), ending: fn() -> 
     }
     // `ax` stopping the app where there is no SIGTERM (Windows).
     if line.trim() == instance::QUIT {
-        // Stop first: an "ok" says the stop is already under way.
-        stop();
+        // The answer first: the stop may end this process before this task
+        // runs again (its main thread exits), or at once (asked before the
+        // app listens for a stop, SIGTERM's default), and the asker would
+        // hear nothing.
         _ = w.write_all(b"ok\n").await;
+        stop();
         return;
     }
     let Some(launch) = instance::read_launch(&line) else {
