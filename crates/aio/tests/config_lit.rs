@@ -35,6 +35,9 @@ fn the_built_literal_is_the_parsed_config() {
     assert!(bad("image = \"s.png\"\nmin_ms = 2000\nmax = \"1s\"").contains("min is more than max"));
     let plain = Config::parse("[app]\nid = \"lit\"").unwrap();
     assert!(bad("image = \"s.png\"\nbar_height = 0").contains("bar_height is px"));
+    assert!(bad("image = \"s.png\"\nmargin = 100000").contains("margin is px, 0 to 512"));
+    assert!(bad("image = \"s.png\"\nfade = \"1h\"").contains("fade is"));
+    assert!(bad("image = \"s.png\"\nfade_ms = 18446744073709551615").contains("fade is"));
     assert!(bad("image = \"s.png\"\nposition = \"left\"").contains("unknown variant"));
     assert!(plain.rust().starts_with("aio::config::Config{app: aio::config::App{id: "), "{}", plain.rust());
 }

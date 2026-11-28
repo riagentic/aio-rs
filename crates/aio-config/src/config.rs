@@ -1975,6 +1975,12 @@ impl Config {
             if s.min > s.max {
                 return Err("aio.toml: [build.splash] min is more than max".into());
             }
+            if s.margin.is_some_and(|m| m > 512) {
+                return Err("aio.toml: [build.splash] margin is px, 0 to 512".into());
+            }
+            if s.fade.is_some_and(|f| f > Duration::from_secs(2)) {
+                return Err("aio.toml: [build.splash] fade is \"0ms\" to \"2s\"".into());
+            }
         }
         if c.ui.hue.is_some_and(|h| h >= 360) {
             return Err("aio.toml: [ui] hue is degrees, 0 to 359".into());

@@ -667,10 +667,10 @@ start's Electron download runs on it, its bar under the text
 | `fit` | `contain`, `cover` | `"contain"` | How the image fills `size` when its shape differs. |
 | `text_position` | `below`, `over` | `"below"` | The text in a strip under the image, or over its lower part. |
 | `align` | `left`, `center`, `right` | `"center"` | The text's alignment. |
-| `margin` | px | 24 at the sides, 18 at the bottom | The text's gap to the edges. |
+| `margin` | px, 0 to 512 | 24 at the sides, 18 at the bottom | The text's gap to the edges. |
 | `radius` | px | `0` | The box's corner radius (the window is clear around it). |
 | `border` | `#rgb` / `#rrggbb` | none | A 1 px border. |
-| `fade` | span | `"100ms"`; Android `"200ms"` | Its fade out (on the desktop where the OS fades windows: Windows, macOS). Was `fade_ms`, still read. |
+| `fade` | span, at most `"2s"` | `"100ms"`; Android `"200ms"` | Its fade out (on the desktop where the OS fades windows: Windows, macOS). Was `fade_ms`, still read. |
 | `font` | family | the system's | The text's font: a generic family (`serif`, `sans-serif`, `monospace`; Android also `sans-serif-condensed`…) or a font's name. |
 | `font_size`, `bold` | px (Android: points), bool | `13` (Android `14`), `false` | The text's size and weight. |
 | `text_color` | `["#light", "#dark"]` | the app's | The text's colour. |
