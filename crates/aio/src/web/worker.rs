@@ -38,6 +38,26 @@ struct Pool {
 
 thread_local! {
     static POOL: RefCell<Pool> = RefCell::default();
+    /// Every worker's answers and failures, to [`ended`]: one pair for all,
+    /// so a worker that ends leaves none behind.
+    static HEARD: [Closure<dyn Fn(web_sys::Event)>; 2] = [
+        Closure::new(|e: web_sys::Event| {
+            let Some(w) = worker(&e) else { return };
+            let d: Array = e.unchecked_ref::<web_sys::MessageEvent>().data().unchecked_into();
+            ended(&w, if d.get(0).is_truthy() { Ok(d.get(1)) } else { Err(d.get(1)) });
+        }),
+        Closure::new(|e: web_sys::Event| {
+            let Some(w) = worker(&e) else { return };
+            let why = Reflect::get(&e, &"message".into()).ok().and_then(|m| m.as_string());
+            let why = why.unwrap_or_else(|| format!("{}worker.js did not run", super::lazy::base()));
+            ended(&w, Err(format!("the worker failed: {why}").into()));
+        }),
+    ];
+}
+
+/// The worker event `e` came from.
+fn worker(e: &web_sys::Event) -> Option<web_sys::Worker> {
+    e.current_target().map(JsCast::unchecked_into)
 }
 
 /// How many run at once: a core less than the device has, at least one.
@@ -135,26 +155,16 @@ fn dispatch() {
     }
 }
 
-/// A new worker on `worker.js`, its answers to [`ended`].
+/// A new worker on `worker.js`, its answers to [`ended`] ([`HEARD`]).
 fn spawn() -> Result<web_sys::Worker, String> {
     let opts = web_sys::WorkerOptions::new();
     opts.set_type(web_sys::WorkerType::Module);
     let url = format!("{}worker.js", super::lazy::base());
     let w = web_sys::Worker::new_with_options(&url, &opts).map_err(|e| format!("no worker ({url}): {e:?}"))?;
-    let me = w.clone();
-    let answer = Closure::<dyn Fn(web_sys::MessageEvent)>::new(move |e: web_sys::MessageEvent| {
-        let d: Array = e.data().unchecked_into();
-        ended(&me, if d.get(0).is_truthy() { Ok(d.get(1)) } else { Err(d.get(1)) });
+    HEARD.with(|[answer, broke]| {
+        w.set_onmessage(Some(answer.as_ref().unchecked_ref()));
+        w.set_onerror(Some(broke.as_ref().unchecked_ref()));
     });
-    let me = w.clone();
-    let broke = Closure::<dyn Fn(web_sys::Event)>::new(move |e: web_sys::Event| {
-        let why = Reflect::get(&e, &"message".into()).ok().and_then(|m| m.as_string());
-        ended(&me, Err(format!("the worker failed: {}", why.unwrap_or(format!("{url} did not run"))).into()));
-    });
-    w.set_onmessage(Some(answer.as_ref().unchecked_ref()));
-    w.set_onerror(Some(broke.as_ref().unchecked_ref()));
-    answer.forget();
-    broke.forget();
     Ok(w)
 }
 
