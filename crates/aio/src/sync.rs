@@ -2377,7 +2377,7 @@ pub(crate) async fn relay(link: Link, mut sock: crate::link::Sock, hello: Value)
 /// How long reaching a server may take (TCP, TLS, the upgrade or the first
 /// poll): one that takes the connection and never answers fails the dial,
 /// so a copy starts offline or tries again instead of waiting for good.
-const DIAL: Duration = Duration::from_secs(15);
+pub(crate) const DIAL: Duration = Duration::from_secs(15);
 
 /// The socket to `link`'s `/ws`, the key shown; `wire2`: as an aio-rs client
 /// (else the server speaks aio's protocol v3, as to an aio page). At most

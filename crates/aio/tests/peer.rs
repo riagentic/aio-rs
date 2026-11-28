@@ -233,3 +233,22 @@ async fn a_peer_reads_and_puts_blobs_here_and_fetches_them_from_a_server() {
         assert_eq!(aio::peer::blob(&link, &b.id, 0, 4).await.unwrap(), b"0123", "{status}");
     }
 }
+
+/// A server that takes the connection and never answers fails the fetch
+/// in time (15 s), never holds it (and a blocking thread) for good.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_blob_from_a_server_that_never_answers_fails_in_time() {
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap().to_string();
+    let held = tokio::spawn(async move {
+        let mut taken = vec![];
+        while let Ok((s, _)) = l.accept().await {
+            taken.push(s);
+        }
+    });
+    let link = aio::sync::Link { addr, token: "secret".into(), root: None };
+    let r = tokio::time::timeout(Duration::from_secs(40), aio::peer::blob(&link, &"0".repeat(64), 0, 1)).await;
+    let e = r.expect("the fetch gave up by itself").unwrap_err();
+    assert!(e.to_string().contains("timeout"), "{e}");
+    held.abort();
+}

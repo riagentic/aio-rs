@@ -122,7 +122,14 @@ pub async fn blob(link: &Link, id: &str, start: u64, end: u64) -> std::io::Resul
         let scheme = if link.root.is_some() { "https" } else { "http" };
         let agent = crate::capabilities::agent(
             "peer",
-            ureq::Agent::config_builder().tls_config(tls).http_status_as_error(false).build(),
+            // A server that goes silent (taking the connection, or mid-blob)
+            // fails the fetch, as a dial to it would ([`crate::sync::DIAL`]).
+            ureq::Agent::config_builder()
+                .tls_config(tls)
+                .http_status_as_error(false)
+                .timeout_connect(Some(crate::sync::DIAL))
+                .timeout_per_read(Some(crate::sync::DIAL))
+                .build(),
         );
         let url = format!("{scheme}://{}{}", link.addr, crate::blobs::url(&id));
         let last = if end == u64::MAX { String::new() } else { (end - 1).to_string() };
