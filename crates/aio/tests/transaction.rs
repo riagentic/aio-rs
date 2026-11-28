@@ -187,6 +187,12 @@ impl Ledger {
         self.other += 1;
     }
 
+    /// Ends in its first part: no await.
+    pub async fn mark(&mut self) -> Result {
+        self.other += 1;
+        Ok(())
+    }
+
     pub fn stop(&mut self, cx: &Cx) {
         cx.abort("bump");
     }
@@ -218,6 +224,18 @@ fn serialized_a_change_to_anything_read_meanwhile_is_a_conflict() {
     assert_eq!(b.now().unwrap().unwrap(), 1);
     assert_eq!((h.state().n, h.state().other), (1, 2));
     _ = t.failures();
+}
+
+#[test]
+fn a_long_burst_parked_behind_a_serialized_call_runs_without_deep_recursion() {
+    let mut t = TestCells::new();
+    let h = t.cell::<Ledger>();
+    let mut first = h.bump().unwrap();
+    let parked: Vec<_> = (0..50_000).map(|_| h.mark().unwrap()).collect();
+    t.settle();
+    assert_eq!(first.now().unwrap().unwrap(), 1);
+    assert_eq!(h.state().other, 50_000);
+    drop(parked);
 }
 
 #[test]

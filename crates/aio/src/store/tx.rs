@@ -53,6 +53,9 @@ pub(super) struct Txs {
     /// The serialized call whose turn it is.
     turn: Option<usize>,
     parked: VecDeque<Parked>,
+    /// A [`Core::tx_next`] loop is starting them: a call it started that
+    /// ends leaves the next to that loop, never recursing into another.
+    starting: bool,
 }
 
 /// `TX_CONFLICT`'s words for `path`, aio's.
@@ -309,6 +312,9 @@ impl Core {
     /// While no serialized call has the turn, start the next one parked;
     /// whether one started.
     fn tx_next(&mut self) -> bool {
+        if std::mem::replace(&mut self.txs.starting, true) {
+            return false;
+        }
         let mut ran = false;
         while self.txs.turn.is_none()
             && let Some(p) = self.txs.parked.pop_front()
@@ -321,6 +327,7 @@ impl Core {
                 r.send(Err(e));
             }
         }
+        self.txs.starting = false;
         ran
     }
 }
