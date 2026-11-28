@@ -109,7 +109,9 @@ Commits that don't come from the views (effects, schedules, other
 threads: prices, sync, file scans) reach the views at most once per
 `aio::ui::BACKGROUND` (150 ms), as aio's broadcast coalescer does. A call from the
 views shows at once and takes along what came meanwhile (aio's
-`flushAllUrgent`).
+`flushAllUrgent`). So a view shows such state at about 7 frames a second
+at most: a live meter or a waveform is drawn in the page, from data the
+page holds, on its own frames ([drawing](ui/drawing.md#live-meters-draw-in-the-page)).
 
 ## 3. Memoize
 

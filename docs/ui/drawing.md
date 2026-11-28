@@ -200,6 +200,61 @@ list made in Rust; each call returns the list, so calls chain:
 The painter is a kit [island](islands.md): the list goes to the page as
 the island's props, its events come back through `onevent`.
 
+## Live meters: draw in the page
+
+A view sees a commit made off the UI thread (an effect, a schedule, a
+stream's next value) at most once per `aio::ui::BACKGROUND` (150 ms), so a
+cell is the wrong road for 60 frames a second: a level meter, a waveform,
+a cursor that follows a sound. Draw those where their data is, in the page,
+with one script on the element and the browser's own clock; the view keeps
+what changes slowly (on or off, the device, the threshold):
+
+```rust,no_run
+use aio::ui::prelude::*;
+
+/// The microphone's level, every frame, drawn by the page itself. The
+/// window must allow it: `Window { permissions: &["microphone"] }`.
+#[component]
+fn MicMeter() -> View {
+    rsx! {
+        canvas {
+            width: "200",
+            height: "12",
+            style: "color: var(--aio-accent)",
+            onmounted: move |e: MountedEvent| e.data().run(
+                "navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => {
+                   const a = new AudioContext(), n = a.createAnalyser(), buf = new Float32Array(n.fftSize);
+                   a.createMediaStreamSource(s).connect(n);
+                   const g = el.getContext('2d');
+                   const frame = () => {
+                     // The view went: let the microphone go.
+                     if (!el.isConnected) return s.getTracks().forEach((t) => t.stop()), a.close();
+                     n.getFloatTimeDomainData(buf);
+                     const rms = Math.sqrt(buf.reduce((m, v) => m + v * v, 0) / buf.length);
+                     g.clearRect(0, 0, el.width, el.height);
+                     g.fillStyle = getComputedStyle(el).color;
+                     g.fillRect(0, 0, el.width * Math.min(1, rms * 4), el.height);
+                     requestAnimationFrame(frame);
+                   };
+                   frame();
+                 })",
+            ),
+        }
+    }
+}
+```
+
+- The samples stay in the page; what the app needs goes to it seldom: an
+  utterance's bytes (`aio.sendBytes`, [views](views.md#local-state-and-hooks)) or
+  "speaking" turning on, through a script's `aio.send`.
+- A data stream the app makes (a sensor, a price) at more than a few
+  values a second: hand the page the values with `Eval::send` from a task
+  and let its script draw them on `requestAnimationFrame`, not one commit
+  per value.
+- A window hidden to the tray stops its frames and slows its timers to
+  once a second: `Window { unthrottled: true }` keeps them going
+  ([desktop](../clients/desktop.md#the-windows-behaviour)).
+
 ## Measured
 
 On one desktop (x86-64 Linux), the release build, the pinned Electron
