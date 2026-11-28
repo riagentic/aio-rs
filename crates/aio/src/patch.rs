@@ -161,10 +161,13 @@ fn resized(a: &[Value], b: &[Value], path: &mut Vec<Step>, ops: &mut Vec<Op>) {
     common.extend((n..b.len()).map(|i| Op::Insert { path: at(path, i), value: b[i].clone() }));
     common.extend((n..a.len()).rev().map(|i| Op::Del { path: at(path, i) }));
     weigh(common);
-    let whole = Op::Set { path: path.clone(), value: Value::Array(b.to_vec()) };
+    // The array whole, weighed without copying it (a copy of a long list
+    // costs more than the rest of the diff): its `set` with the list's place
+    // held by `null`, and the list.
+    let whole = || json_len(&[&Op::Set { path: path.clone(), value: Value::Null }]) - "null".len() + json_len(&b);
     match best {
-        Some((size, cand)) if size < json_len(&[&whole]) => ops.extend(cand),
-        _ => ops.push(whole),
+        Some((size, cand)) if size < whole() => ops.extend(cand),
+        _ => ops.push(Op::Set { path: path.clone(), value: Value::Array(b.to_vec()) }),
     }
 }
 
