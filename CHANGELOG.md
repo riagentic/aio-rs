@@ -166,6 +166,10 @@ version may break things.
   `Eval::recv_bytes()` (`air::Eval::recv`, `air::Sent`). Audio or a file
   no longer goes as base64 in JSON: 1 MB reaches the view in about 2 ms
   in a desktop window, against 7.5 ms (measured, 20 MB in 1 MB parts).
+- `Window { permissions }` takes `"camera"` and `"microphone"` apart
+  (`"media"` is still both): a voice app's page gets the microphone and
+  not the camera. On the desktop and on Android; a refusal names the one
+  missing ([desktop](docs/clients/desktop.md)).
 
 ### Changed
 

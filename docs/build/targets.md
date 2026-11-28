@@ -333,7 +333,7 @@ aio_shell::run(app::App, aio_shell::Window { width: 900, height: 640, ..aio_shel
   Every crate, file, thread and the SQL store work in a view's code.
 - `Window` holds the title, size, icon, background before the first
   paint, `lang`, `dir`, viewport, tray, extra `<head>` markup, embedded
-  sites (`web`), page permissions (`"clipboard-read"`, `"media"`…), the
+  sites (`web`), page permissions (`"clipboard-read"`, `"camera"`, `"microphone"`…), the
   beforeunload prompt and the window's own keys. The window's size and
   place are saved per app and put back, on the screen it was on.
 

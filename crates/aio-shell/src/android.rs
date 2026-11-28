@@ -312,10 +312,10 @@ pub fn link(env: &mut JNIEnv, url: &JString) {
 }
 
 /// May the page hold `permission` (`aio.rt.Host.allows`)? The app's window
-/// says, as on the desktop (`Window::permissions`: `"media"` is the camera).
+/// says, as on the desktop ([`crate::guest::holds`]).
 pub fn allows(env: &mut JNIEnv, permission: &JString) -> bool {
     let Some(h) = HOST.get() else { return false };
-    env.get_string(permission).is_ok_and(|p| h.permissions.contains(&String::from(p).as_str()))
+    env.get_string(permission).is_ok_and(|p| crate::guest::holds(h.permissions, &String::from(p)))
 }
 
 /// What the system picker is asked (`aio.rt.Host.ask`'s `what`).

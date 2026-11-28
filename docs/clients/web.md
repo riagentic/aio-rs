@@ -248,7 +248,7 @@ sandboxed ones' (that name is refused for it);
 or a file); `size` defaults to 1100 × 800. Every refusal comes back as an
 error with its reason.
 
-- `permissions` (`guest::PERMISSIONS`' names, `vec!["media".into()]`):
+- `permissions` (`guest::PERMISSIONS`' names, `vec!["camera".into()]`):
   what its page may hold on the origin it was opened on, never a frame of
   another site in it, nor the site it navigates to. Unset: nothing. aio
   gave a child window every permission of its own origin; aio-rs gives

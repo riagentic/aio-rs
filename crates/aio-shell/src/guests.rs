@@ -227,6 +227,9 @@ async fn open(win: &Window, app: fn() -> View) -> (Shell, tempfile::TempDir) {
         // GL drawn by SwiftShader, as TestUi's: with no display the default GL
         // fails its start under load and a hidden window may never paint.
         .args(["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        // A camera and a microphone of Chromium's making (no device here),
+        // behind the window's permissions all the same.
+        .arg("--use-fake-device-for-media-stream")
         // A link a guest opens goes nowhere (never the person's browser), a
         // download into the run's folder.
         .arg("--aio-no-open=1")
@@ -899,6 +902,42 @@ async fn a_contained_runs_save_lands_in_the_apps_downloads_folder() {
     }
     assert_eq!(std::fs::read(&file).ok(), Some(vec![0, 1, 255, b'<']), "{}", sh.said.lock().unwrap().join("\n"));
     assert!(sh.said(&format!("saved, not asked (AIORT_NO_OPEN, a contained run): {}", file.display())));
+}
+
+/// The camera and the microphone apart (`"media"` is both): the page gets
+/// only what its window allows, and each refusal names the fix.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_page_gets_the_microphone_and_the_camera_only_as_its_window_allows() {
+    let _turn = crate::WINDOW_TURN.lock().await;
+    if !runtime::exe(&runtime::dir()).exists() {
+        return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
+    }
+    let ask = |c: &str| {
+        format!(
+            "navigator.mediaDevices.getUserMedia({c}).then((s) => {{ const k = s.getTracks().map((t) => t.kind).sort().join(); \
+             s.getTracks().forEach((t) => t.stop()); return k }}, (e) => e.name)"
+        )
+    };
+    let asks = ["{ audio: true }", "{ video: true }", "{ audio: true, video: true }"];
+    for (held, got) in [
+        (&["microphone"][..], ["audio", "NotAllowedError", "NotAllowedError"]),
+        (&["camera"], ["NotAllowedError", "video", "NotAllowedError"]),
+        (&["media"], ["audio", "video", "audio,video"]),
+        (&["camera", "microphone"], ["audio", "video", "audio,video"]),
+    ] {
+        let win = Window { title: "media", permissions: held, ..Default::default() };
+        let (mut sh, _d) = open(&win, || rsx! { p { id: "p", "app" } }).await;
+        sh.until("document.getElementById('p') !== null").await;
+        for (a, want) in asks.iter().zip(got) {
+            assert_eq!(sh.eval(&ask(a)).await, json!(want), "{held:?} {a}");
+        }
+        if held == ["microphone"] {
+            let fix =
+                r#"permission "camera" DENIED to the app's own page: Window { permissions: &["camera"] } grants it"#;
+            assert!(sh.said(fix), "{}", sh.said.lock().unwrap().join("\n"));
+        }
+        _ = sh.child.kill().await;
+    }
 }
 
 /// The page fetches the app's built-in files (`aio://app/…`: a wasm or ML

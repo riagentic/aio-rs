@@ -18,7 +18,7 @@ pub enum QrState {
     Starting,
     /// Showing the camera, reading codes.
     Scanning,
-    /// Refused: by the person, or by the app (a window without `"media"`
+    /// Refused: by the person, or by the app (a window without `"camera"`
     /// in its permissions; on Android, no `[build.android] camera = true`).
     Denied,
     /// No camera here, or none a page can reach (not https or localhost).
@@ -36,7 +36,7 @@ const SCRIPT: &str = crate::shrunk!(js, include_str!("qr.js"));
 /// hears it too: offer to paste the text). The camera is let go when it
 /// leaves the view.
 ///
-/// The window must allow the camera: `Window { permissions: &["media"] }`;
+/// The window must allow the camera: `Window { permissions: &["camera"] }`;
 /// on Android also `[build.android] camera = true`; in a browser the page
 /// must be https (or localhost). The system asks the person once.
 #[component]

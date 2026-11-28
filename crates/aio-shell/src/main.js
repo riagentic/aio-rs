@@ -458,15 +458,17 @@ app.whenReady().then(() => {
     const l = G.refusal(said, kind, key, line)
     if (l) console.error(`[aio-shell] ${l}`)
   }
-  const ALLOWED = new Set(['clipboard-sanitized-write', 'fullscreen', ...SHELL.allow])
+  const ALLOWED = ['clipboard-sanitized-write', 'fullscreen', ...SHELL.allow]
   // Chromium checks these by itself on every load: not the page asking.
   const UNASKED = new Set(['media', 'web-app-installation', 'geolocation'])
-  const own = (p, asked) => {
-    if (!ALLOWED.has(p) && asked) say('permission', `app ${p}`, G.denied(p, '', 'app', SHELL.grantable))
-    return ALLOWED.has(p)
+  // `types`: a camera or microphone ask's (G.lacks).
+  const own = (p, asked, types) => {
+    const lack = G.lacks(ALLOWED, p, types)
+    if (lack && asked) say('permission', `app ${lack}`, G.denied(lack, '', 'app', SHELL.grantable))
+    return !lack
   }
-  session.defaultSession.setPermissionRequestHandler((_wc, p, cb) => cb(own(p, true)))
-  session.defaultSession.setPermissionCheckHandler((_wc, p) => own(p, !UNASKED.has(p)))
+  session.defaultSession.setPermissionRequestHandler((_wc, p, cb, d) => cb(own(p, true, (d && d.mediaTypes) || [])))
+  session.defaultSession.setPermissionCheckHandler((_wc, p, _o, d) => own(p, !UNASKED.has(p), d && d.mediaType ? [d.mediaType] : []))
   // The app's own downloads (aio::ui::save_file) ask where in the system's
   // Save dialog, titled as aio_shell::page::save's (not the blob's URL). A
   // contained run (AIORT_NO_OPEN) shows nothing on the person's screen: the
@@ -490,11 +492,11 @@ app.whenReady().then(() => {
     ses.setPermissionRequestHandler((wc, p, cb, d) => {
       const from = G.origin((d && d.requestingUrl) || (wc && wc.getURL()) || '')
       const g = wc && grants.get(wc.id)
-      const ok = guestOk(p) || G.childAllows(g, p, from)
+      const ok = guestOk(p) || G.childAllows(g, p, from, (d && d.mediaTypes) || [])
       if (!ok) say('permission', `${p} ${from}`, G.denied(p, from, g ? 'child' : 'guest', SHELL.grantable))
       cb(ok)
     })
-    ses.setPermissionCheckHandler((wc, p, origin) => guestOk(p) || G.childAllows(wc && grants.get(wc.id), p, G.origin(origin || '')))
+    ses.setPermissionCheckHandler((wc, p, origin, d) => guestOk(p) || G.childAllows(wc && grants.get(wc.id), p, G.origin(origin || ''), d && d.mediaType ? [d.mediaType] : []))
     ses.setDevicePermissionHandler(() => false)
     for (const ev of ['select-hid-device', 'select-usb-device']) ses.on(ev, (e, _d, cb) => { e.preventDefault(); cb() })
     ses.on('select-serial-port', (e, _p, _wc, cb) => { e.preventDefault(); cb('') })

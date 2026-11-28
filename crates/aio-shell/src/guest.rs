@@ -45,9 +45,11 @@ pub struct Keys {
 }
 
 /// The permissions an app's page may also hold (`Window::permissions`),
-/// beyond copying text and fullscreen: Electron's names. Notifications are
-/// not one: they come from the app (`desktop::notify`), one door.
-pub const PERMISSIONS: [&str; 13] = [
+/// beyond copying text and fullscreen: Electron's names, and `"camera"`
+/// and `"microphone"` apart (`"media"` is both). Notifications are not one:
+/// they come from the app (`desktop::notify`), one door.
+pub const PERMISSIONS: [&str; 15] = [
+    "camera",
     "clipboard-read",
     "clipboard-sanitized-write",
     "display-capture",
@@ -56,12 +58,21 @@ pub const PERMISSIONS: [&str; 13] = [
     "idle-detection",
     "keyboardLock",
     "media",
+    "microphone",
     "midi",
     "midiSysex",
     "pointerLock",
     "speaker-selection",
     "window-management",
 ];
+
+/// Whether `held` (`Window::permissions`) gives the page `p`: `"camera"`
+/// and `"microphone"` also by `"media"`, which is both (pure; Android's
+/// WebView asks by these names, Electron's main process by guest.js `lacks`).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) fn holds(held: &[&str], p: &str) -> bool {
+    held.contains(&p) || matches!(p, "camera" | "microphone") && held.contains(&"media")
+}
 
 /// Why `name` cannot be a guest preload's name, if it cannot (aio
 /// `guestPreloadRefusal`): it reads the same on every OS and in a URL, and
@@ -487,6 +498,13 @@ mod tests {
         assert!(js.contains("G.guestSrc(url, SHELL.schemes)"));
     }
 
+    #[test]
+    fn media_holds_the_camera_and_the_microphone_and_each_holds_only_itself() {
+        assert!(holds(&["media"], "camera") && holds(&["media"], "microphone") && holds(&["media"], "media"));
+        assert!(holds(&["camera"], "camera") && !holds(&["camera"], "microphone") && !holds(&["camera"], "media"));
+        assert!(!holds(&["media"], "midi") && !holds(&[], "camera"));
+    }
+
     /// guest.js, in Node: aio's main-process policy tests on its pure parts.
     #[test]
     fn the_guest_policy_in_node() {
@@ -526,7 +544,12 @@ mod tests {
                G.denied('fullscreen', 'https://a.example', 'guest', all), G.denied('clipboard-read', 'https://a.example', 'child', all), G.denied('clipboard-read', '', 'guest', all)];
              // A child window's grant: its own origin, only what it was given.
              const g = {{ origin: 'https://a.example', perms: ['media'] }};
-             out.child = [G.childAllows(g, 'media', 'https://a.example'), G.childAllows(g, 'media', 'https://b.example'), G.childAllows(g, 'midi', 'https://a.example'), G.childAllows(undefined, 'media', 'https://a.example')];
+             out.child = [G.childAllows(g, 'media', 'https://a.example'), G.childAllows(g, 'media', 'https://b.example'), G.childAllows(g, 'midi', 'https://a.example'), G.childAllows(undefined, 'media', 'https://a.example'),
+               G.childAllows({{ origin: 'https://a.example', perms: ['microphone'] }}, 'media', 'https://a.example', ['audio', 'video'])];
+             // The camera and the microphone apart; media holds both; a device list needs either.
+             const l = (held, types, p = 'media') => G.lacks(held, p, types);
+             out.lacks = [l(['media'], ['audio', 'video']), l(['microphone'], ['audio']), l(['microphone'], ['video']), l(['camera'], ['audio', 'video']),
+               l(['camera', 'microphone'], ['video', 'audio']), l(['camera'], []), l(['camera'], ['unknown']), l([], ['unknown']), l([], [], 'midi'), l(['midi'], [], 'midi')];
              // aio electron-unload-veto.test.ts.
              out.unload = [G.unload(true, false), G.unload(false, true), G.unload(false, false)];
              // A <Browser>'s guest: http(s) and about:blank; any other scheme only one the app listed.
@@ -580,7 +603,9 @@ mod tests {
         );
         assert!(d[3].ends_with("Web { fullscreen: true } grants it") && d[4].contains("Child { permissions"));
         assert!(d[5].contains("DENIED to an embedded page: a page that is not the app's gets none"), "{}", d[5]);
-        assert_eq!(v["child"], json!([true, false, false, false]));
+        assert_eq!(v["child"], json!([true, false, false, false, false]));
+        let lacks = json!([null, null, "camera", "microphone", null, null, null, "media", "midi", null]);
+        assert_eq!(v["lacks"], lacks, "each ask needs its own name; media is both");
         assert_eq!(v["unload"], json!(["leave", "ask", "stay"]));
         assert_eq!(v["src"], json!([null, null, null, null, null]));
         let no: Vec<String> = aio::serde_json::from_value(v["srcNo"].clone()).unwrap();

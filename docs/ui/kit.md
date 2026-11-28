@@ -664,7 +664,7 @@ ui.until_text("to", "solana:7xKX");
   frames of at most 480 px a side, the next only once the last is read.
   An app that shows no scanner builds none of it.
 - **The camera must be allowed**: the window's
-  `Window { permissions: &["media"] }`; on Android also
+  `Window { permissions: &["camera"] }`; on Android also
   `[build.android] camera = true` ([targets](../build/targets.md));
   in a browser, an https page (or localhost). The system asks once.
 - **No camera**: the box says why (`role="status"`, `.aio-qr__note`), and

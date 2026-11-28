@@ -108,10 +108,22 @@ exports.denied = (p, from, who, grantable) => {
   return p === 'fullscreen' ? `${at}: Web { fullscreen: true } grants it` : `${at}: a page that is not the app's gets none`
 }
 
+// The name `held` (a page's names, guest.rs PERMISSIONS) lacks for
+// permission `p`, or null. A camera or microphone ask is Electron's
+// "media" with its `types` ('video', 'audio'): each needs "camera" or
+// "microphone", and "media" holds both; one of no known type (a device
+// list) needs either.
+exports.lacks = (held, p, types) => {
+  if (p !== 'media' || held.includes('media')) return held.includes(p) ? null : p
+  const need = types.map((t) => ({ audio: 'microphone', video: 'camera' })[t])
+  if (!need.length || need.includes(undefined)) return held.includes('camera') || held.includes('microphone') ? null : 'media'
+  return need.find((n) => !held.includes(n)) || null
+}
+
 // A child window's own grant (`grant`: { origin, perms }, Child {
-// permissions }): `p` asked from its own origin only, never a frame of
-// another site in it.
-exports.childAllows = (grant, p, from) => !!grant && grant.perms.includes(p) && from === grant.origin
+// permissions }): `p` (of `types`, as `lacks`) asked from its own origin
+// only, never a frame of another site in it.
+exports.childAllows = (grant, p, from, types = []) => !!grant && from === grant.origin && !exports.lacks(grant.perms, p, types)
 
 // A page's beforeunload veto: an exit the app decided leaves anyway; else
 // the person is asked Leave / Stay (`confirm`), or the page keeps its say.
