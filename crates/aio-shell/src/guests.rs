@@ -227,8 +227,10 @@ async fn open(win: &Window, app: fn() -> View) -> (Shell, tempfile::TempDir) {
         // GL drawn by SwiftShader, as TestUi's: with no display the default GL
         // fails its start under load and a hidden window may never paint.
         .args(["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
-        // A link a guest opens goes nowhere (never the person's browser).
+        // A link a guest opens goes nowhere (never the person's browser), a
+        // download into the run's folder.
         .arg("--aio-no-open=1")
+        .arg(format!("--aio-downloads={}", d.path().join("downloads").display()))
         .arg(format!("--user-data-dir={}", d.path().join("profile").display()))
         .arg(format!("--aio-sock={sock}"))
         .arg(format!("--aio-ctl={ctl_sock}"))
@@ -825,4 +827,28 @@ async fn closing_the_window_ends_the_runtime_with_a_child_window_open() {
     sh.ctl.write_all(b"close\n").await.unwrap();
     let st = tokio::time::timeout(Duration::from_secs(20), sh.child.wait()).await.expect("the runtime ended").unwrap();
     assert!(st.success(), "{st}");
+}
+
+/// The app's page saving bytes (`aio::ui::save_file`): in a contained run
+/// (AIORT_NO_OPEN) no Save dialog reaches the person's screen; the file
+/// lands in the app's data folder, `downloads/`, and the log says where.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_contained_runs_save_lands_in_the_apps_downloads_folder() {
+    let _turn = crate::WINDOW_TURN.lock().await;
+    if !runtime::exe(&runtime::dir()).exists() {
+        return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
+    }
+    fn saving() -> View {
+        rsx! { button { id: "save", onclick: |_| aio::ui::save_file("a b.bin", "application/octet-stream", &[0, 1, 255, b'<']), "Save" } }
+    }
+    let (mut sh, d) = open(&Window { title: "save", ..Default::default() }, saving).await;
+    sh.until("!!document.getElementById('save')").await;
+    sh.eval("document.getElementById('save').click(); true").await;
+    let file = d.path().join("downloads").join("a b.bin");
+    let end = std::time::Instant::now() + PATIENCE;
+    while std::fs::read(&file).ok().is_none_or(|b| b.len() < 4) && std::time::Instant::now() < end {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(std::fs::read(&file).ok(), Some(vec![0, 1, 255, b'<']), "{}", sh.said.lock().unwrap().join("\n"));
+    assert!(sh.said(&format!("saved, not asked (AIORT_NO_OPEN, a contained run): {}", file.display())));
 }

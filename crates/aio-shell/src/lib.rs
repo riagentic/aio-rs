@@ -835,8 +835,11 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
                 .arg(format!("--aio-gpu={gpu}"))
                 // `ax dev`'s keys (tooling): DevTools, a clean reload (guest.js).
                 .args(cfg!(feature = "dev").then_some("--aio-dev=1"))
-                // A contained run (AIORT_NO_OPEN): its links open nowhere (main.js).
-                .args(std::env::var_os("AIORT_NO_OPEN").filter(|v| !v.is_empty()).map(|_| "--aio-no-open=1"))
+                // A contained run (AIORT_NO_OPEN): its links open nowhere, its
+                // downloads ask nothing and land in the app's data (main.js).
+                .args(std::env::var_os("AIORT_NO_OPEN").filter(|v| !v.is_empty()).into_iter().flat_map(|_| {
+                    ["--aio-no-open=1".into(), format!("--aio-downloads={}", dirs.data.join("downloads").display())]
+                }))
                 // `ax build --smoke`: the page's files and guest preloads checked (main.js).
                 .args(std::env::var_os("AIORT_SMOKE").filter(|v| v == "1").map(|_| "--aio-smoke=1"))
                 .args(win.background.map(|[l, d]| format!("--aio-bg={l}|{d}")))

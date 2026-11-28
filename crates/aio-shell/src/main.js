@@ -381,6 +381,18 @@ app.whenReady().then(() => {
   }
   session.defaultSession.setPermissionRequestHandler((_wc, p, cb) => cb(own(p, true)))
   session.defaultSession.setPermissionCheckHandler((_wc, p) => own(p, !UNASKED.has(p)))
+  // The app's own downloads (aio::ui::save_file) ask where in the system's
+  // Save dialog, titled as aio_shell::page::save's (not the blob's URL). A
+  // contained run (AIORT_NO_OPEN) shows nothing on the person's screen: the
+  // file lands in the app's data folder, downloads/ (--aio-downloads).
+  session.defaultSession.on('will-download', (_e, item) => {
+    if (!arg('no-open')) return item.setSaveDialogOptions({ title: 'Save as' })
+    const to = arg('downloads') || app.getPath('downloads')
+    fs.mkdirSync(to, { recursive: true })
+    const file = path.join(to, path.basename(item.getFilename()))
+    item.setSavePath(file)
+    console.error(`[aio-shell] saved, not asked (AIORT_NO_OPEN, a contained run): ${file}`)
+  })
   // Every other session is someone else's site (a <Browser>, a child
   // window): no permission (fullscreen when the app says; a child window's
   // own on its own origin, Child { permissions }), no device, no download

@@ -734,6 +734,11 @@ version may break things.
   usual picker button: the label opens it), saying it was hidden. A person
   picks it through the label, and so does the test; one with no label
   showing is still refused.
+- In a contained run (`AIORT_NO_OPEN`, a headless test or an agent's
+  `ax dev`), a download from the app's page (`aio::ui::save_file`) went
+  nowhere: the Save dialog it waited on had no screen. It lands in the
+  app's data folder, `downloads/`, and the log says where. Elsewhere the
+  dialog is titled "Save as", not the download's `blob:` address.
 
 ### Changed
 

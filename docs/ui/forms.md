@@ -479,7 +479,8 @@ the label opens it, as a browser does, with no script. A picked picture
 shows through `aio::ui::data_url(mime, &bytes)`; `aio::ui::save_file(name,
 mime, &bytes)` saves bytes as the page saves a download: in a window the
 system's Save dialog asks where (a phone's too), in a browser it is a
-download. An app that needs the path itself asks
+download; a contained run (`AIORT_NO_OPEN`: a test, an agent's `ax dev`)
+asks nothing and puts it in the app's data folder, `downloads/`. An app that needs the path itself asks
 `aio_shell::page::save` (or `pick` for an open dialog's path) and reads or
 writes the file in Rust.
 
