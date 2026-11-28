@@ -807,25 +807,34 @@ fn keygen_args(id: &str, pass: &Pass) -> Vec<String> {
     fixed.map(String::from).into_iter().chain(named).chain(pass.jarsigner("-storepass")).collect()
 }
 
-/// aio's signing key for app `id`: made once (keytool), kept in the keys dir.
-fn key(id: &str, jdk: &Path) -> Result<Signing, String> {
-    let dir = crate::release::keys_dir();
-    aio::paths::private_dir(&dir).map_err(|e| e.to_string())?;
+/// aio's signing key for app `id`: made once (keytool), kept in the keys dir `dir`.
+fn key(id: &str, jdk: &Path, dir: &Path) -> Result<Signing, String> {
+    aio::paths::private_dir(dir).map_err(|e| e.to_string())?;
     let ks = dir.join(format!("{id}.android.p12"));
     let pass_file = dir.join(format!("{id}.android.pass"));
     let pass = Pass::File(pass_file.clone());
+    // One build makes it, another at once waits and finds it: else each
+    // writes a password and the keystore opens with one of them only.
+    let lock = dir.join(format!("{id}.android.lock"));
+    let _held = std::fs::File::create(&lock)
+        .and_then(|f| f.lock().map(|()| f))
+        .map_err(|e| format!("{}: {e}", lock.display()))?;
     if !ks.exists() {
         let secret = format!("{:032x}", u128::from_le_bytes(aio::random_bytes::<16>()));
         aio::paths::write_atomic(&pass_file, secret.as_bytes(), true).map_err(|e| e.to_string())?;
+        // Made aside, put in place whole: a build cut short leaves none.
+        let made = dir.join(format!("{id}.android.p12.new"));
+        _ = std::fs::remove_file(&made);
         let st = Command::new(jdk.join("bin").join(exe("keytool", host_os())))
             .args(keygen_args(id, &pass))
             .arg("-keystore")
-            .arg(&ks)
+            .arg(&made)
             .output()
             .map_err(|e| format!("keytool: {e}"))?;
         if !st.status.success() {
             return Err(format!("keytool: {}", String::from_utf8_lossy(&st.stderr).trim()));
         }
+        aio::paths::rename_over(&made, &ks).map_err(|e| format!("{}: {e}", ks.display()))?;
         eprintln!("ax build: made the Android signing key {} (back it up: updates need it)", ks.display());
     }
     Ok(Signing { keystore: ks, alias: id.to_string(), pass, key_pass: None })
@@ -1071,10 +1080,10 @@ pub fn build(
                         "ax build: no ~/.android/debug.keystore here (aio's key for {aio}'s APK): signed with aio-rs's own; \
                          a phone with the aio APK refuses it until that one is uninstalled (its data with it)"
                     );
-                    key(&app.id, &jdk)?
+                    key(&app.id, &jdk, &crate::release::keys_dir())?
                 }
             },
-            (None, None) => key(&app.id, &jdk)?,
+            (None, None) => key(&app.id, &jdk, &crate::release::keys_dir())?,
         };
         let out_dir = proj.join("app/build/outputs/apk/release");
         let path = std::env::join_paths(
@@ -1185,6 +1194,34 @@ fn sign_aab(jdk: &Path, sign: &Signing, unsigned: &Path, out: &Path) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Two first builds at once: one key, and its password the file's.
+    #[cfg(unix)]
+    #[test]
+    fn two_first_builds_at_once_make_one_key_its_password_kept() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        // keytool, slow: reads the password, then writes it as the keystore.
+        let tool = d.path().join("jdk/bin/keytool");
+        std::fs::create_dir_all(tool.parent().unwrap()).unwrap();
+        let script = "#!/bin/sh\nwhile [ $# -gt 0 ]; do case \"$1\" in -storepass:file) p=\"$2\";; -keystore) k=\"$2\";; esac; shift; done\n\
+                      pass=$(cat \"$p\"); sleep 0.3\n[ -e \"$k\" ] && { echo 'alias exists' >&2; exit 1; }\nprintf %s \"$pass\" > \"$k\"\n";
+        std::fs::write(&tool, script).unwrap();
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let (jdk, keys) = (d.path().join("jdk"), d.path().join("keys"));
+        let made: Vec<_> = (0..2)
+            .map(|i| {
+                let (jdk, keys) = (jdk.clone(), keys.clone());
+                std::thread::sleep(std::time::Duration::from_millis(50 * i));
+                std::thread::spawn(move || key("notes", &jdk, &keys))
+            })
+            .collect();
+        for m in made {
+            m.join().unwrap().expect("both builds sign");
+        }
+        let read = |f: &str| std::fs::read_to_string(keys.join(f)).unwrap();
+        assert_eq!(read("notes.android.p12"), read("notes.android.pass"), "the keystore opens with the password kept");
+    }
 
     #[cfg(target_os = "linux")]
     #[test]
