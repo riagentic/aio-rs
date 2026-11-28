@@ -412,7 +412,7 @@ fn describe(series: &[Series], x: &Axis, y: &Axis) -> String {
 /// A chart of `series` (each a line, bars or dots) on axes `x` and `y`
 /// (linear, log, or categories), with ticks at round numbers, a legend
 /// for two series or more, and the nearest point's values on hover.
-/// `title` is its accessible name (show a heading of your own); a screen
+/// `label` is its accessible name (show a heading of your own); a screen
 /// reader also hears each series' range. As wide as its box, `height`
 /// px tall (240).
 ///
@@ -422,7 +422,7 @@ pub fn Chart(
     series: Prop<Vec<Series>>,
     #[props(default)] x: Prop<Axis>,
     #[props(default)] y: Prop<Axis>,
-    #[props(default, into)] title: Prop<String>,
+    #[props(default, into)] label: Prop<String>,
     #[props(default = 240.0)] height: Prop<f64>,
     #[props(default, into)] class: Prop<String>,
     #[props(extends = GlobalAttributes)] attributes: Vec<Attribute>,
@@ -451,7 +451,7 @@ pub fn Chart(
         })
     });
     let (did, cid) = (format!("{id}-d"), format!("{id}-c"));
-    let name = memo(move || if title.get().is_empty() { "Chart".to_string() } else { title.get() });
+    let name = memo(move || if label.get().is_empty() { "Chart".to_string() } else { label.get() });
     let ink = "fill: var(--aio-muted, currentColor); font-size: 11px";
     let rule = "stroke: var(--aio-border, #8884); stroke-width: 1";
     rsx! {

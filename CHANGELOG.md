@@ -73,6 +73,9 @@ version may break things.
   go to the page as LEB128: edit frames are a quarter smaller (1000 rows
   made: 49.9 kB to 37.7 kB), air's `dom_speed` unchanged, the web build
   0.8 kB bigger.
+- **Breaking:** `Chart`'s accessible name is `label`, as every other
+  component's is (`title` is a visible one elsewhere): write
+  `Chart { label: "Load", .. }` for `Chart { title: "Load", .. }`.
 
 ### Fixed
 

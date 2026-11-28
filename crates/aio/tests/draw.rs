@@ -240,7 +240,7 @@ fn chart() -> View {
     });
     rsx! {
         div { style: "width: 600px",
-            Chart { "data-t": "chart", series: series.get(), title: "Load", x: Axis::linear("time"), y: Axis::linear("jobs") }
+            Chart { "data-t": "chart", series: series.get(), label: "Load", x: Axis::linear("time"), y: Axis::linear("jobs") }
             Chart { "data-t": "roof", series: vec![Series::scatter("kernels", vec![(0.5, 20.0), (8.0, 900.0)])],
                 x: Axis::log("FLOP/byte"), y: Axis::log("GFLOP/s") }
             Chart { "data-t": "dots", series: vec![Series::scatter("p", vec![(0.0, 0.0), (1.0, 1.0), (2.0, 2.0)])] }

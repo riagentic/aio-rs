@@ -31,9 +31,9 @@ fn Charts() -> View {
     let load: Vec<(f64, f64)> = (0..100).map(|i| (i as f64, (i % 10) as f64)).collect();
     rsx! {
         // A whole chart in one line.
-        Chart { "data-t": "load", series: vec![Series::line("load", load)], title: "Load" }
+        Chart { "data-t": "load", series: vec![Series::line("load", load)], label: "Load" }
         // Log-log, two series: a legend, ticks at powers of ten.
-        Chart { "data-t": "roof", title: "Roofline",
+        Chart { "data-t": "roof", label: "Roofline",
             series: vec![
                 Series::line("peak", vec![(0.1, 50.0), (20.0, 9750.0), (1000.0, 9750.0)]),
                 Series::scatter("kernels", vec![(0.25, 80.0), (8.0, 3000.0)]),
@@ -75,7 +75,7 @@ assert!(ui.text("bars").contains("gemm"));
   and y show over it (`chartTip`).
 - **Size**: as wide as its box, `height` px tall (240). It lays out in real
   pixels for its width, so text stays its size.
-- **Accessible**: `role="img"`, `title` as its name (show a heading of
+- **Accessible**: `role="img"`, `label` as its name (show a heading of
   your own), and a description a screen reader hears: each series' kind,
   count and ranges.
 - **Many points**: a line of more points than its plot has pixel columns
