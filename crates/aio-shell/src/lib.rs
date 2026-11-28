@@ -1105,20 +1105,39 @@ pub(crate) fn ctl() -> Ctl {
     CTL.get_or_init(Ctl::default).clone()
 }
 
-/// Send the runtime one control line: false without a window (tests).
+/// Lines [`tell_runtime`] queued, in the order they were told.
+static TOLD: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Send the runtime one control line, after the lines told before it:
+/// false without a window (tests).
 pub(crate) async fn send_runtime(line: String) -> bool {
-    use tokio::io::AsyncWriteExt;
-    let Some(ctl) = CTL.get() else { return false };
-    match ctl.lock().await.as_mut() {
-        Some(c) => c.write_all(format!("{line}\n").as_bytes()).await.is_ok(),
-        None => false,
-    }
+    flush_runtime(Some(line)).await
 }
 
-/// [`send_runtime`] from sync code.
+/// The told lines, then `line`, written under the control line's lock, so
+/// they reach the runtime in the order they were told and sent.
+async fn flush_runtime(line: Option<String>) -> bool {
+    use tokio::io::AsyncWriteExt;
+    let told = || std::mem::take(&mut *TOLD.lock().unwrap_or_else(|e| e.into_inner()));
+    // No runtime ever: what was told goes nowhere, never piles up.
+    let Some(ctl) = CTL.get() else {
+        told();
+        return false;
+    };
+    let mut c = ctl.lock().await;
+    let mut out = told();
+    out.extend(line);
+    let Some(c) = c.as_mut() else { return false };
+    let text: String = out.iter().map(|l| format!("{l}\n")).collect();
+    text.is_empty() || c.write_all(text.as_bytes()).await.is_ok()
+}
+
+/// [`send_runtime`] from sync code: queued now, so a line told after
+/// another (hide, then show) never overtakes it.
 pub(crate) fn tell_runtime(line: String) {
     if let Ok(rt) = tokio::runtime::Handle::try_current() {
-        rt.spawn(send_runtime(line));
+        TOLD.lock().unwrap_or_else(|e| e.into_inner()).push(line);
+        rt.spawn(flush_runtime(None));
     }
 }
 
@@ -1269,6 +1288,35 @@ mod tests {
     }
 
     use super::*;
+
+    /// Lines told one after another (hide, then show) reach the runtime in
+    /// that order, also mixed with lines sent from async code.
+    #[test]
+    fn control_lines_reach_the_runtime_in_the_order_they_were_told() {
+        use tokio::io::AsyncBufReadExt;
+        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build().unwrap();
+        let (ours, theirs) = tokio::io::duplex(1 << 20);
+        let ctl = ctl();
+        rt.block_on(async { *ctl.lock().await = Some(tokio::io::split(Box::new(ours) as aio::ipc::Stream).1) });
+        rt.block_on(async {
+            for n in 0..2000 {
+                match n % 10 {
+                    9 => _ = send_runtime(n.to_string()).await,
+                    _ => tell_runtime(n.to_string()),
+                }
+            }
+        });
+        let got: Vec<u32> = rt.block_on(async {
+            let mut lines = tokio::io::BufReader::new(theirs).lines();
+            let mut got = vec![];
+            while got.len() < 2000 {
+                got.push(lines.next_line().await.unwrap().unwrap().parse().unwrap());
+            }
+            got
+        });
+        rt.block_on(async { *ctl.lock().await = None });
+        assert!(got.iter().copied().eq(0..2000), "out of order");
+    }
 
     #[test]
     fn only_a_window_the_person_closed_ends_the_dev_session() {

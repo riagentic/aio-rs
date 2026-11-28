@@ -151,6 +151,9 @@ version may break things.
   a link slower than about 30 KB/s never got Electron. A download now
   picks up where it stopped (`Range`) after a cut or a minute with no
   byte, five tries in a row at most without progress.
+- Window verbs told one after another (`page::hide` then `page::show`)
+  could reach the runtime in the other order: they are queued and sent in
+  the order they were told.
 - An install helper given up at its start stayed a zombie for the app's
   whole run.
 - A line of the runtime's stderr that is not UTF-8 ended the forwarding
