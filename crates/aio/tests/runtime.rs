@@ -1,4 +1,5 @@
 use aio::prelude::*;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 #[cell(persist)]
@@ -443,7 +444,9 @@ impl Src {
     /// An effect whose call runs off the runtime's threads (its reaction blocks).
     pub fn go(&mut self, cx: &Cx) {
         cx.run(Effect::new("go", |h: Handle<Src>| async move {
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            while !GO.load(Ordering::SeqCst) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
             _ = tokio::task::spawn_blocking(move || h.hit()).await;
         }));
     }
@@ -465,12 +468,23 @@ impl Watcher {
     }
 }
 
+/// `Src::go`'s effect calls once this is set.
+static GO: AtomicBool = AtomicBool::new(false);
+
 #[test]
 fn shutdown_while_an_effects_call_reacts_takes_the_turn_before_the_store() {
     let (h, w) = (Handle::<Src>::memory(), Handle::<Watcher>::memory());
-    // The effect's call holds the source's turn while the reaction runs.
-    w.listens_to(&h, "hit", |_, _| {
-        std::thread::sleep(Duration::from_millis(600));
+    // The effect's call holds the source's turn while the reaction runs:
+    // until the deadline aborted the effect, and a while after, so the
+    // snapshot comes while the call still runs. Ordered by events, not by
+    // time: a stalled machine still cuts the effect in its reaction.
+    let (src, (reacting, reacts)) = (h.clone(), std::sync::mpsc::channel());
+    w.listens_to(&h, "hit", move |_, _| {
+        reacting.send(()).unwrap();
+        while src.busy("go") {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::thread::sleep(Duration::from_millis(100));
         Ok(())
     });
     let (tx, rx) = std::sync::mpsc::channel();
@@ -478,10 +492,18 @@ fn shutdown_while_an_effects_call_reacts_takes_the_turn_before_the_store() {
         let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
         let d = rt.block_on(async {
             h.go().unwrap();
-            // Cut while the reaction runs: the snapshot waits for its call.
-            h.shutdown(Duration::from_millis(200)).await
+            // Shutdown's first steps (calls refused, the held run saved)
+            // done before the effect calls: they take the turn too.
+            let mut cut = std::pin::pin!(h.shutdown(Duration::from_millis(200)));
+            assert!(tokio::time::timeout(Duration::ZERO, &mut cut).await.is_err());
+            GO.store(true, Ordering::SeqCst);
+            // Its deadline is only looked at once it runs on: in the reaction.
+            tokio::task::spawn_blocking(move || reacts.recv()).await.unwrap().unwrap();
+            cut.await
         });
-        tx.send((d.aborted, h.state().hits)).unwrap();
+        // The store's state, as shutdown snapshotted it (the call's new
+        // state is shown out of its turn, so `state()` may still catch up).
+        tx.send((d.aborted, h.store(|s| s.state().hits))).unwrap();
     });
     let got = rx.recv_timeout(Duration::from_secs(10)).expect("shutdown deadlocked with the effect's call");
     assert_eq!(got, (vec!["go".to_string()], 1));
