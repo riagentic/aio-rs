@@ -16,38 +16,14 @@ const BEGIN: &str = "--- ax states ---";
 const END: &str = "--- ax states end ---";
 
 /// The paths in the crate of the `#[cell]` structs of `files` ((path under
-/// `src/`, its Rust)): `Notes`, `board::Board`. A file that doesn't parse is
-/// skipped (the build will say why).
+/// `src/`, its Rust)): `Notes`, `board::Board`.
 pub fn cell_types(files: &[(PathBuf, String)]) -> Vec<String> {
-    fn walk(items: &[syn::Item], at: &str, out: &mut Vec<String>) {
-        for item in items {
-            match item {
-                syn::Item::Struct(s)
-                    if s.attrs.iter().any(|a| a.path().segments.last().is_some_and(|p| p.ident == "cell")) =>
-                {
-                    let name = s.ident.to_string();
-                    out.push(if at.is_empty() { name } else { format!("{at}::{name}") });
-                }
-                syn::Item::Mod(m) if let Some((_, inner)) = &m.content => {
-                    let name = m.ident.to_string();
-                    walk(inner, &if at.is_empty() { name } else { format!("{at}::{name}") }, out);
-                }
-                _ => {}
-            }
+    crate::preview::crate_paths(files, |item| match item {
+        syn::Item::Struct(s) if s.attrs.iter().any(|a| a.path().segments.last().is_some_and(|p| p.ident == "cell")) => {
+            Some(s.ident.to_string())
         }
-    }
-    let mut out = vec![];
-    for (path, text) in files {
-        let Ok(file) = syn::parse_file(text) else { continue };
-        let mut parts: Vec<String> = path.with_extension("").iter().map(|p| p.to_string_lossy().into_owned()).collect();
-        if matches!(parts.last().map(String::as_str), Some("lib" | "mod" | "main")) {
-            parts.pop();
-        }
-        walk(&file.items, &parts.join("::"), &mut out);
-    }
-    out.sort();
-    out.dedup();
-    out
+        _ => None,
+    })
 }
 
 /// The test that computes the states of `types` (cells of crate `krate`)
@@ -97,25 +73,6 @@ pub fn test(krate: &str, types: &[String]) -> String {
     )
 }
 
-/// Every `.rs` file under `src`, as (its path under `src`, its text).
-fn sources(src: &Path) -> Vec<(PathBuf, String)> {
-    let mut out = vec![];
-    let mut dirs = vec![src.to_path_buf()];
-    while let Some(d) = dirs.pop() {
-        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                dirs.push(p);
-            } else if p.extension().is_some_and(|x| x == "rs")
-                && let (Ok(rel), Ok(text)) = (p.strip_prefix(src), std::fs::read_to_string(&p))
-            {
-                out.push((rel.to_path_buf(), text));
-            }
-        }
-    }
-    out
-}
-
 /// What [`states`] answers: by cell, the state right after each event.
 pub type States = BTreeMap<String, BTreeMap<u64, Value>>;
 
@@ -147,7 +104,7 @@ pub fn read(json: &str) -> Result<States, String> {
 /// for its diff) of the store `store`, replayed by the app library `pkg`
 /// (in `dir`) on a copy, built by cargo as its tests are.
 pub fn states(pkg: &str, dir: &Path, store: &Path, ask: &BTreeMap<String, Vec<u64>>) -> Result<States, String> {
-    let types = cell_types(&sources(&dir.join("src")));
+    let types = cell_types(&crate::preview::sources(&dir.join("src")));
     if types.is_empty() {
         return Err(format!("{pkg}: no #[cell] struct in its src/ to replay the store with"));
     }
@@ -209,8 +166,14 @@ mod tests {
         let f = |p: &str, t: &str| (PathBuf::from(p), t.to_string());
         let files = [
             f("lib.rs", "#[aio::cell(persist)]\npub struct Notes { pub t: String }\nmod board;"),
-            f("board/mod.rs", "pub mod deep { #[cell] pub struct Board {} }\npub struct Plain;"),
             f("bad.rs", "fn ("),
+            // `ax add server`'s: a cell its test serves, no cell of the library.
+            f("api.rs", "#[cfg(test)]\nmod tests { #[aio::cell(shared)] pub struct Probe {} }"),
+            f(
+                "board/mod.rs",
+                "pub mod deep { #[cell] pub struct Board {} }\npub struct Plain;\n#[cfg(test)]\nmod tests;",
+            ),
+            f("board/tests.rs", "#[aio::cell] pub struct Fake {}"),
         ];
         assert_eq!(cell_types(&files), ["Notes", "board::deep::Board"]);
         let t = test("notes", &cell_types(&files));

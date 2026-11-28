@@ -17,34 +17,11 @@ const END: &str = "--- ax surface end ---";
 
 /// The modules of `files` ((path under `src/`, its Rust)) that hold an
 /// `aio::client!`, as paths in the crate (`""`: its root; `notes::list`).
-/// A file that doesn't parse is skipped (the build will say why).
 pub fn client_modules(files: &[(PathBuf, String)]) -> Vec<String> {
-    fn walk(items: &[syn::Item], at: &str, out: &mut Vec<String>) {
-        for item in items {
-            match item {
-                syn::Item::Macro(m) if m.mac.path.segments.last().is_some_and(|s| s.ident == "client") => {
-                    out.push(at.to_string())
-                }
-                syn::Item::Mod(m) if let Some((_, inner)) = &m.content => {
-                    let name = m.ident.to_string();
-                    walk(inner, &if at.is_empty() { name } else { format!("{at}::{name}") }, out);
-                }
-                _ => {}
-            }
-        }
-    }
-    let mut out = vec![];
-    for (path, text) in files {
-        let Ok(file) = syn::parse_file(text) else { continue };
-        let mut parts: Vec<String> = path.with_extension("").iter().map(|p| p.to_string_lossy().into_owned()).collect();
-        if matches!(parts.last().map(String::as_str), Some("lib" | "mod" | "main")) {
-            parts.pop();
-        }
-        walk(&file.items, &parts.join("::"), &mut out);
-    }
-    out.sort();
-    out.dedup();
-    out
+    crate::preview::crate_paths(files, |item| match item {
+        syn::Item::Macro(m) if m.mac.path.segments.last().is_some_and(|s| s.ident == "client") => Some(String::new()),
+        _ => None,
+    })
 }
 
 /// The test that mounts `root` (a component of crate `krate`) with each of
@@ -95,25 +72,6 @@ pub fn test(krate: &str, root: &str, modules: &[String]) -> String {
     )
 }
 
-/// Every `.rs` file under `src`, as (its path under `src`, its text).
-fn sources(src: &Path) -> Vec<(PathBuf, String)> {
-    let mut out = vec![];
-    let mut dirs = vec![src.to_path_buf()];
-    while let Some(d) = dirs.pop() {
-        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                dirs.push(p);
-            } else if p.extension().is_some_and(|x| x == "rs")
-                && let (Ok(rel), Ok(text)) = (p.strip_prefix(src), std::fs::read_to_string(&p))
-            {
-                out.push((rel.to_path_buf(), text));
-            }
-        }
-    }
-    out
-}
-
 /// The headless surface of the running app `id` (its data in `data`):
 /// `root` of its library `pkg` (in `dir`) mounted on its live cells, as
 /// `user`.
@@ -125,7 +83,7 @@ pub fn run(pkg: &str, dir: &Path, root: &str, id: &str, data: &Path, user: &str)
     if !aio::paths::running(data) {
         return Err(format!("{id} isn't running: a headless surface reads its live cells"));
     }
-    let modules = client_modules(&sources(&dir.join("src")));
+    let modules = client_modules(&crate::preview::sources(&dir.join("src")));
     if modules.is_empty() {
         return Err(format!("{pkg}: no aio::client! in its src/, so no views read its cells"));
     }
@@ -184,8 +142,9 @@ pub(crate) mod tests {
             f("tags/mod.rs", "pub mod deep { client!(Tag, tag); }"),
             f("ui.rs", "pub fn App() {}"),
             f("bad.rs", "fn ("),
+            f("probe.rs", "#[cfg(test)]\nmod tests { aio::client!(Probe, probe); }"),
         ];
-        assert_eq!(client_modules(&files), ["", "tags::deep"]);
+        assert_eq!(client_modules(&files), ["", "tags::deep"], "a test's own client is no module of the library");
         let t = test("notes", "App", &client_modules(&files));
         assert!(t.contains("let c0 = live(&notes::HANDLE") && t.contains("*notes::tags::deep::HANDLE.write() = c1;"));
         assert!(t.contains(".app(notes::App)"), "{t}");

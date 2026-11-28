@@ -6,7 +6,7 @@
 //! It is a test of the app's, written for the run and removed after: the
 //! props are type-checked by the compiler, the component renders in the
 //! TestUi page its tests use (the pinned Electron runtime, no window shown).
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The test a preview runs as, `tests/aio_preview.rs` in the app.
 const NAME: &str = "aio_preview";
@@ -56,6 +56,67 @@ pub fn run(pkg: &str, dir: &Path, component: &str, props: Option<&str>, html: bo
     let out = run_written(pkg, dir, NAME, &test(&pkg.replace('-', "_"), component, props, html), &[])
         .map_err(|e| format!("the preview didn't render:\n{e}"))?;
     shown(&out).ok_or_else(|| format!("the preview didn't render:\n{out}"))
+}
+
+/// Every `.rs` file under `src`, as (its path under `src`, its text).
+pub fn sources(src: &Path) -> Vec<(PathBuf, String)> {
+    let mut out = vec![];
+    let mut dirs = vec![src.to_path_buf()];
+    while let Some(d) = dirs.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                dirs.push(p);
+            } else if p.extension().is_some_and(|x| x == "rs")
+                && let (Ok(rel), Ok(text)) = (p.strip_prefix(src), std::fs::read_to_string(&p))
+            {
+                out.push((rel.to_path_buf(), text));
+            }
+        }
+    }
+    out
+}
+
+/// The paths in the crate of the items of `files` ((path under `src/`, its
+/// Rust)) that `pick` names (`Some("")`: the module the item is in), sorted,
+/// once each (pure): `""` is the crate's root, `board::Board` an item. What
+/// is `#[cfg(test)]` is skipped (a written test builds the library without
+/// it), and so is a file that doesn't parse (the build will say why).
+pub fn crate_paths(files: &[(PathBuf, String)], pick: fn(&syn::Item) -> Option<String>) -> Vec<String> {
+    fn test_only(attrs: &[syn::Attribute]) -> bool {
+        attrs.iter().any(|a| a.path().is_ident("cfg") && a.parse_args::<syn::Ident>().is_ok_and(|i| i == "test"))
+    }
+    /// Into `out[0]` what `pick` names, into `out[1]` the test-only
+    /// modules: a file of one (`#[cfg(test)] mod tests;`) is walked on its own.
+    fn walk(items: &[syn::Item], at: &str, pick: fn(&syn::Item) -> Option<String>, out: &mut [Vec<String>; 2]) {
+        let join = |name: &str| match (at, name) {
+            ("", n) | (n, "") => n.to_string(),
+            (a, n) => format!("{a}::{n}"),
+        };
+        for item in items {
+            match item {
+                syn::Item::Mod(m) if test_only(&m.attrs) => out[1].push(join(&m.ident.to_string())),
+                syn::Item::Mod(m) if let Some((_, inner)) = &m.content => {
+                    walk(inner, &join(&m.ident.to_string()), pick, out)
+                }
+                _ => out[0].extend(pick(item).map(|n| join(&n))),
+            }
+        }
+    }
+    let mut both = [vec![], vec![]];
+    for (path, text) in files {
+        let Ok(file) = syn::parse_file(text) else { continue };
+        let mut parts: Vec<String> = path.with_extension("").iter().map(|p| p.to_string_lossy().into_owned()).collect();
+        if matches!(parts.last().map(String::as_str), Some("lib" | "mod" | "main")) {
+            parts.pop();
+        }
+        walk(&file.items, &parts.join("::"), pick, &mut both);
+    }
+    let [mut out, gone] = both;
+    out.retain(|p| !gone.iter().any(|g| p == g || p.strip_prefix(g.as_str()).is_some_and(|r| r.starts_with("::"))));
+    out.sort();
+    out.dedup();
+    out
 }
 
 /// Run `source` as the app's test `tests/<name>.rs` (its one test is
