@@ -88,6 +88,12 @@ version may break things.
   no field has focus (a launcher's search box). The page does both inside
   the key event, before the browser acts on it (`aio::page::ROVE`,
   `TYPING`; 2.5 KB of page script).
+- `Chord::tapped()`: a binding that fires as its key is let go, with no
+  other key or mouse button pressed meanwhile: `Chord::parse("super")?
+  .tapped()` is Super tapped alone. A modifier is a chord's key now
+  (`"super"`, `"alt"`, `"ctrl+shift"`), held as it goes down; it never
+  matched before. The keys guide says what GNOME, KDE Plasma, Windows and
+  macOS take before the window sees it.
 - `KeyboardData::presses_control()` (air): Space or Enter pressed a
   focused control (a button, a link, a checkbox or radio, a `summary`, an
   element in such a role), which acts on it itself; `air::Raw::presses`

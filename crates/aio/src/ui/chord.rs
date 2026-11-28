@@ -26,6 +26,10 @@ pub fn normalize_key(key: &str) -> String {
         "down" | "arrowdown" => "ArrowDown",
         "left" | "arrowleft" => "ArrowLeft",
         "right" | "arrowright" => "ArrowRight",
+        "ctrl" | "control" => "Control",
+        "meta" | "cmd" | "command" | "super" => "Meta",
+        "alt" | "option" => "Alt",
+        "shift" => "Shift",
         _ => match low.strip_prefix('f').and_then(|n| n.parse::<u8>().ok()) {
             Some(n @ 1..=24) if !low[1..].starts_with('0') => return format!("F{n}"),
             _ => return key.into(),
@@ -94,6 +98,9 @@ pub struct Chord {
     /// default only movement does, the arrows, PageUp/PageDown and
     /// Backspace (aio's `REPEATABLE_KEYS`), so a held shortcut fires once.
     pub repeats: bool,
+    /// Fires as its key is let go, and only if no other key or mouse
+    /// button went down since it was pressed: a modifier tapped alone.
+    pub tapped: bool,
 }
 
 /// The keys whose auto-repeat fires a binding unless it says otherwise.
@@ -110,7 +117,9 @@ impl Chord {
     /// `"ctrl+s"`, `"Ctrl+Shift+S"`, `"mod+k"`, `"cmd+option+esc"`, `"ctrl++"`:
     /// modifiers (`ctrl`/`control`, `meta`/`cmd`/`command`/`super`,
     /// `alt`/`option`, `shift`, `mod`), then one key. A word before the key
-    /// that is no modifier, or no key, is an error.
+    /// that is no modifier, or no key, is an error. The key may be a
+    /// modifier itself (`"super"`, `"ctrl+shift"`): it is held as it is
+    /// pressed.
     pub fn parse(spec: &str) -> Result<Self, String> {
         let fail = |why: String| {
             format!(
@@ -128,6 +137,14 @@ impl Chord {
         let key = normalize_key(key);
         let repeats = REPEATABLE.contains(&key.as_str());
         let mut c = Self { key, exact: true, repeats, ..Self::default() };
+        // A modifier's own key goes down with its flag on.
+        match c.key.as_str() {
+            "Control" => c.ctrl = true,
+            "Meta" => c.meta = true,
+            "Alt" => c.alt = true,
+            "Shift" => c.shift = true,
+            _ => {}
+        }
         for m in mods.split('+').filter(|_| !mods.is_empty()) {
             match m.to_lowercase().as_str() {
                 "ctrl" | "control" => c.ctrl = true,
@@ -155,6 +172,14 @@ impl Chord {
     /// Fires again while its key is held (`true`), or only once (`false`).
     pub fn repeating(self, repeats: bool) -> Self {
         Self { repeats, ..self }
+    }
+
+    /// Fires as its key is let go, with no other key or mouse button
+    /// pressed meanwhile: `Chord::parse("super")?.tapped()` opens a
+    /// launcher on Super tapped alone (while the window has focus, and as
+    /// far as the desktop lets the key through).
+    pub fn tapped(self) -> Self {
+        Self { tapped: true, ..self }
     }
 
     /// Does a keydown fire it? `None` no.

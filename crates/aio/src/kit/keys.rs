@@ -35,6 +35,9 @@ struct Binding {
 struct Keys {
     all: Rc<RefCell<Vec<Binding>>>,
     next: Rc<Cell<u64>>,
+    /// The last key pressed, while nothing else has been since: its
+    /// release fires the [`Chord::tapped`] ones.
+    down: Rc<RefCell<Option<KeyboardEvent>>>,
 }
 
 impl Keys {
@@ -45,15 +48,30 @@ impl Keys {
     /// [`Chord::in_fields`] hear it. A keystroke a binding took goes no
     /// further (`true`).
     fn fire(&self, e: KeyboardEvent) -> bool {
-        let key = e.key().to_string();
-        let typing =
-            FROM_FIELD.with(|f| f.borrow_mut().take()).is_some_and(|k| k == key) || e.in_field() || e.presses_control();
-        let (code, mods, again) = (e.code().to_string(), e.modifiers(), e.is_auto_repeating());
+        let typing = FROM_FIELD.with(|f| f.borrow_mut().take()).is_some_and(|k| k == e.key().to_string());
+        if !e.is_auto_repeating() {
+            *self.down.borrow_mut() = Some(e.clone());
+        }
+        self.run(&e, e.clone(), typing, false)
+    }
+
+    /// A key let go: the [`Chord::tapped`] bindings its press fires, if
+    /// nothing else was pressed since.
+    fn release(&self, e: KeyboardEvent) -> bool {
+        let down = self.down.borrow_mut().take().filter(|d| d.key() == e.key());
+        down.is_some_and(|d| self.run(&d, e, false, true))
+    }
+
+    /// The bindings (`tapped` or not) keydown `d` fires, handed `e`.
+    fn run(&self, d: &KeyboardEvent, e: KeyboardEvent, typing: bool, tapped: bool) -> bool {
+        let key = d.key().to_string();
+        let typing = typing || d.in_field() || d.presses_control();
+        let (code, mods, again) = (d.code().to_string(), d.modifiers(), d.is_auto_repeating());
         let (runs, matched): (Vec<Callback<KeyboardEvent>>, bool) = {
             let all = self.all.borrow();
             let hits: Vec<_> = all
                 .iter()
-                .filter(|b| !typing || b.chord.in_fields)
+                .filter(|b| b.chord.tapped == tapped && (!typing || b.chord.in_fields))
                 .filter_map(|b| Some((b, b.chord.hit(&key, &code, mods)?)))
                 .collect();
             // A held key's repeat fires only the bindings that repeat; the
@@ -184,8 +202,15 @@ pub fn GlobalKeys(#[props(extends = GlobalAttributes)] attributes: Vec<Attribute
                     tell.call(W::KeyDown(e))
                 }
             },
-            onkeyup: move |e| tell.call(W::KeyUp(e)),
-            onmousedown: move |e| tell.call(W::MouseDown(e)),
+            onkeyup: move |e| {
+                if !keys.release(e.clone()) {
+                    tell.call(W::KeyUp(e))
+                }
+            },
+            onmousedown: move |e| {
+                keys.down.take();
+                tell.call(W::MouseDown(e))
+            },
             onmouseup: move |e| tell.call(W::MouseUp(e)),
             onclick: move |e| tell.call(W::Click(e)),
             onwheel: move |e| tell.call(W::Wheel(e)),
@@ -202,8 +227,10 @@ pub fn GlobalKeys(#[props(extends = GlobalAttributes)] attributes: Vec<Attribute
                     "data-aio-claimed": "",
                     hidden: true,
                     onkeydown: move |e| {
-                        // Claimed: nothing else hears it, the root's bindings neither.
+                        // Claimed: nothing else hears it, the root's bindings neither
+                        // (a key held before is no longer tapped alone).
                         e.stop_propagation();
+                        keys.down.take();
                         let k = claims.keys.read_untracked().clone();
                         k.fire(e);
                     },
@@ -223,6 +250,7 @@ pub fn GlobalKeys(#[props(extends = GlobalAttributes)] attributes: Vec<Attribute
 /// a [`GlobalKeys`] around the app.
 pub fn use_key_claim(chord: impl Into<ChordSpec>, f: impl FnMut(KeyboardEvent) + 'static) {
     let chord = chord.into().chord();
+    assert!(!chord.tapped, "use_key_claim takes a key as it goes down: a tapped chord is use_global_key's");
     let run = callback(f);
     let claims = try_context::<Claims>().expect("use_key_claim needs a GlobalKeys around the app");
     let keys = claims.keys.read_untracked().clone();
@@ -282,7 +310,8 @@ pub fn use_global_keys<C: Into<ChordSpec>, F: FnMut(KeyboardEvent) + 'static>(li
 /// shortcut's usual key) — then one key: a character (`k`, `/`, `+` as in
 /// `ctrl++`) or a DOM key name (`Enter`/`return`, `Escape`/`esc`, `space`,
 /// `Tab`, `Backspace`, `Delete`/`del`, `Insert`, `Home`, `End`, `PageUp`,
-/// `PageDown`, `ArrowUp`/`up` and the other arrows, `F1`…`F24`). Modifiers
+/// `PageDown`, `ArrowUp`/`up` and the other arrows, `F1`…`F24`, a modifier
+/// itself: `super`, `ctrl+shift`, [`Chord::tapped`] alone). Modifiers
 /// not named must be up ([`Chord::loose`] lets them be). `"mod+k"`,
 /// `"ctrl+shift+s"`, `"alt+f4"`, `"?"`. `ax trigger <app> window press
 /// <chord>` and `TestUi::press` take the same words.
@@ -346,6 +375,20 @@ mod tests {
         assert_eq!(normalize_key("f25"), "f25");
         assert_eq!(normalize_key("K"), "K");
         assert_eq!(normalize_key("left"), "ArrowLeft");
+        assert_eq!(
+            ["super", "cmd", "ctrl", "option", "shift"].map(normalize_key),
+            ["Meta", "Meta", "Control", "Alt", "Shift"]
+        );
+    }
+
+    #[test]
+    fn a_modifier_is_a_key_held_as_it_goes_down() {
+        let meta = c("super");
+        assert_eq!(meta, Chord { key: "Meta".into(), meta: true, exact: true, ..Chord::default() });
+        assert!(meta.hit("Meta", "MetaLeft", Modifiers::META).is_some());
+        assert!(meta.hit("Meta", "MetaLeft", Modifiers::META | CTRL).is_none());
+        assert!(c("ctrl+shift").hit("Shift", "ShiftLeft", CTRL | SHIFT).is_some());
+        assert!(meta.tapped().tapped);
     }
 
     const CTRL: Modifiers = Modifiers::CONTROL;

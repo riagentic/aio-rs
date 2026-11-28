@@ -313,7 +313,9 @@ once at the root · another module: use crate::prelude::*; · data-t on what tes
   A chord: modifiers then a key, joined by + (ctrl, shift, alt, meta, mod =
   Ctrl or ⌘ on macOS; a character or a DOM key name: Enter, esc, space,
   ArrowUp/up, F1…): \"mod+k\", \"ctrl+shift+s\". TestUi press(t, \"ctrl+n\")
-  and ax trigger <app> window press ctrl+n take the same words.
+  and ax trigger <app> window press ctrl+n take the same words. A modifier
+  tapped alone: Chord::parse(\"super\")?.tapped() (desktops take Super
+  first: docs/ui/kit.md#keys).
 - key: counts on a for row's first node only (a key on a later node
   remakes that node when it changes; ax lint warns). A {xs.map(..)} hole
   keys nothing: every row is made again when it changes; a for keeps them.

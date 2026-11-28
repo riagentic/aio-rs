@@ -448,6 +448,17 @@ assert_eq!(ui.text("editor"), "1");
   control. The pointer's defaults too ([views](views.md#events)).
 - Only arrows, PageUp/PageDown and Backspace repeat when held (aio's
   `REPEATABLE_KEYS`); `Chord::repeating(bool)` overrides.
+- A modifier is a key too (`"super"`, `"ctrl+shift"`: held as it goes
+  down). `Chord::parse("super")?.tapped()` fires as the key is let go,
+  and only if no other key or mouse button went down meanwhile: Super
+  tapped alone opens a launcher. `use_global_key` only (`use_key_claim`
+  takes keys as they go down). It fires while the window has focus, and
+  only for what the desktop lets through: GNOME takes Super tapped alone
+  for its overview, KDE Plasma for its launcher, Windows for Start, so
+  there the window sees Super only if the person rebinds the desktop's key
+  (GNOME: `org.gnome.mutter overlay-key`); macOS leaves ⌘ to the app. Alt
+  tapped alone shows a window's menu bar on Windows and Linux, where it
+  has one.
 
 ### Keyboard-first pages
 

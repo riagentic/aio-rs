@@ -1290,6 +1290,32 @@ fn a_held_keys_repeats_fire_only_movement_and_bindings_that_say_so() {
     assert_eq!((n("save", &got), n("down", &got), n("undo", &got)), (1, 4, 4), "{got:?}");
 }
 
+#[component]
+fn Taps() -> View {
+    use_global_key(Chord::parse("super").unwrap().tapped(), |_| log("launcher"));
+    use_global_key("super", |_| log("down"));
+    rsx! { button { "data-t": "b", "b" } }
+}
+
+#[test]
+fn a_modifier_tapped_alone_fires_as_it_is_let_go() {
+    let mut ui = TestUi::new(|| styled(rsx! { GlobalKeys { style: "height: 100px", Taps {} } }));
+    let (meta, none) = (Modifiers::META, Modifiers::empty());
+    ui.key_down("b", "Meta", meta);
+    assert_eq!(said(), ["down"], "a plain chord fires as it goes down");
+    ui.key_up("b", "Meta", none);
+    assert_eq!(said(), ["launcher"]);
+    ui.key_down("b", "Meta", meta);
+    ui.press_key(Key::Character("a".into()), meta);
+    ui.key_up("b", "Meta", none);
+    ui.key_down("b", "Meta", meta | Modifiers::CONTROL);
+    ui.key_up("b", "Meta", Modifiers::CONTROL);
+    ui.key_down("b", "Meta", meta);
+    ui.click("b");
+    ui.key_up("b", "Meta", none);
+    assert_eq!(said(), ["down", "down"], "with a key, a modifier or a click: no tap");
+}
+
 fn forms() -> View {
     let sent = signal(|| 0);
     let name = signal(String::new);

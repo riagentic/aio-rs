@@ -209,11 +209,13 @@ aio::kit::Chord.key: String
 aio::kit::Chord.meta: bool
 aio::kit::Chord.repeats: bool
 aio::kit::Chord.shift: bool
+aio::kit::Chord.tapped: bool
 aio::kit::Chord::hit: fn hit(&self, key: &str, code: &str, mods: Modifiers) -> Option<Hit>
 aio::kit::Chord::in_fields: fn in_fields(self) -> Self
 aio::kit::Chord::loose: fn loose(self) -> Self
 aio::kit::Chord::parse: fn parse(spec: &str) -> Result<Self, String>
 aio::kit::Chord::repeating: fn repeating(self, repeats: bool) -> Self
+aio::kit::Chord::tapped: fn tapped(self) -> Self
 aio::kit::ConfirmButtonPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
 aio::kit::ConfirmButtonPropsBuilder::__fn_cancel_label: fn __fn_cancel_label<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
 aio::kit::ConfirmButtonPropsBuilder::__fn_children: fn __fn_children<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
@@ -840,11 +842,13 @@ aio::ui::chord::Chord.key: String
 aio::ui::chord::Chord.meta: bool
 aio::ui::chord::Chord.repeats: bool
 aio::ui::chord::Chord.shift: bool
+aio::ui::chord::Chord.tapped: bool
 aio::ui::chord::Chord::hit: fn hit(&self, key: &str, code: &str, mods: Modifiers) -> Option<Hit>
 aio::ui::chord::Chord::in_fields: fn in_fields(self) -> Self
 aio::ui::chord::Chord::loose: fn loose(self) -> Self
 aio::ui::chord::Chord::parse: fn parse(spec: &str) -> Result<Self, String>
 aio::ui::chord::Chord::repeating: fn repeating(self, repeats: bool) -> Self
+aio::ui::chord::Chord::tapped: fn tapped(self) -> Self
 aio::ui::chord::Hit::Free
 aio::ui::chord::Hit::Set
 aio::ui::chord::keycap_match: fn keycap_match(bind: &str, key: &str, code: &str, shift: bool, alt: bool) -> bool
