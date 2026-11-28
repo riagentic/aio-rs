@@ -1411,7 +1411,8 @@ async fn answer_in(http: &Http, key: &Key, req: axum::extract::Request, ip: IpAd
             plain(426, "a WebSocket route: upgrade to it").header("upgrade", "websocket")
         }
         Some(Ok((route, params))) => match buffered(route, &asked, body).await {
-            Err(_) => plain(413, &format!("the body is too big: the limit is {} bytes", route.max_body)),
+            Err(true) => plain(408, "the body stopped coming: send it whole"),
+            Err(false) => plain(413, &format!("the body is too big: the limit is {} bytes", route.max_body)),
             Ok((body, stream)) => {
                 let cookies = parse_cookies(&head.headers);
                 let r = Req {
@@ -1511,18 +1512,27 @@ async fn answer_in(http: &Http, key: &Key, req: axum::extract::Request, ip: IpAd
 }
 
 /// A route's body: read whole, or (streamed) left to the handler unless its
-/// said length is already over the limit.
+/// said length is already over the limit. `Err(true)`: it stopped coming
+/// (`sync`'s pacing); `Err(false)`: too big.
 async fn buffered(
     route: &Route,
     asked: &HeaderMap,
     body: axum::body::Body,
-) -> Result<(axum::body::Bytes, Option<(axum::body::Body, usize)>), ()> {
+) -> Result<(axum::body::Bytes, Option<(axum::body::Body, usize)>), bool> {
     if !route.streamed {
-        return axum::body::to_bytes(body, route.max_body).await.map(|b| (b, None)).map_err(|_| ());
+        return axum::body::to_bytes(body, route.max_body).await.map(|b| (b, None)).map_err(|e| {
+            let mut at: Option<&(dyn std::error::Error + 'static)> = Some(&e);
+            std::iter::from_fn(|| {
+                let e = at?;
+                at = e.source();
+                Some(e)
+            })
+            .any(|e| e.downcast_ref::<std::io::Error>().is_some_and(|e| e.kind() == std::io::ErrorKind::TimedOut))
+        });
     }
     let said = asked.get("content-length").and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
     match said.is_some_and(|n| n > route.max_body as u64) {
-        true => Err(()),
+        true => Err(false),
         false => Ok((Default::default(), Some((body, route.max_body)))),
     }
 }

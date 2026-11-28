@@ -192,9 +192,10 @@ one TCP port for everything network-facing:
   4 MB, `calls_per_sec` 200, `bytes_per_sec` 8 MB, bursts up to twice
   that. A full server answers 503 with the reason; a fast sender is read
   more slowly, nothing is dropped.
-- **Connections**: each request's head must arrive within 30 s, and a
-  connection idle that long between requests is closed, so no slow or
-  silent client holds a socket (TLS handshakes have 10 s).
+- **Connections**: each request's head must arrive within 30 s, a body
+  that stops coming for 30 s is cut (408), and a connection idle that long
+  between requests is closed, so no slow or silent client holds a socket
+  (TLS handshakes have 10 s).
 - **Liveness**: a link pings every 2 s (`aio::sync::PING`) and is dead
   after 5 s without an answer (`DEAD`); a send that takes 10 s
   (`SEND_TIMEOUT`) ends the link. A copy reconnects with backoff; a server

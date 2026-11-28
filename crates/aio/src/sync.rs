@@ -327,6 +327,27 @@ pub(crate) struct Peer(pub(crate) std::net::SocketAddr);
 /// `serve` leaves off): no slow or silent client holds a socket for good.
 const HEAD_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// `body`, failing once [`HEAD_TIMEOUT`] passes with no bytes of it (a
+/// trickle, or a length never sent): a client past its head holds a
+/// connection no longer than one without a head does.
+fn paced(body: axum::body::Body) -> axum::body::Body {
+    use axum::body::HttpBody;
+    if body.is_end_stream() {
+        return body;
+    }
+    let chunks = futures_util::stream::unfold(Some(body.into_data_stream()), |s| async move {
+        let mut s = s?;
+        match tokio::time::timeout(HEAD_TIMEOUT, s.next()).await {
+            Ok(c) => c.map(|c| (c, Some(s))),
+            Err(_) => {
+                let why = format!("no bytes of the body for {} s", HEAD_TIMEOUT.as_secs());
+                Some((Err(axum::Error::new(std::io::Error::new(std::io::ErrorKind::TimedOut, why))), None))
+            }
+        }
+    });
+    axum::body::Body::from_stream(chunks)
+}
+
 /// Serve `app` on `l`'s connections (axum's `serve`, with [`HEAD_TIMEOUT`]),
 /// each request told its client's address ([`Peer`]), until `l` ends.
 async fn serve_http<L>(mut l: L, app: axum::Router) -> std::io::Result<()>
@@ -1318,7 +1339,7 @@ async fn gated(
             (StatusCode::from_u16(code).unwrap_or(StatusCode::FORBIDDEN), crate::http::json(json!({ "error": why })))
                 .into_response()
         }
-        None => next.run(req).await,
+        None => next.run(req.map(paced)).await,
     };
     // An answer that set its own (a served file's sandbox, a nonce) keeps it.
     for (k, v) in &guard.page.headers {

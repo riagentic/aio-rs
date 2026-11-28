@@ -1079,3 +1079,25 @@ async fn a_ui_tab_whose_page_reads_nothing_is_let_go() {
     }
     panic!("the tab still runs for a page that reads nothing");
 }
+
+/// A body that stops coming (a trickle, or a head that says more than is
+/// sent) is cut 30 s after its last bytes: no client holds a connection
+/// for good past its head, on a public route or the framework's own.
+#[tokio::test(start_paused = true)]
+async fn a_body_that_stops_coming_is_cut() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let addr = serve(Handle::memory(), routes(&Handle::memory())).await;
+    for path in ["/hooks/pay", "/__aio/poll"] {
+        let mut s = tokio::net::TcpStream::connect(&addr).await.unwrap();
+        let head = format!(
+            "POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{{"
+        );
+        s.write_all(head.as_bytes()).await.unwrap();
+        let mut got = Vec::new();
+        let read = tokio::time::timeout(std::time::Duration::from_secs(600), s.read_to_end(&mut got)).await;
+        assert!(read.is_ok(), "{path}: a body that never ends");
+        if path == "/hooks/pay" {
+            assert!(got.starts_with(b"HTTP/1.1 408"), "{}", String::from_utf8_lossy(&got));
+        }
+    }
+}

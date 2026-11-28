@@ -9,6 +9,11 @@ version may break things.
 
 ### Security
 
+- A request's body had no time limit once its head was in: a client that
+  sent a head and then a trickle of body (or none), on a public route,
+  `/__aio/pair` or another path that reads before it checks the key, held
+  its connection for good, past the 30 s head timeout. A body that sends
+  nothing for 30 s now fails: a route answers 408.
 - A server's render (`air::ssr`, a served page's first paint) wrote a
   `style`'s or a `script`'s text as it was: text from data holding
   `</style>` ended the element, and what followed was the page's markup.
