@@ -780,11 +780,13 @@ async fn tab_pump(s: WebSocket, wire: tokio::io::DuplexStream) {
             if b.len() < n as usize || from.read_exact(&mut b).await.is_err() {
                 break;
             }
-            if w.send(AxMsg::Binary(b.into())).await.is_err() {
-                break;
+            // A page that stops reading is let go, as a link is.
+            let sent = tokio::time::timeout(SEND_TIMEOUT, w.send(AxMsg::Binary(b.into()))).await;
+            if !matches!(sent, Ok(Ok(()))) {
+                return;
             }
         }
-        _ = w.send(AxMsg::Close(None)).await;
+        _ = tokio::time::timeout(SEND_TIMEOUT, w.send(AxMsg::Close(None))).await;
     };
     tokio::select! { () = page => {}, () = view => {} }
 }

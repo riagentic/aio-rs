@@ -64,6 +64,9 @@ version may break things.
 
 ### Fixed
 
+- A UI tab (`Http::ui`) whose page stopped reading held its socket and its
+  handler for good: its frames were sent with no time limit. A send that
+  takes `SEND_TIMEOUT` (10 s) now ends the tab, as it ends a link.
 - A copy (`Remote`, `Live`, a window's client) whose server took the
   connection but never answered (hung, or a proxy that swallows the
   upgrade) waited for it for good: its connect never returned, so a copy

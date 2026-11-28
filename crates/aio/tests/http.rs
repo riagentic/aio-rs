@@ -1046,3 +1046,36 @@ async fn an_empty_key_opens_nothing() {
     let ws = tokio_tungstenite::connect_async(format!("ws://{addr}/ws?token=&wire=2")).await;
     assert!(ws.is_err(), "a link");
 }
+
+/// A UI tab whose page stops reading is closed once a send would take
+/// `SEND_TIMEOUT`, its handler ended: it holds nothing for good.
+#[tokio::test(start_paused = true)]
+async fn a_ui_tab_whose_page_reads_nothing_is_let_go() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use tokio::io::AsyncWriteExt;
+    struct Ended(std::sync::Arc<AtomicBool>);
+    impl Drop for Ended {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+    }
+    let ended = std::sync::Arc::new(AtomicBool::new(false));
+    let flag = ended.clone();
+    let http = Http::default().ui("<p>ui</p>", move |mut t| {
+        let _held = Ended(flag.clone());
+        async move {
+            let _held = _held;
+            let frame = vec![b'x'; 1 << 20];
+            while t.wire.write_u32(frame.len() as u32).await.is_ok() && t.wire.write_all(&frame).await.is_ok() {}
+        }
+    });
+    let addr = serve(Handle::memory(), http).await;
+    let (_page, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/__aio/ui?token=secret")).await.unwrap();
+    for _ in 0..600 {
+        if ended.load(Ordering::SeqCst) {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    }
+    panic!("the tab still runs for a page that reads nothing");
+}
