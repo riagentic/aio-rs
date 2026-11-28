@@ -219,13 +219,11 @@ fn edit(file: &Path, from: &str, to: &str) {
     std::fs::write(file, text.replacen(from, to, 1)).unwrap();
 }
 
-#[test]
-fn a_running_app_takes_patches_of_its_crate_and_of_a_library() {
-    let dir = tempfile::tempdir().unwrap();
-    let ws = dir.path().join("ws");
-    fixture(&ws);
+/// ax dev's request for the fixture in `ws`, its build in `dir`/target
+/// (`low`: a refresh behind the session).
+fn request(dir: &Path, ws: &Path, low: bool) -> hotpatch::Request {
     let profile = "desktop-dev";
-    let request = |low: bool| hotpatch::Request {
+    hotpatch::Request {
         dir: ws.join("app"),
         package: "fixture-app".into(),
         bin: "fixture-app".into(),
@@ -248,12 +246,20 @@ fn a_running_app_takes_patches_of_its_crate_and_of_a_library() {
         .map(String::from)
         .chain(std::env::var("AIO_HOTPATCH_TARGET").into_iter().flat_map(|t| ["--target".to_string(), t]))
         .collect(),
-        envs: vec![("CARGO_TARGET_DIR".into(), dir.path().join("target").display().to_string())],
+        envs: vec![("CARGO_TARGET_DIR".into(), dir.join("target").display().to_string())],
         ax: PathBuf::from(env!("CARGO_BIN_EXE_ax")),
         stop: Default::default(),
         low,
         sources: vec![ws.join("app"), ws.join("lib"), ws.join("mid")],
-    };
+    }
+}
+
+#[test]
+fn a_running_app_takes_patches_of_its_crate_and_of_a_library() {
+    let dir = tempfile::tempdir().unwrap();
+    let ws = dir.path().join("ws");
+    fixture(&ws);
+    let request = |low: bool| request(dir.path(), &ws, low);
     let req = request(false);
     let mut fat = hotpatch::fat_build(&req).unwrap();
     eprintln!("fat build: cargo {:?}, link {:?}", fat.build, fat.link);
@@ -454,4 +460,114 @@ fn a_running_app_takes_patches_of_its_crate_and_of_a_library() {
         .unwrap();
     assert!(built.success());
     eprintln!("rebuild: {:?}", t.elapsed());
+}
+
+/// Two modules of the app crate (two codegen units): `a` owns a counter and
+/// a `static mut`, `b` reads the counter; the library keeps a thread-local.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+const SHARED_MAIN: &str = r#"mod a;
+mod b;
+
+fn main() {
+    println!("aslr {}", aio_hotpatch::aslr_reference());
+    let mut line = String::new();
+    loop {
+        aio_hotpatch::HotFn::current(a::bump).call(());
+        let seen = aio_hotpatch::HotFn::current(fixture_lib::tick).call(());
+        let read = aio_hotpatch::HotFn::current(b::read).call(());
+        println!("{read} {seen}");
+        line.clear();
+        if std::io::stdin().read_line(&mut line).unwrap() == 0 {
+            break;
+        }
+        let table = std::fs::read_to_string(line.trim()).unwrap();
+        let table: aio_hotpatch::JumpTable = serde_json::from_str(&table).unwrap();
+        // SAFETY: the table is ax dev's patch of this very test binary.
+        unsafe { aio_hotpatch::apply_patch(table).unwrap() };
+    }
+}
+"#;
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+const SHARED_A: &str = "use std::sync::atomic::{AtomicU32, Ordering};\n\n\
+                        pub static COUNT: AtomicU32 = AtomicU32::new(0);\npub static mut RAW: u32 = 7;\n\n\
+                        pub fn bump() -> u32 {\n    COUNT.fetch_add(1, Ordering::Relaxed)\n}\n";
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+const SHARED_B: &str = "pub fn read() -> String {\n    \
+                        let n = crate::a::COUNT.load(std::sync::atomic::Ordering::Relaxed);\n    \
+                        format!(\"a{n} {n}\")\n}\n";
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+const SHARED_LIB: &str = "\nthread_local! {\n    static N: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };\n}\n\n\
+                          pub fn tick() -> u32 {\n    N.set(N.get() + 1);\n    N.get()\n}\n";
+
+/// Linux x86_64: patched code keeps the running statics and thread-locals:
+/// a static another object defines (patched with it or not), a library's
+/// own thread-local. One it would read or write in place (a `static mut`)
+/// can't be the running one's: refused, for a rebuild, never a wrong address.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn patched_code_keeps_the_statics_its_other_objects_and_libraries_define() {
+    let dir = tempfile::tempdir().unwrap();
+    let ws = dir.path().join("ws");
+    fixture(&ws);
+    let (main_rs, a_rs, b_rs, lib_rs) =
+        (ws.join("app/src/main.rs"), ws.join("app/src/a.rs"), ws.join("app/src/b.rs"), ws.join("lib/src/lib.rs"));
+    write(&main_rs, SHARED_MAIN);
+    write(&a_rs, SHARED_A);
+    write(&b_rs, SHARED_B);
+    write(&lib_rs, &(LIB.to_string() + SHARED_LIB));
+    let mut fat = hotpatch::fat_build(&request(dir.path(), &ws, false)).unwrap();
+    let mut app = Command::new(&fat.exe).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut stdin = app.stdin.take().unwrap();
+    let mut lines = BufReader::new(app.stdout.take().unwrap()).lines();
+    let mut next = || lines.next().unwrap().unwrap();
+    let aslr: u64 = next().strip_prefix("aslr ").unwrap().parse().unwrap();
+    // What each loop shows: the prefix `b::read` writes, the counter twice
+    // (up by each step's count a loop) and the library's thread-local.
+    let (mut count, mut seen) = (1, 1);
+    assert_eq!(next(), "a1 1 1");
+    let mut n = 0;
+    let mut send = |table: &hotpatch::JumpTable| {
+        n += 1;
+        let file = dir.path().join(format!("table-{n}.json"));
+        std::fs::write(&file, serde_json::to_string(table).unwrap()).unwrap();
+        writeln!(stdin, "{}", file.display()).unwrap();
+    };
+    // Each step: its edits (file, from, to), then what the reader shows
+    // (its prefix, the counter's step a loop, the thread-local's offset).
+    type Edits<'a> = &'a [(&'a Path, &'a str, &'a str)];
+    let steps: [(Edits, &str, u32, u32); 3] = [
+        // The reader alone: it reaches the binary's counter.
+        (&[(&b_rs, "\"a{n}", "\"b{n}")], "b", 1, 0),
+        // Both modules at once: the reader's counter is the patch's other object's.
+        (&[(&a_rs, "add(1,", "add(2,"), (&b_rs, "\"b{n}", "\"c{n}")], "c", 2, 0),
+        // The library's own thread-local, from its patched code.
+        (&[(&lib_rs, "    N.get()\n}", "    N.get() + 1000\n}")], "c", 2, 1000),
+    ];
+    for (i, (edits, p, s, f)) in steps.into_iter().enumerate() {
+        for (file, from, to) in edits {
+            edit(file, from, to);
+        }
+        let files: Vec<PathBuf> = edits.iter().map(|(f, ..)| f.to_path_buf()).collect();
+        let patch = hotpatch::patch(&mut fat, aslr, None, &files).unwrap();
+        send(&patch.table);
+        (count, seen) = (count + s, seen + 1);
+        assert_eq!(next(), format!("{p}{count} {count} {}", seen + f), "after patch {}", i + 1);
+        if let Some(again) = hotpatch::finish(&mut fat, aslr, None).unwrap() {
+            send(&again.table);
+            (count, seen) = (count + s, seen + 1);
+            assert_eq!(next(), format!("{p}{count} {count} {}", seen + f), "after patch {} and its app crate", i + 1);
+        }
+    }
+    // Read in place from another object: its address can't be the running
+    // one's (a fresh copy's at best): refused, for a rebuild.
+    edit(&b_rs, "let n = crate::a::COUNT", "let n = unsafe { crate::a::RAW } + 0 * crate::a::COUNT");
+    match hotpatch::patch(&mut fat, aslr, None, std::slice::from_ref(&b_rs)) {
+        Err(hotpatch::Refused::Rebuild(e)) => assert!(e.contains("RAW") && e.contains("rebuild"), "{e}"),
+        other => panic!("a static mut read in place is a rebuild's: {:?}", other.map(|_| ())),
+    }
+    drop(stdin);
+    assert!(app.wait().unwrap().success());
 }

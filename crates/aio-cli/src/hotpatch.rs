@@ -1746,7 +1746,9 @@ fn members(rlib: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
 ///   the fat binary's aslr-adjusted address. A static only the patch has
 ///   (not in the fat binary) keeps its fresh copy. Defined globals the fat
 ///   binary shares are made undefined so the stub's copy wins, not a
-///   duplicate definition.
+///   duplicate definition. One read or written in place (a `static mut`,
+///   or one another object defines) can't be redirected: an error, for a
+///   rebuild.
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 fn rewrite_object(path: &Path, symbols: &Symbols, dir: &Path) -> Result<Option<PathBuf>, String> {
     use object::elf::{
@@ -1839,9 +1841,18 @@ fn rewrite_object(path: &Path, symbols: &Symbols, dir: &Path) -> Result<Option<P
         };
         is_fat_data(&name).then_some(name)
     };
+    // Its section holds state that changes (`.data`, `.bss`): a fresh copy
+    // of it is no copy of the running one.
+    let writable = |symidx: usize| {
+        let s = section_name(sym_shndx(symidx) as usize);
+        s.starts_with(".bss.") || (s.starts_with(".data.") && !s.starts_with(".data.rel.ro."))
+    };
     // A `lea reg, [rip+x]` (REX.W, opcode 8d, rip-relative): a static taken
     // by address, which must use the fat binary's copy; anything else at a
-    // relocation is a by-value read, fine from a fresh copy.
+    // relocation is read in place, fine from a fresh copy of read-only data
+    // this object defines. One another object defines would be reached at
+    // an address only the fat binary's link knows, and one that changes
+    // would be read or written apart from the running app: a rebuild's.
     let is_lea = |at: usize| orig[at - 3] & 0xf8 == 0x48 && orig[at - 2] == 0x8d && orig[at - 1] & 0xc7 == 0x05;
 
     // Classify every static the code reaches: taken by address (redirect to
@@ -1862,7 +1873,16 @@ fn rewrite_object(path: &Path, symbols: &Symbols, dir: &Path) -> Result<Option<P
             let at = code + u64_at(&orig, r) as usize;
             if kind == R_X86_64_PC32 {
                 if let Some(name) = static_name(symidx) {
-                    if is_lea(at) { &mut by_address } else { &mut by_value }.insert(name);
+                    if is_lea(at) {
+                        by_address.insert(name);
+                    } else if !defined(symidx) || writable(symidx) {
+                        return Err(fail(&format!(
+                            "static {name} is read or written in place (a `static mut`, or another file's), which \
+                             a patch can't share with the running app: rebuild"
+                        )));
+                    } else {
+                        by_value.insert(name);
+                    }
                 }
             } else if matches!(kind, R_X86_64_GOTPCREL | R_X86_64_GOTPCRELX | R_X86_64_REX_GOTPCRELX)
                 && defined(symidx)
