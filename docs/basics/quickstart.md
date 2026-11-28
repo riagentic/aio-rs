@@ -63,7 +63,7 @@ ax create notes --force              # into a folder that holds files already
 - Nothing of the machine it was made on is in the app (no folder of yours,
   no checkout's absolute path): a clone builds anywhere.
 
-### The five templates
+### The six templates
 
 | Template | `[app] mode` | Features | `src/lib.rs` holds | Runs as |
 |---|---|---|---|---|
@@ -72,6 +72,7 @@ ax create notes --force              # into a folder that holds files already
 | `canvas` | `standalone` | `kit` | the `World` cell, `step` (the pure function that moves it, tested), its window (a canvas) | a desktop window |
 | `cli` | `cli` | none | the `Notes` cell, `run` (one command on it), a test | `notes add buy milk`, `notes list`, `notes done 1` |
 | `service` | `server` | `net` | the `Board` cell (`shared`), a `#[client]` method, a test | a headless server on `[server] listen` (`127.0.0.1:7420`) |
+| `relay` | `server` | `net` | `CALLS` (the partner's calls it passes on), the `Relay` cell, its routes, tests; the key from `RELAY_KEY`, nothing kept | a headless server on `[server] listen` (`127.0.0.1:7420`) |
 
 ## What you got
 
