@@ -1154,7 +1154,9 @@ ax call <app> --fn <name> [arg…] [--args json] [--body json] [--wait s] [--as 
 ```
 
 Calls a method of the running app and prints its answer (JSON), or its
-refusal (exit 1).
+refusal (exit 1). On `ax start`'s build the door answers as a client's: a
+method that isn't `#[client]` is refused, and the refusal names the way in
+(`ax dev <app>` or `ax restart <app> --cdp`, whose door calls any method).
 
 | Arg, flag | Does |
 |---|---|

@@ -321,7 +321,7 @@ once at the root · another module: use crate::prelude::*; · data-t on what tes
   then patches. A client (aio::sync::Remote) predicts a call at once and the
   server confirms it; a refusal rolls the prediction back.
 - The network may call only #[client] methods, as their role/allow say; the
-  app's own code and the local door's tools (ax call) may call any.
+  app's own code any; ax call any in ax dev's build (ax start's: a client's).
 - What a client sees: the state without #[server] fields, through
   visible = f (per user, per role, read again on each change).
 - Accounts: [auth] in aio.toml; ax auth <app> users | create | role …;

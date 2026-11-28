@@ -539,7 +539,7 @@ fn agents(n: &New, ui: bool) -> String {
          verb); done, `ax stop {name}` and delete that dir.\n\n\
          ## The loop\n\n    \
          ax start {name}                          # in the background (ax dev: hot-patching, foreground)\n    \
-         {surface}ax call {name} <cell> <method> [arg…]  # change its state\n    \
+         {surface}ax call {name} <cell> <method> [arg…]  # change its state (ax start: #[client] methods; ax dev: any)\n    \
          ax expect {name} <cell> <path> eq <value>  # assert it\n    \
          ax events {name} --diff                  # what happened, with each change\n    \
          ax test {name}                           # its tests, last\n    \

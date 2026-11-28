@@ -103,6 +103,10 @@ version may break things.
 
 ### Changed
 
+- `ax call` refused by `ax start`'s build (a method that isn't
+  `#[client]`) says how to get in: `ax dev <app>` or `ax restart <app>
+  --cdp`, whose door calls any method. A new app's `AGENTS.md` loop and
+  `ax agent` say which methods `ax call` reaches under each.
 - `ax trigger <app> <path> scroll` with no position scrolls the element
   into view (as little as needed). An action missing what it takes says
   what that is: `press needs a key: … press <key>`, `scroll down: a

@@ -423,7 +423,20 @@ pub(crate) fn call_within(
             None => Ok(run.await),
         }
     })?;
-    Ok(pretty(&r.map_err(|e| format!("refused: {e}"))?))
+    Ok(pretty(&r.map_err(|e| refused(&e.to_string()))?))
+}
+
+/// A call's refusal as `ax call` says it (pure): a method no client may
+/// call, refused by a build whose door gives a tool a client's rights
+/// (`ax start`'s), says the way in.
+fn refused(e: &str) -> String {
+    match e.contains("is not a #[client] method") {
+        true => format!(
+            "refused: {e} (this build's door lets ax call what a client may: `ax dev <app>`, or \
+             `ax restart <app> --cdp`, runs a debug build, whose door calls any method)"
+        ),
+        false => format!("refused: {e}"),
+    }
 }
 
 /// `ax peer <app>` (aio: `am peer`): what a network caller may call of each
@@ -555,6 +568,17 @@ pub(crate) fn travel(link: &Link, cell: &str, (step, to): (&str, Option<u64>), u
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_method_no_client_may_call_is_refused_with_the_way_in() {
+        let e = super::refused("access denied: `set_theme` is not a #[client] method");
+        assert!(
+            e.starts_with("refused: access denied: `set_theme` is not a #[client] method (this build's door"),
+            "{e}"
+        );
+        assert!(e.contains("`ax dev <app>`, or `ax restart <app> --cdp`, runs a debug build"), "{e}");
+        assert_eq!(super::refused("no host"), "refused: no host");
+    }
+
     use super::*;
     use aio::prelude::*;
     use aio::serde_json::json;
