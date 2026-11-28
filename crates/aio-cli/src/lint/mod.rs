@@ -636,9 +636,10 @@ const FLAGS: [&str; 8] =
 const AX_FLAGS: [&str; 2] = ["--text", "--quiet"];
 
 const USAGE: &str =
-    "ax lint [dir] [--json] [--no-hints|--quiet-hints] [--no-clippy] [--safe-fix] [--fix] [--from version] [--tests]
+    "ax lint [dir|app] [--json] [--no-hints|--quiet-hints] [--no-clippy] [--safe-fix] [--fix] [--from version] [--tests]
 
-  dir          the project (the nearest Cargo.toml at or above it; default: here)
+  dir|app      the project (the nearest Cargo.toml at or above it; default: here), or
+               an app by any name <app> takes
   --json       one JSON document on stdout (hints always in)
   --no-hints   leave hint lines out (still counted); --quiet-hints is the same
   --no-clippy  only aio's own checks (fast: no build)
@@ -711,9 +712,18 @@ pub fn main(args: &[String]) -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let asked = PathBuf::from(pos.first().copied().unwrap_or("."));
-    let Ok(abs) = std::fs::canonicalize(&asked) else {
-        eprintln!("ax lint: directory not found: {}", asked.display());
-        return ExitCode::FAILURE;
+    // A folder, else an app by any name `<app>` takes (`ax lint notes` in its folder).
+    let found = std::fs::canonicalize(&asked).or_else(|_| {
+        let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
+        let word = asked.to_string_lossy();
+        crate::which::folder(&word, &cwd, &|d| crate::dev::in_dir(d.to_path_buf(), crate::dev::metadata))
+    });
+    let abs = match found {
+        Ok(abs) => abs,
+        Err(e) => {
+            eprintln!("ax lint: no folder {}, and {e}", asked.display());
+            return ExitCode::FAILURE;
+        }
     };
     if !abs.is_dir() {
         eprintln!("ax lint: {} is a file: ax lint checks a project (the directory with Cargo.toml)", asked.display());

@@ -43,20 +43,27 @@ buttons ([below](#ax-ui-the-visual-app-manager)).
 
 ### Naming the app
 
-Every verb about an app takes `<app>` first: the app's package name in its
-workspace, or its id for an installed app.
+Every verb about an app takes `<app>` first, and reads it the same way
+(`ax lint` too): the app's binary (or a `[build]` target's label), its
+`[app] id`, its folder's name, or a path to its folder.
 
+- **In its workspace** (its folder or any below), any of those names it:
+  `ax shot jot-notes` and `ax shot jot` are one app.
+- **Above its folder**, its folder's name or a path steps into it (as
+  after `cd notes`, said on stderr), and so does its binary or `[app] id`
+  when one folder here holds an app by that name. A file or folder the
+  command line names (`ax shot jot out.png`, `--out dist`) is still
+  from where it was typed.
 - **Inside an app's folder** `<app>` may be left out: `ax` asks Cargo which
   package the folder belongs to. Outside any workspace it says `no app here
   (no Cargo workspace): give one, or --app <name>`.
-- **Beside an app's folder** (in no workspace, `./notes/` holding a
-  `Cargo.toml`), the verbs about an app's source (`ax dev`, `ax test`,
-  `ax build`, `ax release`, `ax keygen`, `ax preview`, `ax config`, `ax lab`,
-  `ax install`) step into it as after `cd notes`, and say so on stderr.
 - **`--app <name>`** names it anywhere, for any verb that takes `<app>`.
-- **In a workspace**, `<app>` is found by its `aio.toml`: its id (its data's
-  home) comes from `[app] id`, not from the package name. Outside one, the
-  word is the id of an installed app.
+- **A word that names no app here** stays as it is: an installed or
+  running app's id. When the verb then fails, it says what it tried and
+  what is here (`jot-pad: no app here has that binary, [app] id or folder
+  name; the app here is jot (id jot-notes, folder notes)`).
+- The id (its data's home, its sockets) always comes from `[app] id`,
+  never from the package or folder name.
 
 ### Which copy of the app
 

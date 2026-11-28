@@ -196,7 +196,7 @@ start it; refuses an APK older than the sources (--build: build first);
     ),
     v(
         "lint",
-        "lint [dir] [--json] [--no-hints] [--no-clippy] [--safe-fix] [--fix] [--from version] [--tests]",
+        "lint [dir|app] [--json] [--no-hints] [--no-clippy] [--safe-fix] [--fix] [--from version] [--tests]",
         "what types can't check: credentials, impure methods, hooks,
 a11y, cell ids, plus clippy (exit 1: errors; `ax lint --help`)",
     ),
@@ -776,7 +776,7 @@ const HOMED: [&str; 4] = ["--app", "--profile", "--instance", "--home"];
 const UNHOMED: [&str; 10] =
     ["dev", "keygen", "release", "update", "build", "config", "remove", "install", "theme adopt", "pin"];
 
-const FOOT: &str = "Inside an app's folder <app> may be left out; --app <name> names it anywhere.
+const FOOT: &str = "<app>: its binary, [app] id, folder or path (here or above); left out in its folder; --app <name>.
 <app>@<profile>, --profile, --instance, --home: that copy of the app (as its launch takes them);
 asked for none, and the app runs from exactly one other home, the verbs follow it.
 --json: one JSON object on stdout ({\"ok\":…}), as when stdout is a pipe (aio's am);

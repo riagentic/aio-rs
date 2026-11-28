@@ -79,6 +79,7 @@ mod version;
 mod video;
 mod watch;
 mod web;
+mod which;
 mod zig;
 
 use rusqlite::{Connection, OpenFlags, params};
@@ -2309,20 +2310,6 @@ fn piped_json(args: &[String], terminal: bool, output: Option<&str>) -> bool {
     }
 }
 
-/// Run beside an app's folder (`ax dev notes` where `notes/` is, in no
-/// workspace): the app named that folder, as if after `cd notes` (pure:
-/// which folder, if any). Only the verbs on an app's source; `in_workspace`:
-/// a Cargo.toml here or above, so nothing to step into. The output switches
-/// may come first (a pipe's `--json` is put there).
-fn steps_in<'a>(args: &'a [String], in_workspace: bool, has_manifest: &dyn Fn(&str) -> bool) -> Option<&'a str> {
-    const SOURCE: [&str; 10] =
-        ["dev", "test", "check", "build", "release", "keygen", "preview", "config", "lab", "install"];
-    let verb = args.first()?;
-    let app = args[1..].iter().find(|a| !["--json", "--text", "--quiet"].contains(&a.as_str()))?;
-    let plain = !app.starts_with('-') && !app.contains(['/', '\\', '.']);
-    (SOURCE.contains(&verb.as_str()) && plain && !in_workspace && has_manifest(app)).then_some(app.as_str())
-}
-
 fn main() -> ExitCode {
     // ax as its own hot-patch build's rustc wrapper or linker: first, as little as can be.
     if let Some(code) = hotpatch::hook() {
@@ -2355,17 +2342,23 @@ fn main() -> ExitCode {
     }
     let json = args.first().map(String::as_str) != Some("dev")
         && args.iter().take_while(|a| *a != "--").any(|a| a == "--json");
-    if let Ok(cwd) = std::env::current_dir()
-        && let Some(app) = steps_in(&args, cwd.ancestors().any(|d| d.join("Cargo.toml").is_file()), &|a| {
-            cwd.join(a).join("Cargo.toml").is_file()
-        })
-        && std::env::set_current_dir(cwd.join(app)).is_ok()
-    {
-        eprintln!("ax: no workspace here, but ./{app} is one: in it, as after `cd {app}`");
+    let mut asked = verbs::read(&args, &here);
+    // `<app>` as every verb reads it: an app in another folder (`./notes`, a
+    // path) is run in it, as after `cd notes`; a word that names none, why.
+    let mut missed = vec![];
+    if let (Ok(verbs::Ask::Run(a)), Ok(cwd)) = (&mut asked, std::env::current_dir()) {
+        let (dir, m) = which::settle(a, &cwd, &|d| dev::in_dir(d.to_path_buf(), dev::metadata));
+        missed = m;
+        if let Some(d) = dir {
+            which::absolute(a, &cwd);
+            match std::env::set_current_dir(&d) {
+                Ok(()) => eprintln!("ax: in the app's folder {}, as after `cd`", d.display()),
+                Err(e) => eprintln!("ax: {}: {e}", d.display()),
+            }
+        }
     }
     // Here, in the app's folder: its toolchain names the folder.
     shared();
-    let asked = verbs::read(&args, &here);
     // Its own exit codes (aio's): 0 started, 1 stopped, 2 on the way.
     if let Ok(verbs::Ask::Run(a)) = &asked
         && a[0] == "status"
@@ -2374,7 +2367,13 @@ fn main() -> ExitCode {
         let names: Vec<&str> = a[cut + 1..].iter().map(String::as_str).collect();
         return status::main(&names, aio::paths::Ask::parse(&a[1..cut]), json);
     }
-    let (code, out) = outcome(asked);
+    let (code, mut out) = outcome(asked);
+    if let Err(e) = &mut out
+        && !missed.is_empty()
+        && !e.starts_with('{')
+    {
+        e.push_str(&format!("\n({})", missed.join("; ")));
+    }
     // aio's `--quiet`: the exit code says it; a failure still says why.
     let quiet =
         args.iter().take_while(|a| *a != "--").any(|a| a == "--quiet") && args.first().is_some_and(|a| a != "dev");
@@ -2508,19 +2507,6 @@ mod tests {
         for m in [none, not_serving("notes", true, None)] {
             assert!(!m.contains("serving.json"), "{m}");
         }
-    }
-
-    #[test]
-    fn beside_an_apps_folder_a_source_verb_runs_in_it() {
-        let a = |s: &str| s.split(' ').map(String::from).collect::<Vec<_>>();
-        let notes = |d: &str| d == "notes";
-        assert_eq!(steps_in(&a("dev notes --display isolated"), false, &notes), Some("notes"));
-        assert_eq!(steps_in(&a("test --json notes"), false, &notes), Some("notes"), "piped: --json put first");
-        assert_eq!(steps_in(&a("test notes"), true, &notes), None, "in a workspace: as it is");
-        assert_eq!(steps_in(&a("create notes"), false, &notes), None, "create makes the folder");
-        assert_eq!(steps_in(&a("state notes counter"), false, &notes), None, "a running app's verbs need no source");
-        assert_eq!(steps_in(&a("build other"), false, &notes), None, "no such folder");
-        assert_eq!(steps_in(&a("dev ../notes"), false, &|_| true), None, "a name, not a path");
     }
 
     #[test]

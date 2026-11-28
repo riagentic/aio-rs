@@ -32,6 +32,7 @@ editing (this, then aio-rs's docs/README.md) · check → run → test · clean 
    line per change, pushed). Every verb takes --json (a pipe gets it, but
    for the document verbs: dev, lint, agent, logs, help…; --text not) and
    exits 0 ok, 1 failed, 2 bad usage. New cell: ax add <app> cell <n>.
+   <app>: its binary, [app] id, folder name or path, from its folder or the one above.
 4. LEARN BEFORE EDITING. aio-rs is Rust (views: aio::ui), not aio's TypeScript: guessed code
    compiles to the wrong thing or not at all. Read this, then the guide (docs/README.md
    in aio-rs: every part with examples that compile; a port from aio:

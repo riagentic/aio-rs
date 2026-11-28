@@ -103,6 +103,44 @@ version may break things.
 
 ### Changed
 
+- Every verb reads `<app>` the same way: the app's binary (or a `[build]`
+  target's label), its `[app] id`, its folder's name or a path to its
+  folder, from its workspace or the folder above it. Before, a verb found
+  the app by its binary alone and took any other word as an id: `ax shot
+  <id>` worked where `ax test <id>` failed, a verb above the app's folder
+  reached another home and its sockets, and `ax timeline <id>` or `ax heap
+  <id>` read `state.db`, not the app's `[data] store`. Above its folder a
+  verb runs in it, as after `cd`, the files its command line names kept
+  where they were typed. A word that names no app here stays an installed
+  app's id; when the verb fails, it says what it tried and what is here.
+  `ax lint <app>` takes an app as well as a folder.
+- **Breaking:** six helpers the kit's controls use inside are private:
+  `aio::kit::tab_step`, `progress_pct`, `conn_note`, `initials`,
+  `avatar_hue` and `page_window`. They were public by accident, named in
+  no docs, and bound the controls' insides.
+- **Breaking:** air's node ids are 64-bit: `Mounted.nodes` is
+  `Option<(u64, u64)>` and `Raw.ids` a `Vec<u64>`. The `u32` counter,
+  never reused, wrapped after 2^32 ids (some six days of a dashboard
+  replacing 8000 nodes a second) and its edits landed on other nodes. Ids
+  go to the page as LEB128: edit frames are a quarter smaller (1000 rows
+  made: 49.9 kB to 37.7 kB), air's `dom_speed` unchanged, the web build
+  0.8 kB bigger.
+- **Breaking:** `Chart`'s accessible name is `label`, as every other
+  component's is (`title` is a visible one elsewhere): write
+  `Chart { label: "Load", .. }` for `Chart { title: "Load", .. }`.
+- **Breaking:** `toast_view` gives the `Toast`, as `toast_handle` does, so
+  a markup toast can be dismissed early too. A handler or match arm that
+  ended in `toast_view(..)` ends in `toast_view(..);` now.
+- **Breaking:** `video::plan` returns a `Result`: a frame name with a line
+  break is refused with a clear error. ffmpeg's concat list is read a line
+  at a time and has no escape for one (ffmpeg 6.1: "unknown keyword" for
+  the raw, quoted and backslashed forms), so the encode failed with
+  ffmpeg's own message about a list line.
+- **Breaking:** air's script ids are 64-bit as well:
+  `TestPage.scripts` is a `Vec<(u64, String)>` and `TestPage::answer`
+  takes a `u64`. Past 2^32 scripts the `u32` counter wrapped to 0, the id
+  of a script that keeps no reply. They go to the page as LEB128 and come
+  back as an `f64`, as node ids do; the web build is 155 bytes smaller.
 - A disk store thins its old snapshots, off the calls, at most hourly
   while it is written: all of the last day stay, then one per hour for
   the week before, then one per day. Every event still travels back
