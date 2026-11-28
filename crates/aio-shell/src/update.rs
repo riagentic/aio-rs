@@ -984,6 +984,47 @@ fn fetch(url: &str, cap: u64, step: &dyn Fn(u8)) -> io::Result<Vec<u8>> {
     Ok(get(url, cap, None, STALL, step)?.map(|(b, _)| b).unwrap_or_default())
 }
 
+/// A request to `url` that failed, typed (`up::UpdateError`) through to the
+/// cell's runtime: a 404 is still `NotFound` here.
+fn failed(url: &str, e: ureq::Error) -> io::Error {
+    match e {
+        ureq::Error::StatusCode(status) => {
+            let kind = if status == 404 { io::ErrorKind::NotFound } else { io::ErrorKind::Other };
+            io::Error::new(kind, up::UpdateError::Http { url: url.into(), status })
+        }
+        e => io::Error::other(up::UpdateError::Network { url: url.into(), message: e.to_string() }),
+    }
+}
+
+/// [`fetch`] streamed into the file `to`, never held in memory, and picked
+/// up where it stopped when cut or stalled ([`crate::runtime::Fetch`]);
+/// through the app's network permissions, as every update request. Its
+/// SHA-256, hex.
+fn fetch_to(url: &str, cap: u64, to: &Path, step: &dyn Fn(u8)) -> io::Result<String> {
+    if let Some(path) = file_path(url) {
+        let n = std::fs::File::open(path?)
+            .and_then(|f| io::copy(&mut f.take(cap + 1), &mut std::fs::File::create(to)?))
+            .map_err(|e| io::Error::new(e.kind(), format!("{url}: {e}")))?;
+        if n > cap {
+            return Err(io::Error::other(format!("{url}: larger than {cap} bytes")));
+        }
+        step(100);
+        let mut h = Sha256::new();
+        io::copy(&mut std::fs::File::open(to)?, &mut h)?;
+        return Ok(aio::sha256::hex(&h.finalize()));
+    }
+    let agent = aio::capabilities::agent("updates", crate::runtime::config());
+    let mut said = 0;
+    crate::runtime::Fetch { failed, ..crate::runtime::Fetch::new(agent, cap) }.file(url, to, &mut |got, _| {
+        let pct = (got * 100 / cap.max(1)).min(100) as u8;
+        if pct > said {
+            said = pct;
+            step(pct);
+        }
+        true
+    })
+}
+
 /// [`fetch`], asking only for a body other than `etag`'s: `None` when the
 /// host says it is the same (304); else the body and its ETag. Given up
 /// once the host sends nothing for `stall`.
@@ -1010,15 +1051,7 @@ fn get(
     if let Some(e) = etag {
         req = req.header("if-none-match", e);
     }
-    // Typed (`up::UpdateError`) through to the cell's runtime: a 404 is still
-    // `NotFound` here.
-    let res = req.call().map_err(|e| match e {
-        ureq::Error::StatusCode(status) => {
-            let kind = if status == 404 { io::ErrorKind::NotFound } else { io::ErrorKind::Other };
-            io::Error::new(kind, up::UpdateError::Http { url: url.into(), status })
-        }
-        e => io::Error::other(up::UpdateError::Network { url: url.into(), message: e.to_string() }),
-    })?;
+    let res = req.call().map_err(|e| failed(url, e))?;
     if res.status() == 304 {
         return Ok(None);
     }
@@ -1640,14 +1673,26 @@ fn download(cfg: &aio::config::Config, (m, raw): &Got, d: &Path, version: &str, 
             if let Some(Err(why)) = found {
                 eprintln!("[aio] update {}: no patch used ({why}): downloading the whole release", r.version);
             }
-            let bytes = fetch(&format!("{at}/{}", r.file), r.size, &app)?;
-            if bytes.len() as u64 != r.size || aio::sha256::hex(&Sha256::digest(&bytes)) != r.sha256 {
-                return Err(io::Error::other(format!("{}: not the signed bundle (size or SHA-256 differ)", r.file)));
-            }
-            stage(d, m, raw, &cfg.app.id, |into| match appimage() {
-                Some(_) => put_appimage(&bytes, &into.join(format!("{}.AppImage", cfg.app.id))),
-                None => unpack_for(std::env::consts::OS, &bytes, into),
-            })?;
+            // On disk, beside where it is staged: a release is never held in memory.
+            let file = d.join("versions").join(format!(".{}.download", r.version));
+            std::fs::create_dir_all(d.join("versions"))?;
+            let made = fetch_to(&format!("{at}/{}", r.file), r.size, &file, &app).and_then(|sha| {
+                if std::fs::metadata(&file)?.len() != r.size || sha != r.sha256 {
+                    return Err(io::Error::other(format!(
+                        "{}: not the signed bundle (size or SHA-256 differ)",
+                        r.file
+                    )));
+                }
+                stage(d, m, raw, &cfg.app.id, |into| match appimage() {
+                    Some(_) => {
+                        let to = into.join(format!("{}.AppImage", cfg.app.id));
+                        std::fs::rename(&file, &to).and_then(|()| executable(&to))
+                    }
+                    None => unpack_file(std::env::consts::OS, &file, into),
+                })
+            });
+            _ = std::fs::remove_file(&file);
+            made?;
         }
     }
     // A window's new version starts on the runtime it pins: got now, so its
@@ -2016,8 +2061,13 @@ fn image_base(d: &Path, bin: &str, image: &Path) -> io::Result<PathBuf> {
 /// An AppImage release staged as `to`, ready to run.
 fn put_appimage(bytes: &[u8], to: &Path) -> io::Result<()> {
     std::fs::write(to, bytes)?;
+    executable(to)
+}
+
+/// `file` made runnable (Unix).
+fn executable(#[cfg_attr(not(unix), allow(unused))] file: &Path) -> io::Result<()> {
     #[cfg(unix)]
-    std::fs::set_permissions(to, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+    std::fs::set_permissions(file, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
     Ok(())
 }
 
@@ -2027,30 +2077,31 @@ fn put_appimage(bytes: &[u8], to: &Path) -> io::Result<()> {
 /// bundles for `os` so to make patches.
 #[doc(hidden)]
 pub fn unpack_for(os: &str, bundle: &[u8], into: &Path) -> io::Result<()> {
+    let file = into.join(".bundle");
+    std::fs::write(&file, bundle)?;
+    let r = unpack_file(os, &file, into);
+    std::fs::remove_file(&file)?;
+    r
+}
+
+/// [`unpack_for`] of the bundle in `file`, read from disk.
+fn unpack_file(os: &str, file: &Path, into: &Path) -> io::Result<()> {
     let ok = |st: std::process::ExitStatus| {
         if st.success() { Ok(()) } else { Err(io::Error::other(format!("unpack: {st}"))) }
     };
-    if os == "linux" {
-        let tgz = into.join(".bundle.tar.gz");
-        std::fs::write(&tgz, bundle)?;
-        let st = Command::new("tar")
+    match os {
+        "linux" => ok(Command::new("tar")
             .arg("-xzf")
-            .arg(&tgz)
+            .arg(file)
             .arg("-C")
             .arg(into)
             .args(["--strip-components=1", "--no-same-owner", "--no-same-permissions"])
-            .status();
-        std::fs::remove_file(&tgz)?;
-        return ok(st?);
+            .status()?),
+        "macos" => ok(Command::new("/usr/bin/ditto").args(["-x", "-k"]).arg(file).arg(into).status()?),
+        _ => {
+            zip::ZipArchive::new(std::fs::File::open(file)?).and_then(|mut z| z.extract(into)).map_err(io::Error::other)
+        }
     }
-    if os == "macos" {
-        let zip = into.join(".bundle.zip");
-        std::fs::write(&zip, bundle)?;
-        let st = Command::new("/usr/bin/ditto").args(["-x", "-k"]).arg(&zip).arg(into).status();
-        std::fs::remove_file(&zip)?;
-        return ok(st?);
-    }
-    zip::ZipArchive::new(std::io::Cursor::new(bundle)).and_then(|mut z| z.extract(into)).map_err(io::Error::other)
 }
 
 /// The app binary in an unpacked bundle.
@@ -3055,7 +3106,7 @@ mod tests {
         let cfg = config(&serve(&m, &vec![8u8; 300_000]), &public, "");
         let e = download(&cfg, &(m.clone(), vec![]), t.path(), "1.0.0", &|_| {}).unwrap_err();
         assert!(e.to_string().contains("not the signed bundle"), "{e}");
-        assert!(!t.path().join("versions/1.1.0").exists());
+        assert!(!t.path().join("versions/1.1.0").exists() && !t.path().join("versions/.1.1.0.download").exists());
         // A bigger body than signed stops at the cap.
         assert!(
             fetch(&format!("{}/stable/{}", cfg.updates.url.as_deref().unwrap(), m.release.file), 10, &|_| {}).is_err()

@@ -149,6 +149,10 @@ version may break things.
   left nothing to roll a broken new version back. The new version's start
   now finds no helper alive (`swap.ready` holds its pid) and has one watch
   it again, which rolls it back if its window never opens.
+- An update's bundle is streamed to disk and picked up where it stopped
+  when cut or stalled, as the runtime's download is (still through the
+  app's network permissions): a 200 MB release took 218 MB of memory to
+  stage, now 22 MB.
 - An update swap (macOS, Windows, AppImage) killed while copying left
   half a bundle in the app's place; a new version that could not be
   started left nothing running; a rollback that failed left no app. The

@@ -360,88 +360,109 @@ pub(crate) fn chunks(mut body: impl Read + Send + 'static, stall: Duration) -> i
 /// that sends it whole again starts it over), five tries in a row with
 /// nothing new at most.
 pub fn download(url: &str, to: &Path, on: &mut dyn FnMut(u64, Option<u64>) -> bool) -> io::Result<String> {
-    download_in(url, to, on, STALL, Duration::from_secs(1))
+    Fetch::new(agent(), u64::MAX).file(url, to, on)
 }
 
-fn download_in(
-    url: &str,
-    to: &Path,
-    on: &mut dyn FnMut(u64, Option<u64>) -> bool,
-    stall: Duration,
-    pause: Duration,
-) -> io::Result<String> {
-    let mut f = std::fs::File::create(to)?;
-    let (mut hash, mut got, mut said, mut idle) = (Sha256::new(), 0u64, 0u64, 0);
-    let mut total: Option<u64>;
-    let name = url.rsplit('/').next().unwrap_or(url);
-    loop {
-        let mut req = agent().get(url);
-        if got > 0 {
-            req = req.header("range", format!("bytes={got}-"));
-        }
-        let at = got;
-        let cut = match req.call() {
-            Ok(res) => {
-                let len = |h: &str| res.headers().get(h).and_then(|v| v.to_str().ok()).map(String::from);
-                let size: Option<u64> = len("content-length").and_then(|v| v.parse().ok());
-                if res.status() == 206 && got > 0 {
-                    // `bytes <from>-<to>/<total>`, else what is left is the rest.
-                    total =
-                        len("content-range").and_then(|r| r.rsplit('/').next()?.parse().ok()).or(size.map(|n| got + n));
-                } else {
-                    // Sent whole: started over.
-                    (hash, got, said) = (Sha256::new(), 0, 0);
-                    f.set_len(0)?;
-                    io::Seek::rewind(&mut f)?;
-                    total = size.filter(|t| *t > 0);
-                }
-                let mut next = chunks(res.into_body().into_reader(), stall);
-                loop {
-                    let chunk = match next() {
-                        Ok(c) if c.is_empty() => {
-                            break total.is_some_and(|t| got < t).then(|| {
-                                io::Error::new(io::ErrorKind::UnexpectedEof, format!("{url}: the body ended early"))
-                            });
-                        }
-                        Ok(c) => c,
-                        Err(e) => break Some(io::Error::new(e.kind(), format!("{url}: {e}"))),
-                    };
-                    hash.update(&chunk);
-                    io::Write::write_all(&mut f, &chunk)?;
-                    got += chunk.len() as u64;
-                    if !on(got, total) {
-                        return Err(io::Error::new(io::ErrorKind::Interrupted, cancelled()));
-                    }
-                    if let Some(t) = total.filter(|t| got * 10 / t > said) {
-                        said = got * 10 / t;
-                        eprintln!("[aio] {name}: {}% of {} MB", said * 10, t >> 20);
-                    }
-                }
-            }
-            Err(e) => {
-                let kind = match e {
-                    ureq::Error::StatusCode(404) => io::ErrorKind::NotFound,
-                    _ => io::ErrorKind::Other,
-                };
-                // Nothing came yet: the host is wrong, not the link.
-                let e = io::Error::new(kind, format!("{url}: {e}"));
-                if got == 0 {
-                    return Err(e);
-                }
-                Some(e)
-            }
+/// How [`download`] gets a file: through `agent`, at most `cap` bytes,
+/// given up on after `stall` with no byte, and waiting `pause` more before
+/// each try in a row that brought nothing. `failed` says why a request
+/// failed (`NotFound` for a 404).
+pub(crate) struct Fetch {
+    pub agent: ureq::Agent,
+    pub cap: u64,
+    pub stall: Duration,
+    pub pause: Duration,
+    pub failed: fn(&str, ureq::Error) -> io::Error,
+}
+
+impl Fetch {
+    pub fn new(agent: ureq::Agent, cap: u64) -> Self {
+        let failed = |url: &str, e: ureq::Error| {
+            let kind = match e {
+                ureq::Error::StatusCode(404) => io::ErrorKind::NotFound,
+                _ => io::ErrorKind::Other,
+            };
+            io::Error::new(kind, format!("{url}: {e}"))
         };
-        let Some(e) = cut else { break };
-        idle = if got > at { 0 } else { idle + 1 };
-        if idle >= TRIES {
-            return Err(io::Error::new(e.kind(), format!("{e} ({TRIES} tries in a row brought nothing)")));
-        }
-        eprintln!("[aio] {e}; asking again from {} MB", got >> 20);
-        // A host that brought nothing is given a little longer each time.
-        std::thread::sleep(pause * idle);
+        Self { agent, cap, stall: STALL, pause: Duration::from_secs(1), failed }
     }
-    f.sync_all()?;
-    Ok(aio::sha256::hex(&hash.finalize()))
+
+    /// `url` streamed into the file `to` ([`download`]): its SHA-256, hex.
+    pub fn file(&self, url: &str, to: &Path, on: &mut dyn FnMut(u64, Option<u64>) -> bool) -> io::Result<String> {
+        let (cap, stall, pause) = (self.cap, self.stall, self.pause);
+        let mut f = std::fs::File::create(to)?;
+        let (mut hash, mut got, mut said, mut idle) = (Sha256::new(), 0u64, 0u64, 0);
+        let mut total: Option<u64>;
+        let name = url.rsplit('/').next().unwrap_or(url);
+        loop {
+            let mut req = self.agent.get(url);
+            if got > 0 {
+                req = req.header("range", format!("bytes={got}-"));
+            }
+            let at = got;
+            let cut = match req.call() {
+                Ok(res) => {
+                    let len = |h: &str| res.headers().get(h).and_then(|v| v.to_str().ok()).map(String::from);
+                    let size: Option<u64> = len("content-length").and_then(|v| v.parse().ok());
+                    if res.status() == 206 && got > 0 {
+                        // `bytes <from>-<to>/<total>`, else what is left is the rest.
+                        total = len("content-range")
+                            .and_then(|r| r.rsplit('/').next()?.parse().ok())
+                            .or(size.map(|n| got + n));
+                    } else {
+                        // Sent whole: started over.
+                        (hash, got, said) = (Sha256::new(), 0, 0);
+                        f.set_len(0)?;
+                        io::Seek::rewind(&mut f)?;
+                        total = size.filter(|t| *t > 0);
+                    }
+                    let mut next = chunks(res.into_body().into_reader(), stall);
+                    loop {
+                        let chunk = match next() {
+                            Ok(c) if c.is_empty() => {
+                                break total.is_some_and(|t| got < t).then(|| {
+                                    io::Error::new(io::ErrorKind::UnexpectedEof, format!("{url}: the body ended early"))
+                                });
+                            }
+                            Ok(c) => c,
+                            Err(e) => break Some(io::Error::new(e.kind(), format!("{url}: {e}"))),
+                        };
+                        if got + chunk.len() as u64 > cap {
+                            return Err(io::Error::other(format!("{url}: larger than {cap} bytes")));
+                        }
+                        hash.update(&chunk);
+                        io::Write::write_all(&mut f, &chunk)?;
+                        got += chunk.len() as u64;
+                        if !on(got, total) {
+                            return Err(io::Error::new(io::ErrorKind::Interrupted, cancelled()));
+                        }
+                        if let Some(t) = total.filter(|t| got * 10 / t > said) {
+                            said = got * 10 / t;
+                            eprintln!("[aio] {name}: {}% of {} MB", said * 10, t >> 20);
+                        }
+                    }
+                }
+                Err(e) => {
+                    // Nothing came yet: the host is wrong, not the link.
+                    let e = (self.failed)(url, e);
+                    if got == 0 {
+                        return Err(e);
+                    }
+                    Some(e)
+                }
+            };
+            let Some(e) = cut else { break };
+            idle = if got > at { 0 } else { idle + 1 };
+            if idle >= TRIES {
+                return Err(io::Error::new(e.kind(), format!("{e} ({TRIES} tries in a row brought nothing)")));
+            }
+            eprintln!("[aio] {e}; asking again from {} MB", got >> 20);
+            // A host that brought nothing is given a little longer each time.
+            std::thread::sleep(pause * idle);
+        }
+        f.sync_all()?;
+        Ok(aio::sha256::hex(&hash.finalize()))
+    }
 }
 
 fn cancelled() -> String {
@@ -1311,9 +1332,11 @@ mod tests {
         };
         let d = tempfile::tempdir().unwrap();
         let whole = aio::sha256::hex(&Sha256::digest(&body));
-        let fetch = |url: &str| {
-            download_in(url, &d.path().join("x.zip"), &mut |_, _| true, Duration::from_millis(300), Duration::ZERO)
-        };
+        let fetch =
+            |url: &str| {
+                Fetch { stall: Duration::from_millis(300), pause: Duration::ZERO, ..Fetch::new(agent(), u64::MAX) }
+                    .file(url, &d.path().join("x.zip"), &mut |_, _| true)
+            };
         // Cut at 100 kB, then stalled at 200 kB: resumed twice.
         let (url, asked) = host(vec![(100_000, false, true), (100_000, true, true), (usize::MAX, false, true)]);
         assert_eq!(fetch(&url).unwrap(), whole);
