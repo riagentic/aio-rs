@@ -133,10 +133,12 @@ pub fn default_file(id: &str) -> PathBuf {
     PathBuf::from(format!("{id}-{}.png", jiff::Timestamp::now().strftime("%Y%m%d-%H%M%S")))
 }
 
-/// What `ax shot --json` says of a PNG written to `file` (pure): its size
-/// in bytes and pixels (its header's), what was done with it.
+/// What `ax shot --json` says of a PNG written to `file` (pure but for the
+/// folder it runs in): its path from the root, so a caller finds it; its
+/// size in bytes and pixels (its header's), what was done with it.
 pub fn said(file: &Path, png: &[u8], did: &str) -> String {
     let px = |i: usize| png.get(i..i + 4).map_or(0, |b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
+    let file = std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf());
     aio::serde_json::json!({ "file": file, "bytes": png.len(), "width": px(16), "height": px(20), "did": did })
         .to_string()
 }
@@ -190,6 +192,13 @@ mod tests {
             p { class: "in", "data-t": "in", "entered" }
             p { class: "spin", "data-t": "spin", "spinning" }
         }
+    }
+
+    #[test]
+    fn the_json_names_the_file_from_the_root() {
+        let said: serde_json::Value = serde_json::from_str(&said(Path::new("notes-1.png"), &[], "wrote")).unwrap();
+        let file = PathBuf::from(said["file"].as_str().unwrap());
+        assert!(file.is_absolute() && file.ends_with("notes-1.png"), "{file:?}");
     }
 
     #[test]

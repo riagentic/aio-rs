@@ -103,6 +103,8 @@ version may break things.
 
 ### Changed
 
+- `ax shot --json` names the file it wrote by its absolute path (the
+  default `<id>-<time>.png` included), and so does a `--video`'s.
 - `ax call` refused by `ax start`'s build (a method that isn't
   `#[client]`) says how to get in: `ax dev <app>` or `ax restart <app>
   --cdp`, whose door calls any method. A new app's `AGENTS.md` loop and

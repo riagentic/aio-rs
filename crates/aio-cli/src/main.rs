@@ -1692,7 +1692,9 @@ fn run(args: &[String]) -> Result<String, Fail> {
             let at = reach(&t)?;
             let journal = t.plan.logs.join(video::JOURNAL);
             let journal = has("--markers").then_some(journal.as_path());
-            video::run(Path::new(value("--video").unwrap_or_default()), &at, until, journal, json)
+            // Its JSON names the file from the root, as a shot's.
+            let file = std::path::absolute(value("--video").unwrap_or_default()).map_err(|e| e.to_string())?;
+            video::run(&file, &at, until, journal, json)
         }
         ("shot", [app, file @ ..]) if file.len() <= 1 => {
             if let Some(f) = ["--duration", "--markers"].iter().find(|f| has(f)) {
