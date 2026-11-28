@@ -511,9 +511,19 @@ impl TestUi {
         }
     }
 
-    /// Run the views for `d` of real time.
+    /// Run the views for `d` of real time; once their clock is virtual
+    /// ([`advance`](Self::advance)) it stays where it is: a sleep on it
+    /// would jump it to their next timer.
     #[track_caller]
     fn pause(&mut self, d: Duration) {
+        if self.frozen {
+            let end = Instant::now() + d;
+            while Instant::now() < end {
+                self.drive(tokio::task::yield_now());
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            return;
+        }
         let sleep = {
             let _in = self.rt.enter();
             tokio::time::sleep(d)
@@ -874,7 +884,8 @@ impl TestUi {
                     format!("timed out after {:?} waiting for {t} to {what}: {seen}{}", patience(), self.busy(&late));
                 panic!("{why}\n  screen:\n{}{}", self.surface(), self.trace(&why));
             }
-            self.wait(Duration::from_millis(10));
+            self.pause(Duration::from_millis(10));
+            self.settle();
         }
     }
 

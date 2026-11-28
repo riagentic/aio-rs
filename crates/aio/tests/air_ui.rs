@@ -672,6 +672,36 @@ fn views_whose_tasks_never_settle_name_the_component() {
     assert!(got.contains("air: tasks still making each other ready") && got.ends_with("still running: Thumb"), "{got}");
 }
 
+/// Once virtual, the views' clock stands still but for `advance`: a wait
+/// that polls the page (`until`, `until_text`) moves no timer.
+#[test]
+fn a_wait_after_advance_moves_no_timer() {
+    use std::time::Duration;
+    fn app() -> View {
+        let fired = signal(|| "no");
+        let arm = move |_| {
+            _ = spawn(async move {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                fired.set("yes");
+            });
+        };
+        rsx! {
+            p { "data-t": "fired", {fired.get()} }
+            button { "data-t": "arm", onclick: arm, "Arm" }
+        }
+    }
+    let mut ui = TestUi::new(app);
+    ui.advance(Duration::ZERO);
+    ui.click("arm");
+    let start = std::time::Instant::now();
+    ui.until_within(Duration::from_millis(600), "a real 600 ms", || start.elapsed() >= Duration::from_millis(600));
+    aio::testing::patience_for_this_test(Duration::from_millis(600));
+    fails(|| ui.until_text("fired", "never"));
+    assert_eq!(ui.text("fired"), "no", "no advance, no timer");
+    ui.advance(Duration::from_millis(300));
+    assert_eq!(ui.text("fired"), "yes");
+}
+
 #[test]
 fn a_countdown_on_the_views_clock_moves_with_advance() {
     use aio::ui::clock::{Instant, sleep};
