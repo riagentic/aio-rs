@@ -10,7 +10,8 @@ pub fn bytes(n: u64) -> String {
     }
     const UNITS: [&str; 5] = ["KB", "MB", "GB", "TB", "PB"];
     let (mut v, mut i) = (n as f64 / 1024.0, 0);
-    while v >= 1024.0 && i < UNITS.len() - 1 {
+    // Past 1023.95 it would print as 1024.0: the next unit instead.
+    while v >= 1023.95 && i < UNITS.len() - 1 {
         v /= 1024.0;
         i += 1;
     }
@@ -118,6 +119,7 @@ mod tests {
         assert_eq!(bytes(219_442), "214.3 KB");
         assert_eq!(bytes(92_274_688), "88.0 MB");
         assert_eq!(bytes(15 << 30), "15.0 GB");
+        assert_eq!(bytes((1 << 20) - 1), "1.0 MB", "rounded before the unit is picked, never 1024.0 KB");
         assert_eq!(bytes(u64::MAX), "16384.0 PB");
         let ms = Duration::from_millis;
         let all = [840, 8400, 45_000, 123_000, 48_780_000, 360_000_000].map(|m| dur(ms(m)));
