@@ -7,7 +7,8 @@
 //! (its lock records) and reading the caller's per-run `control.key` from
 //! that instance's home. So on its first use this app files both, as aio
 //! does at boot ([`super::local`]: the same record and key `am` uses, one
-//! per run); the app's stop (`aio::shutdown`) removes them. A crash leaves
+//! per run); the app's stop (`aio::shutdown`) removes them, and in a test
+//! the test world's end (a test never stops its app). A crash leaves
 //! a record aio drops as stale (its pid and start stamp no longer match)
 //! and a key no proof verifies with.
 //!
@@ -47,9 +48,10 @@ impl AioPeer {
     /// id): its cells, live, and calls ([`AioLink`]). Found again on each
     /// link, so a restarted aio app is reached at its new boot.
     pub async fn link(&self) -> io::Result<AioLink> {
-        let (me, key) = local::identity()?;
         let t = target(&self.app)?
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("{} is not running", self.app)))?;
+        // Filed only once there is an app to prove it to.
+        let (me, key) = local::identity()?;
         let proof = proof(&key, &me, std::process::id(), &self.app, t.pid);
         AioLink::open(socket_wire(&t.socket).await?, Some(&proof)).await
     }

@@ -6,13 +6,9 @@ use aio::compat::AioPeer;
 use serde_json::json;
 use std::time::Duration;
 
+/// One test: the environment (aio's lock dir) is the binary's.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_aio_app_sees_this_app_proven_on_its_socket() {
-    let Some(src) = std::env::var_os("AIO_DENO_SRC").map(std::path::PathBuf::from) else {
-        eprintln!("skipped: set AIO_DENO_SRC to a copy of aio's src (and have deno) to call a real aio app");
-        return;
-    };
-    let _world = aio::paths::sandbox().unwrap();
+async fn aio_peers() {
     let tmp = tempfile::tempdir().unwrap();
     let (run, apps) = (tmp.path().join("run"), tmp.path().join("apps"));
     aio::paths::private_dir(&run).unwrap();
@@ -23,11 +19,91 @@ async fn an_aio_app_sees_this_app_proven_on_its_socket() {
         std::env::set_var(if cfg!(windows) { "TEMP" } else { "XDG_RUNTIME_DIR" }, &run);
         std::env::set_var("AIO_APPS_DIR", &apps);
     }
+    a_test_s_call_leaves_no_lock_record(tmp.path(), &run).await;
+    an_aio_app_sees_this_app_proven_on_its_socket(tmp.path(), &run).await;
+}
+
+/// The lock records in aio's lock folder under `run` named `app@…` (the
+/// test world's app).
+fn records(run: &std::path::Path) -> Vec<std::path::PathBuf> {
+    std::fs::read_dir(run)
+        .unwrap()
+        .flat_map(|d| std::fs::read_dir(d.unwrap().path()).into_iter().flatten())
+        .map(|e| e.unwrap().path())
+        .filter(|p| {
+            p.file_name().unwrap().to_string_lossy().starts_with("app@") && p.extension().is_some_and(|x| x == "lock")
+        })
+        .collect()
+}
+
+/// An aio app on its socket, served here: aio's lock record, its verdict
+/// on the identity hello, its proto and state, and its calls' answers.
+fn served(tmp: &std::path::Path, run: &std::path::Path, id: &str) -> tokio::task::JoinHandle<()> {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+    // aio's lock folder for AIO_APPS_DIR (`-` and the last 48 of its letters
+    // and digits, each run of others one `-`).
+    let apps = std::env::var("AIO_APPS_DIR").unwrap();
+    let words: Vec<&str> = apps.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let scope = words.join("-");
+    let dir = run.join(format!("aio-{}", &scope[scope.len().saturating_sub(48)..]));
+    aio::paths::private_dir(&dir).unwrap();
+    let sock = match cfg!(windows) {
+        true => format!(r"\\.\pipe\aio-{id}"),
+        false => run.join(format!("{id}.sock")).display().to_string(),
+    };
+    let rec = json!({ "appId": id, "pid": std::process::id(), "port": 0, "status": "started",
+        "home": tmp.join(id), "socketPath": sock });
+    std::fs::write(dir.join(format!("{id}.lock")), rec.to_string()).unwrap();
+    let _in = aio::rt().enter();
+    let mut l = aio::ipc::Listener::bind(&sock).unwrap();
+    tokio::spawn(async move {
+        loop {
+            let (r, mut w) = tokio::io::split(l.accept().await.unwrap());
+            let mut lines = tokio::io::BufReader::new(r).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let m: serde_json::Value = serde_json::from_str(&line).unwrap();
+                let f = |t: &str, d: serde_json::Value| format!("{}\n", json!({ "v": 2, "t": t, "d": d }));
+                let out = match m["t"].as_str() {
+                    Some("type") => [
+                        f("proto", json!({ "v": 3, "min": 3, "peerHello": true })),
+                        f("state", json!({ "svc": { "n": 0 } })),
+                        f("ack", json!({ "cid": m["d"]["cid"], "ok": true })),
+                    ]
+                    .concat(),
+                    Some("action") => f("ack", json!({ "cid": m["d"]["cid"], "ok": true, "value": 1 })),
+                    _ => String::new(),
+                };
+                w.write_all(out.as_bytes()).await.unwrap();
+            }
+        }
+    })
+}
+
+/// A test calls an aio app (as an app's test does, never stopping its app):
+/// the lock record its call filed goes with the test world.
+async fn a_test_s_call_leaves_no_lock_record(tmp: &std::path::Path, run: &std::path::Path) {
+    let id = format!("aiorsfake{}", std::process::id());
+    let server = served(tmp, run, &id);
+    let world = aio::paths::sandbox().unwrap();
+    let p = AioPeer::find(&id).unwrap().expect("the aio app runs");
+    assert_eq!(p.call("svc", "add", json!([1])).await.unwrap(), json!(1));
+    assert_eq!(records(run).len(), 1, "filed for the aio app to check the proof");
+    drop(world);
+    assert_eq!(records(run), Vec::<std::path::PathBuf>::new(), "gone with the test world");
+    server.abort();
+}
+
+async fn an_aio_app_sees_this_app_proven_on_its_socket(tmp: &std::path::Path, run: &std::path::Path) {
+    let Some(src) = std::env::var_os("AIO_DENO_SRC").map(std::path::PathBuf::from) else {
+        eprintln!("skipped: set AIO_DENO_SRC to a copy of aio's src (and have deno) to call a real aio app");
+        return;
+    };
+    let _world = aio::paths::sandbox().unwrap();
     let id = format!("aiorspeer{}", std::process::id());
     // An aio app is its folder: the script and its (empty) page.
-    let script = tmp.path().join("callee.ts");
+    let script = tmp.join("callee.ts");
     std::fs::write(&script, include_str!("aio_client/callee.ts")).unwrap();
-    std::fs::write(tmp.path().join("App.tsx"), "export default function App() { return null; }\n").unwrap();
+    std::fs::write(tmp.join("App.tsx"), "export default function App() { return null; }\n").unwrap();
     let _aio_app = Stop(
         std::process::Command::new("deno")
             .args(["run", "--quiet", "--no-lock", "-A"])
@@ -36,7 +112,7 @@ async fn an_aio_app_sees_this_app_proven_on_its_socket() {
             .arg(&src)
             .arg(&id)
             .envs([("DISPLAY", ""), ("WAYLAND_DISPLAY", ""), ("AIO_NO_OPEN", "1")])
-            .current_dir(tmp.path())
+            .current_dir(tmp)
             .stdout(std::process::Stdio::null())
             .spawn()
             .expect("deno runs"),
@@ -79,22 +155,9 @@ async fn an_aio_app_sees_this_app_proven_on_its_socket() {
     };
     tokio::time::timeout(Duration::from_secs(60), checked).await.expect("done in time");
     // The stop takes back this app's lock record and control key.
-    let records = || {
-        std::fs::read_dir(&run)
-            .unwrap()
-            .flat_map(|d| std::fs::read_dir(d.unwrap().path()).into_iter().flatten())
-            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-            .filter(|n| n.starts_with("app@") && n.ends_with(".lock"))
-            .count()
-    };
-    assert_eq!(records(), 1);
-    let rec = std::fs::read_dir(&run)
-        .unwrap()
-        .flat_map(|d| std::fs::read_dir(d.unwrap().path()).into_iter().flatten())
-        .map(|e| e.unwrap().path())
-        .find(|p| p.file_name().unwrap().to_string_lossy().starts_with("app@"))
-        .unwrap();
-    let rec: serde_json::Value = serde_json::from_slice(&std::fs::read(rec).unwrap()).unwrap();
+    let rec = records(run);
+    assert_eq!(rec.len(), 1);
+    let rec: serde_json::Value = serde_json::from_slice(&std::fs::read(&rec[0]).unwrap()).unwrap();
     assert!(
         rec["socketPath"].as_str().is_some_and(|s| s.ends_with(".sock") || s.starts_with(r"\\.\pipe\")),
         "now with its socket: {rec}"
@@ -102,7 +165,7 @@ async fn an_aio_app_sees_this_app_proven_on_its_socket() {
     let key = aio::paths::app_dirs().unwrap().data.join("control.key");
     assert!(key.exists());
     std::thread::spawn(|| aio::shutdown(Duration::from_secs(2))).join().unwrap();
-    assert_eq!((records(), key.exists()), (0, false));
+    assert_eq!((records(run).len(), key.exists()), (0, false));
 }
 
 /// The aio app, stopped as `am stop` stops it (SIGTERM), when the test ends

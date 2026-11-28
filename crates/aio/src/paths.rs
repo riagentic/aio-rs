@@ -84,6 +84,10 @@ impl Drop for Sandbox {
         if let Some((root, _, n)) = s.as_mut() {
             *n -= 1;
             if *n == 0 {
+                // The aio lock record its calls to aio apps filed, if any (a
+                // test never calls `aio::shutdown`).
+                #[cfg(all(feature = "compat", not(target_arch = "wasm32")))]
+                crate::compat::local::remove_record();
                 // Its app's lock is let go first (Windows removes no open file).
                 *lock(&TEST_APP) = None;
                 _ = std::fs::remove_dir_all(&*root);

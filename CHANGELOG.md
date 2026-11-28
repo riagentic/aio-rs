@@ -402,6 +402,12 @@ version may break things.
   (`scripts/api/<crate>.hidden.txt`, checked by `--check`); such a use
   is said ("hidden now: may change without notice", `hiddenInUse` in
   `--json`), not refused.
+- A test calling an aio app (`compat::AioPeer`) left its lock record
+  (`app@….lock`) in aio's lock folder, and the next test world proved
+  itself with the last one's deleted key: a test never calls
+  `aio::shutdown`. The test world's end now takes both back, and the
+  record is filed only once there is an aio app to call.
+
 - `aio::peer::Peer::find` missed an app running from another home
   (`--home`, a profile), a ported app running as the aio app it ports
   (`[app] port_of`), and looked in the caller's own `AIORT_DATA`. Each
