@@ -132,6 +132,8 @@ impl Watch {
     /// among them is watched by its folder, as [`Watch::add_files`] does.
     pub fn new(roots: &[PathBuf]) -> Result<(Self, mpsc::Receiver<Vec<PathBuf>>), String> {
         static N: AtomicU64 = AtomicU64::new(0);
+        static SWEPT: std::sync::Once = std::sync::Once::new();
+        SWEPT.call_once(|| sweep(&std::env::temp_dir(), &aio::lifecycle::alive));
         let (tx, rx) = mpsc::channel();
         let sentinel = (!roots.is_empty())
             .then(|| {
@@ -183,6 +185,21 @@ impl Watch {
     #[cfg(test)]
     pub fn revive(&self) -> Result<(), String> {
         revive(&self.shared, &self.w)
+    }
+}
+
+/// The sentinel folders in `tmp` that an `ax dev` ended without its drop
+/// (Ctrl-C, a kill) left: `ax-watch-<pid>-<n>` holding a sentinel alone,
+/// its pid gone (`alive`). Anything else, or another live ax's, stays.
+fn sweep(tmp: &Path, alive: &dyn Fn(u32) -> bool) {
+    for e in std::fs::read_dir(tmp).into_iter().flatten().flatten() {
+        let name = e.file_name();
+        let pid = name.to_str().and_then(|n| n.strip_prefix("ax-watch-")?.split_once('-')?.0.parse().ok());
+        let ours = || std::fs::read_dir(e.path()).is_ok_and(|d| d.flatten().all(|f| f.file_name() == "sentinel"));
+        if pid.is_some_and(|p| p != std::process::id() && !alive(p)) && ours() {
+            _ = std::fs::remove_file(e.path().join("sentinel"));
+            _ = std::fs::remove_dir(e.path());
+        }
     }
 }
 
@@ -384,6 +401,26 @@ mod tests {
         assert!(!until(&rx, &src.join("lib.rs")).contains(&sentinel), "the sentinel is no change");
         drop(w);
         assert!(!sentinel.exists(), "removed with its watcher");
+    }
+
+    #[test]
+    fn sentinels_left_by_a_dead_ax_are_swept_and_nothing_else() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = |n: &str, files: &[&str]| {
+            std::fs::create_dir(d.path().join(n)).unwrap();
+            files.iter().for_each(|f| std::fs::write(d.path().join(n).join(f), "").unwrap());
+        };
+        dir("ax-watch-7-0", &["sentinel"]);
+        dir("ax-watch-8-0", &["sentinel"]);
+        dir("ax-watch-7-1", &["sentinel", "mine.txt"]);
+        dir("ax-watch-x-0", &["sentinel"]);
+        dir("other-7-0", &["sentinel"]);
+        sweep(d.path(), &|pid| pid == 8);
+        let mut left: Vec<String> =
+            std::fs::read_dir(d.path()).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        left.sort();
+        assert_eq!(left, ["ax-watch-7-1", "ax-watch-8-0", "ax-watch-x-0", "other-7-0"]);
+        assert!(d.path().join("ax-watch-7-1/sentinel").exists(), "untouched");
     }
 
     #[test]
