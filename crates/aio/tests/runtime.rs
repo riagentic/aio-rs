@@ -535,6 +535,34 @@ fn a_reaction_reads_its_own_call_and_the_call_it_reacts_to() {
 }
 
 #[test]
+fn shutdown_keeps_its_budget_with_a_reaction_stuck_in_its_turn() {
+    let (h, w) = (Handle::<Src>::memory(), Handle::<Watcher>::memory());
+    let ((reacting, reacts), (release, released)) = (std::sync::mpsc::channel(), std::sync::mpsc::channel::<()>());
+    let released = std::sync::Mutex::new(released);
+    w.listens_to(&h, "hit", move |_, _| {
+        reacting.send(()).unwrap();
+        // Stuck until the test lets it go (a reaction that never returns).
+        _ = released.lock().unwrap().recv();
+        Ok(())
+    });
+    let call = std::thread::spawn({
+        let h = h.clone();
+        move || h.hit()
+    });
+    reacts.recv().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+        tx.send(rt.block_on(h.shutdown(Duration::from_millis(100))).aborted).unwrap();
+    });
+    let got = rx.recv_timeout(Duration::from_secs(10));
+    release.send(()).unwrap();
+    // Back while the reaction is still stuck: its waits for the turn are budgeted.
+    assert!(got.expect("shutdown waited for good on a stuck reaction").is_empty());
+    call.join().unwrap().unwrap();
+}
+
+#[test]
 fn schedules_follow_the_wall_clock_through_steps_sleep_and_long_delays() {
     let h = Handle::<Feed>::memory();
     h.start_ticking(1000).unwrap();

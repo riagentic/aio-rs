@@ -518,7 +518,9 @@ impl<T: Cell> Handle<T> {
 
     /// Shut down within `budget`: refuse new calls (`retry after`),
     /// stop the schedules, let running effects finish and commit; those
-    /// still running at the deadline are aborted and named.
+    /// still running at the deadline are aborted and named. Then its state
+    /// is snapshotted, once a call still running ends, up to `budget` more:
+    /// past that (a reaction that never returns) its log keeps it.
     pub async fn shutdown(&self, budget: Duration) -> Drained {
         self.raw.shutdown(budget).await
     }
@@ -1352,8 +1354,10 @@ impl Raw {
         // Last, its state snapshotted: the next start reads what the calls
         // left, never replaying them with code changed meanwhile. In the
         // file's turn first, as calls take it: an effect's call may still run.
-        let _hold = self.inner.file.call();
-        lock(&self.inner.store).close();
+        match self.inner.file.call_until(Some(std::time::Instant::now() + budget)) {
+            Some(_hold) => lock(&self.inner.store).close(),
+            None => eprintln!("[aio] {}: a call still runs {budget:?} past shutdown; not snapshotted", self.inner.kind.id),
+        }
         drained
     }
 
@@ -1366,10 +1370,13 @@ impl Raw {
         let k = self.inner.kind;
         _ = self.live(false);
         self.inner.closing.store(true, Ordering::SeqCst);
-        // A held `#[coalesce]` run is saved before anything else stops.
-        self.store(|s| s.flush()).ok();
-        self.inner.wake.notify_one();
         let deadline = tokio::time::Instant::now() + budget;
+        // A held `#[coalesce]` run is saved before anything else stops, in
+        // the turn a running call may hold: waited for until the deadline.
+        if let Some(_turn) = self.inner.file.call_until(Some(deadline.into_std())) {
+            self.store(|s| s.flush()).ok();
+        }
+        self.inner.wake.notify_one();
         loop {
             let mut ended = std::pin::pin!(self.inner.ended.notified());
             ended.as_mut().enable();

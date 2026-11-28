@@ -26,6 +26,7 @@ use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::thread::ThreadId;
+use std::time::Instant;
 
 /// A file's connection, and whose turn it is.
 #[derive(Clone)]
@@ -286,26 +287,39 @@ impl Shared {
     /// This thread's turn at the file, until the guard drops: no other
     /// thread uses the connection meanwhile.
     pub(crate) fn turn(&self) -> Turn {
+        self.turn_until(None).expect("waited as long as it took")
+    }
+
+    /// [`Self::turn`], waited for no later than `until`; `None`: not by then.
+    fn turn_until(&self, until: Option<Instant>) -> Option<Turn> {
         let all = self.0.reacting.load(Ordering::SeqCst);
-        if all {
-            REACTING.take();
+        if all && !REACTING.take(until) {
+            return None;
         }
-        self.0.turn.take();
-        Turn(self.0.clone(), all)
+        if !self.0.turn.take(until) {
+            _ = all.then(|| REACTING.give());
+            return None;
+        }
+        Some(Turn(self.0.clone(), all))
     }
 
     /// A call's hold on the file: its turn, taken first and kept, once the
     /// file's cells react to each other; else none (`Err`), the call side
     /// by side with the others, counted until the guard drops.
     pub(crate) fn call(&self) -> Result<Turn, Loose> {
+        self.call_until(None).expect("waited as long as it took")
+    }
+
+    /// [`Self::call`], its turn waited for no later than `until`; `None`: not by then.
+    pub(crate) fn call_until(&self, until: Option<Instant>) -> Option<Result<Turn, Loose>> {
         self.0.loose.fetch_add(1, Ordering::SeqCst);
         let loose = Loose(self.0.clone());
         match self.0.reacting.load(Ordering::SeqCst) {
             true => {
                 drop(loose);
-                Ok(self.turn())
+                self.turn_until(until).map(Ok)
             }
-            false => Err(loose),
+            false => Some(Err(loose)),
         }
     }
 
@@ -434,13 +448,19 @@ impl Turnstile {
         Self { turn: Mutex::new((None, 0)), free: Condvar::new() }
     }
 
-    fn take(&self) {
+    /// Take it, waiting no later than `until`: whether it did.
+    fn take(&self, until: Option<Instant>) -> bool {
         let me = std::thread::current().id();
         let mut t = lock(&self.turn);
         while t.0.is_some_and(|o| o != me) {
-            t = self.free.wait(t).unwrap_or_else(|e| e.into_inner());
+            t = match until.map(|u| u.saturating_duration_since(Instant::now())) {
+                None => self.free.wait(t).unwrap_or_else(|e| e.into_inner()),
+                Some(left) if left.is_zero() => return false,
+                Some(left) => self.free.wait_timeout(t, left).unwrap_or_else(|e| e.into_inner()).0,
+            };
         }
         *t = (Some(me), t.1 + 1);
+        true
     }
 
     fn give(&self) {

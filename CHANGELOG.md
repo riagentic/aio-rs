@@ -157,6 +157,10 @@ version may break things.
 
 ### Fixed
 
+- `shutdown(budget)` waited for good on a reaction that never returned:
+  saving a held `#[coalesce]` run and the last snapshot each waited for
+  the file's turn with no limit. The first now waits until the deadline,
+  the snapshot up to the budget again; past that the log keeps the state.
 - In a reaction (`Handle::listens_to`), `state()` read the state from
   before the call it reacts to and before the reaction's own calls: what a
   joint commit writes is shown only once it commits. The thread inside

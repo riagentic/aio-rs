@@ -159,7 +159,10 @@ When an effect's call is refused, or the effect panics:
 At shutdown (`aio::shutdown(budget)`), a cell refuses new calls, stops its
 schedules and lets its running effects finish and commit within the
 budget; those still running at the deadline are aborted and named in the
-log.
+log. Its state is then snapshotted once a call still running ends (an
+aborted effect's, a reaction's), waited for up to the budget again: a
+call stuck past that leaves the state to its log, replayed at the next
+start.
 
 | Ask from a method | Does |
 |---|---|
