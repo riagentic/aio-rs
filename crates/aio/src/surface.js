@@ -595,7 +595,11 @@
       }
       const [x0, y0, x1, y1] = v;
       if (x1 <= x0 || y1 <= y0) return { error: `data-t="${arg.path}" is cut off from view: nothing to ${arg.doing}` };
-      const [x, y] = [x0 + (x1 - x0) * arg.fx, y0 + (y1 - y0) * arg.fy];
+      // `px`: CSS px from the box's top-left corner, where they show.
+      const [x, y] = arg.px ? [r.left + arg.px[0], r.top + arg.px[1]] : [x0 + (x1 - x0) * arg.fx, y0 + (y1 - y0) * arg.fy];
+      if (arg.px && !(x >= x0 && x < x1 && y >= y0 && y < y1)) {
+        return { error: `${arg.px[0]},${arg.px[1]} of data-t="${arg.path}" doesn't show (its box is ${Math.round(r.width)}×${Math.round(r.height)}, ${Math.round(x0 - r.left)},${Math.round(y0 - r.top)} to ${Math.round(x1 - r.left)},${Math.round(y1 - r.top)} of it shows): nothing to ${arg.doing} there` };
+      }
       // What a person's pointer meets there: another element on top gets it.
       const top = document.elementFromPoint(x, y);
       if (top && top !== el && !el.contains(top)) {

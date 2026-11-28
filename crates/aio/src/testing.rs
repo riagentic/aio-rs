@@ -24,7 +24,7 @@ pub use electron::{Answered, Asked};
 #[cfg(feature = "server")]
 pub use sim::Sim;
 #[cfg(feature = "kit")]
-pub use ui::{Info, Key, Modifiers, Mount, MountedComponent, Surface, SurfaceElement, TestUi};
+pub use ui::{Info, Key, Modifiers, Mount, MountedComponent, MouseButton, Pointer, Surface, SurfaceElement, TestUi};
 
 use crate::{By, Cell, CellData, Cells, Door, Error, Handle, Store};
 use serde::Serialize;

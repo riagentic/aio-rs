@@ -199,6 +199,7 @@ DevTools protocol, so the page's own rules apply. Then it settles.
 | `drag_along(t, &[(dx, dy), ..])` | press, move through each offset in turn, release at the last |
 | `drag_to(t, onto)` | HTML drag and drop: `dragstart` … `drop`, `dragend`, one data transfer |
 | `wheel(t, dx, dy)` | turns the wheel over it; what scrolls under it scrolls |
+| `pointer(t)` | the mouse over it, for the rest: `.at(x, y)` px from its box's top left (default: its centre), `.button(MouseButton::Secondary)` (default `Primary`), `.with(Modifiers::ALT)`; then `.click()`, `.down()`, `.move_to(x, y)` (buttons still held, may leave it), `.up()`, `.wheel(dx, dy)`, chained: `ui.pointer("sheet").at(20.0, 30.0).button(MouseButton::Auxiliary).down().move_to(80.0, 30.0).up()`. A point that doesn't show, or that another element covers, fails |
 | `scroll(t, top, left)` | scrolls it to a position (`scroll` follows) |
 | `resize(w, h)` | resizes the window; each `ResizeObserver` hears it |
 | `focus(t)` | focus as Tab gives it: `:focus-visible` rings, nothing is clicked |

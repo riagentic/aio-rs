@@ -2375,6 +2375,14 @@ aio::testing::MountedComponent.updates: u32
 aio::testing::Patches(_)
 aio::testing::Patches::all: fn all(&self) -> Vec<Value>
 aio::testing::Patches::until: async fn until(&self, pred: impl Fn(&Value) -> bool) -> Value
+aio::testing::Pointer::at: fn at(self, x: f64, y: f64) -> Self
+aio::testing::Pointer::button: fn button(self, b: MouseButton) -> Self
+aio::testing::Pointer::click: fn click(&mut self) -> &mut Self
+aio::testing::Pointer::down: fn down(&mut self) -> &mut Self
+aio::testing::Pointer::move_to: fn move_to(&mut self, x: f64, y: f64) -> &mut Self
+aio::testing::Pointer::up: fn up(&mut self) -> &mut Self
+aio::testing::Pointer::wheel: fn wheel(&mut self, dx: f64, dy: f64) -> &mut Self
+aio::testing::Pointer::with: fn with(self, mods: Modifiers) -> Self
 aio::testing::Rng(u64)
 aio::testing::Rng::below: fn below(&mut self, n: u64) -> u64
 aio::testing::Rng::number: fn number(&mut self) -> u64
@@ -2495,6 +2503,7 @@ aio::testing::TestUi::names: fn names(&self) -> Vec<String>
 aio::testing::TestUi::new: fn new(app: fn() -> View) -> Self
 aio::testing::TestUi::paste: fn paste(&mut self, t: &str, text: &str)
 aio::testing::TestUi::pick_files: fn pick_files(&mut self, t: &str, files: &[(&str, &str, &[u8])])
+aio::testing::TestUi::pointer: fn pointer(&mut self, t: &str) -> Pointer<'_>
 aio::testing::TestUi::present: fn present(&self, t: &str) -> bool
 aio::testing::TestUi::press: fn press(&mut self, t: &str, key: &str)
 aio::testing::TestUi::press_key: fn press_key(&mut self, key: Key, mods: Modifiers)
@@ -4710,6 +4719,7 @@ struct aio::testing::Info
 struct aio::testing::Mount
 struct aio::testing::MountedComponent
 struct aio::testing::Patches
+struct aio::testing::Pointer<'a>
 struct aio::testing::Rng
 struct aio::testing::Sim<T: Cell>
 struct aio::testing::Surface
@@ -4840,6 +4850,7 @@ use aio::sync::Limits = aio_config::config::Limits
 use aio::sync::Transport = aio_config::config::Transport
 use aio::testing::Key = keyboard_types::key::Key
 use aio::testing::Modifiers = keyboard_types::modifiers::Modifiers
+use aio::testing::MouseButton = air::event::MouseButton
 use aio::time::Instant = tokio::time::instant::Instant
 use aio::time::sleep = tokio::time::sleep::sleep
 use aio::time::sleep_until = tokio::time::sleep::sleep_until

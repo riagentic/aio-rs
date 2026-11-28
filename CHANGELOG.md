@@ -103,6 +103,11 @@ version may break things.
   accessibility audit (`TestUi::a11y`, a dev build's page, `ax lint`) no
   longer warns that its click still runs. A panel of such commands said it
   once per greyed row in every test binary.
+- `TestUi::pointer(t)`: the mouse over an element for what `click` and
+  `drag_by` don't say: another button (`MouseButton::Secondary`,
+  `Auxiliary`), keys held, a point in px from its box's top left, a
+  press, moves and a release apart, the wheel at a point:
+  `ui.pointer("sheet").at(40.0, 25.0).button(MouseButton::Auxiliary).down().move_to(90.0, 25.0).up()`.
 - `ax test --jobs n`: how many test binaries run at once, and UI pages
   open at once on the machine (default: the CPUs free; `AIO_TEST_JOBS`).
 - `TestUi::pointer(t)`: the mouse over an element for what `click` and

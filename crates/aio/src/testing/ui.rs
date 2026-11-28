@@ -8,7 +8,7 @@
 // submit, scroll, observers) is the browser's own.
 use super::electron::{Answered, Asked, Page};
 use super::{PATIENCE, TRACES, UNSEEN, dump, failing_on_purpose, patience, wire_refusals};
-pub use crate::ui::prelude::{Key, Modifiers};
+pub use crate::ui::prelude::{Key, Modifiers, MouseButton};
 use crate::ui::{Component, View};
 use crate::{Cell, Door};
 use base64::Engine;
@@ -168,6 +168,7 @@ impl Mount {
             sent: 0,
             scope: vec![],
             frozen: false,
+            held: 0,
             _sandbox: sandbox,
         })
     }
@@ -438,6 +439,9 @@ pub struct TestUi {
     scope: Vec<String>,
     /// The views' clock moves only by [`advance`](TestUi::advance) (and `wait`).
     frozen: bool,
+    /// The mouse buttons [`pointer`](TestUi::pointer) holds down (the
+    /// DevTools protocol's `buttons` bits).
+    held: u8,
     _sandbox: crate::paths::Sandbox,
 }
 
@@ -453,6 +457,128 @@ impl Drop for TestUi {
         if !unseen.is_empty() && !std::thread::panicking() {
             panic!("refused and never looked at (take them with `failures`): {}", unseen.join("; "));
         }
+    }
+}
+
+/// The mouse over one element ([`TestUi::pointer`]): where, which button,
+/// which keys held; then what it does. Each step settles.
+pub struct Pointer<'a> {
+    ui: &'a mut TestUi,
+    t: String,
+    /// The point in the element's box (CSS px from its top-left); `None`: its centre.
+    at: Option<(f64, f64)>,
+    button: MouseButton,
+    mods: Modifiers,
+}
+
+/// A button as the DevTools protocol names it, and its bit in `buttons`.
+fn button(b: MouseButton) -> (&'static str, u8) {
+    match b {
+        MouseButton::Primary => ("left", 1),
+        MouseButton::Secondary => ("right", 2),
+        MouseButton::Auxiliary => ("middle", 4),
+        MouseButton::Fourth => ("back", 8),
+        MouseButton::Fifth => ("forward", 16),
+        MouseButton::Unknown => ("none", 0),
+    }
+}
+
+impl Pointer<'_> {
+    /// At `(x, y)` CSS px from the element's top-left corner (default: the
+    /// centre of what shows of it). A point that doesn't show fails.
+    pub fn at(self, x: f64, y: f64) -> Self {
+        Self { at: Some((x, y)), ..self }
+    }
+
+    /// With button `b` (default: the main one, `Primary`).
+    pub fn button(self, b: MouseButton) -> Self {
+        Self { button: b, ..self }
+    }
+
+    /// With keys `mods` held (`Modifiers::ALT | Modifiers::SHIFT`).
+    pub fn with(self, mods: Modifiers) -> Self {
+        Self { mods, ..self }
+    }
+
+    /// The point, in the window; checked to show, and to be the element's
+    /// (not one on top of it).
+    #[track_caller]
+    fn point(&self, doing: &str) -> (f64, f64) {
+        match self.at {
+            Some((x, y)) => {
+                let p = self.ui.must("point", json!({ "path": self.t, "px": [x, y], "doing": doing }));
+                (p["x"].as_f64().unwrap_or(0.0), p["y"].as_f64().unwrap_or(0.0))
+            }
+            None => self.ui.point(&self.t, 0.5, 0.5, doing),
+        }
+    }
+
+    /// One mouse event of `kind` with the button, `buttons` held after it.
+    #[track_caller]
+    fn send(&mut self, kind: &str, p: (f64, f64), clicks: u32) {
+        let (name, bit) = button(self.button);
+        let held = match kind {
+            "mousePressed" => self.ui.held | bit,
+            "mouseReleased" => self.ui.held & !bit,
+            _ => self.ui.held,
+        };
+        let name = if kind == "mouseMoved" && held == 0 { "none" } else { name };
+        let e = json!({ "type": kind, "x": p.0, "y": p.1, "button": name, "buttons": held, "clickCount": clicks, "modifiers": bits(self.mods) });
+        self.ui.page.cmd("Input.dispatchMouseEvent", e);
+        (self.ui.held, self.ui.hovering) = (held, false);
+        self.ui.settle();
+    }
+
+    /// Press the button at the point (moving there first).
+    #[track_caller]
+    pub fn down(&mut self) -> &mut Self {
+        let p = self.point("press");
+        self.send("mouseMoved", p, 0);
+        self.send("mousePressed", p, 1);
+        self
+    }
+
+    /// Move to `(x, y)` px of the element's box, the buttons pressed still
+    /// held: a drag may leave the element.
+    #[track_caller]
+    pub fn move_to(&mut self, x: f64, y: f64) -> &mut Self {
+        let r = self.ui.rect(&self.t);
+        self.at = Some((x, y));
+        self.send("mouseMoved", (r.x + x, r.y + y), 0);
+        self
+    }
+
+    /// Release the button where the pointer is.
+    #[track_caller]
+    pub fn up(&mut self) -> &mut Self {
+        let p = match self.at {
+            Some((x, y)) => {
+                let r = self.ui.rect(&self.t);
+                (r.x + x, r.y + y)
+            }
+            None => self.point("release"),
+        };
+        self.send("mouseReleased", p, 1);
+        self
+    }
+
+    /// Press and release at the point: a click, or with `Secondary` a
+    /// context click (`contextmenu`), with `Auxiliary` an `auxclick`.
+    #[track_caller]
+    pub fn click(&mut self) -> &mut Self {
+        self.down().up()
+    }
+
+    /// Turn the wheel at the point by `(dx, dy)` px (`wheel`, keys held
+    /// with it; what scrolls under it scrolls).
+    #[track_caller]
+    pub fn wheel(&mut self, dx: f64, dy: f64) -> &mut Self {
+        let p = self.point("turn the wheel over");
+        self.send("mouseMoved", p, 0);
+        let e = json!({ "type": "mouseWheel", "x": p.0, "y": p.1, "deltaX": dx, "deltaY": dy, "modifiers": bits(self.mods) });
+        self.ui.page.cmd("Input.dispatchMouseEvent", e);
+        self.ui.settle();
+        self
     }
 }
 
@@ -1178,6 +1304,16 @@ impl TestUi {
         let button = if kind == "mouseMoved" && !held { "none" } else { "left" };
         let e = json!({ "type": kind, "x": x, "y": y, "button": button, "buttons": u8::from(held), "clickCount": clicks, "modifiers": bits(mods) });
         self.page.cmd("Input.dispatchMouseEvent", e);
+    }
+
+    /// The mouse over element `t`, for what [`click`](Self::click) and
+    /// [`drag_by`](Self::drag_by) don't say: another button, keys held, a
+    /// point in CSS px from its box's top-left corner, a press, moves and a
+    /// release apart, the wheel at a point.
+    /// `ui.pointer("sheet").at(40.0, 25.0).button(MouseButton::Secondary).click()`,
+    /// `ui.pointer("sheet").button(MouseButton::Auxiliary).with(Modifiers::ALT).down().move_to(90.0, 25.0).up()`.
+    pub fn pointer(&mut self, t: &str) -> Pointer<'_> {
+        Pointer { ui: self, t: t.into(), at: None, button: MouseButton::Primary, mods: Modifiers::empty() }
     }
 
     /// Move the mouse over the centre of what shows of the element (shows

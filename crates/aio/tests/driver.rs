@@ -386,6 +386,58 @@ fn a_pointer_drag_and_the_wheel_reach_the_element_with_its_coordinates() {
     assert_eq!(logged(), ["wheel -120"]);
 }
 
+/// A drawing surface's pointer: which button, where in its box, which
+/// held, which keys with it.
+fn sheet() -> View {
+    let at = |e: &PointerEvent| {
+        let (p, all) =
+            (e.element_coordinates(), [MouseButton::Primary, MouseButton::Secondary, MouseButton::Auxiliary]);
+        let held: Vec<_> = all.into_iter().filter(|b| e.held_buttons().contains(*b)).collect();
+        format!("{:?} {},{} held={held:?} alt={}", e.trigger_button(), p.x, p.y, e.modifiers().alt())
+    };
+    rsx! {
+        div { "data-t": "sheet", style: "width: 300px; height: 200px; margin: 40px",
+            onpointerdown: move |e| log(format!("down {}", at(&e))),
+            onpointermove: move |e| if !e.held_buttons().is_empty() { log(format!("move {}", at(&e))) },
+            onpointerup: move |e| log(format!("up {}", at(&e))),
+            oncontextmenu: move |_| log("menu"),
+            onwheel: move |e| log(format!("wheel {} at {},{}", e.delta().strip_units().y, e.element_coordinates().x, e.element_coordinates().y)),
+            "sheet" }
+    }
+}
+
+#[test]
+fn the_pointer_presses_any_button_at_a_point_with_keys_held() {
+    let mut ui = TestUi::new(sheet);
+    ui.pointer("sheet").at(10.0, 20.0).button(MouseButton::Secondary).click();
+    // The context menu opens on the press (Linux, macOS) or the release (Windows).
+    let got = logged();
+    assert_eq!(got.iter().filter(|l| *l == "menu").count(), 1, "{got:?}");
+    assert_eq!(
+        got.into_iter().filter(|l| l != "menu").collect::<Vec<_>>(),
+        ["down Some(Secondary) 10,20 held=[Secondary] alt=false", "up Some(Secondary) 10,20 held=[] alt=false"]
+    );
+    ui.pointer("sheet")
+        .at(100.0, 50.0)
+        .button(MouseButton::Auxiliary)
+        .with(Modifiers::ALT)
+        .down()
+        .move_to(130.0, 60.0)
+        .up();
+    assert_eq!(
+        logged(),
+        [
+            "down Some(Auxiliary) 100,50 held=[Auxiliary] alt=true",
+            "move None 130,60 held=[Auxiliary] alt=true",
+            "up Some(Auxiliary) 130,60 held=[] alt=true"
+        ]
+    );
+    ui.pointer("sheet").at(250.0, 150.0).wheel(0.0, -120.0);
+    assert_eq!(logged(), ["wheel -120 at 250,150"]);
+    let why = fails(|| _ = ui.pointer("sheet").at(400.0, 10.0).down());
+    assert!(why.contains("400,10 of data-t=\"sheet\" doesn't show (its box is 300×200"), "{why}");
+}
+
 #[test]
 fn keys_are_named_held_and_released_with_modifiers() {
     let mut ui = TestUi::new(gestures);
