@@ -1621,6 +1621,136 @@ fn operate(h: &dyn Linked, by: &By, ask: &Value) -> std::result::Result<Value, S
 mod tests {
     use super::*;
 
+    #[crate::cell(shared)]
+    pub struct Fz {
+        pub n: i64,
+        pub list: Vec<String>,
+        pub map: std::collections::BTreeMap<String, Vec<u32>>,
+        pub text: String,
+        pub opt: Option<String>,
+    }
+
+    #[crate::methods]
+    impl Fz {
+        pub fn push(&mut self, s: String) {
+            self.list.push(s);
+        }
+        pub fn insert(&mut self, at: usize, s: String) {
+            let at = at % (self.list.len() + 1);
+            self.list.insert(at, s);
+        }
+        pub fn remove(&mut self, at: usize) {
+            if !self.list.is_empty() {
+                let at = at % self.list.len();
+                self.list.remove(at);
+            }
+        }
+        pub fn set_at(&mut self, at: usize, s: String) {
+            if !self.list.is_empty() {
+                let at = at % self.list.len();
+                self.list[at] = s;
+            }
+        }
+        pub fn keep(&mut self, every: usize) {
+            let every = every.max(2);
+            let mut i = 0;
+            self.list.retain(|_| {
+                i += 1;
+                i % every != 0
+            });
+        }
+        pub fn put(&mut self, k: String, v: Vec<u32>) {
+            self.map.insert(k, v);
+        }
+        pub fn grow(&mut self, k: String, x: u32) {
+            self.map.entry(k).or_default().push(x);
+        }
+        pub fn del(&mut self, k: String) {
+            self.map.remove(&k);
+        }
+        pub fn append(&mut self, t: String) {
+            self.text.push_str(&t);
+        }
+        pub fn retext(&mut self, t: String) {
+            self.text = t;
+        }
+        pub fn bump(&mut self, d: i64) {
+            self.n += d;
+        }
+        pub fn set_opt(&mut self, o: Option<String>) {
+            self.opt = o;
+        }
+    }
+
+    /// Random calls, each link's messages applied to its copy: the copy is
+    /// always the view a fresh link would get, for a whole view and a
+    /// subscribed part, and whatever share of the view makes a patch whole.
+    #[test]
+    fn a_patched_copy_is_always_the_view_after_random_calls() {
+        for seed in 1..=12u64 {
+            let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            let mut rand = move |n: u64| {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                (x % n.max(1)) as usize
+            };
+            let h = crate::Handle::<Fz>::memory();
+            let viewer = crate::Caller::default();
+            let parts: [Arc<[String]>; 2] = [Arc::from([]), Arc::from(["map".to_string(), "n".to_string()])];
+            let mut links: Vec<(View, Value, u32)> = [0, 50, 100]
+                .into_iter()
+                .flat_map(|p| parts.iter().map(move |paths| (p, paths.clone())))
+                .map(|(p, paths)| {
+                    let v = View::at(&h.raw, &viewer, paths);
+                    let copy = v.shown.clone();
+                    (v, copy, p)
+                })
+                .collect();
+            for step in 0..400 {
+                let word = |r: usize| format!("w{r}{}", "x".repeat(r % 3 * 150));
+                let r = rand(1000);
+                let _ = match rand(12) {
+                    0 => h.push(word(r)),
+                    1 => h.insert(r, word(r)),
+                    2 => h.remove(r),
+                    3 => h.set_at(r, word(r)),
+                    4 => h.keep(r % 5),
+                    5 => h.put(format!("k{}", r % 7), (0..(r % 6) as u32).collect()),
+                    6 => h.grow(format!("k{}", r % 7), r as u32),
+                    7 => h.del(format!("k{}", r % 7)),
+                    8 => h.append(word(r)),
+                    9 => h.retext(word(r)),
+                    10 => h.bump(r as i64 - 500),
+                    11 if r % 20 == 0 => {
+                        // A state loaded whole: no view made of the last one is reused.
+                        h.store(|s| s.load(&crate::By::System, serde_json::json!({ "n": r, "text": word(r) }))).map(|_| ())
+                    }
+                    _ => h.set_opt((r % 2 == 0).then(|| word(r))),
+                };
+                for (v, copy, percent) in &mut links {
+                    match v.advance(&h.raw, &viewer, *percent, true) {
+                        None => {}
+                        Some(m) if m["t"] == "state" => *copy = m["state"].clone(),
+                        Some(m) => {
+                            let ops: Vec<patch::Op> = serde_json::from_value(m["ops"].clone()).unwrap();
+                            patch::apply(copy, &ops).unwrap();
+                            if let Some(d) = m["digest"].as_str() {
+                                assert_eq!(d, patch::digest(copy), "seed {seed} step {step}");
+                                assert_eq!(m["jsdigest"].as_str(), Some(patch::js_digest(copy).as_str()));
+                            }
+                        }
+                    }
+                    // Made here from the state, as no link makes it.
+                    let all = crate::kind::shown(&*h.raw.snapshot().1, &viewer);
+                    let fresh = if v.paths.is_empty() { all } else { crate::filter::pick(&all, &v.paths) };
+                    assert_eq!(*copy, fresh, "seed {seed} step {step} paths {:?} percent {percent}", v.paths);
+                }
+            }
+        }
+    }
+
+
     #[test]
     fn a_lagging_screen_steps_the_pace_as_aio_does() {
         let mut s = Stale::default();
