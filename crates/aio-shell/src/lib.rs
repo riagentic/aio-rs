@@ -1707,7 +1707,42 @@ mod tests {
             json!(["key answers take 300 ms > 50 ms: a key no longer waits while one is owed"]),
             "{v}"
         );
-        assert!(js.contains("keys.ask(e, bytes, recent.map(([n, f]) => [n, f]))"));
+    }
+
+    /// A key's answer resends exactly the frames the page has not applied:
+    /// none to an up-to-date page, those from its `next` on to one held
+    /// behind, within the bounds.
+    #[test]
+    fn a_keys_answer_resends_only_the_frames_the_page_has_not_applied() {
+        let js = include_str!("main.js");
+        let at = js.find("function unapplied(").unwrap();
+        let def = &js[at..at + js[at..].find("\n}\n").unwrap() + 2];
+        let test = format!(
+            "{def}\n
+             const r = unapplied(), f = (n) => Buffer.alloc(n);
+             r.sent(1, f(10), 0); r.sent(2, f(10), 1); r.sent(3, f(10), 2);
+             const behind = r.from(2, 3).map(([n]) => n), upToDate = r.from(4, 3).length;
+             r.sent(4, f(10), 4); const after = r.from(4, 5).map(([n]) => n);
+             const old = unapplied(); old.sent(1, f(1), 0); old.sent(2, f(1), 6000);
+             const big = unapplied(); big.sent(1, f(3 << 20), 0); big.sent(2, f(3 << 20), 1);
+             const many = unapplied(); for (let n = 1; n <= 1100; n++) many.sent(n, f(1), 0);
+             console.log(JSON.stringify({{ behind, upToDate, after, old: old.from(0, 6000).map(([n]) => n),
+               big: big.from(0, 1).map(([n]) => n), many: many.from(0, 0).length }}));"
+        );
+        let Ok(out) = std::process::Command::new("node").args(["-e", &test]).output() else {
+            return eprintln!("skipped: no node");
+        };
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let v: aio::serde_json::Value = aio::serde_json::from_slice(&out.stdout).unwrap();
+        use aio::serde_json::json;
+        assert_eq!(v["upToDate"], 0, "an up-to-date page's ask carries no frame: {v}");
+        assert_eq!((v["behind"].clone(), v["after"].clone()), (json!([2, 3]), json!([4])), "{v}");
+        assert_eq!(
+            (v["old"].clone(), v["big"].clone(), v["many"].clone()),
+            (json!([2]), json!([2]), json!(1024)),
+            "{v}"
+        );
+        assert!(js.contains("keys.ask(e, bytes, recent.from(next, performance.now()))"));
     }
 
     /// A syntax error in the shell is a window that never opens (aio tests

@@ -385,11 +385,13 @@ waited for (the app is behind: each key of a held arrow would hold the
 page, and its drawing, 50 ms; the repeats that wait in the app's queue
 are dropped for the newest, so the cursor stops when the key is let go).
 The log says it once: `[vitals] key answers take N ms > 50 ms: a key no
-longer waits while one is owed`. `main.js` numbers each frame to the page and the
-preload applies them in that order, so an answer never passes a frame
-sent before it; the frames of the last 250 ms the page has not applied
-yet go first in the answer, so a stream of frames (an animation) doesn't
-hold a key's answer back.
+longer waits while one is owed`. `main.js` numbers each frame to the
+page and the preload applies them in that order, so an answer never
+passes a frame sent before it; the ask carries the page's first frame
+not applied yet, and exactly the frames from it on go first in the
+answer (usually none; kept at most 5 s, 1024 frames, 4 MB), so a
+stream of frames (an animation), or a page held by a busy script while
+frames were on their way, doesn't hold a key's answer back.
 
 The ask goes through the window's main process: 0.2-0.3 ms each way.
 No shorter path keeps the window's model. The page is sandboxed with no

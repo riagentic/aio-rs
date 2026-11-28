@@ -330,6 +330,40 @@ function asks(toApp, say, now) {
   }
 }
 
+// The frames sent to the page it may not have applied yet, for a key's
+// answer to resend: exactly those from the page's `next` on (usually
+// none: an up-to-date page has them all), kept at most RECENT_MS,
+// RECENT_MAX of them, RECENT_BYTES in all as a bound. One let go while
+// still on its way (a page held past these) is missing from an answer:
+// the preload holds the answer until it comes on its own.
+function unapplied() {
+  const RECENT_MS = 5000
+  const RECENT_MAX = 1024
+  const RECENT_BYTES = 4 << 20
+  let kept = []
+  let bytes = 0
+  const trim = (next, now) => {
+    while (kept.length && (kept[0][0] < next || kept[0][2] < now - RECENT_MS || kept.length > RECENT_MAX || bytes > RECENT_BYTES)) {
+      bytes -= kept.shift()[1].length
+    }
+  }
+  return {
+    sent(n, f, now) {
+      kept.push([n, f, now])
+      bytes += f.length
+      trim(0, now)
+    },
+    from(next, now) {
+      trim(next, now)
+      return kept.map(([n, f]) => [n, f])
+    },
+    reset() {
+      kept = []
+      bytes = 0
+    },
+  }
+}
+
 // Lines of text from the control socket (its encoding set), split at
 // once only when a read ends one: a long line is never re-split per read.
 function lines(onLine) {
@@ -569,13 +603,12 @@ app.whenReady().then(() => {
   })
   // The keys the page waits on (`asks`).
   const keys = asks(toApp, (m) => console.error(`WARN  [vitals] ${m}`), () => performance.now())
-  // `next`: the first frame the page has not applied. The frames sent to
-  // it lately that it may not have yet go first in the answer (it skips
-  // what it has), so a stream of frames (an animation) can't hold it back.
+  // `next`: the first frame the page has not applied; the ones from it on
+  // go first in the answer (`unapplied`), so a stream of frames (an
+  // animation), or a page held past them (a busy script), can't hold it back.
   ipcMain.on('aio:ask', (e, bytes, next) => {
     if (!w || e.sender !== w.webContents) return void (e.returnValue = [])
-    while (recent.length && recent[0][0] < next) recent.shift()
-    keys.ask(e, bytes, recent.map(([n, f]) => [n, f]))
+    keys.ask(e, bytes, recent.from(next, performance.now()))
   })
   // One connection to the app per page load: the app renders a fresh view
   // tree for each (its state is in its cells). Frames wait until the page
@@ -585,16 +618,12 @@ app.whenReady().then(() => {
   let loaded = false
   let early = []
   let sent = 0
-  // The frames sent in the last RECENT_MS, for an answer to repeat.
-  const RECENT_MS = 250
-  let recent = []
+  const recent = unapplied()
   const toPage = (f) => {
     sent++
     if (keys.held([sent, f])) return
     w.webContents.send('aio:wire', f, sent)
-    const now = performance.now()
-    while (recent.length && recent[0][2] < now - RECENT_MS) recent.shift()
-    recent.push([sent, f, now])
+    recent.sent(sent, f, performance.now())
   }
   const connect = () => {
     const s = net.connect(arg('sock'))
@@ -615,7 +644,7 @@ app.whenReady().then(() => {
     loaded = false
     early = []
     sent = 0
-    recent = []
+    recent.reset()
     const old = wire
     wire = connect()
     old.destroy()

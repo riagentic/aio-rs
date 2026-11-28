@@ -358,6 +358,12 @@ version may break things.
   another name of an app than the one it runs under on that data, blamed
   a server, a release build or an old aio-rs. They now say `no app runs as
   <name> on this data, but <id> does: name it <id>`.
+- A key's answer in a desktop window resent only the frames of the last
+  250 ms: a page held longer by a script while frames were on their way
+  got an answer missing one, and the preload held the answer's frames
+  (the key's edits too) until it came. It resends exactly the frames
+  after the last one the page applied (usually none; kept at most 5 s,
+  1024 frames, 4 MB).
 - A key in a desktop window held the page 50 ms (its drawing too) each
   time the app answered it slower than that: 20 keys of a held arrow
   blocked it 1069 ms in all with a 200 ms key handler, 71-98 ms now. A

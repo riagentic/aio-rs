@@ -805,6 +805,54 @@ async fn a_key_s_answer_is_in_before_the_page_draws() {
     _ = shell.child.kill().await;
 }
 
+/// A click whose frame is on its way and a second frame 300 ms after it,
+/// while the page is held: the window of
+/// `a_page_held_past_the_resend_window_loses_no_frame`.
+fn held() -> View {
+    let (n, mut clicks, mut later) = (signal(|| 0u32), signal(|| 0u32), signal(|| 0u32));
+    let click = move |_| {
+        clicks += 1;
+        spawn(async move {
+            aio::ui::clock::sleep(Duration::from_millis(300)).await;
+            later += 1;
+        });
+    };
+    rsx! {
+        p { id: "k", onkeydown: move |_| n += 1, "pressed {n}" }
+        button { id: "b", onclick: click, "clicked {clicks}" }
+        p { id: "l", "later {later}" }
+    }
+}
+
+/// The page held 600 ms while two frames reach it 300 ms apart, then a key
+/// is asked: its answer has every frame the page has not applied, so they
+/// and the key's are in as its handler returns (resent by the last 250 ms
+/// alone, the first was not in it: the preload held the answer's frames
+/// until that one came on its own).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_held_past_the_resend_window_loses_no_frame() {
+    let _turn = crate::WINDOW_TURN.lock().await;
+    if !runtime::exe(&runtime::dir()).exists() {
+        return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
+    }
+    let (mut shell, _dir) = open(&Window::default(), held).await;
+    shell.until("document.getElementById('k').textContent === 'pressed 0'").await;
+    let held = "(() => { document.getElementById('b').dispatchEvent(new MouseEvent('click', { bubbles: true })); \
+                const end = performance.now() + 600; while (performance.now() < end); \
+                document.getElementById('k').dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true })); \
+                return ['b', 'l', 'k'].map((id) => document.getElementById(id).textContent) })()";
+    assert_eq!(
+        shell.eval(held).await,
+        json!(["clicked 1", "later 1", "pressed 1"]),
+        "the frames on their way, then the key's, in its answer"
+    );
+    // And the window goes on: a key's answer is in as its handler returns.
+    let key = "(() => { const p = document.getElementById('k'); \
+               p.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true })); return p.textContent })()";
+    assert_eq!(shell.eval(key).await, json!("pressed 2"));
+    _ = shell.child.kill().await;
+}
+
 /// The app's window closed by the person while a child window is open:
 /// the runtime ends (with the app), the child window with it.
 #[tokio::test(flavor = "multi_thread")]
