@@ -2358,9 +2358,22 @@ pub(crate) async fn relay(link: Link, mut sock: crate::link::Sock, hello: Value)
     }
 }
 
+/// How long reaching a server may take (TCP, TLS, the upgrade or the first
+/// poll): one that takes the connection and never answers fails the dial,
+/// so a copy starts offline or tries again instead of waiting for good.
+const DIAL: Duration = Duration::from_secs(15);
+
 /// The socket to `link`'s `/ws`, the key shown; `wire2`: as an aio-rs client
-/// (else the server speaks aio's protocol v3, as to an aio page).
+/// (else the server speaks aio's protocol v3, as to an aio page). At most
+/// [`DIAL`].
 pub(crate) async fn dial(link: &Link, wire2: bool) -> std::io::Result<Wire> {
+    tokio::time::timeout(DIAL, dial_now(link, wire2)).await.unwrap_or_else(|_| {
+        let why = format!("{} didn't answer in {} s", link.addr, DIAL.as_secs());
+        Err(std::io::Error::new(std::io::ErrorKind::TimedOut, why))
+    })
+}
+
+async fn dial_now(link: &Link, wire2: bool) -> std::io::Result<Wire> {
     if is_door(&link.addr) {
         return match wire2 {
             true => Ok(Box::new(door_wire(crate::door::dial(&link.addr).await?))),

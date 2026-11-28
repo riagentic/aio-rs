@@ -36,6 +36,12 @@ version may break things.
 
 ### Fixed
 
+- A copy (`Remote`, `Live`, a window's client) whose server took the
+  connection but never answered (hung, or a proxy that swallows the
+  upgrade) waited for it for good: its connect never returned, so a copy
+  with a saved state never started offline and a reconnect never tried
+  again. Reaching a server has 15 s now; then the try fails as an
+  unreachable server's does.
 - A page script still running when its view ended (a listener that never
   returns: `use_dark`'s, an island's) was dropped by the views alone: the
   page kept it and went on sending what it heard. The page is told now

@@ -197,7 +197,8 @@ one TCP port for everything network-facing:
   silent client holds a socket (TLS handshakes have 10 s).
 - **Liveness**: a link pings every 2 s (`aio::sync::PING`) and is dead
   after 5 s without an answer (`DEAD`); a send that takes 10 s
-  (`SEND_TIMEOUT`) ends the link. A copy reconnects with backoff.
+  (`SEND_TIMEOUT`) ends the link. A copy reconnects with backoff; a server
+  that takes the connection but doesn't answer within 15 s fails that try.
 - **Exposing it**: `listen = "127.0.0.1:8100"` is this machine only;
   `"0.0.0.0:8100"` is the network, and then `tls`, pairing and
   `strict_origin` are worth turning on. A firewall may still block it.

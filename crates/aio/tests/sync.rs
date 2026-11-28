@@ -3242,3 +3242,22 @@ async fn a_call_shows_once_while_its_patch_is_in_and_its_reply_is_not() {
     let seen = seen.lock().unwrap().clone();
     assert!(seen.windows(2).all(|w| w[1] >= w[0] && w[1] <= w[0] + 1), "shown as it grew: {seen:?}");
 }
+
+/// A server that takes the connection but never answers (hung, or a
+/// middlebox that swallows the upgrade) fails the connect in time: a copy
+/// with a saved state starts offline, never waits forever.
+#[tokio::test(start_paused = true)]
+async fn a_server_that_never_answers_fails_the_connect_in_time() {
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap().to_string();
+    let held = tokio::spawn(async move {
+        let mut taken = vec![];
+        while let Ok((s, _)) = l.accept().await {
+            taken.push(s);
+        }
+    });
+    let r = tokio::time::timeout(Duration::from_secs(300), Remote::<Board>::connect(&addr, "secret", "me")).await;
+    let e = r.expect("the connect gave up by itself").err().expect("no server answered");
+    assert_eq!(e.kind(), std::io::ErrorKind::TimedOut, "{e}");
+    held.abort();
+}
