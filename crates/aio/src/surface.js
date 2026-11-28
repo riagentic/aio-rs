@@ -562,6 +562,11 @@
       return { ok: isChecked(el) };
     }
     case "scroll": {
+      // No position: the element itself into view, as little as needed.
+      if (arg.top === undefined) {
+        el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+        return { ok: null };
+      }
       el.scrollTo({ top: arg.top, left: arg.left, behavior: "instant" });
       const w = el.scrollWidth - el.clientWidth, h = el.scrollHeight - el.clientHeight;
       return { ok: { top: el.scrollTop, left: el.scrollLeft, w, h } };

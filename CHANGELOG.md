@@ -103,6 +103,10 @@ version may break things.
 
 ### Changed
 
+- `ax trigger <app> <path> scroll` with no position scrolls the element
+  into view (as little as needed). An action missing what it takes says
+  what that is: `press needs a key: … press <key>`, `scroll down: a
+  position, top[,left] in pixels`, not "needs a text".
 - Every verb reads `<app>` the same way: the app's binary (or a `[build]`
   target's label), its `[app] id`, its folder's name or a path to its
   folder, from its workspace or the folder above it. Before, a verb found

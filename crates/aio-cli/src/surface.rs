@@ -14,24 +14,25 @@ use std::time::Duration;
 /// The page side: the surface, the names, and the DOM steps of a trigger.
 const SCRIPT: &str = aio::ui::SURFACE_JS;
 
-/// What `ax trigger` does (aio's `TRIGGER_ACTIONS`), and whether each takes a text.
-pub const ACTIONS: &[(&str, bool)] = &[
-    ("click", false),
-    ("dblclick", false),
-    ("hover", false),
-    ("focus", false),
-    ("blur", false),
-    ("type", true),
-    ("setValue", true),
-    ("clear", false),
-    ("press", true),
-    ("keyDown", true),
-    ("keyUp", true),
-    ("select", true),
-    ("check", false),
-    ("uncheck", false),
-    ("scroll", true),
-    ("dragTo", true),
+/// What `ax trigger` does (aio's `TRIGGER_ACTIONS`), and what each takes
+/// after it, if anything (`scroll`'s may be left out: into view).
+pub const ACTIONS: &[(&str, Option<&str>)] = &[
+    ("click", None),
+    ("dblclick", None),
+    ("hover", None),
+    ("focus", None),
+    ("blur", None),
+    ("type", Some("text")),
+    ("setValue", Some("text")),
+    ("clear", None),
+    ("press", Some("key")),
+    ("keyDown", Some("key")),
+    ("keyUp", Some("key")),
+    ("select", Some("value")),
+    ("check", None),
+    ("uncheck", None),
+    ("scroll", Some("top[,left]")),
+    ("dragTo", Some("path")),
 ];
 
 /// The path a key action takes to aim at the window, not an element (an
@@ -145,10 +146,11 @@ pub async fn trigger(s: &mut Session, path: &str, action: &str, text: Option<&st
         return Err(format!("no action {action}: {}", all.join(", ")));
     };
     let text = match (takes, text) {
-        (true, Some(t)) => t,
-        (true, None) => return Err(format!("{action} needs a text: ax trigger <app> {path} {action} <text>")),
-        (false, Some(t)) => return Err(format!("{action} takes no text ({t})")),
-        (false, None) => "",
+        (Some(_), Some(t)) => t,
+        (Some(_), None) if action == "scroll" => "",
+        (Some(w), None) => return Err(format!("{action} needs a {w}: ax trigger <app> {path} {action} <{w}>")),
+        (None, Some(t)) => return Err(format!("{action} takes no text ({t})")),
+        (None, None) => "",
     };
     if path == WINDOW && !matches!(action, "press" | "keyDown" | "keyUp") {
         return Err(format!("{action} needs an element: the window takes press, keyDown and keyUp"));
@@ -184,9 +186,14 @@ pub async fn trigger(s: &mut Session, path: &str, action: &str, text: Option<&st
                 click(s, &b, 1).await?;
             }
         }
+        "scroll" if text.is_empty() => _ = page(s, "scroll", json!({ "path": path })).await?,
         "scroll" => {
             let (top, left) = text.split_once(',').unwrap_or((text, "0"));
-            let n = |v: &str| v.trim().parse::<f64>().map_err(|_| format!("scroll {text}: top[,left] in pixels"));
+            let n = |v: &str| {
+                v.trim()
+                    .parse::<f64>()
+                    .map_err(|_| format!("scroll {text}: a position, top[,left] in pixels (none: into view)"))
+            };
             page(s, "scroll", json!({ "path": path, "top": n(top)?, "left": n(left)? })).await?;
         }
         "dragTo" => {
@@ -473,6 +480,11 @@ mod tests {
             let e = step(&mut s, "window", "click", None).await.0.unwrap_err();
             assert!(e.contains("the window takes press, keyDown and keyUp"), "{e}");
             assert_eq!(step(&mut s, "pane", "scroll", Some("100")).await.1, ["scroll 100"]);
+            let (said, did) = step(&mut s, "deep", "scroll", None).await;
+            assert_eq!(said, Ok("scroll deep".into()), "no position: into view");
+            assert!(did.len() == 1 && did[0] != "scroll 100" && did[0].starts_with("scroll "), "{did:?}");
+            let e = step(&mut s, "pane", "scroll", Some("down")).await.0.unwrap_err();
+            assert_eq!(e, "scroll down: a position, top[,left] in pixels (none: into view)");
             assert_eq!(step(&mut s, "from", "dragTo", Some("onto")).await.1, ["grab", "drop"]);
             assert_eq!(step(&mut s, "tip", "hover", None).await.1, ["hover"]);
             let e = step(&mut s, "off", "click", None).await.0.unwrap_err();
@@ -586,7 +598,10 @@ mod tests {
         aio::rt().block_on(async {
             let mut s = crate::cdp::window(&port, 0).await.unwrap();
             assert!(trigger(&mut s, "x", "smash", None).await.unwrap_err().contains("click, dblclick"));
-            assert!(trigger(&mut s, "x", "type", None).await.unwrap_err().contains("type needs a text"));
+            let e = trigger(&mut s, "x", "type", None).await.unwrap_err();
+            assert_eq!(e, "type needs a text: ax trigger <app> x type <text>");
+            let e = trigger(&mut s, "x", "press", None).await.unwrap_err();
+            assert_eq!(e, "press needs a key: ax trigger <app> x press <key>");
             assert!(trigger(&mut s, "x", "click", Some("y")).await.unwrap_err().contains("takes no text"));
         });
     }

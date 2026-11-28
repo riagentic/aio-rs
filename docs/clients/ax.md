@@ -1365,7 +1365,7 @@ events:
 | `keyDown <key>`, `keyUp <key>` | hold a key, then let go (games, drags) |
 | `select <value>` | picks an option |
 | `check`, `uncheck` | a checkbox |
-| `scroll <top[,left]>` | scrolls it |
+| `scroll [top[,left]]` | scrolls it there; with no position, scrolls it into view |
 | `dragTo <path>` | drags it onto another element |
 
 Path `window`: a key to the window itself (a global key). With no

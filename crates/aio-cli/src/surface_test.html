@@ -7,7 +7,7 @@ addEventListener("keydown", (e) => e.target === document.body && log("window " +
   <input type=checkbox data-t=agree onchange="log('agree ' + this.checked)">
   <select data-t=theme onchange="log('theme ' + this.value)"><option>light<option>dark<option disabled>neon</select>
   <input data-t=key onkeydown="log('down ' + event.key + (event.ctrlKey ? ' ctrl' : ''))" onkeyup="log('up ' + event.key)">
-  <div data-t=pane style="height:40px;overflow:auto" onscroll="log('scroll ' + this.scrollTop)"><div style="height:400px"></div></div>
+  <div data-t=pane style="height:40px;overflow:auto" onscroll="log('scroll ' + this.scrollTop)"><div style="height:400px"></div><i data-t=deep>end</i></div>
   <button type=button data-t=off disabled onclick="log('off')">Off</button>
   <div data-t=from style="width:20px;height:20px" onmousedown="log('grab')"></div>
   <div data-t=onto style="width:20px;height:20px" onmouseup="log('drop')"></div>

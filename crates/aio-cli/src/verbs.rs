@@ -439,9 +439,10 @@ type-checked and rendered as the app's tests are, by cargo",
         "act on the element at path as a person does, with real mouse and
 keys: click dblclick hover focus blur, type <text> (appends), setValue
 <text> (replaces), clear, press|keyDown|keyUp <key> (Enter, ctrl+k, mod+s),
-select <value>, check uncheck, scroll <top[,left]>, dragTo <path>; path
-window: a key to the window itself (a global key); --window: which
-(default: the newest open); --wait-client, the protocol: as ax surface",
+select <value>, check uncheck, scroll [top[,left]] (none: it into view),
+dragTo <path>; path window: a key to the window itself (a global key);
+--window: which (default: the newest open); --wait-client, the protocol:
+as ax surface",
     ),
     v(
         "expect-ui",
