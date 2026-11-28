@@ -807,6 +807,8 @@ version may break things.
 - A window no longer says "window panicked … restart the app" (nor marks
   its views panicked for `ax dev`) for a panic something caught (a
   boundary, `use_interval`'s guard): only when its thread has ended by one.
+- A view's error no boundary caught was said twice in a desktop window's
+  log (by air, then by the window): once now.
 
 ### Changed
 

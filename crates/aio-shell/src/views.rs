@@ -277,9 +277,8 @@ pub(crate) mod on_air {
                 // What rows that left held is dropped while the page applies the frame.
                 air::drop_left();
             }
-            for e in root.uncaught() {
-                eprintln!("[aio-shell] window: a view failed and no ErrorBoundary is above it: {e}");
-            }
+            // Each said by air as it failed: taken, so they don't pile up.
+            drop(root.uncaught());
             tokio::select! {
                 f = from_page.next() => match f {
                     Some(Ok(f)) => {
