@@ -20,6 +20,10 @@ version may break things.
   still in its place without a hash lookup: a swap, a removal or an update
   of some rows takes about a third less of air's work (`air`'s
   `dom_speed` example).
+- **Breaking:** six helpers the kit's controls use inside are private:
+  `aio::kit::tab_step`, `progress_pct`, `conn_note`, `initials`,
+  `avatar_hue` and `page_window`. They were public by accident, named in
+  no docs, and bound the controls' insides.
 
 ### Fixed
 

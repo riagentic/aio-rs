@@ -74,7 +74,7 @@ pub fn Spinner(
 
 /// Up to two initials: the first character of the first and last word
 /// (whole characters, so an emoji or 𠮷 is never cut in half).
-pub fn initials(name: &str) -> String {
+fn initials(name: &str) -> String {
     let words: Vec<&str> = name.split_whitespace().collect();
     let lead = |w: &str| w.chars().next().map(String::from).unwrap_or_default();
     match words.as_slice() {
@@ -85,7 +85,7 @@ pub fn initials(name: &str) -> String {
 }
 
 /// A stable hue for a name (aio's, so a person keeps their colour).
-pub fn avatar_hue(name: &str) -> u16 {
+fn avatar_hue(name: &str) -> u16 {
     const HUES: [u16; 8] = [210, 12, 145, 275, 32, 190, 330, 95];
     let h = name.encode_utf16().fold(0u32, |h, c| h.wrapping_mul(31).wrapping_add(u32::from(c)));
     HUES[h as usize % HUES.len()]
@@ -127,7 +127,7 @@ pub fn Avatar(
 }
 
 /// The page numbers a pager shows: `win` of them around `page`, clamped to 1..=pages.
-pub fn page_window(page: u32, pages: u32, win: u32) -> Vec<u32> {
+fn page_window(page: u32, pages: u32, win: u32) -> Vec<u32> {
     if pages <= win {
         return (1..=pages).collect();
     }

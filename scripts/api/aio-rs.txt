@@ -1660,13 +1660,10 @@ aio::kit::ZoomPan: fn ZoomPan(_: ZoomPanProps) -> View
 aio::kit::ZoomView.scale: f64
 aio::kit::ZoomView.x: f64
 aio::kit::ZoomView.y: f64
-aio::kit::avatar_hue: fn avatar_hue(name: &str) -> u16
-aio::kit::conn_note: fn conn_note(conn: crate::Conn, lost: bool) -> Option<(&'static str, Tone)>
 aio::kit::decode_qr: fn decode_qr(luma: &[u8], width: usize, height: usize) -> Option<String>
 aio::kit::field_key: fn field_key(e: &KeyboardEvent)
 aio::kit::fit_view: fn fit_view(content: (f64, f64), viewport: (f64, f64), pad: f64, (min, max): (f64, f64)) -> ZoomView
 aio::kit::go: fn go(id: &str, what: Go)
-aio::kit::initials: fn initials(name: &str) -> String
 aio::kit::load: fn load<F, Fut>(f: F) -> Load where F: Fn() -> Fut + 'static, Fut: Future<Output = Result<View, String>> + 'static
 aio::kit::markdown::Block::Fence { lang: String, text: String }
 aio::kit::markdown::Block::Heading(u8, Vec<Inline>)
@@ -1691,13 +1688,10 @@ aio::kit::merge_rows: fn merge_rows<K: PartialEq + Clone>(before: &[(K, bool)], 
 aio::kit::move_item: fn move_item<V>(rows: &mut Vec<V>, from: usize, to: usize)
 aio::kit::moved: fn moved<K: Eq + std::hash::Hash + Clone>(before: &std::collections::HashMap<K, (f64, f64)>, now: &std::collections::HashMap<K, (f64, f64)>) -> std::collections::HashMap<K, (f64, f64)>
 aio::kit::optional: fn optional<O: 'static>(r: Rule<String, O>) -> Rule<String, Option<O>>
-aio::kit::page_window: fn page_window(page: u32, pages: u32, win: u32) -> Vec<u32>
-aio::kit::progress_pct: fn progress_pct(value: Option<f64>, max: f64) -> Option<u32>
 aio::kit::rule: fn rule<T: 'static>() -> Rule<T, T>
 aio::kit::run_js: async fn run_js(id: &str, js: &str) -> Option<serde_json::Value>
 aio::kit::set_user: fn set_user(user: Option<(String, String)>)
 aio::kit::spring_step: fn spring_step(s: Spring, (x, v): (f64, f64), target: f64, dt: f64) -> Option<(f64, f64)>
-aio::kit::tab_step: fn tab_step(disabled: &[bool], from: isize, delta: isize) -> Option<usize>
 aio::kit::text: fn text() -> Rule<String, String>
 aio::kit::theme::sheet: fn sheet(ui: &crate::config::Ui, id: &str, ships_css: bool) -> String
 aio::kit::theme::tokens_css: fn tokens_css(hue: u16, soft: bool) -> String

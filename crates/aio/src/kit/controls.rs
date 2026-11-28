@@ -138,7 +138,7 @@ impl Tab {
 
 /// The enabled tab `delta` steps from `from` (wrapping, skipping disabled
 /// ones); `from` may sit one past either end (Home: -1, End: len).
-pub fn tab_step(disabled: &[bool], from: isize, delta: isize) -> Option<usize> {
+fn tab_step(disabled: &[bool], from: isize, delta: isize) -> Option<usize> {
     let n = disabled.len() as isize;
     (1..=n)
         .map(|step| (from + delta * step).rem_euclid(n.max(1)) as usize)
@@ -391,7 +391,7 @@ pub fn NavList(
 
 /// The percentage beside a bar, clamped as the bar is; `None` when there is
 /// no value to show (indeterminate, a non-finite number, a zero max).
-pub fn progress_pct(value: Option<f64>, max: f64) -> Option<u32> {
+fn progress_pct(value: Option<f64>, max: f64) -> Option<u32> {
     let v = value.filter(|v| v.is_finite())?;
     (max.is_finite() && max != 0.0).then(|| (v / max * 100.0).round().clamp(0.0, 100.0) as u32)
 }
@@ -481,7 +481,7 @@ pub fn Alert(
 
 /// What the connection pill says and how: `None` hides it. `lost`: the link
 /// was down since the page opened (only then is "Connected" news).
-pub fn conn_note(conn: crate::Conn, lost: bool) -> Option<(&'static str, Tone)> {
+fn conn_note(conn: crate::Conn, lost: bool) -> Option<(&'static str, Tone)> {
     use crate::Conn;
     match conn {
         Conn::Offline => Some(("Reconnecting…", Tone::Warn)),
