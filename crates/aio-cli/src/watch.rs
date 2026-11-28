@@ -96,6 +96,8 @@ struct Shared {
     sentinel: Option<PathBuf>,
     /// When the watcher last said anything ([`ticks`]).
     heard: AtomicI64,
+    /// The watcher, made again once a root missing when it was made appears.
+    w: std::sync::OnceLock<std::sync::Weak<Mutex<Option<notify::RecommendedWatcher>>>>,
 }
 
 /// A watcher on the app: a message on each real change, the paths changed.
@@ -141,8 +143,10 @@ impl Watch {
             .flatten();
         let (files, roots): (Vec<PathBuf>, _) = roots.iter().map(|r| real(r)).partition(|r| r.is_file());
         let files = Mutex::new(files.into_iter().collect());
-        let shared = Arc::new(Shared { tx, roots, files, sentinel, heard: AtomicI64::new(ticks()) });
+        let heard = AtomicI64::new(ticks());
+        let shared = Arc::new(Shared { tx, roots, files, sentinel, heard, w: Default::default() });
         let w = Arc::new(Mutex::new(Some(make(&shared)?)));
+        _ = shared.w.set(Arc::downgrade(&w));
         if shared.sentinel.is_some() {
             let (s, w) = (Arc::downgrade(&shared), Arc::downgrade(&w));
             std::thread::spawn(move || health(s, w));
@@ -225,11 +229,30 @@ fn health(s: std::sync::Weak<Shared>, w: std::sync::Weak<Mutex<Option<notify::Re
 
 fn make(s: &Arc<Shared>) -> Result<notify::RecommendedWatcher, String> {
     let on = s.clone();
+    // Roots not there yet (an `assets` folder made later): heard by their
+    // nearest folder that is, until they are made.
+    let missing: Vec<PathBuf> = s.roots.iter().filter(|r| !r.exists()).cloned().collect();
+    let nearest = |missing: &[PathBuf]| -> BTreeSet<PathBuf> {
+        missing.iter().filter_map(|m| m.ancestors().skip(1).find(|a| a.exists())).map(Path::to_path_buf).collect()
+    };
+    let (before, waiting) = (nearest(&missing), missing.clone());
     let mut w = notify::recommended_watcher(move |e: notify::Result<notify::Event>| {
         let Ok(e) = e else { return };
         on.heard.store(ticks(), Relaxed);
         if !crate::dev::changes(&e.kind) {
             return;
+        }
+        // One made (or a folder on its way): watched from now on, off this
+        // thread (a watch waits for it).
+        if e.paths.iter().any(|p| p.exists() && missing.iter().any(|m| m.starts_with(p)))
+            && let Some(w) = on.w.get().and_then(std::sync::Weak::upgrade)
+        {
+            let on = on.clone();
+            std::thread::spawn(move || {
+                if let Err(e) = revive(&on, &w) {
+                    eprintln!("ax dev: the file watcher: {e}");
+                }
+            });
         }
         let files = on.files.lock().unwrap_or_else(|e| e.into_inner());
         let ps: Vec<PathBuf> = e
@@ -250,6 +273,13 @@ fn make(s: &Arc<Shared>) -> Result<notify::RecommendedWatcher, String> {
     use notify::{RecursiveMode::*, Watcher};
     for root in s.roots.iter().filter(|p| p.exists()) {
         w.watch(root, Recursive).map_err(|e| format!("{}: {e}", root.display()))?;
+    }
+    for dir in &before {
+        _ = w.watch(dir, NonRecursive);
+    }
+    // Made before its folder was watched: unheard, so watched now.
+    if waiting.iter().any(|m| m.exists()) || nearest(&waiting) != before {
+        return make(s);
     }
     // `files` let go before a watch, as in `add_files`.
     let dirs: BTreeSet<PathBuf> = s
@@ -354,6 +384,25 @@ mod tests {
         assert!(!until(&rx, &src.join("lib.rs")).contains(&sentinel), "the sentinel is no change");
         drop(w);
         assert!(!sentinel.exists(), "removed with its watcher");
+    }
+
+    #[test]
+    fn a_folder_made_after_it_started_is_heard() {
+        let d = tempfile::tempdir().unwrap();
+        let root = real(d.path());
+        let assets = root.join("ui").join("assets");
+        let (_w, rx) = Watch::new(std::slice::from_ref(&assets)).unwrap();
+        std::fs::create_dir_all(&assets).unwrap();
+        // Saved again until heard: its first save may come before the folder is watched.
+        let css = assets.join("a.css");
+        let t = Instant::now();
+        loop {
+            std::fs::write(&css, "a").unwrap();
+            match rx.recv_timeout(Duration::from_millis(200)) {
+                Ok(ps) if ps.contains(&css) => break,
+                _ => assert!(t.elapsed() < Duration::from_secs(10), "assets/ made since ax dev started is never heard"),
+            }
+        }
     }
 
     #[test]
