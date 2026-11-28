@@ -1043,8 +1043,17 @@ fn runtime_rows(
             if set("AIORT_RUNTIME").is_some() { "AIORT_RUNTIME" } else { "default" },
         ),
         {
-            let (g, from) = gpu_choice(gpu_failed, env);
-            row("gpu", g, from)
+            // A nested display's GPU switch (ax's `aio::gpu::switches`), the last one given.
+            let angle = set("AIORT_ELECTRON_ARGS").and_then(|a| {
+                a.split_whitespace().rev().find_map(|s| s.strip_prefix("--use-angle=")).map(String::from)
+            });
+            match (gpu_choice(gpu_failed, env), angle) {
+                ((g, _), Some(a)) if g != "software" => {
+                    let soft = if a == "swiftshader" { " (software)" } else { "" };
+                    row("gpu", format!("{g}, WebGL on ANGLE's {a}{soft}"), "AIORT_ELECTRON_ARGS")
+                }
+                ((g, from), _) => row("gpu", g, from),
+            }
         },
         match (sandbox.is_empty(), set("AIORT_SANDBOX")) {
             (true, _) if require => row("sandbox", "strict".into(), "Window { require_sandbox }"),
@@ -1724,6 +1733,18 @@ mod tests {
         assert_eq!(gpu_choice(true, &hw), ("hardware".into(), "AIORT_GPU"));
         let rows = runtime_rows(Path::new("/rt"), &[], false, true, &none);
         assert!(rows.iter().any(|r| r.key == "gpu" && r.value == "software" && r.from.contains("failed here")));
+        // A nested display's WebGL: said as it is drawn, not as plain hardware.
+        let gpu = |args: &'static str| {
+            let env = move |k: &str| (k == "AIORT_ELECTRON_ARGS").then(|| args.to_string());
+            let rows = runtime_rows(Path::new("/rt"), &[], false, false, &env);
+            rows.into_iter().find(|r| r.key == "gpu").map(|r| (r.value, r.from)).unwrap()
+        };
+        assert_eq!(
+            gpu("--use-angle=swiftshader --enable-unsafe-swiftshader --lang=de"),
+            ("hardware, WebGL on ANGLE's swiftshader (software)".into(), "AIORT_ELECTRON_ARGS")
+        );
+        assert_eq!(gpu("--use-angle=swiftshader --use-angle=vulkan").0, "hardware, WebGL on ANGLE's vulkan");
+        assert_eq!(gpu("--lang=de"), ("hardware".into(), "default"));
     }
 
     #[test]

@@ -1268,7 +1268,7 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
             cmd.env("AIORT_TITLE", t);
         }
         match (&choice, &nested) {
-            (_, Some(n)) => n.onto(cmd, inherited.as_deref()),
+            (_, Some(n)) => n.onto(cmd, inherited.as_deref(), true),
             (Choice::Named(d), _) => {
                 crate::display::onto(cmd, Some(d));
                 crate::display::contain(cmd);

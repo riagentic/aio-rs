@@ -157,8 +157,9 @@ fn runtime() -> PathBuf {
 }
 
 /// The flags the browser starts with (pure): no sandbox (it shows only
-/// the test page), WebGL drawn on the CPU by SwiftShader (as `ax dev`'s
-/// nested display: a canvas app's 3D is tested and shot as it draws) but
+/// the test page), WebGL drawn on the CPU by SwiftShader (a canvas app's
+/// 3D is tested and shot as it draws, the same pixels on every machine;
+/// Linux with `AIORT_GPU=hardware`: on its GPU, `gpu` the switches) but
 /// the page composited in software (through SwiftShader every test ran
 /// about 10 times slower: an app's suite 6 s → 73 s), frames as fast as
 /// they are drawn, not at a screen's pace (a hidden
@@ -168,7 +169,7 @@ fn runtime() -> PathBuf {
 /// zoom differ), and on Linux no display at all. On macOS WebGL is
 /// ANGLE's Metal, which every Mac has: the runtime's SwiftShader makes no
 /// WebGL context there ("BindToCurrentSequence failed").
-fn flags(os: &str) -> Vec<&'static str> {
+fn flags(os: &str, gpu: &[&'static str]) -> Vec<&'static str> {
     let mut f = vec![
         "--no-sandbox",
         "--disable-gpu-compositing",
@@ -180,8 +181,10 @@ fn flags(os: &str) -> Vec<&'static str> {
         "--disable-backgrounding-occluded-windows",
         "--force-device-scale-factor=1",
     ];
-    if os != "macos" {
-        f.extend(["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]);
+    match os {
+        "macos" => {}
+        "linux" => f.extend(gpu),
+        _ => f.extend(["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]),
     }
     if os == "linux" {
         f.push("--ozone-platform=headless");
@@ -255,9 +258,13 @@ fn start(page: String) -> Result<Browser, String> {
     // crash settings never reach the person's home (`TestBrowser`'s rule).
     let home = super::browser::own_home(&dir, std::env::consts::OS, &|k| std::env::var(k).ok())
         .inspect_err(|_| _ = std::fs::remove_dir_all(&dir))?;
+    let gpu = match std::env::var("AIORT_GPU") {
+        Ok(g) if g.trim() == "hardware" => "hardware",
+        _ => "software",
+    };
     let spawned = std::process::Command::new(&exe)
         .arg(&dir)
-        .args(flags(std::env::consts::OS))
+        .args(flags(std::env::consts::OS, crate::gpu::switches(Some(gpu), crate::gpu::usable)))
         .envs(home)
         .env_remove("ELECTRON_RUN_AS_NODE")
         .stdin(std::process::Stdio::piped())
@@ -611,6 +618,8 @@ mod tests {
 
     #[test]
     fn linux_runs_with_no_display_and_none_in_a_sandbox() {
+        let soft = crate::gpu::switches(Some("software"), || false);
+        let flags = |os| flags(os, soft);
         assert_eq!(flags("linux").last(), Some(&"--ozone-platform=headless"));
         assert!(!flags("macos").contains(&"--ozone-platform=headless"));
         assert!(flags("macos").contains(&"--disable-renderer-backgrounding"), "a hidden window keeps its priority");
@@ -621,5 +630,7 @@ mod tests {
             assert_eq!(f.contains(&"--use-angle=swiftshader"), os != "macos", "{os}: SwiftShader, but Metal on a Mac");
             assert!(f.contains(&"--force-device-scale-factor=1"), "a HiDPI host's test window is 1x too");
         }
+        let hw = super::flags("linux", &["--use-angle=vulkan"]);
+        assert!(hw.contains(&"--use-angle=vulkan") && !hw.contains(&"--use-angle=swiftshader"), "AIORT_GPU=hardware");
     }
 }

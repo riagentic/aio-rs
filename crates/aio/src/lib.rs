@@ -42,6 +42,8 @@ native! {
     #[cfg(feature = "server")]
     mod doorstep;
     pub mod feedback;
+    #[doc(hidden)]
+    pub mod gpu;
     #[cfg(feature = "server")]
     pub mod fns;
     #[cfg(feature = "server")]

@@ -234,8 +234,12 @@ ax's own flags above are taken out first. `--display`, `--fresh`,
 app. Args with spaces reach it intact.
 
 A contained run (a nested display) opens nothing in the person's browser
-(`AIORT_NO_OPEN`), gets software WebGL and a private D-Bus, so no
-notification or portal dialog lands on the person's desktop. `ax shot`,
+(`AIORT_NO_OPEN`), gets a private D-Bus, so no notification or portal
+dialog lands on the person's desktop, and draws WebGL on the GPU where
+the machine has one (ANGLE's Vulkan, ~70 MB more), else on the CPU
+(SwiftShader, which `ax build --smoke` also keeps: it measures the
+app); `AIORT_GPU=software` or `hardware` decides, and the boot report's
+`gpu` row says which. `ax shot`,
 `ax eval`, `ax surface` and `ax trigger` reach a dev window without
 `--cdp`; it is for other tools.
 

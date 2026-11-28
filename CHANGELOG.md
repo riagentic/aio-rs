@@ -174,6 +174,19 @@ version may break things.
   where they were typed. A word that names no app here stays an installed
   app's id; when the verb fails, it says what it tried and what is here.
   `ax lint <app>` takes an app as well as a folder.
+- A nested display's window (`ax start`, `ax dev` with no terminal, so
+  `ax shot` too) draws WebGL on the machine's GPU (ANGLE's Vulkan) where
+  the Vulkan loader finds one that is no CPU's, else on SwiftShader as
+  before: a 3D app's speed and look are checked as people see them (its
+  boot said `gpu hardware`, its page drew in software). It costs the
+  window ~70 MB more (the GPU driver), so what measures the app (`ax
+  build --smoke`, its boot and memory lines) stays on SwiftShader, as a
+  `TestUi` window does (the same pixels on every machine). An `ax shot
+  --check` base made there before may differ in its WebGL pixels.
+  `AIORT_GPU=software` or `hardware` decides by hand everywhere.
+- The boot report's `gpu` row says how a nested display draws WebGL
+  (`hardware, WebGL on ANGLE's swiftshader (software)`), where it said
+  `hardware (default)` while the page drew in software.
 - `[perf]` says a method whose commit, which its caller waits for, is
   over a frame (16 ms) more than 10 times a second (a cursor step on a
   key held down), naming `#[coalesce]`; the budget still leaves the

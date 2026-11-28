@@ -252,7 +252,7 @@ A failed download closes it and asks Retry or Quit.
 | Unload | a page's `beforeunload` veto is ignored (said once in the log) unless `confirm_unload: true`, then Leave / Stay is asked |
 | Page messages | the page's console lands in the app's log as `[page]` lines at its level (`log` and `info` as INFO, `debug` in a debug build only), with the file and line (8 KB each, 100 a second); `ax logs <app> --client` shows only those |
 | Hangs and crashes | a page that stops answering marks the app's health degraded ("window") until it answers again. A crashed renderer is reloaded on a new connection; the fourth crash in a minute closes the app with a dialog, and a problem report is saved. |
-| GPU | a runtime that died because the GPU failed is remembered (`<data>/electron/gpu-failed`): the next start draws in software. `AIORT_GPU=software` or `hardware` decides by hand. |
+| GPU | a runtime that died because the GPU failed is remembered (`<data>/electron/gpu-failed`): the next start draws in software. `AIORT_GPU=software` or `hardware` decides by hand. On a nested display the boot report's `gpu` row says how WebGL is drawn: `hardware, WebGL on ANGLE's vulkan (AIORT_ELECTRON_ARGS)`, or `…swiftshader (software)`. |
 | Back | a mouse's back button (Windows, Linux) is the app's Back, as Android's is ([routing](../ui/routing.md)) |
 | Identity | each app is its own app to the OS: its window class and Wayland app id, its taskbar entry and, on macOS, its own Dock icon (the window runs through the app's bundle) |
 | macOS Dock | opening the running app again (its Dock icon, Finder, `open`) brings a window hidden to the tray, or minimized, back |

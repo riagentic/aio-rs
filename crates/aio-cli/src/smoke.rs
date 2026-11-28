@@ -160,7 +160,8 @@ fn display(sb: &mut Sandbox, cmd: &mut Command) -> Result<(), String> {
         return Ok(());
     }
     let nested = crate::display::start(false, false)?;
-    nested.onto(cmd, std::env::var("AIORT_ELECTRON_ARGS").ok().as_deref());
+    // Software WebGL: the smoke measures the app (boot, memory), alike on every machine.
+    nested.onto(cmd, std::env::var("AIORT_ELECTRON_ARGS").ok().as_deref(), false);
     sb.display = Some(nested);
     Ok(())
 }

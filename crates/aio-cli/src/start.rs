@@ -124,7 +124,7 @@ pub(crate) fn command(bin: &Path, args: &[String], log: &Path, display: Option<&
 }
 
 /// Put `cmd`'s window where `place` decided: a nested display brings its own
-/// access cookie, private bus and software GPU (`DISPLAY` alone leaves the
+/// access cookie, private bus and GPU switches (`DISPLAY` alone leaves the
 /// app unable to authenticate to it); a named or fallback run is contained
 /// (nothing it opens reaches the person's browser).
 fn put_display(
@@ -134,7 +134,7 @@ fn put_display(
     inherited: Option<&str>,
 ) {
     match nested {
-        Some(n) => n.onto(cmd, inherited),
+        Some(n) => n.onto(cmd, inherited, true),
         None if display.is_some() => crate::display::contain(cmd),
         None => {}
     }

@@ -6,10 +6,11 @@
 //! `isolated` always nests, `:N` names a display you run yourself. Linux
 //! with no display at all nests too (else the window can't open). With
 //! nothing to nest in, `auto` lets the window go where it always went, and
-//! says so; `isolated` refuses to start. A contained run opens nothing in the person's browser
-//! (`AIORT_NO_OPEN`); on a nested display it also gets that display's access
-//! cookie (no other local account gets in), software WebGL and a private
-//! D-Bus (no notification or portal dialog reaches the person's desktop).
+//! says so; `isolated` refuses to start. A contained run opens nothing in
+//! the person's browser (`AIORT_NO_OPEN`); on a nested display it also gets
+//! that display's access cookie (no other local account gets in), WebGL on
+//! the GPU (SwiftShader where there is none) and a private D-Bus (no
+//! notification or portal dialog reaches the person's desktop).
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -46,9 +47,13 @@ fn on_path(exe: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(exe).is_file()))
 }
 
-/// aio's `NESTED_GPU_ARGS`: a nested display has no GPU and Chromium
-/// blocklists WebGL there (a WebGL view draws black): SwiftShader draws it.
-pub const NESTED_GPU_ARGS: &str = "--use-angle=swiftshader --enable-unsafe-swiftshader";
+/// aio's `NESTED_GPU_ARGS`: on a nested display Chromium's default GL
+/// fails (a WebGL view draws black): with `gpu` ANGLE's Vulkan draws on the
+/// GPU where there is one, else SwiftShader on the CPU (`AIORT_GPU`
+/// decides by hand).
+pub fn nested_gpu_args(gpu: bool) -> String {
+    aio::gpu::switches(std::env::var("AIORT_GPU").ok().as_deref(), || gpu && aio::gpu::usable()).join(" ")
+}
 
 /// One `.Xauthority` record for display number `n` (pure): every length a
 /// big-endian u16; family `0xffff` (FamilyWild, any host: a hostname that
@@ -168,12 +173,16 @@ pub struct Nested {
 
 impl Nested {
     /// Put `cmd`'s windows here, contained (`inherited`: the caller's own
-    /// `AIORT_ELECTRON_ARGS`, kept after the software GPU so they still win).
-    pub fn onto(&self, cmd: &mut Command, inherited: Option<&str>) {
+    /// `AIORT_ELECTRON_ARGS`, kept after the GPU's so they still win; `gpu`:
+    /// WebGL on the GPU where there is one, the app as people see it (a
+    /// run that measures the app keeps SwiftShader: ~70 MB leaner, and
+    /// its numbers the same on every machine)).
+    pub fn onto(&self, cmd: &mut Command, inherited: Option<&str>, gpu: bool) {
         onto(cmd, Some(&self.name));
         contain(cmd);
         on_bus(cmd, self.bus.as_ref());
-        let args = [Some(NESTED_GPU_ARGS), inherited.map(str::trim).filter(|a| !a.is_empty())];
+        let gpu = nested_gpu_args(gpu);
+        let args = [Some(gpu.as_str()), inherited.map(str::trim).filter(|a| !a.is_empty())];
         cmd.env("XAUTHORITY", &self.auth)
             .env("AIORT_ELECTRON_ARGS", args.into_iter().flatten().collect::<Vec<_>>().join(" "));
     }
@@ -434,14 +443,14 @@ mod tests {
         assert!(reach(Some(&d.auth)), "the cookie gets in");
         assert!(!reach(Some(Path::new("/nonexistent"))), "nothing else does");
         let mut c = Command::new("true");
-        d.onto(&mut c, Some(" --lang=de "));
+        d.onto(&mut c, Some(" --lang=de "), false);
         let env: std::collections::BTreeMap<_, _> = c
             .get_envs()
             .map(|(k, v)| (k.to_string_lossy().into_owned(), v.map(|v| v.to_string_lossy().into_owned())))
             .collect();
         assert_eq!(
             env["AIORT_ELECTRON_ARGS"].as_deref(),
-            Some(&*format!("{NESTED_GPU_ARGS} --lang=de")),
+            Some(&*format!("{} --lang=de", nested_gpu_args(false))),
             "the caller's win"
         );
         assert_eq!(env["AIORT_NO_OPEN"].as_deref(), Some("1"));
