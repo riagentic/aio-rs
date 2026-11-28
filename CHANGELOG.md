@@ -161,6 +161,11 @@ version may break things.
   built by hand, committed and forgotten after an edit no longer ships
   stale. A step that leaves `out` unwritten fails the build
   ([aio.toml](docs/reference/aio-toml.md#buildislands)).
+- A page script sends bytes to its view: `aio.sendBytes(u8)` (an
+  `ArrayBuffer` or a typed array, as they are), taken by
+  `Eval::recv_bytes()` (`air::Eval::recv`, `air::Sent`). Audio or a file
+  no longer goes as base64 in JSON: 1 MB reaches the view in about 2 ms
+  in a desktop window, against 7.5 ms (measured, 20 MB in 1 MB parts).
 
 ### Changed
 

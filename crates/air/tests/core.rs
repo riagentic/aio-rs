@@ -334,6 +334,27 @@ fn a_page_script_that_returned_still_sends_what_its_timers_send() {
     assert!(!p.root().event(&sent));
 }
 
+#[test]
+fn a_page_script_sends_bytes_as_they_are_in_order_with_its_values() {
+    thread_local!(static GOT: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) });
+    fn app() -> View {
+        task(|| async {
+            let e = eval("aio.sendBytes(new Uint8Array([0, 1, 255])); aio.send(7);");
+            for _ in 0..3 {
+                let got = format!("{:?}", e.recv().await);
+                GOT.with_borrow_mut(|g| g.push(got));
+            }
+        });
+        rsx! { p { "page" } }
+    }
+    let mut p = TestPage::mount(app);
+    let id = p.scripts[0].0;
+    p.answer(id, 3, [0, 1, 255]);
+    p.answer(id, 0, "7");
+    p.answer(id, 3, []);
+    assert_eq!(GOT.take(), ["Ok(Bytes([0, 1, 255]))", "Ok(Json(\"7\"))", "Ok(Bytes([]))"]);
+}
+
 static LEFT: Global<u32> = Global::new(|| 0);
 static RIGHT: Global<u32> = Global::new(|| 10);
 static SUM: GlobalMemo<u32> = GlobalMemo::new(|| LEFT.get() + RIGHT.get());

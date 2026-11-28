@@ -117,12 +117,20 @@
     send(ids, e)
   }
   const unbubbled = (e) => e.bubbles || handle(e)
+  // aio.sendBytes's: an ArrayBuffer's or a typed array's bytes, as they are.
+  const bytes = (b) => {
+    if (b instanceof ArrayBuffer) return new Uint8Array(b)
+    if (ArrayBuffer.isView(b)) return new Uint8Array(b.buffer, b.byteOffset, b.byteLength)
+    throw new TypeError('aio.sendBytes takes an ArrayBuffer or a typed array')
+  }
   const reply = (id, kind, v) => window.__aioWire.send(frame([['u8', 2], ['f', id], ['u8', kind], s(v)]))
   let execs = 0
   const run = (id, js) => {
     const inbox = [], waiting = []
     const aio = {
       send: (v) => reply(id, 0, JSON.stringify(v === undefined ? null : v)),
+      // Bytes as they are (PCM, a file): no JSON, no base64 (Eval::recv_bytes).
+      sendBytes: (b) => window.__aioWire.send(frame([['u8', 2], ['f', id], ['u8', 3], ['s', bytes(b)]])),
       recv: () => new Promise((r) => (inbox.length ? r(inbox.shift()) : waiting.push(r))),
       node: (n) => nodes.get(n),
     }
@@ -389,7 +397,7 @@
         // A script whose view ended runs on (one just asked for still runs:
         // a view's cleanup asks the page for its last work so), but what it
         // sends goes nowhere.
-        case 18: { const id = nid(), e = evals.get(id); if (e) (e.aio.send = () => {}), evals.delete(id); break }
+        case 18: { const id = nid(), e = evals.get(id); if (e) (e.aio.send = e.aio.sendBytes = () => {}), evals.delete(id); break }
         default: throw new Error('air: unknown edit at ' + (p - 1))
       }
     }

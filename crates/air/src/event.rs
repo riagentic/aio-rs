@@ -104,7 +104,7 @@ impl R<'_> {
     pub(crate) fn str(&mut self) -> Option<String> {
         String::from_utf8(self.bytes()?.to_vec()).ok()
     }
-    fn bytes(&mut self) -> Option<&[u8]> {
+    pub(crate) fn bytes(&mut self) -> Option<&[u8]> {
         let n = self.u32()? as usize;
         self.take(n)
     }

@@ -156,13 +156,15 @@ impl TestPage {
         r
     }
 
-    /// Answer script `id` as the page would (`kind` 0: a value it sent, 1: its return, 2: its failure).
-    pub fn answer(&mut self, id: u64, kind: u8, json: &str) {
+    /// Answer script `id` as the page would (`kind` 0: a value it sent, 1:
+    /// its return, 2: its failure, each JSON text; 3: bytes it sent).
+    pub fn answer(&mut self, id: u64, kind: u8, payload: impl AsRef<[u8]>) {
+        let payload = payload.as_ref();
         let mut b = vec![2];
         b.extend_from_slice(&(id as f64).to_le_bytes());
         b.push(kind);
-        b.extend_from_slice(&(json.len() as u32).to_le_bytes());
-        b.extend_from_slice(json.as_bytes());
+        b.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        b.extend_from_slice(payload);
         self.root.event(&b);
         self.flush();
     }

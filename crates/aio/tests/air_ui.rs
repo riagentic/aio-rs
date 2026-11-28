@@ -82,6 +82,32 @@ fn keys_bubble_and_a_page_script_answers_its_view() {
     assert_eq!(ui.text("keys"), "field ArrowDown true, outer ArrowDown", "innermost first, then up");
 }
 
+#[test]
+fn a_page_script_sends_bytes_to_its_view_as_they_are() {
+    fn app() -> View {
+        let got = signal(String::new);
+        task(move || async move {
+            let mut e = eval(
+                "aio.sendBytes(new Uint8Array([0, 1, 255])); aio.sendBytes(new Float32Array([1.5]).buffer); \
+                 aio.sendBytes(new Uint16Array([1, 2, 3]).subarray(1)); aio.send(7);",
+            );
+            let mut said = vec![];
+            for _ in 0..3 {
+                said.push(format!("{:?}", e.recv_bytes().await));
+            }
+            said.push(format!("{:?}", e.recv_bytes().await));
+            got.set(said.join(" "));
+        });
+        rsx! { p { "data-t": "got", "{got}" } }
+    }
+    let mut ui = TestUi::new(app);
+    ui.until_text(
+        "got",
+        "Ok([0, 1, 255]) Ok([0, 0, 192, 63]) Ok([2, 0, 3, 0]) \
+         Err(Serialization(\"the script sent a value (aio.send): recv takes it\"))",
+    );
+}
+
 static PICKED: Global<u32> = Global::new(|| 0);
 
 #[test]

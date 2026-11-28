@@ -81,8 +81,16 @@ fn handler_owner(comp: &Weak<Frame>, owner: Owner) -> Owner {
     comp.upgrade().map_or(owner, |f| f.owner())
 }
 
+/// What a page script sent ([`Eval::recv`]): a JSON value (`aio.send`) or
+/// bytes (`aio.sendBytes`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Sent {
+    Json(String),
+    Bytes(Vec<u8>),
+}
+
 struct EvalState {
-    inbox: VecDeque<String>,
+    inbox: VecDeque<Sent>,
     done: Option<Result<String, String>>,
     waker: Option<std::task::Waker>,
     /// What it ends with.
@@ -1783,10 +1791,10 @@ impl Eval {
         })
     }
 
-    /// The next JSON value the script sent (`aio.send(v)`); an error once it
-    /// failed or its view ended. A script that returned may still send (its
-    /// listeners, its timers), so its return ends no `recv`.
-    pub fn recv_json(&self) -> impl std::future::Future<Output = Result<String, String>> + use<> {
+    /// The next thing the script sent (`aio.send(v)`, `aio.sendBytes(u8)`);
+    /// an error once it failed or its view ended. A script that returned may
+    /// still send (its listeners, its timers), so its return ends no `recv`.
+    pub fn recv(&self) -> impl std::future::Future<Output = Result<Sent, String>> + use<> {
         let held = self.held.clone();
         std::future::poll_fn(move |cx| {
             dom(|d| {
@@ -1803,6 +1811,18 @@ impl Eval {
                 std::task::Poll::Pending
             })
         })
+    }
+
+    /// The next JSON value the script sent (`aio.send(v)`), as [`recv`](Self::recv);
+    /// bytes sent instead are an error.
+    pub fn recv_json(&self) -> impl std::future::Future<Output = Result<String, String>> + use<> {
+        let next = self.recv();
+        async move {
+            match next.await? {
+                Sent::Json(v) => Ok(v),
+                Sent::Bytes(_) => Err("the script sent bytes (aio.sendBytes), not a JSON value".into()),
+            }
+        }
     }
 
     /// What the script returned (JSON), or why it failed.
@@ -1823,17 +1843,22 @@ impl Eval {
     }
 }
 
-/// What the page answered a script: `kind` 0 a value sent, 1 its return, 2 its failure.
+/// What the page answered a script: `kind` 0 a value sent, 1 its return, 2 its
+/// failure (JSON text), 3 bytes sent.
 fn eval_reply(b: &[u8]) -> bool {
     let mut r = R { b, p: 1 };
-    let (Some(id), Some(kind), Some(json)) = (r.f64().map(|i| i as u64), r.u8(), r.str()) else { return false };
+    let (Some(id), Some(kind)) = (r.f64().map(|i| i as u64), r.u8()) else { return false };
+    let got = match kind {
+        3 => r.bytes().map(|b| Sent::Bytes(b.to_vec())),
+        _ => r.str().map(Sent::Json),
+    };
+    let Some(got) = got else { return false };
     // A script that ended (its view, its last handle) takes nothing.
     let Some(waker) = dom(|d| {
         let e = d.evals.get_mut(&id)?;
-        match kind {
-            0 => e.inbox.push_back(json),
-            1 => e.done = Some(Ok(json)),
-            _ => e.done = Some(Err(json)),
+        match got {
+            Sent::Json(v) if kind != 0 => e.done = Some(if kind == 1 { Ok(v) } else { Err(v) }),
+            s => e.inbox.push_back(s),
         }
         Some(e.waker.take())
     }) else {

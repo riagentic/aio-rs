@@ -368,8 +368,8 @@ it is an older echo of what the person typed (aio's typing rule, in
 first, each an `f64`; its name, key, code, location, modifier and state flags, mouse
 button and buttons, client/page/offset/screen points, wheel deltas and
 mode, the target's value and scroll box, pointer id and type, a
-submitted form's fields), `2` a script's reply (id an `f64`, kind: a value, its
-return or its failure, JSON), `3` an event the page waits on (as `1`; a
+submitted form's fields), `2` a script's reply (id an `f64`, kind: `0` a value, `1` its
+return or `2` its failure, JSON, or `3` bytes, `aio.sendBytes`), `3` an event the page waits on (as `1`; a
 window's keydown, `air::ASKED`).
 
 A key's answer comes before the page draws again. In a window, `page.js`
@@ -643,7 +643,7 @@ adapters (`crates/aio/src/ui/view.rs`).
 | async | `spawn`, `spawn_forever`, `Task`, `task(\|\| fut)` (the view's life), `resource(\|\| fut) -> Resource<T>` (`get`, `with`, `pending`, `restart`, `suspend`) |
 | boundaries | `ErrorBoundary { fallback: \|e: String\| rsx! {..}, .. }`, `Suspense { fallback: rsx! {..}, .. }` |
 | events | `Event<T>` and its kinds (`KeyboardEvent`, `MouseEvent`, `FormEvent`, `WheelEvent`, `ScrollEvent`, `FocusEvent`, `PointerEvent`, `DragEvent`, `MountedEvent`, …) with their methods (`key()`, `modifiers()`, `value()`, `prevent_default()`, …), `Key`, `Code`, `Location`, `Modifiers`, `MouseButton`, `geometry`, `key_event(key, mods, repeat)` |
-| page | `eval(js) -> Eval` (`send`, `recv`, `join`; the script's page object is `aio`: `aio.send(v)`, `await aio.recv()`), `in_views()` |
+| page | `eval(js) -> Eval` (`send`, `recv`, `recv_bytes`, `join`; the script's page object is `aio`: `aio.send(v)`, `aio.sendBytes(u8)`, `await aio.recv()`), `in_views()` |
 | cells (`client!`) | `part(\|c\| &c.f)` (a handle: `get`, `with`, `ver`, `"{p}"`), the whole-state reader, `<read>_at(f) -> Memo`, `use_live`, `use_status`, `use_pending`, `use_time_travel`, `act!` |
 | routing (`router!`) | `here`, `go`, `redirect`, `back`, `use_back`, `Route`, `Outlet`, `Link`, `Redirect`, `params`; `routes!` |
 | styles | `use_css!` |

@@ -2596,6 +2596,7 @@ aio::ui::BrowserTab::with: fn with<T: crate::Cell>(self, s: crate::Source<T>) ->
 aio::ui::Eval(_)
 aio::ui::Eval::join: async fn join<T: DeserializeOwned>(self) -> Result<T, EvalError>
 aio::ui::Eval::recv: async fn recv<T: DeserializeOwned>(&mut self) -> Result<T, EvalError>
+aio::ui::Eval::recv_bytes: async fn recv_bytes(&mut self) -> Result<Vec<u8>, EvalError>
 aio::ui::Eval::send: fn send(&self, v: impl Serialize) -> Result<(), EvalError>
 aio::ui::EvalError::Finished(String)
 aio::ui::EvalError::Serialization(String)
@@ -2632,6 +2633,7 @@ aio::ui::paint: fn paint(app: fn() -> super::View, viewer: &crate::http::Viewer,
 aio::ui::prelude::Eval(_)
 aio::ui::prelude::Eval::join: async fn join<T: DeserializeOwned>(self) -> Result<T, EvalError>
 aio::ui::prelude::Eval::recv: async fn recv<T: DeserializeOwned>(&mut self) -> Result<T, EvalError>
+aio::ui::prelude::Eval::recv_bytes: async fn recv_bytes(&mut self) -> Result<Vec<u8>, EvalError>
 aio::ui::prelude::Eval::send: fn send(&self, v: impl Serialize) -> Result<(), EvalError>
 aio::ui::prelude::EvalError::Finished(String)
 aio::ui::prelude::EvalError::Serialization(String)

@@ -19,6 +19,7 @@ air::ErrorBoundary: fn ErrorBoundary(p: ErrorBoundaryProps) -> View
 air::ErrorBoundaryProps.children: View
 air::ErrorBoundaryProps.fallback: crate::reactive::Callback<String, View>
 air::Eval::join_json: fn join_json(&self) -> impl std::future::Future<Output = Result<String, String>> + use<>
+air::Eval::recv: fn recv(&self) -> impl std::future::Future<Output = Result<Sent, String>> + use<>
 air::Eval::recv_json: fn recv_json(&self) -> impl std::future::Future<Output = Result<String, String>> + use<>
 air::Eval::send_json: fn send_json(&self, json: &str) -> Result<(), String>
 air::Event::data: fn data(&self) -> Rc<T>
@@ -216,6 +217,8 @@ air::ScrollData::scroll_left: fn scroll_left(&self) -> f64
 air::ScrollData::scroll_top: fn scroll_top(&self) -> f64
 air::ScrollData::scroll_width: fn scroll_width(&self) -> f64
 air::Selector::is: fn is(&self, k: K) -> bool
+air::Sent::Bytes(Vec<u8>)
+air::Sent::Json(String)
 air::Signal::alive: fn alive(&self) -> bool
 air::Signal::get: fn get(&self) -> T where T: Clone
 air::Signal::get_untracked: fn get_untracked(&self) -> T where T: Clone
@@ -347,7 +350,7 @@ air::testing::TestPage.bytes: usize
 air::testing::TestPage.frames: usize
 air::testing::TestPage.scripts: Vec<(u64, String)>
 air::testing::TestPage::aim: fn aim(&self, t: &str, e: Raw) -> Raw
-air::testing::TestPage::answer: fn answer(&mut self, id: u64, kind: u8, json: &str)
+air::testing::TestPage::answer: fn answer(&mut self, id: u64, kind: u8, payload: impl AsRef<[u8]>)
 air::testing::TestPage::attr: fn attr(&self, t: &str, name: &str) -> Option<String>
 air::testing::TestPage::check: fn check(&mut self, t: &str, on: bool)
 air::testing::TestPage::click: fn click(&mut self, t: &str)
@@ -381,6 +384,7 @@ enum air::AttrValue<'a>
 enum air::Child
 enum air::MouseButton
 enum air::ScrollBehavior
+enum air::Sent
 enum air::geometry::WheelDelta
 impl Clone for Attribute
 impl Clone for ClientPoint
@@ -416,6 +420,7 @@ impl Clone for Retry
 impl Clone for ScreenPoint
 impl Clone for ScrollBehavior
 impl Clone for ScrollData
+impl Clone for Sent
 impl Clone for SuspenseProps
 impl Clone for Task
 impl Clone for TextSelection
@@ -474,6 +479,7 @@ impl Debug for Retry
 impl Debug for ScreenPoint
 impl Debug for ScrollBehavior
 impl Debug for ScrollData
+impl Debug for Sent
 impl Debug for Task
 impl Debug for TextSelection
 impl Debug for Tree
@@ -523,6 +529,7 @@ impl Eq for MouseButton
 impl Eq for MouseButtons
 impl Eq for Owner
 impl Eq for ScrollBehavior
+impl Eq for Sent
 impl Eq for Task
 impl Eq for TextSelection
 impl From<H> for crate::dom::View
@@ -570,6 +577,7 @@ impl PartialEq for Retry
 impl PartialEq for ScreenPoint
 impl PartialEq for ScrollBehavior
 impl PartialEq for ScrollData
+impl PartialEq for Sent
 impl PartialEq for Task
 impl PartialEq for TextSelection
 impl PartialEq for Tree
@@ -611,6 +619,7 @@ impl StructuralPartialEq for Retry
 impl StructuralPartialEq for ScreenPoint
 impl StructuralPartialEq for ScrollBehavior
 impl StructuralPartialEq for ScrollData
+impl StructuralPartialEq for Sent
 impl StructuralPartialEq for Task
 impl StructuralPartialEq for TextSelection
 impl StructuralPartialEq for Vector
