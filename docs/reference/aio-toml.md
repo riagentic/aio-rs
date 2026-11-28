@@ -515,6 +515,10 @@ person picks (the connect page, a pairing, `--server-url`) or the app
 names (`[client] server`) is reached without an entry, that host and port
 alone. Every other host still needs one.
 
+Behind a proxy (`HTTPS_PROXY`, `ALL_PROXY`, which aio's HTTPS client
+reads) each request is held by its target, and the proxy's host must be
+in the list too (one on this machine always is).
+
 The window holds to it too: its spellchecker fetches a missing
 dictionary only from where `[app] spellcheck` says, and that host must be
 in the list ([privacy](../clients/desktop.md#privacy)).

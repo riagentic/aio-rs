@@ -97,10 +97,26 @@ pub(crate) fn revoke(target: &str) {
     GRANTED.write().unwrap_or_else(|e| e.into_inner()).retain(|g| *g != at);
 }
 
-/// A `ureq` resolver that [`check`]s every host first, redirects too.
+/// A `ureq` resolver and connector that [`check`] every host first,
+/// redirects too: the resolver each host it looks up (a proxy's too), the
+/// connector each target, which a proxy looks up in its stead.
 #[cfg(feature = "outbound")]
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 struct Held(&'static str);
+
+#[cfg(feature = "outbound")]
+impl ureq::unversioned::transport::Connector for Held {
+    type Out = ();
+
+    fn connect(
+        &self,
+        details: &ureq::unversioned::transport::ConnectionDetails,
+        chained: Option<()>,
+    ) -> Result<Option<()>, ureq::Error> {
+        check(self.0, details.uri.authority().map_or("", |a| a.as_str())).map_err(ureq::Error::Io)?;
+        Ok(chained)
+    }
+}
 
 #[cfg(feature = "outbound")]
 impl ureq::unversioned::resolver::Resolver for Held {
@@ -119,7 +135,8 @@ impl ureq::unversioned::resolver::Resolver for Held {
 /// An agent with `config` whose every request is [`check`]ed, for `what`.
 #[cfg(feature = "outbound")]
 pub fn agent(what: &'static str, config: ureq::config::Config) -> ureq::Agent {
-    ureq::Agent::with_parts(config, ureq::unversioned::transport::DefaultConnector::default(), Held(what))
+    use ureq::unversioned::transport::{Connector, DefaultConnector};
+    ureq::Agent::with_parts(config, Held(what).chain(DefaultConnector::default()), Held(what))
 }
 
 #[cfg(test)]

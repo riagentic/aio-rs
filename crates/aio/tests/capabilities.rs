@@ -58,6 +58,12 @@ async fn a_host_outside_the_list_is_refused_before_a_byte_is_sent() {
     let hop = redirecting("http://dl.example.org/x.json");
     let e = agent().get(&format!("http://{hop}/x.json")).call().unwrap_err().to_string();
     assert!(e.contains("dl.example.org is not in"), "a redirect is held too: {e}");
+    // Behind a proxy (`HTTPS_PROXY`, as ureq reads it), the target is held,
+    // not only the proxy: one on this machine must not let every host through.
+    let proxy = ureq::Proxy::new(&format!("http://{}", redirecting("/"))).unwrap();
+    let via = aio::capabilities::agent("updates", ureq::Agent::config_builder().proxy(Some(proxy)).build());
+    let e = via.get("https://dl.example.org/x.json").call().unwrap_err().to_string();
+    assert!(e.contains("updates: dl.example.org is not in"), "the target behind a proxy: {e}");
     // This machine is always reachable.
     let r = agent().get(&format!("http://{}/", redirecting("/"))).call();
     assert!(!r.is_err_and(|e| e.to_string().contains("[capabilities]")), "loopback is never refused");

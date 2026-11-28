@@ -34,6 +34,9 @@ version may break things.
   for good: the socket's own answers (a pong, a link's close) waited on
   it without end. They wait at most `SEND_TIMEOUT` (10 s) now, as a
   link's own sends do.
+- `[capabilities] network` held a request through a proxy (`HTTPS_PROXY`,
+  which aio's HTTPS client reads) to the proxy's host alone: one on this
+  machine let every host through. Each target is held now, proxied or not.
 
 ### Changed
 
