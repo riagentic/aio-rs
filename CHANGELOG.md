@@ -242,6 +242,10 @@ version may break things.
   read `Show {c.name}` aloud. It is formatted as a string written alone
   is. A hole whose `match` arm is a block with no `,` after it took the
   names read in it for the next arm's pattern, and so never cloned them.
+- `ax shot`, `ax eval`, `ax trigger` and the other window verbs, given
+  another name of an app than the one it runs under on that data, blamed
+  a server, a release build or an old aio-rs. They now say `no app runs as
+  <name> on this data, but <id> does: name it <id>`.
 - `shutdown(budget)` waited for good on a reaction that never returned:
   saving a held `#[coalesce]` run and the last snapshot each waited for
   the file's turn with no limit. The first now waits until the deadline,

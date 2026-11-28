@@ -75,6 +75,44 @@ pub const NO_DOOR: &str = "a server or a CLI has no window, and a release build 
      aio-rs before 0.5.0 opens no door: `ax restart <app>` in its workspace runs a build of it that does (on an older \
      aio-rs, `ax pin <app> latest` first)";
 
+/// The door `addr` missed, when another id runs on the same data: a door
+/// named `<id>-<hash>` beside it with that data's hash; (the id asked, the
+/// one that runs). Pure but for listing the doors.
+fn runs_as(addr: &str) -> Option<(String, String)> {
+    let (ours, all) = doors_beside(addr)?;
+    let (id, hash) = ours.rsplit_once('-')?;
+    all.iter().find_map(|n| {
+        let theirs = n.strip_suffix(hash)?.strip_suffix('-').filter(|t| *t != id)?;
+        Some((id.to_string(), theirs.to_string()))
+    })
+}
+
+/// The `<id>-<hash>` of door `addr`, and of each door of its kind there:
+/// a socket in its own folder, beside the others (Unix).
+#[cfg(not(windows))]
+fn doors_beside(addr: &str) -> Option<(String, Vec<String>)> {
+    let at = std::path::Path::new(addr);
+    let (dir, door) = (at.parent()?, at.file_name()?);
+    let ours = dir.file_name()?.to_str()?.to_string();
+    let all = std::fs::read_dir(dir.parent()?).ok()?.flatten();
+    Some((
+        ours,
+        all.filter(|e| e.path().join(door).exists()).filter_map(|e| e.file_name().into_string().ok()).collect(),
+    ))
+}
+
+/// [`doors_beside`] on Windows: named pipes `aio-rt-<id>-<hash>-<door>`.
+#[cfg(windows)]
+fn doors_beside(addr: &str) -> Option<(String, Vec<String>)> {
+    const PIPES: &str = r"\\.\pipe\";
+    let (ours, door) = addr.strip_prefix(PIPES)?.strip_prefix("aio-rt-")?.rsplit_once('-')?;
+    let all = std::fs::read_dir(PIPES).ok()?.flatten().filter_map(|e| {
+        let n = e.file_name().into_string().ok()?;
+        Some(n.strip_prefix("aio-rt-")?.strip_suffix(door)?.strip_suffix('-')?.to_string())
+    });
+    Some((ours.to_string(), all.collect()))
+}
+
 /// Where a window's DevTools protocol is reached.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reach {
@@ -252,9 +290,12 @@ impl Session {
     /// Connect to a running app's `ui` door at `addr`.
     pub async fn door(addr: &str) -> Result<Self, String> {
         use tokio::io::AsyncBufReadExt;
-        let s = aio::ipc::connect(addr)
-            .await
-            .map_err(|e| format!("the running app opens no window door ({addr}: {e}): {NO_DOOR}"))?;
+        let s = aio::ipc::connect(addr).await.map_err(|e| match runs_as(addr) {
+            Some((ours, theirs)) => {
+                format!("no app runs as {ours} on this data, but {theirs} does: name it {theirs} ({addr}: {e})")
+            }
+            None => format!("the running app opens no window door ({addr}: {e}): {NO_DOOR}"),
+        })?;
         let (r, w) = tokio::io::split(s);
         Ok(Self { link: Link::Door(tokio::io::BufReader::new(r).lines(), w), id: 0, events: vec![] })
     }
@@ -563,6 +604,23 @@ pub(crate) mod tests {
         let gone = Reach::Door(aio::ipc::addr(_d.path(), "gone"));
         let e = window(&gone, 0).await.err().unwrap();
         assert!(e.contains("opens no window door") && e.contains("`ax restart <app>` in its workspace"), "{e}");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_door_missed_by_another_name_of_the_app_on_that_data_names_the_running_one() {
+        let d = tempfile::tempdir().unwrap();
+        // The running app's door, as the platform has it (a socket, a pipe).
+        let theirs = d.path().join("jot-notes-61aac305");
+        std::fs::create_dir(&theirs).unwrap();
+        let _door = aio::ipc::Listener::bind(&aio::ipc::addr(&theirs, aio_shell::inspect::DOOR)).unwrap();
+        std::fs::create_dir(d.path().join("other-0000beef")).unwrap();
+        let ours = aio::ipc::addr(&d.path().join("jot-61aac305"), aio_shell::inspect::DOOR);
+        let e = window(&Reach::Door(ours), 0).await.err().unwrap();
+        assert!(
+            e.contains("no app runs as jot on this data, but jot-notes does: name it jot-notes")
+                && !e.contains("release"),
+            "{e}"
+        );
     }
 
     #[tokio::test(flavor = "multi_thread")]
