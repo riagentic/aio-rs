@@ -383,10 +383,11 @@ name the file doesn't shadow, a struct literal's field, an item of
 `impl Trait for`. A same-named method, string, local item or field is
 none. A method call or field on a value (`cx.now()`), its type named in
 the file, is a maybe: said, not refused (only the compiler knows the
-value's type). An item the target hides (`#[doc(hidden)]`, not API)
-counts as removed: the listings name only the API. `--json`: the
-facts, or what moved (`removedInUse`, `removedMaybeInUse` too), as one
-object.
+value's type). An item that went `#[doc(hidden)]` still compiles: it is
+said (hidden now, not API: may change without notice), not refused
+(an aio-rs 0.5 or older target lists no hidden items: there it counts
+as removed). `--json`: the facts, or what moved (`removedInUse`,
+`removedMaybeInUse`, `hiddenInUse` too), as one object.
 
 ```text
 $ ax pin notes

@@ -10,7 +10,10 @@ shows in it.
 From rustdoc's JSON (the pinned toolchain, RUSTC_BOOTSTRAP=1 for its
 unstable flag), every feature on: modules, items, fields, variants, trait
 items, inherent methods and trait impls (not the auto and blanket ones),
-re-exports of other crates as `use` lines. `#[doc(hidden)]` is not API.
+re-exports of other crates as `use` lines. `#[doc(hidden)]` is not API:
+what a second run with hidden items adds goes to
+scripts/api/<crate>.hidden.txt, so `ax pin` tells an item that went
+hidden (it still compiles) from one that is gone.
 """
 import json
 import os
@@ -35,12 +38,14 @@ CRATES = [
 GONE = ("dioxus", "generational_box", "subsecond")
 
 
-def doc_json(package, lib):
+def doc_json(package, lib, hidden=False):
     target = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
     env = dict(os.environ, RUSTC_BOOTSTRAP="1")
     subprocess.run(
         ["cargo", "rustdoc", "-q", "--locked", "-p", package, "--lib", "--all-features", "--",
-         "-Z", "unstable-options", "--output-format", "json"],
+         "-Z", "unstable-options", "--output-format", "json"]
+        # Hidden items' docs may link to private ones: not the API's docs.
+        + (["--document-hidden-items", "-A", "rustdoc::private_intra_doc_links"] if hidden else []),
         cwd=ROOT, env=env, check=True,
     )
     return json.loads((target / "doc" / f"{lib}.json").read_text())
@@ -331,8 +336,8 @@ class Api:
             self.emit(f"{here}::{n}: {kind}")
 
 
-def api(package, lib):
-    d = doc_json(package, lib)
+def api(package, lib, hidden=False):
+    d = doc_json(package, lib, hidden)
     a = Api(d)
     root = a.item(d["root"])
     a.walk(d["root"], "")
@@ -346,20 +351,26 @@ def main():
     bad = []
     for package, lib in CRATES:
         lines, _ = api(package, lib)
-        text = "\n".join(lines) + "\n"
         named = [l for l in lines if any(g in l.lower() for g in GONE)]
         if named:
             bad.append(f"{package} names what 0.2.0 dropped:\n  " + "\n  ".join(named[:20]))
-        f = OUT / f"{package}.txt"
-        if check:
-            was = f.read_text() if f.exists() else ""
-            if was != text:
-                old, new = set(was.splitlines()), set(lines)
-                diff = [f"- {l}" for l in sorted(old - new)] + [f"+ {l}" for l in sorted(new - old)]
-                bad.append(f"{package}'s public API changed (scripts/public-api writes it):\n  " + "\n  ".join(diff[:40]))
-        else:
-            f.write_text(text)
-        print(f"public-api: {package}: {len(lines)} items")
+        hid = sorted(set(api(package, lib, hidden=True)[0]) - set(lines))
+        for f, items, what in (
+            (OUT / f"{package}.txt", lines, "public API"),
+            (OUT / f"{package}.hidden.txt", hid, "hidden items"),
+        ):
+            text = "".join(f"{l}\n" for l in items)
+            if check:
+                was = f.read_text() if f.exists() else ""
+                if was != text:
+                    old, new = set(was.splitlines()), set(items)
+                    diff = [f"- {l}" for l in sorted(old - new)] + [f"+ {l}" for l in sorted(new - old)]
+                    bad.append(f"{package}'s {what} changed (scripts/public-api writes it):\n  " + "\n  ".join(diff[:40]))
+            elif items:
+                f.write_text(text)
+            elif f.exists():
+                f.unlink()
+        print(f"public-api: {package}: {len(lines)} items, {len(hid)} hidden")
     if bad:
         print("\n".join(bad), file=sys.stderr)
         sys.exit(1)

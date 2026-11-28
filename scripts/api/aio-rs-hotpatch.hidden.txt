@@ -1,0 +1,21 @@
+impl TrivialClone for AddressHasher
+impl<T, A, B, C, D, E, F, G, H, I, R> HotFunction<(A, B, C, D, E, F, G, H, I), Fn9Marker> for T where T: FnMut(A, B, C, D, E, F, G, H, I) -> R
+impl<T, A, B, C, D, E, F, G, H, R> HotFunction<(A, B, C, D, E, F, G, H), Fn8Marker> for T where T: FnMut(A, B, C, D, E, F, G, H) -> R
+impl<T, A, B, C, D, E, F, G, R> HotFunction<(A, B, C, D, E, F, G), Fn7Marker> for T where T: FnMut(A, B, C, D, E, F, G) -> R
+impl<T, A, B, C, D, E, F, R> HotFunction<(A, B, C, D, E, F), Fn6Marker> for T where T: FnMut(A, B, C, D, E, F) -> R
+impl<T, A, B, C, D, E, R> HotFunction<(A, B, C, D, E), Fn5Marker> for T where T: FnMut(A, B, C, D, E) -> R
+impl<T, A, B, C, D, R> HotFunction<(A, B, C, D), Fn4Marker> for T where T: FnMut(A, B, C, D) -> R
+impl<T, A, B, C, R> HotFunction<(A, B, C), Fn3Marker> for T where T: FnMut(A, B, C) -> R
+impl<T, A, B, R> HotFunction<(A, B), Fn2Marker> for T where T: FnMut(A, B) -> R
+impl<T, A, R> HotFunction<(A,), Fn1Marker> for T where T: FnMut(A) -> R
+impl<T, R> HotFunction<(), Fn0Marker> for T where T: FnMut() -> R
+struct aio_hotpatch::Fn0Marker
+struct aio_hotpatch::Fn1Marker
+struct aio_hotpatch::Fn2Marker
+struct aio_hotpatch::Fn3Marker
+struct aio_hotpatch::Fn4Marker
+struct aio_hotpatch::Fn5Marker
+struct aio_hotpatch::Fn6Marker
+struct aio_hotpatch::Fn7Marker
+struct aio_hotpatch::Fn8Marker
+struct aio_hotpatch::Fn9Marker

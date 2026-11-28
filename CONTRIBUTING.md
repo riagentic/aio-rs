@@ -42,8 +42,10 @@ The gates, in order:
   under its ceiling (`deps.toml [ceilings]`).
 - `scripts/public-api --check`: the published crates' public API is the one
   checked in (`scripts/api/<crate>.txt`, from rustdoc's JSON), and none of
-  it names aio-rs 0.1's renderer. A change to the API: run
-  `scripts/public-api` and commit what it wrote.
+  it names aio-rs 0.1's renderer; so are its `#[doc(hidden)]` items
+  (`<crate>.hidden.txt`: `ax pin` tells an item that went hidden from one
+  that is gone). A change to either: run `scripts/public-api` and commit
+  what it wrote.
 - `scripts/docs-check`: the guide holds together (below).
 - `scripts/mutants --check`: the mutation ledger (`scripts/mutants.toml`)
   holds together. `scripts/mutants` plants each break, in the source or in

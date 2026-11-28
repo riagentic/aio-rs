@@ -1,0 +1,353 @@
+air::Global::named: const fn named(init: fn() -> T, name: &'static str) -> Self
+air::Props::__same: fn __same(&self, _other: &Self) -> bool
+air::TextSelection::insert_js: fn insert_js(text: &str) -> String
+air::TextSelection::read_js: fn read_js() -> String
+air::TextSelection::set_js: fn set_js(self) -> String
+air::Tree::new: fn new(f: impl Fn() -> Range + 'static) -> Self
+air::__fault::Fault::LostRow
+air::__fault::Fault::None
+air::__fault::Fault::UnboundHole
+air::__fault::plant: fn plant(f: Fault)
+air::__rt::At.col: u32
+air::__rt::At.file: &'static str
+air::__rt::At.idx: u32
+air::__rt::At.line: u32
+air::__rt::AttrSlot::set: fn set(&mut self, v: AttrValue<'_>)
+air::__rt::CallbackOf::A: type
+air::__rt::CallbackOf::R: type
+air::__rt::DragData::data_transfer: fn data_transfer(&self) -> DataTransfer
+air::__rt::FormData::checked: fn checked(&self) -> bool
+air::__rt::FormData::files: fn files(&self) -> Vec<FileData>
+air::__rt::FormData::value: fn value(&self) -> String
+air::__rt::FormData::values: fn values(&self) -> Vec<(String, String)>
+air::__rt::GlobalAttributeNames::__fn_accesskey: fn __fn_accesskey<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_activedescendant: fn __fn_aria_activedescendant<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_atomic: fn __fn_aria_atomic<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_autocomplete: fn __fn_aria_autocomplete<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_busy: fn __fn_aria_busy<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_checked: fn __fn_aria_checked<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_colcount: fn __fn_aria_colcount<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_colindex: fn __fn_aria_colindex<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_controls: fn __fn_aria_controls<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_current: fn __fn_aria_current<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_describedby: fn __fn_aria_describedby<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_details: fn __fn_aria_details<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_disabled: fn __fn_aria_disabled<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_errormessage: fn __fn_aria_errormessage<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_expanded: fn __fn_aria_expanded<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_haspopup: fn __fn_aria_haspopup<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_hidden: fn __fn_aria_hidden<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_invalid: fn __fn_aria_invalid<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_keyshortcuts: fn __fn_aria_keyshortcuts<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_label: fn __fn_aria_label<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_labelledby: fn __fn_aria_labelledby<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_level: fn __fn_aria_level<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_live: fn __fn_aria_live<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_modal: fn __fn_aria_modal<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_multiselectable: fn __fn_aria_multiselectable<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_orientation: fn __fn_aria_orientation<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_owns: fn __fn_aria_owns<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_placeholder: fn __fn_aria_placeholder<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_posinset: fn __fn_aria_posinset<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_pressed: fn __fn_aria_pressed<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_readonly: fn __fn_aria_readonly<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_relevant: fn __fn_aria_relevant<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_required: fn __fn_aria_required<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_roledescription: fn __fn_aria_roledescription<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_rowcount: fn __fn_aria_rowcount<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_rowindex: fn __fn_aria_rowindex<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_selected: fn __fn_aria_selected<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_setsize: fn __fn_aria_setsize<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_sort: fn __fn_aria_sort<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_valuemax: fn __fn_aria_valuemax<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_valuemin: fn __fn_aria_valuemin<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_valuenow: fn __fn_aria_valuenow<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_aria_valuetext: fn __fn_aria_valuetext<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_autocapitalize: fn __fn_autocapitalize<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_autofocus: fn __fn_autofocus<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_contenteditable: fn __fn_contenteditable<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_dir: fn __fn_dir<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_draggable: fn __fn_draggable<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_enterkeyhint: fn __fn_enterkeyhint<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_hidden: fn __fn_hidden<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_id: fn __fn_id<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_inert: fn __fn_inert<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_inputmode: fn __fn_inputmode<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_is: fn __fn_is<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_itemid: fn __fn_itemid<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_itemprop: fn __fn_itemprop<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_itemref: fn __fn_itemref<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_itemscope: fn __fn_itemscope<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_itemtype: fn __fn_itemtype<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_lang: fn __fn_lang<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_nonce: fn __fn_nonce<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_part: fn __fn_part<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_popover: fn __fn_popover<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_role: fn __fn_role<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_slot: fn __fn_slot<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_spellcheck: fn __fn_spellcheck<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_style: fn __fn_style<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_tabindex: fn __fn_tabindex<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_title: fn __fn_title<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::__fn_translate: fn __fn_translate<X: IntoAttr<'static>>(self, v: X) -> Self
+air::__rt::GlobalAttributeNames::accesskey: fn accesskey<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_activedescendant: fn aria_activedescendant<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_atomic: fn aria_atomic<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_autocomplete: fn aria_autocomplete<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_busy: fn aria_busy<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_checked: fn aria_checked<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_colcount: fn aria_colcount<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_colindex: fn aria_colindex<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_controls: fn aria_controls<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_current: fn aria_current<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_describedby: fn aria_describedby<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_details: fn aria_details<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_disabled: fn aria_disabled<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_errormessage: fn aria_errormessage<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_expanded: fn aria_expanded<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_haspopup: fn aria_haspopup<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_hidden: fn aria_hidden<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_invalid: fn aria_invalid<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_keyshortcuts: fn aria_keyshortcuts<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_label: fn aria_label<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_labelledby: fn aria_labelledby<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_level: fn aria_level<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_live: fn aria_live<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_modal: fn aria_modal<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_multiselectable: fn aria_multiselectable<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_orientation: fn aria_orientation<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_owns: fn aria_owns<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_placeholder: fn aria_placeholder<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_posinset: fn aria_posinset<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_pressed: fn aria_pressed<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_readonly: fn aria_readonly<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_relevant: fn aria_relevant<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_required: fn aria_required<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_roledescription: fn aria_roledescription<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_rowcount: fn aria_rowcount<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_rowindex: fn aria_rowindex<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_selected: fn aria_selected<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_setsize: fn aria_setsize<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_sort: fn aria_sort<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_valuemax: fn aria_valuemax<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_valuemin: fn aria_valuemin<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_valuenow: fn aria_valuenow<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::aria_valuetext: fn aria_valuetext<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::autocapitalize: fn autocapitalize<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::autofocus: fn autofocus<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::contenteditable: fn contenteditable<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::dir: fn dir<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::draggable: fn draggable<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::enterkeyhint: fn enterkeyhint<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::hidden: fn hidden<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::id: fn id<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::inert: fn inert<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::inputmode: fn inputmode<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::is: fn is<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::itemid: fn itemid<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::itemprop: fn itemprop<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::itemref: fn itemref<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::itemscope: fn itemscope<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::itemtype: fn itemtype<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::lang: fn lang<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::nonce: fn nonce<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::part: fn part<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::popover: fn popover<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::role: fn role<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::slot: fn slot<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::spellcheck: fn spellcheck<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::style: fn style<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::tabindex: fn tabindex<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::title: fn title<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributeNames::translate: fn translate<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, f: F) -> Self
+air::__rt::GlobalAttributes::__attr: fn __attr<X: IntoAttr<'static>, F: Fn() -> X + 'static>(self, name: &'static str, f: F) -> Self
+air::__rt::GlobalAttributes::__attr_const: fn __attr_const<X: IntoAttr<'static>>(self, name: &'static str, v: X) -> Self
+air::__rt::GlobalAttributes::__push: fn __push(&mut self, a: Attribute)
+air::__rt::GlobalAttributes::__spread: fn __spread(self, attrs: Vec<Attribute>) -> Self
+air::__rt::IntoOpt::into_opt: fn into_opt(self) -> Option<T>
+air::__rt::IntoOptView::into_opt_view: fn into_opt_view(self) -> Option<crate::View>
+air::__rt::IntoOptViewValue::into_opt_view_value: fn into_opt_view_value(self) -> Option<crate::View>
+air::__rt::IntoValue::into_value: fn into_value(self) -> T
+air::__rt::IntoView::into_view: fn into_view(self) -> crate::View
+air::__rt::IntoViewValue::into_view_value: fn into_view_value(self) -> crate::View
+air::__rt::KeyByDebug::key_text: fn key_text(&self) -> Option<String>
+air::__rt::KeyByDisplay::key_text: fn key_text(&self) -> Option<String>
+air::__rt::KeyByNone::key_text: fn key_text(&self) -> Option<String>
+air::__rt::KeyOf(&'a T)
+air::__rt::KeyboardData::code: fn code(&self) -> Code
+air::__rt::KeyboardData::in_field: fn in_field(&self) -> bool
+air::__rt::KeyboardData::is_auto_repeating: fn is_auto_repeating(&self) -> bool
+air::__rt::KeyboardData::is_composing: fn is_composing(&self) -> bool
+air::__rt::KeyboardData::key: fn key(&self) -> Key
+air::__rt::KeyboardData::location: fn location(&self) -> Location
+air::__rt::KeyboardData::modifiers: fn modifiers(&self) -> Modifiers
+air::__rt::KeyboardData::new: fn new(key: Key, code: Code, location: Location, modifiers: Modifiers, repeat: bool) -> Self
+air::__rt::KeyboardData::presses_control: fn presses_control(&self) -> bool
+air::__rt::MouseData::client_coordinates: fn client_coordinates(&self) -> ClientPoint
+air::__rt::MouseData::element_coordinates: fn element_coordinates(&self) -> ElementPoint
+air::__rt::MouseData::held_buttons: fn held_buttons(&self) -> MouseButtons
+air::__rt::MouseData::modifiers: fn modifiers(&self) -> Modifiers
+air::__rt::MouseData::page_coordinates: fn page_coordinates(&self) -> PagePoint
+air::__rt::MouseData::screen_coordinates: fn screen_coordinates(&self) -> ScreenPoint
+air::__rt::MouseData::trigger_button: fn trigger_button(&self) -> Option<MouseButton>
+air::__rt::NoPropsBuilder::build: fn build(self)
+air::__rt::OptVal::into_opt_val: fn into_opt_val(self) -> Option<T>
+air::__rt::PointerData::is_primary: fn is_primary(&self) -> bool
+air::__rt::PointerData::pointer_id: fn pointer_id(&self) -> i32
+air::__rt::PointerData::pointer_type: fn pointer_type(&self) -> String
+air::__rt::Props::Builder: type
+air::__rt::Props::__same: fn __same(&self, _other: &Self) -> bool
+air::__rt::Props::builder: fn builder() -> <Self as >::Builder
+air::__rt::Range(_)
+air::__rt::ResizeData::get_border_box_size: fn get_border_box_size(&self) -> Result<geometry::PixelsSize, String>
+air::__rt::ResizeData::get_content_box_size: fn get_content_box_size(&self) -> Result<geometry::PixelsSize, String>
+air::__rt::Same(&'a T, &'a T)
+air::__rt::SameByEq::same: fn same(&self) -> bool
+air::__rt::SameByNone::same: fn same(&self) -> bool
+air::__rt::ScrollData::client_height: fn client_height(&self) -> f64
+air::__rt::ScrollData::client_width: fn client_width(&self) -> f64
+air::__rt::ScrollData::scroll_height: fn scroll_height(&self) -> f64
+air::__rt::ScrollData::scroll_left: fn scroll_left(&self) -> f64
+air::__rt::ScrollData::scroll_top: fn scroll_top(&self) -> f64
+air::__rt::ScrollData::scroll_width: fn scroll_width(&self) -> f64
+air::__rt::Template.at: crate::hot::At
+air::__rt::Template.count: u32
+air::__rt::Template.first: u32
+air::__rt::Template.last: u32
+air::__rt::Template.marks: u32
+air::__rt::Template.nodes: &'static [u8]
+air::__rt::Template.roots: u32
+air::__rt::VisibleData::is_intersecting: fn is_intersecting(&self) -> Result<bool, String>
+air::__rt::WheelData::delta: fn delta(&self) -> WheelDelta
+air::__rt::attr: fn attr(id: u64, name: &'static str, f: Box<dyn AttrHole>)
+air::__rt::attr_of: fn attr_of<T: std::fmt::Display + Clone + 'static>(id: u64, name: &'static str, v: &T)
+air::__rt::branch: fn branch(at: u64, f: Box<dyn Hole<(u32, View)>>)
+air::__rt::builder_of: fn builder_of<P: Props, M, C: crate::Component<P, M>>(_: &C) -> <P as >::Builder
+air::__rt::child: fn child(at: u64, f: Box<dyn Hole<Child>>)
+air::__rt::comp: fn comp<P: crate::Props + Clone + 'static, M: 'static, C: crate::Component<P, M>>(at: u64, name: &'static str, key: Option<String>, c: C, props: impl Fn() -> P + 'static)
+air::__rt::each: fn each<I, K>(at: u64, site: &'static crate::hot::At, items: impl Fn() -> Vec<I> + 'static, key: impl Fn(&I) -> K + 'static, row: impl Fn(I) -> View + 'static) where I: PartialEq + Clone + 'static, K: Hash + Eq + Clone + 'static
+air::__rt::handler: fn handler<T: FromRaw, M>(f: impl IntoHandler<T, M>) -> std::rc::Rc<std::cell::RefCell<dyn FnMut(&crate::event::Raw, &std::rc::Rc<crate::event::Flow>)>>
+air::__rt::handler_fn: fn handler_fn<T: FromRaw, M, R: HandlerReturn<M> + 'static>(f: Box<dyn FnMut(crate::event::Event<T>) -> R>) -> std::rc::Rc<std::cell::RefCell<dyn FnMut(&crate::event::Raw, &std::rc::Rc<crate::event::Flow>)>>
+air::__rt::keyed: fn keyed<K: PartialEq + 'static>(at: u64, key: Box<dyn Fn() -> K>, view: Box<dyn Hole<View>>)
+air::__rt::mounted: fn mounted<M>(id: u64, f: impl IntoHandler<MountedData, M>)
+air::__rt::mounted_fn: fn mounted_fn<M, R: HandlerReturn<M>>(f: impl FnMut(crate::event::Event<MountedData>) -> R + 'static) -> impl FnMut(crate::event::Event<MountedData>) + 'static
+air::__rt::on: fn on(id: u64, name: &'static str, h: std::rc::Rc<std::cell::RefCell<dyn FnMut(&crate::event::Raw, &std::rc::Rc<crate::event::Flow>)>>)
+air::__rt::show: fn show(at: u64, cond: Box<dyn Hole<bool>>, then: Box<dyn Hole<View>>, otherwise: Box<dyn Hole<View>>)
+air::__rt::spread: fn spread(id: u64, attrs: Vec<Attribute>)
+air::__rt::text: fn text(id: u64, f: Box<dyn Hole<String>>)
+air::__rt::text_of: fn text_of<T: std::fmt::Display + Clone + 'static>(id: u64, v: &T)
+air::__rt::tpl: fn tpl(t: &'static Template) -> u64
+air::__rt::view: fn view(t: &'static Template, base: u64) -> Range
+air::__rt::with_attributes: fn with_attributes<B: GlobalAttributes>(b: B) -> B
+air::hot::At.col: u32
+air::hot::At.file: &'static str
+air::hot::At.idx: u32
+air::hot::At.line: u32
+air::in_body: fn in_body() -> bool
+air::parent_context: fn parent_context<T: Clone + 'static>() -> Option<T>
+const air::__rt::DEV: bool
+enum air::__fault::Fault
+impl Clone for At
+impl Clone for Fault
+impl Clone for Range
+impl Copy for At
+impl Copy for Fault
+impl Copy for Range
+impl Debug for At
+impl Debug for Fault
+impl Debug for Range
+impl Default for At
+impl Default for Flow
+impl Default for Range
+impl Eq for At
+impl Hash for At
+impl IntoOptViewValue<ByOpt> for Option<crate::View>
+impl IntoOptViewValue<ByView> for crate::View
+impl IntoViewValue<ByView> for crate::View
+impl PartialEq for At
+impl PartialEq for Range
+impl StructuralPartialEq for At
+impl StructuralPartialEq for Range
+impl TrivialClone for At
+impl TrivialClone for ClientPoint
+impl TrivialClone for Effect
+impl TrivialClone for ElementPoint
+impl TrivialClone for Fault
+impl TrivialClone for Live
+impl TrivialClone for MouseButton
+impl TrivialClone for MouseButtons
+impl TrivialClone for Owner
+impl TrivialClone for PagePoint
+impl TrivialClone for PixelsSize
+impl TrivialClone for PixelsVector2D
+impl TrivialClone for Range
+impl TrivialClone for Rect
+impl TrivialClone for Retry
+impl TrivialClone for ScreenPoint
+impl TrivialClone for ScrollBehavior
+impl TrivialClone for Task
+impl TrivialClone for TextSelection
+impl TrivialClone for Vector
+impl TrivialClone for WheelDelta
+impl<A, R> CallbackOf for crate::reactive::Callback<A, R>
+impl<F: Fn() -> X + 'static, X: std::fmt::Display> IntoOptView<ByText> for F
+impl<F: Fn() -> X + 'static, X: std::fmt::Display> IntoView<ByText> for F
+impl<F: FnOnce() -> Option<crate::View>> IntoOptView<ByOpt> for F
+impl<F: FnOnce() -> crate::View> IntoOptView<ByView> for F
+impl<F: FnOnce() -> crate::View> IntoView<ByView> for F
+impl<T, X: Into<T>> IntoOpt<T, ByOpt> for Option<X>
+impl<T: ?Sized> KeyByNone for KeyOf<'_, T>
+impl<T: Clone + 'static> IntoOpt<T, ByMemo> for crate::reactive::Memo<Option<T>>
+impl<T: Clone + 'static> IntoOpt<T, ByProp> for Prop<Option<T>>
+impl<T: Clone + 'static> IntoOpt<T, BySignal> for crate::reactive::Signal<Option<T>>
+impl<T: Clone + 'static> IntoValue<T, ByMemo> for crate::reactive::Memo<T>
+impl<T: Clone + 'static> IntoValue<T, ByProp> for Prop<T>
+impl<T: Clone + 'static> IntoValue<T, BySignal> for crate::reactive::Signal<T>
+impl<T: PartialEq> SameByEq for &Same<'_, T>
+impl<T: std::fmt::Display + ?Sized> KeyByDisplay for &KeyOf<'_, T>
+impl<T> SameByNone for Same<'_, T>
+mod air::__fault
+mod air::__rt
+struct air::Flow
+struct air::__rt::At
+struct air::__rt::AttrSlot
+struct air::__rt::ByMemo
+struct air::__rt::ByOpt
+struct air::__rt::ByProp
+struct air::__rt::BySignal
+struct air::__rt::ByText
+struct air::__rt::ByVal
+struct air::__rt::ByView
+struct air::__rt::DragData
+struct air::__rt::FormData
+struct air::__rt::KeyOf<'a, T: ?Sized>
+struct air::__rt::KeyboardData
+struct air::__rt::MouseData
+struct air::__rt::NoPropsBuilder
+struct air::__rt::PlainData
+struct air::__rt::PointerData
+struct air::__rt::Range
+struct air::__rt::ResizeData
+struct air::__rt::Same<'a, T>
+struct air::__rt::ScrollData
+struct air::__rt::Set
+struct air::__rt::Template
+struct air::__rt::VisibleData
+struct air::__rt::WheelData
+struct air::hot::At
+trait air::__rt::CallbackOf
+trait air::__rt::GlobalAttributeNames: GlobalAttributes
+trait air::__rt::GlobalAttributes: Sized
+trait air::__rt::IntoOpt<T, M>
+trait air::__rt::IntoOptView<M>
+trait air::__rt::IntoOptViewValue<M>
+trait air::__rt::IntoValue<T, M>
+trait air::__rt::IntoView<M>
+trait air::__rt::IntoViewValue<M>
+trait air::__rt::KeyByDebug
+trait air::__rt::KeyByDisplay
+trait air::__rt::KeyByNone
+trait air::__rt::OptVal<T>
+trait air::__rt::Props: Sized
+trait air::__rt::SameByEq
+trait air::__rt::SameByNone

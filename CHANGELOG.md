@@ -350,6 +350,12 @@ version may break things.
   is a maybe, said and not refused (`removedMaybeInUse` in `--json`). A
   listing item whose generics or bounds changed no longer counts as
   removed.
+- `ax pin`'s preflight refused a move for an item the target only hid
+  (`#[doc(hidden)]`): it still compiles, but the API listings didn't name
+  it. `scripts/public-api` lists each crate's hidden items too
+  (`scripts/api/<crate>.hidden.txt`, checked by `--check`); such a use
+  is said ("hidden now: may change without notice", `hiddenInUse` in
+  `--json`), not refused.
 - Two nested displays (`ax start`, `ax dev`, `ax build --smoke`) started
   at once could take one display number, and one that ended removed the
   socket of the next server on its number: they now start one at a time

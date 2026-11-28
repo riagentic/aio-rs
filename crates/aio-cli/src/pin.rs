@@ -488,7 +488,7 @@ pub fn pin(
     to: &Aio,
     before: Option<&Src>,
     relock: impl FnOnce(&Path, &Aio) -> Result<Option<String>, String>,
-    api: impl Fn(&Path) -> Result<Api, String>,
+    api: impl Fn(&Path) -> Result<(Api, Api), String>,
     force: bool,
     json: bool,
 ) -> Result<String, String> {
@@ -521,21 +521,25 @@ pub fn pin(
     // aio's preflight: what the app surely uses that the target removed,
     // named before the move stays; nothing changed unless --force. A
     // maybe (a call on a value) is said, not refused: cargo check tells.
-    let (gone, maybe) = match (api_was, api(root)) {
-        (Ok(was), Ok(now)) => uses(root, &was.difference(&now).cloned().collect()),
+    // An item that went hidden still compiles: said, not refused.
+    let (gone, maybe, hidden) = match (api_was, api(root)) {
+        (Ok((was, was_hidden)), Ok((now, now_hidden))) => {
+            let (gone, maybe) = uses(root, &was.difference(&now).cloned().collect());
+            let went = was.difference(&was_hidden).filter(|i| now_hidden.contains(*i)).cloned().collect();
+            (gone, maybe, uses(root, &went).0)
+        }
         (Err(e), _) | (_, Err(e)) => {
             eprintln!("! no preflight of removed APIs ({e}): cargo check names any");
-            (vec![], vec![])
+            (vec![], vec![], vec![])
         }
     };
-    let maybe_said = |pad: &str| {
-        if maybe.is_empty() {
-            return String::new();
-        }
-        format!(
-            "\n{pad}maybe (a call or field on a value of its type; cargo check tells):\n{pad}  {}",
-            maybe.join(&format!("\n{pad}  "))
-        )
+    let said = |pad: &str| {
+        let list = |what: &str, l: &[String]| match l {
+            [] => String::new(),
+            _ => format!("\n{pad}{what}:\n{pad}  {}", l.join(&format!("\n{pad}  "))),
+        };
+        list("maybe (a call or field on a value of its type; cargo check tells)", &maybe)
+            + &list("hidden now (not API: may change without notice)", &hidden)
     };
     if !gone.is_empty() && !force {
         for (f, _, old, _) in &was {
@@ -548,7 +552,7 @@ pub fn pin(
         return Err(format!(
             "{to} removed what the app uses:\n{}{}\nnothing changed: move those first, or --force (cargo check then names each)",
             gone.join("\n"),
-            maybe_said("")
+            said("")
         ));
     }
     let lock = std::fs::read_to_string(root.join("Cargo.lock")).map(|t| locked(&t)).unwrap_or_default();
@@ -569,6 +573,7 @@ pub fn pin(
             "movedBack": back,
             "removedInUse": gone,
             "removedMaybeInUse": maybe,
+            "hiddenInUse": hidden,
         })
         .to_string());
     }
@@ -583,7 +588,7 @@ pub fn pin(
     if !gone.is_empty() {
         out.push_str(&format!("\n  --force: the app uses what it removed:\n    {}", gone.join("\n    ")));
     }
-    out.push_str(&maybe_said("  "));
+    out.push_str(&said("  "));
     if let Some(b) = built {
         let c = b.commit.as_deref().map_or(String::new(), |c| format!(" @ {}", &c[..c.len().min(7)]));
         out.push_str(&format!("\n  Cargo.lock: aio-rs {}{c}", b.version));
@@ -624,8 +629,10 @@ pub fn api_items(text: &str) -> Api {
 }
 
 /// The API of the aio-rs the app at `root` resolves to now (its
-/// Cargo.lock's, as cargo fetched it): the listings beside its source.
-pub fn api_of(root: &Path) -> Result<Api, String> {
+/// Cargo.lock's, as cargo fetched it), from the listings beside its
+/// source: every item, and those of them hidden (`*.hidden.txt`:
+/// `#[doc(hidden)]`, not API but there; aio-rs 0.5 and older list none).
+pub fn api_of(root: &Path) -> Result<(Api, Api), String> {
     let o = std::process::Command::new("cargo")
         .args(["metadata", "--format-version", "1", "--offline"])
         .current_dir(root)
@@ -641,14 +648,20 @@ pub fn api_of(root: &Path) -> Result<Api, String> {
     let aio = meta["packages"].as_array().into_iter().flatten().find(|p| p["name"] == "aio-rs").ok_or("no aio-rs")?;
     let manifest = Path::new(aio["manifest_path"].as_str().ok_or("no manifest_path")?);
     let dir = manifest.ancestors().nth(3).ok_or("no checkout")?.join("scripts").join("api");
-    let mut all = Api::new();
+    let (mut api, mut hidden) = (Api::new(), Api::new());
     for e in
         std::fs::read_dir(&dir).map_err(|e| format!("{}: {e} (an aio-rs older than 0.2 lists none)", dir.display()))?
     {
         let p = e.map_err(|e| e.to_string())?.path();
-        all.extend(api_items(&std::fs::read_to_string(&p).map_err(|e| e.to_string())?));
+        let items = api_items(&std::fs::read_to_string(&p).map_err(|e| e.to_string())?);
+        match p.to_string_lossy().ends_with(".hidden.txt") {
+            true => hidden.extend(items),
+            false => api.extend(items),
+        }
     }
-    Ok(all)
+    // Hidden at one path, API at another (a re-export): API.
+    hidden.retain(|i| !api.contains(i));
+    Ok((api.union(&hidden).cloned().collect(), hidden))
 }
 
 /// Where the app at `root` uses one of `removed` (`file:line: item`):
@@ -1207,7 +1220,7 @@ version = "0.1.0"
         assert_eq!(back_note(Some(&v1), &Aio::Tag("v0.2.0".into())), None);
     }
 
-    fn no_api(_: &Path) -> Result<Api, String> {
+    fn no_api(_: &Path) -> Result<(Api, Api), String> {
         Err("no listing".into())
     }
 
@@ -1248,14 +1261,16 @@ version = "0.1.0"
         .unwrap();
         std::fs::write(root.join("Cargo.lock"), "the lock as it was").unwrap();
         let calls = std::cell::Cell::new(0);
-        // Before the move four items; after it only `Cx::id` is left.
+        // Before the move five items; after it `Cx::id` is left, and
+        // `place` hidden (it compiles, not API).
         let api = |_: &Path| {
             calls.set(calls.get() + 1);
-            let all: &[&str] = match calls.get() {
-                1 => &["aio::Cx::now", "aio::Cx::id", "aio::Big::new", "aio::kit::Gone"],
-                _ => &["aio::Cx::id"],
+            let (all, hidden): (&[&str], &[&str]) = match calls.get() {
+                1 => (&["aio::Cx::now", "aio::Cx::id", "aio::Big::new", "aio::kit::Gone", "aio::place"], &[]),
+                _ => (&["aio::Cx::id", "aio::place"], &["aio::place"]),
             };
-            Ok(all.iter().map(|s| s.to_string()).collect())
+            let set = |l: &[&str]| l.iter().map(|s| s.to_string()).collect();
+            Ok((set(all), set(hidden)))
         };
         let relock =
             |r: &Path, _: &Aio| std::fs::write(r.join("Cargo.lock"), "moved").map(|()| None).map_err(|e| e.to_string());
@@ -1270,15 +1285,21 @@ version = "0.1.0"
         let said = pin(&root, "9.9.9", &Aio::Tag("v9.9.9".into()), None, relock, api, true, false).unwrap();
         assert!(said.contains("--force: the app uses what it removed:\n    src/extra.rs:3: aio::Cx::now"), "{said}");
         assert_ne!(std::fs::read_to_string(root.join("Cargo.toml")).unwrap(), before);
-        // A call on a value is a maybe: said, the move made.
+        // A call on a value is a maybe, an item gone hidden a note: said,
+        // the move made.
         std::fs::write(root.join("Cargo.toml"), &before).unwrap();
-        std::fs::write(root.join("src/extra.rs"), "use aio::Cx;\nfn at(cx: &Cx) -> i64 {\n    cx.now()\n}\n").unwrap();
+        std::fs::write(root.join("src/extra.rs"), "use aio::{Cx, place};\nfn at(cx: &Cx) -> i64 {\n    cx.now()\n}\n")
+            .unwrap();
         calls.set(0);
         let said = pin(&root, "9.9.9", &Aio::Tag("v9.9.9".into()), None, relock, api, false, false).unwrap();
         assert!(
             said.contains(
                 "maybe (a call or field on a value of its type; cargo check tells):\n    src/extra.rs:3: aio::Cx::now"
             ),
+            "{said}"
+        );
+        assert!(
+            said.contains("hidden now (not API: may change without notice):\n    src/extra.rs:1: aio::place"),
             "{said}"
         );
         assert_ne!(std::fs::read_to_string(root.join("Cargo.toml")).unwrap(), before);
