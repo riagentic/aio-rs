@@ -113,7 +113,7 @@
     send(ids, e)
   }
   const unbubbled = (e) => e.bubbles || handle(e)
-  const reply = (id, kind, v) => window.__aioWire.send(frame([['u8', 2], ['u32', id], ['u8', kind], s(v)]))
+  const reply = (id, kind, v) => window.__aioWire.send(frame([['u8', 2], ['f', id], ['u8', kind], s(v)]))
   let execs = 0
   const run = (id, js) => {
     const inbox = [], waiting = []
@@ -370,8 +370,8 @@
         case 11: for (const n of range()) forget(n), n.remove(); break
         case 12: { const id = nid(), n = document.createTextNode(str()); n.__airId = id; nodes.set(id, n); break }
         case 13: { const frag = document.createDocumentFragment(); frag.append(...range()); break }
-        case 14: { const id = u32(); run(id, str()); break }
-        case 15: { const id = u32(), m = str(), e = evals.get(id); if (e) e.put(JSON.parse(m)); break }
+        case 14: { const id = nid(); run(id, str()); break }
+        case 15: { const id = nid(), m = str(), e = evals.get(id); if (e) e.put(JSON.parse(m)); break }
         case 16: {
           const list = range(), k = str(), v = str(), e = list.find((n) => n.nodeType === 1)
           if (e) {
@@ -385,7 +385,7 @@
         // A script whose view ended runs on (one just asked for still runs:
         // a view's cleanup asks the page for its last work so), but what it
         // sends goes nowhere.
-        case 18: { const id = u32(), e = evals.get(id); if (e) (e.aio.send = () => {}), evals.delete(id); break }
+        case 18: { const id = nid(), e = evals.get(id); if (e) (e.aio.send = () => {}), evals.delete(id); break }
         default: throw new Error('air: unknown edit at ' + (p - 1))
       }
     }

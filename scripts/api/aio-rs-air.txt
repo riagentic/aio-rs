@@ -343,9 +343,9 @@ air::take_edits: fn take_edits() -> Vec<u8>
 air::task: fn task<F: Future + 'static>(f: impl FnOnce() -> F + 'static)
 air::testing::TestPage.bytes: usize
 air::testing::TestPage.frames: usize
-air::testing::TestPage.scripts: Vec<(u32, String)>
+air::testing::TestPage.scripts: Vec<(u64, String)>
 air::testing::TestPage::aim: fn aim(&self, t: &str, e: Raw) -> Raw
-air::testing::TestPage::answer: fn answer(&mut self, id: u32, kind: u8, json: &str)
+air::testing::TestPage::answer: fn answer(&mut self, id: u64, kind: u8, json: &str)
 air::testing::TestPage::attr: fn attr(&self, t: &str, name: &str) -> Option<String>
 air::testing::TestPage::check: fn check(&mut self, t: &str, on: bool)
 air::testing::TestPage::click: fn click(&mut self, t: &str)

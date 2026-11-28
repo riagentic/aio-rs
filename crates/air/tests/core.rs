@@ -329,7 +329,7 @@ fn a_page_script_that_returned_still_sends_what_its_timers_send() {
     assert_eq!(GOT.take().as_deref(), Some(r#"Ok("1")"#));
     // Its task and its handle gone, what the page still sends is taken by no one.
     let mut sent = vec![2];
-    sent.extend(id.to_le_bytes());
+    sent.extend((id as f64).to_le_bytes());
     sent.extend([0, 1, 0, 0, 0, b'2']);
     assert!(!p.root().event(&sent));
 }

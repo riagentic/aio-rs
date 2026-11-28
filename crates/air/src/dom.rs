@@ -97,8 +97,8 @@ struct Dom {
     /// Template address and its markup's edit (0: as built) → its id in the page.
     defined: HashMap<(usize, u64), u32>,
     handlers: HashMap<u64, Vec<Listening>>,
-    evals: HashMap<u32, EvalState>,
-    next_eval: u32,
+    evals: HashMap<u64, EvalState>,
+    next_eval: u64,
     /// The mounted root's owner and the errors no boundary caught.
     root: Option<Owner>,
     uncaught: Vec<String>,
@@ -180,9 +180,9 @@ impl Dom {
     }
     /// Script `id` ends: its replies are dropped, and a page script still
     /// running (a listener's) is told, so it holds nothing and sends nothing.
-    fn end_eval(&mut self, id: u32) {
+    fn end_eval(&mut self, id: u64) {
         if self.evals.remove(&id).is_some_and(|e| e.done.is_none()) && self.server.is_none() {
-            self.op(op::EVAL_END).u32(id);
+            self.op(op::EVAL_END).id(id);
         }
     }
     /// View `now` in the place of `was` (before anchor `at`): the page's
@@ -1681,7 +1681,7 @@ pub struct Eval {
 /// it (none can read its replies any more).
 #[derive(Debug, PartialEq, Eq)]
 struct Held {
-    id: u32,
+    id: u64,
     root: u32,
 }
 
@@ -1706,7 +1706,7 @@ pub fn eval(js: &str) -> Eval {
         let id = d.next_eval;
         d.evals.insert(id, EvalState { inbox: VecDeque::new(), done: None, waker: None, owner });
         if d.server.is_none() {
-            d.op(op::EVAL).u32(id).str(js);
+            d.op(op::EVAL).id(id).str(js);
         }
         id
     });
@@ -1716,7 +1716,7 @@ pub fn eval(js: &str) -> Eval {
 /// Owner `o` ended: so do its scripts.
 fn end_scripts(o: Owner) {
     dom(|d| {
-        let ended: Vec<u32> = d.evals.iter().filter(|(_, e)| e.owner == Some(o)).map(|(id, _)| *id).collect();
+        let ended: Vec<u64> = d.evals.iter().filter(|(_, e)| e.owner == Some(o)).map(|(id, _)| *id).collect();
         ended.into_iter().for_each(|id| d.end_eval(id));
     });
 }
@@ -1726,7 +1726,7 @@ fn end_scripts(o: Owner) {
 pub fn exec(js: &str) {
     dom(|d| {
         if d.server.is_none() {
-            d.op(op::EVAL).u32(0).str(js);
+            d.op(op::EVAL).id(0).str(js);
         }
     });
 }
@@ -1737,7 +1737,7 @@ impl Eval {
         let id = self.held.id;
         dom(|d| match d.evals.contains_key(&id) {
             true if d.server.is_some() => Ok(()),
-            true => Ok(_ = d.op(op::EVAL_SEND).u32(id).str(json)),
+            true => Ok(_ = d.op(op::EVAL_SEND).id(id).str(json)),
             false => Err("the script's view ended".into()),
         })
     }
@@ -1785,7 +1785,7 @@ impl Eval {
 /// What the page answered a script: `kind` 0 a value sent, 1 its return, 2 its failure.
 fn eval_reply(b: &[u8]) -> bool {
     let mut r = R { b, p: 1 };
-    let (Some(id), Some(kind), Some(json)) = (r.u32(), r.u8(), r.str()) else { return false };
+    let (Some(id), Some(kind), Some(json)) = (r.f64().map(|i| i as u64), r.u8(), r.str()) else { return false };
     // A script that ended (its view, its last handle) takes nothing.
     let Some(waker) = dom(|d| {
         let e = d.evals.get_mut(&id)?;
@@ -2285,6 +2285,28 @@ mod tests {
         p.root().within(|| rows.set(vec![5]));
         p.flush();
         assert_eq!((p.present("r3"), p.text("r5")), (false, "row 5".into()));
+    }
+
+    #[test]
+    fn script_ids_past_u32_reach_their_own_scripts() {
+        let got = std::rc::Rc::new(RefCell::new(vec![]));
+        let mut p = crate::testing::TestPage::mount(|| crate::rsx! { p { "page" } });
+        p.root().within(|| dom(|d| d.next_eval = u64::from(u32::MAX)));
+        for js in ["'a'", "'b'"] {
+            let got = got.clone();
+            p.root().within(|| {
+                crate::spawn(async move {
+                    let r = eval(js).join_json().await;
+                    got.borrow_mut().push(r);
+                })
+            });
+        }
+        p.flush();
+        let ids: Vec<u64> = p.scripts.iter().map(|s| s.0).collect();
+        assert_eq!(ids, [1 << 32, (1 << 32) + 1], "past 2^32: no wrap to 0 (exec, no reply kept)");
+        p.answer(ids[1], 1, "\"b\"");
+        p.answer(ids[0], 1, "\"a\"");
+        assert_eq!(*got.borrow(), [Ok("\"b\"".into()), Ok("\"a\"".into())]);
     }
 
     #[test]

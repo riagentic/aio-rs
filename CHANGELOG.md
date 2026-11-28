@@ -140,6 +140,11 @@ version may break things.
   at a time and has no escape for one (ffmpeg 6.1: "unknown keyword" for
   the raw, quoted and backslashed forms), so the encode failed with
   ffmpeg's own message about a list line.
+- **Breaking:** air's script ids are 64-bit as well:
+  `TestPage.scripts` is a `Vec<(u64, String)>` and `TestPage::answer`
+  takes a `u64`. Past 2^32 scripts the `u32` counter wrapped to 0, the id
+  of a script that keeps no reply. They go to the page as LEB128 and come
+  back as an `f64`, as node ids do; the web build is 155 bytes smaller.
 
 ### Fixed
 

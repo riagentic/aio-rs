@@ -333,10 +333,11 @@ cell.
 
 Rust → page: one binary frame per flush, little-endian, ops back to back.
 Strings are `u32` length + UTF-8. Node ids (`id`, `base`, `first`,
-`last`, an anchor or a parent) are LEB128 (7 bits a byte, low first),
-allocated by the Rust side and never reused, so no edit reaches a node an
-older id named; a 64-bit counter, exact in the page up to 2^53. Node 0 is
-`#main`. Template and script ids are `u32`.
+`last`, an anchor or a parent) and script ids are LEB128 (7 bits a byte,
+low first), allocated by the Rust side and never reused, so no edit reaches
+a node or script an older id named; 64-bit counters, exact in the page up
+to 2^53. Node 0 is `#main`; script 0 keeps no reply. Template ids are
+`u32`.
 
 | op | name | body |
 |---|---|---|
@@ -367,7 +368,7 @@ it is an older echo of what the person typed (aio's typing rule, in
 first, each an `f64`; its name, key, code, location, modifier and state flags, mouse
 button and buttons, client/page/offset/screen points, wheel deltas and
 mode, the target's value and scroll box, pointer id and type, a
-submitted form's fields), `2` a script's reply (id, kind: a value, its
+submitted form's fields), `2` a script's reply (id an `f64`, kind: a value, its
 return or its failure, JSON), `3` an event the page waits on (as `1`; a
 window's keydown, `air::ASKED`).
 

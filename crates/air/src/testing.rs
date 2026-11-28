@@ -43,7 +43,7 @@ pub struct TestPage {
     tpls: HashMap<u32, Tpl>,
     root: Root,
     /// Scripts the views asked the page to run (`eval`), in order: id and code.
-    pub scripts: Vec<(u32, String)>,
+    pub scripts: Vec<(u64, String)>,
     /// Bytes the views sent so far.
     pub bytes: usize,
     /// Edit frames applied so far.
@@ -157,9 +157,9 @@ impl TestPage {
     }
 
     /// Answer script `id` as the page would (`kind` 0: a value it sent, 1: its return, 2: its failure).
-    pub fn answer(&mut self, id: u32, kind: u8, json: &str) {
+    pub fn answer(&mut self, id: u64, kind: u8, json: &str) {
         let mut b = vec![2];
-        b.extend_from_slice(&id.to_le_bytes());
+        b.extend_from_slice(&(id as f64).to_le_bytes());
         b.push(kind);
         b.extend_from_slice(&(json.len() as u32).to_le_bytes());
         b.extend_from_slice(json.as_bytes());
@@ -280,16 +280,16 @@ impl TestPage {
                     self.nodes[frag].children = span;
                 }
                 op::EVAL => {
-                    let id = r.u32();
+                    let id = r.id();
                     let js = r.str();
                     self.scripts.push((id, js));
                 }
                 op::EVAL_SEND => {
-                    r.u32();
+                    r.id();
                     r.str();
                 }
                 op::EVAL_END => {
-                    r.u32();
+                    r.id();
                 }
                 op::STYLE => {
                     let span = self.span(&mut r);
