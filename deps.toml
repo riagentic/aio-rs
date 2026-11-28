@@ -6,7 +6,7 @@
 [bans]
 multiple-versions = "deny"
 allow = [
-    { crate = "adler2", reason = "aio-rs-cli/core via image (png's miniz_oxide)" },
+    { crate = "adler2", reason = "aio-rs/server via flate2 (miniz_oxide)" },
     { crate = "alloc-no-stdlib", reason = "aio-rs/br via brotli" },
     { crate = "alloc-stdlib", reason = "aio-rs/br via brotli" },
     { crate = "archery", reason = "aio-rs/core via imbl" },
@@ -14,7 +14,7 @@ allow = [
     { crate = "asn1-rs-derive", reason = "aio-rs/tls via rcgen" },
     { crate = "asn1-rs-impl", reason = "aio-rs/tls via rcgen" },
     { crate = "atomic-waker", reason = "aio-rs/server via axum" },
-    { crate = "autocfg", reason = "aio-rs-cli/core via image (num-traits' build)" },
+    { crate = "autocfg", reason = "aio-rs/tls via der-parser (num-traits' build)" },
     { crate = "axum", reason = "aio-rs/server: the app's HTTP and WebSocket server (aio::http, sync)" },
     { crate = "axum-core", reason = "aio-rs/server via axum" },
     { crate = "base64", reason = "aio-rs/core: tokens, keys and blobs in JSON and the aio wire" },
@@ -25,7 +25,6 @@ allow = [
     { crate = "brotli-decompressor", reason = "aio-rs/br via brotli" },
     { crate = "bumpalo", reason = "aio-rs/core via wasm-bindgen" },
     { crate = "bytemuck", reason = "aio-rs/core via imbl" },
-    { crate = "byteorder-lite", reason = "aio-rs-cli/core via image" },
     { crate = "bytes", reason = "aio-rs/core: the local door's frames (aio::door), the shell's to the runtime" },
     { crate = "cc", reason = "aio-rs/core via ring" },
     { crate = "cesu8", reason = "aio-rs-shell/core via jni" },
@@ -49,7 +48,6 @@ allow = [
     { crate = "fallible-iterator", reason = "aio-rs/core via rusqlite" },
     { crate = "fallible-streaming-iterator", reason = "aio-rs/core via rusqlite" },
     { crate = "fastrand", reason = "aio-rs/dev via tempfile" },
-    { crate = "fdeflate", reason = "aio-rs-cli/core via image" },
     { crate = "fiat-crypto", reason = "aio-rs/tls via curve25519-dalek" },
     { crate = "find-msvc-tools", reason = "aio-rs/core via ring" },
     { crate = "flate2", reason = "aio-rs/server: gzip answers; aio-rs-config/png: PNG writing (the shell's monogram, ax); on zlib-rs, the backend zip already needs" },
@@ -68,7 +66,6 @@ allow = [
     { crate = "httpdate", reason = "aio-rs/server: a cookie's Expires; via axum" },
     { crate = "hyper", reason = "aio-rs/server via axum" },
     { crate = "hyper-util", reason = "aio-rs/server via axum" },
-    { crate = "image", reason = "aio-rs-cli/core: icons scaled for .ico and bundles" },
     { crate = "imbl", reason = "aio-rs/core: persistent maps for O(1) cell copies" },
     { crate = "imbl-sized-chunks", reason = "aio-rs/core via imbl" },
     { crate = "indexmap", reason = "aio-rs-shell/core via zip; aio-rs-cli/core via object/write" },
@@ -99,7 +96,7 @@ allow = [
     { crate = "memchr", reason = "aio-rs/core via futures-util" },
     { crate = "mime", reason = "aio-rs/server via axum" },
     { crate = "minimal-lexical", reason = "aio-rs/tls via rcgen" },
-    { crate = "miniz_oxide", reason = "aio-rs-cli/core via image (png)" },
+    { crate = "miniz_oxide", reason = "aio-rs/server via flate2" },
     { crate = "mio", reason = "aio-rs/core via tokio" },
     { crate = "nix", reason = "aio-rs-shell/core via zip" },
     { crate = "nom", reason = "aio-rs/tls via rcgen" },
@@ -108,7 +105,7 @@ allow = [
     { crate = "num-bigint", reason = "aio-rs/tls via rcgen" },
     { crate = "num-conv", reason = "aio-rs/tls via time" },
     { crate = "num-integer", reason = "aio-rs/tls via rcgen" },
-    { crate = "num-traits", reason = "aio-rs-cli/core via image" },
+    { crate = "num-traits", reason = "aio-rs/tls via der-parser and asn1-rs (rcgen)" },
     { crate = "objc2-core-foundation", reason = "aio-rs-cli/core via notify" },
     { crate = "objc2-core-services", reason = "aio-rs-cli/core via notify" },
     { crate = "nusb", reason = "aio-rs/usb: aio::hw, USB devices from the app's code: pure Rust over usbfs, WinUSB and IOKit (no libusb), Android's descriptor too; on the host graph it adds itself alone (its futures-core, slab, log, rustix, linux-raw-sys, once_cell are there already)" },
@@ -119,7 +116,6 @@ allow = [
     { crate = "percent-encoding", reason = "aio-rs-shell/core via ureq" },
     { crate = "pin-project-lite", reason = "aio-rs/core via futures-util" },
     { crate = "pkg-config", reason = "aio-rs/core via rusqlite" },
-    { crate = "png", reason = "aio-rs-cli/core via image" },
     { crate = "portable-atomic", reason = "aio-rs-cli via jiff (targets without atomics only, never built)" },
     { crate = "portable-atomic-util", reason = "aio-rs-cli via jiff (targets without atomics only, never built)" },
     { crate = "powerfmt", reason = "aio-rs/tls via time" },
@@ -234,11 +230,9 @@ allow = [
 # The older versions kept beside a newer one, until their users move on.
 skip = [
     { crate = "base64@0.22.1", reason = "older, wanted by axum 0.8.9 (its latest; the WebSocket handshake), so server sets only; ureq and pem are on 0.23 with aio" },
-    { crate = "bitflags@1.3.2", reason = "older, wanted by png 0.17 (aio-rs-cli's image); image 0.25.10's png 0.18 drops it but brings moxcms and pxfm" },
     { crate = "getrandom@0.2.17", reason = "older, wanted by ring 0.17.14, its latest" },
     { crate = "getrandom@0.3.4", reason = "older, wanted by rand_core 0.9: tungstenite's rand (tokio-tungstenite 0.29) and imbl" },
     { crate = "jni-sys@0.3.1", reason = "older, wanted by jni" },
-    { crate = "miniz_oxide@0.8.9", reason = "older, wanted by png 0.17 (aio-rs-cli's image only)" },
     { crate = "r-efi@5.3.0", reason = "older, wanted by getrandom" },
     { crate = "syn@2.0.119", reason = "older, wanted by aio-rs-macros, aio-rs-config-macro, aio-rs-cli (lint), rcgen and windows macros; serde, tokio, futures are on syn 3" },
     { crate = "synstructure@0.13.2", reason = "older, wanted by asn1-rs-derive" },
@@ -278,8 +272,8 @@ skip = [
 "aio-rs-shell dev" = 76
 "app kit" = 76
 "app kit,net" = 120
-"aio-rs-cli" = 146
-"workspace all (dev+build)" = 166
+"aio-rs-cli" = 136
+"workspace all (dev+build)" = 158
 
 # Features an app's graph (`app kit`) must keep on, for its size: `scripts/slim-metrics --check`
 # fails when one is off. "<crate>/<feature>" = why.

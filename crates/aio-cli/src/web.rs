@@ -280,18 +280,12 @@ type Icon = (String, u32);
 /// one; and why its own can't be installed, if so.
 fn icons(app: &App, hue: u16, out: &Path) -> Result<(Vec<Icon>, Option<String>), String> {
     let own = app.icon.as_ref().map(std::fs::read).transpose().map_err(|e| e.to_string())?;
-    let img = own
-        .map(|b| image::load_from_memory_with_format(&b, image::ImageFormat::Png).map(|i| i.to_rgba8()))
-        .transpose()
-        .map_err(|e| format!("icon.png: {e}"))?;
-    let problem = img.as_ref().and_then(|i| icon_problem(i.width(), i.height()));
+    let img = own.map(|b| crate::pixels::decode(&b)).transpose().map_err(|e| format!("icon.png: {e}"))?;
+    let problem = img.as_ref().and_then(|i| icon_problem(i.w, i.h));
     let mut made = Vec::new();
     for n in [180, 192, 512] {
         let png = match &img {
-            Some(i) => {
-                let s = image::imageops::resize(i, n, n, image::imageops::FilterType::Lanczos3);
-                aio_config::icon::png(s.as_raw(), n, n)
-            }
+            Some(i) => aio_config::icon::png(&crate::pixels::resize(i, n, n).px, n, n),
             None => aio_config::icon::icon_png(crate::build::label(app), hue, n),
         };
         let f = format!("icon-{n}.png");
@@ -343,10 +337,8 @@ fn rgb(hex: &str) -> [u8; 3] {
 /// launch image and the page's splash are one picture. Each file's name,
 /// its `<link>` and its PNG.
 pub fn launch_images(png: &[u8], (w, h): (u32, u32), bg: &str) -> Result<Vec<(String, String, Vec<u8>)>, String> {
-    use image::{ImageEncoder, codecs::png};
-    let img = image::load_from_memory_with_format(png, image::ImageFormat::Png)
-        .map_err(|e| format!("splash: {e}"))?
-        .to_rgba8();
+    use crate::pixels::{Image, decode, encode, overlay, resize};
+    let img = decode(png).map_err(|e| format!("splash: {e}"))?;
     let [r, g, b] = rgb(bg);
     IOS_SCREENS
         .iter()
@@ -355,21 +347,13 @@ pub fn launch_images(png: &[u8], (w, h): (u32, u32), bg: &str) -> Result<Vec<(St
             let dw = w.min(cw) * ratio;
             let dh = (u64::from(dw) * u64::from(h) / u64::from(w.max(1))) as u32;
             // Contained in its box, as `object-fit` draws it by default.
-            let fit = (f64::from(dw) / f64::from(img.width())).min(f64::from(dh) / f64::from(img.height()));
-            let (iw, ih) = ((f64::from(img.width()) * fit) as u32, (f64::from(img.height()) * fit) as u32);
-            let mut screen = image::RgbaImage::from_pixel(sw, sh, image::Rgba([r, g, b, 255]));
-            let scaled = image::imageops::resize(&img, iw.max(1), ih.max(1), image::imageops::FilterType::Triangle);
-            image::imageops::overlay(
-                &mut screen,
-                &scaled,
-                i64::from((sw - iw) / 2),
-                i64::from(sh.saturating_sub(ih) / 2),
-            );
-            let rgb = image::DynamicImage::ImageRgba8(screen).to_rgb8();
-            let mut out = Vec::new();
-            png::PngEncoder::new_with_quality(&mut out, png::CompressionType::Fast, png::FilterType::Adaptive)
-                .write_image(&rgb, sw, sh, image::ExtendedColorType::Rgb8)
-                .map_err(|e| e.to_string())?;
+            let fit = (f64::from(dw) / f64::from(img.w)).min(f64::from(dh) / f64::from(img.h));
+            let (iw, ih) = ((f64::from(img.w) * fit) as u32, (f64::from(img.h) * fit) as u32);
+            let mut screen = Image::filled(sw, sh, [r, g, b, 255]);
+            let scaled = resize(&img, iw.max(1), ih.max(1));
+            overlay(&mut screen, &scaled, sw.saturating_sub(iw) / 2, sh.saturating_sub(ih) / 2);
+            // Fast: 21 screens of up to 2 K × 2.8 K, mostly one colour.
+            let out = encode(&screen, false, 1);
             let file = format!("apple-splash-{sw}x{sh}.png");
             let link = format!(
                 "<link rel=\"apple-touch-startup-image\" media=\"screen and (device-width: {cw}px) and \
@@ -1434,8 +1418,8 @@ mod tests {
     #[test]
     fn ios_launch_images_draw_the_splash_on_its_background_for_each_screen() {
         // A 40×20 red image, its box 200×100 CSS px.
-        let red = image::RgbaImage::from_pixel(40, 20, image::Rgba([255, 0, 0, 255]));
-        let png = aio_config::icon::png(red.as_raw(), 40, 20);
+        let red = crate::pixels::Image::filled(40, 20, [255, 0, 0, 255]);
+        let png = aio_config::icon::png(&red.px, 40, 20);
         let made = launch_images(&png, (200, 100), "#08f").unwrap();
         assert_eq!(made.len(), IOS_SCREENS.len());
         let (file, link, bytes) = &made[0];
@@ -1446,17 +1430,17 @@ mod tests {
              (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)\" \
              href=\"./apple-splash-640x1136.png\">"
         );
-        let img = image::load_from_memory(bytes).unwrap().to_rgb8();
-        assert_eq!((img.width(), img.height()), (640, 1136));
-        assert_eq!(img.get_pixel(0, 0).0, [0, 0x88, 0xff], "the splash's background");
-        assert_eq!(img.get_pixel(320, 568).0, [255, 0, 0], "the image, in the middle");
+        let img = crate::pixels::decode(bytes).unwrap();
+        assert_eq!((img.w, img.h, bytes[25]), (640, 1136, 2), "opaque RGB");
+        assert_eq!(img.at(0, 0), [0, 0x88, 0xff, 255], "the splash's background");
+        assert_eq!(img.at(320, 568), [255, 0, 0, 255], "the image, in the middle");
         // Drawn as the page draws it: 200 CSS px wide at 2x, 400 px.
-        assert_eq!(img.get_pixel(320 - 199, 568).0, [255, 0, 0]);
-        assert_eq!(img.get_pixel(320 - 201, 568).0, [0, 0x88, 0xff]);
+        assert_eq!(img.at(320 - 199, 568), [255, 0, 0, 255]);
+        assert_eq!(img.at(320 - 201, 568), [0, 0x88, 0xff, 255]);
         // No wider than a screen narrower than its box.
         let narrow = launch_images(&png, (500, 250), "#fff").unwrap();
-        let img = image::load_from_memory(&narrow[0].2).unwrap().to_rgb8();
-        assert_eq!(img.get_pixel(0, 568).0, [255, 0, 0], "edge to edge");
+        let img = crate::pixels::decode(&narrow[0].2).unwrap();
+        assert_eq!(img.at(0, 568), [255, 0, 0, 255], "edge to edge");
         assert!(launch_images(b"not a png", (1, 1), "#fff").unwrap_err().starts_with("splash:"));
     }
 

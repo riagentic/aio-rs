@@ -35,9 +35,9 @@ object = { version = "0.39", default-features = false, features = ["read", "std"
 # ax dev's hot-patch: the jump table the app applies (its own type).
 aio-hotpatch = { workspace = true }
 rustc-demangle = "0.1"
-# The default app icon's PNG; an app's own icon scaled for the exe's .ico.
+# PNGs read and written (`pixels`): an app's own icon and splash, ax shot's
+# screenshots; the default app icon's PNG.
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
-image = { version = "0.25", default-features = false, features = ["png"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # `ax lint`: Rust parsed as the compiler parses it; rsx! with air's own parser (reload.rs).
 syn = { version = "2", features = ["full", "visit"] }

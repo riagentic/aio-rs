@@ -6,8 +6,8 @@
 //! records one. A channel may move by `--threshold` (0-255, default 2:
 //! antialiasing) and a share `--max-diff` (0-1, default 0) of the pixels
 //! may differ.
+use crate::pixels::Image;
 use aio::serde_json::json;
-use image::RgbaImage;
 use std::path::{Path, PathBuf};
 
 /// How far two shots may differ and still be the same.
@@ -39,13 +39,12 @@ pub fn tolerance(threshold: Option<&str>, max_diff: Option<&str>) -> Result<Tole
 /// How `now` differs from `base` beyond `tol` (pure); `None`: the same.
 /// A size change is said on its own: every pixel "differing" would send the
 /// reader looking for a change that isn't there.
-pub fn differs(now: &RgbaImage, base: &RgbaImage, tol: Tolerance) -> Option<String> {
-    if now.dimensions() != base.dimensions() {
-        let ((w, h), (bw, bh)) = (now.dimensions(), base.dimensions());
-        return Some(format!("size changed: {bw}x{bh} baseline, {w}x{h} now"));
+pub fn differs(now: &Image, base: &Image, tol: Tolerance) -> Option<String> {
+    if (now.w, now.h) != (base.w, base.h) {
+        return Some(format!("size changed: {}x{} baseline, {}x{} now", base.w, base.h, now.w, now.h));
     }
-    let worst = |(a, b): (&image::Rgba<u8>, &image::Rgba<u8>)| a.0.iter().zip(b.0).map(|(x, y)| x.abs_diff(y)).max();
-    let deltas: Vec<u8> = now.pixels().zip(base.pixels()).filter_map(worst).collect();
+    let worst = |(a, b): (&[u8], &[u8])| a.iter().zip(b).map(|(x, y)| x.abs_diff(*y)).max();
+    let deltas: Vec<u8> = now.px.chunks(4).zip(base.px.chunks(4)).filter_map(worst).collect();
     let n = deltas.iter().filter(|d| **d > tol.threshold).count();
     let ratio = if deltas.is_empty() { 0.0 } else { n as f64 / deltas.len() as f64 };
     (ratio > tol.max_ratio).then(|| {
@@ -54,10 +53,8 @@ pub fn differs(now: &RgbaImage, base: &RgbaImage, tol: Tolerance) -> Option<Stri
     })
 }
 
-fn decode(png: &[u8], what: &str) -> Result<RgbaImage, String> {
-    image::load_from_memory_with_format(png, image::ImageFormat::Png)
-        .map(|i| i.to_rgba8())
-        .map_err(|e| format!("{what}: not a PNG ({e})"))
+fn decode(png: &[u8], what: &str) -> Result<Image, String> {
+    crate::pixels::decode(png).map_err(|e| format!("{what}: not a PNG ({e})"))
 }
 
 /// `--size WxH`: CSS px, each 1 to 16384.
@@ -205,8 +202,8 @@ mod tests {
         assert_eq!(spin, "running");
     }
 
-    fn img(w: u32, h: u32, px: [u8; 4]) -> RgbaImage {
-        RgbaImage::from_pixel(w, h, image::Rgba(px))
+    fn img(w: u32, h: u32, px: [u8; 4]) -> Image {
+        Image::filled(w, h, px)
     }
 
     #[test]
@@ -217,7 +214,7 @@ mod tests {
         assert_eq!(differs(&base, &base, t), None);
         assert_eq!(differs(&img(10, 10, [102, 99, 100, 255]), &base, t), None, "antialiasing is the same");
         let mut moved = base.clone();
-        moved.put_pixel(3, 3, image::Rgba([0, 100, 100, 255]));
+        moved.px[(3 * 10 + 3) * 4..][..4].copy_from_slice(&[0, 100, 100, 255]);
         assert_eq!(differs(&moved, &base, t).unwrap(), "1 of 100 pixels differ (1.00%, largest channel change 100)");
         assert_eq!(differs(&moved, &base, tolerance(None, Some("0.01")).unwrap()), None, "within its share");
         assert_eq!(differs(&moved, &base, tolerance(Some("100"), None).unwrap()), None, "within its threshold");
@@ -232,8 +229,7 @@ mod tests {
 
     #[test]
     fn a_shot_is_taken_checked_and_recorded_over_the_protocol() {
-        let mut png = vec![];
-        img(4, 4, [9, 9, 9, 255]).write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+        let png = aio_config::icon::png(&img(4, 4, [9, 9, 9, 255]).px, 4, 4);
         use base64::Engine;
         let data = base64::engine::general_purpose::STANDARD.encode(&png);
         let answers = crate::cdp::tests::Answers::from([
@@ -276,9 +272,7 @@ mod tests {
             (said["width"].as_u64(), said["height"].as_u64(), said["file"].as_str()),
             (Some(4), Some(4), out.to_str())
         );
-        let mut other = vec![];
-        img(4, 4, [200, 9, 9, 255]).write_to(&mut std::io::Cursor::new(&mut other), image::ImageFormat::Png).unwrap();
-        std::fs::write(&base, other).unwrap();
+        std::fs::write(&base, aio_config::icon::png(&img(4, 4, [200, 9, 9, 255]).px, 4, 4)).unwrap();
         let e = run(&out, (port, 0), (None, false, None), Baseline::Check(&base), t, false).unwrap_err();
         assert!(e.contains("16 of 16 pixels differ") && e.contains("now.png"), "{e}");
     }

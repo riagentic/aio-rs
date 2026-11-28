@@ -41,6 +41,7 @@ mod mux;
 #[cfg(unix)]
 mod package;
 mod pin;
+mod pixels;
 mod places;
 mod platform;
 mod prebuilt;

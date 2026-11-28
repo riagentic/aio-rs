@@ -34,13 +34,8 @@ pub fn icon_ico(name: &str, hue: u16) -> Vec<u8> {
 /// The app's own `icon.png` as a Windows `.ico`, scaled to each of
 /// [`ICO_SIZES`] (an `.ico` image is at most 256 px).
 pub fn ico_from_png(png_bytes: &[u8]) -> Result<Vec<u8>, String> {
-    let img = image::load_from_memory_with_format(png_bytes, image::ImageFormat::Png)
-        .map_err(|e| format!("icon.png: {e}"))?
-        .to_rgba8();
-    Ok(ico(&ICO_SIZES.map(|s| {
-        let scaled = image::imageops::resize(&img, s, s, image::imageops::FilterType::Lanczos3);
-        (s, png(scaled.as_raw(), s, s))
-    })))
+    let img = crate::pixels::decode(png_bytes).map_err(|e| format!("icon.png: {e}"))?;
+    Ok(ico(&ICO_SIZES.map(|s| (s, png(&crate::pixels::resize(&img, s, s).px, s, s)))))
 }
 
 /// The `windres` that makes an object for a Windows exe on CPU `arch`
@@ -118,44 +113,28 @@ pub fn icon_icns(name: &str, hue: u16) -> Vec<u8> {
 /// The app's own `icon.png` as an `.icns`: scaled to each slot it is at
 /// least as large as (a slot it can't fill is left to macOS to scale).
 pub fn icns_from_png(png_bytes: &[u8]) -> Result<Vec<u8>, String> {
-    let img = image::load_from_memory_with_format(png_bytes, image::ImageFormat::Png)
-        .map_err(|e| format!("icon.png: {e}"))?
-        .to_rgba8();
-    let edge = img.width().min(img.height());
-    Ok(icns(|s| {
-        (s <= edge).then(|| {
-            let scaled = image::imageops::resize(&img, s, s, image::imageops::FilterType::Lanczos3);
-            png(scaled.as_raw(), s, s)
-        })
-    }))
+    let img = crate::pixels::decode(png_bytes).map_err(|e| format!("icon.png: {e}"))?;
+    let edge = img.w.min(img.h);
+    Ok(icns(|s| (s <= edge).then(|| png(&crate::pixels::resize(&img, s, s).px, s, s))))
 }
 
 /// The iPhone's 1024 px icon from `png_bytes` (the app's own, else None:
 /// the monogram drawn full-bleed): opaque RGB, as the App Store takes it
 /// (iOS rounds the corners itself); a transparent pixel goes onto white.
 pub fn ios_icon(png_bytes: Option<&[u8]>, name: &str, hue: u16) -> Result<Vec<u8>, String> {
+    use crate::pixels::{Image, decode, encode, overlay, resize};
     const S: u32 = 1024;
     let img = match png_bytes {
-        Some(b) => {
-            let img = image::load_from_memory_with_format(b, image::ImageFormat::Png)
-                .map_err(|e| format!("icon.png: {e}"))?
-                .to_rgba8();
-            image::imageops::resize(&img, S, S, image::imageops::FilterType::Lanczos3)
-        }
+        Some(b) => resize(&decode(b).map_err(|e| format!("icon.png: {e}"))?, S, S),
         None => {
             let mut px = aio_config::icon::pixels(name, hue, S);
             px.chunks_mut(4).for_each(|p| p[3] = 255);
-            image::RgbaImage::from_raw(S, S, px).ok_or("the monogram's size")?
+            Image { w: S, h: S, px }
         }
     };
-    let rgb = image::RgbImage::from_fn(S, S, |x, y| {
-        let p = img.get_pixel(x, y).0;
-        let a = u16::from(p[3]);
-        image::Rgb(std::array::from_fn(|i| ((u16::from(p[i]) * a + 255 * (255 - a)) / 255) as u8))
-    });
-    let mut out = std::io::Cursor::new(Vec::new());
-    rgb.write_to(&mut out, image::ImageFormat::Png).map_err(|e| e.to_string())?;
-    Ok(out.into_inner())
+    let mut white = Image::filled(S, S, [255; 4]);
+    overlay(&mut white, &img, 0, 0);
+    Ok(encode(&white, false, 9))
 }
 
 /// What to say about the icons in app folder `dir` (aio's hints): the one
@@ -167,7 +146,11 @@ pub fn hints(dir: &Path) -> Vec<String> {
     let mut said = vec![];
     match std::fs::read(&want) {
         Ok(png) => match png_size(&png) {
-            None => said.push(format!("{} is not a PNG: the app does not build", want.display())),
+            None => said.push(format!(
+                "{} is not a PNG: the Windows, macOS, iOS and web builds refuse it, Linux's show no icon. \
+                 Export it as a PNG, 512×512",
+                want.display()
+            )),
             Some((w, h)) if w != h => said.push(format!(
                 "{} is {w}×{h}: an icon is square; each package draws it squeezed to one. Ship it 512×512",
                 want.display()
@@ -213,17 +196,18 @@ mod tests {
 
     #[test]
     fn the_iphone_icon_is_1024_px_and_opaque() {
-        let rgb = |b: Vec<u8>| image::load_from_memory(&b).unwrap();
-        let mono = rgb(ios_icon(None, "Notes", 61).unwrap());
-        assert_eq!((mono.width(), mono.height(), mono.color()), (1024, 1024, image::ColorType::Rgb8));
-        let corner = mono.to_rgb8().get_pixel(0, 0).0;
-        assert_ne!(corner, [255, 255, 255], "full-bleed: iOS rounds the corners");
+        // RGB, no alpha (colour type 2): what the App Store takes.
+        let rgb = |b: Vec<u8>| (b[25], crate::pixels::decode(&b).unwrap());
+        let (color, mono) = rgb(ios_icon(None, "Notes", 61).unwrap());
+        assert_eq!((mono.w, mono.h, color), (1024, 1024, 2));
+        assert_ne!(mono.at(0, 0), [255, 255, 255, 255], "full-bleed: iOS rounds the corners");
         // An own icon with a transparent pixel: scaled, that pixel white.
-        let mut own = image::RgbaImage::from_pixel(8, 8, image::Rgba([10, 20, 30, 255]));
-        own.put_pixel(0, 0, image::Rgba([0, 0, 0, 0]));
-        let own = rgb(ios_icon(Some(&aio_config::icon::png(own.as_raw(), 8, 8)), "x", 0).unwrap());
-        assert_eq!((own.width(), own.color()), (1024, image::ColorType::Rgb8));
-        assert_eq!(own.to_rgb8().get_pixel(1023, 1023).0, [10, 20, 30]);
+        let mut own = crate::pixels::Image::filled(8, 8, [10, 20, 30, 255]);
+        own.px[..4].copy_from_slice(&[0; 4]);
+        let (color, own) = rgb(ios_icon(Some(&aio_config::icon::png(&own.px, 8, 8)), "x", 0).unwrap());
+        assert_eq!((own.w, color), (1024, 2));
+        assert_eq!(own.at(1023, 1023), [10, 20, 30, 255]);
+        assert_eq!(own.at(0, 0), [255, 255, 255, 255]);
     }
 
     #[test]
