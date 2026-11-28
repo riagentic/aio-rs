@@ -2253,13 +2253,15 @@ impl Core {
         }
         // D6: another writer (a second process, a tool) changed the log
         // under us: our state no longer follows it, so stop instead of forking.
-        let newer: bool = self
-            .db
-            .conn()
-            .with("SELECT EXISTS (SELECT 1 FROM log WHERE cell = ?1 AND seq > ?2)", |s| {
-                s.query_row(params![k.id, self.seq as i64], |r| r.get(0))
-            })
-            .map_err(db)?;
+        // A database in memory has no other writer.
+        let newer: bool = !self.db.in_memory()
+            && self
+                .db
+                .conn()
+                .with("SELECT EXISTS (SELECT 1 FROM log WHERE cell = ?1 AND seq > ?2)", |s| {
+                    s.query_row(params![k.id, self.seq as i64], |r| r.get(0))
+                })
+                .map_err(db)?;
         if newer {
             eprintln!(
                 "[aio] storage: another writer added to {}'s log after event {}; refusing writes",
