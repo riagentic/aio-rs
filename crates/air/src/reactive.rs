@@ -70,11 +70,11 @@ struct Node {
     value: Option<Rc<dyn Any>>,
     /// A signal's subscribers, with the run they subscribed in (a stale
     /// entry is dropped when next notified: no removal on every re-run).
-    subs: Vec<(Key, u32)>,
+    subs: Few<(Key, u32)>,
     /// An effect's body, and its run count.
     run: Option<Run>,
     runs: u32,
-    deps: Vec<Key>,
+    deps: Few<Key>,
     owned: Vec<Key>,
     cleanups: Vec<Box<dyn FnOnce()>>,
     extra: Option<Box<Extra>>,
@@ -90,6 +90,54 @@ struct Node {
     writes: u32,
     /// The registries that end what this owner has ([`owner_ends`]).
     ends: u8,
+}
+
+/// A list whose one item is held in place: most signals have one reader
+/// and most holes read one signal, so neither allocates for it.
+#[derive(Default)]
+enum Few<T> {
+    #[default]
+    None,
+    One(T),
+    Many(Vec<T>),
+}
+
+impl<T: Copy> Few<T> {
+    fn push(&mut self, v: T) {
+        match self {
+            Few::None => *self = Few::One(v),
+            Few::One(a) => *self = Few::Many(vec![*a, v]),
+            Few::Many(m) => m.push(v),
+        }
+    }
+
+    /// Only the items `keep` says.
+    fn retain(&mut self, keep: impl Fn(&T) -> bool) {
+        match self {
+            Few::One(a) if !keep(a) => *self = Few::None,
+            Few::Many(m) => m.retain(keep),
+            _ => {}
+        }
+    }
+
+    /// Emptied, a list's room kept for the next run's.
+    fn clear(&mut self) {
+        match self {
+            Few::Many(m) => m.clear(),
+            _ => *self = Few::None,
+        }
+    }
+}
+
+impl<T> std::ops::Deref for Few<T> {
+    type Target = [T];
+    fn deref(&self) -> &[T] {
+        match self {
+            Few::None => &[],
+            Few::One(a) => std::slice::from_ref(a),
+            Few::Many(m) => m,
+        }
+    }
 }
 
 /// AIR's guard (`signal.ts:418`): this many flush rounds in a row is a loop.
@@ -299,8 +347,8 @@ fn dispose_then(k: Key, soon: bool) {
             && !n.dirty;
         if bare {
             n.live = false;
-            n.subs = vec![];
-            n.deps = vec![];
+            n.subs = Few::None;
+            n.deps = Few::None;
             rt.free.push(k.idx);
         }
         bare
@@ -317,8 +365,8 @@ fn dispose_then(k: Key, soon: bool) {
             n.live = false;
             let was = std::mem::take(&mut n.dirty);
             trash.push((n.value.take(), n.run.take(), n.extra.as_mut().map(|e| std::mem::take(&mut e.ctx))));
-            n.subs = vec![];
-            n.deps = vec![];
+            n.subs = Few::None;
+            n.deps = Few::None;
             stack.append(&mut n.owned);
             if let Some(e) = n.extra.take() {
                 stack.extend(e.kept);
@@ -394,8 +442,8 @@ fn track(s: Key) {
         // A signal never written keeps its readers' old runs: drop them as it doubles.
         let len = sig.subs.len();
         if len >= 64 && len.is_power_of_two() {
-            let subs = std::mem::take(&mut sig.subs);
-            let live = subs.into_iter().filter(|(e, r)| rt.node(*e).is_some_and(|n| n.runs == *r)).collect();
+            let mut live = std::mem::take(&mut sig.subs);
+            live.retain(|(e, r)| rt.node(*e).is_some_and(|n| n.runs == *r));
             if let Some(sig) = rt.node_mut(s) {
                 sig.subs = live;
             }
@@ -414,7 +462,7 @@ fn notify(s: Key, checked: bool) {
             let what = if k == Kind::Memo { "a memo" } else { "a view draws (a hole of rsx!)" };
             return Err(what);
         }
-        let subs = match rt.node_mut(s) {
+        let mut live = match rt.node_mut(s) {
             Some(n) => {
                 n.writes = n.writes.wrapping_add(1);
                 std::mem::take(&mut n.subs)
@@ -422,8 +470,7 @@ fn notify(s: Key, checked: bool) {
             None => return Ok(false),
         };
         // Only subscriptions of an effect's current run stay.
-        let live: Vec<(Key, u32)> =
-            subs.into_iter().filter(|(e, r)| rt.node(*e).is_some_and(|n| n.runs == *r)).collect();
+        live.retain(|(e, r)| rt.node(*e).is_some_and(|n| n.runs == *r));
         let deaf = |e: Key| rt.running == Some(e) && rt.node(e).is_some_and(|n| n.quiet);
         let woken: Vec<(Key, u32)> = live.iter().copied().filter(|(e, _)| !deaf(*e)).collect();
         for (e, _) in &woken {

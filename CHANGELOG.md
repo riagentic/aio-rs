@@ -92,6 +92,9 @@ version may break things.
   its calls waits. With the changes above, a change reaching five copies
   of a 50 000-item cell (one process, loopback) takes 24 ms instead of
   52 ms; of a 5 000-item one, 2.5 ms instead of 7.
+- air keeps a signal's one reader and a hole's one read in place, with no
+  list allocated for them: a 1000-row table is made 5% faster (2 fewer
+  allocations a row) and replaced 9% faster.
 - The JS client keeps a cell's copy in `storage` once per `KEEP_MS`
   (500 ms) for new states, and at once for a call made or answered and
   as the page hides or goes: a patch of a 5000-row cell cost 0.5 ms of
