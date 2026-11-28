@@ -226,21 +226,20 @@ pub fn run(t: &crate::target::Target, bin: &Path, args: &[String], asked: Option
         cmd.env("AIORT_CDP", p.to_string());
     }
     let mut child = cmd.spawn().map_err(|e| format!("can't start {}: {e}", bin.display()))?;
+    let pid = child.id();
     use std::io::IsTerminal;
     let user = ["USER", "USERNAME"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()));
     let mut rec = json!({
         "by": "aio start", "user": user, "terminal": std::io::stdin().is_terminal(),
-        "at": since, "bin": bin, "args": args, "display": asked, "pid": child.id(),
+        "at": since, "bin": bin, "args": args, "display": asked, "pid": pid,
     });
     let write = |rec: &Value| aio::paths::write_atomic(&plan.logs.join(RECORD), rec.to_string().as_bytes(), false);
     write(&rec).map_err(|e| format!("{}: {e}", plan.logs.join(RECORD).display()))?;
     // `--no-wait` (`--wait 0`): spawned is all; its display goes on with it.
     if wait.is_zero() {
         std::mem::forget(nested);
-        return Ok(format!(
-            "{name}: spawned (pid {}), not waited for: `ax status {name}` says when it is up",
-            child.id()
-        ));
+        reap(child);
+        return Ok(format!("{name}: spawned (pid {pid}), not waited for: `ax status {name}` says when it is up"));
     }
     let end = Instant::now() + wait;
     loop {
@@ -252,10 +251,11 @@ pub fn run(t: &crate::target::Target, bin: &Path, args: &[String], asked: Option
             Some(Ok(_)) if !ready && Instant::now() >= end => {
                 // Still running: its display goes on with it, as on `--no-wait`.
                 std::mem::forget(nested);
+                reap(child);
                 return Err(format!(
                     "{name}: up, but its window isn't ready after {} s (pid {}): `ax logs {name}`, {} say why",
                     wait.as_secs(),
-                    child.id(),
+                    pid,
                     log.display()
                 ));
             }
@@ -265,6 +265,7 @@ pub fn run(t: &crate::target::Target, bin: &Path, args: &[String], asked: Option
                 _ = write(&rec);
                 // The app holds it now; it ends with its last window.
                 std::mem::forget(nested);
+                reap(child);
                 let cdp = cdp.map_or(String::new(), |p| format!(" (DevTools protocol on 127.0.0.1:{p})"));
                 return Ok(format!("{name}: started in {took:.1} s: {line}{cdp}"));
             }
@@ -273,17 +274,24 @@ pub fn run(t: &crate::target::Target, bin: &Path, args: &[String], asked: Option
             }
             None if Instant::now() >= end => {
                 std::mem::forget(nested);
+                reap(child);
                 return Err(format!(
                     "{name}: not up after {} s (pid {}, still running): `ax status {name}`, `ax logs {name}`, \
                      {} say why; `ax stop {name}` ends it",
                     wait.as_secs(),
-                    child.id(),
+                    pid,
                     log.display()
                 ));
             }
             None => std::thread::sleep(Duration::from_millis(100)),
         }
     }
+}
+
+/// Wait for `child` in the background once it is the app's own: a
+/// long-lived ax (`ax watch`, `ax control`) leaves no zombie per restart.
+fn reap(mut child: std::process::Child) {
+    std::thread::spawn(move || child.wait());
 }
 
 /// `ax start --all` and `ax restart --all` (aio: a project's components,
@@ -658,6 +666,19 @@ mod tests {
         while aio::paths::running(&p.data) {
             assert!(std::time::Instant::now() < end, "still running after the stop");
             std::thread::sleep(Duration::from_millis(20));
+        }
+        // Each stopped app is waited for, no zombie left in this process.
+        #[cfg(target_os = "linux")]
+        for pid in [&rec["pid"], &rec2["pid"]] {
+            let zombie = || {
+                let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+                stat.rsplit(')').next().is_some_and(|s| s.trim_start().starts_with('Z'))
+            };
+            let end = std::time::Instant::now() + Duration::from_secs(5);
+            while zombie() && std::time::Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            assert!(!zombie(), "pid {pid} left a zombie");
         }
     }
 
