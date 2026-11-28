@@ -387,6 +387,9 @@ app and all its data:
   data is, and the next one tries again.
 - One release is staged at a time (`staging.lock`): the background
   check, the `updates` cell's `apply` and `ax update` take turns.
+- A helper killed while it waits for the first boot is replaced: the new
+  version's start finds no helper alive and starts one to watch it, which
+  rolls it back as above if it never opens.
 
 Where each OS keeps it:
 

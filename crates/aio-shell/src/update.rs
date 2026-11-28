@@ -334,6 +334,16 @@ pub fn on_start(cfg: &aio::config::Config, version: &str, dirs: &aio::paths::App
     let id = &cfg.app.id;
     let d = dir(id);
     if settle(&d, id, version, dirs)? {
+        // A first boot no helper watches (the one that swapped it in was
+        // killed): watched again, so one that never opens is rolled back.
+        if let Some(from) = unwatched(&d, version) {
+            let args: Vec<String> = std::env::args().skip(1).collect();
+            let (log, how) = (dirs.logs.join("update.log"), (supervised(cfg), Some(std::process::id())));
+            match spawn_helper(&d, id, &from, version, &args, &log, how) {
+                Ok(()) => eprintln!("[aio] no helper watches this first start of {version}: one watches it again"),
+                Err(e) => eprintln!("[aio] no helper watches this first start of {version}, and none could start: {e}"),
+            }
+        }
         return Ok(Next::Boot);
     }
     if !installed(id) {
@@ -383,7 +393,7 @@ pub fn on_start(cfg: &aio::config::Config, version: &str, dirs: &aio::paths::App
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (log, by_supervisor) = (dirs.logs.join("update.log"), supervised(cfg));
     let at = Install { id, from: version, to: &to, fresh: how == "retire", keep: cfg.updates.keep };
-    install(&d, dirs, &at, || spawn_helper(&d, id, version, &to, &args, &log, by_supervisor))
+    install(&d, dirs, &at, || spawn_helper(&d, id, version, &to, &args, &log, (by_supervisor, None)))
 }
 
 /// What a start found of an update before it, settled: a swap not made or
@@ -464,6 +474,17 @@ fn settle(d: &Path, id: &str, version: &str, dirs: &aio::paths::AppDirs) -> io::
     eprintln!("[aio] update failed: {why}");
     aio::report::problem("update:failed", &why);
     Ok(true)
+}
+
+/// The version before `version` (the journal's `from`), when this start is
+/// `version`'s first boot after an update and no swap helper is alive to
+/// watch it ([`crate::swap::READY`] holds its pid).
+fn unwatched(d: &Path, version: &str) -> Option<String> {
+    let p = read_json::<aio::serde_json::Value>(&d.join("pending.json")).filter(|p| p["to"] == version)?;
+    let helper = std::fs::read_to_string(d.join(crate::swap::READY)).ok().and_then(|s| s.trim().parse::<u32>().ok());
+    let watched = helper.is_some_and(|h| h != std::process::id() && aio::lifecycle::alive(h));
+    let from = p["from"].as_str().filter(|f| up::parse_version(f).is_some())?;
+    (d.join("first-boot").exists() && !watched).then(|| from.to_string())
 }
 
 /// One install, as its journal says it.
@@ -638,29 +659,37 @@ fn prune_backups(dir: &Path) {
     }
 }
 
-/// The swap helper: plain `sh`, every value an argument. It waits for
-/// the old app to exit, switches `current`, starts the new version (with the
-/// app's arguments, the ones after the sixth) and waits for it to claim
-/// `first-boot`, starting it once more if it exits first ([`crate::swap::BOOTS`]);
-/// else it claims it (`update-failed`), stops the new version, switches back
-/// and starts the old one. A switch that fails leaves `swap-failed`.
+/// The swap helper: plain `sh`, every value an argument. It says its pid
+/// (`swap.ready`), waits for the old app to exit, switches `current`,
+/// starts the new version (with the app's arguments, the ones after the
+/// seventh) and waits for it to claim `first-boot`, starting it once more
+/// if it exits first ([`crate::swap::BOOTS`]); else it claims it
+/// (`update-failed`), stops the new version, switches back and starts the
+/// old one. A switch that fails leaves `swap-failed`. With a seventh, the
+/// pid of the new version already running (its start found no helper), it
+/// only watches that one, as it would one it started.
 #[cfg(target_os = "linux")]
 const HELPER: &str = r#"
-parent=$1; dir=$2; new=$3; old=$4; bin=$5; wait=$6
-shift 6
-while kill -0 "$parent" 2>/dev/null; do sleep 0.2; done
+parent=$1; dir=$2; new=$3; old=$4; bin=$5; wait=$6; pid=$7
+shift 7
+echo $$ > "$dir/swap.ready"
 flip() { ln -sfn "versions/$1" "$dir/current.next" && mv -T "$dir/current.next" "$dir/current"; }
-if ! flip "$new"; then
-  echo "ax update: could not switch to $new" >&2
-  mv "$dir/first-boot" "$dir/swap-failed" 2>/dev/null
-  exec "$dir/current/$bin" "$@" >/dev/null 2>&1
+if [ -z "$pid" ]; then
+  while kill -0 "$parent" 2>/dev/null; do sleep 0.2; done
+  if ! flip "$new"; then
+    echo "ax update: could not switch to $new" >&2
+    mv "$dir/first-boot" "$dir/swap-failed" 2>/dev/null
+    exec "$dir/current/$bin" "$@" >/dev/null 2>&1
+  fi
 fi
 i=0
 boot=0
 while [ "$boot" -lt 2 ]; do
   boot=$((boot+1))
-  "$dir/current/$bin" "$@" >/dev/null 2>&1 &
-  pid=$!
+  if [ "$boot" -gt 1 ] || [ -z "$pid" ]; then
+    "$dir/current/$bin" "$@" >/dev/null 2>&1 &
+    pid=$!
+  fi
   while [ -e "$dir/first-boot" ] && [ "$i" -lt "$wait" ] && kill -0 "$pid" 2>/dev/null; do sleep 0.2; i=$((i+1)); done
   [ -e "$dir/first-boot.back" ] && echo "ax update: $new asked for $old" >&2 && break
   { [ -e "$dir/first-boot" ] && [ "$i" -lt "$wait" ] && ! kill -0 "$pid" 2>/dev/null; } || break
@@ -680,7 +709,8 @@ wait "$pid"
 
 /// macOS and Windows: the swap helper, run from the staged new version.
 /// `by_supervisor`: it swaps and watches the first boot, but the supervisor
-/// starts each version.
+/// starts each version. `running`: the new version, in place and running
+/// as that pid, only watched.
 #[cfg(not(target_os = "linux"))]
 fn spawn_helper(
     dir: &Path,
@@ -689,12 +719,12 @@ fn spawn_helper(
     to: &str,
     args: &[String],
     log: &Path,
-    by_supervisor: bool,
+    how: (bool, Option<u32>),
 ) -> io::Result<()> {
     let place = place(bin).ok_or_else(|| io::Error::other("not installed"))?;
     let staged = staged_version(dir, to, bin).ok_or_else(|| io::Error::other(format!("{to} is not staged whole")))?;
     let (place, staged) = with_runtime(place, staged);
-    swap_helper(dir, bin, args, log, by_supervisor, place, staged)
+    swap_helper(dir, bin, args, log, how, place, staged)
 }
 
 /// Windows: an offline build's exe goes in place with the runtime beside
@@ -718,13 +748,14 @@ fn with_runtime(
 }
 
 /// Start [`crate::swap`]'s helper from `helper` (the staged new version):
-/// it puts `new` in the app's place `live` and starts `launch` there.
+/// it puts `new` in the app's place `live` and starts `launch` there (`how`:
+/// by a supervisor, and the pid of a new version only to watch).
 fn swap_helper(
     dir: &Path,
     bin: &str,
     args: &[String],
     log: &Path,
-    by_supervisor: bool,
+    (by_supervisor, running): (bool, Option<u32>),
     (live, launch): (PathBuf, PathBuf),
     (new, helper): (PathBuf, PathBuf),
 ) -> io::Result<()> {
@@ -739,6 +770,7 @@ fn swap_helper(
         wait: FIRST_BOOT,
         args: args.to_vec(),
         by_supervisor,
+        running,
     };
     let err = std::fs::OpenOptions::new().create(true).append(true).open(log)?;
     let mut cmd = crate::swap::command(&helper, &plan)?;
@@ -772,8 +804,9 @@ fn helper_up(mut child: std::process::Child, ready: &Path, wait: Duration) -> io
     Ok(())
 }
 
-/// Linux: the swap helper ([`HELPER`]). `by_supervisor`: no helper; `current`
-/// is switched now, the supervisor starts the new version once this one
+/// Linux: the swap helper ([`HELPER`]). `how`: (by a supervisor, the pid of
+/// a new version only to watch). By a supervisor: no helper; `current` is
+/// switched now, the supervisor starts the new version once this one
 /// exits, and [`supervised_start`] takes it back if that never boots. An
 /// AppImage is one file, replaced as on Windows ([`crate::swap`]).
 #[cfg(target_os = "linux")]
@@ -784,16 +817,20 @@ fn spawn_helper(
     to: &str,
     args: &[String],
     log: &Path,
-    by_supervisor: bool,
+    (by_supervisor, running): (bool, Option<u32>),
 ) -> io::Result<()> {
     if let Some(live) = appimage() {
         let new = staged_binary(&dir.join("versions").join(to), bin)
             .filter(|f| f.is_file())
             .ok_or_else(|| io::Error::other(format!("{to} is not staged whole")))?;
-        return swap_helper(dir, bin, args, log, by_supervisor, (live.clone(), live), (new.clone(), new));
+        return swap_helper(dir, bin, args, log, (by_supervisor, running), (live.clone(), live), (new.clone(), new));
     }
     if by_supervisor {
-        return flip(dir, to);
+        return match running {
+            None => flip(dir, to),
+            // Watched by its supervisor's restarts already (`supervised_start`).
+            Some(_) => Ok(()),
+        };
     }
     let err = std::fs::OpenOptions::new().create(true).append(true).open(log)?;
     let ticks = (FIRST_BOOT.as_millis() / 200).to_string();
@@ -802,7 +839,7 @@ fn spawn_helper(
     cmd.args(["-c", HELPER, "aio-update"])
         .arg(&parent)
         .arg(dir)
-        .args([to, from, bin, &ticks])
+        .args([to, from, bin, &ticks, &running.map_or(String::new(), |p| p.to_string())])
         .args(args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -2310,7 +2347,7 @@ mod tests {
         Command::new("/bin/sh")
             .args(["-c", HELPER, "aio-update", &pid])
             .arg(d)
-            .args(["2.0.0", "1.0.0", "app", ticks, "a file.md", "--x"])
+            .args(["2.0.0", "1.0.0", "app", ticks, "", "a file.md", "--x"])
             .status()
             .unwrap()
     }
@@ -2342,7 +2379,7 @@ mod tests {
         let d = t.path();
         let ran = d.join("ran");
         fake(d, &[("1.0.0", ""), ("2.0.0", &format!("echo new >> '{}'", ran.display()))]);
-        spawn_helper(d, "app", "1.0.0", "2.0.0", &[], &d.join("update.log"), true).unwrap();
+        spawn_helper(d, "app", "1.0.0", "2.0.0", &[], &d.join("update.log"), (true, None)).unwrap();
         assert_eq!(std::fs::read_link(d.join("current")).unwrap(), Path::new("versions/2.0.0"));
         std::thread::sleep(Duration::from_millis(200));
         assert!(!ran.exists() && !d.join("update.log").exists(), "no helper, nothing started");
@@ -2358,6 +2395,54 @@ mod tests {
         assert_eq!(second_start(d, "2.0.0").unwrap(), None);
         std::fs::remove_file(d.join("first-boot")).unwrap();
         assert_eq!(second_start(d, "2.0.0").unwrap(), None);
+    }
+
+    /// The helper killed while it waits for the new version's first boot:
+    /// nothing would ever roll a broken new version back. Its next start
+    /// finds no helper alive and has one watch it again, which rolls it back.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_first_boot_whose_helper_was_killed_is_watched_again() {
+        let t = tempfile::tempdir().unwrap();
+        let d = t.path();
+        let mark = d.join("ran");
+        fake(d, &[("1.0.0", &format!("echo old \"$1\" >> '{}'", mark.display())), ("2.0.0", "exec sleep 5")]);
+        std::fs::write(d.join("first-boot"), "2.0.0").unwrap();
+        write_json(&d.join("pending.json"), &aio::serde_json::json!({ "from": "1.0.0", "to": "2.0.0" })).unwrap();
+        let mut gone = Command::new("true").spawn().unwrap();
+        let parent = gone.id().to_string();
+        gone.wait().unwrap();
+        let mut helper = Command::new("/bin/sh")
+            .args(["-c", HELPER, "aio-update", &parent])
+            .arg(d)
+            .args(["2.0.0", "1.0.0", "app", "600", "", "a file.md"])
+            .spawn()
+            .unwrap();
+        let end = std::time::Instant::now() + Duration::from_secs(5);
+        while std::fs::read_link(d.join("current")).ok().as_deref() != Some(Path::new("versions/2.0.0")) {
+            assert!(std::time::Instant::now() < end, "never switched");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(unwatched(d, "2.0.0"), None, "its helper is alive");
+        helper.kill().unwrap();
+        helper.wait().unwrap();
+        assert_eq!(unwatched(d, "2.0.0").as_deref(), Some("1.0.0"), "no helper watches it now");
+        // The new version is broken: it never opens its window. The user starts it again.
+        std::fs::write(d.join("versions/2.0.0/app"), "#!/bin/sh\nexit 3\n").unwrap();
+        let mut started = Command::new(d.join("current/app")).spawn().unwrap();
+        let pid = started.id();
+        let reaped = std::thread::spawn(move || started.wait());
+        let args = ["a file.md".to_string()];
+        spawn_helper(d, "app", "1.0.0", "2.0.0", &args, &d.join("update.log"), (false, Some(pid))).unwrap();
+        reaped.join().unwrap().unwrap();
+        let end = std::time::Instant::now() + Duration::from_secs(10);
+        while !std::fs::read_to_string(&mark).is_ok_and(|m| m.contains("old")) {
+            assert!(std::time::Instant::now() < end, "never rolled back");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert_eq!(std::fs::read_to_string(&mark).unwrap(), "old a file.md\n", "the old one, with the app's arguments");
+        assert_eq!(std::fs::read_link(d.join("current")).unwrap(), Path::new("versions/1.0.0"));
+        assert!(d.join("update-failed").exists() && !d.join("first-boot").exists());
     }
 
     #[cfg(target_os = "linux")]

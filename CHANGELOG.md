@@ -145,6 +145,10 @@ version may break things.
 - Two update stagings at once (the background check and the `updates`
   cell's `apply`, or `ax update` and the app) broke each other's half-made
   stage: they take turns (`staging.lock`).
+- A swap helper killed while it waited for the new version's first boot
+  left nothing to roll a broken new version back. The new version's start
+  now finds no helper alive (`swap.ready` holds its pid) and has one watch
+  it again, which rolls it back if its window never opens.
 - An update swap (macOS, Windows, AppImage) killed while copying left
   half a bundle in the app's place; a new version that could not be
   started left nothing running; a rollback that failed left no app. The

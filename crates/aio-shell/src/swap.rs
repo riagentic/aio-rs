@@ -27,7 +27,8 @@ pub const SWAP_FAILED: &str = "swap-failed";
 /// asked for the version before it, `firstrun`), so it is not started again.
 pub const BACK: &str = "first-boot.back";
 /// Beside `first_boot`: the helper (the new version's binary) is up, so the
-/// old app may exit. One that never says so leaves the old app running.
+/// old app may exit; it holds the helper's pid. One that never says so
+/// leaves the old app running.
 pub const READY: &str = "swap.ready";
 
 /// What the helper does (its one other argument, as JSON).
@@ -53,6 +54,11 @@ pub struct Plan {
     /// swaps, waits for the first boot and puts the old one back.
     #[serde(default)]
     pub by_supervisor: bool,
+    /// The new version, already in place and running as this pid: its start
+    /// found no helper watching its first boot (the one that swapped it in
+    /// was killed). It is watched, nothing swapped.
+    #[serde(default)]
+    pub running: Option<u32>,
 }
 
 /// Where the old version waits beside `live` until the new one is kept.
@@ -232,53 +238,42 @@ fn start(p: &Path, args: &[String]) -> io::Result<std::process::Child> {
 
 /// Do the swap. Its own log lines go to stderr (the update log).
 pub fn run(plan: &Plan) -> io::Result<()> {
-    std::fs::write(plan.first_boot.with_file_name(READY), b"")?;
+    std::fs::write(plan.first_boot.with_file_name(READY), std::process::id().to_string())?;
     let start = || match plan.by_supervisor {
         true => Ok(None),
         false => start(&plan.launch, &plan.args).map(Some),
     };
-    aio::lifecycle::wait_gone(plan.parent, Duration::from_secs(60));
-    let (old, next) = (aside(&plan.live), beside(&plan.live, "new"));
-    let unmade = || _ = std::fs::rename(&plan.first_boot, plan.failed.with_file_name(SWAP_FAILED));
-    // Copied beside the place first: a stop midway leaves the old version whole where it was.
-    if let Err(e) = remove(&next).and_then(|()| copy(&plan.new, &next)).and_then(|()| sync_tree(&next)) {
-        eprintln!("ax update: could not put {} in place: {e}", plan.new.display());
-        _ = remove(&next);
-        unmade();
-        return start().map(drop);
+    let old = aside(&plan.live);
+    if plan.running.is_none() {
+        swap(plan, &old, &start)?;
     }
-    crate::update::reached("copied");
-    // Nothing moved yet (an aside a swap before left that can't go, too):
-    // the old version stays and starts, the swap marked unmade.
-    if let Err(e) = remove(&old).and_then(|()| swap_in(&next, &plan.live, &old)) {
-        _ = remove(&next);
-        unmade();
-        start()?;
-        return Err(io::Error::new(e.kind(), format!("could not set {} aside: {e}", plan.live.display())));
-    }
-    _ = sync_dir(plan.live.parent().unwrap_or(Path::new(".")));
-    crate::update::reached("swapped");
     let end = Instant::now() + plan.wait;
     // Supervised, a new version that dies is started again until the wait ends.
-    let mut child = None;
-    let exited =
-        |c: &mut Option<std::process::Child>| c.as_mut().map_or(Ok(None), |c| c.try_wait()).map(|e| e.is_some());
+    let (mut child, mut watched) = (None, plan.running);
+    let exited = |c: &mut Option<std::process::Child>, w: Option<u32>| match c.as_mut() {
+        Some(c) => c.try_wait().map(|e| e.is_some()),
+        None => Ok(w.is_some_and(|p| !aio::lifecycle::alive(p))),
+    };
     for boot in 1..=BOOTS {
-        child = match start() {
-            Ok(c) => c,
-            Err(e) => {
-                eprintln!("ax update: the new version could not be started: {e}");
-                break;
-            }
-        };
-        while plan.first_boot.exists() && Instant::now() < end && !exited(&mut child)? {
+        // One already running is watched first, then started as any.
+        if boot > 1 || watched.is_none() {
+            watched = None;
+            child = match start() {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!("ax update: the new version could not be started: {e}");
+                    break;
+                }
+            };
+        }
+        while plan.first_boot.exists() && Instant::now() < end && !exited(&mut child, watched)? {
             std::thread::sleep(Duration::from_millis(200));
         }
         if plan.first_boot.with_file_name(BACK).exists() {
             eprintln!("ax update: the new version asked for the version before it");
             break;
         }
-        if boot == BOOTS || !plan.first_boot.exists() || Instant::now() >= end || !exited(&mut child)? {
+        if boot == BOOTS || !plan.first_boot.exists() || Instant::now() >= end || !exited(&mut child, watched)? {
             break;
         }
         eprintln!("ax update: the new version exited before its first boot; starting it once more");
@@ -295,6 +290,12 @@ pub fn run(plan: &Plan) -> io::Result<()> {
             _ = child.kill();
             _ = child.wait();
         }
+        if let Some(pid) = watched.filter(|p| aio::lifecycle::alive(*p)) {
+            aio::lifecycle::wait_gone(pid, Duration::from_secs(10));
+            if aio::lifecycle::alive(pid) && aio::lifecycle::terminate(pid, true).is_ok() {
+                aio::lifecycle::wait_gone(pid, Duration::from_secs(2));
+            }
+        }
         // The new version leaves only once the old one is back in its place.
         let failed = beside(&plan.live, "failed");
         let back = remove(&failed).and_then(|()| swap_in(&old, &plan.live, &failed));
@@ -306,6 +307,34 @@ pub fn run(plan: &Plan) -> io::Result<()> {
         return back.map_err(|e| io::Error::new(e.kind(), format!("could not put the old version back: {e}")));
     }
     remove(&old)
+}
+
+/// The new version put in `plan`'s place, the old one set aside in `old`,
+/// once the old app is gone. A swap that can't be made starts the old
+/// version (`start`) and ends the helper: `Err` when it said so already.
+fn swap(plan: &Plan, old: &Path, start: &dyn Fn() -> io::Result<Option<std::process::Child>>) -> io::Result<()> {
+    aio::lifecycle::wait_gone(plan.parent, Duration::from_secs(60));
+    let next = beside(&plan.live, "new");
+    let unmade = || _ = std::fs::rename(&plan.first_boot, plan.failed.with_file_name(SWAP_FAILED));
+    // Copied beside the place first: a stop midway leaves the old version whole where it was.
+    if let Err(e) = remove(&next).and_then(|()| copy(&plan.new, &next)).and_then(|()| sync_tree(&next)) {
+        _ = remove(&next);
+        unmade();
+        start()?;
+        return Err(io::Error::new(e.kind(), format!("could not put {} in place: {e}", plan.new.display())));
+    }
+    crate::update::reached("copied");
+    // Nothing moved yet (an aside a swap before left that can't go, too):
+    // the old version stays and starts, the swap marked unmade.
+    if let Err(e) = remove(old).and_then(|()| swap_in(&next, &plan.live, old)) {
+        _ = remove(&next);
+        unmade();
+        start()?;
+        return Err(io::Error::new(e.kind(), format!("could not set {} aside: {e}", plan.live.display())));
+    }
+    _ = sync_dir(plan.live.parent().unwrap_or(Path::new(".")));
+    crate::update::reached("swapped");
+    Ok(())
 }
 
 /// The helper's command line, from the staged binary `helper`.
@@ -424,6 +453,7 @@ mod tests {
             wait: Duration::from_secs(5),
             args: vec!["a file.md".into()],
             by_supervisor: false,
+            running: None,
         }
     }
 
@@ -492,6 +522,31 @@ mod tests {
         assert!(!mark.exists(), "nor the old one");
         assert!(d.join("update-failed").exists() && !fb.exists());
         assert!(in_place(d, "app"), "the old one is back");
+    }
+
+    /// A new version already in place and running, its first boot watched
+    /// by no helper: a helper that only watches it rolls it back when it
+    /// never claims its first boot.
+    #[cfg(unix)]
+    #[test]
+    fn a_running_new_version_no_helper_watched_is_rolled_back() {
+        let t = tempfile::tempdir().unwrap();
+        let (d, mark) = (t.path(), t.path().join("ran"));
+        let fb = d.join("first-boot");
+        // The swap was made: the old version aside, the new one in place.
+        version(d, "app", true, &mark, &fb);
+        std::fs::rename(script(d, "app"), aside(&script(d, "app"))).unwrap();
+        version(d, "app-new", false, &mark, &fb);
+        std::fs::rename(script(d, "app-new"), script(d, "app")).unwrap();
+        std::fs::write(&fb, "2").unwrap();
+        let mut running = Command::new("sleep").arg("0.3").spawn().unwrap();
+        let pid = running.id();
+        let reaped = std::thread::spawn(move || running.wait());
+        let p = Plan { running: Some(pid), ..plan(d, d.join("staged/unused")) };
+        run(&p).unwrap();
+        reaped.join().unwrap().unwrap();
+        assert_eq!(ran(&mark, 2), "app-new a file.md\napp a file.md\n", "started once more, then the old one");
+        assert!(d.join("update-failed").exists() && in_place(d, "app") && !aside(&script(d, "app")).exists());
     }
 
     #[test]
@@ -640,7 +695,7 @@ mod tests {
         // The new version is missing: nothing is put in place.
         version(d, "app", true, &mark, &fb);
         std::fs::write(&fb, "2").unwrap();
-        run(&plan(d, d.join("staged/gone"))).unwrap();
+        assert!(run(&plan(d, d.join("staged/gone"))).unwrap_err().to_string().contains("could not put"));
         assert_eq!(ran(&mark, 1), "app a file.md\n");
         assert!(d.join(SWAP_FAILED).exists() && !d.join("update-failed").exists());
         assert!(in_place(d, "app"), "the old one stays");
@@ -709,6 +764,7 @@ mod tests {
             wait: Duration::from_secs(120),
             args: vec!["a file.md".into()],
             by_supervisor: true,
+            running: None,
         };
         let back: Plan = aio::serde_json::from_str(&aio::serde_json::to_string(&p).unwrap()).unwrap();
         assert_eq!(back, p);
