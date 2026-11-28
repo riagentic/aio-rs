@@ -27,7 +27,7 @@ pub const TX: &str = "$tx";
 mod shared;
 mod tx;
 use shared::{Db, Kept};
-pub(crate) use shared::{Hold, Member, Shared, Then, hold, release};
+pub(crate) use shared::{Hold, Member, Shared, Then, hold, joined, release};
 
 mod spare;
 mod thin;

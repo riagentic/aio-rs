@@ -157,6 +157,18 @@ version may break things.
 
 ### Fixed
 
+- In a reaction (`Handle::listens_to`), `state()` read the state from
+  before the call it reacts to and before the reaction's own calls: what a
+  joint commit writes is shown only once it commits. The thread inside
+  it now reads its own writes; other threads still see them at the commit.
+- On macOS a CLI or server bundle's `install.sh` puts the app in aio-rt's
+  `~/Library` folders, where `ax installed`, `ax remove` and the app's
+  updates look (it used Linux's); `uninstall.sh --data` honours
+  `AIORT_APPS_DIR`.
+- A server's or CLI's `.deb` no longer depends on the window runtime's
+  libraries (GTK, NSS, ALSA, xdg-utils) or adds a menu entry.
+- aio-rs's `install.ps1` installs over a running `ax.exe` (it failed with
+  "Cannot create a file when that file already exists").
 - A UI tab (`Http::ui`) whose page stopped reading held its socket and its
   handler for good: its frames were sent with no time limit. A send that
   takes `SEND_TIMEOUT` (10 s) now ends the tab, as it ends a link.

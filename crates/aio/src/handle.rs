@@ -628,6 +628,14 @@ impl Raw {
     }
 
     pub(crate) fn state(&self) -> St {
+        // In a joint commit (a reaction), this thread reads what it wrote:
+        // others see it once it commits. Unless its store is busy (a method
+        // of this very cell runs): then what was shown.
+        if crate::store::joined(Arc::as_ptr(&self.inner) as *const () as usize)
+            && let Ok(s) = self.inner.store.try_lock()
+        {
+            return s.shared();
+        }
         lock(&self.inner.shown).1.clone()
     }
 

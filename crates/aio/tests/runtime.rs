@@ -510,6 +510,31 @@ fn shutdown_while_an_effects_call_reacts_takes_the_turn_before_the_store() {
 }
 
 #[test]
+fn a_reaction_reads_its_own_call_and_the_call_it_reacts_to() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("one.db");
+    // Each cell in its own file, and both in one (one joint commit).
+    let files = [
+        (Handle::<Src>::memory(), Handle::<Watcher>::memory()),
+        (Handle::<Src>::open(&p).unwrap(), Handle::<Watcher>::open(&p).unwrap()),
+    ];
+    for (h, w) in files {
+        let (seen, src) = (std::sync::Arc::new(std::sync::Mutex::new(vec![])), h.clone());
+        let s = seen.clone();
+        w.listens_to(&h, "hit", move |w, _| {
+            w.saw()?;
+            s.lock().unwrap().push((src.state().hits, w.state().n));
+            Ok(())
+        });
+        h.hit().unwrap();
+        h.hit().unwrap();
+        assert_eq!(*seen.lock().unwrap(), [(1, 1), (2, 2)], "in the reaction, before its commit");
+        let other = std::thread::spawn(move || (h.state().hits, w.state().n));
+        assert_eq!(other.join().unwrap(), (2, 2), "after the call, on any thread");
+    }
+}
+
+#[test]
 fn schedules_follow_the_wall_clock_through_steps_sleep_and_long_delays() {
     let h = Handle::<Feed>::memory();
     h.start_ticking(1000).unwrap();

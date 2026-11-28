@@ -598,6 +598,11 @@ fn join(key: usize, m: impl FnOnce() -> Arc<dyn Member>) {
     });
 }
 
+/// Is `key` (a cell, as [`join`] names it) in this thread's open joint commit?
+pub(crate) fn joined(key: usize) -> bool {
+    JOINT.try_with(|j| j.borrow().as_ref().is_some_and(|j| j.joined.iter().any(|(k, _)| *k == key))).unwrap_or(false)
+}
+
 /// Run `f` at the open joint commit's end (`first`: before the rest), else now.
 fn after(first: bool, f: After) {
     let now = JOINT.with(|j| match j.borrow_mut().as_mut() {
