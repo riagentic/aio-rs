@@ -29,6 +29,11 @@ version may break things.
   (`/ws?token=`, a route's `?token=`, an empty key cookie, `/__aio/pin`
   from this machine). An empty key matches nothing now; `open = true` is
   how a server asks for none.
+- A client whose links share one socket (mux, every aio-rs client and
+  page) and that stopped reading held that socket and its `clients` slot
+  for good: the socket's own answers (a pong, a link's close) waited on
+  it without end. They wait at most `SEND_TIMEOUT` (10 s) now, as a
+  link's own sends do.
 
 ### Changed
 

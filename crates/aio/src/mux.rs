@@ -147,8 +147,13 @@ mod net {
     pub(crate) type Takes = Pin<Box<dyn Stream<Item = Result<AxMsg, axum::Error>> + Send>>;
     type Out = Arc<tokio::sync::Mutex<Sends>>;
 
+    /// Send `text` on the socket, or fail once a link's send would have
+    /// ([`crate::link::SEND_TIMEOUT`]: the client stopped reading).
     async fn put(out: &Out, text: String) -> std::io::Result<()> {
-        out.lock().await.send(AxMsg::Text(text.into())).await.map_err(std::io::Error::other)
+        let sent = async { out.lock().await.send(AxMsg::Text(text.into())).await.map_err(std::io::Error::other) };
+        tokio::time::timeout(crate::link::SEND_TIMEOUT, sent)
+            .await
+            .unwrap_or_else(|_| Err(std::io::Error::new(std::io::ErrorKind::TimedOut, "the client stopped reading")))
     }
 
     /// The server's end of one channel: a link's [`Sock`].
@@ -579,5 +584,26 @@ mod tests {
         let r = tokio::time::timeout(Duration::from_millis(200), served).await;
         assert!(r.is_err(), "still serving when dropped");
         assert_eq!(open.load(Ordering::SeqCst), 1, "only the caller's slot is left (it gives it back)");
+    }
+
+    /// A client that stops reading (its socket's buffers full) holds the
+    /// socket, and its slot, only as long as a link's send may take.
+    #[cfg(feature = "server")]
+    #[tokio::test(start_paused = true)]
+    async fn a_socket_whose_client_reads_nothing_is_let_go() {
+        use super::net::{Run, Sends, Takes, serve};
+        use axum::extract::ws::Message as AxMsg;
+        use futures_util::StreamExt;
+        use std::sync::Arc;
+        use std::sync::atomic::AtomicUsize;
+        use std::time::Duration;
+        let stuck = |(), _: AxMsg| std::future::pending::<Result<(), axum::Error>>();
+        let sink: Sends = Box::pin(futures_util::sink::unfold((), stuck));
+        let takes: Takes = Box::pin(
+            futures_util::stream::iter([Ok(AxMsg::Text("1?00".into()))]).chain(futures_util::stream::pending()),
+        );
+        let run: Run = Arc::new(|_| Box::pin(std::future::pending()));
+        let served = serve((sink, takes), run, Arc::new(AtomicUsize::new(1)), 10, 1 << 20);
+        assert!(tokio::time::timeout(Duration::from_secs(600), served).await.is_ok(), "held for good");
     }
 }
