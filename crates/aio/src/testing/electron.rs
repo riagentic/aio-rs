@@ -157,7 +157,7 @@ fn start(page: String) -> Result<Browser, String> {
     if !exe.is_file() {
         return Err(format!(
             "[TestUi] UI tests draw in the Electron {} runtime the app's window runs, and there is none at {}: \
-             run the app once (it fetches the runtime) or set AIORT_RUNTIME to a runtime folder",
+             `ax setup` fetches it once (as the app's first run does), or set AIORT_RUNTIME to a runtime folder",
             crate::paths::ELECTRON,
             exe.display()
         ));
