@@ -318,6 +318,17 @@ fn drop_kv(line: &mut String, key: &str) {
     }
 }
 
+/// The folder of aio-rs's package `package` in a checkout's `crates/`
+/// (pure): `aio-rs` is `aio`, `aio-rs-shell` `aio-shell`, the crates not
+/// named after aio their own (`aio-rs-air` is `air`).
+fn folder(package: &str) -> String {
+    match package.strip_prefix("aio-rs").unwrap_or(package).trim_start_matches('-') {
+        "" => "aio".into(),
+        own @ ("air" | "air-macro" | "air-bench" | "hotpatch") => own.into(),
+        rest => format!("aio-{rest}"),
+    }
+}
+
 /// `text`, a Cargo.toml `up` folders below the app's root, with each aio-rs
 /// dependency (one line, as [`crate::pin::asked`] reads it) taken from
 /// `aio` (pure); None: it has none.
@@ -331,8 +342,7 @@ pub fn repoint(text: &str, aio: &Aio, up: usize) -> Option<String> {
             for key in ["path", "git", "tag", "branch", "rev", "version"] {
                 drop_kv(&mut line, key);
             }
-            let krate = format!("aio{}", &package["aio-rs".len()..]);
-            let src = aio.source(&krate, up);
+            let src = aio.source(&folder(&package), up);
             match line.find(&format!("package = \"{package}\"")) {
                 Some(i) => line.insert_str(i + package.len() + 12, &format!(", {src}")),
                 None => {
@@ -1179,6 +1189,20 @@ mod tests {
         assert!(Aio::checkout(&app, d.path()).unwrap_err().contains("no aio-rs checkout there"));
         let src = Aio::Path("../../src/aio-rs/crates".into());
         assert_eq!(src.source("aio-shell", 1), r#"path = "../../../src/aio-rs/crates/aio-shell""#, "app/ is one down");
+    }
+
+    #[test]
+    fn each_aio_rs_package_is_found_in_its_checkout_folder() {
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        // A test binary run away from its checkout (ci-windows.sh) has no folders to read.
+        let Ok(dirs) = std::fs::read_dir(crates) else {
+            return eprintln!("no checkout at {}: nothing to compare", crates.display());
+        };
+        for dir in dirs.flatten() {
+            let Ok(toml) = std::fs::read_to_string(dir.path().join("Cargo.toml")) else { continue };
+            let name = toml.lines().find_map(|l| l.strip_prefix("name = \"")).unwrap().trim_end_matches('"');
+            assert_eq!(folder(name), dir.file_name().to_string_lossy(), "{name}");
+        }
     }
 
     #[test]
