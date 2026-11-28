@@ -70,14 +70,16 @@ pub const fn css(src: &[u8], out: &mut [u8]) -> usize {
 /// that are only a `//` comment, into `out` as much as fits; returns the
 /// whole length (an empty `out` counts it). Lines stay lines (no
 /// semicolon is ever inferred differently). `None`: a line ends inside a
-/// template literal, whose spaces are text: `src` is left as it is.
+/// template literal, whose spaces are text: `src` is left as it is. A line
+/// after one ending in a `\` (a string continued) is kept whole: it is text.
 pub const fn js(src: &[u8], out: &mut [u8]) -> Option<usize> {
-    let (mut i, mut n, mut ticks) = (0, 0, 0usize);
+    let (mut i, mut n, mut ticks, mut joined) = (0, 0, 0usize, false);
     while i < src.len() {
-        while i < src.len() && (src[i] == b' ' || src[i] == b'\t') {
+        while !joined && i < src.len() && (src[i] == b' ' || src[i] == b'\t') {
             i += 1;
         }
-        let comment = i + 1 < src.len() && src[i] == b'/' && src[i + 1] == b'/';
+        let comment = !joined && i + 1 < src.len() && src[i] == b'/' && src[i + 1] == b'/';
+        let start = i;
         while i < src.len() && src[i] != b'\n' {
             if !comment {
                 if src[i] == b'`' && (i == 0 || src[i - 1] != b'\\') {
@@ -90,6 +92,12 @@ pub const fn js(src: &[u8], out: &mut [u8]) -> Option<usize> {
         if ticks % 2 == 1 {
             return None;
         }
+        // An odd run of `\` ends it: the line goes on.
+        let mut j = i;
+        while j > start && src[j - 1] == b'\\' {
+            j -= 1;
+        }
+        joined = !comment && (i - j) % 2 == 1;
         if i < src.len() {
             if !comment {
                 n = put(out, n, b'\n');
@@ -194,5 +202,12 @@ mod tests {
         assert_eq!(js_of(src).unwrap(), "function f() {\nreturn 1 // kept\n+ `a b`\n}\n");
         assert_eq!(js_of("const t = `a\n  b`;\n"), None, "a template literal over lines is text");
         assert_eq!(js_of("x\\`y\n"), Some("x\\`y\n".into()), "an escaped backtick opens none");
+        let joined = "const s = 'a \\\n    // b';\n    // c\n";
+        assert_eq!(js_of(joined).unwrap(), "const s = 'a \\\n    // b';\n", "a string's next line is its text");
+        assert_eq!(
+            js_of("x = 1 // c:\\\\\n    y\n").unwrap(),
+            "x = 1 // c:\\\\\ny\n",
+            "an escaped backslash ends no line"
+        );
     }
 }
