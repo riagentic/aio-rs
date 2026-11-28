@@ -8,7 +8,11 @@ use aio::serde_json::Value;
 /// `TodoList` for the cell id `todo_list` (the `#[cell]` default id is the
 /// type's name in snake case).
 pub fn type_of(cell: &str) -> String {
-    cell.split('_').map(|w| w[..1].to_uppercase() + &w[1..]).collect()
+    let upper = |w: &str| {
+        let mut cs = w.chars();
+        cs.next().map(|c| c.to_uppercase().chain(cs).collect::<String>()).unwrap_or_default()
+    };
+    cell.split('_').map(upper).collect()
 }
 
 /// Can a test make the state `rows` left exactly (pure)? Not when one drew
@@ -208,6 +212,8 @@ mod tests {
     fn names_come_from_the_cell_and_the_file() {
         assert_eq!(type_of("todo_list"), "TodoList");
         assert_eq!(type_of("notes"), "Notes");
+        // `struct Foo_Bar` is cell `foo__bar`; an `id = "..."` is any text.
+        assert_eq!((type_of("foo__bar"), type_of("x_"), type_of("élan")), ("FooBar".into(), "X".into(), "Élan".into()));
         assert_eq!(name_of("tests/add-note.rs"), "add_note");
         assert_eq!(name_of("tests/2fa.rs"), "recorded_2fa");
         assert_eq!(args(&["tests/s.rs", "4..9"]), Ok((None, "tests/s.rs", &["4..9"][..])));
