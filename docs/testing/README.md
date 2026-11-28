@@ -304,6 +304,11 @@ and errors are recorded and replayed like answers.
   live state from a script (exit 1 when it fails); `ax call` drives it.
 - `ax surface <app>`, `ax trigger <app> <path> click`, `ax shot <app>`
   drive and look at the running window as `TestUi` does a test's.
+- `ax expect-ui <app> <path> eq|contains <text>` (`present`, `absent`;
+  `--wait s`) asserts on what the window shows, in `TestUi`'s words, and
+  `ax wait <app> --idle` waits until the app has nothing in flight and its
+  window is still: a script's steps without a `sleep`
+  ([ax expect-ui](../clients/ax.md#ax-expect-ui), [ax wait](../clients/ax.md#ax-wait)).
 - `ax lint [dir]` checks what types can't: credentials in shared fields,
   impure methods (clock, files, threads), hooks, accessibility, cell ids,
   plus clippy; `--safe-fix` applies the safe fixes.
