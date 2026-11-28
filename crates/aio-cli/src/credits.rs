@@ -177,6 +177,10 @@ mod tests {
     #[test]
     fn a_build_is_handed_its_workspaces_credits_written_once() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap();
+        // A test binary run away from its checkout (ci-windows.sh) has no workspace to build.
+        if !root.join("Cargo.lock").is_file() {
+            return eprintln!("no checkout at {}: nothing to build", root.display());
+        }
         let target = tempfile::tempdir().unwrap();
         let host = crate::platform::host().unwrap().triple;
         let mut cargo = Command::new("cargo");
