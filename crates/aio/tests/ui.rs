@@ -1030,3 +1030,49 @@ fn space_named_in_data_aio_prevent_presses_no_button() {
     assert!(HEARD.load(SeqCst) > heard, "the view heard Space");
     assert_eq!(PRESSED.load(SeqCst), 0, "the button wasn't pressed");
 }
+
+static MOVES: AtomicUsize = AtomicUsize::new(0);
+static UPS: AtomicUsize = AtomicUsize::new(0);
+
+/// A sheet that keeps the pointer's defaults and takes the pointer on a
+/// press, and a plain element beside it.
+fn sheet() -> View {
+    rsx! {
+        div {
+            div { "data-t": "sheet", style: "height: 50px; width: 50px",
+                "data-aio-prevent": "pointerdown wheel contextmenu auxclick", "data-aio-capture": true,
+                onpointermove: move |_| _ = MOVES.fetch_add(1, SeqCst),
+                onpointerup: move |_| _ = UPS.fetch_add(1, SeqCst),
+            }
+            div { "data-t": "plain", style: "height: 50px" }
+        }
+    }
+}
+
+#[test]
+fn the_page_keeps_the_pointers_defaults_an_element_names_and_captures_its_press() {
+    let mut ui = TestUi::new(sheet);
+    let prevented = |ui: &mut TestUi, t: &str, make: &str| {
+        ui.eval(&format!(
+            "(() => {{ const e = new {make}; document.querySelector('[data-t={t}]').dispatchEvent(e); return e.defaultPrevented; }})()"
+        ))
+    };
+    for make in [
+        "PointerEvent('pointerdown', { bubbles: true, cancelable: true })",
+        "MouseEvent('contextmenu', { bubbles: true, cancelable: true })",
+        "MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 })",
+        "WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 80 })",
+    ] {
+        assert_eq!(prevented(&mut ui, "sheet", make), serde_json::json!(true), "{make}");
+        assert_eq!(prevented(&mut ui, "plain", make), serde_json::json!(false), "{make} outside");
+    }
+    assert_eq!(
+        prevented(&mut ui, "sheet", "PointerEvent('pointerup', { bubbles: true, cancelable: true })"),
+        serde_json::json!(false),
+        "only what it names"
+    );
+    let (moves, ups) = (MOVES.load(SeqCst), UPS.load(SeqCst));
+    ui.drag_along("sheet", &[(10.0, 0.0), (400.0, 300.0), (500.0, 300.0)]);
+    assert_eq!(MOVES.load(SeqCst) - moves, 4, "the move onto it, and those out of it too");
+    assert_eq!(UPS.load(SeqCst) - ups, 1, "and so does the release");
+}

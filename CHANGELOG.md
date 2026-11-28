@@ -79,6 +79,13 @@ version may break things.
   `KeyboardEvent.key` says it, and Space's is `" "`, which the
   space-separated list can't hold: a global Space binding also pressed the
   focused button, and nothing could stop it.
+- `data-aio-prevent` keeps the pointer's defaults too: `pointerdown`,
+  `pointermove`, `pointerup`, `wheel`, `contextmenu`, `auxclick`, in the
+  page as they happen (a view's `prevent_default()` comes too late in a
+  window); and `data-aio-capture` takes the pointer on a press inside
+  (`setPointerCapture`). A canvas that drags, zooms on the wheel and has
+  its own context menu needs no page script
+  ([views](docs/ui/views.md#events)).
 
 ### Changed
 

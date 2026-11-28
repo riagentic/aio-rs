@@ -233,7 +233,12 @@ pub const KEYS: &str = "for (const type of ['keydown', 'keyup']) document.addEve
 /// itself (`data-aio-prevent` on the field: Tab kept in a textarea that
 /// indents), taken before anything else hears them, so a dialog's Tab
 /// doesn't move the focus out; a modal dialog inside keeps its own Tab (this
-/// runs after the dialog's own Tab handling).
+/// runs after the dialog's own Tab handling). The pointer's events it names
+/// (`pointerdown`, `pointermove`, `pointerup`, `wheel`, `contextmenu`,
+/// `auxclick`) lose their default the same way (no scroll, no menu, no
+/// middle-click paste); with `data-aio-capture`, a press inside takes the
+/// pointer (`setPointerCapture`): its moves and release come to that
+/// element until it is let go, out of it too (a drag on a canvas).
 pub const PREVENT: &str = "(() => {
   const named = (at, k) => at.getAttribute('data-aio-prevent').split(' ').includes(k === ' ' ? 'Space' : k);
   const field = (t) => t.matches('input, textarea, select') || t.isContentEditable;
@@ -247,6 +252,12 @@ pub const PREVENT: &str = "(() => {
     const at = t.closest('[data-aio-prevent],[aria-modal=\"true\"]');
     if (at && at.hasAttribute('data-aio-prevent') && named(at, e.key)) e.preventDefault();
   });
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'contextmenu', 'auxclick']) document.addEventListener(type, (e) => {
+    const t = e.target, at = t instanceof Element && t.closest('[data-aio-prevent]');
+    if (at && named(at, type)) e.preventDefault();
+    const hold = type === 'pointerdown' && t instanceof Element && t.closest('[data-aio-capture]');
+    if (hold) try { hold.setPointerCapture(e.pointerId); } catch {}
+  }, { capture: true, passive: false });
 })();";
 
 /// An element that gets `data-aio-reveal` (or a new value of it: the

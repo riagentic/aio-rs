@@ -407,6 +407,32 @@ markup without a build.
 - `e.stop_propagation()` keeps the event from the elements around;
   `e.prevent_default()` from the browser, but keys in a window need
   `data-aio-prevent` ([kit](kit.md#keys)).
+- The pointer's defaults the same way: `"data-aio-prevent": "pointerdown
+  wheel contextmenu auxclick"` (and `pointermove`, `pointerup`) on the
+  element keeps them from the browser in the page, synchronously: no
+  scroll, no context menu, no middle-click paste (a kept `pointerdown`
+  sends no `mousedown`, as in any browser; `click` still comes).
+  `"data-aio-capture": true` takes the pointer on a press inside
+  (`setPointerCapture`): its moves and release reach the element until
+  it is let go, out of it too. A canvas needs no page script:
+
+  ```rust
+  use aio::ui::prelude::*;
+
+  #[component]
+  fn Sheet() -> View {
+      let (held, moves) = (signal(|| false), signal(|| 0u32));
+      rsx! {
+          div { class: "sheet", "data-aio-prevent": "pointerdown wheel contextmenu", "data-aio-capture": true,
+              onpointerdown: move |_| held.set(true),
+              onpointermove: move |_| if held.get() { moves += 1 },
+              onpointerup: move |_| held.set(false),
+              "{moves}"
+          }
+      }
+  }
+  # fn main() {}
+  ```
 - A key that should work anywhere in the window is a global key
   (`aio::kit::use_global_key`), not an `onkeydown` on a `div`.
 

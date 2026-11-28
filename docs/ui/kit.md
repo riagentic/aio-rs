@@ -440,7 +440,7 @@ assert_eq!(ui.text("editor"), "1");
   bar: a focused button inside isn't pressed). A field keeps its own keys
   inside such an element; one it names itself (`data-aio-prevent="Tab"`
   on a `textarea` that indents) it doesn't, even as a dialog's last
-  control.
+  control. The pointer's defaults too ([views](views.md#events)).
 - Only arrows, PageUp/PageDown and Backspace repeat when held (aio's
   `REPEATABLE_KEYS`); `Chord::repeating(bool)` overrides.
 

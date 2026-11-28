@@ -300,6 +300,8 @@ Rename it (`begin`) when porting.
 | a window keydown listener in capture mode | `use_key_claim("Tab", f)` |
 | `REPEATABLE_KEYS` | built in: only movement repeats; `Chord::repeating(true)` |
 | `e.preventDefault()` on arrows, Tab, Space | `"data-aio-prevent": "ArrowUp ArrowDown Tab Space"` on the element |
+| `e.preventDefault()` on `pointerdown`, `wheel`, `contextmenu` | `"data-aio-prevent": "pointerdown wheel contextmenu"` on the element |
+| `el.setPointerCapture(e.pointerId)` on a press | `"data-aio-capture": true` on the element |
 | `form.requestSubmit()` on Enter | built in (`page::ENTER`) |
 | keys held while a dialog opens | not needed: calls are synchronous |
 
