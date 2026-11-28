@@ -319,6 +319,10 @@ workspace = true
 name = "usb"
 required-features = ["usb"]
 
+[[example]]
+name = "usb"
+required-features = ["usb"]
+
 [[test]]
 name = "draw"
 required-features = ["draw"]
