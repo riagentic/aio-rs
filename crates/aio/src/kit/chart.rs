@@ -150,6 +150,8 @@ fn span(axis: &Axis, vals: impl Iterator<Item = f64>, room: f64, round: bool, ze
     }
     (lo, hi) = (lo - pad, hi + pad);
     let (lo, hi) = (axis.min.filter(ok).unwrap_or(lo), axis.max.filter(ok).unwrap_or(hi));
+    // A range given backwards (or a set end past the data's other one) is the same range.
+    let (lo, hi) = (lo.min(hi), lo.max(hi));
     let room = room.max(2.0);
     if log {
         let (a, b) = (lo.log10().floor(), hi.log10().ceil().max(lo.log10().floor() + 1.0));
@@ -565,6 +567,17 @@ mod tests {
             "many: every few decades"
         );
         assert_eq!(ticks(&log, &[], 3.0, true), (1.0, 10.0, vec![1.0, 2.0, 5.0, 10.0]), "no data: one decade");
+    }
+
+    #[test]
+    fn a_range_given_backwards_is_the_same_range() {
+        let back = Axis::default().range(10.0, 0.0);
+        assert_eq!(ticks(&back, &[1.0, 5.0], 5.0, true), (0.0, 10.0, vec![0.0, 2.0, 4.0, 6.0, 8.0, 10.0]));
+        let s = [Series::line("a", vec![(0.0, 1.0), (1.0, 5.0)])];
+        let p = plot(&s, &Axis::default(), &back, 300.0, 200.0);
+        assert!(!p.paths[0].0.contains("NaN"), "{}", p.paths[0].0);
+        let min_past_data = Axis { min: Some(10.0), ..Axis::default() };
+        assert!(ticks(&min_past_data, &[1.0, 5.0], 5.0, true).2.iter().all(|t| t.is_finite()));
     }
 
     #[test]
