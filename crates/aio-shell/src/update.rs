@@ -3529,6 +3529,9 @@ mod tests {
         let m = release(&k, "1.5.0", &bundle, up::Contract::default());
         let cfg = config(&serve(&m, &bundle), &public, "auto = true");
         let dirs = aio::paths::AppDirs::at(&t.path().join("app"), "notes").unwrap();
+        // One update runtime per process, kept: a test before may have left
+        // its own (then `open` keeps that one), so this one's goes in first.
+        up::install(Arc::new(Shell { cfg: cfg.clone(), version: "1.0.0".into(), data: dirs.data.clone() }));
         open(&cfg, "1.0.0", &dirs).unwrap();
         let Some(aio::Source::Local(h)) = cell() else { panic!("no updates cell") };
         h.check().unwrap();
