@@ -54,7 +54,12 @@ pub fn at(app: &str, data: &std::path::Path, cell: &str) -> std::io::Result<Stri
 /// The cells whose doors the running app `app` (data dir `data`) has open
 /// (its socket folder; on Windows, the pipes named for it), sorted.
 pub fn open(app: &str, data: &std::path::Path) -> Vec<String> {
-    let dir = crate::paths::sockets_at(app, data);
+    open_in(&crate::paths::sockets_at(app, data))
+}
+
+/// [`open`]'s cells, of the app whose socket dir is `dir`.
+pub(crate) fn open_in(dir: &std::path::Path) -> Vec<String> {
+    let dir = dir.to_path_buf();
     let (at, prefix) = match cfg!(windows) {
         true => (
             std::path::PathBuf::from(r"\\.\pipe\"),

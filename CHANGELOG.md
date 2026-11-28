@@ -402,6 +402,14 @@ version may break things.
   (`scripts/api/<crate>.hidden.txt`, checked by `--check`); such a use
   is said ("hidden now: may change without notice", `hiddenInUse` in
   `--json`), not refused.
+- `aio::peer::Peer::find` missed an app running from another home
+  (`--home`, a profile), a ported app running as the aio app it ports
+  (`[app] port_of`), and looked in the caller's own `AIORT_DATA`. Each
+  running app now files a record beside its doors (its id, data dir and
+  `port_of`, gone at its clean stop) and `find` reads them: found by
+  either id, wherever it runs; two running instances are refused, naming
+  both (`Peer::at` picks one). In a test, only the test world's apps.
+
 - `compat::AioPeer` refused an app whose socket answers the identity hello
   before its `proto` (an aio-rs app serving aio's callers; aio's own
   socket refusing another app's process): "not an aio app: it said

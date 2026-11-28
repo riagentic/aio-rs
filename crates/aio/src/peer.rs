@@ -1,7 +1,8 @@
 //! One aio-rs app using another (aio's `peer()`), by its id: found on this
-//! machine by where its data lives, reached through its local doors (no
-//! port, no key: the OS admits only this user), and called as a client is,
-//! never with the operator's rights its own tools get. What it lets a
+//! machine wherever it runs (by the record it files beside its doors),
+//! reached through its local doors (no port, no key: the OS admits only
+//! this user), and called as a client is, never with the operator's
+//! rights its own tools get. What it lets a
 //! client do (`#[client]` methods, their `allow` rules, `visible`, its
 //! `Access::Open` server functions) is all a peer may.
 //!
@@ -28,15 +29,34 @@ use std::path::PathBuf;
 pub struct Peer {
     app: String,
     data: PathBuf,
+    /// Its socket dir: its doors.
+    doors: PathBuf,
     user: String,
 }
 
 impl Peer {
     /// The running app `app` (`None`: it isn't running), called as `user`
     /// (this app's id: who its rules see; a claim, as a key holder's is).
-    /// Its data is where its tools find it (`AIORT_DATA` followed).
+    /// `app` is its id, or the aio app it ports (`[app] port_of`); it is
+    /// found wherever it runs (`--home`, a profile, its own `AIORT_DATA`),
+    /// never by this app's environment. Two running instances (two homes)
+    /// are refused, naming both: [`Self::at`] picks one. In a test: only
+    /// the test world's apps.
     pub fn find(app: &str, user: &str) -> std::io::Result<Option<Self>> {
-        Self::at(app, crate::paths::locate(app)?.0, user)
+        let mut up = crate::paths::instances(app);
+        let (id, data, doors) = match up.len() {
+            // None filed (an app of aio-rs 0.5 and older files none): its default home.
+            0 => return Self::at(app, crate::paths::default_data(app)?, user),
+            1 => up.remove(0),
+            n => {
+                let each: Vec<String> = up.iter().map(|(id, d, _)| format!("{id} on {}", d.display())).collect();
+                return Err(std::io::Error::other(format!(
+                    "{app}: {n} instances are running ({}): Peer::at names one",
+                    each.join("; ")
+                )));
+            }
+        };
+        Ok(Some(Self { app: id, data, doors, user: user.into() }))
     }
 
     /// [`Self::find`] for the app `app` whose data is `data` (a profile, a
@@ -44,17 +64,17 @@ impl Peer {
     pub fn at(app: &str, data: impl Into<PathBuf>, user: &str) -> std::io::Result<Option<Self>> {
         crate::paths::id_ok(app)?;
         let data = data.into();
-        Ok(crate::paths::running(&data).then(|| Self { app: app.into(), data, user: user.into() }))
+        let doors = crate::paths::sockets_at(app, &data);
+        Ok(crate::paths::running(&data).then(|| Self { app: app.into(), data, doors, user: user.into() }))
     }
 
-    /// Its id.
+    /// Its id (the one it runs as, found by the aio app it ports too).
     pub fn app(&self) -> &str {
         &self.app
     }
 
-    fn door(&self, cell: &str) -> std::io::Result<Link> {
-        let addr = crate::ipc::addr(&crate::paths::sockets_at(&self.app, &self.data), &format!("cell-{cell}"));
-        Ok(Link { addr, token: String::new(), root: None })
+    fn door(&self, cell: &str) -> Link {
+        Link { addr: crate::ipc::addr(&self.doors, &format!("cell-{cell}")), token: String::new(), root: None }
     }
 
     /// Call `cell.method(args)` (a JSON list) in it, by name: its answer,
@@ -62,14 +82,13 @@ impl Peer {
     /// never queued (a service's answer is worth having now or not at all).
     pub async fn call(&self, cell: &str, method: &str, args: Value) -> crate::Result<Value> {
         let unreachable = |e: std::io::Error| Rejected::new(format!("{}: {cell}.{method}: {e}", self.app));
-        let link = self.door(cell).map_err(unreachable)?;
-        Live::peer(&link, cell, &self.user).await.map_err(unreachable)?.call(method, args).await
+        Live::peer(&self.door(cell), cell, &self.user).await.map_err(unreachable)?.call(method, args).await
     }
 
     /// What this caller may call of `cell`: each method, its signature and
     /// whether its rule lets this caller in (`ax peer` shows the same).
     pub async fn describe(&self, cell: &str) -> std::io::Result<Value> {
-        let mut live = Live::peer(&self.door(cell)?, cell, &self.user).await?;
+        let mut live = Live::peer(&self.door(cell), cell, &self.user).await?;
         live.ask(serde_json::json!({ "t": "peer", "user": self.user })).await
     }
 
@@ -77,7 +96,7 @@ impl Peer {
     /// app-wide `peer().describe()`), by cell id.
     pub async fn describe_all(&self) -> std::io::Result<serde_json::Map<String, Value>> {
         let mut all = serde_json::Map::new();
-        for cell in crate::door::open(&self.app, &self.data) {
+        for cell in crate::door::open_in(&self.doors) {
             let d = self.describe(&cell).await?;
             all.insert(cell, d);
         }
@@ -88,7 +107,7 @@ impl Peer {
     /// this caller may see it, live; its methods, typed; its server
     /// functions and their streamed parts (`run`, `run_streamed`).
     pub async fn cell<T: Cell>(&self) -> std::io::Result<Remote<T>> {
-        Remote::peer(self.door(T::ID)?, &self.user).await
+        Remote::peer(self.door(T::ID), &self.user).await
     }
 
     /// Its blob store: read any blob (ranges too) and put bytes to pass to

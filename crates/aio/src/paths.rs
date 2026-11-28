@@ -93,6 +93,12 @@ impl Drop for Sandbox {
     }
 }
 
+/// May a peer whose data is `data` be reached from here? Always, but in
+/// the test world: only its own apps (in the temp dir).
+pub(crate) fn reachable(data: &std::path::Path) -> bool {
+    guard(data).is_ok()
+}
+
 /// In the test world, data under the real home (outside the temp dir) is
 /// not this test's: refused, naming it.
 pub(crate) fn guard(p: &std::path::Path) -> io::Result<()> {
@@ -630,13 +636,73 @@ pub fn sockets_at(id: &str, data: &std::path::Path) -> PathBuf {
     // path rebuilt from its parts: `a/b` and `a\b` are one folder on Windows.
     let data: PathBuf = data.components().collect();
     let h = data.to_string_lossy().bytes().fold(0x811c_9dc5u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193));
-    let base = env("XDG_RUNTIME_DIR").unwrap_or_else(std::env::temp_dir);
+    socket_dir(&runtime(), id, h, uid())
+}
+
+/// The base of the apps' socket dirs: `XDG_RUNTIME_DIR`, else the temp dir.
+fn runtime() -> PathBuf {
+    env("XDG_RUNTIME_DIR").unwrap_or_else(std::env::temp_dir)
+}
+
+/// A Unix user's id (`None` elsewhere: a pipe's name has no length limit).
+fn uid() -> Option<u32> {
     #[cfg(unix)]
     // SAFETY: getuid has no preconditions.
-    let uid = Some(unsafe { libc::getuid() });
+    return Some(unsafe { libc::getuid() });
     #[cfg(not(unix))]
-    let uid = None; // a pipe's name has no such limit
-    socket_dir(&base, id, h, uid)
+    None
+}
+
+/// The record a running app files beside its doors: its id, data and the
+/// aio app it ports, so another app finds it wherever it runs.
+const RECORD: &str = "app.json";
+
+/// The records this process filed ([`file_running`]), taken back at its
+/// clean stop ([`unfile_running`]).
+static FILED: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+/// File `dirs` as running, beside its doors ([`instances`] finds it).
+pub(crate) fn file_running(dirs: &AppDirs) -> io::Result<()> {
+    let data = dirs.data.to_str().ok_or_else(|| io::Error::other("its data dir's path is not UTF-8"))?;
+    let rec = serde_json::json!({ "id": dirs.id, "data": data, "port_of": dirs.port_of });
+    let at = sockets(&dirs.id, &dirs.data)?.join(RECORD);
+    write_atomic(&at, rec.to_string().as_bytes(), true)?;
+    let mut filed = lock(&FILED);
+    if !filed.contains(&at) {
+        filed.push(at);
+    }
+    Ok(())
+}
+
+/// At a clean stop: the records this process filed removed.
+pub(crate) fn unfile_running() {
+    for at in std::mem::take(&mut *lock(&FILED)) {
+        _ = std::fs::remove_file(at);
+    }
+}
+
+/// This user's running instances of app `app` on this machine, by its id
+/// or the aio app it ports (`[app] port_of`), wherever each runs (`--home`,
+/// a profile, `AIORT_DATA`): each one's id, data dir and socket dir, from
+/// the record it files there. In the test world, only its own apps.
+pub(crate) fn instances(app: &str) -> Vec<(String, PathBuf, PathBuf)> {
+    // Both bases [`socket_dir`] picks from, whatever the id's length.
+    let mut roots = vec![runtime().join("aio-rt")];
+    roots.extend(uid().map(|u| PathBuf::from(format!("/tmp/aio-rt-{u}"))));
+    let mut found: Vec<(String, PathBuf, PathBuf)> = roots
+        .iter()
+        .flat_map(|r| std::fs::read_dir(r).into_iter().flatten().flatten())
+        .filter_map(|e| {
+            let doors = e.path();
+            let rec: serde_json::Value = serde_json::from_slice(&std::fs::read(doors.join(RECORD)).ok()?).ok()?;
+            let (id, data) = (rec["id"].as_str()?, PathBuf::from(rec["data"].as_str()?));
+            let ours = (id == app || rec["port_of"] == app) && doors == sockets_at(id, &data);
+            (ours && reachable(&data) && running(&data)).then(|| (id.to_string(), data, doors))
+        })
+        .collect();
+    found.sort();
+    found.dedup();
+    found
 }
 
 /// `<base>/aio-rt/<id>-<h>`, or for a Unix user (`uid`) whose base leaves no
@@ -732,6 +798,13 @@ impl Drop for Held {
 }
 
 pub(crate) use aio_config::paths::id_ok;
+
+/// App `id`'s data dir where it runs by default (`AIORT_APPS_DIR`, else
+/// aio-rt's): another app's, so never this process's `AIORT_DATA`.
+pub(crate) fn default_data(id: &str) -> io::Result<PathBuf> {
+    id_ok(id)?;
+    Ok(env("AIORT_APPS_DIR").unwrap_or_else(|| tool_home().join("apps")).join(id).join("data"))
+}
 /// Where app `id`'s (data, logs, cache) dirs are, without creating or locking.
 pub fn locate(id: &str) -> io::Result<(PathBuf, PathBuf, PathBuf)> {
     id_ok(id)?;

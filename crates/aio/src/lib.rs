@@ -1408,6 +1408,7 @@ pub fn shutdown(budget: std::time::Duration) -> Vec<String> {
     cut.extend(sync::flush_saves(left()).into_iter().map(|f| format!("the saved copy {}", f.display())));
     // Its doors: nothing is served past here.
     ipc::unlink_all();
+    paths::unfile_running();
     #[cfg(feature = "compat")]
     compat::local::remove_record();
     // Last: a program the app started and never ended would outlive it.

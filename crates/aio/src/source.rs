@@ -629,6 +629,12 @@ fn serve_door(h: &Raw, dirs: &crate::paths::AppDirs, http: &Http) {
         .as_ref()
         .map_err(|e| std::io::Error::new(e.kind(), e.to_string()))
         .and_then(|a| crate::ipc::Listener::bind(a));
+    // Other apps find it wherever it runs (`aio::peer::Peer::find`).
+    if let (Ok(_), Ok(_)) = (&addr, &l)
+        && let Err(e) = crate::paths::file_running(dirs)
+    {
+        eprintln!("[aio] {}: other apps can't find it (Peer::find): {e}", dirs.id);
+    }
     // aio's tools see the app too (`am instances`, `am state`).
     #[cfg(feature = "compat")]
     if let (Ok(a), Ok(_)) = (&addr, &l) {

@@ -254,14 +254,19 @@ aio::rt().block_on(checkout(500)).unwrap();
 
 | `Peer` | Does |
 |---|---|
-| `Peer::find(app, user)` | the running app `app` (its data where its tools find it, `AIORT_DATA` followed), or `None` |
-| `Peer::at(app, data, user)` | the same for an app whose data is at `data` (a profile, a ported aio home) |
+| `Peer::find(app, user)` | the running app `app`, by its id or the aio app it ports (`[app] port_of`), wherever it runs (`--home`, a profile, its own `AIORT_DATA`; never this app's), or `None`; two running instances are refused, naming both |
+| `Peer::at(app, data, user)` | the same for the instance whose data is at `data` (one of two running) |
 | `.call(cell, method, args)` | one call by name, `args` a JSON list; refused at once if the app stopped, never queued |
 | `.describe(cell)` | what this caller may call: methods, signatures, and whether each rule lets it in |
 | `.describe_all()` | `describe` of every cell whose door is open, by cell id (aio's app-wide `describe()`) |
 | `.cell::<T>()` | a typed `aio::sync::Remote<T>`: live state, typed calls, `run` and `run_streamed` for its server functions |
 | `.blobs()` | its blob store (`aio::blobs::Blobs`): content-addressed, read and put directly |
 
+- **How it is found.** Each running app files a small record beside its
+  doors (`app.json` in its socket dir: its id, data dir and `port_of`),
+  removed at its clean stop; one a crash leaves is skipped, as the app's
+  lock is no longer held. An app of aio-rs 0.5 and older files none: it
+  is looked for on its default home.
 - **Who is calling.** `user` is the name the other app's rules see
   (`cx.by()` is `By::User(user)`): by convention this app's id. It is a
   claim, as a key holder's is; two apps of one user trust each other as

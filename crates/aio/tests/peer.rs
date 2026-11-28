@@ -90,11 +90,51 @@ async fn until(what: &str, f: impl Fn() -> bool) {
 async fn peers() {
     let sockets = tempfile::tempdir().unwrap();
     // SAFETY: the binary's one test, before it starts anything that reads the environment.
-    unsafe { std::env::set_var("XDG_RUNTIME_DIR", sockets.path()) };
+    unsafe {
+        std::env::set_var("XDG_RUNTIME_DIR", sockets.path());
+        // This app's own data: never where another app is looked for.
+        std::env::set_var("AIORT_DATA", sockets.path().join("mine"));
+    }
+    an_app_is_found_wherever_it_runs_and_by_the_aio_app_it_ports().await;
     a_peer_calls_by_name_what_a_client_may_and_nothing_more().await;
     a_peer_cell_is_typed_and_its_server_functions_stream().await;
     a_peer_reads_and_puts_blobs_here_and_fetches_them_from_a_server().await;
     a_peer_is_who_resolve_peer_says_and_door_links_are_heard().await;
+}
+
+/// App `id` (porting aio app `port_of`) booted on `home` (`--home`), as an
+/// app boots: its cells' doors open.
+fn booted(id: &str, port_of: Option<&str>, home: &std::path::Path) -> (aio::Source<Ledger>, aio::paths::AppDirs) {
+    let port = port_of.map_or(String::new(), |a| format!("\nport_of = \"{a}\""));
+    let cfg = aio::config::Config::parse(&format!("[app]\nid = \"{id}\"{port}")).unwrap();
+    let ask = aio::paths::Ask { home: Some(home.display().to_string()), ..Default::default() };
+    let plan = aio::paths::plan_app(&cfg, &ask).unwrap();
+    let dirs = aio::paths::AppDirs::planned(id, plan).unwrap();
+    (aio::Source::<Ledger>::for_app(&cfg, &dirs).unwrap(), dirs)
+}
+
+async fn an_app_is_found_wherever_it_runs_and_by_the_aio_app_it_ports() {
+    let t = tempfile::tempdir().unwrap();
+    assert!(Peer::find("ledgers", "shop").unwrap().is_none(), "not running: none");
+    let own = t.path().join("own");
+    let s = tokio::task::spawn_blocking(move || booted("ledgers", None, &own)).await.unwrap();
+    let p = Peer::find("ledgers", "shop").unwrap().expect("found on its own home");
+    assert_eq!(p.call("ledger", "credit", json!([2])).await, Ok(json!(2)));
+    assert_eq!(p.describe_all().await.unwrap().keys().collect::<Vec<_>>(), ["ledger"]);
+    // A port of aio app `books`, on aio's home for it: found by either id.
+    let home = t.path().join(".books");
+    let ported = tokio::task::spawn_blocking(move || booted("books-rs", Some("books"), &home)).await.unwrap();
+    for (name, total) in [("books", 3), ("books-rs", 6)] {
+        let p = Peer::find(name, "shop").unwrap().expect(name);
+        assert_eq!(p.app(), "books-rs");
+        assert_eq!(p.call("ledger", "credit", json!([3])).await, Ok(json!(total)), "{name}");
+    }
+    // A second instance (another home): which one is the caller's to say.
+    let two = t.path().join("two");
+    let _two = tokio::task::spawn_blocking(move || booted("ledgers", None, &two)).await.unwrap();
+    let e = Peer::find("ledgers", "shop").unwrap_err().to_string();
+    assert!(e.contains("2 instances are running") && e.contains("Peer::at"), "{e}");
+    drop((s, ported));
 }
 
 async fn a_peer_is_who_resolve_peer_says_and_door_links_are_heard() {
