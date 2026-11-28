@@ -113,6 +113,31 @@ fn the_render_log_says_each_render_as_it_happened() {
     assert_eq!(other.within(renders), (vec![], 0), "a root's log is its own and ends with it");
 }
 
+#[component]
+fn Watched(n: Signal<u32>) -> View {
+    air::effect(move || _ = n.get());
+    rsx! { p { "watched" } }
+}
+
+/// An effect's runs are in the log too, under the component that made it:
+/// what a key's time went to beside its renders.
+#[test]
+fn the_render_log_says_each_effect_run_under_its_component() {
+    if !cfg!(feature = "dev") {
+        return;
+    }
+    let n = Signal::new(0);
+    let mut p = TestPage::mount(move || rsx! { main { Watched { n } } });
+    p.within(|| n.set(1));
+    let (log, _) = p.within(renders);
+    let said: Vec<_> = log.iter().map(|e| (e.component, e.trigger)).collect();
+    assert_eq!(
+        said,
+        [("Watched", "mount"), ("Watched", "effect"), ("Watched", "effect")],
+        "its first run, then one a change"
+    );
+}
+
 #[test]
 fn a_key_is_its_text_or_its_debug_form() {
     #[derive(Clone, PartialEq, Hash, Eq, Debug)]

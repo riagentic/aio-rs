@@ -36,15 +36,18 @@ impl Views {
 /// `ax components`): each one's name, key, body runs (`renders`), its own
 /// holes' rewrites (`updates`) and its children, as of the last flush; the
 /// windows' last renders, oldest first (`renders`, `ax components --renders`),
-/// and how many they rendered in all (`total`).
+/// how many they rendered in all (`total`), and their last keys' spans
+/// (`keys`: where each keydown's time went).
 pub(crate) fn components() -> aio::serde_json::Value {
+    use aio::serde_json::Value;
     let t = on_air::TREES.lock().unwrap_or_else(|e| e.into_inner());
     let all: Vec<_> = t.iter().flat_map(|w| w.tree.clone()).collect();
     let mut renders: Vec<_> = t.iter().flat_map(|w| w.renders.clone()).collect();
     renders.sort_by_key(|r| r["at"].as_u64());
     let cut = renders.len().saturating_sub(air::RENDERS_KEPT);
     let total: u64 = t.iter().map(|w| w.total).sum();
-    aio::serde_json::json!({ "components": all, "renders": &renders[cut..], "total": total })
+    let keys: Vec<Value> = on_air::KEYS.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect();
+    aio::serde_json::json!({ "components": all, "renders": &renders[cut..], "total": total, "keys": keys })
 }
 
 /// `ax dev`'s hot reload (the door's `Aio.hot`): `markup` for the
@@ -68,6 +71,54 @@ pub(crate) mod on_air {
     /// What a dev build keeps of each open window (by its thread's id): its
     /// component tree, its last renders and how many it rendered in all.
     pub(super) static TREES: Mutex<Vec<Shown>> = Mutex::new(Vec::new());
+
+    /// A dev build's last keydowns' spans, every window's, oldest first.
+    pub(super) static KEYS: Mutex<std::collections::VecDeque<Value>> = Mutex::new(std::collections::VecDeque::new());
+    #[cfg(feature = "dev")]
+    const KEYS_KEPT: usize = 20;
+    /// A dev build's keydown being timed: its key, when, the views' work on
+    /// it (ms), its calls and what rendered meanwhile.
+    #[cfg(feature = "dev")]
+    type Timed = (String, u64, f64, Vec<(String, aio::perf::Phases)>, Vec<air::Render>);
+
+    /// A keydown's span as `Aio.components` says it (pure): `event` the
+    /// views' work on it (ms), `flush` the edits after it, `calls` the
+    /// calls it made, `ran` the renders and effect runs logged meanwhile.
+    /// The handler's own time is what is left.
+    #[cfg(any(feature = "dev", test))]
+    pub(super) fn key_span(
+        key: &str,
+        at: u64,
+        (event, flush): (f64, f64),
+        calls: &[(String, aio::perf::Phases)],
+        ran: &[air::Render],
+    ) -> Value {
+        let ms = |d: std::time::Duration| d.as_secs_f64() * 1e3;
+        let mut effects: Vec<(&str, f64)> = vec![];
+        for r in ran.iter().filter(|r| r.trigger == "effect") {
+            let name = if r.component.is_empty() { "root" } else { r.component };
+            match effects.iter_mut().find(|e| e.0 == name) {
+                Some(e) => e.1 += r.ms,
+                None => effects.push((name, r.ms)),
+            }
+        }
+        effects.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let renders: f64 = ran.iter().filter(|r| r.trigger != "effect").map(|r| r.ms).sum();
+        let called: f64 = calls.iter().map(|(_, p)| ms(p.own() + p.commit)).sum();
+        let handler = event - called - effects.iter().map(|e| e.1).sum::<f64>() - renders;
+        let calls: Vec<Value> = calls
+            .iter()
+            .map(|(c, p)| {
+                aio::serde_json::json!({ "call": c, "clone": ms(p.clone), "apply": ms(p.apply), "check": ms(p.check), "commit": ms(p.commit) })
+            })
+            .collect();
+        let effects: Vec<Value> =
+            effects.into_iter().map(|(c, ms)| aio::serde_json::json!({ "component": c, "ms": ms })).collect();
+        aio::serde_json::json!({
+            "key": key, "at": at, "ms": event + flush, "handler": handler.max(0.0),
+            "calls": calls, "effects": effects, "renders": renders, "flush": flush,
+        })
+    }
 
     /// One open window's.
     pub(super) struct Shown {
@@ -183,6 +234,10 @@ pub(crate) mod on_air {
         // An asked event (a key the page waits on) is answered after the
         // flush that follows it.
         let mut asked = false;
+        #[cfg(feature = "dev")]
+        let mut span: Option<Timed> = None;
+        #[cfg(feature = "dev")]
+        let mut flushed = std::time::Instant::now();
         loop {
             air::run_tasks();
             let edits = root.take_edits();
@@ -198,6 +253,16 @@ pub(crate) mod on_air {
                 }
                 to_page.send(edits).await.map_err(|_| "the page is gone".to_string())?;
             }
+            // The key's span is kept before its answer's end goes.
+            #[cfg(feature = "dev")]
+            if let Some((key, at, event, calls, ran)) = span.take() {
+                let flush = flushed.elapsed().as_secs_f64() * 1e3;
+                let mut k = KEYS.lock().unwrap_or_else(|e| e.into_inner());
+                if k.len() == KEYS_KEPT {
+                    k.pop_front();
+                }
+                k.push_back(key_span(&key, at, (event, flush), &calls, &ran));
+            }
             if std::mem::take(&mut asked) {
                 to_page.send(air::ANSWERED.to_vec()).await.map_err(|_| "the page is gone".to_string())?;
             }
@@ -212,6 +277,19 @@ pub(crate) mod on_air {
                 f = from_page.next() => match f {
                     Some(Ok(f)) => {
                         asked = f.first() == Some(&air::ASKED);
+                        #[cfg(feature = "dev")]
+                        if let Some(key) = air::Raw::decode(&f).filter(|r| r.name == "keydown").map(|r| r.key) {
+                            let before = root.within(air::renders).1;
+                            let t0 = std::time::Instant::now();
+                            let ((), calls) = aio::perf::calls_during(|| _ = root.event(&f));
+                            flushed = std::time::Instant::now();
+                            let event = (flushed - t0).as_secs_f64() * 1e3;
+                            let (mut ran, total) = root.within(air::renders);
+                            ran.drain(..ran.len().saturating_sub((total - before) as usize));
+                            let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+                            span = Some((key, at.map_or(0, |d| d.as_millis() as u64), event, calls, ran));
+                            continue;
+                        }
                         _ = root.event(&f);
                     }
                     _ => return Ok(()),
@@ -274,6 +352,60 @@ mod tests {
             tokio::time::timeout(std::time::Duration::from_millis(300), page.next()).await.is_err(),
             "nothing more for a plain key"
         );
+        drop(page);
+        window.await.unwrap().unwrap();
+    }
+
+    #[test]
+    fn a_keys_span_splits_its_time_and_the_handler_has_what_is_left() {
+        let ms = std::time::Duration::from_millis;
+        let call = aio::perf::Phases { clone: ms(0), apply: ms(21), check: ms(18), commit: ms(22) };
+        let r = |component, trigger, ms| air::Render { component, key: None, at: 0, ms, trigger };
+        let ran =
+            [r("Panel", "effect", 80.0), r("", "effect", 4.0), r("Panel", "effect", 8.0), r("Row", "signal", 0.5)];
+        let s = on_air::key_span("ArrowDown", 7, (163.5, 1.0), &[("notes.step".into(), call)], &ran);
+        assert_eq!(
+            s,
+            aio::serde_json::json!({
+                "key": "ArrowDown", "at": 7, "ms": 164.5, "handler": 10.0, "renders": 0.5, "flush": 1.0,
+                "calls": [{ "call": "notes.step", "clone": 0.0, "apply": 21.0, "check": 18.0, "commit": 22.0 }],
+                "effects": [{ "component": "Panel", "ms": 88.0 }, { "component": "root", "ms": 4.0 }],
+            })
+        );
+        assert_eq!(
+            on_air::key_span("a", 0, (1.0, 0.0), &[], &[r("X", "effect", 5.0)])["handler"],
+            0.0,
+            "never below 0"
+        );
+    }
+
+    /// A dev build times each keydown: its span is in `Aio.components`.
+    #[cfg(feature = "dev")]
+    #[tokio::test]
+    async fn a_dev_builds_keydown_is_timed() {
+        use aio::ui::prelude::*;
+        use futures_util::{SinkExt, StreamExt};
+        let _turn = crate::WINDOW_TURN.lock().await;
+        let (ours, page) = tokio::io::duplex(1 << 20);
+        let app = || {
+            let n = signal(|| 0u32);
+            rsx! { p { onkeydown: move |_| n += 1, "pressed {n}" } }
+        };
+        let window = tokio::spawn(async move { Views::new().launch(Box::new(ours), app).await });
+        let mut page = tokio_util::codec::Framed::new(page, tokio_util::codec::LengthDelimitedCodec::new());
+        let first = page.next().await.unwrap().unwrap();
+        let at = first.windows(7).position(|w| w == b"keydown").unwrap();
+        let id = u64::from(first[at - 5]);
+        let mut f =
+            air::Raw { ids: vec![id], name: "keydown".into(), key: "Tab".into(), ..Default::default() }.encode();
+        f[0] = air::ASKED;
+        page.send(bytes::Bytes::from(f)).await.unwrap();
+        next(&mut page).await;
+        assert_eq!(next(&mut page).await, air::ANSWERED);
+        let keys = super::components()["keys"].clone();
+        let last = keys.as_array().and_then(|k| k.last()).cloned().unwrap_or_default();
+        assert_eq!(last["key"], "Tab", "{keys}");
+        assert!(last["ms"].as_f64().is_some_and(|ms| ms >= 0.0) && last["flush"].is_f64(), "{last}");
         drop(page);
         window.await.unwrap().unwrap();
     }

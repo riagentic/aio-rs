@@ -1671,8 +1671,21 @@ pub(crate) fn effect_now(f: impl FnMut() + 'static) -> Effect {
     effect_kept(f, false)
 }
 
-fn effect_kept(f: impl FnMut() + 'static, quiet: bool) -> Effect {
-    effect_run(Rc::new(RefCell::new(f)), quiet)
+/// Each run is timed into the render log where renders are (air's `dev`),
+/// as the component made it's (`effect`).
+fn effect_kept(mut f: impl FnMut() + 'static, quiet: bool) -> Effect {
+    if crate::tree::start().is_none() {
+        return effect_run(Rc::new(RefCell::new(f)), quiet);
+    }
+    let c = crate::tree::current();
+    effect_run(
+        Rc::new(RefCell::new(move || {
+            let t0 = crate::tree::start();
+            f();
+            crate::tree::effected(c, t0);
+        })),
+        quiet,
+    )
 }
 
 fn effect_run(run: Run, quiet: bool) -> Effect {

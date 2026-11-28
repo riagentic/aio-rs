@@ -561,13 +561,22 @@ ax components notes --json
 ```
 
 `--renders` is aio DevTools' render log on air: a line per body run
-(`mount`, or `signal` when a wait or a `follow` ran it again) and per
-hole rewrite (`signal`), each with its component and key (`root`: the
-app's own view), when it ended and how long it took (a body's time holds
-the children it placed), then how many in all. A debug build logs them;
-a release, and a browser's wasm (no clock there), keep no log. In a
-test, `air::renders()` inside the root (`TestPage::within`) gives the
-same.
+(`mount`, or `signal` when a wait or a `follow` ran it again), per
+hole rewrite (`signal`) and per effect run (`effect`, `watch`: `effect`),
+each with its component and key (`root`: the app's own view), when it
+ended and how long it took (a body's time holds the children it placed),
+then how many in all. A debug build logs them; a release, and a
+browser's wasm (no clock there), keep no log. In a test, `air::renders()`
+inside the root (`TestPage::within`) gives the same.
+
+Then a dev build's last 20 keydowns, each split up: from the key to its
+edits sent, what its handlers took themselves, each call it made (`clone`,
+`apply`, `check` and the `commit` it waited for), its effects by
+component, its renders and the flush:
+
+```text
+2026-11-28T10:00:00.000Z key ArrowDown 310.20 ms: handler 2.10, call notes.step 61.00 (clone 0.0, apply 21.0, check 18.0, commit 22.0), effects 92.00 (Panel 88.00), renders 0.50, flush 1.00
+```
 
 It reads a dev build of a running app through its door. A component's
 `renders` are its body's runs (once, as it mounts, unless a `follow` or a

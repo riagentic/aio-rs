@@ -82,6 +82,12 @@ version may break things.
 - `ax create <dir> --name <package>`: the folder may have any name (one
   starting with a digit, say); the package, its binary and the default id
   are `--name`'s. A folder name that can't be a package's says so.
+- `ax components --renders` times each effect run too (`effect`, by the
+  component that made it), and splits a dev build's last 20 keydowns:
+  `key ArrowDown 310.20 ms: handler 2.10, call notes.step 61.00 (clone
+  0.0, apply 21.0, check 18.0, commit 22.0), effects 92.00 (Panel 88.00),
+  renders 0.50, flush 1.00`: what runs between a key and its answer,
+  where `--renders` showed view bodies and holes only.
 - `Heatmap { label }`: what its cells are, their accessible name (it was
   always "Heat map"), said with their size and range.
 - `ZoomPan` by keyboard: it takes the focus (a focus ring shows) and the

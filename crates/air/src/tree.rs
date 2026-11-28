@@ -7,7 +7,7 @@
 //! when asked. The page's ids of each one's first and last node let a test
 //! find what a component drew (`TestUi::find`). A debug build also logs
 //! the last [`RENDERS_KEPT`] renders as they happened ([`renders`], aio
-//! DevTools' `renders`): each body run and hole rewrite, timed.
+//! DevTools' `renders`): each body run, hole rewrite and effect run, timed.
 use crate::reactive::Frame;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
@@ -58,7 +58,8 @@ pub struct Render {
     /// How long it took (a body's run: the children it placed included).
     pub ms: f64,
     /// `"mount"`: its body's first run; `"signal"`: a state change ran its
-    /// body again (a wait, a `follow`, new props) or one of its holes.
+    /// body again (a wait, a `follow`, new props) or one of its holes;
+    /// `"effect"`: one of its effects ran (`effect`, `watch`).
     pub trigger: &'static str,
 }
 
@@ -211,6 +212,13 @@ pub(crate) fn updated(id: Option<Id>, t0: Option<std::time::Instant>) {
     with(id, |c| c.updates += 1);
     if let Some(t0) = t0 {
         log(id, t0, "signal");
+    }
+}
+
+/// One of its effects ran (from `t0`).
+pub(crate) fn effected(id: Option<Id>, t0: Option<std::time::Instant>) {
+    if let Some(t0) = t0 {
+        log(id, t0, "effect");
     }
 }
 

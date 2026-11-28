@@ -259,8 +259,22 @@ pub(crate) fn unknown(id: &str, methods: &[&str]) -> Vec<String> {
     budgets(|b| b.unknown(id, methods))
 }
 
+/// The calls made on this thread while [`calls_during`] runs.
+type Spanned = Vec<(String, Phases)>;
+thread_local!(static SPAN: std::cell::RefCell<Option<Spanned>> = const { std::cell::RefCell::new(None) });
+
+/// `f`, and the calls it made on this thread (`cell.method`) with where
+/// their time went: a dev build's key spans (`ax components --renders`).
+#[doc(hidden)]
+pub fn calls_during<R>(f: impl FnOnce() -> R) -> (R, Vec<(String, Phases)>) {
+    let was = SPAN.replace(Some(vec![]));
+    let r = f();
+    (r, SPAN.replace(was).unwrap_or_default())
+}
+
 /// A method committed: over its budget?
 pub(crate) fn method(cell: &'static str, method: &str, p: Phases) {
+    SPAN.with_borrow_mut(|s| s.as_mut().map(|s| s.push((format!("{cell}.{method}"), p))));
     let took = p.own();
     crate::cost::ran(cell, took);
     crate::vitals::ran(cell, method, took);
@@ -458,6 +472,18 @@ mod tests {
         assert!(fix("method", "notes.add", 14 * MS).ends_with("[perf.methods] \"notes.add\" = 30"));
         assert!(fix("effect", "notes.fetch", MS / 2).ends_with("[perf.effects] \"notes.fetch\" = 10"));
         assert!(fix("effect", "x.y", MS).contains("spawn_blocking"));
+    }
+
+    #[test]
+    fn a_span_has_the_calls_made_in_it_on_its_thread() {
+        let p = Phases { apply: MS, ..Phases::default() };
+        method("perf-span", "outside", p);
+        let ((), calls) = calls_during(|| {
+            method("perf-span", "a", p);
+            let ((), inner) = calls_during(|| method("perf-span", "b", p));
+            assert_eq!(inner, [("perf-span.b".to_string(), p)]);
+        });
+        assert_eq!(calls, [("perf-span.a".to_string(), p)], "its own, not an inner span's nor one before");
     }
 
     #[test]
