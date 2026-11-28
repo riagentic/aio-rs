@@ -62,18 +62,22 @@ pub fn nonce() -> String {
 /// `html` with `nonce` on every `<script` that has none: one missed is a
 /// blank page under a nonce policy.
 pub fn with_nonce(html: &str, nonce: &str) -> String {
+    // HTML's tag and attribute names are any case: found in a lowercase
+    // copy, whose byte offsets are the page's.
+    let lower = html.to_ascii_lowercase();
     let mut out = String::with_capacity(html.len() + 64);
-    let mut rest = html;
-    while let Some(i) = rest.find("<script") {
-        let after = &rest[i + 7..];
-        out.push_str(&rest[..i + 7]);
+    let mut at = 0;
+    while let Some(i) = lower[at..].find("<script").map(|i| at + i + 7) {
+        out.push_str(&html[at..i]);
+        let after = &lower[i..];
         let tag = &after[..after.find('>').unwrap_or(after.len())];
-        if after.starts_with(['>', ' ', '\t', '\n', '\r', '/']) && !tag.contains(" nonce=") {
+        let has = tag.split(|c: char| c.is_ascii_whitespace() || c == '/').any(|a| a.split('=').next() == Some("nonce"));
+        if after.starts_with(['>', ' ', '\t', '\n', '\r', '/']) && !has {
             out.push_str(&format!(" nonce=\"{nonce}\""));
         }
-        rest = after;
+        at = i;
     }
-    out.push_str(rest);
+    out.push_str(&html[at..]);
     out
 }
 
@@ -252,6 +256,12 @@ mod tests {
         let out = with_nonce(html, "N");
         assert_eq!(out.matches("nonce=\"N\"").count(), 2, "{out}");
         assert!(out.contains("<script nonce=\"x\">") && out.contains("<scripts>"));
+        // Any case, any space before an attribute, as a browser reads them.
+        let cased = "<SCRIPT>a()</SCRIPT><Script\tsrc=/a.js></Script><script\nnonce=\"x\">b</script><SCRIPT NONCE=\"y\">c</SCRIPT>";
+        assert_eq!(
+            with_nonce(cased, "N"),
+            "<SCRIPT nonce=\"N\">a()</SCRIPT><Script nonce=\"N\"\tsrc=/a.js></Script><script\nnonce=\"x\">b</script><SCRIPT NONCE=\"y\">c</SCRIPT>"
+        );
         let (a, b) = (nonce(), nonce());
         assert!(a != b && a.len() == 22 && a.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_'));
         let mut s = with(|s| s.csp = "strict".into());
