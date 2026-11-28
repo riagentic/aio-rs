@@ -439,3 +439,28 @@ async fn an_aio_page_sees_and_calls_every_shared_cell() {
     assert_eq!(act(&mut w, "tally:bump", json!([]), "3").await["value"], 5);
     until("the copy sees the page's call", || copy.state().n == 5).await;
 }
+
+/// A `sync-req`'s queued ops are calls each: paced as `[limits] calls_per_sec`
+/// paces calls one by one, never all at the price of one frame.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sync_reqs_queued_ops_are_paced_as_calls() {
+    let h = Handle::<Port>::memory();
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap().to_string();
+    let limits = aio::config::Limits { calls_per_sec: 10, ..Default::default() };
+    tokio::spawn(aio::sync::serve_with(
+        h.clone(),
+        l,
+        aio::sync::Options { token: "secret".into(), limits, ..Default::default() },
+    ));
+    let mut a = page(&addr).await;
+    let t = now();
+    // 40 calls: 20 at once (the burst), then 10 a second.
+    let queue: Vec<Value> = (0..40).map(|i| op(&format!("a-p-{i}.x"), "purse", "earn", json!([1]), t + i)).collect();
+    let t0 = std::time::Instant::now();
+    send(&mut a, json!({ "t": "sync-req", "d": { "clientId": "a", "reqId": 1, "cells": {}, "pendingOps": queue } }))
+        .await;
+    let _ = tokio::time::timeout(Duration::from_secs(10), recv_kind(&mut a, "sync-res")).await.unwrap();
+    assert!(t0.elapsed() >= Duration::from_millis(1500), "40 calls in {:?}", t0.elapsed());
+    assert_eq!(h.state().purse.coins, 40);
+}

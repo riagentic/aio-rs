@@ -464,7 +464,9 @@ pub async fn session<T: Cell>(
             msg = next_ax(&mut w, &mut pulse, limits.max_message, &mut bytes) => {
                 let Some(msg) = msg else { return Ok(()) };
                 if matches!(msg["t"].as_str(), Some("action" | "sfn" | "op" | "sync-req")) {
-                    pace.take().await;
+                    // A sync-req's queued ops are a call each.
+                    let ops = msg["d"]["pendingOps"].as_array().map_or(0, Vec::len);
+                    pace.take_n(ops.max(1) as f64).await;
                 }
                 if msg["v"] != 2 {
                     continue;
