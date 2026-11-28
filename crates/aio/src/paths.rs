@@ -255,16 +255,47 @@ pub fn private_dir(d: &std::path::Path) -> io::Result<()> {
 }
 
 pub(crate) fn create(p: &std::path::Path, private: bool) -> io::Result<std::fs::File> {
+    #[cfg(windows)]
+    if private {
+        return create_only_me(p);
+    }
     let mut o = std::fs::OpenOptions::new();
     o.write(true).create_new(true);
     #[cfg(unix)]
     if private {
         std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
     }
-    // Windows: a file under the user's profile is already this user's alone.
-    #[cfg(not(unix))]
+    #[cfg(not(any(unix, windows)))]
     let _ = private;
     o.open(p)
+}
+
+/// [`create`]'s private file on Windows: made with a protected DACL that
+/// admits only this user, nothing inherited, so a folder others may read
+/// (a shared `--data`, `C:\Temp`) shows them nothing, not even for a moment.
+/// A rename keeps it.
+#[cfg(windows)]
+fn create_only_me(p: &std::path::Path) -> io::Result<std::fs::File> {
+    use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::io::FromRawHandle;
+    use windows_sys::Win32::Foundation::{GENERIC_WRITE, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::Storage::FileSystem::{
+        CREATE_NEW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    };
+    let sd = crate::ipc::win::OnlyMe::new()?;
+    let sa = sd.attributes();
+    let wide: Vec<u16> = p.as_os_str().encode_wide().chain([0]).collect();
+    // As std opens a file: shared for reading, writing and deleting.
+    let share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+    // SAFETY: a NUL-terminated path; `sa` and its descriptor outlive the call.
+    let h = unsafe {
+        CreateFileW(wide.as_ptr(), GENERIC_WRITE, share, &sa, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, std::ptr::null_mut())
+    };
+    if h == INVALID_HANDLE_VALUE {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: a fresh handle, owned from here on.
+    Ok(unsafe { std::fs::File::from_raw_handle(h) })
 }
 
 /// Flush a file's bytes to disk (opened for writing: Windows flushes no
@@ -1076,6 +1107,46 @@ impl AppDirs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// File `p`'s DACL as SDDL.
+    #[cfg(windows)]
+    fn dacl(p: &std::path::Path) -> String {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Foundation::LocalFree;
+        use windows_sys::Win32::Security::Authorization::{
+            ConvertSecurityDescriptorToStringSecurityDescriptorW, GetNamedSecurityInfoW, SDDL_REVISION_1, SE_FILE_OBJECT,
+        };
+        use windows_sys::Win32::Security::DACL_SECURITY_INFORMATION;
+        let wide: Vec<u16> = p.as_os_str().encode_wide().chain([0]).collect();
+        let (mut sd, mut s) = (std::ptr::null_mut(), std::ptr::null_mut());
+        // SAFETY: a NUL-terminated path; what the calls allocate is freed.
+        unsafe {
+            use std::ptr::null_mut as null;
+            let info = DACL_SECURITY_INFORMATION;
+            assert_eq!(GetNamedSecurityInfoW(wide.as_ptr(), SE_FILE_OBJECT, info, null(), null(), null(), null(), &mut sd), 0);
+            assert_ne!(ConvertSecurityDescriptorToStringSecurityDescriptorW(sd, SDDL_REVISION_1, info, &mut s, null()), 0);
+            let n = (0..).take_while(|&i| *s.add(i) != 0).count();
+            let sddl = String::from_utf16_lossy(std::slice::from_raw_parts(s, n));
+            LocalFree(s.cast());
+            LocalFree(sd);
+            sddl
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_private_file_is_this_users_alone_on_windows_too() {
+        let d = tempfile::tempdir().unwrap();
+        let only_me = format!("D:P(A;;FA;;;{})", crate::ipc::win::user_sid().unwrap());
+        write_private(&d.path().join("control.key"), b"k").unwrap();
+        write_atomic(&d.path().join("a.lock"), b"r", true).unwrap();
+        for f in ["control.key", "a.lock"] {
+            assert_eq!(dacl(&d.path().join(f)), only_me, "{f}");
+        }
+        // Not private: as its folder has it.
+        write_atomic(&d.path().join("plain"), b"p", false).unwrap();
+        assert_ne!(dacl(&d.path().join("plain")), only_me);
+    }
 
     /// Android's app sandbox has no hard links: there a new file is put in
     /// place by a rename that never replaces one, not written in place.
