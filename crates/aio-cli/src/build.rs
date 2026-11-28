@@ -500,13 +500,24 @@ pub fn remaps(home: Option<&Path>, cargo_home: Option<&Path>, root: &Path) -> Ve
 
 /// `cargo` told [`remaps`] for the workspace at `root`, after the flags
 /// it already has: `CARGO_ENCODED_RUSTFLAGS` or `RUSTFLAGS` when one is
-/// set (each wins over the config's), else the config's `build.rustflags`.
+/// set (each wins over the config's), else the config's `build.rustflags`;
+/// and ax as rustc's wrapper ([`crate::prebuilt::hook`]), which adds them
+/// to a call that lacks them: cargo drops `build.rustflags` wherever a
+/// `[target] rustflags` applies. The person's own `RUSTC_WRAPPER` still runs.
 pub fn remap(cargo: &mut Command, root: &Path) {
     let home = std::env::home_dir();
     let cargo_home = std::env::var_os("CARGO_HOME")
         .map(std::path::PathBuf::from)
         .or_else(|| home.as_ref().map(|h| h.join(".cargo")));
     let ours = remaps(home.as_deref(), cargo_home.as_deref(), root);
+    // Only ax answers as the wrapper (a test's binary would run its tests).
+    if let Some(ax) = std::env::current_exe().ok().filter(|e| e.file_stem().is_some_and(|s| s == "ax")) {
+        let theirs = std::env::var_os("RUSTC_WRAPPER").filter(|w| !w.is_empty() && *w != ax.as_os_str());
+        cargo.env("RUSTC_WRAPPER", &ax).env(crate::prebuilt::REMAP_ENV, ours.join("\x1f"));
+        if let Some(w) = theirs {
+            cargo.env(crate::prebuilt::WRAPPED_ENV, w);
+        }
+    }
     let set = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
     let had: Option<Vec<String>> = match (set("CARGO_ENCODED_RUSTFLAGS"), set("RUSTFLAGS")) {
         (Some(e), _) => Some(e.split('\x1f').map(String::from).collect()),

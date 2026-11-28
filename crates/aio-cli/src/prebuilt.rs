@@ -60,9 +60,12 @@ pub const WITHIN: Duration = Duration::from_secs(300);
 const TARGET_MARK: &str = "/@aio-prebuilt-target@";
 /// A build script's files that name the build folder (cargo's own).
 const NAMES_TARGET: [&str; 3] = ["output", "root-output", "stderr"];
-/// Set on rustc by `--pack`: ax as `RUSTC_WRAPPER`, these flags (`\x1f`
-/// between) added to each crate's call: the machine's paths remapped.
-const REMAP_ENV: &str = "AX_PREBUILT_REMAP";
+/// Set on rustc by `--pack` and every release build ([`crate::build::remap`]):
+/// ax as `RUSTC_WRAPPER`, these flags (`\x1f` between) added to each
+/// crate's call that lacks them: the machine's paths remapped.
+pub(crate) const REMAP_ENV: &str = "AX_PREBUILT_REMAP";
+/// The `RUSTC_WRAPPER` the person had (sccache): ax runs rustc through it.
+pub(crate) const WRAPPED_ENV: &str = "AX_REMAP_WRAPPER";
 
 /// The lock's packages that come from a registry or git (pure): one line
 /// each, sorted. Path packages (the app, a checkout's aio-rs) are built here.
@@ -358,18 +361,28 @@ fn install(stage: &Path, target: &Path) -> Result<usize, String> {
     Ok(n)
 }
 
-/// As `RUSTC_WRAPPER` for `--pack`: rustc with this machine's paths
-/// remapped ([`REMAP_ENV`]). `None`: ax isn't that.
+/// As `RUSTC_WRAPPER` for `--pack` and release builds: rustc (through the
+/// person's own wrapper, [`WRAPPED_ENV`]) with this machine's paths
+/// remapped ([`REMAP_ENV`]), whatever rustflags cargo picked. `None`: ax
+/// isn't that.
 pub fn hook() -> Option<std::process::ExitCode> {
     let flags = std::env::var(REMAP_ENV).ok()?;
     let mut args = std::env::args_os().skip(1);
     let rustc = args.next()?;
     let args: Vec<std::ffi::OsString> = args.collect();
-    let mut cmd = std::process::Command::new(&rustc);
-    cmd.args(&args).env_remove(REMAP_ENV);
-    // A crate's compile, not cargo asking rustc what it is.
+    let mut cmd = match std::env::var_os(WRAPPED_ENV) {
+        Some(w) => {
+            let mut c = std::process::Command::new(w);
+            c.arg(&rustc);
+            c
+        }
+        None => std::process::Command::new(&rustc),
+    };
+    cmd.args(&args).env_remove(REMAP_ENV).env_remove(WRAPPED_ENV);
+    // A crate's compile, not cargo asking rustc what it is; a flag the
+    // rustflags gave already is not given twice.
     if args.iter().any(|a| a == "--crate-name") {
-        cmd.args(flags.split('\x1f').filter(|f| !f.is_empty()));
+        cmd.args(flags.split('\x1f').filter(|f| !f.is_empty() && !args.iter().any(|a| a == *f)));
     }
     let e = crate::hotpatch::become_(cmd);
     eprintln!("ax: can't run {}: {e}", rustc.to_string_lossy());
