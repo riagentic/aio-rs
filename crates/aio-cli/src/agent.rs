@@ -281,7 +281,8 @@ once at the root · another module: use crate::prelude::*; · data-t on what tes
 - e.prevent_default() does nothing in a window (the browser moved on before
   the view hears the key): put \"data-aio-prevent\": \"ArrowUp ArrowDown PageUp
   PageDown Home End Tab\" on the element whose keys the view handles (fields
-  and modal dialogs inside keep theirs). The keyboard cursor's row:
+  and modal dialogs inside keep theirs; Space names the space bar). The
+  keyboard cursor's row:
   \"data-aio-reveal\": selected.then(|| i.to_string()) scrolls it into view,
   no eval per step.
 - cell() in a view's body is read once and never follows (a dev build says

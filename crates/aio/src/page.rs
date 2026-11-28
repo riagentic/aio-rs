@@ -226,25 +226,26 @@ pub const KEYS: &str = "for (const type of ['keydown', 'keyup']) document.addEve
 /// A view's `prevent_default()` reaches the page too late (the event was
 /// sent to the app and the browser moved on: a liveview has no synchronous
 /// answer), so the page prevents keys itself: inside an element with
-/// `data-aio-prevent="ArrowUp ArrowDown PageUp PageDown Home End Tab"` (key
-/// names as `KeyboardEvent.key` says them, any modifiers), those keys don't
-/// scroll or move the focus; the view still hears them. A field typed in
-/// keeps its own keys, but those it names itself (`data-aio-prevent` on the
-/// field: Tab kept in a textarea that indents), taken before anything else
-/// hears them, so a dialog's Tab doesn't move the focus out; a modal dialog
-/// inside keeps its own Tab (this runs after the dialog's own Tab handling).
+/// `data-aio-prevent="ArrowUp ArrowDown PageUp PageDown Home End Tab Space"`
+/// (key names as `KeyboardEvent.key` says them, `Space` for `" "`, any
+/// modifiers), those keys don't scroll, press or move the focus; the view
+/// still hears them. A field typed in keeps its own keys, but those it names
+/// itself (`data-aio-prevent` on the field: Tab kept in a textarea that
+/// indents), taken before anything else hears them, so a dialog's Tab
+/// doesn't move the focus out; a modal dialog inside keeps its own Tab (this
+/// runs after the dialog's own Tab handling).
 pub const PREVENT: &str = "(() => {
-  const named = (at, e) => at.getAttribute('data-aio-prevent').split(' ').includes(e.key);
+  const named = (at, k) => at.getAttribute('data-aio-prevent').split(' ').includes(k === ' ' ? 'Space' : k);
   const field = (t) => t.matches('input, textarea, select') || t.isContentEditable;
   document.addEventListener('keydown', (e) => {
     const t = e.target;
-    if (!e.isComposing && t instanceof Element && field(t) && t.hasAttribute('data-aio-prevent') && named(t, e)) e.preventDefault();
+    if (!e.isComposing && t instanceof Element && field(t) && t.hasAttribute('data-aio-prevent') && named(t, e.key)) e.preventDefault();
   }, true);
   document.addEventListener('keydown', (e) => {
     const t = e.target;
     if (e.defaultPrevented || e.isComposing || !(t instanceof Element) || field(t)) return;
     const at = t.closest('[data-aio-prevent],[aria-modal=\"true\"]');
-    if (at && at.hasAttribute('data-aio-prevent') && named(at, e)) e.preventDefault();
+    if (at && at.hasAttribute('data-aio-prevent') && named(at, e.key)) e.preventDefault();
   });
 })();";
 

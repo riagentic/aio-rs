@@ -75,6 +75,10 @@ version may break things.
 - `ZoomPan` by keyboard: it takes the focus (a focus ring shows) and the
   arrow keys pan, `+` and `-` zoom about the centre, `0` goes back to
   `initial`. Before, only a pointer could pan it.
+- `data-aio-prevent` names the space bar: `Space`. A key is named as
+  `KeyboardEvent.key` says it, and Space's is `" "`, which the
+  space-separated list can't hold: a global Space binding also pressed the
+  focused button, and nothing could stop it.
 
 ### Changed
 

@@ -299,7 +299,7 @@ Rename it (`begin`) when porting.
 | `onGlobalKey("mod+k", f)` | `aio::kit::use_global_key("mod+k", f)` under `GlobalKeys` |
 | a window keydown listener in capture mode | `use_key_claim("Tab", f)` |
 | `REPEATABLE_KEYS` | built in: only movement repeats; `Chord::repeating(true)` |
-| `e.preventDefault()` on arrows, Tab | `"data-aio-prevent": "ArrowUp ArrowDown Tab"` on the element |
+| `e.preventDefault()` on arrows, Tab, Space | `"data-aio-prevent": "ArrowUp ArrowDown Tab Space"` on the element |
 | `form.requestSubmit()` on Enter | built in (`page::ENTER`) |
 | keys held while a dialog opens | not needed: calls are synchronous |
 

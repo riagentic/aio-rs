@@ -1009,3 +1009,24 @@ fn a_textareas_and_a_selects_constant_value_shows() {
     );
     assert_eq!((ui.value("t"), ui.value("s")), ("hi".to_string(), "b".to_string()));
 }
+
+static PRESSED: AtomicUsize = AtomicUsize::new(0);
+
+/// Space kept from a button inside a box that names it: the view hears the
+/// key, the button isn't pressed.
+#[test]
+fn space_named_in_data_aio_prevent_presses_no_button() {
+    use aio::ui::prelude::{Key, Modifiers};
+    let mut ui = TestUi::new(|| {
+        rsx! {
+            div { "data-aio-prevent": "Space", onkeydown: move |_| _ = HEARD.fetch_add(1, SeqCst),
+                button { "data-t": "toggle", onclick: move |_| _ = PRESSED.fetch_add(1, SeqCst), "Toggle" }
+            }
+        }
+    });
+    ui.eval("document.querySelector('[data-t=toggle]').focus()");
+    let heard = HEARD.load(SeqCst);
+    ui.press_key(Key::Character(" ".into()), Modifiers::empty());
+    assert!(HEARD.load(SeqCst) > heard, "the view heard Space");
+    assert_eq!(PRESSED.load(SeqCst), 0, "the button wasn't pressed");
+}
