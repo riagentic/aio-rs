@@ -186,7 +186,8 @@ pub(crate) async fn take<T: Cell>(
         return Ok(Taken::Held(enc("sync-err", json!({ "reason": why }))));
     }
     let now = crate::store::now_ms();
-    let ahead = op.hlc.0 - now;
+    // Saturating: a stamp is the client's, any number (-1e300 casts to i64::MIN).
+    let ahead = op.hlc.0.saturating_sub(now);
     if ahead > MAX_DRIFT_MS {
         let why = format!(
             "clock drift: this change is stamped {}s ahead of the server (limit {}s). Correct this device's system clock (turn on automatic time sync) and the change can be made again.",
@@ -199,7 +200,8 @@ pub(crate) async fn take<T: Cell>(
     let (hh, gate, by, req, args) =
         (h.clone(), gate.clone(), who.clone(), req.cloned(), raw["payload"]["args"].clone());
     let args = if args.is_array() { args } else { json!([]) };
-    let stale = now - op.hlc.0 > crate::cx::Op::MAX_AGE_MS - MAX_DRIFT_MS;
+    let age = now.saturating_sub(op.hlc.0);
+    let stale = age > crate::cx::Op::MAX_AGE_MS - MAX_DRIFT_MS;
     let ran = tokio::task::spawn_blocking(move || {
         let known = hh.raw.op_seq(&id);
         if known.is_none() && stale {
@@ -215,7 +217,7 @@ pub(crate) async fn take<T: Cell>(
         None => {
             let why = format!(
                 "{STALE}: this change is stamped {} days ago, older than this server keeps the record that tells a resend from a new change; it is refused rather than maybe applied twice, and the change can be made again.",
-                (now - op.hlc.0) / 86_400_000
+                age / 86_400_000
             );
             return Ok(Taken::Said(Some(rejected(op.id, op.cell, why, Some(now)))));
         }

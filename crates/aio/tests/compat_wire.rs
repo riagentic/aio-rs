@@ -283,6 +283,11 @@ async fn aios_crdt_ops_are_acked_once_passed_on_and_caught_up_by_snapshot() {
     assert!(r["reason"].as_str().unwrap().starts_with("clock drift") && r["serverNow"].is_number(), "{r}");
     send(&mut a, json!({ "t": "op", "d": op("a-s-5.x", "purse", "earn", json!([1]), t - 40 * 86_400_000) })).await;
     assert!(recv_kind(&mut a, "op-rejected").await["reason"].as_str().unwrap().starts_with("stale-beyond-retention"));
+    // A stamp past any clock (-1e300, i64::MIN once cast): refused as stale, the session lives on.
+    let mut far = op("a-s-5b.x", "purse", "earn", json!([1]), 0);
+    far["hlc"][0] = json!(-1e300);
+    send(&mut a, json!({ "t": "op", "d": far })).await;
+    assert!(recv_kind(&mut a, "op-rejected").await["reason"].as_str().unwrap().starts_with("stale-beyond-retention"));
     send(
         &mut a,
         json!({ "t": "op", "d": { "id": "a-s-6.x", "cell": "purse", "action": "__set", "hlc": [t, 0, "a"] } }),
