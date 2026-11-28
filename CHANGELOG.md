@@ -210,6 +210,9 @@ version may break things.
   of the cells and its colour key's low number beside the high colour: its
   parts mirrored while the cells did not. It lays out left to right now,
   as its cells are drawn.
+- A `Modal`'s `aria-*` attributes went on its backdrop (`role=
+  "presentation"`), so a dialog with no title had no name: `aria-label`,
+  `aria-describedby` and the rest go on the dialog now.
 
 ## [0.5.0] - 2026-11-26
 

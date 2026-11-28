@@ -841,6 +841,27 @@ fn a_dialog_that_cannot_be_dismissed_blocks_escape() {
     assert_eq!(said(), Vec::<String>::new(), "the one behind doesn't close either");
 }
 
+fn tip_in_a_dialog() -> View {
+    let open = signal(|| true);
+    rsx! {
+        Modal { open: open.get(), "aria-label": "Share", "aria-describedby": "share-why", onclose: move |_| { log("closed"); open.set(false) },
+            p { id: "share-why", "Anyone with the link sees it." }
+            Tooltip { "data-t": "tip", text: "Copies the link", Button { "data-t": "copy", "Copy" } }
+        }
+    }
+}
+
+#[test]
+fn a_dialog_with_no_title_is_named_by_its_aria_label() {
+    let ui = TestUi::new(tip_in_a_dialog);
+    assert_eq!(
+        ui.count("[role=dialog][aria-label=Share][aria-describedby=share-why]"),
+        1,
+        "the dialog, not its backdrop"
+    );
+    assert_eq!(ui.count("[role=presentation][aria-label]"), 0);
+}
+
 // Unstyled: the headless layout misplaces a styled dialog's footer.
 fn confirming() -> View {
     rsx! {

@@ -24,7 +24,8 @@ fn top_close() -> Option<Option<EventHandler<()>>> {
 
 /// A dialog over a backdrop: Escape or a backdrop click call `onclose` (when
 /// `dismissable`). It renders nothing while closed; its children are built
-/// each time it opens.
+/// each time it opens. `aria-*` attributes go on the dialog (`aria-label`
+/// names one with no title), the rest on the backdrop.
 #[component]
 pub fn Modal(
     open: Prop<bool>,
@@ -38,6 +39,7 @@ pub fn Modal(
     children: View,
 ) -> View {
     let id = use_id("modal");
+    let (aria, attributes): (Vec<_>, Vec<_>) = attributes.into_iter().partition(|a| a.name.starts_with("aria-"));
     let close = memo(move || onclose.filter(|_| dismissable.get()));
     // Open order, not mount order: a dialog opened later is on top.
     let shown = memo(move || open.get());
@@ -95,6 +97,7 @@ pub fn Modal(
                     },
                     // A click in the dialog is not a click on the backdrop.
                     onclick: |e| e.stop_propagation(),
+                    ..aria.clone(),
                     if title.is_some() {
                         div { class: "aio-modal__title", id: "{id}-title", {title.clone()} }
                     }

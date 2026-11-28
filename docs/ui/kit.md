@@ -375,7 +375,7 @@ assert!(ui.absent("close"), "Escape closed the dialog");
 
 | Component or call | Props or arguments |
 |---|---|
-| `Modal` | `open`, `onclose` (Escape and a backdrop click, `modalBackdrop`, call it when `dismissable`, the default), `title`, `footer: View`, children. Focus stays inside while it is open and goes back where it was; the latest opened is on top; it renders nothing while closed. |
+| `Modal` | `open`, `onclose` (Escape and a backdrop click, `modalBackdrop`, call it when `dismissable`, the default), `title`, `footer: View`, children. Focus stays inside while it is open and goes back where it was; the latest opened is on top; it renders nothing while closed. `aria-*` attributes go on the dialog (`aria-label` names one with no title), others on the backdrop. |
 | `Confirm` | `open`, `onconfirm`, `oncancel` (also Escape and the backdrop), `title`, `message`, `confirm_label` (`"Confirm"`), `cancel_label` (`"Cancel"`), `danger`. Handles `confirmOk`, `confirmCancel`. |
 | `ConfirmButton` | `confirm` (the question), `onconfirm` (only once confirmed), `confirm_title`, `confirm_label`, `cancel_label`, `variant` (`Danger` makes the confirm button danger too), `disabled`, children; focus returns to it when the dialog closes |
 | `ToastHost` | once, in the root: a polite live region (an error toast is an alert) |
