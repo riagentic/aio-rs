@@ -1198,6 +1198,39 @@ mod tests {
     assert!(t[1].2.contains("test `adds` checks nothing") && t[2].2.contains("compares `n` with itself"), "{t:?}");
 }
 
+/// A test whose check is a helper's: one that asserts in its body or
+/// calls one that does (in any file), or one marked `#[track_caller]`.
+#[test]
+fn a_test_that_calls_a_helper_that_asserts_checks_something() {
+    let helpers = r#"
+pub fn close(a: f64, b: f64, tol: f64) { assert!((a - b).abs() < tol, "{a} vs {b}") }
+#[track_caller]
+pub fn near(a: f64, b: f64) { check(a, b) }
+pub fn check(a: f64, b: f64) -> bool { a == b }
+pub fn wraps(a: f64) { close(a, a, 1.0) }
+pub struct Cam;
+impl Cam { pub fn must_see(&self, x: f64) { assert!(x > 0.0) } }
+"#;
+    let t = r#"
+use crate::help::*;
+#[test]
+fn by_helper() { close(1.0, 1.0, 0.1); }
+#[test]
+fn by_tracked() { near(1.0, 1.0); }
+#[test]
+fn by_method() { Cam.must_see(1.0); }
+#[test]
+fn two_hops() { wraps(1.0); }
+#[test]
+fn by_none() { check(1.0, 1.0); }
+"#;
+    let d = project(&[("src/help.rs", helpers), ("tests/geom.rs", t)]);
+    let r = lint(d.path());
+    let idle: Vec<_> = r.issues.iter().filter(|i| i.message.contains("checks nothing")).map(|i| &i.message).collect();
+    assert_eq!(idle.len(), 1, "{idle:?}");
+    assert!(idle[0].contains("`by_none`"), "{idle:?}");
+}
+
 #[test]
 fn ax_dev_lints_each_saved_file_alone() {
     let ui = "use aio::ui::prelude::*;\nfn Ui() -> Element {\n    rsx! {\n        div { onclick: move |_| {}, \"Open\" }\n    }\n}\n";

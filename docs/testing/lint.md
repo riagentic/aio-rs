@@ -215,7 +215,7 @@ name has no [auto name](ui.md#auto-names) either.
 |---|---|---|
 | `testing` | a cell no test names (its type isn't mentioned in any test) | hint |
 | `testing` | tests that use `aio::testing` with no manifest giving them aio-rs's `testing` feature (its own dependency, or `workspace = true` on a `[workspace.dependencies]` aio-rs, renamed or not) | error |
-| `testing` | a `#[test]` that checks nothing: no assertion, `?`, `unwrap`/`expect` or harness wait in it (`no-assertions`; `#[should_panic]` is a check) | warn |
+| `testing` | a `#[test]` that checks nothing: no assertion, `?`, `unwrap`/`expect` or harness wait in it, nor a call to a fn of the project that has one, at any depth, or is `#[track_caller]` (`no-assertions`; `#[should_panic]` is a check) | warn |
 | `testing` | `assert_eq!(x, x)`, `assert_ne!(x, x)`: a thing compared with itself (`self-comparison`) | warn |
 | `css` | a class two of the app's stylesheets define at their top level (`.track { … }`) with one property set to two values: whichever loads last wins, silently (aio's `aiol` styles check; `:hover` and longer selectors, rules inside `@media`, custom properties and a generated sheet starting `/*!` are left alone) | warn |
 | `config` | an `aio.toml` that doesn't parse or check | error |

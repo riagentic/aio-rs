@@ -3,7 +3,7 @@
 //! top level of a component, and rsx! markup without accessible names.
 use super::{Issue, Severity, secrets};
 use crate::reload::air_rsx::{Node, PropName, Val};
-use proc_macro2::{TokenStream, TokenTree};
+use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use quote::ToTokens;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use syn::visit::{self, Visit};
@@ -24,6 +24,11 @@ pub struct Facts {
     pub tests: usize,
     /// Every identifier test code names.
     pub tested: HashSet<String>,
+    /// Each fn's name, whether it checks (asserts, or is `#[track_caller]`),
+    /// and the fns it calls: a test's check may be a helper's.
+    pub helpers: Vec<(String, bool, HashSet<String>)>,
+    /// The tests that check nothing themselves, with the fns they call.
+    pub idle: Vec<(Issue, HashSet<String>)>,
 }
 
 fn last_is(path: &syn::Path, name: &str) -> bool {
@@ -133,7 +138,7 @@ pub fn file(rel: &str, text: &str, test_file: bool, ui: bool, f: &mut Facts) {
         }
     };
     renderer(rel, ast.to_token_stream(), &mut f.issues);
-    Vacuous { file: rel, out: &mut f.issues }.visit_file(&ast);
+    Vacuous { file: rel, f }.visit_file(&ast);
     if test_file {
         let ts = ast.to_token_stream();
         f.tests += count_tests(&ts);
@@ -239,7 +244,42 @@ impl<'ast> Visit<'ast> for Blocking {
 /// and an `assert_eq!`/`assert_ne!` of a thing with itself (`self-comparison`).
 struct Vacuous<'a> {
     file: &'a str,
-    out: &'a mut Vec<Issue>,
+    f: &'a mut Facts,
+}
+
+/// The names the tokens call: `f(`, `x.f(`, `T::f(` (pure).
+fn calls(ts: TokenStream, out: &mut HashSet<String>) {
+    let tt: Vec<TokenTree> = ts.into_iter().collect();
+    let called =
+        |i: usize| matches!(tt.get(i + 1), Some(TokenTree::Group(g)) if g.delimiter() == Delimiter::Parenthesis);
+    for (i, t) in tt.iter().enumerate() {
+        match t {
+            TokenTree::Ident(id) if called(i) => {
+                out.insert(id.to_string());
+            }
+            TokenTree::Group(g) => calls(g.stream(), out),
+            _ => {}
+        }
+    }
+}
+
+/// The tests that check nothing, nor call a fn that does at any depth,
+/// as issues.
+pub fn unchecked(f: &mut Facts) {
+    let mut checking: HashSet<&str> = f.helpers.iter().filter(|h| h.1).map(|h| h.0.as_str()).collect();
+    loop {
+        let calls_one = |(n, _, c): &&(String, bool, HashSet<String>)| {
+            !checking.contains(n.as_str()) && c.iter().any(|c| checking.contains(c.as_str()))
+        };
+        let more: Vec<&str> = f.helpers.iter().filter(calls_one).map(|h| h.0.as_str()).collect();
+        if more.is_empty() {
+            break;
+        }
+        checking.extend(more);
+    }
+    let idle = std::mem::take(&mut f.idle);
+    let unchecked = idle.into_iter().filter(|(_, c)| !c.iter().any(|c| checking.contains(c.as_str())));
+    f.issues.extend(unchecked.map(|(i, _)| i));
 }
 
 /// Calls that fail a test when what they check is false.
@@ -276,22 +316,38 @@ fn checks(ts: TokenStream) -> bool {
     })
 }
 
+impl Vacuous<'_> {
+    /// A fn: a test that checks nothing is idle until its calls are
+    /// known; any other is a helper a test may call.
+    fn func(&mut self, attrs: &[Attribute], sig: &Signature, block: &Block) {
+        let (name, checked) = (sig.ident.to_string(), checks(block.to_token_stream()));
+        let mut called = HashSet::new();
+        calls(block.to_token_stream(), &mut called);
+        if !is_test_fn(attrs) {
+            self.f.helpers.push((name, checked || has(attrs, "track_caller"), called));
+        } else if !has(attrs, "should_panic") && !checked {
+            let issue = Issue::new(
+                Severity::Warn,
+                "testing",
+                format!("test `{name}` checks nothing: it passes whatever the code does (no-assertions)"),
+                self.file,
+                sig.ident.span().start().line,
+            )
+            .fix("assert what it should prove (assert!, assert_eq!, expect, a TestUi wait)");
+            self.f.idle.push((issue, called));
+        }
+    }
+}
+
 impl<'ast> Visit<'ast> for Vacuous<'_> {
     fn visit_item_fn(&mut self, i: &'ast syn::ItemFn) {
-        if is_test_fn(&i.attrs) && !has(&i.attrs, "should_panic") && !checks(i.block.to_token_stream()) {
-            let name = i.sig.ident.to_string();
-            self.out.push(
-                Issue::new(
-                    Severity::Warn,
-                    "testing",
-                    format!("test `{name}` checks nothing: it passes whatever the code does (no-assertions)"),
-                    self.file,
-                    i.sig.ident.span().start().line,
-                )
-                .fix("assert what it should prove (assert!, assert_eq!, expect, a TestUi wait)"),
-            );
-        }
+        self.func(&i.attrs, &i.sig, &i.block);
         visit::visit_item_fn(self, i);
+    }
+
+    fn visit_impl_item_fn(&mut self, i: &'ast syn::ImplItemFn) {
+        self.func(&i.attrs, &i.sig, &i.block);
+        visit::visit_impl_item_fn(self, i);
     }
 
     fn visit_macro(&mut self, m: &'ast syn::Macro) {
@@ -301,7 +357,7 @@ impl<'ast> Visit<'ast> for Vacuous<'_> {
                 && let (Some(a), Some(b)) = (args.get(0), args.get(1))
                 && a.to_token_stream().to_string() == b.to_token_stream().to_string()
             {
-                self.out.push(
+                self.f.issues.push(
                     Issue::new(
                         Severity::Warn,
                         "testing",

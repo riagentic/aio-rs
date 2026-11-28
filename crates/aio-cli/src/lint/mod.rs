@@ -241,6 +241,7 @@ pub fn lint(dir: &Path) -> Report {
     facts.issues.extend(stray_target(dir, &ax));
     facts.issues.extend(css::collisions(&styles));
     facts.issues.extend(big_crates(&texts));
+    rust::unchecked(&mut facts);
     across(&mut facts, &mut report);
     // One place for every `aio-ok`.
     facts.issues.retain(|i| {
@@ -316,6 +317,7 @@ pub fn changed(files: &[PathBuf], root: &Path) -> Vec<String> {
         }
         let mut facts = rust::Facts::default();
         rust::file(&rel, &text, false, ui_file(path, &rel, &mut HashMap::new()), &mut facts);
+        rust::unchecked(&mut facts);
         let lines: Vec<&str> = text.lines().collect();
         for i in facts.issues.iter().filter(|i| i.severity != Severity::Hint && i.area != "scan") {
             if i.line.is_some_and(|l| suppressed(&lines, l - 1, i.area)) {

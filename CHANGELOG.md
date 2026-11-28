@@ -642,6 +642,9 @@ version may break things.
   the rest of the test binary.
 - The guide: the agents' throwaway run and the quickstart's `--fresh`
   work as written; the testing guide's aio-rs line takes this release.
+- `ax lint`'s `no-assertions` took a test whose check is a helper's for
+  one that checks nothing: a call to a fn of the project that asserts, or
+  calls one that does, or is `#[track_caller]`, is a check now.
 
 ### Changed
 

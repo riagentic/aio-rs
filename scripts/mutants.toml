@@ -13,8 +13,8 @@ id = "vacuous-lint"
 what = "ax lint names a test that checks nothing"
 in = "source"
 file = "crates/aio-cli/src/lint/rust.rs"
-find = "if is_test_fn(&i.attrs) && !has(&i.attrs, \"should_panic\") && !checks(i.block.to_token_stream()) {"
-put = "if false && is_test_fn(&i.attrs) && !has(&i.attrs, \"should_panic\") && !checks(i.block.to_token_stream()) {"
+find = "} else if !has(attrs, \"should_panic\") && !checked {"
+put = "} else if false && !has(attrs, \"should_panic\") && !checked {"
 test = "aio-rs-cli bin:ax lint::tests::tests_that_check_nothing_are_named"
 fast = true
 
