@@ -110,6 +110,12 @@ pub fn tally() -> String {
     })
 }
 
+/// Another copy of the votes, linked, then dropped: whether it linked.
+#[wasm_bindgen]
+pub async fn linked_and_dropped() -> bool {
+    aio::sync::Remote::<Votes>::open("web-test").await.is_ok_and(|v| v.status().online)
+}
+
 /// Whether the board's copy was signed out.
 #[wasm_bindgen]
 pub fn signed_out() -> bool {

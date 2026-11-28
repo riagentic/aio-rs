@@ -2013,6 +2013,61 @@ pub(crate) mod browser {
         assert_eq!(b.eval(asked).await.unwrap(), json!(404));
     }
 
+    /// The page's listeners of `window` and `document` for the events a
+    /// synced copy hears.
+    async fn listeners(t: &mut crate::cdp::Session) -> Value {
+        let expr = "['storage', 'pagehide'].map((k) => (getEventListeners(window)[k] || []).length)\
+                    .concat((getEventListeners(document).visibilitychange || []).length)";
+        let params = json!({ "expression": expr, "includeCommandLineAPI": true, "returnByValue": true });
+        t.call("Runtime.evaluate", params).await.unwrap()["result"]["value"].clone()
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_dropped_copy_leaves_nothing_running_in_the_page() {
+        let dir = tempfile::tempdir().unwrap();
+        let Some(site) = tokio::task::spawn_blocking({
+            let d = dir.path().to_path_buf();
+            move || site(&d)
+        })
+        .await
+        .unwrap() else {
+            return;
+        };
+        let (h, votes) = (Handle::<Board>::memory(), Handle::<Votes>::memory());
+        let closed = Arc::new(AtomicUsize::new(0));
+        let c = closed.clone();
+        let http = aio::http::Http::default().shell(&site).cell(votes).on_link(move |p| {
+            if !p.online {
+                c.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap().to_string();
+        let opts = aio::sync::Options { token: KEY.into(), http, ..Default::default() };
+        tokio::spawn(aio::sync::serve_with(h, l, opts));
+        let url = format!("http://{addr}/?token={KEY}");
+        let Some(c) = Chromium::open(&url) else {
+            return skipped("no Chromium");
+        };
+        let mut t = c.tabs(&url, 1).await.remove(0);
+        t.call("Page.enable", json!({})).await.unwrap();
+        t.call("Page.addScriptToEvaluateOnNewDocument", json!({ "source": NOTICES })).await.unwrap();
+        t.eval("location.reload()").await.ok();
+        until(&mut t, "window.ready", json!("yes")).await;
+        until(&mut t, &format!("{SHOWN}.then((s) => s.online)"), json!(true)).await;
+        // A copy linked and dropped: its link ends, its listeners go.
+        let (heard, ended) = (listeners(&mut t).await, closed.load(Ordering::SeqCst));
+        assert_eq!(t.eval(&format!("{APP}.then((m) => m.linked_and_dropped())")).await.unwrap(), json!(true));
+        for _ in 0..100 {
+            if closed.load(Ordering::SeqCst) > ended {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert_eq!(closed.load(Ordering::SeqCst), ended + 1, "the dropped copy's link ended");
+        assert_eq!(listeners(&mut t).await, heard);
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn a_page_keyed_by_its_address_alone_stays_signed_in_when_its_socket_is_refused() {
         let dir = tempfile::tempdir().unwrap();

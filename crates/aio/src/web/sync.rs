@@ -192,10 +192,34 @@ impl<T: Cell> Inner<T> {
     }
 }
 
-/// The last copy dropped writes what is due.
+/// A page event's listener.
+type OnEvent = Closure<dyn FnMut(web_sys::Event)>;
+/// One heard: where, which event, its listener.
+type Listening = (web_sys::EventTarget, &'static str, OnEvent);
+
+thread_local! {
+    /// The page's events each copy hears, by the copy's address: taken
+    /// off as the copy goes.
+    static HEARD: std::cell::RefCell<std::collections::HashMap<usize, Vec<Listening>>> = Default::default();
+}
+
+impl<T: Cell> Inner<T> {
+    /// Hear event `kind` on `on` with `f` while this copy lives.
+    fn hear(self: &Arc<Self>, on: web_sys::EventTarget, kind: &'static str, f: OnEvent) {
+        if on.add_event_listener_with_callback(kind, f.as_ref().unchecked_ref()).is_ok() {
+            HEARD.with_borrow_mut(|h| h.entry(Arc::as_ptr(self) as usize).or_default().push((on, kind, f)));
+        }
+    }
+}
+
+/// The last copy dropped writes what is due and stops hearing the page.
 impl<T: Cell> Drop for Inner<T> {
     fn drop(&mut self) {
         self.flush();
+        let heard = HEARD.with_borrow_mut(|h| h.remove(&(self as *const Self as usize)));
+        for (on, kind, f) in heard.into_iter().flatten() {
+            _ = on.remove_event_listener_with_callback(kind, f.as_ref().unchecked_ref());
+        }
     }
 }
 
@@ -536,7 +560,8 @@ impl<T: Cell> Remote<T> {
     /// the change, not the answer), which would show twice.
     fn mirror_twins(&self) {
         let (weak, key) = (Arc::downgrade(&self.inner), self.inner.key.clone());
-        let heard = Closure::<dyn FnMut(web_sys::StorageEvent)>::new(move |e: web_sys::StorageEvent| {
+        let heard = Closure::<dyn FnMut(web_sys::Event)>::new(move |e: web_sys::Event| {
+            let Ok(e) = e.dyn_into::<web_sys::StorageEvent>() else { return };
             let Some(inner) = weak.upgrade().filter(|_| e.key().as_deref() == Some(&key)) else { return };
             let Some(theirs) = storage::load(&Local, &key, say) else { return };
             let r = Remote { inner };
@@ -557,33 +582,31 @@ impl<T: Cell> Remote<T> {
             new.iter().for_each(|q| r.send(q.msg()));
         });
         if let Some(w) = web_sys::window() {
-            _ = w.add_event_listener_with_callback("storage", heard.as_ref().unchecked_ref());
+            self.inner.hear(w.into(), "storage", heard);
         }
-        // Heard for the page's life (a dropped copy's is a no-op).
-        heard.forget();
     }
 
     /// Write what is due as the page hides (a tab switched away, an app
     /// sent to the background) or goes (closed, navigated away): nothing
     /// waits for a timer that may never ring.
     fn flush_on_hide(&self) {
-        let weak = Arc::downgrade(&self.inner);
-        let hide = Closure::<dyn FnMut(web_sys::Event)>::new(move |e: web_sys::Event| {
-            // A page going may still say it is visible as `pagehide` fires.
-            let hidden =
-                e.type_() == "pagehide" || web_sys::window().and_then(|w| w.document()).is_none_or(|d| d.hidden());
-            if let Some(inner) = weak.upgrade().filter(|_| hidden) {
-                inner.flush();
-            }
-        });
+        let hide = || {
+            let weak = Arc::downgrade(&self.inner);
+            Closure::<dyn FnMut(web_sys::Event)>::new(move |e: web_sys::Event| {
+                // A page going may still say it is visible as `pagehide` fires.
+                let hidden =
+                    e.type_() == "pagehide" || web_sys::window().and_then(|w| w.document()).is_none_or(|d| d.hidden());
+                if let Some(inner) = weak.upgrade().filter(|_| hidden) {
+                    inner.flush();
+                }
+            })
+        };
         if let Some(w) = web_sys::window() {
-            _ = w.add_event_listener_with_callback("pagehide", hide.as_ref().unchecked_ref());
             if let Some(d) = w.document() {
-                _ = d.add_event_listener_with_callback("visibilitychange", hide.as_ref().unchecked_ref());
+                self.inner.hear(d.into(), "visibilitychange", hide());
             }
+            self.inner.hear(w.into(), "pagehide", hide());
         }
-        // Heard for the page's life (a dropped copy's is a no-op).
-        hide.forget();
     }
 
     /// The server applied call `op` (its change came named, or its answer):
@@ -927,8 +950,7 @@ async fn run<T: Cell>(weak: Weak<Inner<T>>, url: String, mut first: Option<Link>
             },
         };
         (wait, told) = (250, false);
-        let Some(inner) = weak.upgrade() else { return };
-        pump(Remote { inner }, link).await;
+        pump(&weak, link).await;
         if weak.strong_count() == 0 {
             return;
         }
@@ -952,32 +974,36 @@ async fn report<T: Cell>(weak: Weak<Inner<T>>) {
     }
 }
 
-/// One link: send what waits, then move messages both ways until it drops.
-async fn pump<T: Cell>(r: Remote<T>, mut link: Link) {
+/// One link: send what waits, then move messages both ways until it drops,
+/// or every handle of the copy is gone (its sender with it): the copy is
+/// held only while a message is taken.
+async fn pump<T: Cell>(weak: &Weak<Inner<T>>, mut link: Link) {
+    let Some(inner) = weak.upgrade() else { return };
     let (tx, mut out) = unbounded_channel::<String>();
-    for q in lock(&r.inner.copy).pending.clone() {
+    for q in lock(&inner.copy).pending.clone() {
         _ = tx.send(q.msg().to_string());
     }
-    *lock(&r.inner.out) = Some(tx);
-    r.inner.online.store(true, Ordering::SeqCst);
-    r.tell();
+    *lock(&inner.out) = Some(tx);
+    inner.online.store(true, Ordering::SeqCst);
+    Remote { inner }.tell();
     loop {
         tokio::select! {
             h = link.rx.recv() => match h {
-                Some(Heard::Text(t)) => match serde_json::from_str::<Value>(&t) {
-                    Ok(m) => r.take(m),
-                    Err(_) => break,
+                Some(Heard::Text(t)) => match (serde_json::from_str::<Value>(&t), weak.upgrade()) {
+                    (Ok(m), Some(inner)) => Remote { inner }.take(m),
+                    _ => break,
                 },
                 Some(Heard::Open) => {}
                 Some(Heard::Closed) | None => break,
             },
-            Some(m) = out.recv() => {
-                if !link.send(&m) {
-                    break;
-                }
-            }
+            m = out.recv() => match m {
+                Some(m) if link.send(&m) => {}
+                _ => break,
+            },
         }
     }
+    let Some(inner) = weak.upgrade() else { return };
+    let r = Remote { inner };
     r.inner.online.store(false, Ordering::SeqCst);
     *lock(&r.inner.out) = None;
     // Replied to, its end to come on this link: that end went with it.
