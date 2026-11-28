@@ -1033,3 +1033,16 @@ async fn a_connection_that_sends_no_whole_request_is_cut() {
     idle.write_all(b"GET /ok HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer secret\r\n\r\n").await.unwrap();
     assert!(closed_within(&mut idle, 600).await, "a kept-alive connection asked nothing more");
 }
+
+/// A server given no key (an empty one) admits no one by it: an empty
+/// `?token=` or bearer is no key shown. Fail closed; `open` is the way to
+/// need none.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_empty_key_opens_nothing() {
+    let opts = aio::sync::Options { http: routes(&Handle::memory()), ..Default::default() };
+    let addr = format!("127.0.0.1:{}", serve_opts("127.0.0.1:0", opts).await);
+    assert_eq!(fetch(&addr, "GET", "/ok?token=", &[], "").await.0, 401, "a route");
+    assert_eq!(fetch(&addr, "GET", "/ok", &[("Cookie", "aio_key_hooks=")], "").await.0, 401, "a cookie");
+    let ws = tokio_tungstenite::connect_async(format!("ws://{addr}/ws?token=&wire=2")).await;
+    assert!(ws.is_err(), "a link");
+}

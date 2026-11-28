@@ -90,9 +90,10 @@ pub(crate) fn frame(v: &Value) -> TMsg {
     TMsg::text(v.to_string())
 }
 
-/// Equal tokens, in time that doesn't depend on where they differ.
+/// Equal tokens, in time that doesn't depend on where they differ. An
+/// empty one equals nothing: no key is no key shown (fail closed).
 pub(crate) fn same(a: &str, b: &str) -> bool {
-    same_bytes(a.as_bytes(), b.as_bytes())
+    !a.is_empty() && same_bytes(a.as_bytes(), b.as_bytes())
 }
 
 pub(crate) fn same_bytes(a: &[u8], b: &[u8]) -> bool {
@@ -199,7 +200,8 @@ fn fn_headers(mut h: axum::http::HeaderMap) -> axum::http::HeaderMap {
 
 
 /// Serve `h` at `/ws` to clients that show `token`, until the listener fails
-/// (at once for a cell without `shared`).
+/// (at once for a cell without `shared`). An empty `token` admits no one
+/// ([`Options::open`] serves without a key).
 pub async fn serve<T: Cell>(h: Handle<T>, listener: TcpListener, token: String) -> std::io::Result<()> {
     serve_with(h, listener, Options { token, ..Default::default() }).await
 }
@@ -976,7 +978,7 @@ async fn serve_raw(
                     async move {
                         let here = from.ip().is_loopback() && !crate::gate::relayed(&headers, trust.as_deref());
                         let cookie = crate::http::parse_cookies(&headers).remove(&format!("aio_key_{}", k.id));
-                        let keyed = !who.key.is_empty() && cookie.is_some_and(|c| same(&c, &who.key));
+                        let keyed = cookie.is_some_and(|c| same(&c, &who.key));
                         if !keyed && !who.admits(here, &headers, &q, k.id).await {
                             return unauthorized(&guessed, from.ip(), shown_key(&headers, &q).is_some(), "sign in first");
                         }
@@ -1189,7 +1191,7 @@ async fn snapshot_open(
     here: bool,
 ) -> bool {
     let shown = shown_key(headers, query).unwrap_or_default();
-    if here && !key.is_empty() && same(&shown, key) {
+    if here && same(&shown, key) {
         return true;
     }
     let Some(a) = auth else { return false };
@@ -1431,7 +1433,7 @@ impl Diagnostics {
             return true;
         }
         let shown = shown_key(headers, query).unwrap_or_default();
-        if !self.key.is_empty() && same(&shown, &self.key) {
+        if same(&shown, &self.key) {
             return true;
         }
         let session = crate::auth::routes::session_token(headers, id).unwrap_or(shown);

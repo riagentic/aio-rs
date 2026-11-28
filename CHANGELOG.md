@@ -24,6 +24,11 @@ version may break things.
   key could make the server hold 64 MB per link. A message is refused by
   its frame's head now, past the link's own limit, and the close still
   names it (1009).
+- A server with an empty key (`aio::sync::serve(h, l, String::new())`,
+  `Options::default()`) let in anyone who showed an empty one
+  (`/ws?token=`, a route's `?token=`, an empty key cookie, `/__aio/pin`
+  from this machine). An empty key matches nothing now; `open = true` is
+  how a server asks for none.
 
 ### Changed
 
