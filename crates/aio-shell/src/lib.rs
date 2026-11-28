@@ -1652,6 +1652,55 @@ mod tests {
         assert!(js.contains("hold(notes, key, n, NOTES_HELD)"));
     }
 
+    /// A key the page waits on: answered in its frame while the app is
+    /// fast; while an answer is still owed (a slow app under a held key)
+    /// a key never holds the page (said once); with none owed it waits again.
+    #[test]
+    fn a_key_waits_for_its_answer_only_while_none_is_owed() {
+        let js = include_str!("main.js");
+        let at = js.find("function asks(").unwrap();
+        let def = &js[at..at + js[at..].find("\n}\n").unwrap() + 2];
+        let test = format!(
+            "{def}\n
+             let t = 0, timers = [], sent = [], said = [];
+             globalThis.setTimeout = (f, ms) => timers.push([t + ms, f]);
+             globalThis.clearTimeout = (i) => (timers[i - 1] = null);
+             const tick = (ms) => {{ t += ms; timers.forEach((x, i) => x && x[0] <= t && ((timers[i] = null), x[1]())) }};
+             const k = asks((b) => sent.push(b), (m) => said.push(m), () => t);
+             const key = (b) => {{ const e = {{}}; k.ask(e, b, []); return e }};
+             const out = {{}};
+             // Fast: the key waits for its frames.
+             let e = key('a'); k.held([1, 'f']); out.waits = 'returnValue' in e; tick(5); k.answered();
+             out.fast = e.returnValue;
+             // Slow: the wait runs out, then a key goes at once while one is owed.
+             e = key('b'); tick(50); out.ranOut = e.returnValue;
+             out.atOnce = key('c').returnValue;
+             tick(250); k.answered(); out.stillAtOnce = key('d').returnValue;
+             k.answered(); k.answered(); out.sent = sent.join();
+             // None owed: the next key waits again.
+             e = key('e'); out.waitsAgain = !('returnValue' in e); k.answered();
+             out.said = said;
+             console.log(JSON.stringify(out));"
+        );
+        let Ok(out) = std::process::Command::new("node").args(["-e", &test]).output() else {
+            return eprintln!("skipped: no node");
+        };
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let v: aio::serde_json::Value = aio::serde_json::from_slice(&out.stdout).unwrap();
+        use aio::serde_json::json;
+        assert_eq!(v["waits"], false, "{v}");
+        assert_eq!(v["fast"], json!([[1, "f"]]), "{v}");
+        assert_eq!((v["ranOut"].clone(), v["atOnce"].clone()), (json!([]), json!([])), "{v}");
+        assert_eq!((v["stillAtOnce"].clone(), v["sent"].clone()), (json!([]), json!("a,b,c,d")), "{v}");
+        assert_eq!(v["waitsAgain"], true, "{v}");
+        assert_eq!(
+            v["said"],
+            json!(["key answers take 300 ms > 50 ms: a key no longer waits while one is owed"]),
+            "{v}"
+        );
+        assert!(js.contains("keys.ask(e, bytes, recent.map(([n, f]) => [n, f]))"));
+    }
+
     /// A syntax error in the shell is a window that never opens (aio tests
     /// the generated main parses).
     #[test]

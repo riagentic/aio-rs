@@ -380,11 +380,16 @@ that `[0]` back to the page as the answer, and the page applies them
 before its keydown handler returns. So the frame Chromium planned when
 the key came shows the key, as in a page that does its work in its key
 handler. At most 50 ms are waited (`ASK_MS`); a slower answer's frames
-come after, as any frame. `main.js` numbers each frame to the page and
-the preload applies them in that order, so an answer never passes a
-frame sent before it; the frames of the last 250 ms the page has not
-applied yet go first in the answer, so a stream of frames (an
-animation) doesn't hold a key's answer back.
+come after, as any frame. A key while an answer is still owed is not
+waited for (the app is behind: each key of a held arrow would hold the
+page, and its drawing, 50 ms; the repeats that wait in the app's queue
+are dropped for the newest, so the cursor stops when the key is let go).
+The log says it once: `[vitals] key answers take N ms > 50 ms: a key no
+longer waits while one is owed`. `main.js` numbers each frame to the page and the
+preload applies them in that order, so an answer never passes a frame
+sent before it; the frames of the last 250 ms the page has not applied
+yet go first in the answer, so a stream of frames (an animation) doesn't
+hold a key's answer back.
 
 The ask goes through the window's main process: 0.2-0.3 ms each way.
 No shorter path keeps the window's model. The page is sandboxed with no

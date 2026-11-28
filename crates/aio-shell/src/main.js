@@ -278,6 +278,58 @@ function frames(onFrame) {
   }
 }
 
+// The keys the page waits on (air's page.js `ask`): the page holds its
+// frame, so the frame shows the key's answer, as a page that does its
+// work in its key handler shows it. The app's frames up to its `[0]`
+// (air::ANSWERED) are the answer, given back at once; at most ASK_MS,
+// then the rest comes as any frame does. The app answers in order: `owed`
+// holds when each key still unanswered went, a late one's included.
+// A key while an answer is still owed is not waited for: the app is
+// behind, its answer would come after the others (each held the page
+// ASK_MS, its drawing too, under a held key's repeats; their stale ones
+// the app drops: fresh.rs). An answer over ASK_MS is said once, `say`.
+function asks(toApp, say, now) {
+  const ASK_MS = 50
+  let asked = null
+  let owed = []
+  let said = false
+  const answer = () => {
+    if (!asked) return
+    clearTimeout(asked.timer)
+    asked.e.returnValue = asked.frames
+    asked = null
+  }
+  return {
+    // A key's frame `bytes`, `frames` the page may not have yet.
+    ask(e, bytes, frames) {
+      toApp(bytes)
+      owed.push(now())
+      if (asked || owed.length > 1) return void (e.returnValue = [])
+      asked = { e, frames, timer: setTimeout(answer, ASK_MS) }
+    },
+    // A frame for the page: held in the answer being waited for?
+    held(f) {
+      if (asked) asked.frames.push(f)
+      return !!asked
+    },
+    // The app's end of the oldest key's answer.
+    answered() {
+      const at = owed.shift()
+      if (at === undefined) return
+      const took = Math.round(now() - at)
+      if (took > ASK_MS && !said) {
+        said = true
+        say(`key answers take ${took} ms > ${ASK_MS} ms: a key no longer waits while one is owed`)
+      }
+      if (!owed.length) answer()
+    },
+    reset() {
+      answer()
+      owed = []
+    },
+  }
+}
+
 // Lines of text from the control socket (its encoding set), split at
 // once only when a read ends one: a long line is never re-split per read.
 function lines(onLine) {
@@ -515,31 +567,15 @@ app.whenReady().then(() => {
   ipcMain.on('aio:wire', (e, bytes) => {
     if (w && e.sender === w.webContents) toApp(bytes)
   })
-  // A key the page waits on (air's page.js `ask`): the page holds its
-  // frame, so the frame shows the key's answer, as a page that does its
-  // work in its key handler shows it. The app's frames up to its `[0]`
-  // (air::ANSWERED) are the answer, given back at once; at most ASK_MS,
-  // then the rest comes as any frame does. The app answers in order:
-  // `owed` counts the ends still to come, a late one's included.
-  const ASK_MS = 50
-  let asked = null
-  let owed = 0
-  const answer = () => {
-    if (!asked) return
-    clearTimeout(asked.timer)
-    asked.e.returnValue = asked.frames
-    asked = null
-  }
+  // The keys the page waits on (`asks`).
+  const keys = asks(toApp, (m) => console.error(`WARN  [vitals] ${m}`), () => performance.now())
   // `next`: the first frame the page has not applied. The frames sent to
   // it lately that it may not have yet go first in the answer (it skips
   // what it has), so a stream of frames (an animation) can't hold it back.
   ipcMain.on('aio:ask', (e, bytes, next) => {
     if (!w || e.sender !== w.webContents) return void (e.returnValue = [])
-    toApp(bytes)
-    owed++
-    if (asked) return void (e.returnValue = [])
     while (recent.length && recent[0][0] < next) recent.shift()
-    asked = { e, frames: recent.map(([n, f]) => [n, f]), timer: setTimeout(answer, ASK_MS) }
+    keys.ask(e, bytes, recent.map(([n, f]) => [n, f]))
   })
   // One connection to the app per page load: the app renders a fresh view
   // tree for each (its state is in its cells). Frames wait until the page
@@ -554,7 +590,7 @@ app.whenReady().then(() => {
   let recent = []
   const toPage = (f) => {
     sent++
-    if (asked) return void asked.frames.push([sent, f])
+    if (keys.held([sent, f])) return
     w.webContents.send('aio:wire', f, sent)
     const now = performance.now()
     while (recent.length && recent[0][2] < now - RECENT_MS) recent.shift()
@@ -564,10 +600,7 @@ app.whenReady().then(() => {
     const s = net.connect(arg('sock'))
     s.on('data', frames((f) => {
       if (s !== wire) return
-      if (f.length === 1 && f[0] === 0) {
-        owed = Math.max(0, owed - 1)
-        return void (owed || answer())
-      }
+      if (f.length === 1 && f[0] === 0) return keys.answered()
       if (loaded && w && !w.isDestroyed() && !w.webContents.isCrashed()) toPage(f)
       else early.push(f)
     }))
@@ -578,11 +611,10 @@ app.whenReady().then(() => {
   let wire = connect()
   // The page anew, on a new connection (a crash, a reload key).
   function reload(clean) {
-    answer()
+    keys.reset()
     loaded = false
     early = []
     sent = 0
-    owed = 0
     recent = []
     const old = wire
     wire = connect()
