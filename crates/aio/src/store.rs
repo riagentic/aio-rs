@@ -373,7 +373,7 @@ fn good_copy(path: &Path) -> std::path::PathBuf {
 pub(crate) fn sweep(path: &Path) {
     let (dir, name) =
         (crate::paths::parent(path), path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
-    for f in [format!("{name}.good.tmp"), format!("{name}.restoring")] {
+    for f in [format!(".{name}.good.tmp"), format!("{name}.good.tmp"), format!("{name}.restoring")] {
         if std::fs::remove_file(dir.join(&f)).is_ok() {
             eprintln!("[aio] storage: removed {f}, left by a crash");
         }
@@ -452,29 +452,41 @@ pub(crate) fn refresh_good(db: &Connection, path: &Path) -> Result<(), Error> {
     if fresh { Ok(()) } else { make_good(db, path) }
 }
 
-/// The good copy made now: `VACUUM INTO` a temp file, `quick_check`ed (a
-/// copy of a damaged file never replaces a good one), flushed once, renamed over.
+/// The good copy made now ([`copy_whole`]).
 fn make_good(db: &Connection, path: &Path) -> Result<(), Error> {
-    let good = good_copy(path);
-    let mut tmp = good.as_os_str().to_owned();
-    tmp.push(".tmp");
-    let tmp: std::path::PathBuf = tmp.into();
+    copy_whole(db, &good_copy(path)).map_err(|why| Error(format!("good copy: {why}; the last good one is kept")))
+}
+
+/// A consistent copy of `db` put at `to` whole: `VACUUM INTO` a temp name
+/// beside it (unsynced: a crash leaves only the temp file, swept),
+/// `quick_check`ed (a copy of a damaged file is never kept), flushed once,
+/// renamed over. A crash or a full disk leaves the last copy or none, never
+/// a half one, and no temp file taking the disk.
+fn copy_whole(db: &Connection, to: &Path) -> std::result::Result<(), String> {
+    let name = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let tmp = crate::paths::parent(to).join(format!(".{name}.tmp"));
     _ = std::fs::remove_file(&tmp);
-    // The copy takes the connection's `synchronous`; unsynced here (a crash
-    // leaves only a stray `.tmp`), it is flushed once below before the rename.
-    let was: i64 = db.query_row("PRAGMA synchronous", [], |r| r.get(0))?;
-    db.execute_batch("PRAGMA synchronous = OFF")?;
+    let was: i64 = db.query_row("PRAGMA synchronous", [], |r| r.get(0)).map_err(|e| e.to_string())?;
+    db.execute_batch("PRAGMA synchronous = OFF").map_err(|e| e.to_string())?;
     let copied = db.execute("VACUUM INTO ?1", [tmp.to_string_lossy()]);
-    db.execute_batch(&format!("PRAGMA synchronous = {was}"))?;
-    // A half copy (a full disk) never stays taking the disk.
-    let made = copied.map_err(|e| e.to_string()).and_then(|_| healthy(&tmp).map_err(|w| format!("it fails its check ({w})"))).and_then(|()| {
-        crate::paths::sync_file(&tmp).and_then(|()| crate::paths::rename_over(&tmp, &good)).map_err(|e| e.to_string())
+    db.execute_batch(&format!("PRAGMA synchronous = {was}")).map_err(|e| e.to_string())?;
+    let made = copied.map_err(|e| e.to_string()).and_then(|_| healthy(&tmp).map_err(|w| format!("the copy fails its check ({w})"))).and_then(|()| {
+        crate::paths::sync_file(&tmp).and_then(|()| crate::paths::rename_over(&tmp, to)).map_err(|e| e.to_string())
     });
-    if let Err(why) = made {
-        _ = std::fs::remove_file(&tmp);
-        return Err(Error(format!("good copy: {why}; the last good one is kept")));
+    if made.is_err() {
+        remove_db(&tmp);
     }
-    crate::paths::sync_dir(crate::paths::parent(path)).map_err(|e| Error(e.to_string()))
+    made?;
+    crate::paths::sync_dir(crate::paths::parent(to)).map_err(|e| e.to_string())
+}
+
+/// A half-made database copy gone, with the journal SQLite left beside it.
+pub(crate) fn remove_db(p: &Path) {
+    for ext in ["", "-journal"] {
+        let mut f = p.as_os_str().to_owned();
+        f.push(ext);
+        _ = std::fs::remove_file(f);
+    }
 }
 
 /// One at a time beside a store's file: a cell's boot (its sweep, its good
@@ -776,7 +788,7 @@ fn open(
     if let Some(older) = older {
         let bak = format!("{}.{older}.bak", path.display());
         if !Path::new(&bak).exists() {
-            db.execute("VACUUM INTO ?1", [&bak])?;
+            copy_whole(&db, Path::new(&bak)).map_err(|why| Error(format!("the backup before the upgrade: {why}")))?;
         }
     }
     drop(db);
@@ -826,7 +838,7 @@ fn newest(db: &Connection, path: &Path, id: &str, version: u32, aio_file: bool) 
     {
         let bak = format!("{}.v{v}-{seq}.bak", path.display());
         if !Path::new(&bak).exists() {
-            db.execute("VACUUM INTO ?1", [&bak])?;
+            copy_whole(db, Path::new(&bak)).map_err(|why| Error(format!("the backup before the upgrade: {why}")))?;
         }
     }
     let last: i64 = db.query_row("SELECT COALESCE(MAX(seq), 0) FROM log WHERE cell = ?1", [id], |r| r.get(0))?;

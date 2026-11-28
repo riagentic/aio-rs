@@ -84,7 +84,7 @@ fn put(db: &Connection, rel: &str, file: &Path, scratch: &Path) -> io::Result<()
         _ = std::fs::remove_file(scratch);
         let src = Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(err)?;
         if let Err(e) = src.execute("VACUUM INTO ?1", [scratch.to_string_lossy()]) {
-            _ = std::fs::remove_file(scratch);
+            crate::store::remove_db(scratch);
             return Err(err(format!("{rel}: {e}")));
         }
         scratch
@@ -155,7 +155,7 @@ fn make(id: &str, store: &Path, to: &Path, all: bool) -> io::Result<()> {
         crate::paths::sync_dir(crate::paths::parent(to))
     })();
     if made.is_err() {
-        _ = std::fs::remove_file(&partial);
+        crate::store::remove_db(&partial);
     }
     made
 }

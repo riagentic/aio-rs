@@ -437,6 +437,52 @@ mod upgrade {
         assert_eq!(Handle::<Notes>::open(&p).unwrap().state().lines, ["a", "b", "c", "d"]);
     }
 
+    /// The child of [`a_full_disk_never_leaves_a_half_backup_before_an_upgrade`]:
+    /// boots the upgrade with files capped at 1 MB, as a full disk would stop it.
+    #[cfg(unix)]
+    #[test]
+    fn upgrade_on_a_full_disk_child() {
+        let Ok(p) = std::env::var("AIO_TEST_FULL_DISK") else { return };
+        // SAFETY: plain libc calls on this child process, before its store opens.
+        unsafe {
+            libc::signal(libc::SIGXFSZ, libc::SIG_IGN);
+            let cap = libc::rlimit { rlim_cur: 1 << 20, rlim_max: libc::RLIM_INFINITY };
+            assert_eq!(libc::setrlimit(libc::RLIMIT_FSIZE, &cap), 0);
+        }
+        assert!(Store::<Notes>::open(&p).is_err(), "the backup can't be made");
+    }
+
+    /// The copy kept before an upgrade is whole or missing: one a full disk
+    /// cut short is never taken for it, and the next boot makes it again.
+    #[cfg(unix)]
+    #[test]
+    fn a_full_disk_never_leaves_a_half_backup_before_an_upgrade() {
+        let (d, p) = super::tmp();
+        let mut old = Store::<v1::Notes>::open(&p).unwrap();
+        old.call(&By::Test, "set", serde_json::json!(["x".repeat(3 << 20)])).unwrap();
+        old.checkpoint().unwrap();
+        drop(old);
+        let bak = || {
+            std::fs::read_dir(d.path())
+                .unwrap()
+                .map(|e| e.unwrap().path())
+                .find(|f| f.to_string_lossy().contains(".bak"))
+        };
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "upgrade::upgrade_on_a_full_disk_child", "--nocapture", "--test-threads=1"])
+            .env("AIO_TEST_FULL_DISK", &p)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        assert_eq!(bak(), None, "no half backup");
+        let h = Handle::<Notes>::open(&p).unwrap();
+        assert_eq!(h.state().lines[0].len(), 3 << 20);
+        let copy = rusqlite::Connection::open(bak().unwrap()).unwrap();
+        assert_eq!(copy.query_row("PRAGMA quick_check", [], |r| r.get::<_, String>(0)).unwrap(), "ok");
+        let v: u32 = copy.query_row("SELECT v FROM snap ORDER BY seq DESC LIMIT 1", [], |r| r.get(0)).unwrap();
+        assert_eq!(v, 1, "the backup holds v1's data");
+    }
+
     #[test]
     fn a_fold_after_an_upgrade_keeps_the_boot() {
         let (_d, p) = super::tmp();
@@ -755,7 +801,7 @@ fn foreign_writes_are_refused_and_crash_leftovers_swept() {
     assert!(h.add("lost?").unwrap_err().why.contains("something else wrote"));
     drop(h);
     // Leftovers of a crash beside the store are removed at the next open.
-    for f in ["state.db.good.tmp", "state.db.restoring", ".paired.json.0123.tmp"] {
+    for f in [".state.db.good.tmp", "state.db.good.tmp", "state.db.restoring", ".paired.json.0123.tmp"] {
         std::fs::write(d.path().join(f), "x").unwrap();
     }
     let crashed = std::time::SystemTime::now() - std::time::Duration::from_secs(120);

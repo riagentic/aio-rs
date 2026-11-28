@@ -567,7 +567,7 @@ impl Db {
             })();
             // A half copy never stays taking the disk.
             if let Err(e) = made {
-                _ = std::fs::remove_file(&tmp);
+                crate::store::remove_db(&tmp);
                 return Err(Error(format!("{e}; the last snapshot is kept")));
             }
             crate::paths::sync_dir(crate::paths::parent(&to)).map_err(|e| fail(e.to_string()))
