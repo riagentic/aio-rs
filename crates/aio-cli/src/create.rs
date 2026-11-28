@@ -743,9 +743,14 @@ keep = "90d"            # how long the event log keeps every step
 
 [capabilities]
 network = [{network}]            # hosts aio may reach besides this machine: "api.example.org", "*.example.org", "lan", "*"
-{server}{build}"#,
+{look}{server}{build}"#,
         docs = n.aio.docs(),
-        network = if template == "relay" { "\"api.example.org\"" } else { "" }
+        network = if template == "relay" { "\"api.example.org\"" } else { "" },
+        look = if ui {
+            "\n[ui]\ntheme = \"full\"          # aio::theme!(): plain elements styled too; \"tokens\": the kit's alone (a port's own CSS)\n"
+        } else {
+            ""
+        }
     );
     let toolchain = format!(
         "# The Rust ax builds with: one compiler for every app, so ax's shared build\n\
@@ -1014,6 +1019,8 @@ mod tests {
             let cfg = aio::config::Config::parse(get("aio.toml")).unwrap_or_else(|e| panic!("{t}: {e}"));
             assert_eq!((cfg.app.id.as_str(), cfg.app.name.as_str()), ("my-tool", "my-tool"));
             assert_eq!(cfg.app.maintainer, None, "no one's email in a file the repo shares: ax build --deb asks");
+            let look = if WINDOWS.contains(t) { aio::config::Look::Full } else { aio::config::Look::Auto };
+            assert_eq!(cfg.ui.theme, look, "{t}: a window's look is aio.toml's to change (aio::theme!())");
             assert!(get("aio.toml").contains("# maintainer = \"Name <email>\""), "where to set it");
             let git = format!(r#"git = "https://github.com/riagentic/aio-rs", tag = "{tag}""#);
             assert!(get("Cargo.toml").contains(&format!(r#"aio = {{ package = "aio-rs", {git}"#)), "a release");

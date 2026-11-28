@@ -2005,6 +2005,17 @@ fn save_file_hands_the_page_a_download_of_the_bytes() {
     assert_eq!(aio::ui::data_url("image/png", b"\x89PNG"), "data:image/png;base64,iVBORw==");
 }
 
+/// `aio::theme!()` (the template's) is what `[ui]` in `aio.toml` asks as
+/// the app builds: another key there, another sheet.
+#[test]
+fn the_templates_theme_is_what_ui_in_aio_toml_asks() {
+    use aio::config::{Look, Neutral, Ui};
+    let full = Ui { theme: Look::Full, hue: Some(200), neutral: Neutral::Soft, ..Ui::default() };
+    assert_eq!(aio::theme!("tests/fixtures/every.toml"), theme::sheet(&full, "lit", true));
+    assert!(aio::theme!("tests/fixtures/every.toml").contains("--aio-hue:200;"));
+    assert_eq!(aio::theme!("tests/fixtures/ui-tokens.toml"), theme_css(theme::hue("plain")), "the kit's alone");
+}
+
 #[test]
 fn the_kit_stylesheet_is_the_theme_and_every_component_class() {
     for class in [

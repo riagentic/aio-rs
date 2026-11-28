@@ -734,6 +734,12 @@ version may break things.
   usual picker button: the label opens it), saying it was hidden. A person
   picks it through the label, and so does the test; one with no label
   showing is still refused.
+- `[ui] theme`, `neutral` and `layout` in `aio.toml` did nothing for an
+  app made by `ax create`: its page took `theme_css(aio::hue!())`, the same
+  sheet whatever they said. The template takes `aio::theme!()` now, the
+  sheet `[ui]` asks for as the app builds, and writes `theme = "full"`; a
+  port sets `"tokens"` for the kit's controls alone. An app made before
+  writes `let theme = aio::theme!();` for its theme line.
 - In a contained run (`AIORT_NO_OPEN`, a headless test or an agent's
   `ax dev`), a download from the app's page (`aio::ui::save_file`) went
   nowhere: the Save dialog it waited on had no screen. It lands in the

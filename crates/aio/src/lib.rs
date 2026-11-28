@@ -168,6 +168,22 @@ macro_rules! __span_ms {
 /// (`Config::hue`): what `kit::theme_css` takes, so the page is the colour
 /// of its icon and splash.
 pub use aio_config_macro::hue;
+#[doc(hidden)]
+pub use aio_config_macro::theme as __theme_lit;
+
+/// The aio CSS a page takes before its own stylesheets, as `[ui]` in its
+/// `aio.toml` asks as it builds (`theme`, `hue`, `neutral`, `layout`; see
+/// [`kit::theme::sheet`]): the template's `aio::use_css!(scheme,
+/// &aio::theme!(); "assets/style.css")`. `aio::theme!("x.toml")` reads
+/// another file, from the crate's folder.
+#[cfg(feature = "kit")]
+#[macro_export]
+macro_rules! theme {
+    ($($file:literal)?) => {{
+        use $crate as aio;
+        $crate::__theme_lit!($($file)?)
+    }};
+}
 pub use aio_macros::{cell, data, methods};
 pub use answer::Answer;
 #[doc(hidden)]

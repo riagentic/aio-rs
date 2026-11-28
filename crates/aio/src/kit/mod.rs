@@ -109,11 +109,15 @@ pub const CSS: &str = include_str!("../../assets/kit.css");
 /// [`crate::ui::page_css`] first. In the browser the kit's part comes
 /// without comments or needless spaces (the same rules, smaller).
 pub fn theme_css(hue: u16) -> String {
+    theme::tokens_css(hue, false) + "\n" + kit_css()
+}
+
+/// [`CSS`] as the page takes it (shrunk in the browser).
+fn kit_css() -> &'static str {
     #[cfg(target_arch = "wasm32")]
-    let css = crate::shrunk!(css, CSS);
+    return crate::shrunk!(css, CSS);
     #[cfg(not(target_arch = "wasm32"))]
-    let css = CSS;
-    theme::tokens_css(hue, false) + "\n" + css
+    CSS
 }
 
 /// The kit's stylesheet as an element, once near the app's root (aio's

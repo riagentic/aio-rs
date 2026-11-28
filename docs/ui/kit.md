@@ -33,11 +33,9 @@ tests and agents: a tab's, nav item's or menu item's id, `menuTrigger`,
 ## Setup
 
 The kit's stylesheet comes with the theme: the app template passes
-`aio::kit::theme_css(hue)` first to `aio::use_css!` (it styles the kit's
-classes and nothing else; `aio::kit::theme::LOOK` after it styles plain
-elements too), or
-`aio::kit::theme::sheet(&cfg.ui, &cfg.app.id, ships_css)` to let
-`[ui]` decide ([theming](theming.md#the-pages-css)). An app with no
+`aio::theme!()` first to `aio::use_css!`, aio's CSS as `[ui]` asks
+([theming](theming.md#the-pages-css)); `aio::kit::theme_css(hue)` is the
+kit's theme alone (it styles the kit's classes and nothing else). An app with no
 sheet of its own can place `UiStyles { hue: aio::hue!() }` once near its
 root instead (aio's `<UiStyles/>`; `scheme` unset: the app's `[ui]
 scheme`). `aio::kit::CSS` is the

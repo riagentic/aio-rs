@@ -32,15 +32,14 @@ aio::client!(Counter, counter);
 pub fn App() -> View {
     use_live();
     let n = part(|c| &c.count);
-    // The app's one hue (`[ui] hue`, else its id's): its icon's and splash's too.
-    let theme = aio::kit::theme_css(aio::hue!());
+    // aio's CSS as `[ui]` in aio.toml asks: the kit's theme in the app's one
+    // hue (its icon's and splash's too), and the look while `theme = "full"`.
+    let theme = aio::theme!();
     rsx! {
         // Light or dark as `[ui] scheme` says (the OS's, as it changes, by
-        // default; `false`/`true` fix one). First the kit's theme (what
-        // `aio::ui::btn` and the kit's components are drawn with), then the
-        // look (plain elements styled, `.container`, `.row`: leave it out to
-        // style them yourself, as a port does), then yours.
-        style { {aio::use_css!(aio::ui::scheme(), &theme, aio::kit::theme::LOOK; "assets/style.css")} }
+        // default; `false`/`true` fix one). First aio's (what `aio::ui::btn`
+        // and the kit's components are drawn with), then yours.
+        style { {aio::use_css!(aio::ui::scheme(), &theme; "assets/style.css")} }
         main { class: "container",
             h1 { "data-t": "count", "{n}" }
             controls::Controls {}

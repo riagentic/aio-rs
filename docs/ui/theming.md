@@ -1,16 +1,17 @@
 # Theming and styles
 
-An app's look is plain CSS: the kit's theme first (its `--aio-*` tokens
-and the kit's controls), then, if the app takes it, the look of plain
-elements, then the app's own stylesheets. Under `ax dev` a saved stylesheet shows at once, with no
+An app's look is plain CSS: aio's first, as `[ui]` in `aio.toml` asks
+(the kit's theme: its `--aio-*` tokens and the kit's controls; with
+`theme = "full"` the look of plain elements too), then the app's own
+stylesheets. Under `ax dev` a saved stylesheet shows at once, with no
 compile. Feature `kit`.
 
 - **Use the theme** to get a readable, accessible app from one hue, and
   the kit's controls styled. It styles nothing else: a plain `button` or
   `kbd` looks as the browser draws it.
-- **Add the look** (`aio::kit::theme::LOOK`) to have plain elements
-  styled too, as the app template does; a port that brings its own CSS
-  leaves it out and looks as it did.
+- **Add the look** (`[ui] theme = "full"`, as the app template writes)
+  to have plain elements styled too; a port that brings its own CSS sets
+  `theme = "tokens"` and looks as it did.
 - **Bring your own CSS** on top (it wins: the theme sits in `@layer aio`),
   or adopt the theme as a file of the app's own, or leave aio's CSS out.
 
@@ -18,15 +19,15 @@ compile. Feature `kit`.
 
 ```rust,ignore
 // ax create's template (src/lib.rs), compiled by ax's own tests:
-// The app's one hue (`[ui] hue`, else its id's): its icon's and splash's too.
-let theme = aio::kit::theme_css(aio::hue!());
-style { {aio::use_css!(aio::ui::scheme(), &theme, aio::kit::theme::LOOK; "assets/style.css")} }
+let theme = aio::theme!();
+style { {aio::use_css!(aio::ui::scheme(), &theme; "assets/style.css")} }
 ```
 
 `aio::use_css!(scheme, made…; "file.css", …)` makes the page's stylesheet:
 
-- Sheets made in code go before the `;` and come first (here the kit's
-  theme and the look); files follow, paths from the package's folder.
+- Sheets made in code go before the `;` and come first (here aio's, as
+  `aio::theme!()` reads `[ui]` as the app builds); files follow, paths
+  from the package's folder.
 - A dev build re-reads a saved file and redraws within 0.05 s, no compile;
   in a browser under `ax dev --web` the page asks the dev server. A
   release build has the files built in (`include_str!`) and reads none.
@@ -69,15 +70,17 @@ assert_eq!(theme::sheet(&Ui { theme: Look::None, ..ui }, "notes", false), "", "n
   dark; `soft` keeps the neutrals near grey (the accent keeps the hue).
   The inks are solved for contrast against that hue, so text stays
   readable (4.6:1) whatever it is.
-- `aio::kit::theme_css(hue)`: the tokens and the kit's controls, what the
-  template passes first. Only the kit's classes (`.aio-*`) are styled.
+- `aio::theme!()`: what `[ui]` in the app's `aio.toml` asks for (below),
+  read as it builds: `theme::sheet(&ui, id, true)`, for a page whose own
+  stylesheets follow. What the template passes.
+- `aio::kit::theme::sheet(&cfg.ui, &cfg.app.id, ships_css)`: the same
+  from any `[ui]`, `[ui] neutral = "soft"` included (aio's `"neutral":
+  "soft"`).
+- `aio::kit::theme_css(hue)`: the tokens and the kit's controls alone
+  (`theme = "tokens"`). Only the kit's classes (`.aio-*`) are styled.
 - `aio::kit::theme::LOOK`: the look of plain elements and the layout
-  classes ([below](#what-the-look-styles)), what the template passes
-  second. Leave it out and the page is plain HTML with the app's CSS.
-- `aio::kit::theme::sheet(&cfg.ui, &cfg.app.id, ships_css)`: what `[ui]`
-  in `aio.toml` asks for (below), `[ui] neutral = "soft"` included
-  (aio's `"neutral": "soft"`). Pass it instead of `theme_css` to let
-  `aio.toml` decide.
+  classes ([below](#what-the-look-styles)), for a page that builds its
+  CSS itself (`theme_css(hue) + LOOK` is `theme = "full"`).
 
 ## `[ui]` in `aio.toml`
 
@@ -94,7 +97,7 @@ layout = true    # .container as a centred page, and .card .row .stack .grid
 | `theme` | The page gets |
 |---|---|
 | `tokens` | the tokens and the kit's controls; plain elements look as the browser draws them |
-| `auto` (default) | the whole look while the app ships no stylesheet of its own (`ships_css`), then `tokens` |
+| `auto` (default) | the whole look while the app ships no stylesheet of its own (`ships_css`; `aio::theme!()` is for a page that does), then `tokens` |
 | `full` | the whole look, the app's stylesheet over it |
 | `none` | no aio CSS at all, not even its base rules: the app brings every rule, and the kit is bare |
 
@@ -104,8 +107,8 @@ the `.container` page shell and the classes `.card`, `.stack`, `.row`,
 
 ## What the look styles
 
-With `aio::kit::theme::LOOK` on the page (the template's; through
-`theme::sheet`: `theme = "full"`, or `auto` while the app ships no CSS),
+With `[ui] theme = "full"` (the template's; or `auto` while the app ships
+no CSS, or `aio::kit::theme::LOOK` on a page that builds its own CSS),
 plain semantic HTML is already styled, so the markup an app writes anyway
 looks finished:
 
@@ -410,7 +413,7 @@ differently are both here ([class names](#class-names)).
 - A kit control with no theme on the page: pass `theme_css(..)` (or the
   adopted file) first; the dev log names the control.
 - A port whose buttons centre and whose `kbd`s grow boxes: the look is on
-  the page; drop `aio::kit::theme::LOOK` and keep `theme_css`.
+  the page; `[ui] theme = "tokens"` keeps the kit and drops it.
 - Expecting the OS's dark mode: the app passes `dark`.
 - `!important` to beat the theme: not needed, an unlayered rule wins.
 - `[ui] theme = "none"` and the kit: the controls are then bare, by design.

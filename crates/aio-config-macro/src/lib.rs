@@ -73,6 +73,38 @@ pub fn hue(input: TokenStream) -> TokenStream {
     made.unwrap_or_else(|e| e.to_compile_error()).into()
 }
 
+/// `aio::theme!()`: the aio CSS a page takes before its own stylesheets, as
+/// `[ui]` in the nearest `aio.toml` asks (`theme`, `hue`, `neutral`,
+/// `layout`; `aio::kit::theme::sheet(&ui, id, true)`), decided as the app
+/// builds: the page carries the one sheet asked for and no config. A crate
+/// with none takes the defaults and its own name's hue. Use it through
+/// `aio::theme!`, which names `aio`.
+#[proc_macro]
+pub fn theme(input: TokenStream) -> TokenStream {
+    use aio_config::config::{Look, Neutral};
+    let made = asked(input).and_then(|asked| {
+        let dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default());
+        if asked.is_none() && aio_config::config::find(&dir).is_none() {
+            let hue = aio_config::icon::hue(&std::env::var("CARGO_PKG_NAME").unwrap_or_default());
+            return Ok(quote::quote!(aio::kit::theme::made(#hue, false, "")));
+        }
+        let (file, c) = parsed(&dir, asked.as_deref()).map_err(error)?;
+        let file = file.to_string_lossy().into_owned();
+        let (hue, soft) = (c.hue(), c.ui.neutral == Neutral::Soft);
+        let sheet = match c.ui.theme {
+            Look::None => quote::quote!(::std::string::String::new()),
+            Look::Tokens | Look::Auto => quote::quote!(aio::kit::theme::made(#hue, #soft, "")),
+            Look::Full if c.ui.layout => quote::quote!(aio::kit::theme::made(#hue, #soft, aio::kit::theme::LOOK)),
+            Look::Full => quote::quote!(aio::kit::theme::made(#hue, #soft, aio::kit::theme::LOOK_BARE)),
+        };
+        Ok(quote::quote!({
+            const _: &str = include_str!(#file);
+            #sheet
+        }))
+    });
+    made.unwrap_or_else(|e| e.to_compile_error()).into()
+}
+
 fn error(e: impl std::fmt::Display) -> syn::Error {
     syn::Error::new(Span::call_site(), e)
 }

@@ -1,0 +1,5 @@
+[app]
+id = "plain"
+
+[ui]
+theme = "tokens"

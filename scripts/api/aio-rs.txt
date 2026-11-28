@@ -4396,6 +4396,7 @@ macro aio::prelude::reject!
 macro aio::reject!
 macro aio::router!
 macro aio::routes!
+macro aio::theme!
 macro aio::trace!
 macro aio::ui::prelude::act!
 macro aio::ui::prelude::use_css!

@@ -166,49 +166,60 @@ const DANGER_INK_CSS: &str = r#"/* The ink ON a danger fill, solved from the fil
   --aio-shadow-2:none;
 }}"#;
 
+/// A constant sheet as the page takes it: shrunk in the browser.
+macro_rules! small {
+    ($css:expr) => {{
+        #[cfg(target_arch = "wasm32")]
+        let css = crate::shrunk!(css, $css);
+        #[cfg(not(target_arch = "wasm32"))]
+        let css = $css;
+        css
+    }};
+}
+
 /// The look: plain elements styled (type, `button`, `input`, `table`,
 /// `kbd`, `dialog`…, each in `@layer aio` and `:where(..)`, so any rule of
 /// the app's wins), the `.container` page shell and the classes `.card`,
 /// `.stack`, `.row`, `.grid`, `.muted`, `.badge`. An app opts in by passing
 /// it after [`super::theme_css`]; a port that brings its own CSS leaves it
 /// out. In the browser without comments or needless spaces.
-#[cfg(not(target_arch = "wasm32"))]
-pub const LOOK: &str = LOOK_CSS;
-#[cfg(target_arch = "wasm32")]
-pub const LOOK: &str = crate::shrunk!(css, LOOK_CSS);
-const LOOK_CSS: &str = include_str!("../../assets/look.css");
+pub const LOOK: &str = small!(concat!(
+    include_str!("../../assets/look.css"),
+    include_str!("../../assets/layout.css"),
+    include_str!("../../assets/environments.css")
+));
 
-/// The look's layout regions (start and end banners; aio's `SHELL_REGIONS`):
-/// the `.container` page shell and the layout classes.
-const LAYOUT: [(&str, &str); 2] =
-    [("/* ── page shell ", "/* ── type "), ("/* ── the six classes worth having ", "/* ── the three environments ")];
+/// [`LOOK`] without its layout (`[ui] layout = false`): no page shell, no
+/// layout classes.
+#[doc(hidden)]
+pub const LOOK_BARE: &str =
+    small!(concat!(include_str!("../../assets/look.css"), include_str!("../../assets/environments.css")));
 
 /// The aio CSS a page takes before its own, from `[ui]` (aio's `ui.theme`,
-/// `ui.hue`, `ui.layout`): the tokens, from `ui.hue` or the hue of app `id`,
-/// with the kit's controls, and the [`LOOK`] unless `ui.theme` leaves it out
-/// (`Auto` does when the app `ships_css`). `Look::None`: nothing.
+/// `ui.hue`, `ui.layout`; `aio::theme!()` makes the app's as it builds):
+/// the tokens, from `ui.hue` or the hue of app `id`, with the kit's
+/// controls, and the [`LOOK`] unless `ui.theme` leaves it out (`Auto` does
+/// when the app `ships_css`). `Look::None`: nothing.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn sheet(ui: &crate::config::Ui, id: &str, ships_css: bool) -> String {
     use crate::config::{Look, Neutral};
     let look = match ui.theme {
         Look::None => return String::new(),
-        Look::Tokens => false,
-        Look::Auto => !ships_css,
-        Look::Full => true,
+        Look::Tokens => "",
+        Look::Auto if ships_css => "",
+        _ if ui.layout => LOOK,
+        _ => LOOK_BARE,
     };
-    let mut out = tokens_css(ui.hue.unwrap_or_else(|| hue(id)), ui.neutral == Neutral::Soft) + "\n";
-    if look {
-        let mut part = LOOK;
-        let mut kept = String::new();
-        for (start, end) in LAYOUT.iter().filter(|_| !ui.layout) {
-            let a = part.find(start).expect("look.css: a layout banner");
-            let b = a + part[a..].find(end).expect("look.css: the banner after a layout region");
-            kept.push_str(&part[..a]);
-            part = &part[b..];
-        }
-        out += &(kept + part + "\n");
-    }
-    out + super::CSS
+    made(ui.hue.unwrap_or_else(|| hue(id)), ui.neutral == Neutral::Soft, look)
+}
+
+/// The tokens in `hue` (`soft` neutrals), `look` and the kit's controls:
+/// what `aio::theme!()` expands to, naming only the look `[ui]` asks for,
+/// so a page carries no other.
+#[doc(hidden)]
+pub fn made(hue: u16, soft: bool, look: &str) -> String {
+    let look = if look.is_empty() { String::new() } else { format!("{look}\n") };
+    tokens_css(hue, soft) + "\n" + &look + super::kit_css()
 }
 
 #[cfg(test)]
