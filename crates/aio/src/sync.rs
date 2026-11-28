@@ -29,7 +29,6 @@ use crate::kind::{AnyCell, Kind, KindOf, St, own, typed};
 #[cfg(feature = "compat")]
 use crate::link::{Client, Heard, Listed};
 use crate::link::{Gate, MAX_MESSAGE, Pace, Sock, clients, limits_from_wire, live, session};
-use crate::patch::{self, Op};
 use crate::{By, Cell, Cx, Door, Handle, Inputs, Rejected, Result};
 use axum::extract::ws::{Message as AxMsg, WebSocket, WebSocketUpgrade};
 use futures_util::{SinkExt, StreamExt};
@@ -46,8 +45,6 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 /// (feature `compat`) or refuses.
 const WIRE_HEADER: &str = "x-aio-wire";
 
-/// `call_confirmed` waits this long for its reply (bounded, never forever).
-pub const CALL_TIMEOUT: Duration = Duration::from_secs(15);
 /// Calls waiting for the server, at most; then calls are refused.
 pub const PENDING_MAX: usize = 500;
 
@@ -80,6 +77,8 @@ pub(crate) type WsError = tokio_tungstenite::tungstenite::Error;
 
 pub use crate::door::{at as door, is_door};
 pub use crate::link::{DEAD, PING, SEND_TIMEOUT};
+pub use crate::live::{CALL_TIMEOUT, Link, Live};
+pub(crate) use crate::live::{DIAL, patched};
 
 /// Steps of the history a time-travel ask lists, newest last (`Live::travel`).
 pub const TRAVEL_STEPS: usize = crate::TIMELINE_STEPS;
@@ -110,17 +109,6 @@ pub(crate) async fn next(w: &mut Wire) -> Option<Value> {
             TMsg::Ping(_) | TMsg::Pong(_) => continue,
             _ => return None,
         }
-    }
-}
-
-/// `view` with patch message `m` applied; an error when its ops don't fit or
-/// what they make isn't what the server has (its `digest`).
-fn patched(mut view: Value, m: &Value) -> std::result::Result<Value, String> {
-    let ops: Vec<Op> = serde_json::from_value(m["ops"].clone()).map_err(|_| "bad ops".to_string())?;
-    patch::apply(&mut view, &ops)?;
-    match m["digest"].as_str() {
-        Some(d) if d != patch::digest(&view) => Err("the patched copy isn't the server's (digest)".into()),
-        _ => Ok(view),
     }
 }
 
@@ -2353,43 +2341,13 @@ pub(crate) struct RawRemote {
     _handles: Option<Arc<Handles>>,
 }
 
-/// Where a copy's server is, and how to trust it.
-#[derive(Clone, Debug)]
-pub struct Link {
-    /// `host:port`, or a local door (`door`, `Link::door`).
-    pub addr: String,
-    /// The key to show; a local door needs none.
-    pub token: String,
-    /// The server's root (PEM) to pin: then the link is TLS, else plain.
-    pub root: Option<String>,
-}
-
-impl Link {
-    /// The local door of the running app `app`'s cell `cell` on this
-    /// machine (`AIORT_DATA` followed, as the app does).
-    pub fn door(app: &str, cell: &str) -> std::io::Result<Self> {
-        let (data, _, _) = crate::paths::locate(app)?;
-        Ok(Self { addr: door(app, &data, cell)?, token: String::new(), root: None })
-    }
-}
-
 /// Connect and send `hello`; the link and the server's first message (its
 /// state, with its `limits`).
 async fn open_raw(link: &Link, hello: &Value) -> std::io::Result<(Wire, Value)> {
-    let bad = |m: String| std::io::Error::other(m);
     let mut w = dial(link, true).await?;
-    w.send(frame(hello)).await.map_err(|e| bad(e.to_string()))?;
-    let first = tokio::time::timeout(Duration::from_secs(15), next(&mut w))
-        .await
-        .ok()
-        .flatten()
-        .ok_or_else(|| bad("no answer".into()))?;
-    if first["t"] != "state" {
-        let kind =
-            if first["skew"] == true { std::io::ErrorKind::Unsupported } else { std::io::ErrorKind::PermissionDenied };
-        return Err(std::io::Error::new(kind, format!("refused: {}", first["why"].as_str().unwrap_or("?"))));
-    }
-    Ok((w, first))
+    w.send(frame(hello)).await.map_err(std::io::Error::other)?;
+    let first = tokio::time::timeout(Duration::from_secs(15), next(&mut w)).await.ok().flatten();
+    Ok((w, crate::live::first_state(first)?))
 }
 
 /// Why `link` may not go out in the clear on `os` (pure): on a phone, a
@@ -2454,11 +2412,6 @@ pub(crate) async fn relay(link: Link, mut sock: crate::link::Sock, hello: Value)
         }
     }
 }
-
-/// How long reaching a server may take (TCP, TLS, the upgrade or the first
-/// poll): one that takes the connection and never answers fails the dial,
-/// so a copy starts offline or tries again instead of waiting for good.
-pub(crate) const DIAL: Duration = Duration::from_secs(15);
 
 /// The socket to `link`'s `/ws`, the key shown; `wire2`: as an aio-rs client
 /// (else the server speaks aio's protocol v3, as to an aio page). At most
@@ -2603,6 +2556,31 @@ async fn socket(
         }
         Err(e) => Err(bad(e.to_string())),
     }
+}
+
+/// A WebSocket link's messages as a tool reads them ([`Live`]).
+pub(crate) fn msgs(w: Wire) -> impl crate::live::Duplex {
+    use crate::link::Msg;
+    use tokio_tungstenite::tungstenite::protocol::CloseFrame;
+    let out = |m: Msg| {
+        futures_util::future::ready(Ok(match m {
+            Msg::Text(t) => TMsg::text(t),
+            Msg::Ping(p) => TMsg::Ping(p.into()),
+            Msg::Pong(p) => TMsg::Pong(p.into()),
+            Msg::Close(code, why) => TMsg::Close(Some(CloseFrame { code: code.into(), reason: why.into() })),
+        }))
+    };
+    w.sink_map_err(std::io::Error::other).with(out).map(|r| match r.map_err(std::io::Error::other)? {
+        TMsg::Text(t) => Ok(Msg::Text(t.as_str().into())),
+        TMsg::Ping(p) => Ok(Msg::Ping(p.to_vec())),
+        TMsg::Pong(p) => Ok(Msg::Pong(p.to_vec())),
+        TMsg::Close(c) => {
+            Ok(c.map_or(Msg::Close(1000, String::new()), |c| Msg::Close(c.code.into(), c.reason.as_str().into())))
+        }
+        TMsg::Binary(_) | TMsg::Frame(_) => {
+            Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "a tool's link carries no binary"))
+        }
+    })
 }
 
 /// The door's frames as WebSocket messages, so a link is one type.
@@ -4065,238 +4043,6 @@ impl<T: Cell> Door<T> for Remote<T> {
             None => lock(&self.raw.inner.owned).remove(key),
         };
         drop(old);
-    }
-}
-
-/// A live, untyped look at a served cell, for tools and scripts that don't
-/// know its type (`ax state`, `ax call`): the server's view as JSON, kept
-/// current. Nothing is predicted or queued: a call waits for the server's
-/// answer, and a link that drops says so at once.
-pub struct Live {
-    w: Wire,
-    version: u64,
-    seq: u64,
-    view: Value,
-}
-
-impl Live {
-    /// Connect to `link`'s cell `cell` as `user`.
-    pub async fn connect(link: &Link, cell: &str, user: &str) -> std::io::Result<Self> {
-        Self::open(link, cell, user, false).await
-    }
-
-    /// `connect` to another app's local door as a peer ([`crate::peer`]).
-    pub(crate) async fn peer(link: &Link, cell: &str, user: &str) -> std::io::Result<Self> {
-        Self::open(link, cell, user, true).await
-    }
-
-    /// `connect` to a debug build's local door as the app's own server code
-    /// (aio's `dispatch --as-server`): its calls are `By::System`'s, so a
-    /// `before_call` that refuses users lets them in. `user` is who asked,
-    /// for the app's log. A release build's door refuses it.
-    pub async fn as_server(link: &Link, cell: &str, user: &str) -> std::io::Result<Self> {
-        let hello = json!({ "t": "hello", "cell": cell, "tool": true, "user": user, "peer": false, "server": true });
-        Ok(Self::of(open_raw(link, &hello).await?))
-    }
-
-    async fn open(link: &Link, cell: &str, user: &str, peer: bool) -> std::io::Result<Self> {
-        let hello = json!({ "t": "hello", "cell": cell, "tool": true, "user": user, "peer": peer });
-        Ok(Self::of(open_raw(link, &hello).await?))
-    }
-
-    fn of((w, first): (Wire, Value)) -> Self {
-        Self {
-            w,
-            version: first["v"].as_u64().unwrap_or(0),
-            seq: first["seq"].as_u64().unwrap_or(0),
-            view: first["state"].clone(),
-        }
-    }
-
-    /// What this user may see of the state, as the server last sent it.
-    pub fn view(&self) -> &Value {
-        &self.view
-    }
-
-    /// The last server event in the view.
-    pub fn seq(&self) -> u64 {
-        self.seq
-    }
-
-    /// The version of the cell the server runs.
-    pub fn version(&self) -> u64 {
-        self.version
-    }
-
-    /// Wait until the view changes.
-    pub async fn changed(&mut self) -> std::io::Result<()> {
-        loop {
-            let m = self.next().await?;
-            if self.take(&m).await? {
-                return Ok(());
-            }
-        }
-    }
-
-    /// Call `method` with `args` (a JSON list; `null` for none) and wait for the answer (up
-    /// to `CALL_TIMEOUT`); its change is in `view` by then.
-    pub async fn call(&mut self, method: &str, args: Value) -> Result<Value> {
-        let gone = |e: std::io::Error| Rejected::lost(format!("{method}: the link dropped ({e}); it may have run"));
-        self.w
-            .send(frame(&json!({ "t": "call", "method": method, "args": args })))
-            .await
-            .map_err(|e| gone(std::io::Error::other(e)))?;
-        let answer = async {
-            loop {
-                let m = self.next().await?;
-                if m["t"] == "reply" {
-                    return Ok(m);
-                }
-                self.take(&m).await?;
-            }
-        };
-        let mut m = tokio::time::timeout(CALL_TIMEOUT, answer)
-            .await
-            .map_err(|_| Rejected::new(format!("{method}: no answer in {CALL_TIMEOUT:?}")))?
-            .map_err(gone)?;
-        // An async method: its answer is its end, after its last await.
-        if m["async"] == true {
-            let wait = crate::effect::call_ceiling() + CALL_TIMEOUT;
-            let end = async {
-                loop {
-                    let e = self.next().await?;
-                    if e["t"] == "end" {
-                        return Ok(e);
-                    }
-                    self.take(&e).await?;
-                }
-            };
-            m = tokio::time::timeout(wait, end)
-                .await
-                .map_err(|_| Rejected::new(format!("{method}: no end in {wait:?} (it may still run)")))?
-                .map_err(gone)?;
-        }
-        match m.get("err").and_then(Value::as_str) {
-            Some(e) => Err(Rejected { why: e.into(), code: crate::Code::of(&m["code"]) }),
-            None => Ok(m["ok"].clone()),
-        }
-    }
-
-    /// Run the app's server function `name` with `args` (its arguments as
-    /// a JSON list) and wait for its answer, as long as a person is deciding
-    /// on it, else up to `CALL_TIMEOUT` (`ax call --fn`).
-    pub async fn run(&mut self, name: &str, args: Value) -> Result<Value> {
-        let gone = |e: std::io::Error| Rejected::lost(format!("{name}: the link dropped ({e}); it may have run"));
-        self.w
-            .send(frame(&json!({ "t": "sfn", "id": 1, "name": name, "args": args })))
-            .await
-            .map_err(|e| gone(std::io::Error::other(e)))?;
-        let mut held = false;
-        loop {
-            let next = tokio::time::timeout(CALL_TIMEOUT, self.next());
-            let m = match next.await {
-                Ok(m) => m.map_err(gone)?,
-                Err(_) if held => continue,
-                Err(_) => {
-                    return Err(Rejected::new(format!("{name}: no answer in {CALL_TIMEOUT:?} (it may still run)")));
-                }
-            };
-            match m["t"].as_str() {
-                Some("sfnr") => {
-                    return match m["err"].as_str() {
-                        Some(e) => Err(Rejected { why: e.into(), code: crate::Code::of(&m["code"]) }),
-                        None => Ok(m["ok"].clone()),
-                    };
-                }
-                Some("sfnh") => held = m["hold"] == true,
-                _ => _ = self.take(&m).await.map_err(gone)?,
-            }
-        }
-    }
-
-    /// Time travel on the running cell (`cmd`: undo, redo, goto with `to`,
-    /// pause, resume, where): where it is then (see `TRAVEL_STEPS`). Only on
-    /// the app's local door.
-    pub async fn travel(&mut self, cmd: &str, to: Option<u64>) -> Result<Value> {
-        let gone = |e: std::io::Error| Rejected::lost(format!("{cmd}: the link dropped ({e})"));
-        self.w
-            .send(frame(&json!({ "t": "travel", "cmd": cmd, "to": to })))
-            .await
-            .map_err(|e| gone(std::io::Error::other(e)))?;
-        loop {
-            let m = self.next().await.map_err(gone)?;
-            if m["t"] == "travel" {
-                return match m["err"].as_str() {
-                    Some(e) => Err(Rejected::new(e)),
-                    None => Ok(m),
-                };
-            }
-            self.take(&m).await.map_err(gone)?;
-        }
-    }
-
-    /// The open links to the cell, oldest first: `{id, user, wire, from,
-    /// since}` each. Only on the app's local door.
-    pub async fn clients(&mut self) -> std::io::Result<Vec<Value>> {
-        self.w.send(frame(&json!({ "t": "clients" }))).await.map_err(std::io::Error::other)?;
-        loop {
-            let m = self.next().await?;
-            if m["t"] == "clients" {
-                return match m["err"].as_str() {
-                    Some(e) => Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, e)),
-                    None => Ok(m["list"].as_array().cloned().unwrap_or_default()),
-                };
-            }
-            self.take(&m).await?;
-        }
-    }
-
-    /// An operator message of the local door (`{"t":"load","state":…}`,
-    /// `shape`, `at` with `to`, `cost`, `peer`) and its answer; the change
-    /// it made is in `view` by then. Time travel is [`Self::travel`].
-    pub async fn ask(&mut self, msg: Value) -> std::io::Result<Value> {
-        self.w.send(frame(&msg)).await.map_err(std::io::Error::other)?;
-        loop {
-            let m = self.next().await?;
-            if m["t"] == msg["t"] {
-                return match m["err"].as_str() {
-                    Some(e) => Err(std::io::Error::other(e.to_string())),
-                    None => Ok(m["ok"].clone()),
-                };
-            }
-            self.take(&m).await?;
-        }
-    }
-
-    async fn next(&mut self) -> std::io::Result<Value> {
-        next(&mut self.w)
-            .await
-            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::BrokenPipe, "the app closed the link"))
-    }
-
-    /// Fold a state or patch into the view; did it change? A gap or a
-    /// patch that doesn't fit asks for the full view (never a guess).
-    async fn take(&mut self, m: &Value) -> std::io::Result<bool> {
-        let before = self.seq;
-        match m["t"].as_str() {
-            Some("state") => {
-                self.seq = m["seq"].as_u64().unwrap_or(0);
-                let changed = self.view != m["state"];
-                self.view = m["state"].clone();
-                Ok(changed)
-            }
-            Some("patch") if m["seq"].as_u64() > Some(before) => {
-                let view = (m["prev"].as_u64() == Some(before)).then(|| patched(self.view.clone(), m));
-                let Some(Ok(view)) = view else {
-                    self.w.send(frame(&json!({ "t": "resync" }))).await.map_err(std::io::Error::other)?;
-                    return Ok(false);
-                };
-                self.seq = m["seq"].as_u64().unwrap_or(before);
-                self.view = view;
-                Ok(true)
-            }
-            _ => Ok(false),
-        }
     }
 }
 

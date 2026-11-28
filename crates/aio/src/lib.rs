@@ -56,13 +56,13 @@ native! {
     pub mod ipc;
     pub mod lifecycle;
     mod link;
+    mod live;
     pub mod log;
     #[cfg(feature = "tls")]
     pub mod pairing;
     #[cfg(feature = "kit")]
     pub mod page;
     pub mod paths;
-    #[cfg(feature = "server")]
     pub mod peer;
     pub mod perf;
     pub mod plugin;

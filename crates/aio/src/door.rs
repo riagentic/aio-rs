@@ -113,7 +113,6 @@ pub(crate) async fn send(f: &mut Frames, m: Msg) -> std::io::Result<()> {
 }
 
 /// A client's end of door `addr`: connected, its version said.
-#[cfg(any(feature = "server", feature = "compat"))]
 pub(crate) async fn dial(addr: &str) -> std::io::Result<Frames> {
     let mut s = crate::ipc::connect(addr).await?;
     tokio::io::AsyncWriteExt::write_u8(&mut s, VERSION).await?;

@@ -19,8 +19,10 @@
 //! peer reads and puts them in the other app's store directly. An app on
 //! another machine is a paired server ([`crate::sync::Link`]): a `Remote`
 //! calls it, and [`blob`] fetches its blob bytes over HTTP, with its key.
-use crate::sync::{Link, Live, Remote};
-use crate::{Cell, Rejected};
+use crate::Rejected;
+use crate::live::{Link, Live};
+#[cfg(feature = "server")]
+use crate::{Cell, sync::Remote};
 use serde_json::Value;
 use std::path::PathBuf;
 
@@ -107,6 +109,7 @@ impl Peer {
     /// A typed copy of its cell `T` (a crate both apps use): its state as
     /// this caller may see it, live; its methods, typed; its server
     /// functions and their streamed parts (`run`, `run_streamed`).
+    #[cfg(feature = "server")]
     pub async fn cell<T: Cell>(&self) -> std::io::Result<Remote<T>> {
         Remote::peer(self.door(T::ID), &self.user).await
     }
@@ -121,8 +124,8 @@ impl Peer {
 /// Bytes `start..end` of blob `id` of the app at `link` (`end` past its end:
 /// to its end), over HTTP with its key (`GET /__aio/blobs/<id>`, pinned to
 /// its root over TLS). Held to `[capabilities] network`.
-#[cfg(feature = "outbound")]
-pub async fn blob(link: &Link, id: &str, start: u64, end: u64) -> std::io::Result<Vec<u8>> {
+#[cfg(all(feature = "outbound", feature = "server"))]
+pub async fn blob(link: &crate::sync::Link, id: &str, start: u64, end: u64) -> std::io::Result<Vec<u8>> {
     use std::io::{Error, ErrorKind, Read};
     if !crate::blobs::id_ok(id) {
         return Err(Error::new(ErrorKind::InvalidInput, format!("blobs: {id:?} is not a blob id")));
@@ -143,12 +146,12 @@ pub async fn blob(link: &Link, id: &str, start: u64, end: u64) -> std::io::Resul
         let agent = crate::capabilities::agent(
             "peer",
             // A server that goes silent (taking the connection, or mid-blob)
-            // fails the fetch, as a dial to it would ([`crate::sync::DIAL`]).
+            // fails the fetch, as a dial to it would ([`crate::live::DIAL`]).
             ureq::Agent::config_builder()
                 .tls_config(tls)
                 .http_status_as_error(false)
-                .timeout_connect(Some(crate::sync::DIAL))
-                .timeout_per_read(Some(crate::sync::DIAL))
+                .timeout_connect(Some(crate::live::DIAL))
+                .timeout_per_read(Some(crate::live::DIAL))
                 .build(),
         );
         let url = format!("{scheme}://{}{}", link.addr, crate::blobs::url(&id));

@@ -164,6 +164,13 @@ version may break things.
 
 ### Changed
 
+- `aio::peer` is in every native build: an app that only calls other apps
+  on this machine (`Peer::find`, `call`, `describe`, `blobs`) no longer
+  needs feature `server` (axum, hyper, tungstenite: 39 crates; a fresh
+  debug build of aio-rs 61 s → 44 s, 730 → 540 MB). `Peer::cell`, a
+  typed copy, still needs it. `aio::sync::{Live, Link, CALL_TIMEOUT}` are
+  the same items.
+
 - **Breaking:** `compat::AioPeer::call` waits up to `CALL_TIMEOUT` for its
   answer, as `AioLink::call` and a native `Peer::call` do; it waited
   forever. `call_for(.., None)` waits as long as the aio app takes (a
