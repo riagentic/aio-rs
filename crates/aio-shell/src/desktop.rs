@@ -160,6 +160,12 @@ pub(crate) fn look_lines() -> Vec<String> {
     lock(&ICONS).iter().map(|(_, l)| l.clone()).chain(tip).collect()
 }
 
+/// The global shortcuts held, as their control lines: taken again by a
+/// runtime that connects later.
+pub(crate) fn shortcut_lines() -> Vec<String> {
+    lock(&SHORTCUTS).iter().map(|(.., l)| l.clone()).collect()
+}
+
 /// What a cell's call told the people using the app (`cx.tell`), as this
 /// desktop shows it.
 #[derive(Debug, PartialEq)]
@@ -274,6 +280,29 @@ pub(crate) fn tray_json(t: Option<&Tray>, title: &str) -> String {
     json!({ "tooltip": t.tooltip.unwrap_or(title), "closeToTray": t.close_to_tray, "menu": menu }).to_string()
 }
 
+/// An OS-wide shortcut (Electron's `globalShortcut`): `keys`, an Electron
+/// accelerator (`"Super+Space"`, `"CommandOrControl+Shift+K"`, `"Alt+F1"`),
+/// runs `run` in the app's views ([`use_asks`]) wherever the focus is, the
+/// window hidden or not; `None` lets the keys go. An error when the desktop
+/// keeps them (it or another app holds them; a Wayland desktop with no
+/// GlobalShortcuts portal), they are no accelerator, or there is no window.
+/// Kept for a window that opens later.
+pub async fn global_shortcut(keys: &str, run: Option<fn()>) -> io::Result<()> {
+    let id = crate::guest::next_id();
+    let line = json!({ "t": "shortcut", "id": id, "keys": keys, "on": run.is_some() }).to_string();
+    crate::guest::asked(id, line.clone(), "global shortcut refused", "no window to take a global shortcut").await?;
+    let mut all = lock(&SHORTCUTS);
+    all.retain(|(k, ..)| k != keys);
+    if let Some(f) = run {
+        all.push((keys.into(), f, line));
+    }
+    Ok(())
+}
+
+/// A global shortcut held: its keys, what it runs, its control line.
+type Shortcut = (String, fn(), String);
+static SHORTCUTS: std::sync::Mutex<Vec<Shortcut>> = std::sync::Mutex::new(Vec::new());
+
 /// What a click asks of the app.
 #[derive(Clone, Debug)]
 pub enum Ask {
@@ -281,8 +310,9 @@ pub enum Ask {
     Go(String),
 }
 
-/// The asks in the runtime's `m`: a clicked notice (`{"t":"clicked"}`) or
-/// tray item (`{"t":"tray","i":0}`).
+/// The asks in the runtime's `m`: a clicked notice (`{"t":"clicked"}`), a
+/// tray item (`{"t":"tray","i":0}`) or a global shortcut pressed
+/// (`{"t":"shortcut","keys":"Super+Space"}`).
 pub(crate) fn asks(m: &Value, tray: Option<&Tray>) -> Vec<Ask> {
     let go = |r: Option<&str>| r.filter(|r| !r.is_empty()).map(|r| Ask::Go(r.into()));
     match m["t"].as_str() {
@@ -292,6 +322,10 @@ pub(crate) fn asks(m: &Value, tray: Option<&Tray>) -> Vec<Ask> {
             it.filter(|it| !it.label.is_empty())
                 .map(|it| it.run.map(Ask::Run).into_iter().chain(go(it.route)).collect())
                 .unwrap_or_default()
+        }
+        Some("shortcut") => {
+            let all = lock(&SHORTCUTS);
+            all.iter().filter(|(k, ..)| m["keys"] == k.as_str()).map(|(_, f, _)| Ask::Run(*f)).collect()
         }
         _ => vec![],
     }
@@ -486,6 +520,16 @@ mod tests {
         static BOTH: [Item; 1] = [Item { label: "Both", run: Some(pause), route: Some("/b") }];
         let t = Tray { menu: &BOTH, ..Default::default() };
         assert_eq!(said(asks(&json!({ "t": "tray", "i": 0 }), Some(&t))), ["run pause", "go /b"]);
+    }
+
+    #[test]
+    fn a_global_shortcut_pressed_runs_what_it_was_given_and_others_run_nothing() {
+        lock(&SHORTCUTS).push(("Super+Space".into(), pause, "{}".into()));
+        let a = |keys: &str| said(asks(&json!({ "t": "shortcut", "keys": keys }), None));
+        assert_eq!(a("Super+Space"), ["run pause"]);
+        assert!(a("Alt+F7").is_empty() && a("").is_empty());
+        assert_eq!(shortcut_lines(), ["{}"], "taken again by a runtime that connects later");
+        lock(&SHORTCUTS).clear();
     }
 
     /// The real shell with a tray and no display on Linux (Chromium's headless

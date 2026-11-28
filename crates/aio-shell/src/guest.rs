@@ -275,7 +275,7 @@ pub(crate) fn clear_line(id: u64, partition: &str) -> Result<String, String> {
     }
 }
 
-fn next_id() -> u64 {
+pub(crate) fn next_id() -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(1);
     NEXT.fetch_add(1, Ordering::Relaxed)
@@ -283,7 +283,7 @@ fn next_id() -> u64 {
 
 /// Send `line` and wait for the runtime's answer to `id`; its refusal said
 /// after `refused`, `none` when there is no window.
-async fn asked(id: u64, line: String, refused: &'static str, none: &'static str) -> io::Result<()> {
+pub(crate) async fn asked(id: u64, line: String, refused: &'static str, none: &'static str) -> io::Result<()> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     lock().push((id, refused, tx));
     if !crate::send_runtime(line).await {

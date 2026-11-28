@@ -972,9 +972,11 @@ async fn the_page_fetches_its_own_files_and_never_the_network() {
 }
 
 /// A page stays visible while its window is hidden only when the window is
-/// unthrottled.
+/// unthrottled; a global shortcut is taken (its press reaches the app on a
+/// real display: by hand, Xvfb and XTEST), one that is no accelerator is
+/// refused with Electron's reason.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_hidden_window_keeps_its_pace_only_unthrottled() {
+async fn a_hidden_window_keeps_its_pace_only_unthrottled_and_a_global_shortcut_is_answered() {
     let _turn = crate::WINDOW_TURN.lock().await;
     if !runtime::exe(&runtime::dir()).exists() {
         return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
@@ -983,6 +985,14 @@ async fn a_hidden_window_keeps_its_pace_only_unthrottled() {
         let win = Window { title: "opts", always_on_top: true, unthrottled, ..Default::default() };
         let (mut sh, _d) = open(&win, || rsx! { p { id: "p", "app" } }).await;
         sh.until("document.getElementById('p') !== null").await;
+        let shortcut = |keys: &str, on: bool| json!({ "t": "shortcut", "keys": keys, "on": on });
+        assert_eq!(sh.ask(shortcut("Alt+F7", true), "done").await["error"], Value::Null);
+        assert_eq!(sh.ask(shortcut("Alt+F7", false), "done").await["error"], Value::Null);
+        let bad = sh.ask(shortcut("Ctrl+Nope", true), "done").await;
+        assert!(
+            bad["error"].as_str().is_some_and(|e| e.starts_with("Ctrl+Nope: ") && e.contains("conversion failure")),
+            "{bad}"
+        );
         sh.ctl.write_all(b"hide\n").await.unwrap();
         if unthrottled {
             // As long as the throttled one took to be hidden, and more.

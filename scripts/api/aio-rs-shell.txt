@@ -73,6 +73,7 @@ aio_shell::desktop::Shown::Notice(Notice)
 aio_shell::desktop::Tray.close_to_tray: bool
 aio_shell::desktop::Tray.menu: &'static [Item]
 aio_shell::desktop::Tray.tooltip: Option<&'static str>
+aio_shell::desktop::global_shortcut: async fn global_shortcut(keys: &str, run: Option<fn()>) -> io::Result<()>
 aio_shell::desktop::icon: fn icon(which: Icon, frames: &[&[u8]], fps: u8) -> io::Result<()>
 aio_shell::desktop::icon_state: fn icon_state() -> IconState
 aio_shell::desktop::notify: async fn notify(n: &Notice) -> io::Result<()>

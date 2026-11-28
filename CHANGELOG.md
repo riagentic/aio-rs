@@ -178,6 +178,10 @@ version may break things.
   `alwaysOnTop`, fullscreen at launch, and `backgroundThrottling: false`
   (a window hidden to the tray keeps its page's timers and frames at
   pace, and the page `visible`) ([desktop](docs/clients/desktop.md#the-windows-behaviour)).
+- `aio_shell::desktop::global_shortcut(keys, run)`: Electron's OS-wide
+  shortcut, run in the app's views wherever the focus is; refused keys
+  are an error, and on Wayland it goes through the desktop's
+  GlobalShortcuts portal ([desktop](docs/clients/desktop.md#global-shortcuts)).
 
 ### Changed
 

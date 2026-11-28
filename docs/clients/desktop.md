@@ -286,6 +286,39 @@ called once in the root component with the router's `go` (`router!` makes
 one): items then run where every button runs, with the cells, signals and
 router at hand.
 
+### Global shortcuts
+
+`aio_shell::desktop::global_shortcut(keys, Some(run)).await` takes keys
+for the whole desktop (Electron's `globalShortcut`): pressed wherever the
+focus is, the window hidden too, `run` runs in the app's views, as a tray
+item does (`use_asks` in the root). `keys` is Electron's accelerator:
+`"Super+Space"`, `"CommandOrControl+Shift+K"`, `"Alt+F1"`. `None` lets
+them go; a runtime that starts later (the window opened again) takes them
+again.
+
+Call it once from the root component's `task` (it awaits the runtime's
+answer): `global_shortcut("Alt+Space", Some(summon))`, `summon` a plain
+`fn()` such as one calling `aio_shell::page::show()`.
+
+What the desktop keeps never reaches the app, and taking it is an error,
+never silence: `Alt+Space: the desktop keeps it (it or another app holds
+it…)`. Let the person pick the keys.
+
+- **Super** (the Windows key; on macOS `Command` is ⌘) with a key: GNOME,
+  KDE and Windows keep many for themselves (the launcher, workspaces,
+  Win+L, Win+D), and which ones differs by desktop and by the person's
+  settings. A modifier tapped alone (Super for a launcher) is no shortcut
+  at all: the desktop sees it first.
+- **Wayland**: no app may grab keys; Electron asks the desktop's
+  GlobalShortcuts portal (KDE Plasma; GNOME from 48), which may ask the
+  person once to allow them. A desktop without the portal refuses every
+  shortcut. An X11 session has none of these limits.
+- **macOS**: the media keys need the app to be trusted for accessibility
+  (System Settings → Privacy & Security → Accessibility).
+- Keys Electron can't read (`"Ctrl+Nope"`) are refused, saying so; it
+  takes some misspellings without a word (`"Nope+Q"`): spell them as its
+  accelerator list does.
+
 ### The app's icon
 
 Every window app has its icon at run time, in a dev build and an installed
@@ -681,7 +714,7 @@ and opens one app window per process, as aio-rs does.
 
 `cargo doc -p aio-rs-shell --no-deps --open`: `Window`, `start`, `run`,
 `launches`, `desktop` (`Tray`, `Item`, `Notice`, `notify`, `icon`, `icon_state`,
-`use_asks`), `page` (the dialogs, `print`, the window's verbs), `guest`
+`global_shortcut`, `use_asks`), `page` (the dialogs, `print`, the window's verbs), `guest`
 (`Web`, `Keys`, `Child`, `open_window`, `clear_partition`,
 `PERMISSIONS`), `runtime`, `switches`. `cargo doc -p aio-rs --no-deps
 --all-features --open`: `aio::tell`, `aio::effect`, `aio::process`,

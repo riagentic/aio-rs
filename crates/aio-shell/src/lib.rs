@@ -715,10 +715,11 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
             while let Ok(s) = ctl_listener.accept_only(&ctl_only).await {
                 use tokio::io::AsyncWriteExt;
                 let (r, mut w) = tokio::io::split(s);
-                // What it missed: the icons and the tooltip the app set before
-                // it connected; one set meanwhile waits, then goes to it too.
+                // What it missed: the icons, the tooltip and the global shortcuts
+                // the app set before it connected; one set meanwhile waits, then
+                // goes to it too.
                 let mut slot = c.lock().await;
-                for l in desktop::look_lines() {
+                for l in desktop::look_lines().into_iter().chain(desktop::shortcut_lines()) {
                     _ = w.write_all(format!("{l}\n").as_bytes()).await;
                 }
                 *slot = Some(w);
@@ -1234,7 +1235,9 @@ async fn control(r: tokio::io::ReadHalf<aio::ipc::Stream>, ctl: Ctl, state: Opti
             }
             Some("picked") => page::picked(&m),
             Some("opened" | "done") => guest::opened(&m),
-            Some("clicked" | "tray") => desktop::asks(&m, win.tray.as_ref()).into_iter().for_each(desktop::deliver),
+            Some("clicked" | "tray" | "shortcut") => {
+                desktop::asks(&m, win.tray.as_ref()).into_iter().for_each(desktop::deliver)
+            }
             Some("window") => window_event(&m),
             Some("cdp" | "cdp-event") => inspect::hub().heard(&m),
             // A mouse's back key: the views' Back handlers; untaken, nothing
@@ -1442,7 +1445,7 @@ mod tests {
         // aio's print fix, and Linux's lighter network service.
         assert!(include_str!("main.js").contains("appendSwitch('disable-features', 'CloudPrintEnable')"));
         assert!(include_str!("main.js").contains(
-            "if (process.platform === 'linux') app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess2')"
+            "if (process.platform === 'linux') app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess2,GlobalShortcutsPortal')"
         ));
     }
 

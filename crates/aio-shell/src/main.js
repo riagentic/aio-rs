@@ -2,7 +2,7 @@
 // Node runs only this file. The page gets no Node, no navigation and no
 // network: it loads from aio://app and talks to the app through the preload,
 // which this file relays to the app's private socket (length-prefixed frames).
-const { app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, nativeTheme, net: enet, protocol, screen, session, shell, webContents } = require('electron')
+const { app, BrowserWindow, Menu, Notification, Tray, dialog, globalShortcut, ipcMain, nativeImage, nativeTheme, net: enet, protocol, screen, session, shell, webContents } = require('electron')
 const net = require('node:net')
 const path = require('node:path')
 const fs = require('node:fs')
@@ -14,8 +14,9 @@ const dir = __dirname
 // aio: Cloud Print's mDNS lookup holds the print dialog until an Avahi timeout.
 app.commandLine.appendSwitch('disable-features', 'CloudPrintEnable')
 // Linux runs the network service unsandboxed anyway: in the browser process
-// it is one process and about 15 MB less per app (measured).
-if (process.platform === 'linux') app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess2')
+// it is one process and about 15 MB less per app (measured). On Wayland a
+// global shortcut (globalShortcut) goes through the desktop's portal.
+if (process.platform === 'linux') app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess2,GlobalShortcutsPortal')
 // nested or GPU-less displays get the software renderer.
 if (arg('gpu') === 'software') app.disableHardwareAcceleration()
 // Windows files notifications and taskbar entries under this id.
@@ -573,6 +574,7 @@ app.whenReady().then(() => {
       if (m.t === 'cdp-end') undevtools()
       if (m.t === 'child') child(m)
       if (m.t === 'clear-partition') clearPartition(m)
+      if (m.t === 'shortcut') shortcut(m)
     }
     if (l === 'focus' || l === 'show') forward()
     // The window's verbs (aio_shell::page): close is the title bar's own,
@@ -752,6 +754,20 @@ app.whenReady().then(() => {
     const ses = session.fromPartition(name)
     if (ses === session.defaultSession) return answer({ error: `${JSON.stringify(name)} is the app's own session, not a partition: clearing it would sign the app itself out` })
     Promise.all([ses.clearStorageData(), ses.clearCache(), ses.clearAuthCache()]).then(() => answer({}), (e) => answer({ error: e.message }))
+  }
+
+  // An OS-wide shortcut (aio_shell::desktop::global_shortcut): a press is
+  // told to the app ({"t":"shortcut"}) wherever the focus is. Answered
+  // {"t":"done"}, with the reason it was not taken.
+  function shortcut(m) {
+    const answer = (r) => tell({ t: 'done', id: m.id, ...r })
+    try {
+      globalShortcut.unregister(m.keys)
+      if (!m.on || globalShortcut.register(m.keys, () => tell({ t: 'shortcut', keys: m.keys }))) return answer({})
+      answer({ error: `${m.keys}: the desktop keeps it (it or another app holds it${process.platform === 'linux' ? '; on Wayland, a desktop with no GlobalShortcuts portal' : ''})` })
+    } catch (e) {
+      answer({ error: `${m.keys}: ${e.message}` })
+    }
   }
 
   // The window's DevTools protocol for `aio surface`, `trigger`, `shot`
