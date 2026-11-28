@@ -17,15 +17,17 @@ pub fn format_of(path: &Path) -> Result<&'static str, String> {
 /// The concat list ffmpeg plays (pure): each frame (`file`, painted `at`)
 /// for as long as it was on screen, the last until `end`; a ms at least.
 pub fn plan(frames: &[(String, Duration)], end: Duration) -> String {
+    // Quoted as ffmpeg reads it: a `'` ends the quote, is escaped, opens another.
+    let q = |f: &str| f.replace('\'', r"'\''");
     let mut out = String::from("ffconcat version 1.0\n");
     for (i, (file, at)) in frames.iter().enumerate() {
         let until = frames.get(i + 1).map_or(end, |(_, next)| *next);
         let d = until.saturating_sub(*at).max(Duration::from_millis(1));
-        out += &format!("file '{file}'\nduration {:.3}\n", d.as_secs_f64());
+        out += &format!("file '{}'\nduration {:.3}\n", q(file), d.as_secs_f64());
     }
     // The concat demuxer takes the last duration only with the file again.
     if let Some((file, _)) = frames.last() {
-        out += &format!("file '{file}'\n");
+        out += &format!("file '{}'\n", q(file));
     }
     out
 }
@@ -75,6 +77,7 @@ mod tests {
             "ffconcat version 1.0\nfile 'a.jpg'\nduration 0.040\nfile 'b.jpg'\nduration 0.001\nfile 'c.jpg'\nduration 0.960\nfile 'c.jpg'\n"
         );
         assert_eq!(plan(&[], ms(5)), "ffconcat version 1.0\n");
+        assert_eq!(plan(&[f("it's.png", 0)], ms(1)), "ffconcat version 1.0\nfile 'it'\\''s.png'\nduration 0.001\nfile 'it'\\''s.png'\n");
         assert_eq!(format_of(Path::new("x.webm")), Ok("webm"));
         assert!(format_of(Path::new("x.gif")).unwrap_err().contains(".mp4 or .webm"));
         let a = ffmpeg_args(Path::new("/t/l.txt"), Path::new("/o/v.webm"), "webm");
