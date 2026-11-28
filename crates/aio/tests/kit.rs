@@ -1920,6 +1920,46 @@ fn typing_in_a_plain_field_fires_no_binding() {
     assert_eq!(said(), Vec::<String>::new(), "an element that types says so with field_key");
 }
 
+#[component]
+fn Flip() -> View {
+    let on = signal(|| false);
+    use_global_key("space", move |_| on.toggle());
+    use_global_key("enter", move |_| on.toggle());
+    use_global_key(Chord::parse("shift+space").unwrap().in_fields(), |_| log("everywhere"));
+    rsx! {
+        button { "data-t": "flip", onclick: move |_| on.toggle(), "flip" }
+        a { "data-t": "link", href: "#", "link" }
+        div { "data-t": "switch", role: "switch", tabindex: "0", "switch" }
+        p { "data-t": "on", "{on}" }
+    }
+}
+
+/// Space and Enter on a control the browser presses with them are the
+/// control's: a binding for the same key doesn't fire as well (a toggle
+/// flipped twice did nothing), unless it says `in_fields`.
+#[test]
+fn space_and_enter_on_a_focused_control_press_it_and_fire_no_binding() {
+    let mut ui = TestUi::new(|| rsx! { GlobalKeys { Flip {} } });
+    ui.focus("flip");
+    ui.press_key(Key::Character(" ".into()), Modifiers::empty());
+    assert_eq!(ui.text("on"), "true", "pressed once, by the button");
+    ui.press_key(Key::Enter, Modifiers::empty());
+    assert_eq!(ui.text("on"), "false");
+    for t in ["link", "switch"] {
+        ui.focus(t);
+        ui.press_key(Key::Character(" ".into()), Modifiers::empty());
+        ui.press_key(Key::Enter, Modifiers::empty());
+        assert_eq!(ui.text("on"), "false", "{t}: the binding left them to it");
+    }
+    ui.focus("flip");
+    ui.press_key(Key::Character(" ".into()), Modifiers::SHIFT);
+    assert_eq!(said(), ["everywhere"], "a binding that says in_fields fires there too");
+    assert_eq!(ui.text("on"), "true", "and the button is pressed");
+    ui.focus("window");
+    ui.press_key(Key::Character(" ".into()), Modifiers::empty());
+    assert_eq!(ui.text("on"), "false", "nothing focused: the binding's");
+}
+
 #[test]
 fn the_kit_stylesheet_is_the_theme_and_every_component_class() {
     for class in [

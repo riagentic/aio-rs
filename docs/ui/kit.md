@@ -434,6 +434,11 @@ assert_eq!(ui.text("editor"), "1");
   button) unless they say so (`Chord::in_fields`); a key pressed with
   nothing focused reaches them too. An element that types though it is no
   field (a canvas editor) calls `aio::kit::field_key(&e)` in its `onkeydown`.
+  Space and Enter that press a focused control (a button, a link, a
+  checkbox or radio, a `summary`, a `role` of `button`, `switch`,
+  `checkbox`, `menuitem`, `tab` or `link`) are the control's alike: a
+  Space binding doesn't fire as well (`Chord::in_fields` fires there too;
+  `KeyboardData::presses_control()` tells such a press).
 - `e.prevent_default()` in a handler comes too late in a window (the
   browser moved on before the view hears the key): put
   `data-aio-prevent` on the element instead (`Space` names the space

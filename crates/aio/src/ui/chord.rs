@@ -87,7 +87,8 @@ pub struct Chord {
     pub cmd: bool,
     /// Unnamed modifiers must be up (the default); `false`: don't care.
     pub exact: bool,
-    /// Fires while typing in a field too.
+    /// Fires while typing in a field too, and on Space or Enter that press
+    /// a focused control (a button, a link, a checkbox).
     pub in_fields: bool,
     /// Fires again while its key is held (the key's auto-repeat): by
     /// default only movement does, the arrows, PageUp/PageDown and
@@ -145,7 +146,8 @@ impl Chord {
         Self { exact: false, ..self }
     }
 
-    /// Fires while typing in a field too.
+    /// Fires while typing in a field too, and on Space or Enter that press
+    /// a focused control (a button, a link, a checkbox).
     pub fn in_fields(self) -> Self {
         Self { in_fields: true, ..self }
     }

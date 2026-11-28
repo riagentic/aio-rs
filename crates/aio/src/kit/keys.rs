@@ -39,12 +39,15 @@ struct Keys {
 
 impl Keys {
     /// One keystroke: the bindings it fires (on a Shift-held press, one
-    /// naming Shift beats one leaving it free). Typed in a field, only the
-    /// bindings that say [`Chord::in_fields`] hear it. A keystroke a binding
-    /// took goes no further (`true`).
+    /// naming Shift beats one leaving it free). Typed in a field, or Space
+    /// or Enter pressing a focused control (a button, a link, a checkbox:
+    /// the control acts on it), only the bindings that say
+    /// [`Chord::in_fields`] hear it. A keystroke a binding took goes no
+    /// further (`true`).
     fn fire(&self, e: KeyboardEvent) -> bool {
         let key = e.key().to_string();
-        let typing = FROM_FIELD.with(|f| f.borrow_mut().take()).is_some_and(|k| k == key) || e.in_field();
+        let typing =
+            FROM_FIELD.with(|f| f.borrow_mut().take()).is_some_and(|k| k == key) || e.in_field() || e.presses_control();
         let (code, mods, again) = (e.code().to_string(), e.modifiers(), e.is_auto_repeating());
         let (runs, matched): (Vec<Callback<KeyboardEvent>>, bool) = {
             let all = self.all.borrow();

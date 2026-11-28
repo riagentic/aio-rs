@@ -63,6 +63,10 @@
   // The target takes typing (air::Raw::field; aio::kit's claims say the same).
   const field = (t) => t instanceof HTMLInputElement ? !/^(checkbox|radio|button|submit|reset|range|color|file|image)$/.test(t.type)
     : t instanceof Element && (t.matches('textarea, select') || t.isContentEditable)
+  // The key presses the focused control (air::Raw::presses).
+  const CONTROL = 'button, a[href], summary, input[type=checkbox], input[type=radio], input[type=button], input[type=submit], ' +
+    'input[type=reset], input[type=image], [role=button], [role=switch], [role=checkbox], [role=menuitem], [role=tab], [role=link]'
+  const presses = (t, k) => (k === ' ' || k === 'Enter') && t instanceof Element && t.matches(CONTROL)
   const send = (ids, e) => {
     const t = e.target || {}, form = e.type === 'submit' && t instanceof HTMLFormElement ? [...new FormData(t)] : []
     const sc = t instanceof Element ? t : document.scrollingElement || {}
@@ -71,7 +75,7 @@
     const ask = e.type === 'keydown' && !reading && window.__aioWire.ask
     const parts = [['u8', ask ? 3 : 1], ['u16', ids.length], ...ids.map(f), s(e.type), s(e.key), s(e.code), ['u8', e.location || 0]]
     const flags = !!e.shiftKey | (!!e.ctrlKey << 1) | (!!e.altKey << 2) | (!!e.metaKey << 3) | (!!e.repeat << 4) |
-      (!!e.isComposing << 5) | ((t.checked === true) << 6) | (!!e.isPrimary << 7) | (field(t) << 8)
+      (!!e.isComposing << 5) | ((t.checked === true) << 6) | (!!e.isPrimary << 7) | (field(t) << 8) | (presses(t, e.key) << 9)
     parts.push(['u16', flags], ['u8', typeof e.button === 'number' ? e.button : 255], ['u16', e.buttons || 0])
     for (const v of [e.clientX, e.clientY, e.pageX, e.pageY, e.offsetX, e.offsetY, e.screenX, e.screenY, e.deltaX, e.deltaY, e.deltaZ]) parts.push(f(v))
     parts.push(['u8', e.deltaMode || 0], s(e.dataTransfer ? e.dataTransfer.getData('text/plain') : typeof t.value === 'string' ? t.value : ''))

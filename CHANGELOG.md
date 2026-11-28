@@ -70,6 +70,10 @@ version may break things.
 
 ### Added
 
+- `KeyboardData::presses_control()` (air): Space or Enter pressed a
+  focused control (a button, a link, a checkbox or radio, a `summary`, an
+  element in such a role), which acts on it itself; `air::Raw::presses`
+  carries it from the page.
 - `Heatmap { label }`: what its cells are, their accessible name (it was
   always "Heat map"), said with their size and range.
 - `ZoomPan` by keyboard: it takes the focus (a focus ring shows) and the
@@ -173,6 +177,11 @@ version may break things.
 
 ### Fixed
 
+- A global Space or Enter binding fired on a focused button, link,
+  checkbox or switch, and the browser pressed the control as well: a
+  binding and a button that flip one toggle flipped it twice, so nothing
+  changed. Such a press is the control's now, as a field's typing is: the
+  binding fires there only if it says `Chord::in_fields`.
 - A component drawn again with new props threw in the page and lost the
   update once anything listened for `onresize` or `onvisible`: air asked
   the observers to stop watching its text nodes (`GlobalKeys` listens for

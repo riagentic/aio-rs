@@ -30,6 +30,9 @@ pub struct Raw {
     /// The target takes typing: a text `input`, a `textarea`, a `select`,
     /// an editable element (`contenteditable`).
     pub field: bool,
+    /// The key presses the focused control: Space or Enter on a button, a
+    /// link, a checkbox or radio, a `summary`, or an element in such a role.
+    pub presses: bool,
     /// `MouseEvent.button`; `None`: not a mouse event.
     pub button: Option<u8>,
     pub buttons: u16,
@@ -129,7 +132,7 @@ impl Raw {
         w.u8(self.location);
         let flags =
             [self.shift, self.ctrl, self.alt, self.meta, self.repeat, self.composing, self.checked, self.primary];
-        let flags = flags.iter().chain([&self.field]).enumerate();
+        let flags = flags.iter().chain([&self.field, &self.presses]).enumerate();
         w.u16(flags.fold(0, |f, (i, b)| f | (*b as u16) << i));
         w.u8(self.button.unwrap_or(255));
         w.u16(self.buttons);
@@ -209,6 +212,7 @@ impl Raw {
             checked: bit(6),
             primary: bit(7),
             field: bit(8),
+            presses: bit(9),
             button,
             buttons,
             points,
@@ -486,6 +490,7 @@ pub struct KeyboardData {
     repeat: bool,
     composing: bool,
     field: bool,
+    presses: bool,
 }
 
 impl KeyboardData {
@@ -505,6 +510,7 @@ impl KeyboardData {
             repeat,
             composing: false,
             field: false,
+            presses: false,
         }
     }
     pub fn key(&self) -> Key {
@@ -536,6 +542,13 @@ impl KeyboardData {
     pub fn in_field(&self) -> bool {
         self.field
     }
+    /// Presses the focused control, which acts on it itself (the browser,
+    /// or its role's handler): Space or Enter on a button, a link, a
+    /// checkbox or radio, a `summary`, or an element whose role is
+    /// `button`, `switch`, `checkbox`, `menuitem`, `tab` or `link`.
+    pub fn presses_control(&self) -> bool {
+        self.presses
+    }
 }
 
 impl FromRaw for KeyboardData {
@@ -548,6 +561,7 @@ impl FromRaw for KeyboardData {
             repeat: r.repeat,
             composing: r.composing,
             field: r.field,
+            presses: r.presses,
         }
     }
 }
@@ -909,6 +923,7 @@ mod tests {
             shift: true,
             checked: true,
             field: true,
+            presses: true,
             button: Some(2),
             points: [1.5, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
             values: vec![("name".into(), "Ann".into())],

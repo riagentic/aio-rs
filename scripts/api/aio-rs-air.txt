@@ -85,6 +85,7 @@ air::KeyboardData::key: fn key(&self) -> Key
 air::KeyboardData::location: fn location(&self) -> Location
 air::KeyboardData::modifiers: fn modifiers(&self) -> Modifiers
 air::KeyboardData::new: fn new(key: Key, code: Code, location: Location, modifiers: Modifiers, repeat: bool) -> Self
+air::KeyboardData::presses_control: fn presses_control(&self) -> bool
 air::Live.cleanups: usize
 air::Live.effects: usize
 air::Live.handlers: usize
@@ -170,6 +171,7 @@ air::Raw.name: String
 air::Raw.pointer_id: i32
 air::Raw.pointer_type: String
 air::Raw.points: [f64; 8]
+air::Raw.presses: bool
 air::Raw.primary: bool
 air::Raw.repeat: bool
 air::Raw.scroll: [f64; 6]
