@@ -804,13 +804,13 @@ fn foreign_writes_are_refused_and_crash_leftovers_swept() {
     for f in [".state.db.good.tmp", "state.db.good.tmp", "state.db.restoring", ".paired.json.0123.tmp"] {
         std::fs::write(d.path().join(f), "x").unwrap();
     }
+    // A new store's temp file with its journal (killed as it switched to WAL).
+    let temps = [".paired.json.0123.tmp", ".state.db.1-2.tmp", ".state.db.1-2.tmp-wal", ".state.db.1-2.tmp-shm"];
     let crashed = std::time::SystemTime::now() - std::time::Duration::from_secs(120);
-    std::fs::File::options()
-        .write(true)
-        .open(d.path().join(".paired.json.0123.tmp"))
-        .unwrap()
-        .set_modified(crashed)
-        .unwrap();
+    for f in temps {
+        let f = std::fs::File::options().create(true).truncate(false).write(true).open(d.path().join(f)).unwrap();
+        f.set_modified(crashed).unwrap();
+    }
     // A fresh one is another thread's, mid-write: it stays.
     std::fs::write(d.path().join(".health.json.4567.tmp"), "x").unwrap();
     std::fs::write(d.path().join("notes.txt"), "the user's").unwrap();

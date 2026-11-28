@@ -297,7 +297,7 @@ pub(crate) fn parent(p: &std::path::Path) -> &std::path::Path {
 }
 
 /// D6: the temp files a crash left in `dir` mid-write ([`write_private`],
-/// [`write_atomic`]: `.<name>.<id>.tmp`) removed. One under a minute old
+/// [`write_atomic`]: `.<name>.<id>.tmp`, and a temp database's journal) removed. One under a minute old
 /// may be another thread's, mid-write (the health file): it stays, for the
 /// next start.
 pub(crate) fn sweep(dir: &std::path::Path) {
@@ -311,7 +311,9 @@ pub(crate) fn sweep(dir: &std::path::Path) {
                 .and_then(|t| t.elapsed().ok())
                 .is_some_and(|age| age > std::time::Duration::from_secs(60))
         };
-        if f.starts_with('.') && f.ends_with(".tmp") && old() && std::fs::remove_file(e.path()).is_ok() {
+        // A temp database's journal too (killed mid-write, SQLite leaves it beside).
+        let temp = ["-wal", "-shm", "-journal"].iter().find_map(|j| f.strip_suffix(j)).unwrap_or(&f);
+        if f.starts_with('.') && temp.ends_with(".tmp") && old() && std::fs::remove_file(e.path()).is_ok() {
             eprintln!("[aio] storage: removed {f}, left by a crash");
         }
     }
