@@ -200,6 +200,10 @@ const MAX_LINE: usize = 64 << 10;
 /// one line: the log stamps each line, so a continuation would read as an
 /// entry of its own.
 pub fn safe(s: &str) -> String {
+    // Most text is printable ASCII, short: as it is.
+    if s.len() <= MAX_TEXT && s.bytes().all(|b| (b' '..=b'~').contains(&b) || b == b'\t') {
+        return s.into();
+    }
     let over = s.chars().count().saturating_sub(MAX_TEXT);
     let s = s.char_indices().nth(MAX_TEXT).map_or(s, |(i, _)| &s[..i]);
     let mut out = String::with_capacity(s.len());
@@ -1114,6 +1118,9 @@ mod tests {
         let out = safe(&"é".repeat(20_000));
         assert!(out.starts_with(&"é".repeat(MAX_TEXT)) && out.ends_with(" … [truncated 11808 chars]"));
         assert_eq!(safe("short"), "short");
+        let plain = "a".repeat(MAX_TEXT);
+        assert_eq!(safe(&plain), plain, "plain text at the cap: as it is");
+        assert_eq!(safe(&format!("{plain}bc")), format!("{plain} … [truncated 2 chars]"));
     }
 
     #[test]
