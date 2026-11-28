@@ -68,10 +68,23 @@ fn heard(dir: &Path, n: usize) -> Vec<String> {
     }
 }
 
-fn stop(dir: &Path, mut first: Child) -> String {
+/// The app started first, killed if the test fails before it stops it:
+/// a server left running would wait forever.
+struct First(Child);
+
+impl Drop for First {
+    fn drop(&mut self) {
+        if self.0.try_wait().is_ok_and(|s| s.is_none()) {
+            _ = self.0.kill();
+            _ = self.0.wait();
+        }
+    }
+}
+
+fn stop(dir: &Path, mut first: First) -> String {
     aio_shell::instance::quit_at(ID, &dir.join("app/data")).unwrap();
     let end = Instant::now() + Duration::from_secs(30);
-    while first.try_wait().unwrap().is_none() {
+    while first.0.try_wait().unwrap().is_none() {
         assert!(Instant::now() < end, "the app did not stop");
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -88,7 +101,7 @@ fn a_link_reaches_the_app_whether_it_started_it_or_it_was_running() {
         let err = std::fs::File::create(d.path().join("first.err")).unwrap();
         // Started by a link.
         let first =
-            launch(d.path(), role, &["lnk://cold/1?q=a%20b"]).stderr(err).stdout(Stdio::null()).spawn().unwrap();
+            First(launch(d.path(), role, &["lnk://cold/1?q=a%20b"]).stderr(err).stdout(Stdio::null()).spawn().unwrap());
         let said = || std::fs::read_to_string(d.path().join("first.err")).unwrap();
         assert_eq!(heard(d.path(), 1), ["lnk://cold/1?q=a%20b"], "{role}: the cold start's link: {}", said());
         // Its link is heard as it starts, before it shows: shown in the
