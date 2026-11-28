@@ -304,6 +304,8 @@ fn a11y_says_what_fails_a_keyboard_or_a_screen_reader() {
             a { "data-t": "fake", onclick: move |_| {}, "Go" }
             span { "data-t": "skip", tabindex: "3", "x" }
             button { r#type: "button", "data-t": "ghost", "aria-hidden": "true", "Hidden" }
+            button { r#type: "button", "data-t": "grey", "aria-disabled": "true", onclick: move |_| {}, "Grey" }
+            button { r#type: "button", "data-t": "why", "aria-disabled": "true", "data-aio-explains": true, onclick: move |_| {}, "Why" }
         }
     }
     let ui = TestUi::new(app);
@@ -317,13 +319,15 @@ fn a11y_says_what_fails_a_keyboard_or_a_screen_reader() {
         ("a data-t=\"fake", "no href"),
         ("span data-t=\"skip", "tabindex 3"),
         ("button data-t=\"ghost", "aria-hidden but focusable"),
+        ("button data-t=\"grey", "aria-disabled but its click still runs"),
     ] {
         assert!(has(t, why), "{t}: {why} in {got:#?}");
     }
     assert_eq!(
         got.len(),
-        7,
-        "an option's keyboard is its list's; a labelled field, a typed button, an untyped one outside a form pass: {got:#?}"
+        8,
+        "an option's keyboard is its list's; a labelled field, a typed button, an untyped one outside a form, a \
+         greyed one whose click says why pass: {got:#?}"
     );
 }
 

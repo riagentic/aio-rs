@@ -442,7 +442,9 @@
       if (a("tabindex") !== null && Number.isFinite(ti) && ti > 0) say(`tabindex ${ti}: a positive one re-orders the whole page's Tab order; use 0 or -1`);
       const focusable = ["button", "a", "input", "select", "textarea", "summary"].includes(tag) || (a("tabindex") !== null && ti >= 0);
       if (a("aria-hidden") === "true" && focusable) say("aria-hidden but focusable: a keyboard lands where a screen reader says nothing; add tabindex -1 or inert");
-      if (a("aria-disabled") === "true" && clicks && !el.hasAttribute("disabled")) say("aria-disabled but its click still runs: add disabled, or return early in the handler");
+      if (a("aria-disabled") === "true" && clicks && !el.hasAttribute("disabled") && !el.hasAttribute("data-aio-explains")) {
+        say("aria-disabled but its click still runs: add disabled, or return early in the handler (one that says why it can't run: data-aio-explains)");
+      }
     }
     return { ok: [...new Set(out)] };
   }

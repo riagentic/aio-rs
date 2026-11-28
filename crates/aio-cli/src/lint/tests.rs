@@ -335,6 +335,7 @@ fn App() -> Element {
         div { aria_hidden: "true", "D" }
         span { aria_disabled: "true", role: "tab", onclick: go, "E" }
         button { aria_disabled: "true", disabled: true, onclick: go, "F" }
+        button { aria_disabled: "true", "data-aio-explains": true, onclick: say_why, "F2" }
         div { role: "button", onclick: go, "G" }
         ul { role: "listbox", aria_activedescendant: "o1", onclick: go, "H" }
         div { role: "{r}", onclick: go, "I" }
@@ -353,7 +354,7 @@ fn App() -> Element {
             (8, "tabindex 2 reorders the whole page's tab sequence"),
             (10, "<button> is aria-hidden but focusable: the keyboard lands on what a reader hides"),
             (12, "<span> is aria-disabled but its onclick still runs"),
-            (14, "<div> takes clicks but no keys: keyboard users and agents can't use it"),
+            (15, "<div> takes clicks but no keys: keyboard users and agents can't use it"),
         ],
         "{:?}",
         r.issues

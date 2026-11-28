@@ -86,6 +86,11 @@ version may break things.
   (`setPointerCapture`). A canvas that drags, zooms on the wheel and has
   its own context menu needs no page script
   ([views](docs/ui/views.md#events)).
+- `data-aio-explains` on an `aria-disabled` element whose click says why
+  it can't run (a greyed command that stays where it is): the
+  accessibility audit (`TestUi::a11y`, a dev build's page, `ax lint`) no
+  longer warns that its click still runs. A panel of such commands said it
+  once per greyed row in every test binary.
 
 ### Changed
 

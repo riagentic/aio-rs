@@ -204,7 +204,7 @@ budgets.
 | an `<img>` with no `alt`, a `<button>` with no name, an `<input>`, `<select>` or `<textarea>` with no label | error |
 | an element that takes clicks but no keys (not focusable, no `onkeydown`) | warn |
 | a `<button>` in a form with no `type` (it submits), an `<a>` with `onclick` and no `href` | warn |
-| a positive `tabindex`, an `aria-hidden` element that is focusable, `aria-disabled` with a live `onclick` | warn |
+| a positive `tabindex`, an `aria-hidden` element that is focusable, `aria-disabled` with a live `onclick` (not with `"data-aio-explains": true`: its click says why it can't run) | warn |
 
 These are also what `TestUi` needs: an element a screen reader can't
 name has no [auto name](ui.md#auto-names) either.

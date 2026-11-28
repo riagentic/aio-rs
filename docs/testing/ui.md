@@ -308,7 +308,7 @@ assert_eq!(ui.text("hello"), "Hello Ada");
 | `surface()` | what a person can see and use, nested, one line each |
 | `html()` | the page's HTML without air's anchor comments, then what the app put on `<body>` (a tooltip, a portal) |
 | `contrast()` | text under WCAG AA on its background (4.5:1, 3:1 large), as `<tag> "text" 2.10:1, needs 4.5:1` |
-| `a11y()` | aio's run-time accessibility rules (`dev-a11y.ts`), as `<tag data-t="t">: why`: an `<img>` without `alt`, a click with no keyboard path (the page knows the handlers), a field with no label, a `<button>` without `type`, an `<a>` with a click and no `href`, a positive `tabindex`, `aria-hidden` on what takes focus, `aria-disabled` with a click that still runs |
+| `a11y()` | aio's run-time accessibility rules (`dev-a11y.ts`), as `<tag data-t="t">: why`: an `<img>` without `alt`, a click with no keyboard path (the page knows the handlers), a field with no label, a `<button>` without `type`, an `<a>` with a click and no `href`, a positive `tabindex`, `aria-hidden` on what takes focus, `aria-disabled` with a click that still runs (one whose click says why it can't run: `"data-aio-explains": true` on it) |
 | `surface_tree()` | the surface as a tree of components (aio's `UISurfaceNode`): each one's name, key, path (`app/List/Row[42]`), the elements it drew itself and its text |
 | `components()` | the mounted components: name, key, body runs (`renders`) and the updates its holes made |
 | `read(&GLOBAL)` | a `Global`'s value in the app's root scope |

@@ -1078,8 +1078,12 @@ fn misused(tag: &str, a: &Attrs, within: Within) -> Vec<(String, &'static str)> 
         let fix = "tabindex: -1 or inert as well";
         out.push((format!("<{tag}> is aria-hidden but focusable: the keyboard lands on what a reader hides"), fix));
     }
-    if on("aria_disabled") && a.contains_key("onclick") && !a.contains_key("disabled") {
-        let fix = "disabled: true, or return early in the handler";
+    if on("aria_disabled")
+        && a.contains_key("onclick")
+        && !a.contains_key("disabled")
+        && !a.contains_key("data_aio_explains")
+    {
+        let fix = "disabled: true, or return early in the handler (one that says why it can't run: \"data-aio-explains\": true)";
         out.push((format!("<{tag}> is aria-disabled but its onclick still runs"), fix));
     }
     out
