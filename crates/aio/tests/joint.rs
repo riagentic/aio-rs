@@ -274,3 +274,35 @@ fn cells_reacting_to_each_other_called_at_once_never_deadlock() {
     }
     assert_eq!(stock.state().taken, 400);
 }
+
+/// The child of the test below: a held call (coalesced, on disk at close)
+/// on a handle a thread-local holds, as a view's global does on a test's
+/// plain thread; the thread ends, its storage torn down before the handle.
+#[test]
+fn thread_end_child() {
+    let Ok(f) = std::env::var("AIO_TEST_THREAD_END") else { return };
+    thread_local!(static HELD: std::cell::RefCell<Option<Handle<Orders>>> = const { std::cell::RefCell::new(None) });
+    std::thread::spawn(move || {
+        HELD.with_borrow_mut(|h| *h = Some(Handle::<Orders>::open(&f).unwrap()));
+        HELD.with_borrow(|h| h.as_ref().unwrap().focus(7)).unwrap();
+    })
+    .join()
+    .unwrap();
+    println!("joined");
+}
+
+/// A handle dropped as its thread ends (after the store's own thread
+/// storage is gone) closes and saves its held call; the process goes on.
+#[test]
+fn a_handle_dropped_as_its_thread_ends_saves_its_held_call() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("state.db");
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "thread_end_child", "--nocapture", "--test-threads=1"])
+        .env("AIO_TEST_THREAD_END", &f)
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success() && said.contains("joined"), "{said}");
+    assert_eq!(Handle::<Orders>::open(&f).unwrap().state().at, 7, "its held call is on disk");
+}

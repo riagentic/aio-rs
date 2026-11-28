@@ -356,6 +356,13 @@ version may break things.
   (`scripts/api/<crate>.hidden.txt`, checked by `--check`); such a use
   is said ("hidden now: may change without notice", `hiddenInUse` in
   `--json`), not refused.
+- A store dropped as its thread ends (a handle a thread-local holds, as a
+  view's global does when a test calls a cell on a plain thread, outside
+  `TestUi`) aborted the process ("cannot access a Thread Local Storage
+  value during or after destruction"): its close wrote through the
+  thread's joint-commit storage, already gone. It now commits on its own
+  there, its held calls saved.
+
 - Two nested displays (`ax start`, `ax dev`, `ax build --smoke`) started
   at once could take one display number, and one that ended removed the
   socket of the next server on its number: they now start one at a time

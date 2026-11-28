@@ -349,7 +349,7 @@ impl Shared {
 
     /// Is a joint commit on this file open on this thread?
     fn joined(&self) -> bool {
-        JOINT.with(|j| j.borrow().as_ref().is_some_and(|j| j.file.same(self)))
+        JOINT.try_with(|j| j.borrow().as_ref().is_some_and(|j| j.file.same(self))).unwrap_or(false)
     }
 }
 
@@ -411,15 +411,17 @@ impl Db {
     /// Before a write: the joint commit this thread has open on this file
     /// begins (once), and is named (`None`: none open, the write commits on its own).
     pub(crate) fn begin(&self) -> rusqlite::Result<Option<u64>> {
-        JOINT.with(|j| {
-            let mut j = j.borrow_mut();
-            let Some(j) = j.as_mut().filter(|j| j.file.same(&self.file)) else { return Ok(None) };
-            if !j.begun {
-                self.file.conn().execute_batch("BEGIN IMMEDIATE")?;
-                j.begun = true;
-            }
-            Ok(Some(j.id))
-        })
+        JOINT
+            .try_with(|j| {
+                let mut j = j.borrow_mut();
+                let Some(j) = j.as_mut().filter(|j| j.file.same(&self.file)) else { return Ok(None) };
+                if !j.begun {
+                    self.file.conn().execute_batch("BEGIN IMMEDIATE")?;
+                    j.begun = true;
+                }
+                Ok(Some(j.id))
+            })
+            .unwrap_or(Ok(None))
     }
 }
 
@@ -595,26 +597,31 @@ struct Joint {
 }
 
 thread_local! {
+    /// Gone once the thread's storage is torn down: a store dropped then (a
+    /// handle in another thread-local, a view's global) writes on its own.
     static JOINT: RefCell<Option<Joint>> = const { RefCell::new(None) };
 }
 
 /// Open a joint commit on `file` (in this thread's turn at it), unless one
 /// is open: its owner, who ends it.
 fn open_joint(file: &Shared) -> Option<Owner> {
-    JOINT.with(|j| {
-        let mut j = j.borrow_mut();
-        if j.is_some() {
-            return None;
-        }
-        let id = JOINTS.fetch_add(1, Ordering::Relaxed);
-        *j = Some(Joint { id, file: file.clone(), begun: false, joined: vec![], after: vec![] });
-        Some(Owner { ended: false })
-    })
+    JOINT
+        .try_with(|j| {
+            let mut j = j.borrow_mut();
+            if j.is_some() {
+                return None;
+            }
+            let id = JOINTS.fetch_add(1, Ordering::Relaxed);
+            *j = Some(Joint { id, file: file.clone(), begun: false, joined: vec![], after: vec![] });
+            Some(Owner { ended: false })
+        })
+        .ok()
+        .flatten()
 }
 
 /// Join the open joint commit as `key` (once).
 fn join(key: usize, m: impl FnOnce() -> Arc<dyn Member>) {
-    JOINT.with(|j| {
+    _ = JOINT.try_with(|j| {
         if let Some(j) = j.borrow_mut().as_mut()
             && !j.joined.iter().any(|(k, _)| *k == key)
         {
@@ -630,17 +637,13 @@ pub(crate) fn joined(key: usize) -> bool {
 
 /// Run `f` at the open joint commit's end (`first`: before the rest), else now.
 fn after(first: bool, f: After) {
-    let now = JOINT.with(|j| match j.borrow_mut().as_mut() {
-        Some(j) if first => {
-            j.after.insert(0, f);
-            None
-        }
-        Some(j) => {
-            j.after.push(f);
-            None
-        }
-        None => Some(f),
+    let mut f = Some(f);
+    _ = JOINT.try_with(|j| match j.borrow_mut().as_mut() {
+        Some(j) if first => j.after.insert(0, f.take().expect("once")),
+        Some(j) => j.after.push(f.take().expect("once")),
+        None => {}
     });
+    let now = f;
     if let Some((m, t)) = now {
         m.show(t)()
     }
