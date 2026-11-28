@@ -235,7 +235,8 @@ other acknowledged call is in the log.
    (holding it is the single-instance lock).
 2. Leftovers of a crash beside the file (a half-made copy, a half-written
    temp file) are removed.
-3. SQLite's `quick_check`. A damaged file is set aside as
+3. SQLite's `quick_check`, once per file (the cells after the first
+   boot on the file it checked). A damaged file is set aside as
    `state.db.damaged-<ms>` and the good copy (`state.db.good`, daily, or
    every `[data] snapshot_every`) takes
    its place, said in the log and as `aio::Recovered`; with no good copy

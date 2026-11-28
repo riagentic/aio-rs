@@ -736,9 +736,11 @@ fn open(
     crate::update::opened(id, version);
     slices.iter().for_each(|s| crate::update::opened(s.cell, s.version));
     sweep(path);
-    let recovered = match healthy(path) {
-        Ok(()) => None,
-        Err(why) => Some(recover(path, why)?),
+    // A file other cells run on was checked as the first opened it: not
+    // read whole again for each cell, nor ever set aside under them.
+    let recovered = match Shared::is_open(path) {
+        true => None,
+        false => healthy(path).err().map(|why| recover(path, why)).transpose()?,
     };
     if app.is_none() && !path.exists() {
         _ = born(path);

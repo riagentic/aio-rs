@@ -231,15 +231,27 @@ impl Shared {
         }))
     }
 
+    /// The file at `path` as cells in this process have it open, if they do.
+    fn find(open: &[Open], path: &Path) -> (PathBuf, Option<FileId>, Option<Arc<Inner>>) {
+        let (p, id) = (std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()), file_id(path));
+        let found = open.iter().find(|(q, qid, _)| (q, qid) == (&p, &id)).and_then(|(_, _, w)| w.upgrade());
+        (p, id, found)
+    }
+
+    /// Do cells in this process have the file at `path` open?
+    pub(crate) fn is_open(path: &Path) -> bool {
+        Self::find(&lock(&OPEN), path).2.is_some()
+    }
+
     /// The file at `path` (it exists) as the other cells kept in it share
     /// it, else newly: its shared connection opened.
     fn open(path: &Path) -> rusqlite::Result<Self> {
         let mut open = lock(&OPEN);
         open.retain(|(_, _, w)| w.strong_count() > 0);
-        let key = (std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()), file_id(path));
-        if let Some(i) = open.iter().find(|(p, id, _)| (p, id) == (&key.0, &key.1)).and_then(|(_, _, w)| w.upgrade()) {
-            return Ok(Self(i));
-        }
+        let key = match Self::find(&open, path) {
+            (_, _, Some(i)) => return Ok(Self(i)),
+            (p, id, None) => (p, id),
+        };
         let mut c = Connection::open(path)?;
         c.execute_batch("PRAGMA synchronous = NORMAL")?;
         let checkpoints = Arc::new(Checkpoints { path: key.0.clone(), state: Mutex::new((false, false, None)), due: Condvar::new() });
