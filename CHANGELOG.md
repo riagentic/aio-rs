@@ -213,6 +213,9 @@ version may break things.
 - A `Modal`'s `aria-*` attributes went on its backdrop (`role=
   "presentation"`), so a dialog with no title had no name: `aria-label`,
   `aria-describedby` and the rest go on the dialog now.
+- Escape on a `Tooltip` inside a `Modal` closed the dialog too: dismissing
+  a hint lost the form under it. A shown tooltip takes Escape, as an open
+  `Menu` does; the next one closes the dialog.
 
 ## [0.5.0] - 2026-11-26
 

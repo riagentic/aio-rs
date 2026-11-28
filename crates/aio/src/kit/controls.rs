@@ -573,7 +573,11 @@ pub fn Tooltip(
         span {
             class: join(&format!("aio-tip aio-tip--{}", placement.get().key()), &class.get()),
             "data-hidden": hidden.get().then_some(""),
-            onkeydown: move |e| if e.key() == Key::Escape { hidden.set(true) },
+            // A shown tooltip takes Escape, as an open menu does: a dialog around it gets the next one.
+            onkeydown: move |e| if e.key() == Key::Escape && !hidden.get_untracked() {
+                e.stop_propagation();
+                hidden.set(true);
+            },
             onfocusout: move |_| hidden.set(false),
             onmouseleave: move |_| hidden.set(false),
             ..attributes,

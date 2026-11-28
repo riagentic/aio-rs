@@ -862,6 +862,18 @@ fn a_dialog_with_no_title_is_named_by_its_aria_label() {
     assert_eq!(ui.count("[role=presentation][aria-label]"), 0);
 }
 
+/// Escape puts a tooltip away first, as it does an open menu: the dialog
+/// around it is the next Escape's.
+#[test]
+fn escape_puts_a_tooltip_away_before_its_dialog() {
+    let mut ui = TestUi::new(tip_in_a_dialog);
+    ui.focus("copy");
+    ui.press("copy", "Escape");
+    assert_eq!((ui.count("[data-t=tip][data-hidden]"), said()), (1, vec![]));
+    ui.press("copy", "Escape");
+    assert_eq!(said(), ["closed"]);
+}
+
 // Unstyled: the headless layout misplaces a styled dialog's footer.
 fn confirming() -> View {
     rsx! {
