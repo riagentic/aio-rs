@@ -159,7 +159,8 @@ pub fn install_sh(app: &App, bundle: &str, menu: bool) -> String {
          home=\"${{AIORT_INSTALL_ROOT:-$data/aio-rt/install}}/{id}\"\n\
          mkdir -p \"$bin\" \"$home/versions/{v}\"\n\
          to=$(cd \"$home/versions/{v}\" && pwd)\n\
-         if [ \"$here\" != \"$to\" ]; then rm -rf \"$to\"; mkdir -p \"$to\"; cp -R \"$here/.\" \"$to/\"; fi\n\
+         if [ \"$here\" != \"$to\" ]; then rm -rf \"$to.new\"; mkdir -p \"$to.new\"; cp -R \"$here/.\" \"$to.new/\"; \
+         rm -rf \"$to\"; mv \"$to.new\" \"$to\"; fi\n\
          chmod 0755 \"$to/{id}\"\n\
          rm -f \"$home/pending.json\" \"$home/first-boot\" \"$home/update-failed\"\n\
          ln -sfn \"versions/{v}\" \"$home/current\"\n\
