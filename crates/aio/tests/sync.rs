@@ -1398,6 +1398,33 @@ async fn a_saved_copy_refused_to_read_is_left_as_it_is_and_the_open_fails() {
     assert_eq!(b.pending(), 1, "the call made offline is still there");
 }
 
+/// A saved copy read again while it fails waits off the async threads:
+/// other tasks on a one-thread runtime keep running through its retries.
+#[tokio::test]
+async fn a_saved_copy_retried_never_blocks_the_runtime() {
+    let dir = tempfile::tempdir().unwrap();
+    // A folder where the file should be: every read fails, never "not found".
+    let file = dir.path().join("copy.json");
+    std::fs::create_dir(&file).unwrap();
+    let ticks = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let count = ticks.clone();
+    let ticker = tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+    });
+    tokio::task::yield_now().await;
+    let at = std::time::Instant::now();
+    assert!(Remote::<Board>::connect_later(None, "ana", &file).await.is_err());
+    let (took, n) = (at.elapsed(), ticks.load(std::sync::atomic::Ordering::Relaxed));
+    ticker.abort();
+    assert!(took >= Duration::from_millis(300), "read again for 315 ms: {took:?}");
+    // Blocked, it ticks once at most. A 5 ms sleep lasts ~16 ms on Windows
+    // (its timer's tick): ~20 ticks in 315 ms there.
+    assert!(n >= 10, "the runtime ran other tasks meanwhile: {n} ticks in {took:?}");
+}
+
 /// A copy that never had a server (or was refused) leaves no task behind
 /// once dropped.
 #[tokio::test(flavor = "multi_thread")]

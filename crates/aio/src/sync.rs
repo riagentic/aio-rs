@@ -2599,7 +2599,11 @@ impl RawRemote {
         // A save still on its way (a copy dropped just now) is newer than the file.
         let saved: Option<Saved> = match claimed.as_ref().and_then(|(_, n)| n.as_deref()) {
             Some(n) => Some(n.clone()),
-            None => file.as_deref().map(|f| read_saved(k, f)).transpose()?.flatten(),
+            // Off the async threads: a failing read is tried again for 315 ms.
+            None => match file.clone() {
+                Some(f) => tokio::task::spawn_blocking(move || read_saved(k, &f)).await.map_err(std::io::Error::other)??,
+                None => None,
+            },
         };
         let saved = match (saved, file.as_deref()) {
             (Some(s), Some(f)) => (kept_aside(k, f, &s)? && of_user(k, f, &s, user, None)?).then_some(s),
