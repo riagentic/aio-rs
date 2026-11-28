@@ -804,6 +804,9 @@ version may break things.
   nowhere: the Save dialog it waited on had no screen. It lands in the
   app's data folder, `downloads/`, and the log says where. Elsewhere the
   dialog is titled "Save as", not the download's `blob:` address.
+- A window no longer says "window panicked … restart the app" (nor marks
+  its views panicked for `ax dev`) for a panic something caught (a
+  boundary, `use_interval`'s guard): only when its thread has ended by one.
 
 ### Changed
 

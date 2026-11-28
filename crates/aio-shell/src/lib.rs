@@ -522,23 +522,48 @@ thread_local!(static WINDOW_THREAD: std::cell::Cell<bool> = const { std::cell::C
 
 /// A panic on a window's thread (a render, a hot-patch dx's devtools failed
 /// to apply) is said as the window's: the pool it runs on would only say
-/// "sending failed", and the window would freeze without a word.
+/// "sending failed", and the window would freeze without a word. Said once
+/// the thread has ended by it ([`window_died`]): one a view's boundary
+/// caught (air's, aio's timers) ended only that view, the window goes on.
 fn say_window_panics() {
     let before = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         before(info);
         if WINDOW_THREAD.get() {
-            eprintln!("{}", window_panicked(info.payload()));
-            VIEWS_PANICKED.store(true, std::sync::atomic::Ordering::Relaxed);
+            let said = window_panicked(info.payload());
             // `ax dev`: the panic, where and the app's frames, for the session to say.
             #[cfg(feature = "dev")]
-            if let Some(f) = dev_panicked() {
+            let said = (said, {
                 let trace = std::backtrace::Backtrace::force_capture().to_string();
                 let at = info.location().map(|l| l.to_string());
-                _ = std::fs::write(f, panic_said(&aio::report::panic_text(info.payload()), at.as_deref(), &trace));
-            }
+                panic_said(&aio::report::panic_text(info.payload()), at.as_deref(), &trace)
+            });
+            WINDOW_PANIC.set(Some(said));
         }
     }));
+}
+
+/// A panic as the window says it (and as `ax dev` does).
+#[cfg(not(feature = "dev"))]
+type Said = String;
+#[cfg(feature = "dev")]
+type Said = (String, String);
+
+// The last panic on this window's thread, as said: the one that ends it, if
+// one does (each window's own: another's caught meanwhile is not it).
+thread_local!(static WINDOW_PANIC: std::cell::RefCell<Option<Said>> = const { std::cell::RefCell::new(None) });
+
+/// This window's thread ended by a panic: say the last one.
+pub(crate) fn window_died() {
+    VIEWS_PANICKED.store(true, std::sync::atomic::Ordering::Relaxed);
+    let Some(said) = WINDOW_PANIC.take() else { return };
+    #[cfg(feature = "dev")]
+    let (said, dev) = said;
+    eprintln!("{said}");
+    #[cfg(feature = "dev")]
+    if let Some(f) = dev_panicked() {
+        _ = std::fs::write(f, dev);
+    }
 }
 
 /// What is said when the window's task panicked (pure).
@@ -1293,6 +1318,29 @@ const QUIT_BUDGET: std::time::Duration = std::time::Duration::from_secs(5);
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_window_says_its_own_panic_not_one_another_window_caught() {
+        super::say_window_panics();
+        let panic = |what: &'static str| {
+            super::WINDOW_THREAD.set(true);
+            _ = std::panic::catch_unwind(|| panic!("{what}"));
+        };
+        let (other, caught) = (std::sync::mpsc::channel(), std::sync::mpsc::channel());
+        let window = std::thread::spawn(move || {
+            panic("its own");
+            _ = other.0.send(());
+            _ = caught.1.recv();
+            super::WINDOW_PANIC.take()
+        });
+        _ = other.1.recv();
+        panic("another window's, caught");
+        _ = caught.0.send(());
+        let said = window.join().unwrap().expect("its panic kept");
+        #[cfg(feature = "dev")]
+        let said = said.0;
+        assert!(said.contains("its own"), "{said}");
+    }
+
     #[test]
     fn a_window_panic_is_said_as_the_windows() {
         let said = super::window_panicked(&String::from("called `Result::unwrap()` on an `Err` value"));

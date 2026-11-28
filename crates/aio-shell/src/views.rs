@@ -20,15 +20,22 @@ impl Views {
             .name("aio-window".into())
             .spawn(move || {
                 crate::WINDOW_THREAD.set(true);
-                let r = tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
-                    .map_err(|e| e.to_string())
-                    .and_then(|rt| tokio::task::LocalSet::new().block_on(&rt, on_air::pump(s, app)));
+                let run = || {
+                    tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .map_err(|e| e.to_string())
+                        .and_then(|rt| tokio::task::LocalSet::new().block_on(&rt, on_air::pump(s, app)))
+                };
+                // Said on this thread, which kept its last panic.
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|_| {
+                    crate::window_died();
+                    Err("the window's views panicked".into())
+                });
                 _ = done.send(r);
             })
             .map_err(|e| e.to_string())?;
-        ended.await.unwrap_or_else(|_| Err("the window's views panicked".into()))
+        ended.await.unwrap_or_else(|e| Err(e.to_string()))
     }
 }
 
