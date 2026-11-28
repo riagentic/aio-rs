@@ -456,6 +456,8 @@ pub(crate) struct View {
     pub(crate) size: usize,
     /// The paths it subscribed to (empty: the whole view).
     pub(crate) paths: Arc<[String]>,
+    /// When a patch last carried the view's digest (`None`: none yet).
+    pub(crate) digested: Option<tokio::time::Instant>,
 }
 
 impl View {
@@ -471,7 +473,7 @@ impl View {
             true => shown,
             false => crate::filter::pick(&shown, &paths),
         };
-        Self { seq, shown, size: 0, paths }
+        Self { seq, shown, size: 0, paths, digested: None }
     }
 
     fn full(&self) -> Value {
@@ -485,7 +487,9 @@ impl View {
     /// The patch from what was sent to what the viewer sees now, with the
     /// digest of the view it makes (and, `js`, its [`patch::js_digest`]);
     /// `None` if nothing they may see changed. A patch over `full_percent`
-    /// of the view is the view instead.
+    /// of the view is the view instead. A big view's digest costs more than
+    /// the rest of its patch, so it goes at most once a [`DIGEST_EVERY`]: a
+    /// copy that drifted is resynced by the next one.
     fn advance(&mut self, h: &dyn Linked, viewer: &crate::Caller, full_percent: u32, js: bool) -> Option<Value> {
         let now = View::at(h, viewer, self.paths.clone());
         if now.seq <= self.seq {
@@ -496,23 +500,35 @@ impl View {
             // Nothing visible changed: the client's patch chain stays as is.
             return None;
         }
-        let mut size = self.size;
+        let (mut size, mut digested) = (self.size, self.digested);
         let whole = whole(&ops, full_percent, &mut size, || patch::json_len(&now.shown));
         let msg = match whole {
             true => now.full(),
             false => {
-                let digest = patch::digest(&now.shown);
-                let mut m = json!({ "t": "patch", "prev": self.seq, "seq": now.seq, "ops": ops, "digest": digest });
-                if js {
-                    m["jsdigest"] = patch::js_digest(&now.shown).into();
+                let mut m = json!({ "t": "patch", "prev": self.seq, "seq": now.seq, "ops": ops });
+                let due = digested.is_none_or(|t| t.elapsed() >= DIGEST_EVERY);
+                if due {
+                    size = patch::json_len(&now.shown);
+                    digested = Some(tokio::time::Instant::now());
+                }
+                if due || size < DIGEST_FREE {
+                    m["digest"] = patch::digest(&now.shown).into();
+                    if js {
+                        m["jsdigest"] = patch::js_digest(&now.shown).into();
+                    }
                 }
                 m
             }
         };
-        *self = View { size, ..now };
+        *self = View { size, digested, ..now };
         Some(msg)
     }
 }
+
+/// A view smaller than this (JSON bytes) has its digest on every patch.
+const DIGEST_FREE: usize = 64 << 10;
+/// A bigger view's patches carry its digest at most this often.
+const DIGEST_EVERY: Duration = Duration::from_secs(1);
 
 /// A patch shorter than this always goes as a patch: the view isn't weighed.
 const WEIGH_FROM: usize = 256;
@@ -1684,7 +1700,8 @@ mod tests {
 
     /// Random calls, each link's messages applied to its copy: the copy is
     /// always the view a fresh link would get, for a whole view and a
-    /// subscribed part, and whatever share of the view makes a patch whole.
+    /// subscribed part, whatever share of the view makes a patch whole, and
+    /// with or without a digest on the patch.
     #[test]
     fn a_patched_copy_is_always_the_view_after_random_calls() {
         for seed in 1..=12u64 {
@@ -1729,6 +1746,10 @@ mod tests {
                     _ => h.set_opt((r % 2 == 0).then(|| word(r))),
                 };
                 for (v, copy, percent) in &mut links {
+                    // Now and then a link's digest is due as for a big view.
+                    if rand(4) == 0 {
+                        v.digested = None;
+                    }
                     match v.advance(&h.raw, &viewer, *percent, true) {
                         None => {}
                         Some(m) if m["t"] == "state" => *copy = m["state"].clone(),

@@ -82,13 +82,16 @@ its server:
   one, or doesn't fit, asks the server for its whole view (`resync`):
   never a guess.
 - **Digest.** The client says `digest: "js"` in its hello, and the server
-  adds `jsdigest` to each patch: SHA-256 of the view it makes as
+  adds `jsdigest` to a patch beside `digest`: on each patch of a view
+  under 64 KB, at least once a second for a bigger one (hashing it costs
+  more than the rest of the patch). It is SHA-256 of the view it makes as
   JavaScript holds it (canonical JSON, keys in code point order, each
   number as `String(x)` writes it: `1.0` as `1`, `1e21` as `1e+21`, `-0`
   as `0`), the first 16 bytes in hex. The client hashes the view the patch
   makes; if it differs, the view isn't shown and the server's whole view
-  is asked for. A copy that doesn't ask (every native one) gets its
-  patches as before, with `digest` alone. `jsDigest(v)` is exported.
+  is asked for (a patch without one is taken as it is; the next digest
+  covers it). A copy that doesn't ask (every native one) gets `digest`
+  alone. `jsDigest(v)` is exported.
 - **Offline.** A call made offline shows (its prediction) and waits, up
   to `PENDING_MAX` (500; then `QUEUE_OVERFLOW`); kept in `storage`, it
   survives a reload and is sent once linked, and the server applies each

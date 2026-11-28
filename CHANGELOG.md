@@ -53,6 +53,12 @@ version may break things.
 
 ### Changed
 
+- Sync costs less per change for a big state: a patch of a view over
+  64 KB carries the view's digest (`digest`, `jsdigest`) at most once a
+  second instead of on every patch; hashing a 50 000-item view took 3 ms
+  of the server's 6.5 ms and as much of the copy's. A copy that drifted
+  is still resynced by the next digest. Wire-compatible: every client
+  already took a patch without one.
 - A boot checks the store's file (`quick_check`) once, not once per persist
   cell: 8 cells on a 97 MB store boot in 90 ms instead of 629.
 - `ax backup` and timed backups write the backup with no journal and no
