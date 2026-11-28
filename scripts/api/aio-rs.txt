@@ -1699,7 +1699,7 @@ aio::kit::theme_css: fn theme_css(hue: u16) -> String
 aio::kit::toast: fn toast(message: impl Into<String>, tone: super::controls::Tone)
 aio::kit::toast_for: fn toast_for(message: impl Into<String>, tone: super::controls::Tone, stay: Option<std::time::Duration>)
 aio::kit::toast_handle: fn toast_handle(message: impl Into<String>, tone: super::controls::Tone, stay: Option<std::time::Duration>) -> Toast
-aio::kit::toast_view: fn toast_view(message: View, tone: super::controls::Tone, stay: Option<std::time::Duration>)
+aio::kit::toast_view: fn toast_view(message: View, tone: super::controls::Tone, stay: Option<std::time::Duration>) -> Toast
 aio::kit::toasts: fn toasts() -> Vec<String>
 aio::kit::unstyled: fn unstyled(page: &str, cls: &str) -> Option<String>
 aio::kit::use_async_rule: fn use_async_rule<T, O, V, F>(form: Form<T, O>, field: &'static str, part: fn(&T) -> V, debounce: std::time::Duration, rule: impl Fn(V) -> F + 'static) where T: Clone + PartialEq + 'static, O: 'static, V: Clone + PartialEq + 'static, F: Future<Output = Option<String>> + 'static

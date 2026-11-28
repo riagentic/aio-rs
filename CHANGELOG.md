@@ -81,6 +81,9 @@ version may break things.
 - **Breaking:** `Chart`'s accessible name is `label`, as every other
   component's is (`title` is a visible one elsewhere): write
   `Chart { label: "Load", .. }` for `Chart { title: "Load", .. }`.
+- **Breaking:** `toast_view` gives the `Toast`, as `toast_handle` does, so
+  a markup toast can be dismissed early too. A handler or match arm that
+  ended in `toast_view(..)` ends in `toast_view(..);` now.
 
 ### Fixed
 

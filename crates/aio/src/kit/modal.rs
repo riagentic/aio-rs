@@ -218,7 +218,7 @@ thread_local! {
     static TIMERS: RefCell<Vec<(u64, Task)>> = const { RefCell::new(Vec::new()) };
 }
 
-/// A toast, to dismiss it early ([`toast_handle`]).
+/// A toast, to dismiss it early ([`toast_handle`], [`toast_view`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Toast(u64);
 
@@ -268,9 +268,10 @@ pub fn toast_handle(message: impl Into<String>, tone: Tone, stay: Option<Duratio
 }
 
 /// Show any view as a notice for `stay` (`None`: until dismissed): a link,
-/// a bold word, an icon. [`toasts`] lists it as `""`: it has no text.
-pub fn toast_view(message: View, tone: Tone, stay: Option<Duration>) {
-    show(message, None, tone, stay);
+/// a bold word, an icon; its [`Toast`] dismisses it early. [`toasts`]
+/// lists it as `""`: it has no text.
+pub fn toast_view(message: View, tone: Tone, stay: Option<Duration>) -> Toast {
+    show(message, None, tone, stay)
 }
 
 fn show(message: View, text: Option<String>, tone: Tone, stay: Option<Duration>) -> Toast {

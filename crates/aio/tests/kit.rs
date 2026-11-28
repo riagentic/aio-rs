@@ -929,6 +929,7 @@ fn toaster() -> View {
         button { "data-t": "save", onclick: move |_| saving.set(Some(toast_handle("Saving", Tone::Info, None))), "save" }
         button { "data-t": "saved", onclick: move |_| if let Some(t) = saving.get() { t.dismiss() }, "saved" }
         button { "data-t": "brief", onclick: move |_| toast_for("Brief", Tone::Info, Some(std::time::Duration::from_millis(300))), "brief" }
+        button { "data-t": "rich", onclick: move |_| saving.set(Some(toast_view(rsx! { b { "Saving" } }, Tone::Info, None))), "rich" }
     }
 }
 
@@ -950,6 +951,10 @@ fn a_toast_shows_in_the_host_until_dismissed_or_its_time_is_up() {
     assert_eq!(aio::kit::toasts(), ["Failed", "Saving"]);
     ui.click("saved");
     assert_eq!(aio::kit::toasts(), ["Failed"], "its handle dismisses it");
+    ui.click("rich");
+    assert_eq!(ui.count(".aio-toast b"), 1);
+    ui.click("saved");
+    assert_eq!(ui.count(".aio-toast b"), 0, "a markup toast's handle dismisses it too");
 }
 
 fn docs() -> View {
@@ -2774,7 +2779,7 @@ fn labels_and_titles_take_any_content() {
             Tabs { tabs: vec![Tab::new("a", rsx! { i { "data-t": "tab-i", "Alpha" } }, rsx! { p { "A" } })] }
             EmptyState { title: rsx! { span { "data-t": "empty-t", "Nothing" } } }
             button { "data-t": "more", onclick: move |_| n += 1, "more" }
-            button { "data-t": "toast", onclick: move |_| toast_view(rsx! { a { "data-t": "undo", href: "#", "Undo" } }, Tone::Info, None), "toast" }
+            button { "data-t": "toast", onclick: move |_| { toast_view(rsx! { a { "data-t": "undo", href: "#", "Undo" } }, Tone::Info, None); }, "toast" }
             ToastHost {}
         }
     });
