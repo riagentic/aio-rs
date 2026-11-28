@@ -209,7 +209,7 @@ fn page() -> String {
         r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>test</title></head><body>{}</body></html>"#,
         crate::page::body(&format!("{}\nwindow.__aioTest = {};", super::ui::BRIDGE, crate::ui::SURFACE_JS))
     );
-    crate::page::sealed(&page, "'none'")
+    crate::page::sealed(&page, "'self'")
 }
 
 /// The start of each browser's folder name; the test process's pid follows.

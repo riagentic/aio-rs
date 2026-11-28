@@ -910,6 +910,11 @@ version may break things.
   boundary, `use_interval`'s guard): only when its thread has ended by one.
 - A view's error no boundary caught was said twice in a desktop window's
   log (by air, then by the window): once now.
+- The desktop and Android page of an app without routes couldn't fetch
+  its own built-in files (`connect-src 'none'`): a wasm or ML runtime
+  that loads its `.wasm` and model files with `fetch` failed. The page
+  may fetch its own origin now, routes or not (`connect-src 'self'`,
+  `aio://app`), and still no other host.
 
 ### Changed
 

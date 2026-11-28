@@ -900,3 +900,34 @@ async fn a_contained_runs_save_lands_in_the_apps_downloads_folder() {
     assert_eq!(std::fs::read(&file).ok(), Some(vec![0, 1, 255, b'<']), "{}", sh.said.lock().unwrap().join("\n"));
     assert!(sh.said(&format!("saved, not asked (AIORT_NO_OPEN, a contained run): {}", file.display())));
 }
+
+/// The page fetches the app's built-in files (`aio://app/…`: a wasm or ML
+/// runtime loads its `.wasm` and model files so), with or without routes,
+/// and never another host.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_page_fetches_its_own_files_and_never_the_network() {
+    let _turn = crate::WINDOW_TURN.lock().await;
+    if !runtime::exe(&runtime::dir()).exists() {
+        return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
+    }
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let base = serve(seen.clone()).await;
+    let (mut sh, d) = open(&Window { title: "fetch", ..Default::default() }, || rsx! { p { id: "p", "app" } }).await;
+    let assets = d.path().join("shell").join("assets").join("models");
+    std::fs::create_dir_all(&assets).unwrap();
+    std::fs::write(assets.join("m.bin"), [0, 1, 2, 255]).unwrap();
+    sh.until("document.getElementById('p') !== null").await;
+    let fetch = |u: &str| {
+        format!("fetch({}).then(async (r) => [...new Uint8Array(await r.arrayBuffer())], (e) => 'refused')", json!(u))
+    };
+    assert_eq!(sh.eval(&fetch("aio://app/models/m.bin")).await, json!([0, 1, 2, 255]));
+    assert_eq!(sh.eval(&fetch("/models/m.bin")).await, json!([0, 1, 2, 255]), "relative to the page");
+    assert_eq!(sh.eval(&fetch(&format!("{base}/net"))).await, json!("refused"));
+    let ws = format!(
+        "new Promise((ok) => {{ try {{ const s = new WebSocket({}); s.onerror = () => ok('refused'); s.onopen = () => ok('open') }} catch (e) {{ ok('refused') }} }})",
+        json!(base.replace("http", "ws"))
+    );
+    assert_eq!(sh.eval(&ws).await, json!("refused"));
+    assert!(!seen.lock().unwrap().iter().any(|p| p.starts_with("/net") || p == "/"), "{:?}", seen.lock().unwrap());
+    _ = sh.child.kill().await;
+}

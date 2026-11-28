@@ -19,7 +19,7 @@ async fn the_window_fetches_the_app_s_routes_over_its_socket_and_nothing_else_is
     }
     let d = tempfile::tempdir_in(aio::paths::short_temp()).unwrap();
     let dir = d.path().join("shell");
-    crate::install_with(&dir, "routed", &crate::Window { title: "Routed", ..Default::default() }, true).unwrap();
+    crate::install(&dir, "routed", &crate::Window { title: "Routed", ..Default::default() }).unwrap();
     let (sock, ctl_sock, http_sock) =
         (aio::ipc::addr(d.path(), "wire"), aio::ipc::addr(d.path(), "ctl"), aio::ipc::addr(d.path(), "http"));
     let mut wires = aio::ipc::Listener::bind(&sock).unwrap();

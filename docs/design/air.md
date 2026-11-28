@@ -395,7 +395,7 @@ frames were on their way, doesn't hold a key's answer back.
 
 The ask goes through the window's main process: 0.2-0.3 ms each way.
 No shorter path keeps the window's model. The page is sandboxed with no
-network (`connect-src 'none'`) and the app opens no TCP port: a
+network (`connect-src 'self'`: `aio://app` only) and the app opens no TCP port: a
 `MessagePort` ends in an Electron process (main or a utility one), never
 in the app; a loopback socket would open a port any local process can
 reach and still pass Chromium's network process; `Atomics.wait` is

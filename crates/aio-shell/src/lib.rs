@@ -247,9 +247,11 @@ pub use aio::page::overlay;
 /// The page, with `bridge` defining `window.__aioWire` first where no
 /// preload does (Android's WebView). Its language, direction, viewport and
 /// title are the window's, escaped. Its policy names each inline script
-/// (the app's own `head` too) and connects to nothing.
+/// (the app's own `head` too) and connects to its own origin only
+/// (`aio://app`: the app's built-in files, which a wasm or ML runtime
+/// fetches, and its routes), never another host.
 pub(crate) fn page_with(win: &Window, bridge: &str) -> String {
-    page_html(win, bridge, "'none'", "")
+    page_html(win, bridge, "'self'", "")
 }
 
 /// [`page_with`] for a browser tab, connecting to `connect` (its own
@@ -364,12 +366,6 @@ fn monogram(dir: &Path, label: &str, hue: u16) -> std::io::Result<std::path::Pat
 /// `id` names the runtime's app, so the OS sees each aio-rs app as its own
 /// (window class / Wayland app id, taskbar grouping).
 fn install(dir: &Path, id: &str, win: &Window) -> std::io::Result<()> {
-    install_with(dir, id, win, aio::ipc::window_http().is_some())
-}
-
-/// [`install`]; `routes`: the app serves routes to the window (`aio://app/<path>`,
-/// `--aio-http`), so its page may fetch from its own origin, and only it.
-fn install_with(dir: &Path, id: &str, win: &Window, routes: bool) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     #[cfg(unix)]
     {
@@ -387,7 +383,7 @@ fn install_with(dir: &Path, id: &str, win: &Window, routes: bool) -> std::io::Re
     // No splash until `splash::install` lays one out.
     std::fs::write(dir.join("splash.json"), "null")?;
     assets(dir, instance::ASSETS.get().copied().unwrap_or_default())?;
-    std::fs::write(dir.join("index.html"), if routes { page_html(win, "", "'self'", "") } else { page(win) })
+    std::fs::write(dir.join("index.html"), page(win))
 }
 
 /// The app's built-in files (`[build] assets`) in `dir/assets` at their
@@ -1873,10 +1869,10 @@ mod tests {
     }
 
     #[test]
-    fn the_page_on_air_has_no_network_and_airs_interpreter() {
+    fn the_page_on_air_reaches_only_its_own_origin_and_airs_interpreter() {
         let p = page(&Window { title: "t", ..Default::default() });
         assert!(p.contains("default-src 'none'"));
-        assert!(p.contains("connect-src 'none'") && !p.contains("'unsafe-eval'"), "{p}");
+        assert!(p.contains("connect-src 'self';") && !p.contains("'unsafe-eval'"), "{p}");
         assert!(p.contains(air::PAGE_JS), "air's interpreter, talking to the preload's wire");
         assert!(!p.contains("aio://wire") && !p.contains("window.WebSocket = class"), "no wire glue in the page");
         assert!(p.contains(DIALOG));
@@ -2194,9 +2190,7 @@ mod tests {
             assert_eq!(std::fs::metadata(&d).unwrap().permissions().mode() & 0o777, 0o700);
         }
         assert!(d.join("preload.js").exists() && d.join("index.html").exists());
-        // No routes for the window: its page connects to nothing; with them, to its own origin only.
-        assert!(std::fs::read_to_string(d.join("index.html")).unwrap().contains("connect-src 'none'"));
-        install_with(&d, "my-app", &Window::default(), true).unwrap();
+        // Its page connects to its own origin only (its files, its routes).
         assert!(std::fs::read_to_string(d.join("index.html")).unwrap().contains("connect-src 'self';"));
         std::fs::remove_dir_all(&d).unwrap();
     }

@@ -62,8 +62,8 @@ socket (aio://app/<path>): no TCP port`.
   upload), and a stream the page drops closes its connection. No first
   byte in 30 s (`AIORT_SOCKET_TIMEOUT_MS`, aio's `AIO_SOCKET_TIMEOUT_MS`) is a 504 and a line in the log;
   an app that can't be reached is a 502 that says so.
-- **The page may fetch its own origin, and only it**: with routes its
-  policy is `connect-src 'self'` (`aio://app`), without them `'none'`.
+- **The page may fetch its own origin, and only it**: its policy is
+  `connect-src 'self'` (`aio://app`: the routes and the built-in files).
 - **Another process needs a port.** A webhook, an OAuth callback, a
   browser, a peer: `[server] listen` (mode `client-server`) serves the
   same routes on TCP, behind the key, as before. Server functions need

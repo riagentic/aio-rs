@@ -43,7 +43,7 @@ async fn typed_into(win: crate::Window, wait_for: Option<&str>) -> Option<(Vec<S
     }
     let d = tempfile::tempdir_in(aio::paths::short_temp()).unwrap();
     let dir = d.path().join("shell");
-    crate::install_with(&dir, "offline", &crate::Window { title: "Offline", ..win }, true).unwrap();
+    crate::install(&dir, "offline", &crate::Window { title: "Offline", ..win }).unwrap();
     let (sock, ctl_sock) = (aio::ipc::addr(d.path(), "wire"), aio::ipc::addr(d.path(), "ctl"));
     let mut wires = aio::ipc::Listener::bind(&sock).unwrap();
     let mut ctls = aio::ipc::Listener::bind(&ctl_sock).unwrap();
