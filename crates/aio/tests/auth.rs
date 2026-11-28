@@ -819,25 +819,32 @@ async fn served(http: aio::http::Http) -> (Handle<Board>, String) {
 
 /// aio's `users:`/`resolveUser` re-check: an open socket's token is asked
 /// again every 5 s, and one no longer resolved (revoked, a resolver that
-/// panics, a changed role) closes it, for good.
+/// panics, a changed role) closes it, for good. The three turn at once,
+/// each on a socket of its own, so one re-check sees them all.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_users_token_is_rechecked_on_its_open_socket() {
-    use std::sync::atomic::{AtomicU8, Ordering};
-    // 0: ann is a user; 1: her token is revoked; 2: the resolver panics; 3: ann is an admin now.
-    let mode = Arc::new(AtomicU8::new(0));
-    let m = mode.clone();
-    let users = aio::auth::Users::resolve(move |t| match (t, m.load(Ordering::SeqCst)) {
-        ("tok-ann-0123456789abcdef", 2) => panic!("resolver bug"),
-        ("tok-ann-0123456789abcdef", 0) => Some(("ann".into(), "user".into())),
-        ("tok-ann-0123456789abcdef", 3) => Some(("ann".into(), "admin".into())),
-        ("tok-bob-0123456789abcdef", _) => Some(("bob".into(), "user".into())),
-        _ => None,
+    use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+    // Turned: ann's token is revoked, cy's makes the resolver panic, dee is an admin now.
+    let turned = Arc::new(AtomicBool::new(false));
+    let t = turned.clone();
+    let users = aio::auth::Users::resolve(move |tok| {
+        let user = |u: &str, role: &str| Some((u.to_string(), role.to_string()));
+        match (tok, t.load(Ordering::SeqCst)) {
+            ("tok-bob-0123456789abcdef", _) => user("bob", "user"),
+            ("tok-ann-0123456789abcdef", true) => None,
+            ("tok-cy-0123456789abcdef0", true) => panic!("resolver bug"),
+            ("tok-dee-0123456789abcdef", true) => user("dee", "admin"),
+            ("tok-ann-0123456789abcdef", false) => user("ann", "user"),
+            ("tok-cy-0123456789abcdef0", false) => user("cy", "user"),
+            ("tok-dee-0123456789abcdef", false) => user("dee", "user"),
+            _ => None,
+        }
     });
-    // Links ann closed (each reconnect closed one before).
+    // Links dee closed.
     let closed = Arc::new(AtomicU8::new(0));
     let c2 = closed.clone();
     let on_link = move |p: &aio::http::Presence| {
-        if !p.online && p.user == "ann" {
+        if !p.online && p.user == "dee" {
             c2.fetch_add(1, Ordering::SeqCst);
         }
     };
@@ -854,32 +861,31 @@ async fn a_users_token_is_rechecked_on_its_open_socket() {
             false
         }
     };
-    let bob = Remote::<Board>::connect(&addr, "tok-bob-0123456789abcdef", "bob").await.unwrap();
-    for (end, what) in [(1, "revoked"), (2, "a panicking resolver")] {
-        mode.store(0, Ordering::SeqCst);
-        let ann = Remote::<Board>::connect(&addr, "tok-ann-0123456789abcdef", "ann").await.unwrap();
-        ann.add("hi".into()).unwrap();
-        until("ann's call is in", || h.state().last == Some(By::User("ann".into()))).await;
-        mode.store(end, Ordering::SeqCst);
-        assert!(gone(&ann).await, "{what}: the socket closes within the re-check");
-        assert!(bob.online(), "{what}: only that token's socket");
+    let link = |tok: &'static str, who: &'static str| Remote::<Board>::connect(&addr, tok, who);
+    let bob = link("tok-bob-0123456789abcdef", "bob").await.unwrap();
+    let ann = link("tok-ann-0123456789abcdef", "ann").await.unwrap();
+    let cy = link("tok-cy-0123456789abcdef0", "cy").await.unwrap();
+    let dee = link("tok-dee-0123456789abcdef", "dee").await.unwrap();
+    for r in [&ann, &cy, &dee] {
+        r.add("hi".into()).unwrap();
     }
-    // A changed role is pushed to the open socket (aio's): it stays, and calls with the new one.
-    mode.store(0, Ordering::SeqCst);
-    let ann = Remote::<Board>::connect(&addr, "tok-ann-0123456789abcdef", "ann").await.unwrap();
-    ann.add("hi".into()).unwrap();
-    until("ann's call is in", || h.state().role.as_deref() == Some("user")).await;
+    until("their calls are in", || h.state().notes.len() == 3).await;
+    assert_eq!(h.state().role.as_deref(), Some("user"));
     let before = closed.load(Ordering::SeqCst);
-    mode.store(3, Ordering::SeqCst);
+    turned.store(true, Ordering::SeqCst);
+    // A changed role is pushed to the open socket (aio's): it stays, and calls with the new one.
     for _ in 0..100 {
         if h.state().role.as_deref() == Some("admin") {
             break;
         }
-        ann.add("again".into()).unwrap();
+        dee.add("again".into()).unwrap();
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert_eq!(h.state().role.as_deref(), Some("admin"), "the new role, not the one it opened with");
-    assert_eq!(closed.load(Ordering::SeqCst), before, "the socket stayed open");
+    assert!(gone(&ann).await, "revoked: the socket closes within the re-check");
+    assert!(gone(&cy).await, "a panicking resolver: the socket closes within the re-check");
+    assert!(bob.online(), "only those tokens' sockets");
+    assert_eq!(closed.load(Ordering::SeqCst), before, "dee's socket stayed open");
 }
 
 /// aio's `resolveUser(token, state)`: an async resolver that reads the
