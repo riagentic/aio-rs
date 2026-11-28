@@ -593,7 +593,9 @@ web build (cached offline) and in the APK. A folder is beside `aio.toml`
 (relative, no `..`), a prefix is a path like `/media` (not `/`, `/ws` or
 `/__aio…`) and not also in `[server] dirs`; dotfiles are left out, and a
 file name with `:` or `*` is refused. `ax build`, `ax dev` and `ax start`
-build a file added later in; a plain `cargo build` doesn't see a new one.
+build a file added later in. A plain `cargo build` doesn't see a new
+file (cargo watches the files built in, not their folder): `touch
+aio.toml`, and its next build takes it.
 
 ```toml
 [build.assets]
