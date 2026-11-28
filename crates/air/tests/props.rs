@@ -278,3 +278,19 @@ fn an_option_written_as_a_literal_takes_the_props_type() {
     let p = TestPage::mount(|| rsx! { Scroll { to: None, by: None } });
     assert_eq!(p.text("at"), "None None");
 }
+
+#[component]
+fn Pin(g: u32, text: String) -> View {
+    rsx! { svg { g { "data-t": "pin", text { x: g, "{text} {g}" } } } }
+}
+
+/// A prop may be named like an element (`g`, `text`): a prop is a name
+/// before `:` or `,`, an element a name before `{`.
+#[test]
+fn a_prop_may_be_named_like_an_element() {
+    let p = TestPage::mount(|| {
+        let text = "b".to_string();
+        rsx! { Pin { g: 1, text } }
+    });
+    assert_eq!(p.text("pin"), "b 1");
+}
