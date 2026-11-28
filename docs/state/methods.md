@@ -84,7 +84,9 @@ assert_eq!(unknown.code, Some(Code::ActionRefused));
   `Vec<&str>`) fails the build: take it owned.
 - A call by name takes the arguments as a JSON array in order. No arguments
   is `[]` or `null`. Arguments that don't decode refuse the call with
-  `bad arguments: …`; nothing runs.
+  `bad arguments: …` naming the one (`bad arguments: r: invalid type:
+  null, expected f64`); nothing runs. JSON has no NaN or ±∞: a float that
+  is one is sent as `null`, so a call with one is refused, said.
 - There is no schema to declare (aio's `args`): the Rust types are the
   schema. Check what types can't say (a range, a non-empty string) with
   `ensure!` at the top of the method.

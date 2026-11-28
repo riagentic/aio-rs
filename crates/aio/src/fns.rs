@@ -190,8 +190,9 @@ impl Fns {
             });
             let run = run.clone();
             Box::pin(async move {
-                let args =
-                    args.map_err(|e| crate::Rejected::new(format!("server fn \"{name}\": bad arguments: {e}")))?;
+                let args = args.map_err(|e| {
+                    crate::Rejected::new(format!("server fn \"{name}\": bad arguments: {}", crate::bad_value(&e)))
+                })?;
                 let answer = run(by, args, chunks).await?;
                 serde_json::to_value(answer).map_err(|e| {
                     crate::Rejected::new(format!(

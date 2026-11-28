@@ -990,9 +990,13 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
         } else {
             quote!({ #run; Ok(::aio::serde_json::Value::Null) })
         };
+        // Decoded as one tuple; a refusal names the argument.
+        let labels: Vec<String> = vars.iter().map(|v| v.to_string()).collect();
+        let decode = |args: Tokens| quote!(let (#(#vars,)*): (#(#des,)*) = ::aio::args_named(#args, &[#(#labels),*])?;);
+        let decoded = decode(quote!(args));
         arms.push(quote! {
             #mname => {
-                let (#(#vars,)*): (#(#des,)*) = ::aio::args(args)?;
+                #decoded
                 #run
             }
         });
@@ -1040,8 +1044,9 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
             });
             let allow = allow.map(|p| {
                 let rule = quote!(#p).to_string().replace(' ', "");
+                let decoded = decode(quote!(args.clone()));
                 quote! {
-                    let (#(#vars,)*): (#(#des,)*) = ::aio::args(args.clone())?;
+                    #decoded
                     ::aio::allowed(method, #rule, || #p(self, who, #(#pass),*))?;
                 }
             });

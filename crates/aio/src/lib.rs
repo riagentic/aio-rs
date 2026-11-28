@@ -1441,7 +1441,92 @@ pub fn json(v: &impl Serialize) -> Result<Value> {
 pub fn args<A: DeserializeOwned>(v: Value) -> Result<A> {
     // No arguments: `null`, or `[]` as aio clients send it.
     let v = if v.as_array().is_some_and(Vec::is_empty) { Value::Null } else { v };
-    serde_json::from_value(v).map_err(|e| Rejected::new(format!("bad arguments: {e}")))
+    serde_json::from_value(v).map_err(|e| Rejected::new(format!("bad arguments: {}", bad_value(&e))))
+}
+
+/// A method's arguments as sent (`[a, b]`; none: `null` or `[]`), one per
+/// name in `names`, decoded as the tuple `A`: a refusal names the argument.
+#[doc(hidden)]
+pub fn args_named<A: DeserializeOwned>(v: Value, names: &[&str]) -> Result<A> {
+    let (list, mut at) = (arg_list(v, names)?, 0);
+    A::deserialize(Args { list, at: &mut at }).map_err(|e| bad_arg(names, at, e))
+}
+
+/// The arguments, checked to be one per name (not generic, as [`bad_arg`]:
+/// one copy for all methods, a web build's size).
+fn arg_list(v: Value, names: &[&str]) -> Result<std::vec::IntoIter<Value>> {
+    match v {
+        Value::Null if names.is_empty() => Ok(vec![].into_iter()),
+        Value::Array(a) if a.len() == names.len() => Ok(a.into_iter()),
+        // Not `{v}`: Display of a `Value` would add its own serializer to a web build.
+        v => {
+            let got = match v {
+                Value::Array(a) => format!("{} given", a.len()),
+                Value::Null => "none given".into(),
+                _ => "not in an array".into(),
+            };
+            Err(Rejected::new(format!("bad arguments: {} expected ({}), {got}", names.len(), names.join(", "))))
+        }
+    }
+}
+
+/// Why the argument at `at` was refused.
+#[inline(never)]
+fn bad_arg(names: &[&str], at: usize, e: serde_json::Error) -> Rejected {
+    Rejected::new(format!("bad arguments: {}: {}", names.get(at).unwrap_or(&"?"), bad_value(&e)))
+}
+
+/// [`args_named`]'s arguments as a sequence that counts them: `at` is the
+/// one that failed.
+struct Args<'a> {
+    list: std::vec::IntoIter<Value>,
+    at: &'a mut usize,
+}
+
+impl<'de> serde::Deserializer<'de> for Args<'_> {
+    type Error = serde_json::Error;
+
+    fn deserialize_any<V: serde::de::Visitor<'de>>(self, visitor: V) -> std::result::Result<V::Value, Self::Error> {
+        visitor.visit_seq(self)
+    }
+
+    /// No arguments: `()`.
+    fn deserialize_unit<V: serde::de::Visitor<'de>>(self, visitor: V) -> std::result::Result<V::Value, Self::Error> {
+        visitor.visit_unit()
+    }
+
+    serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf option
+        unit_struct newtype_struct seq tuple tuple_struct map struct enum identifier ignored_any
+    }
+}
+
+impl<'de> serde::de::SeqAccess<'de> for Args<'_> {
+    type Error = serde_json::Error;
+
+    fn next_element_seed<T: serde::de::DeserializeSeed<'de>>(
+        &mut self,
+        seed: T,
+    ) -> std::result::Result<Option<T::Value>, Self::Error> {
+        let Some(v) = self.list.next() else { return Ok(None) };
+        let r = seed.deserialize(v)?;
+        *self.at += 1;
+        Ok(Some(r))
+    }
+
+    fn size_hint(&self) -> Option<usize> {
+        Some(self.list.len())
+    }
+}
+
+/// Why a value didn't decode; a number found `null` says why it may be
+/// (serde_json sends a NaN or ±∞ as `null`) (pure).
+pub(crate) fn bad_value(e: &serde_json::Error) -> String {
+    let e = e.to_string();
+    match e.starts_with("invalid type: null, expected f") {
+        true => format!("{e} (a NaN or ±∞ is sent as null: JSON has neither)"),
+        false => e,
+    }
 }
 
 #[doc(hidden)]

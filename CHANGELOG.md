@@ -194,6 +194,10 @@ version may break things.
   lost too: a `use_key_claim` whose component went in it stayed in the
   page and took its key (a claimed Space ate the spaces typed in a field).
   Only an element it observed is let go now.
+- A method's argument that didn't decode was refused unnamed (`bad
+  arguments: invalid type: null, expected f64`). The refusal names it
+  (`bad arguments: r: …`), and a float found `null` says a NaN or ±∞ is
+  sent as null; a wrong count says how many the method takes, and which.
 - In `rsx!` a string an attribute's or a prop's value ends in (an `if`'s
   or `else`'s, a `match` arm's, a block's last) showed its `{name}`s as
   written: `"aria-label": if open { "Hide {c.name}" } else { "Show {c.name}" }`

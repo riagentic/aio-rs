@@ -160,6 +160,35 @@ fn calls_by_name_check_names_and_args() {
     assert!(h.call("helper", serde_json::Value::Null).is_err());
 }
 
+#[cell]
+pub struct Circle {
+    pub r: f64,
+}
+
+#[methods]
+impl Circle {
+    pub fn set(&mut self, at: u32, r: f64) {
+        self.r = r + at as f64;
+    }
+}
+
+/// A refused argument is named; a NaN or ±∞ (sent as `null`) is said.
+#[test]
+fn a_bad_argument_is_named_and_a_nan_is_said() {
+    let h = Handle::<Circle>::memory();
+    let e = h.set(1, f64::NAN).unwrap_err().why;
+    assert_eq!(e, "bad arguments: r: invalid type: null, expected f64 (a NaN or ±∞ is sent as null: JSON has neither)");
+    assert!(h.set(1, f64::INFINITY).is_err());
+    let e = h.call("set", serde_json::json!(["x", 2.0])).unwrap_err().why;
+    assert_eq!(e, "bad arguments: at: invalid type: string \"x\", expected u32");
+    let e = h.call("set", serde_json::json!([1])).unwrap_err().why;
+    assert_eq!(e, "bad arguments: 2 expected (at, r), 1 given");
+    let e = h.call("set", serde_json::json!({ "at": 1 })).unwrap_err().why;
+    assert_eq!(e, "bad arguments: 2 expected (at, r), not in an array");
+    assert_eq!(h.set(1, 2.5), Ok(()));
+    assert_eq!(h.state().r, 3.5);
+}
+
 #[test]
 fn survives_reopen_with_recorded_inputs() {
     let (_d, p) = tmp();
