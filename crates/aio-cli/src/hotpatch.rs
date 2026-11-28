@@ -773,7 +773,7 @@ fn cargo_fat(req: &Request, session: bool) -> Result<(Cargoed, std::fs::File), R
     let previous = std::fs::read_to_string(rustc_dir.join(format!("{tip}.bin.json"))).ok();
     let out_dir = previous.as_deref().and_then(Rustc::from_json).and_then(|r| r.out_dir());
     if let (Some(dir), false) = (&out_dir, unrecorded.is_empty()) {
-        bust(&dir.with_file_name(".fingerprint"), &req.bin, &unrecorded);
+        bust(&dir.with_file_name(exe_name(&req.bin)), &unrecorded);
     }
     if let Some(dir) = &out_dir {
         set_aside(&dir.with_file_name(exe_name(&req.bin)));
@@ -793,7 +793,7 @@ fn cargo_fat(req: &Request, session: bool) -> Result<(Cargoed, std::fs::File), R
         // A binary cargo didn't link here (another build's, a fresh target):
         // the app crate again, so its link is recorded.
         let _ = std::fs::remove_file(&link_file);
-        bust(&exe.with_file_name(".fingerprint"), &req.bin, &unrecorded);
+        bust(&exe, &unrecorded);
         exe = cargo(req, &rustc_dir, &link_file, msvc)?;
     }
     let link = read_link(&link_file)?;
@@ -1014,12 +1014,14 @@ fn stamp_of(file: &Path) -> Option<String> {
     Some(format!("{} {}", m.len(), t.as_nanos()))
 }
 
-/// Make cargo rebuild binary `bin` and libraries `libs`: their fingerprints
-/// (in `fingerprints`, a profile's `.fingerprint`) removed.
-fn bust(fingerprints: &Path, bin: &str, libs: &[String]) {
+/// Make cargo rebuild the binary `exe` and libraries `libs`: their
+/// fingerprints (in the profile's `.fingerprint`, a binary's by its own
+/// name, hyphens kept) removed.
+fn bust(exe: &Path, libs: &[String]) {
+    let bin = exe.file_stem().unwrap_or_default().to_string_lossy();
     let mut marks = vec![format!("bin-{bin}")];
     marks.extend(libs.iter().map(|l| format!("lib-{l}")));
-    for e in std::fs::read_dir(fingerprints).into_iter().flatten().flatten() {
+    for e in std::fs::read_dir(exe.with_file_name(".fingerprint")).into_iter().flatten().flatten() {
         if marks.iter().any(|m| e.path().join(m).is_file()) {
             let _ = std::fs::remove_dir_all(e.path());
         }
@@ -2132,9 +2134,7 @@ fn replay_libs(fat: &mut Fat, libs: &BTreeSet<String>) -> Result<(), Refused> {
         }
     }
     let names: Vec<String> = libs.iter().filter_map(|k| k.strip_suffix(".lib")).map(String::from).collect();
-    if let Some(dir) = fat.crates.get(&format!("{}.bin", fat.tip)).and_then(|a| a.out_dir()) {
-        bust(&dir.with_file_name(".fingerprint"), &fat.tip, &names);
-    }
+    bust(&fat.exe, &names);
     fat.modified.extend(libs.iter().cloned());
     Ok(())
 }
@@ -3154,6 +3154,20 @@ mod tests {
         assert!(!reusable(false, Some("1 2"), true, None), "a link that never finished");
         assert!(!reusable(false, None, true, None), "no link recorded");
         assert!(!reusable(false, Some("1 2"), false, Some("1 2")), "the app's call not recorded");
+    }
+
+    #[test]
+    fn a_bust_removes_the_binarys_fingerprint_by_its_hyphened_name() {
+        let d = tempfile::tempdir().unwrap();
+        let fp = d.path().join(".fingerprint");
+        for (dir, mark) in [("my-app-1", "bin-my-app"), ("dep-2", "lib-dep"), ("other-3", "lib-other")] {
+            std::fs::create_dir_all(fp.join(dir)).unwrap();
+            std::fs::write(fp.join(dir).join(mark), "").unwrap();
+        }
+        bust(&d.path().join(exe_name("my-app")), &["dep".into()]);
+        assert!(!fp.join("my-app-1").exists(), "the binary's, named as cargo names it (not my_app)");
+        assert!(!fp.join("dep-2").exists());
+        assert!(fp.join("other-3").exists(), "others' kept");
     }
 
     #[test]
