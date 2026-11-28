@@ -127,7 +127,10 @@ fn log_lines(dir: &Path, n: usize) -> Out {
         }
     }
     if lines.is_empty() {
-        return Err(format!("no logs in {}", dir.display()));
+        return Err(format!(
+            "no logs in {}: the app hasn't run with this home yet (`ax dev` or `ax start` runs it)",
+            dir.display()
+        ));
     }
     Ok(lines[lines.len().saturating_sub(n)..].join("\n"))
 }

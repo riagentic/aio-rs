@@ -182,7 +182,10 @@ fn files(dir: &Path) -> Vec<std::path::PathBuf> {
 pub fn tail(dir: &Path, n: usize, f: &Filter, json: bool) -> Out {
     let text: String = files(dir).iter().filter_map(|p| std::fs::read_to_string(p).ok()).collect();
     if text.is_empty() {
-        return Err(format!("no logs in {}", dir.display()));
+        return Err(format!(
+            "no logs in {}: the app hasn't run with this home yet (`ax dev` or `ax start` runs it)",
+            dir.display()
+        ));
     }
     let kept: Vec<Vec<String>> = events(&text.lines().collect::<Vec<_>>()).into_iter().filter(|e| f.keeps(e)).collect();
     let shown = &kept[kept.len().saturating_sub(n)..];
