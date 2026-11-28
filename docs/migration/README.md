@@ -294,6 +294,18 @@ cad.start`; Rust calls it `h.start_cad(..)` (`act!(start_cad(..))`).
 | `aio/state-core` | aio-rs's JS client (`/__aio/client.js`, `aio-rs-client`), its React and Solid bindings, `ax tsgen` ([JS client](../clients/js.md)) |
 | `aio/jsx-runtime`, `aio/air/compat` | not needed |
 
+### JavaScript's numbers
+
+Output a TS app built from numbers (an SVG path, a label, a file) stays
+byte-identical with `aio::compat::js`, where Rust's `{:.1}` would differ
+(a tie to even, `-0.0`, no exponent from 1e21):
+
+| aio (TS) | aio-rs |
+|---|---|
+| `x.toFixed(d)` | `aio::compat::js::to_fixed(x, d)` |
+| `Math.round(x)` | `aio::compat::js::round(x)` |
+| `String(x)`, `` `${x}` `` | `aio::compat::js::number(x)` |
+
 ### Keys
 
 | aio | aio-rs |

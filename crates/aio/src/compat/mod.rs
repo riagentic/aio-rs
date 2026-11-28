@@ -3,7 +3,8 @@
 //! Every native build has [`data`]: reading and writing a ported app's
 //! `state.db` in aio's layout (`aio_kv`, `#[aio_cell]` slices, the home
 //! claim; docs/migration/data.md) and [`scatter`], the safe one-time move
-//! of an app's older layout into its home (`[home] moved`). Feature `compat`
+//! of an app's older layout into its home (`[home] moved`). Every build has
+//! [`js`]: numbers written as JavaScript writes them. Feature `compat`
 //! adds the rest: aio's protocol v3 on `/ws` for aio pages and tools, an
 //! aio-rs app calling an aio app ([`AioLink`]; on this machine as itself,
 //! proven: [`AioPeer`]), aio's lock record and local socket ([`local`]) and
@@ -14,6 +15,7 @@
 pub(crate) mod crdt;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod data;
+pub mod js;
 #[cfg(all(feature = "compat", feature = "server", not(target_arch = "wasm32")))]
 mod peer;
 #[cfg(all(feature = "compat", feature = "server", not(target_arch = "wasm32")))]

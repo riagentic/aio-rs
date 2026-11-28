@@ -126,6 +126,12 @@ version may break things.
   as before (side by side was no faster on a loaded machine).
   `AIO_TEST_TIMEOUT` (seconds, 30) is how long the test browser may take
   to answer one call.
+- `aio::compat::js`: numbers as JavaScript writes them, for a port of a
+  TS app whose output (an SVG path, a label) must stay byte-identical:
+  `to_fixed(x, d)` (`toFixed`: a tie away from zero, `-0` as `0`),
+  `round(x)` (`Math.round`: a tie towards +∞, `-0` kept) and `number(x)`
+  (`String(x)`: `1e+21`, `NaN`, `Infinity`). Checked against node on
+  200 000 random numbers.
 
 ### Changed
 
@@ -258,6 +264,27 @@ version may break things.
   takes a `u64`. Past 2^32 scripts the `u32` counter wrapped to 0, the id
   of a script that keeps no reply. They go to the page as LEB128 and come
   back as an `f64`, as node ids do; the web build is 155 bytes smaller.
+- The desktop window's runtime runs on two worker threads instead of one
+  per core: 30 fewer threads and 0.5 MB less memory in the app's process
+  on a 32-core machine; boot time unchanged.
+- `ax dev` with nothing changed since the last build runs it without a
+  cargo run first.
+- `ax upgrade` runs a release's files from a new folder only its user can
+  write; it used a predictable name in the shared temp folder, where
+  another user could swap the install script between its check and its run.
+- An app bundle's `install.sh` and `uninstall.sh` say `[app] name` as
+  written: `$`, backticks or `$(…)` in it no longer run, or stop the
+  install halfway.
+- An app's Android signing key is made with keytool reading its password
+  from the key's file, never its command line.
+- A release web build whose wasm holds the build machine's home path is
+  refused, as the desktop binary already was.
+- ax reads, scales and writes PNGs itself (an app's icon and splash, `ax
+  shot`'s screenshots): the `image` crate is gone, 10 crates fewer in ax's
+  build.
+- `ax smoke` and `ax build --smoke` end as soon as nothing of the app runs
+  after its stop, up to 3 s sooner each.
+- **Breaking:** `aio::patch::js_number` is `aio::compat::js::number`.
 
 ### Fixed
 
@@ -678,6 +705,10 @@ version may break things.
   too. The pages open at once on the machine, across test binaries and
   runs, are now as many as there were CPUs free (13 of 13 passed), and
   the failure says how busy the machine was and what to do.
+- A number written as JavaScript writes it (`js_digest`, a page's
+  digest) took the upper of two shortest neighbours equally near an exact
+  tie (`2.2727432250976563`); JavaScript takes the even one (`…62`), so
+  such a number's digest differed from the page's.
 
 ### Changed
 

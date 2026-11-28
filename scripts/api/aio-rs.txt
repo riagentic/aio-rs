@@ -625,6 +625,9 @@ aio::compat::data::refusal: fn refusal(app: &str, home: &std::path::Path, user: 
 aio::compat::data::replaying: fn replaying() -> Option<&'static str>
 aio::compat::data::resolve: fn resolve(app: &str, home: Option<&str>, profile: Option<&str>, apps_dir: Option<&std::path::Path>, user: &std::path::Path) -> Result<(std::path::PathBuf, Option<String>), String>
 aio::compat::data::retire: fn retire(data: &std::path::Path, names: &[String]) -> io::Result<Vec<std::path::PathBuf>>
+aio::compat::js::number: fn number(x: f64) -> String
+aio::compat::js::round: fn round(x: f64) -> f64
+aio::compat::js::to_fixed: fn to_fixed(x: f64, digits: u8) -> String
 aio::compat::local::serve: fn serve(id: &str, data: &std::path::Path, profile: Option<&str>, cell: &'static str, addr: String)
 aio::compat::scatter::Layout.cwd: std::path::PathBuf
 aio::compat::scatter::Layout.data: std::path::PathBuf
@@ -1847,7 +1850,6 @@ aio::patch::apply: fn apply(v: &mut serde_json::Value, ops: &[Op]) -> Result<(),
 aio::patch::diff: fn diff(old: &serde_json::Value, new: &serde_json::Value) -> Vec<Op>
 aio::patch::digest: fn digest(v: &serde_json::Value) -> String
 aio::patch::js_digest: fn js_digest(v: &serde_json::Value) -> String
-aio::patch::js_number: fn js_number(x: f64) -> String
 aio::patch::said: fn said(old: &serde_json::Value, ops: &[Op]) -> String
 aio::paths::AppDirs.cache: std::path::PathBuf
 aio::paths::AppDirs.data: std::path::PathBuf
@@ -4414,6 +4416,7 @@ mod aio::colors
 mod aio::columns
 mod aio::compat
 mod aio::compat::data
+mod aio::compat::js
 mod aio::compat::local
 mod aio::compat::scatter
 mod aio::config
