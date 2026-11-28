@@ -565,7 +565,35 @@ pub struct Context {
 type Snap = Box<dyn Fn() -> Option<Value> + Send + Sync>;
 /// Each cell: its id, whether its state is withheld (`#[redact]`), its state.
 static CELLS: Mutex<Vec<(&'static str, bool, Snap)>> = Mutex::new(Vec::new());
-static CALLS: Mutex<std::collections::VecDeque<Value>> = Mutex::new(std::collections::VecDeque::new());
+static CALLS: Mutex<std::collections::VecDeque<Called>> = Mutex::new(std::collections::VecDeque::new());
+
+/// A call of the timeline as kept: its JSON is made when it is read, not
+/// on every call.
+struct Called {
+    at: i64,
+    cell: &'static str,
+    method: String,
+    took: std::time::Duration,
+    id: u64,
+    refused: Option<String>,
+    /// Masked and cut already: they are kept only with `[feedback] args`.
+    args: Option<String>,
+}
+
+impl Called {
+    fn json(&self) -> Value {
+        let ms = (self.took.as_secs_f64() * 1e6).round() / 1e3;
+        let call = format!("{}.{}", self.cell, self.method);
+        let mut e = json!({ "at": crate::log::stamp(self.at), "call": call, "ms": ms, "id": self.id });
+        if let Some(r) = &self.refused {
+            e["refused"] = cut(&redact(r), 200).into();
+        }
+        if let Some(a) = &self.args {
+            e["args"] = a.as_str().into();
+        }
+        e
+    }
+}
 
 /// A cell of the app's own (`Source::open` does): its saved state goes in
 /// every report from now on, unless `withheld` (it has `#[redact]` methods).
@@ -584,21 +612,22 @@ pub(crate) fn own(id: &str) -> bool {
 /// ([`timeline`]) and go in reports; its arguments (`args`) only with
 /// `[feedback] args` (they may be anything the user typed).
 pub(crate) fn called(
-    cell: &str,
+    cell: &'static str,
     method: &str,
     at: i64,
     took: std::time::Duration,
     refused: Option<&str>,
     args: Option<&Value>,
 ) {
-    let ms = (took.as_secs_f64() * 1e6).round() / 1e3;
-    let mut e = json!({ "at": crate::log::stamp(at), "call": format!("{cell}.{method}"), "ms": ms, "id": crate::log::call_id() });
-    if let Some(r) = refused {
-        e["refused"] = cut(&redact(r), 200).into();
-    }
-    if let Some(a) = args {
-        e["args"] = cut(&redact(&a.to_string()), 1024).into();
-    }
+    let e = Called {
+        at,
+        cell,
+        method: method.into(),
+        took,
+        id: crate::log::call_id(),
+        refused: refused.map(String::from),
+        args: args.map(|a| cut(&redact(&a.to_string()), 1024)),
+    };
     let mut c = CALLS.lock().unwrap_or_else(|e| e.into_inner());
     if c.len() == TIMELINE {
         c.pop_front();
@@ -609,7 +638,7 @@ pub(crate) fn called(
 /// The newest calls, oldest first, live (aio's dispatch timeline): when,
 /// which, how long it took (`ms`), and a refusal's reason.
 pub fn timeline() -> Vec<Value> {
-    CALLS.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
+    CALLS.lock().unwrap_or_else(|e| e.into_inner()).iter().map(Called::json).collect()
 }
 
 /// The app's cells by the size of their saved state, biggest first: what a
