@@ -20,7 +20,10 @@ fn an_added_cell_and_server_functions_build_and_pass_their_tests() {
     // Beside the checkout, as `--aio` needs (scripts/parity's folder too).
     std::fs::create_dir_all(root.join("target")).unwrap();
     let d = tempfile::Builder::new().prefix("aio-add-").tempdir_in(root.join("target")).unwrap();
-    let target = std::env::var_os("AIO_PARITY_TARGET").map_or_else(|| root.join("target").join("parity"), Into::into);
+    // Its builds where scripts/parity's go: AIO_PARITY_TARGET, else `parity` in the build folder.
+    let builds =
+        std::env::var_os("CARGO_TARGET_DIR").filter(|d| !d.is_empty()).map_or_else(|| root.join("target"), Into::into);
+    let target = std::env::var_os("AIO_PARITY_TARGET").map_or_else(|| builds.join("parity"), Into::into);
     let run = |dir: &Path, args: &[&str]| {
         let mut c = Command::new(env!("CARGO_BIN_EXE_ax"));
         c.args(args).current_dir(dir).env("AIORT_NO_WARM", "1").env_remove("RUSTUP_TOOLCHAIN").env_remove("CARGO");
