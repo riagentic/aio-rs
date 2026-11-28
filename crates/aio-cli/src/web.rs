@@ -1624,6 +1624,27 @@ pub(crate) mod browser {
 
     const KEY: &str = "a-long-random-app-key-for-tests";
 
+    /// The folder test page `name` is built in, `files` written there
+    /// where they changed, held by this test until the guard drops. The
+    /// same folder on every run, in this binary's target dir: a release
+    /// build's flags name its folder (`--remap-path-prefix`), so a new one
+    /// for each test built every dependency again (24 s a test).
+    pub(super) fn page_dir(name: &str, files: &[(&str, &[u8])]) -> (PathBuf, std::sync::MutexGuard<'static, ()>) {
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        // `<target>/<profile>/deps/<this binary>`.
+        let exe = std::env::current_exe().unwrap();
+        let page = exe.ancestors().nth(3).unwrap().join("aio-web-tests").join(name);
+        for (f, bytes) in files {
+            let at = page.join(f);
+            if std::fs::read(&at).ok().as_deref() != Some(*bytes) {
+                std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+                std::fs::write(&at, bytes).unwrap();
+            }
+        }
+        (page, one)
+    }
+
     /// The test page's site, built and bound into `dir/site`; `None` (said)
     /// without the wasm32 target or the right wasm-bindgen.
     fn site(dir: &Path) -> Option<PathBuf> {
@@ -1633,8 +1654,6 @@ pub(crate) mod browser {
             skipped("no wasm32 target");
             return None;
         }
-        let page = dir.join("page");
-        std::fs::create_dir_all(page.join("src")).unwrap();
         // aio-rs as this checkout has it, at the versions its lock has.
         let aio = Path::new(env!("CARGO_MANIFEST_DIR")).join("../aio");
         let manifest = format!(
@@ -1645,17 +1664,20 @@ pub(crate) mod browser {
              web-sys = {{ version = \"0.3\", features = [\"Location\", \"Window\"] }}\n\n[workspace]\n",
             aio.display().to_string()
         );
-        for (f, text) in [
-            ("Cargo.toml", manifest.as_str()),
-            ("Cargo.lock", include_str!("../../../Cargo.lock")),
-            ("rust-toolchain.toml", include_str!("../../../rust-toolchain.toml")),
-            ("src/lib.rs", include_str!("web/page.rs")),
-            ("src/board.rs", include_str!("web/board.rs")),
-            ("src/tally.rs", include_str!("web/tally.rs")),
-            ("src/view.rs", include_str!("web/view.rs")),
-        ] {
-            std::fs::write(page.join(f), text).unwrap();
-        }
+        let (page, _one) = page_dir(
+            "webpage",
+            &[
+                ("Cargo.toml", manifest.as_bytes()),
+                ("Cargo.lock", include_bytes!("../../../Cargo.lock")),
+                ("rust-toolchain.toml", include_bytes!("../../../rust-toolchain.toml")),
+                ("src/lib.rs", include_bytes!("web/page.rs")),
+                ("src/board.rs", include_bytes!("web/board.rs")),
+                ("src/tally.rs", include_bytes!("web/tally.rs")),
+                ("src/view.rs", include_bytes!("web/view.rs")),
+                ("splash.png", include_bytes!("../../aio/tests/fixtures/splash.png")),
+                ("media/hi there.txt", b"hi"),
+            ],
+        );
         let target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| page.join("target"), PathBuf::from);
         let app = App {
             id: "web-test".into(),
@@ -1678,9 +1700,6 @@ pub(crate) mod browser {
              [build.splash]\nimage = \"splash.png\"\ntext = \"Starting {title}\"\nmin_ms = 300",
         )
         .unwrap();
-        std::fs::write(page.join("splash.png"), include_bytes!("../../aio/tests/fixtures/splash.png")).unwrap();
-        std::fs::create_dir_all(page.join("media")).unwrap();
-        std::fs::write(page.join("media/hi there.txt"), "hi").unwrap();
         assert_eq!(pack(&app, &cfg, &page, &out, "", false).unwrap(), Vec::<String>::new());
         let index = std::fs::read_to_string(out.join("index.html")).unwrap();
         assert!(index.contains("<body>\n<style>#aio-splash{") && index.contains("<p>Starting Web test</p>"));
@@ -2448,8 +2467,6 @@ mod browser_air {
             skipped("no wasm32 target");
             return None;
         }
-        let page = dir.join("page");
-        std::fs::create_dir_all(page.join("src")).unwrap();
         let aio = Path::new(env!("CARGO_MANIFEST_DIR")).join("../aio");
         let manifest = format!(
             "[package]\nname = \"airpage\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n\n\
@@ -2458,14 +2475,15 @@ mod browser_air {
              wasm-bindgen = \"0.2\"\n\n[workspace]\n",
             aio.display().to_string()
         );
-        for (f, text) in [
-            ("Cargo.toml", manifest.as_str()),
-            ("Cargo.lock", include_str!("../../../Cargo.lock")),
-            ("rust-toolchain.toml", include_str!("../../../rust-toolchain.toml")),
-            ("src/lib.rs", include_str!("web/air.rs")),
-        ] {
-            std::fs::write(page.join(f), text).unwrap();
-        }
+        let (page, _one) = super::browser::page_dir(
+            "airpage",
+            &[
+                ("Cargo.toml", manifest.as_bytes()),
+                ("Cargo.lock", include_bytes!("../../../Cargo.lock")),
+                ("rust-toolchain.toml", include_bytes!("../../../rust-toolchain.toml")),
+                ("src/lib.rs", include_bytes!("web/air.rs")),
+            ],
+        );
         let target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| page.join("target"), PathBuf::from);
         let app = App {
             id: "air-web-test".into(),
@@ -2635,8 +2653,6 @@ mod browser_split {
             skipped("no wasm32 target");
             return None;
         }
-        let page = dir.join("page");
-        std::fs::create_dir_all(page.join("src")).unwrap();
         let aio = Path::new(env!("CARGO_MANIFEST_DIR")).join("../aio");
         let manifest = format!(
             "[package]\nname = \"splitpage\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n\n\
@@ -2645,14 +2661,15 @@ mod browser_split {
              wasm-bindgen = \"0.2\"\njs-sys = \"0.3\"\n\n[workspace]\n",
             aio.display().to_string()
         );
-        for (f, text) in [
-            ("Cargo.toml", manifest.as_str()),
-            ("Cargo.lock", include_str!("../../../Cargo.lock")),
-            ("rust-toolchain.toml", include_str!("../../../rust-toolchain.toml")),
-            ("src/lib.rs", include_str!("web/lazy.rs")),
-        ] {
-            std::fs::write(page.join(f), text).unwrap();
-        }
+        let (page, _one) = super::browser::page_dir(
+            "splitpage",
+            &[
+                ("Cargo.toml", manifest.as_bytes()),
+                ("Cargo.lock", include_bytes!("../../../Cargo.lock")),
+                ("rust-toolchain.toml", include_bytes!("../../../rust-toolchain.toml")),
+                ("src/lib.rs", include_bytes!("web/lazy.rs")),
+            ],
+        );
         let target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| page.join("target"), PathBuf::from);
         let app = App {
             id: "split-test".into(),
