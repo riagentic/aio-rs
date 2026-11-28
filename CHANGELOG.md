@@ -200,6 +200,9 @@ version may break things.
   let n = h.pending(None); async move { .. } }`) ran as the runtime
   started it, under the cell's locks, and any use of the cell there
   (`pending`, `busy`, a call) hung the call that asked for the effect.
+- Two `aio::deciding::start()` holds at once (a picker over a dialog)
+  keep a server fn call's clock held until both end: the first to end
+  started its clock again, and it could time out under the open one.
 
 ## [0.5.0] - 2026-11-26
 
