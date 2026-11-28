@@ -77,8 +77,9 @@ async fn status() -> io::Result<String> {
 ```
 
 A device's packets are its own: `read` asks for `max` bytes rounded up to
-whole packets of the endpoint and returns what the device sent (a short
-packet ends it early). Endpoint types come from the interface's
+whole packets of the endpoint (16 MiB at most: Linux's limit for all of a
+program's transfers) and returns what the device sent (a short packet ends
+it early). Endpoint types come from the interface's
 descriptor: bulk and interrupt endpoints read and write the same way.
 
 ## Timeouts and cancelling

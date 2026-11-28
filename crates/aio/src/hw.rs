@@ -330,8 +330,8 @@ impl Interface {
     }
 
     /// One transfer in from bulk or interrupt endpoint `endpoint` (`0x81`):
-    /// up to `max` bytes (rounded up to whole packets), what the device
-    /// sent. `TimedOut` after `timeout`: the transfer stays queued, and
+    /// up to `max` bytes (rounded up to whole packets; 16 MiB at most),
+    /// what the device sent. `TimedOut` after `timeout`: the transfer stays queued, and
     /// the next read on the endpoint gets its bytes.
     pub async fn read(&self, endpoint: u8, max: usize, timeout: Duration) -> io::Result<Vec<u8>> {
         let i = self.iface.clone();
@@ -612,10 +612,15 @@ pub(crate) fn endpoint(endpoints: &[(u8, usize)], number: u8, address: u8, input
     })
 }
 
-/// `max` bytes as whole packets of `size` (at least one). Pure.
+/// The most one read asks for: a program's transfers hold 16 MiB in all
+/// on Linux (usbfs's default `usbfs_memory_mb`).
+const READ_MAX: usize = 16 << 20;
+
+/// `max` bytes (at most [`READ_MAX`]) as whole packets of `size` (at least one). Pure.
 #[cfg_attr(not(any(feature = "testing", not(target_arch = "wasm32"))), allow(dead_code))]
 pub(crate) fn packets(max: usize, size: usize) -> usize {
-    max.div_ceil(size.max(1)).max(1) * size.max(1)
+    let size = size.max(1);
+    max.min(READ_MAX).div_ceil(size).max(1) * size
 }
 
 #[cfg(test)]
@@ -676,6 +681,9 @@ mod tests {
     fn a_read_asks_whole_packets() {
         assert_eq!((packets(1, 64), packets(64, 64), packets(65, 64), packets(0, 64)), (64, 64, 128, 64));
         assert_eq!(packets(10, 0), 10, "a size of 0 (a broken descriptor) is no division by zero");
+        // "Whatever comes" asks the most a read may, never an overflow.
+        assert_eq!(packets(usize::MAX, 64), READ_MAX);
+        assert_eq!(packets(usize::MAX, 1000), READ_MAX.div_ceil(1000) * 1000);
     }
 
     #[test]
