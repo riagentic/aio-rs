@@ -93,18 +93,12 @@ impl<T: Cell> Handle<T> {
     /// is saved after each call; another starts fresh), its `restore` run.
     pub fn saved(app: &str) -> Self {
         let key = T::PERSIST.then(|| storage::key(app, T::ID));
-        let doc = key.as_deref().and_then(|k| storage::load(&super::Local, k, super::say));
-        let sched = doc.as_ref().filter(|d| d.cell == T::ID).map(|d| d.sched.clone()).unwrap_or_default();
-        let st = match doc {
-            Some(d) if d.cell == T::ID => match T::migrate(d.view, d.v) {
-                Ok(st) => st.restore(),
-                Err(e) => {
-                    super::say(&format!("{}: the saved state can't be read ({e}); starting fresh", T::ID));
-                    T::default()
-                }
-            },
-            _ => T::default(),
-        };
+        let doc = key.as_deref().and_then(|k| Some((k, storage::load(&super::Local, k, super::say)?)));
+        let doc = doc.filter(|(_, d)| d.cell == T::ID);
+        let sched = doc.as_ref().map(|(_, d)| d.sched.clone()).unwrap_or_default();
+        // One it can't read is kept aside first: the fresh state is saved over it.
+        let st = doc.and_then(|(k, d)| storage::migrated(&super::Local, k, d, T::migrate, super::say));
+        let st = st.map_or_else(T::default, |st: T| st.restore());
         Self::new(st, key, sched)
     }
 

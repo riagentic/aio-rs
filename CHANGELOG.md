@@ -88,6 +88,10 @@ version may break things.
   running (a browser `xdg-open` started, a daemon) kept whoever read the
   app's stderr (`ax dev`, a supervisor) waiting until it ended. They are
   close-on-exec now.
+- A page cell (`#[cell(persist)]` in `ax build --web`) whose saved state its
+  `migrate` refused started fresh and saved over it at its first call. The
+  state it held is kept at `<key>.unread-v<n>` in the page's storage first
+  now, and said.
 - A page script still running when its view ended (a listener that never
   returns: `use_dark`'s, an island's) was dropped by the views alone: the
   page kept it and went on sending what it heard. The page is told now

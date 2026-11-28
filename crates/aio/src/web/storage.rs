@@ -166,6 +166,33 @@ pub fn load(kv: &impl Kv, key: &str, say: impl Fn(&str)) -> Option<Doc> {
     }
 }
 
+/// A page cell's state from its document `d` at `key` by `migrate` (the
+/// cell's own); one it can't read is kept at `<key>.unread-v<n>` (then
+/// `-2`…) and said, then `None`: the fresh state the cell starts with then
+/// is saved over `key`, never over what it held.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) fn migrated<T>(
+    kv: &impl Kv,
+    key: &str,
+    d: Doc,
+    migrate: impl FnOnce(Value, u32) -> Result<T, String>,
+    say: impl Fn(&str),
+) -> Option<T> {
+    let (cell, v) = (d.cell.clone(), d.v);
+    let e = match migrate(d.view, v) {
+        Ok(st) => return Some(st),
+        Err(e) => e,
+    };
+    let aside = free(kv, format!("{key}.unread-v{v}"));
+    let kept = match kv.get(key).map(|raw| kv.set(&aside, &raw)) {
+        Some(Ok(())) => format!("it is kept at \"{aside}\""),
+        Some(Err(e)) => format!("it could not be kept ({e})"),
+        None => "nothing was kept".into(),
+    };
+    say(&format!("{cell}: the saved state (version {v}) can't be read ({e}); starting fresh: {kept}"));
+    None
+}
+
 /// `d` (at `key`) when it is cell `cell`'s at version `v`; else `None`,
 /// and calls still waiting in it are kept at `<key>.orphan-v<n>` (then
 /// `-2`, `-3`…) and said
@@ -482,6 +509,27 @@ mod tests {
         save(&kv, K, doc("ann", 2, vec![]), &["a1".to_string()].into(), |_| {}).unwrap();
         save(&kv, K, doc("bob", 5, vec![q("b1", 2)]), &none(), |_| {}).unwrap();
         assert_eq!(load(&kv, K, |_| {}).unwrap().user, "bob");
+    }
+
+    #[test]
+    fn a_saved_state_the_cell_cant_read_is_kept_aside_before_it_starts_fresh() {
+        let kv = Map::default();
+        let doc = |view| Doc { cell: "todos".into(), v: 3, view, ..Doc::default() };
+        let raw = serde_json::to_string(&doc(serde_json::json!({ "n": "x" }))).unwrap();
+        kv.set("aio.app:todos", &raw).unwrap();
+        let said = RefCell::new(vec![]);
+        let say = |s: &str| said.borrow_mut().push(s.to_string());
+        let read = |v: Value, _| v["n"].as_u64().ok_or_else(|| "n is not a number".to_string());
+        assert_eq!(migrated(&kv, "aio.app:todos", doc(serde_json::json!({ "n": 4 })), read, say), Some(4));
+        assert!(said.borrow().is_empty() && kv.keys().len() == 1);
+        assert_eq!(migrated(&kv, "aio.app:todos", doc(serde_json::json!({ "n": "x" })), read, say), None);
+        assert_eq!(kv.get("aio.app:todos.unread-v3").as_deref(), Some(raw.as_str()), "never lost");
+        assert!(said.borrow()[0].starts_with("todos: the saved state (version 3) can't be read (n is not a number)"));
+        assert!(said.borrow()[0].ends_with("kept at \"aio.app:todos.unread-v3\""), "{:?}", said.borrow());
+        // Again (the fresh state saved, then unread again): never over the first.
+        migrated(&kv, "aio.app:todos", doc(serde_json::json!({ "n": "y" })), read, say);
+        assert!(kv.get("aio.app:todos.unread-v3-2").is_some());
+        assert!(orphans(&kv, "app", &[]).is_empty(), "no calls waiting in it: no orphan");
     }
 
     #[test]
