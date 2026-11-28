@@ -63,9 +63,10 @@ match, aio-rs's releases (exit 1: drift); version: every aio-rs
 dependency moved to that release (0.4.0), main (the branch tip), latest
 (the newest in the app's major; --major: any) or an aio-rs checkout's
 folder (this machine only), Cargo.lock following; all or nothing; a
-move to an aio-rs that removed what the app uses is refused, each use
-named (file:line: item, from the releases' API listings), nothing
-changed (--force: moved all the same); <app>: its name or folder, left
+move to an aio-rs that removed what the app uses (a path or use that
+resolves to it) is refused, each use named (file:line: item, from the
+releases' API listings), nothing changed (--force: moved all the same;
+a call on a value is a maybe, said); <app>: its name or folder, left
 out inside it",
     ),
     v(

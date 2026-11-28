@@ -340,6 +340,16 @@ version may break things.
 
 ### Fixed
 
+- `ax pin`'s preflight refused a move for names, not uses: any line
+  naming a removed item's last name counted (`s.trim()` for a removed
+  `runtime::trim`, a `"Tab"` string, a local `mod place`), so `--force`
+  was the norm. It reads the app's Rust with syn now: a use is a path or
+  `use` that resolves to the item (in full, through a `use`'s name,
+  rename or module, a glob's unshadowed bare name, a struct literal's
+  field, an `impl Trait for`'s item). A method call or field on a value
+  is a maybe, said and not refused (`removedMaybeInUse` in `--json`). A
+  listing item whose generics or bounds changed no longer counts as
+  removed.
 - Two nested displays (`ax start`, `ax dev`, `ax build --smoke`) started
   at once could take one display number, and one that ended removed the
   socket of the next server on its number: they now start one at a time

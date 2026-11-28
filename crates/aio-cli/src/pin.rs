@@ -518,14 +518,24 @@ pub fn pin(
             return Err(format!("{e}\nnothing changed"));
         }
     };
-    // aio's preflight: what the app uses that the target removed, named
-    // before the move stays; nothing changed unless --force.
-    let gone = match (api_was, api(root)) {
+    // aio's preflight: what the app surely uses that the target removed,
+    // named before the move stays; nothing changed unless --force. A
+    // maybe (a call on a value) is said, not refused: cargo check tells.
+    let (gone, maybe) = match (api_was, api(root)) {
         (Ok(was), Ok(now)) => uses(root, &was.difference(&now).cloned().collect()),
         (Err(e), _) | (_, Err(e)) => {
             eprintln!("! no preflight of removed APIs ({e}): cargo check names any");
-            vec![]
+            (vec![], vec![])
         }
+    };
+    let maybe_said = |pad: &str| {
+        if maybe.is_empty() {
+            return String::new();
+        }
+        format!(
+            "\n{pad}maybe (a call or field on a value of its type; cargo check tells):\n{pad}  {}",
+            maybe.join(&format!("\n{pad}  "))
+        )
     };
     if !gone.is_empty() && !force {
         for (f, _, old, _) in &was {
@@ -536,8 +546,9 @@ pub fn pin(
             None => _ = std::fs::remove_file(root.join("Cargo.lock")),
         }
         return Err(format!(
-            "{to} removed what the app uses:\n{}\nnothing changed: move those first, or --force (cargo check then names each)",
-            gone.join("\n")
+            "{to} removed what the app uses:\n{}{}\nnothing changed: move those first, or --force (cargo check then names each)",
+            gone.join("\n"),
+            maybe_said("")
         ));
     }
     let lock = std::fs::read_to_string(root.join("Cargo.lock")).map(|t| locked(&t)).unwrap_or_default();
@@ -557,6 +568,7 @@ pub fn pin(
             "note": note,
             "movedBack": back,
             "removedInUse": gone,
+            "removedMaybeInUse": maybe,
         })
         .to_string());
     }
@@ -571,6 +583,7 @@ pub fn pin(
     if !gone.is_empty() {
         out.push_str(&format!("\n  --force: the app uses what it removed:\n    {}", gone.join("\n    ")));
     }
+    out.push_str(&maybe_said("  "));
     if let Some(b) = built {
         let c = b.commit.as_deref().map_or(String::new(), |c| format!(" @ {}", &c[..c.len().min(7)]));
         out.push_str(&format!("\n  Cargo.lock: aio-rs {}{c}", b.version));
@@ -593,12 +606,20 @@ pub fn pin(
 /// `aio::By::User`, `aio::Backoff.base`), from its `scripts/api/*.txt`.
 pub type Api = std::collections::BTreeSet<String>;
 
-/// The items an API listing names (pure): each line's path, before its
-/// `: ` signature or its `(` fields.
+/// The items an API listing names (pure): each line's path, its kind
+/// word, generics, `!`, `: ` signature and `(` fields aside (`struct
+/// aio::ui::Tab<T>`: `aio::ui::Tab`); an `impl` line names none.
 pub fn api_items(text: &str) -> Api {
     text.lines()
-        .map(|l| l.split(": ").next().unwrap_or_default().split('(').next().unwrap_or_default().trim().to_string())
-        .filter(|i| !i.is_empty())
+        .filter(|l| !l.starts_with("impl "))
+        .filter_map(|l| {
+            let l = match l.split_once(' ') {
+                Some((kind, rest)) if kind.chars().all(|c| c.is_ascii_lowercase() || c == '_') => rest,
+                _ => l,
+            };
+            let end = l.find(|c: char| !(c.is_alphanumeric() || "_:.".contains(c))).unwrap_or(l.len());
+            Some(l[..end].trim_end_matches(':').to_string()).filter(|i| !i.is_empty())
+        })
         .collect()
 }
 
@@ -630,34 +651,291 @@ pub fn api_of(root: &Path) -> Result<Api, String> {
     Ok(all)
 }
 
-/// Where the app at `root` uses one of `removed` (`file:line: item`): a
-/// line of its Rust naming the item's last name as a word, in a file
-/// that names its type too (`Cx::now`: `Cx` and `now`; a module's item
-/// by its own name), its build output and dot folders aside.
-pub fn uses(root: &Path, removed: &Api) -> Vec<String> {
-    let word = |text: &str, w: &str| {
-        text.match_indices(w).any(|(i, _)| {
-            let ident = |c: char| c.is_alphanumeric() || c == '_';
-            !text[..i].ends_with(ident) && !text[i + w.len()..].starts_with(ident)
-        })
-    };
-    let mut out = vec![];
+/// Where the app at `root` uses one of `removed` (`file:line: item`):
+/// sure, and maybe (see [`uses_in`]); a file syn can't read aside (cargo
+/// check names what it breaks).
+pub fn uses(root: &Path, removed: &Api) -> (Vec<String>, Vec<String>) {
+    let (mut sure, mut maybe) = (vec![], vec![]);
     for file in rust_files(root) {
         let Ok(text) = std::fs::read_to_string(&file) else { continue };
+        let Ok((s, m)) = uses_in(&text, removed) else { continue };
         let rel = file.strip_prefix(root).unwrap_or(&file).to_string_lossy().replace('\\', "/");
-        for item in removed {
-            let parts: Vec<&str> = item.split(['.', ':']).filter(|p| !p.is_empty()).collect();
-            let [.., parent, last] = parts.as_slice() else { continue };
-            let typed = parent.starts_with(|c: char| c.is_ascii_uppercase());
-            if typed && !word(&text, parent) {
-                continue;
+        let at = |(l, i): (usize, String)| format!("{rel}:{l}: {i}");
+        sure.extend(s.into_iter().map(at));
+        maybe.extend(m.into_iter().map(at));
+    }
+    (sure, maybe)
+}
+
+/// Uses at a line: `(line, item)`.
+pub type Lines = Vec<(usize, String)>;
+
+/// What the Rust in `text` uses of `removed` (pure), each item once, at
+/// its first line. Sure: a path or `use` resolves to it, or to a module
+/// or type it is in: in full, through a `use`'s name, rename or module,
+/// or a glob's bare name no item or binding of the file shadows; a struct
+/// literal's or pattern's field; an item of `impl Trait for`. Maybe: only
+/// a value's type could tell (a method call or field on a value, its type
+/// named in the file), or a glob's bare name in a macro's tokens.
+pub fn uses_in(text: &str, removed: &Api) -> Result<(Lines, Lines), String> {
+    let mut s = Scan::default();
+    syn::visit::Visit::visit_file(&mut s, &syn::parse_file(text).map_err(|e| e.to_string())?);
+    let resolve = |p: &[String]| -> Vec<(Vec<String>, bool)> {
+        if let Some(to) = s.aliases.get(&p[0]) {
+            return vec![([to, &p[1..]].concat(), false)];
+        }
+        if s.local.contains(&p[0]) {
+            return vec![];
+        }
+        let mut out: Vec<_> = s.globs.iter().map(|g| ([g, p].concat(), true)).collect();
+        if p.len() > 1 {
+            out.push((p.to_vec(), false));
+        }
+        out
+    };
+    let (mut sure, mut maybe) = (std::collections::BTreeMap::new(), std::collections::BTreeMap::new());
+    let mut named = std::collections::HashSet::new();
+    let mut mark = |line: usize, p: &[String], unsure: bool| {
+        for k in 1..=p.len() {
+            let at = p[..k].join("::");
+            if removed.contains(&at) {
+                let m = if unsure { &mut maybe } else { &mut sure };
+                let l = m.entry(at).or_insert(line);
+                *l = line.min(*l);
+                return;
             }
-            if let Some(n) = text.lines().position(|l| word(l, last)) {
-                out.push(format!("{rel}:{}: {item}", n + 1));
+            named.insert(at);
+        }
+    };
+    for (line, seen) in &s.seen {
+        match seen {
+            Seen::Use(p) => mark(*line, p, false),
+            Seen::Path(p, tokens) => {
+                for (c, glob) in resolve(p) {
+                    mark(*line, &c, *tokens && glob && p.len() == 1)
+                }
             }
+            Seen::Of(p, sep, n) => {
+                for (c, _) in resolve(p) {
+                    mark(*line, &[c.join("::") + sep + n], false)
+                }
+            }
+            Seen::Member(_) => {}
         }
     }
-    out
+    // A type's method or field by its name, the type named in the file.
+    let mut members = std::collections::HashMap::<&str, Vec<&String>>::new();
+    for item in removed {
+        let of = item.rsplit_once('.').or_else(|| {
+            item.rsplit_once("::")
+                .filter(|(t, _)| t.rsplit("::").next().is_some_and(|t| t.starts_with(|c: char| c.is_ascii_uppercase())))
+        });
+        if let Some((t, m)) = of
+            && named.contains(t)
+        {
+            members.entry(m).or_default().push(item);
+        }
+    }
+    for (line, seen) in &s.seen {
+        let Seen::Member(n) = seen else { continue };
+        for item in members.get(n.as_str()).into_iter().flatten() {
+            let l = maybe.entry((*item).clone()).or_insert(*line);
+            *l = (*line).min(*l);
+        }
+    }
+    maybe.retain(|i, _| !sure.contains_key(i));
+    let lines = |m: std::collections::BTreeMap<String, usize>| {
+        let mut v: Lines = m.into_iter().map(|(i, l)| (l, i)).collect();
+        v.sort();
+        v
+    };
+    Ok((lines(sure), lines(maybe)))
+}
+
+/// What a file names, as [`uses_in`] reads it.
+#[derive(Default)]
+struct Scan {
+    /// A `use`'s name (or rename) → the path it stands for.
+    aliases: std::collections::HashMap<String, Vec<String>>,
+    /// The modules of glob `use`s.
+    globs: Vec<Vec<String>>,
+    /// The file's own items and bindings: they shadow a glob's names.
+    local: std::collections::HashSet<String>,
+    seen: Vec<(usize, Seen)>,
+}
+
+enum Seen {
+    /// A `use`'s path (a glob's: its module's).
+    Use(Vec<String>),
+    /// A path; `true`: in a macro's or attribute's tokens.
+    Path(Vec<String>, bool),
+    /// `.name` on a value: a method or a field.
+    Member(String),
+    /// A field of a struct literal or pattern (`.`), an item of `impl Trait for` (`::`).
+    Of(Vec<String>, &'static str, String),
+}
+
+fn line(s: proc_macro2::Span) -> usize {
+    s.start().line
+}
+
+impl Scan {
+    fn tree(&mut self, mut at: Vec<String>, t: &syn::UseTree) {
+        match t {
+            syn::UseTree::Path(p) => {
+                at.push(p.ident.to_string());
+                self.tree(at, &p.tree)
+            }
+            syn::UseTree::Name(n) => self.name(at, &n.ident, None),
+            syn::UseTree::Rename(r) => self.name(at, &r.ident, Some(&r.rename)),
+            syn::UseTree::Glob(g) => {
+                self.seen.push((line(g.star_token.span), Seen::Use(at.clone())));
+                self.globs.push(at)
+            }
+            syn::UseTree::Group(g) => g.items.iter().for_each(|t| self.tree(at.clone(), t)),
+        }
+    }
+
+    fn name(&mut self, mut at: Vec<String>, id: &syn::Ident, rename: Option<&syn::Ident>) {
+        if id != "self" {
+            at.push(id.to_string());
+        }
+        let local = rename.map_or_else(|| at.last().cloned().unwrap_or_default(), |r| r.to_string());
+        if local != "_" {
+            self.aliases.insert(local, at.clone());
+        }
+        self.seen.push((line(id.span()), Seen::Use(at)));
+    }
+
+    fn of(&mut self, p: &syn::Path, sep: &'static str, n: &syn::Ident) {
+        self.seen.push((line(n.span()), Seen::Of(segments(p), sep, n.to_string())));
+    }
+
+    /// A macro's or attribute's tokens: paths (`a::b`) and `.name`s, read
+    /// as tokens (what they mean is the macro's).
+    fn tokens(&mut self, ts: proc_macro2::TokenStream) {
+        use proc_macro2::TokenTree as T;
+        let v: Vec<T> = ts.into_iter().collect();
+        let mut i = 0;
+        while i < v.len() {
+            match &v[i] {
+                T::Group(g) => self.tokens(g.stream()),
+                T::Ident(id) => {
+                    let dot = i > 0 && matches!(&v[i - 1], T::Punct(p) if p.as_char() == '.');
+                    let mut p = vec![id.to_string()];
+                    while let (Some(T::Punct(a)), Some(T::Punct(b)), Some(T::Ident(n))) =
+                        (v.get(i + 1), v.get(i + 2), v.get(i + 3))
+                        && a.as_char() == ':'
+                        && a.spacing() == proc_macro2::Spacing::Joint
+                        && b.as_char() == ':'
+                    {
+                        p.push(n.to_string());
+                        i += 3;
+                    }
+                    let seen = if dot && p.len() == 1 { Seen::Member(p.remove(0)) } else { Seen::Path(p, true) };
+                    self.seen.push((line(id.span()), seen));
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+    }
+}
+
+fn segments(p: &syn::Path) -> Vec<String> {
+    p.segments.iter().map(|s| s.ident.to_string()).collect()
+}
+
+impl<'a> syn::visit::Visit<'a> for Scan {
+    fn visit_item_use(&mut self, u: &'a syn::ItemUse) {
+        self.tree(vec![], &u.tree);
+    }
+
+    fn visit_path(&mut self, p: &'a syn::Path) {
+        if let Some(s) = p.segments.first() {
+            self.seen.push((line(s.ident.span()), Seen::Path(segments(p), false)));
+        }
+        syn::visit::visit_path(self, p);
+    }
+
+    fn visit_expr_method_call(&mut self, m: &'a syn::ExprMethodCall) {
+        self.seen.push((line(m.method.span()), Seen::Member(m.method.to_string())));
+        syn::visit::visit_expr_method_call(self, m);
+    }
+
+    fn visit_expr_field(&mut self, f: &'a syn::ExprField) {
+        if let syn::Member::Named(n) = &f.member {
+            self.seen.push((line(n.span()), Seen::Member(n.to_string())));
+        }
+        syn::visit::visit_expr_field(self, f);
+    }
+
+    fn visit_expr_struct(&mut self, e: &'a syn::ExprStruct) {
+        for f in &e.fields {
+            if let syn::Member::Named(n) = &f.member {
+                self.of(&e.path, ".", n);
+            }
+        }
+        syn::visit::visit_expr_struct(self, e);
+    }
+
+    fn visit_pat_struct(&mut self, p: &'a syn::PatStruct) {
+        for f in &p.fields {
+            if let syn::Member::Named(n) = &f.member {
+                self.of(&p.path, ".", n);
+            }
+        }
+        syn::visit::visit_pat_struct(self, p);
+    }
+
+    fn visit_item_impl(&mut self, i: &'a syn::ItemImpl) {
+        if let Some((_, t, _)) = &i.trait_ {
+            for item in &i.items {
+                match item {
+                    syn::ImplItem::Fn(f) => self.of(t, "::", &f.sig.ident),
+                    syn::ImplItem::Const(c) => self.of(t, "::", &c.ident),
+                    syn::ImplItem::Type(ty) => self.of(t, "::", &ty.ident),
+                    _ => {}
+                }
+            }
+        }
+        syn::visit::visit_item_impl(self, i);
+    }
+
+    fn visit_macro(&mut self, m: &'a syn::Macro) {
+        syn::visit::visit_macro(self, m);
+        self.tokens(m.tokens.clone());
+    }
+
+    fn visit_meta_list(&mut self, m: &'a syn::MetaList) {
+        syn::visit::visit_meta_list(self, m);
+        self.tokens(m.tokens.clone());
+    }
+
+    fn visit_pat_ident(&mut self, p: &'a syn::PatIdent) {
+        self.local.insert(p.ident.to_string());
+        syn::visit::visit_pat_ident(self, p);
+    }
+
+    fn visit_item(&mut self, i: &'a syn::Item) {
+        let name = match i {
+            syn::Item::Const(x) => Some(&x.ident),
+            syn::Item::Enum(x) => Some(&x.ident),
+            syn::Item::Fn(x) => Some(&x.sig.ident),
+            syn::Item::Macro(x) => x.ident.as_ref(),
+            syn::Item::Mod(x) => Some(&x.ident),
+            syn::Item::Static(x) => Some(&x.ident),
+            syn::Item::Struct(x) => Some(&x.ident),
+            syn::Item::Trait(x) => Some(&x.ident),
+            syn::Item::Type(x) => Some(&x.ident),
+            syn::Item::Union(x) => Some(&x.ident),
+            _ => None,
+        };
+        if let Some(n) = name {
+            self.local.insert(n.to_string());
+        }
+        syn::visit::visit_item(self, i);
+    }
 }
 
 /// The app's Rust files under `root`, build output and dot folders aside.
@@ -935,9 +1213,24 @@ version = "0.1.0"
 
     #[test]
     fn an_api_listing_names_its_items() {
-        let text = "aio::Cx::now: fn now(&self) -> i64\naio::By::User(String)\naio::Backoff.base: i64\naio::Big(_)\n";
+        let text = "aio::Cx::now: fn now(&self) -> i64\naio::By::User(String)\naio::Backoff.base: i64\naio::Big(_)\n\
+                    struct aio::ui::Tab<T>\ntrait air::Component<P, M>: 'static\nmacro aio::act!\n\
+                    use aio::Uuid = uuid::Uuid\nproc_macro aio_macros::Lit (derive)\nimpl Cell for Feedback\n";
         let got: Vec<String> = api_items(text).into_iter().collect();
-        assert_eq!(got, ["aio::Backoff.base", "aio::Big", "aio::By::User", "aio::Cx::now"]);
+        assert_eq!(
+            got,
+            [
+                "aio::Backoff.base",
+                "aio::Big",
+                "aio::By::User",
+                "aio::Cx::now",
+                "aio::Uuid",
+                "aio::act",
+                "aio::ui::Tab",
+                "aio_macros::Lit",
+                "air::Component"
+            ]
+        );
     }
 
     /// aio's `am pin` preflight: a move to a release that removed what the
@@ -950,7 +1243,7 @@ version = "0.1.0"
         let root = made.at;
         std::fs::write(
             root.join("src/extra.rs"),
-            "use aio::Cx;\nfn at(cx: &Cx) -> i64 {\n    cx.now()\n}\nfn new() {}\n",
+            "use aio::Cx;\nfn at(cx: &Cx) -> i64 {\n    Cx::now(cx)\n}\nfn new() {}\n",
         )
         .unwrap();
         std::fs::write(root.join("Cargo.lock"), "the lock as it was").unwrap();
@@ -977,6 +1270,75 @@ version = "0.1.0"
         let said = pin(&root, "9.9.9", &Aio::Tag("v9.9.9".into()), None, relock, api, true, false).unwrap();
         assert!(said.contains("--force: the app uses what it removed:\n    src/extra.rs:3: aio::Cx::now"), "{said}");
         assert_ne!(std::fs::read_to_string(root.join("Cargo.toml")).unwrap(), before);
+        // A call on a value is a maybe: said, the move made.
+        std::fs::write(root.join("Cargo.toml"), &before).unwrap();
+        std::fs::write(root.join("src/extra.rs"), "use aio::Cx;\nfn at(cx: &Cx) -> i64 {\n    cx.now()\n}\n").unwrap();
+        calls.set(0);
+        let said = pin(&root, "9.9.9", &Aio::Tag("v9.9.9".into()), None, relock, api, false, false).unwrap();
+        assert!(
+            said.contains(
+                "maybe (a call or field on a value of its type; cargo check tells):\n    src/extra.rs:3: aio::Cx::now"
+            ),
+            "{said}"
+        );
+        assert_ne!(std::fs::read_to_string(root.join("Cargo.toml")).unwrap(), before);
+    }
+
+    /// A removed item counts only where a path or `use` resolves to it: a
+    /// same-named method, string, local item, module or field is no use; a
+    /// call or field on a value of its type is a maybe.
+    #[test]
+    fn a_removed_item_is_used_only_where_a_path_resolves_to_it() {
+        let removed: Api = [
+            "aio_shell::runtime::trim",
+            "aio_shell::splash::text",
+            "aio::ui::Tab",
+            "aio_shell::place",
+            "aio::Backoff.base",
+            "aio::Cx::now",
+        ]
+        .map(String::from)
+        .into();
+        let found = |src: &str| {
+            let (sure, maybe) = uses_in(src, &removed).unwrap();
+            let s = |v: Vec<(usize, String)>| v.into_iter().map(|(l, i)| format!("{l}: {i}")).collect::<Vec<_>>();
+            (s(sure), s(maybe))
+        };
+        let none = (vec![], vec![]);
+        let sure = |l: &str| (vec![l.to_string()], vec![]);
+        // Names, not uses.
+        let names = "mod place;\nuse aio_shell::runtime;\nstruct Tab { base: i64 }\nfn text() -> &'static str {\n    \"Tab\"\n}\n\
+                     fn f(s: &str, t: Tab) -> usize {\n    runtime::start();\n    s.trim().len() + text().len() + t.base as usize\n}\n";
+        assert_eq!(found(names), none);
+        assert_eq!(found("use aio_shell::splash::*;\nfn text(_: &str) {}\nfn f() {\n    text(\"x\");\n}\n"), none);
+        assert_eq!(found("use aio_shell::splash::*;\nfn f(text: &str) -> &str {\n    text\n}\n"), none);
+        // Uses: a `use` (a group, a rename), a full path, a path through a
+        // module's alias, a glob's bare name, a struct literal's field.
+        assert_eq!(found("use aio::ui::Tab;\n"), sure("1: aio::ui::Tab"));
+        assert_eq!(found("fn f() {\n    aio::ui::Tab::new(1);\n}\n"), sure("2: aio::ui::Tab"));
+        assert_eq!(found("use aio::ui::{Tab as T};\nfn f() {\n    T::new();\n}\n"), sure("1: aio::ui::Tab"));
+        assert_eq!(found("use aio::ui;\nfn f() {\n    ui::Tab::new();\n}\n"), sure("3: aio::ui::Tab"));
+        assert_eq!(found("use aio::ui::*;\nfn f() {\n    Tab::new();\n}\n"), sure("3: aio::ui::Tab"));
+        assert_eq!(
+            found("use aio_shell::splash::*;\nfn f() {\n    text(\"x\");\n}\n"),
+            sure("3: aio_shell::splash::text")
+        );
+        assert_eq!(found("use aio_shell::{place::{self as p}};\n"), sure("1: aio_shell::place"));
+        assert_eq!(found("fn f() {\n    assert!(aio_shell::place::up());\n}\n"), sure("2: aio_shell::place"));
+        assert_eq!(
+            found("use aio::Backoff;\nfn f() -> Backoff {\n    Backoff { base: 1, ..Default::default() }\n}\n"),
+            sure("3: aio::Backoff.base")
+        );
+        assert_eq!(found("fn f(cx: &aio::Cx) -> i64 {\n    aio::Cx::now(cx)\n}\n"), sure("2: aio::Cx::now"));
+        // A call or field on a value: its type can't be read here.
+        assert_eq!(
+            found("use aio::{Backoff, Cx};\nfn f(cx: &Cx, b: Backoff) -> i64 {\n    cx.now() + b.base\n}\n"),
+            (vec![], vec!["3: aio::Backoff.base".into(), "3: aio::Cx::now".into()])
+        );
+        assert_eq!(
+            found("use aio::ui::*;\nfn f() {\n    rsx! { Tab {} }\n}\n"),
+            (vec![], vec!["3: aio::ui::Tab".into()])
+        );
     }
 
     #[test]

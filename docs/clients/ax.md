@@ -376,7 +376,17 @@ that removed what the app uses is refused before it stays (aio's
 preflight): each use is named `file:line: item`, from the API listings
 of both releases (`scripts/api/*.txt`, aio-rs 0.2 and newer), and nothing
 changes; `--force` moves all the same (`cargo check` then names each).
-`--json`: the facts, or what moved (`removedInUse` too), as one object.
+A use is a path or `use` that resolves to the item, or to its module or
+type: in full (`aio::ui::Tab::new`), through a `use`'s name, rename
+(`{Tab as T}`) or module (`use aio::ui;` then `ui::Tab`), a glob's bare
+name the file doesn't shadow, a struct literal's field, an item of
+`impl Trait for`. A same-named method, string, local item or field is
+none. A method call or field on a value (`cx.now()`), its type named in
+the file, is a maybe: said, not refused (only the compiler knows the
+value's type). An item the target hides (`#[doc(hidden)]`, not API)
+counts as removed: the listings name only the API. `--json`: the
+facts, or what moved (`removedInUse`, `removedMaybeInUse` too), as one
+object.
 
 ```text
 $ ax pin notes
