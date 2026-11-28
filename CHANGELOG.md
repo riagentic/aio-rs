@@ -645,6 +645,9 @@ version may break things.
 - `ax lint`'s `no-assertions` took a test whose check is a helper's for
   one that checks nothing: a call to a fn of the project that asserts, or
   calls one that does, or is `#[track_caller]`, is a check now.
+- `ax lint` read files git ignores (scratch bundles in `.gitignore`) and
+  left a text file over 1 MiB unread (an island's built bundle); it reads
+  what git keeps, of any size, now.
 
 ### Changed
 

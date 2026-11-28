@@ -806,6 +806,29 @@ fn a_bad_aio_toml_and_a_committed_env_file() {
     assert!(!lint(d.path()).issues.iter().any(|i| i.area == "security"));
 }
 
+/// What git ignores is never read; a big file (an island's bundle) is
+/// read as any other, with no "not checked" note.
+#[test]
+fn ignored_files_are_left_out_and_big_ones_checked() {
+    let key = "const k = \"AKIA0123456789ABCDEF\";\n";
+    let big = format!("{}{key}", "x;\n".repeat(600_000));
+    let d = project(&[(".gitignore", "harness/\n"), ("harness/build-1.js", key), ("assets/bundle.js", &big)]);
+    let Ok(git) = std::process::Command::new("git").arg("-C").arg(d.path()).args(["init", "-q"]).status() else {
+        eprintln!("no git on this machine: what it ignores can't be tested");
+        return;
+    };
+    assert!(git.success());
+    let r = lint(d.path());
+    assert_eq!(found(&r), [("security", "assets/bundle.js:600001".into())], "{:?}", r.issues);
+}
+
+/// With no git installed nothing is taken for ignored: every file is read.
+#[test]
+fn with_no_git_every_file_is_read() {
+    let d = project(&[(".gitignore", "a.txt\n"), ("a.txt", "x")]);
+    assert!(git_ignored("no-such-git-here", d.path(), &["a.txt".into()]).is_empty());
+}
+
 #[test]
 fn duplicate_cell_ids_and_untested_cells() {
     let d = project(&[

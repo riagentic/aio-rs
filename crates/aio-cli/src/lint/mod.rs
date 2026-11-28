@@ -37,7 +37,7 @@ pub(crate) mod rust;
 pub const RENDERER_0_1: &str = "dioxus";
 mod secrets;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
@@ -153,8 +153,30 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// Past this size a file is read only when its name says text: a video
+/// or a database isn't read to find it is binary.
 const MAX: u64 = 1 << 20;
 const TEXT: [&str; 12] = ["rs", "toml", "json", "js", "mjs", "ts", "css", "html", "md", "txt", "yaml", "yml"];
+
+/// Which of `rels` (paths under `dir`) program `git` ignores
+/// (`.gitignore`, the repo's exclude file): none outside a repo or with no
+/// git installed (then every file is read).
+fn git_ignored(git: &str, dir: &Path, rels: &[String]) -> HashSet<String> {
+    use std::io::{Read, Write};
+    let mut git = Command::new(git);
+    git.arg("-C").arg(dir).args(["check-ignore", "--stdin", "-z"]);
+    let Ok(mut child) = git.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else {
+        return HashSet::new();
+    };
+    let (Some(mut stdin), Some(mut stdout)) = (child.stdin.take(), child.stdout.take()) else { return HashSet::new() };
+    let mut out = String::new();
+    std::thread::scope(|s| {
+        s.spawn(move || rels.iter().try_for_each(|r| stdin.write_all(r.as_bytes()).and(stdin.write_all(b"\0"))));
+        _ = stdout.read_to_string(&mut out);
+    });
+    _ = child.wait();
+    out.split('\0').filter(|r| !r.is_empty()).map(String::from).collect()
+}
 
 /// Was `.env` at `rel` kept out of git? `git check-ignore`, else `.gitignore`.
 fn env_ignored(dir: &Path, rel: &str) -> bool {
@@ -169,6 +191,8 @@ fn env_ignored(dir: &Path, rel: &str) -> bool {
 pub fn lint(dir: &Path) -> Report {
     let mut paths = Vec::new();
     walk(dir, &mut paths);
+    let rel = |p: &Path| p.strip_prefix(dir).unwrap_or(p).to_string_lossy().replace('\\', "/");
+    let ignored = git_ignored("git", dir, &paths.iter().map(|p| rel(p)).collect::<Vec<_>>());
     let (mut facts, mut report) = (rust::Facts::default(), Report::default());
     let mut texts: HashMap<String, String> = HashMap::new();
     // The first test line naming aio::testing, and whether a manifest gives the tests its feature.
@@ -176,7 +200,10 @@ pub fn lint(dir: &Path) -> Report {
     let mut styles = Vec::new();
     let mut ui = HashMap::new();
     for path in paths {
-        let rel = path.strip_prefix(dir).unwrap_or(&path).to_string_lossy().replace('\\', "/");
+        let rel = rel(&path);
+        if ignored.contains(&rel) {
+            continue;
+        }
         let name = rel.rsplit('/').next().unwrap_or_default().to_string();
         let ext = name.rsplit_once('.').map_or("", |(_, e)| e);
         if secrets::is_env(&name) {
@@ -188,13 +215,7 @@ pub fn lint(dir: &Path) -> Report {
             }
             continue;
         }
-        if name == "Cargo.lock" {
-            continue;
-        }
-        if std::fs::metadata(&path).is_ok_and(|m| m.len() > MAX) {
-            if TEXT.contains(&ext) {
-                facts.issues.push(Issue::new(Severity::Hint, "scan", "not checked: larger than 1 MiB".into(), &rel, 0));
-            }
+        if name == "Cargo.lock" || !TEXT.contains(&ext) && std::fs::metadata(&path).is_ok_and(|m| m.len() > MAX) {
             continue;
         }
         let Ok(text) = std::fs::read(&path).map(String::from_utf8) else { continue };
@@ -312,7 +333,7 @@ pub fn changed(files: &[PathBuf], root: &Path) -> Vec<String> {
     for path in files.iter().filter(|p| p.extension().is_some_and(|e| e == "rs")) {
         let rel = path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/");
         let Ok(text) = std::fs::read_to_string(path) else { continue };
-        if is_test_path(&rel) || text.len() as u64 > MAX {
+        if is_test_path(&rel) {
             continue;
         }
         let mut facts = rust::Facts::default();
