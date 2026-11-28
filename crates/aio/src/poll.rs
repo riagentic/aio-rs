@@ -28,6 +28,8 @@ const WAIT: Duration = Duration::from_secs(20);
 const IDLE: Duration = Duration::from_secs(30);
 /// Unacked bytes a socket may hold.
 const HELD: usize = 64 << 20;
+/// The longest answer a client reads: [`HELD`] as JSON, with room to spare.
+const MOST: usize = 4 * HELD;
 
 /// One polled socket, the server's side.
 struct Polled {
@@ -382,9 +384,20 @@ impl Http {
         Ok(Self { io: tokio::io::BufReader::new(io), link: link.clone() })
     }
 
-    /// `method path` with a JSON `body`: the status and the body.
+    /// The answer's next line into `line`, at most 8 KB: its length, 0 at the end.
+    async fn line(&mut self, line: &mut String) -> std::io::Result<usize> {
+        use tokio::io::{AsyncBufReadExt, AsyncReadExt};
+        line.clear();
+        let n = (&mut self.io).take(8 << 10).read_line(line).await?;
+        match n > 0 && !line.ends_with('\n') {
+            true => Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "poll: a line too long, or cut short")),
+            false => Ok(n),
+        }
+    }
+
+    /// `method path` with a JSON `body`: the status and the body (at most [`MOST`]).
     async fn ask(&mut self, method: &str, path: &str, body: &str) -> std::io::Result<(u16, Vec<u8>)> {
-        use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let bad = |m: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, format!("poll: {m}"));
         let key = match self.link.token.is_empty() {
             true => String::new(),
@@ -398,13 +411,13 @@ impl Http {
         let io = self.io.get_mut();
         io.write_all(format!("{head}{body}").as_bytes()).await?;
         io.flush().await?;
+        let too_long = || bad("an answer too long");
         let mut line = String::new();
-        self.io.read_line(&mut line).await?;
+        self.line(&mut line).await?;
         let code = line.split(' ').nth(1).and_then(|c| c.parse::<u16>().ok()).ok_or_else(|| bad("no status"))?;
         let (mut len, mut chunked) = (None, false);
         loop {
-            line.clear();
-            if self.io.read_line(&mut line).await? == 0 {
+            if self.line(&mut line).await? == 0 {
                 return Err(bad("cut short"));
             }
             let Some((k, v)) = line.trim_end().split_once(':') else { break };
@@ -414,22 +427,31 @@ impl Http {
                 _ => {}
             }
         }
+        // Read as it arrives, never sized by what the server says.
         let mut out = Vec::new();
         match (chunked, len) {
             (true, _) => loop {
-                line.clear();
-                self.io.read_line(&mut line).await?;
+                self.line(&mut line).await?;
                 let n = usize::from_str_radix(line.trim().split(';').next().unwrap_or(""), 16).map_err(|_| bad("chunk size"))?;
-                let mut part = vec![0; n + 2];
-                self.io.read_exact(&mut part).await?;
+                if n > MOST - out.len() {
+                    return Err(too_long());
+                }
+                let at = out.len();
+                (&mut self.io).take(n as u64 + 2).read_to_end(&mut out).await?;
+                if out.len() != at + n + 2 {
+                    return Err(bad("cut short"));
+                }
+                out.truncate(at + n);
                 if n == 0 {
                     break;
                 }
-                out.extend_from_slice(&part[..n]);
             },
+            (false, Some(n)) if n > MOST => return Err(too_long()),
             (false, Some(n)) => {
-                out.resize(n, 0);
-                self.io.read_exact(&mut out).await?;
+                (&mut self.io).take(n as u64).read_to_end(&mut out).await?;
+                if out.len() != n {
+                    return Err(bad("cut short"));
+                }
             }
             (false, None) => return Err(bad("no length")),
         }
@@ -461,6 +483,28 @@ mod tests {
         assert_eq!(h.ask("GET", "/a", "").await.unwrap(), (200, b"hello world".to_vec()));
         assert_eq!(h.ask("POST", "/b", "{}").await.unwrap(), (404, b"{}".to_vec()));
         assert!(h.ask("GET", "/c", "").await.is_err(), "closed");
+    }
+
+    /// A server (or a man in the middle of a plain link) that says a
+    /// length no answer has is refused, never a panic or an allocation of it.
+    #[tokio::test]
+    async fn an_answer_longer_than_any_socket_holds_is_refused() {
+        for reply in [
+            "HTTP/1.1 200 OK\r\nContent-Length: 9223372036854775808\r\n\r\n{}".to_string(),
+            "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\nffffffffffffffff\r\nhello".to_string(),
+            format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{{}}", MOST + 1),
+        ] {
+            let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = l.local_addr().unwrap().to_string();
+            tokio::spawn(async move {
+                let (mut c, _) = l.accept().await.unwrap();
+                _ = c.read(&mut [0u8; 4096]).await.unwrap();
+                c.write_all(reply.as_bytes()).await.unwrap();
+            });
+            let mut h = Http::to(&crate::sync::Link { addr, token: "k".into(), root: None }).await.unwrap();
+            let e = h.ask("GET", "/a", "").await.unwrap_err();
+            assert!(e.to_string().contains("too long"), "{e}");
+        }
     }
 
     #[test]

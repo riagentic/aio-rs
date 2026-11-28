@@ -42,6 +42,11 @@ version may break things.
   with a saved state never started offline and a reconnect never tried
   again. Reaching a server has 15 s now; then the try fails as an
   unreachable server's does.
+- A polled link's client (`[client] transport = "poll"`, or the fallback)
+  sized its read by the length the server said: a server, or anyone in
+  the middle of a plain link, could crash the app (a length past memory
+  panicked or aborted it). It reads what arrives now, at most 256 MB an
+  answer and 8 KB a header line, and refuses more.
 - A page script still running when its view ended (a listener that never
   returns: `use_dark`'s, an island's) was dropped by the views alone: the
   page kept it and went on sending what it heard. The page is told now
