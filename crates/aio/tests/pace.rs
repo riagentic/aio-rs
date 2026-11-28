@@ -41,11 +41,10 @@ enum Screen {
 
 /// What one copy took in 4 s of a steady stream of price changes beside a
 /// 5000-row catalog, once its lag was said: the events each patch folded,
-/// their bytes, and the process's CPU ms.
+/// and their bytes.
 struct Took {
     folds: Vec<u64>,
     bytes: usize,
-    cpu: u64,
 }
 
 impl Took {
@@ -97,13 +96,11 @@ async fn stream(screen: Screen) -> Took {
     // Its lag said (each second) before it is measured.
     tokio::time::sleep(Duration::from_millis(2500)).await;
     took.lock().unwrap().2 = true;
-    let cpu = aio::health::cpu_ms().unwrap_or(0);
     tokio::time::sleep(Duration::from_secs(4)).await;
     took.lock().unwrap().2 = false;
     ticker.abort();
     // Ended, not just asked to: a tick on another thread could land after "last".
     _ = ticker.await;
-    let cpu = aio::health::cpu_ms().unwrap_or(0) - cpu;
     // The newest state always comes, however far apart.
     h.set("last".into()).unwrap();
     for _ in 0..500 {
@@ -115,29 +112,30 @@ async fn stream(screen: Screen) -> Took {
     assert_eq!(r.state().price, "last");
     let (folds, bytes, _) = std::mem::take(&mut *took.lock().unwrap());
     assert!(folds.len() >= 3, "patches came: {folds:?}");
-    Took { folds, bytes, cpu }
+    Took { folds, bytes }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_screen_that_lags_is_sent_fewer_folded_patches() {
-    let up = stream(Screen::KeepsUp).await;
-    let frozen = stream(Screen::Frozen).await;
-    let silent = stream(Screen::Silent).await;
+    // The three at once, each its own server and copy: a copy's pace is its
+    // own link's (what its screen says), so they run side by side.
+    let cpu = aio::health::cpu_ms().unwrap_or(0);
+    let (up, frozen, silent) = tokio::join!(stream(Screen::KeepsUp), stream(Screen::Frozen), stream(Screen::Silent));
+    let cpu = aio::health::cpu_ms().unwrap_or(0) - cpu;
     let per_event = |t: &Took| t.bytes as f64 / t.events() as f64;
     eprintln!(
         "a change each ~3 ms, 4 s: keeps up {} patches folding {} events (median) {} B; frozen {} patches folding {} \
-         {} B {} ms cpu; never says {} patches folding {} {} B {} ms cpu",
+         {} B; never says {} patches folding {} {} B; {} ms cpu in all",
         up.folds.len(),
         up.median(),
         up.bytes,
         frozen.folds.len(),
         frozen.median(),
         frozen.bytes,
-        frozen.cpu,
         silent.folds.len(),
         silent.median(),
         silent.bytes,
-        silent.cpu,
+        cpu,
     );
     // A screen that keeps up is paced as before (50 ms windows) ...
     assert!(up.median() * 2 <= silent.median() * 3, "keeps up: {} vs {}", up.median(), silent.median());
