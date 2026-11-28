@@ -119,6 +119,13 @@ fn may_ask(ip: IpAddr) -> bool {
     }
 }
 
+/// A datagram sent earlier came back undelivered (no one listens there
+/// now): Windows reports it on the socket's next receive
+/// (`WSAECONNRESET`), which is no failure of the socket.
+fn bounced(e: &std::io::Error) -> bool {
+    e.kind() == std::io::ErrorKind::ConnectionReset
+}
+
 /// A UDP socket on `port` that other apps on this machine (aio ones too) can
 /// share: the options Node's `reuseAddr` sets.
 fn shared_socket(port: u16) -> std::io::Result<UdpSocket> {
@@ -146,7 +153,10 @@ pub async fn respond(port: u16, apps: Vec<Found>) -> std::io::Result<()> {
     let mut seen: HashMap<IpAddr, Vec<Instant>> = HashMap::new();
     let mut buf = [0u8; 512];
     loop {
-        let (n, from) = sock.recv_from(&mut buf).await?;
+        let (n, from) = match sock.recv_from(&mut buf).await {
+            Err(e) if bounced(&e) => continue,
+            r => r?,
+        };
         let Some(nonce) = parse_probe(&buf[..n]) else {
             continue;
         };
@@ -192,7 +202,12 @@ pub async fn probe(targets: &[SocketAddr], wait: Duration) -> std::io::Result<Ve
     let mut found: Vec<(Found, Vec<IpAddr>)> = Vec::new();
     let mut buf = [0u8; 2048];
     let end = tokio::time::Instant::now() + wait;
-    while let Ok(Ok((n, from))) = tokio::time::timeout_at(end, sock.recv_from(&mut buf)).await {
+    while let Ok(r) = tokio::time::timeout_at(end, sock.recv_from(&mut buf)).await {
+        let (n, from) = match r {
+            Ok(r) => r,
+            Err(e) if bounced(&e) => continue,
+            Err(_) => break,
+        };
         let Some((f, echo, addrs)) = parse_reply(&buf[..n], from.ip()) else {
             continue;
         };
@@ -284,6 +299,23 @@ mod tests {
         assert!(may_ask("192.168.1.4".parse().unwrap()));
         assert!(may_ask("127.0.0.1".parse().unwrap()));
         assert!(!may_ask("203.0.113.8".parse().unwrap()));
+    }
+
+    /// A prober gone before its answer came (Windows then fails the
+    /// answerer's next receive) stops no one being answered after it.
+    #[tokio::test]
+    async fn a_prober_gone_before_its_answer_stops_no_answering() {
+        let port = UdpSocket::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
+        let app = Found { name: "todo".into(), port: 9000, title: None, needs_auth: true, tls: false, host: None };
+        tokio::spawn(respond(port, vec![app]));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let to = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+        let gone = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        gone.send_to(b"AIO_DISCOVER? v1", to).await.unwrap();
+        drop(gone);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let found = probe(&[to], Duration::from_millis(300)).await.unwrap();
+        assert_eq!(found.len(), 1, "{found:?}");
     }
 
     #[tokio::test]

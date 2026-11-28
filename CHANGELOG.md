@@ -57,6 +57,11 @@ version may break things.
   the middle of a plain link, could crash the app (a length past memory
   panicked or aborted it). It reads what arrives now, at most 256 MB an
   answer and 8 KB a header line, and refuses more.
+- On Windows, LAN discovery (`[server] discover`) stopped answering for
+  good once a prober left before its answer came: Windows fails the next
+  receive on a UDP socket whose last datagram bounced (`WSAECONNRESET`),
+  and that ended the answering loop; a probe's own wait ended early the
+  same way. Such a bounce is skipped now.
 - A page script still running when its view ended (a listener that never
   returns: `use_dark`'s, an island's) was dropped by the views alone: the
   page kept it and went on sending what it heard. The page is told now
