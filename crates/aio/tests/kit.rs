@@ -553,6 +553,23 @@ fn only_an_error_interrupts_and_dismiss_exists_only_when_it_does_something() {
     assert!(ui.absent("failed"));
 }
 
+/// The theme's status colours (`--aio-ok`, `--aio-warn`) reach the kit's
+/// marks, as `--aio-danger` does.
+#[test]
+fn success_and_warning_marks_take_the_themes_status_colours() {
+    let ui = TestUi::new(|| {
+        styled(rsx! {
+            style { ":root {{ --aio-ok: rgb(1, 2, 3); --aio-warn: rgb(4, 5, 6) }}" }
+            Alert { "data-t": "ok", tone: Tone::Success, "Saved" }
+            Alert { "data-t": "warn", tone: Tone::Warn, "Slow" }
+            ConnectionStatus { status: aio::Status { conn: aio::Conn::Offline, ..aio::Status::LOCAL } }
+        })
+    });
+    assert_eq!(ui.style("ok", "border-inline-start-color"), "rgb(1, 2, 3)");
+    assert_eq!(ui.style("warn", "border-inline-start-color"), "rgb(4, 5, 6)");
+    assert_eq!(ui.style("connStatus", "color"), "rgb(4, 5, 6)");
+}
+
 #[test]
 fn a_tooltip_shows_on_hover_and_escape_puts_it_away() {
     let mut ui = TestUi::new(statuses);

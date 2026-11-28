@@ -189,6 +189,7 @@ nothing else:
 | `--aio-ui-surface` | `--aio-surface-2` | a secondary button |
 | `--aio-ui-line` | `--aio-border` | borders |
 | `--aio-ui-danger`, `--aio-ui-on-danger` | `--aio-danger`, `--aio-on-danger` | a destructive action |
+| `--aio-ui-ok`, `--aio-ui-warn` | `--aio-ok`, `--aio-warn` | a success or warning mark (an alert's, a toast's, the connection pill's) |
 | `--aio-ui-radius` | `--aio-r-2` | corners |
 | `--aio-ui-font` | `--aio-font` | the controls' typeface |
 

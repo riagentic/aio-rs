@@ -272,6 +272,8 @@ body{
   --aio-ui-line: var(--aio-line, var(--aio-border, #e2e6ec));
   --aio-ui-danger: var(--aio-danger, #d3364a);
   --aio-ui-on-danger: var(--aio-on-danger, #ffffff);
+  --aio-ui-ok: var(--aio-ok, #2f9e5e);
+  --aio-ui-warn: var(--aio-warn, #b9770e);
   --aio-ui-radius: var(--aio-radius, var(--aio-r-2, 8px));
   --aio-ui-font: var(--aio-font, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
 }
@@ -410,8 +412,8 @@ body{
 
 .aio-toasts { position: fixed; bottom: 1rem; inset-inline-end: 1rem; display: flex; flex-direction: column; gap: .5em; z-index: 1100; max-width: min(24rem, 90vw); }
 .aio-toast { display: flex; align-items: center; gap: .6em; padding: .7em .9em; border-radius: var(--aio-ui-radius); background: var(--aio-ui-bg); color: var(--aio-ui-ink); border: 1px solid var(--aio-ui-line); border-inline-start: 3px solid var(--aio-ui-ink-soft); box-shadow: 0 6px 20px rgba(0,0,0,.18); font-family: var(--aio-ui-font); animation: aio-toast-in .18s ease-out; }
-.aio-toast--success { border-inline-start-color: #2f9e5e; }
-.aio-toast--warn { border-inline-start-color: #d99117; }
+.aio-toast--success { border-inline-start-color: var(--aio-ui-ok); }
+.aio-toast--warn { border-inline-start-color: var(--aio-ui-warn); }
 .aio-toast--error { border-inline-start-color: var(--aio-ui-danger); }
 .aio-toast__msg { flex: 1; line-height: 1.4; }
 .aio-toast__x { border: none; background: none; color: var(--aio-ui-ink-soft); cursor: pointer; font-size: 1.2em; line-height: 1; padding: 0 .1em; }
@@ -420,9 +422,9 @@ body{
 @media (prefers-reduced-motion: reduce) { .aio-toast { animation: none; } }
 
 .aio-conn { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 1200; pointer-events: none; padding: 6px 14px; border-radius: 20px; font: 12px/1 var(--aio-ui-font); background: var(--aio-ui-surface); color: var(--aio-ui-ink); border: 1px solid var(--aio-ui-line); box-shadow: 0 4px 16px rgba(0,0,0,.12); }
-.aio-conn--warn { color: #b9770e; animation: aio-conn-pulse 2s ease-in-out infinite; }
+.aio-conn--warn { color: var(--aio-ui-warn); animation: aio-conn-pulse 2s ease-in-out infinite; }
 .aio-conn--error { color: var(--aio-ui-danger); }
-.aio-conn--success { color: #2f9e5e; animation: aio-conn-out .3s 2s forwards; }
+.aio-conn--success { color: var(--aio-ui-ok); animation: aio-conn-out .3s 2s forwards; }
 @keyframes aio-conn-pulse { 50% { opacity: .5; } }
 @keyframes aio-conn-out { to { opacity: 0; visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .aio-conn--warn { animation: none; } }
@@ -494,8 +496,8 @@ body{
 .aio-alert__title { display: block; margin-block-end: .2em; }
 .aio-alert__x { appearance: none; background: none; border: none; color: inherit; opacity: .6; cursor: pointer; font-size: 1.15em; line-height: 1; padding: 0 .1em; }
 .aio-alert__x:hover { opacity: 1; }
-.aio-alert--success { border-inline-start-color: #2f9e5e; }
-.aio-alert--warn { border-inline-start-color: #d99117; }
+.aio-alert--success { border-inline-start-color: var(--aio-ui-ok); }
+.aio-alert--warn { border-inline-start-color: var(--aio-ui-warn); }
 .aio-alert--error { border-inline-start-color: var(--aio-ui-danger); }
 
 /* Tooltip — hover AND focus, both in CSS */

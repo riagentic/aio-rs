@@ -219,6 +219,10 @@ version may break things.
 - A `Chart` was named by an SVG `<title>`, which the browser also shows as
   a tooltip over the chart, beside the kit's own hover tip. It is named by
   `aria-label` now.
+- The kit's success and warning marks (an `Alert`'s, a toast's, the
+  connection pill, a `CodeArea` warning line) were fixed colours: an app's
+  `--aio-ok` and `--aio-warn` reached none of them. They read the new kit
+  tokens `--aio-ui-ok` and `--aio-ui-warn`, which default to the theme's.
 
 ## [0.5.0] - 2026-11-26
 

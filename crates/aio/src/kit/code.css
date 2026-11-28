@@ -35,8 +35,8 @@
 /* Marks: a tint and the number's bar, whose style tells them apart too. */
 .aio-code__line.error { background: color-mix(in srgb, var(--aio-ui-danger, #d3364a) 14%, transparent); }
 .aio-code__line.error::before { border-inline-start-color: var(--aio-ui-danger, #d3364a); }
-.aio-code__line.warning { background: color-mix(in srgb, #d99117 16%, transparent); }
-.aio-code__line.warning::before { border-inline-start: 3px dashed #d99117; }
+.aio-code__line.warning { background: color-mix(in srgb, var(--aio-ui-warn, #b9770e) 16%, transparent); }
+.aio-code__line.warning::before { border-inline-start: 3px dashed var(--aio-ui-warn, #b9770e); }
 .aio-code__line.current { background: color-mix(in srgb, var(--aio-ui-accent, Highlight) 12%, transparent); }
 .aio-code__line.current::before { border-inline-start-color: var(--aio-ui-accent, Highlight); color: var(--aio-ui-ink, CanvasText); font-weight: 700; }
 @media (forced-colors: active) {
