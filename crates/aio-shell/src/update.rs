@@ -987,26 +987,10 @@ fn get(
     }
     let tag = res.headers().get("etag").and_then(|v| v.to_str().ok()).map(String::from);
     // Read on a thread, each chunk awaited for `stall` at most.
-    let mut body = res.into_body().into_reader().take(cap + 1);
-    let (tx, rx) = std::sync::mpsc::sync_channel::<io::Result<Vec<u8>>>(4);
-    std::thread::spawn(move || {
-        loop {
-            let mut buf = vec![0; 1 << 16];
-            let r = body.read(&mut buf).map(|n| {
-                buf.truncate(n);
-                buf
-            });
-            let end = !matches!(&r, Ok(b) if !b.is_empty());
-            if tx.send(r).is_err() || end {
-                break;
-            }
-        }
-    });
+    let mut next = crate::runtime::chunks(res.into_body().into_reader().take(cap + 1), stall);
     let (mut out, mut said) = (vec![], 0);
     loop {
-        let chunk = rx.recv_timeout(stall).map_err(|_| {
-            io::Error::new(io::ErrorKind::TimedOut, format!("{url}: the host sent nothing for {} s", stall.as_secs()))
-        })??;
+        let chunk = next().map_err(|e| io::Error::new(e.kind(), format!("{url}: {e}")))?;
         if chunk.is_empty() {
             break;
         }

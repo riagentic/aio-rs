@@ -147,6 +147,10 @@ version may break things.
   flushed to disk before they were marked whole: a power cut could leave
   an empty Electron stamped complete (never fetched again) or an empty
   binary staged. They are flushed first.
+- A runtime download had an hour in all and started over on any cut, so
+  a link slower than about 30 KB/s never got Electron. A download now
+  picks up where it stopped (`Range`) after a cut or a minute with no
+  byte, five tries in a row at most without progress.
 - An install helper given up at its start stayed a zombie for the app's
   whole run.
 - A line of the runtime's stderr that is not UTF-8 ended the forwarding

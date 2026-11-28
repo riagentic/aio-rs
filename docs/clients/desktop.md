@@ -158,7 +158,8 @@ Where the window's runtime comes from, first match wins:
 - **First start**: a runtime that isn't there yet is downloaded from
   Electron's releases, checked against the SHA-256 this build pins for it
   (taken from the release's `SHASUMS256.txt` when aio-rs was built; a
-  mismatch refuses, and nothing from the network can change the pin),
+  mismatch refuses, and nothing from the network can change the pin; a
+  download cut short or stalled for a minute picks up where it stopped),
   unpacked beside its entry, fused and renamed into place, so a half-done
   download is never used. Meanwhile a "Getting ready" window
   shows progress and Cancel; a failure asks Retry or Quit. That window is
