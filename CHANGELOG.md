@@ -206,6 +206,10 @@ version may break things.
 - A `Canvas` drag the browser took over (a touch that became a scroll:
   `pointercancel`, no `pointerup`) never ended for the app: it heard a
   `Down` and no `Up`. A cancelled pointer comes `Up` now.
+- A `Heatmap` in a right-to-left page put its rows' names on the far side
+  of the cells and its colour key's low number beside the high colour: its
+  parts mirrored while the cells did not. It lays out left to right now,
+  as its cells are drawn.
 
 ## [0.5.0] - 2026-11-26
 

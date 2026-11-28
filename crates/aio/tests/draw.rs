@@ -202,6 +202,28 @@ fn a_heatmap_picks_the_cell_clicked_or_chosen_with_keys_and_tells_the_hovered_va
     assert_eq!(ui.attr("heatmapCells", "aria-label").as_deref(), Some("Heat map, 4 rows by 4 columns, values 0 to 15"));
 }
 
+/// Right to left, a heat map still reads as its cells are drawn: the
+/// rows' names beside the cells, the key's low end at the gradient's.
+#[test]
+fn a_heatmap_keeps_its_geometry_right_to_left() {
+    let mut ui = TestUi::new(|| {
+        rsx! {
+            Direction { rtl: true,
+                div { style: "width: 440px",
+                    Heatmap { "data-t": "heat", rows: 2, cols: 2, data: vec![0.0, 1.0, 2.0, 3.0],
+                        row_labels: vec!["r0".to_string(), "r1".into()], col_labels: vec!["a".to_string(), "b".into()] }
+                }
+            }
+        }
+    });
+    let placed = ui.eval(
+        "(() => { const h = document.querySelector('[data-t=heat]'), cells = h.querySelector('[data-t=heatmapCells]').getBoundingClientRect();
+           const at = (t) => [...h.querySelectorAll('span')].find((s) => s.textContent === t).getBoundingClientRect();
+           return [at('r0').right <= cells.left, at('0').left < at('3').left]; })()",
+    );
+    assert_eq!(placed, serde_json::json!([true, true]), "[row names left of the cells, low key at the left]");
+}
+
 fn chart() -> View {
     let many = signal(|| false);
     let series = memo(move || {

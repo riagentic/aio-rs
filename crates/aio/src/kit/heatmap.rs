@@ -130,7 +130,8 @@ fn cell_text(rows: &[String], cols: &[String], (r, c): (usize, usize), v: Option
 ///   the cell the arrow keys moved to, as `(row, col)`.
 /// - The hovered cell's labels and value show over it.
 ///
-/// As wide as its box; the cells `height` px tall (240).
+/// As wide as its box; the cells `height` px tall (240). Left to right in
+/// a right-to-left page too, as the cells are drawn.
 #[component]
 pub fn Heatmap(
     rows: Prop<usize>,
@@ -228,7 +229,8 @@ pub fn Heatmap(
         div {
             class: super::join("aio-heatmap", &class.get()),
             role: "figure",
-            style: "display: grid; grid-template-columns: auto 1fr; gap: 4px 6px",
+            // Laid out as its cells are drawn, whatever the page's direction.
+            style: "display: grid; grid-template-columns: auto 1fr; gap: 4px 6px; direction: ltr",
             ..attributes,
             div { style: "position: relative; min-width: {row_room}ch; {small}", "aria-hidden": "true",
                 for (i, (at, text)) in row_marks.get().into_iter().enumerate() {
