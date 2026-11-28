@@ -30,6 +30,9 @@ pub const READY: &str = "[aio] window ready";
 /// frames drawn, its start-up work done.
 const SETTLED: Duration = Duration::from_secs(3);
 
+/// How long after its stop an app's processes may take to go.
+const LINGER: Duration = Duration::from_secs(3);
+
 /// What a smoke test waits for, by the app's mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wait {
@@ -642,9 +645,16 @@ pub fn run(artifact: &Path, id: &str, wait: Wait) -> Result<String, String> {
             }
         }
     };
-    // Leaves nothing running (whatever is left is the test's own: stopped).
-    std::thread::sleep(Duration::from_secs(3));
-    let left = left_in(&dir);
+    // Leaves nothing running: what still runs from its folder after
+    // [`LINGER`] is the test's own, stopped.
+    let end = Instant::now() + LINGER;
+    let left = loop {
+        let left = left_in(&dir);
+        if left.is_empty() || Instant::now() >= end {
+            break left;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    };
     for pid in &left {
         _ = Command::new("kill").arg("-KILL").arg(pid.to_string()).status();
     }
