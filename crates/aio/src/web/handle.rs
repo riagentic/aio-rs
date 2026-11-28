@@ -37,6 +37,22 @@ struct Inner<T: Cell> {
     timer: Mutex<Option<i32>>,
 }
 
+thread_local! {
+    /// Each cell's timer callback, made once, by the cell's address: it
+    /// holds the cell weakly and goes with it.
+    static WAKE: std::cell::RefCell<HashMap<usize, wasm_bindgen::closure::Closure<dyn FnMut()>>> = Default::default();
+}
+
+/// The last handle dropped: its timer stops, its callback goes.
+impl<T: Cell> Drop for Inner<T> {
+    fn drop(&mut self) {
+        if let (Some(id), Some(w)) = (lock(&self.timer).take(), web_sys::window()) {
+            w.clear_timeout_with_handle(id);
+        }
+        WAKE.with_borrow_mut(|m| m.remove(&(self as *const Self as usize)));
+    }
+}
+
 pub struct Handle<T: Cell> {
     inner: Arc<Inner<T>>,
     by: By,
@@ -197,8 +213,17 @@ impl<T: Cell> Handle<T> {
         }
         let Some(next) = lock(&self.inner.sched).iter().map(|d| d.due).min() else { return };
         let wait = (next - super::now_ms()).clamp(0, 60_000) as i32;
-        let h = self.clone();
-        let f = wasm_bindgen::closure::Closure::once_into_js(move || h.fire());
+        let f = WAKE.with_borrow_mut(|m| {
+            let weak = Arc::downgrade(&self.inner);
+            let f = m.entry(Arc::as_ptr(&self.inner) as usize).or_insert_with(|| {
+                wasm_bindgen::closure::Closure::new(move || {
+                    if let Some(inner) = weak.upgrade() {
+                        Self { inner, by: By::System }.fire();
+                    }
+                })
+            });
+            f.as_ref().clone()
+        });
         if let Ok(id) = w.set_timeout_with_callback_and_timeout_and_arguments_0(f.unchecked_ref(), wait) {
             *lock(&self.inner.timer) = Some(id);
         }

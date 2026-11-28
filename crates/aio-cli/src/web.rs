@@ -2023,7 +2023,7 @@ pub(crate) mod browser {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn a_dropped_copy_leaves_nothing_running_in_the_page() {
+    async fn a_dropped_copy_or_page_cell_leaves_nothing_running_in_the_page() {
         let dir = tempfile::tempdir().unwrap();
         let Some(site) = tokio::task::spawn_blocking({
             let d = dir.path().to_path_buf();
@@ -2066,6 +2066,10 @@ pub(crate) mod browser {
         }
         assert_eq!(closed.load(Ordering::SeqCst), ended + 1, "the dropped copy's link ended");
         assert_eq!(listeners(&mut t).await, heard);
+        // A page cell dropped with a schedule due: it never fires.
+        assert_eq!(t.eval(&format!("{APP}.then((m) => m.ring_dropped())")).await.unwrap(), json!(true));
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(t.eval("window.notices").await.unwrap(), json!([]));
     }
 
     #[tokio::test(flavor = "multi_thread")]

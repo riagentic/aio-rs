@@ -110,6 +110,12 @@ pub fn tally() -> String {
     })
 }
 
+/// A page cell of its own that rings soon, dropped at once: it never rings.
+#[wasm_bindgen]
+pub fn ring_dropped() -> bool {
+    aio::Handle::<Tally>::memory().ring().is_ok()
+}
+
 /// Another copy of the votes, linked, then dropped: whether it linked.
 #[wasm_bindgen]
 pub async fn linked_and_dropped() -> bool {

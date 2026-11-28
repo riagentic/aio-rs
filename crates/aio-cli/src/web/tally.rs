@@ -32,6 +32,11 @@ impl Tally {
         })
     }
 
+    /// `finish` 50 ms from now, on the page's timer.
+    pub fn ring(&mut self, cx: &aio::Cx) -> aio::Result {
+        cx.after("ring", 50, "finish", ())
+    }
+
     /// An async method: its effect runs on the page's tasks.
     pub async fn later(&mut self) -> aio::Result {
         let got: u32 = tick().await;
