@@ -184,7 +184,8 @@ list made in Rust; each call returns the list, so calls chain:
   pixel ratio, so lines stay sharp.
 - **Pointer**: `onpointer(CanvasPointer { kind, x, y, buttons })` in the
   drawing's coordinates: `Down` (the canvas keeps the pointer until `Up`),
-  `Move` (one a frame at most), `Up`, `Leave`, `Click`. Unset, the page
+  `Move` (one a frame at most), `Up` (also when the browser takes the
+  pointer: a touch that became a scroll), `Leave`, `Click`. Unset, the page
   sends none. `onsize((w, h))` tells the box's size, to lay out for it.
   On a touch screen a drag over it scrolls the page, as anywhere; for
   drawing with a finger give it `style: "touch-action: none"`.

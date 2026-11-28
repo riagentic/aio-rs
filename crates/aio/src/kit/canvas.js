@@ -135,7 +135,8 @@ return (el, p, emit) => {
     if (k === 'down') c.setPointerCapture(e.pointerId);
     send(k, e);
   };
-  const on = [['pointerdown', 'down'], ['pointermove', 'move'], ['pointerup', 'up'], ['pointerleave', 'leave'], ['click', 'click']]
+  // A pointer the browser takes (a touch that became a scroll) ends as `up`: no `pointerup` comes.
+  const on = [['pointerdown', 'down'], ['pointermove', 'move'], ['pointerup', 'up'], ['pointercancel', 'up'], ['pointerleave', 'leave'], ['click', 'click']]
     .map(([n, k]) => [n, hear(k)]);
   for (const [n, f] of on) c.addEventListener(n, f);
   c.addEventListener('transitionrun', () => { tint = new Map(); later(); });

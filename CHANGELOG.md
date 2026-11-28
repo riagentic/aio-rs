@@ -203,6 +203,9 @@ version may break things.
 - Two `aio::deciding::start()` holds at once (a picker over a dialog)
   keep a server fn call's clock held until both end: the first to end
   started its clock again, and it could time out under the open one.
+- A `Canvas` drag the browser took over (a touch that became a scroll:
+  `pointercancel`, no `pointerup`) never ended for the app: it heard a
+  `Down` and no `Up`. A cancelled pointer comes `Up` now.
 
 ## [0.5.0] - 2026-11-26
 

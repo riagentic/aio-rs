@@ -215,7 +215,8 @@ pub enum PointerKind {
     Down,
     /// It moved: at most one a frame.
     Move,
-    /// A button came up.
+    /// A button came up, or the browser took the pointer (a touch that
+    /// became a scroll).
     Up,
     /// It left the canvas.
     Leave,

@@ -70,6 +70,21 @@ fn a_canvas_sends_pointer_events_in_its_own_coordinates() {
     ui.until_text("said", "Click 50 20 0");
 }
 
+/// A touch drag the browser takes over for a scroll ends in `pointercancel`,
+/// no `pointerup`: the app hears it end all the same.
+#[test]
+fn a_cancelled_pointer_comes_up() {
+    let mut ui = TestUi::new(canvas);
+    ui.until_text("size", "200x40");
+    ui.eval(
+        "(() => { const c = document.querySelector('[data-t=cv] canvas'), b = c.getBoundingClientRect();
+           const at = { pointerId: 1, pointerType: 'touch', clientX: b.left + 50, clientY: b.top + 20, bubbles: true };
+           c.dispatchEvent(new PointerEvent('pointerdown', { ...at, buttons: 1 }));
+           c.dispatchEvent(new PointerEvent('pointercancel', at)); return true; })()",
+    );
+    ui.until_text("said", "Up 50 20 0");
+}
+
 fn view_box() -> View {
     let said = signal(String::new);
     let mut d = Draw::new();
