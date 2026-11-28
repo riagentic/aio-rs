@@ -695,9 +695,28 @@ impl Site {
             eprintln!("ax build: {did}");
         }
         let lib = (self.lib_pkg.as_str(), self.lib.as_str(), self.aio.as_str());
-        let base = bind(&self.root, &self.target, lib, &self.app, out, dev, true, hot)?;
-        Ok((pack(&self.app, &self.cfg, &app_dir(&self.pkg)?, out, "", dev)?, base))
+        swapped_in(out, |next| {
+            let base = bind(&self.root, &self.target, lib, &self.app, next, dev, true, hot)?;
+            Ok((pack(&self.app, &self.cfg, &app_dir(&self.pkg)?, next, "", dev)?, base))
+        })
     }
+}
+
+/// The folder `out` made anew by `make` beside it, then put in its place:
+/// a build that fails leaves the last site whole, still served.
+fn swapped_in<T>(out: &Path, make: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
+    let name = out.file_name().ok_or("no folder name")?.to_string_lossy();
+    let (next, old) = (out.with_file_name(format!(".{name}.next")), out.with_file_name(format!(".{name}.old")));
+    _ = std::fs::remove_dir_all(&next);
+    let made = make(&next);
+    if made.is_ok() {
+        _ = std::fs::remove_dir_all(&old);
+        _ = std::fs::rename(out, &old);
+        std::fs::rename(&next, out).map_err(|e| format!("{}: {e}", out.display()))?;
+    }
+    _ = std::fs::remove_dir_all(&next);
+    _ = std::fs::remove_dir_all(&old);
+    made
 }
 
 /// The page's wasm in `out`: its bytes, and gzipped (what a browser fetches).
@@ -1536,6 +1555,26 @@ mod tests {
             let quiet = live.after(Some(6), std::time::Duration::from_millis(20)).await;
             assert_eq!(quiet["v"], 6);
         });
+    }
+
+    #[test]
+    fn a_failed_site_build_leaves_the_last_site_whole() {
+        let d = tempfile::tempdir().unwrap();
+        let out = d.path().join("notes-web");
+        let build = |page: &'static str, fail: bool| {
+            swapped_in(&out, |next| {
+                std::fs::create_dir_all(next).unwrap();
+                std::fs::write(next.join("index.html"), page).unwrap();
+                if fail { Err("the icon is half-written".to_string()) } else { Ok(()) }
+            })
+        };
+        build("one", false).unwrap();
+        build("two", true).unwrap_err();
+        assert_eq!(std::fs::read_to_string(out.join("index.html")).unwrap(), "one");
+        build("three", false).unwrap();
+        assert_eq!(std::fs::read_to_string(out.join("index.html")).unwrap(), "three");
+        let left: Vec<_> = std::fs::read_dir(d.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(left, ["notes-web"], "nothing beside it");
     }
 
     #[test]
