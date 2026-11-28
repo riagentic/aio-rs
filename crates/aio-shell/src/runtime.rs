@@ -213,23 +213,17 @@ pub fn trim(os: &str, dir: &Path, extras: bool) -> io::Result<Vec<String>> {
 }
 
 /// Electron [`VERSION`] for `slug` (`linux-arm64`), in `cache` once and
-/// checked against its SHA-256 list there every time: a rebuild needs no
-/// network.
-fn cached_zip(cache: &Path, slug: &str, mirror: &str) -> io::Result<PathBuf> {
+/// checked against its SHA-256 in `pins` (`<slug>=<hex>`: this build's)
+/// every time: a rebuild needs no network, and a mirror can't serve
+/// another Electron.
+fn cached_zip(cache: &Path, slug: &str, mirror: &str, pins: &str) -> io::Result<PathBuf> {
     let dir = cache.join(format!("v{VERSION}"));
     std::fs::create_dir_all(&dir)?;
     let base = format!("{}/v{VERSION}/", mirror.trim_end_matches('/'));
-    let (file, sums_file) = (format!("electron-v{VERSION}-{slug}.zip"), dir.join("SHASUMS256.txt"));
-    let sums = match std::fs::read_to_string(&sums_file) {
-        Ok(s) if listed_sha(&s, &file).is_some() => s,
-        _ => {
-            let s = get_text(&format!("{base}SHASUMS256.txt"))?;
-            aio::paths::write_atomic(&sums_file, s.as_bytes(), false)?;
-            s
-        }
-    };
-    let want = listed_sha(&sums, &file)
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, format!("{file} is not in SHASUMS256.txt")))?;
+    let file = format!("electron-v{VERSION}-{slug}.zip");
+    let want = sha_for(pins, slug).ok_or_else(|| {
+        io::Error::new(io::ErrorKind::InvalidData, format!("this build pins no Electron {VERSION} for {slug}"))
+    })?;
     let zip = dir.join(&file);
     let sha = |p: &Path| -> io::Result<String> {
         let mut h = Sha256::new();
@@ -256,15 +250,22 @@ fn cached_zip(cache: &Path, slug: &str, mirror: &str) -> io::Result<PathBuf> {
 /// (`~/.cache/aio-rt/electron`), trimmed ([`trim`]) and fused; a macOS one
 /// signed again, ad hoc, so made on a Mac. What was trimmed, said.
 pub fn bundle(into: &Path, slug: &str, cache: &Path, extras: bool) -> io::Result<Vec<String>> {
-    bundle_from(into, slug, cache, extras, &mirror())
+    bundle_from(into, slug, cache, extras, &mirror(), electron_sha256!())
 }
 
-fn bundle_from(into: &Path, slug: &str, cache: &Path, extras: bool, mirror: &str) -> io::Result<Vec<String>> {
+fn bundle_from(
+    into: &Path,
+    slug: &str,
+    cache: &Path,
+    extras: bool,
+    mirror: &str,
+    pins: &str,
+) -> io::Result<Vec<String>> {
     let os = os_of(slug);
     if os == "macos" && std::env::consts::OS != "macos" {
         return Err(io::Error::other("a trimmed macOS runtime is signed again, which takes a Mac: build it there"));
     }
-    let zip = cached_zip(cache, slug, mirror)?;
+    let zip = cached_zip(cache, slug, mirror, pins)?;
     _ = std::fs::remove_dir_all(into);
     install_for(os, std::fs::File::open(zip)?, into)?;
     let gone = trim(os, into, extras)?;
@@ -317,13 +318,6 @@ pub(crate) fn config() -> ureq::config::Config {
 /// `[capabilities]` (pinned, checked by SHA-256).
 fn agent() -> ureq::Agent {
     config().into()
-}
-
-fn get_text(url: &str) -> io::Result<String> {
-    let mut out = String::new();
-    let mut body = agent().get(url).call().map_err(|e| io::Error::other(format!("{url}: {e}")))?.into_body();
-    body.as_reader().take(1 << 20).read_to_string(&mut out)?;
-    Ok(out)
 }
 
 /// Stream `url` into `to`, hashing as it goes (its SHA-256, hex); each
@@ -1383,6 +1377,19 @@ mod tests {
         (mirror, asked)
     }
 
+    fn get_text(url: &str) -> io::Result<String> {
+        let mut out = String::new();
+        let mut body = agent().get(url).call().map_err(|e| io::Error::other(format!("{url}: {e}")))?.into_body();
+        body.as_reader().take(1 << 20).read_to_string(&mut out)?;
+        Ok(out)
+    }
+
+    /// A build's pin (`<slug>=<hex>`) of the zip `mirror` serves for `slug`.
+    fn pin_of(mirror: &str, slug: &str) -> String {
+        let sums = get_text(&format!("{mirror}v{VERSION}/SHASUMS256.txt")).unwrap();
+        format!("{slug}={}", listed_sha(&sums, &format!("electron-v{VERSION}-{slug}.zip")).unwrap())
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     fn an_offline_build_bundles_the_runtime_once_fetched_trimmed_and_fused() {
@@ -1401,7 +1408,12 @@ mod tests {
         );
         let t = tempfile::tempdir().unwrap();
         let (cache, into) = (t.path().join("cache"), t.path().join("bundle/electron"));
-        let gone = bundle_from(&into, "linux-arm64", &cache, false, &mirror).unwrap();
+        // The mirror's zip, as the real pins name another: refused, never unpacked.
+        let e = bundle_from(&into, "linux-arm64", &cache, false, &mirror, electron_sha256!()).unwrap_err();
+        assert!(e.to_string().contains("expected"), "{e}");
+        assert!(!into.exists());
+        let pins = &pin_of(&mirror, "linux-arm64");
+        let gone = bundle_from(&into, "linux-arm64", &cache, false, &mirror, pins).unwrap();
         assert_eq!(gone, ["locales/de.pak"], "only the locales: the extras are kept unless asked");
         assert!(into.join("locales/en-US.pak").exists() && into.join("locales/en-GB.pak").exists());
         assert!(into.join("libvulkan.so.1").exists() && into.join(FUSED).exists());
@@ -1409,16 +1421,16 @@ mod tests {
         assert!(carries_runtime(&t.path().join("bundle")) && !carries_runtime(t.path()));
         // Again, with the extras stripped: from the cache, nothing asked.
         let before = asked.load(std::sync::atomic::Ordering::SeqCst);
-        let gone = bundle_from(&into, "linux-arm64", &cache, true, "http://127.0.0.1:1/").unwrap();
+        let gone = bundle_from(&into, "linux-arm64", &cache, true, "http://127.0.0.1:1/", pins).unwrap();
         assert_eq!(gone, ["locales/de.pak", "libvk_swiftshader.so", "libvulkan.so.1"]);
         assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), before);
-        // A cached zip that is no longer the listed one is fetched again.
+        // A cached zip that is no longer the pinned one is fetched again.
         let zip = cache.join(format!("v{VERSION}/electron-v{VERSION}-linux-arm64.zip"));
         std::fs::write(&zip, b"changed").unwrap();
-        bundle_from(&into, "linux-arm64", &cache, false, &mirror).unwrap();
+        bundle_from(&into, "linux-arm64", &cache, false, &mirror, pins).unwrap();
         assert!(std::fs::read(&zip).unwrap() != b"changed");
-        let e = bundle_from(&into, "linux-riscv64", &cache, false, &mirror).unwrap_err();
-        assert!(e.to_string().contains("not in SHASUMS256"), "{e}");
+        let e = bundle_from(&into, "linux-riscv64", &cache, false, &mirror, pins).unwrap_err();
+        assert!(e.to_string().contains("pins no Electron"), "{e}");
     }
 
     #[test]
@@ -1437,7 +1449,8 @@ mod tests {
         );
         let t = tempfile::tempdir().unwrap();
         let into = t.path().join("electron");
-        let gone = bundle_from(&into, "win32-x64", &t.path().join("cache"), true, &mirror).unwrap();
+        let pins = pin_of(&mirror, "win32-x64");
+        let gone = bundle_from(&into, "win32-x64", &t.path().join("cache"), true, &mirror, &pins).unwrap();
         assert_eq!(gone, ["locales/fr.pak", "dxcompiler.dll", "vk_swiftshader.dll"]);
         let exe = exe_for("windows", &into);
         assert!(crate::fuses::are_off(&std::fs::read(exe).unwrap()).unwrap() && into.join(FUSED).exists());
@@ -1469,7 +1482,7 @@ mod tests {
     #[cfg(not(target_os = "macos"))]
     #[test]
     fn a_macos_runtime_is_bundled_on_a_mac_only() {
-        let e = bundle_from(Path::new("unused"), "darwin-arm64", Path::new("unused"), false, "http://127.0.0.1:1/");
+        let e = bundle_from(Path::new("unused"), "darwin-arm64", Path::new("unused"), false, "http://127.0.0.1:1/", "");
         assert!(e.unwrap_err().to_string().contains("takes a Mac"));
     }
 

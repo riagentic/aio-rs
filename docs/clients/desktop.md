@@ -178,6 +178,7 @@ Where the window's runtime comes from, first match wins:
 - `ax prune` lists what of the store no installed app names and nothing
   started from in 30 days; `ax prune --yes` removes it.
 - An offline build (`[build] runtime = "bundled"`) carries its runtime,
+  checked against the same pin (a mirror's list is never trusted),
   trimmed to the `en-US` and `en-GB` locales; `[build] chromium_extras =
   "strip"` also drops Chromium's software Vulkan and DirectX shader
   compilers.

@@ -140,6 +140,9 @@ version may break things.
   new version is swapped in in one step (two renames back to back for a
   folder on Windows), one that can't start is rolled back, and a rollback
   that fails keeps the new version in place and running.
+- An offline build (`[build] runtime = "bundled"`) checked the Electron it
+  bundles against the mirror's `SHASUMS256.txt`, so a mirror could serve
+  another Electron: it is checked against the hash the build pins.
 - An install helper given up at its start stayed a zombie for the app's
   whole run.
 - A line of the runtime's stderr that is not UTF-8 ended the forwarding
