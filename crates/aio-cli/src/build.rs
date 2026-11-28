@@ -122,8 +122,16 @@ fn sh_quoted(s: &str) -> String {
     format!("'{}'", s.replace('\n', " ").replace('\'', r"'\''"))
 }
 
-/// `install.sh`: for this user only, into the XDG dirs. The bundle goes
-/// whole in `aio-rt/install/<id>/versions/<version>/` (as an update stages
+/// The scripts' lines setting `aio` and `cache` to aio-rt's tool and cache
+/// homes as `aio::paths` finds them: macOS's `Library`, else XDG's (where
+/// `ax installed`, `ax remove` and the app's updates look).
+const HOMES: &str = "case \"$(uname -s)\" in\n\
+    Darwin) aio=\"$HOME/Library/Application Support/aio-rt\"; cache=\"$HOME/Library/Caches/aio-rt\" ;;\n\
+    *) aio=\"${XDG_DATA_HOME:-$HOME/.local/share}/aio-rt\"; cache=\"${XDG_CACHE_HOME:-$HOME/.cache}/aio-rt\" ;;\n\
+    esac\n";
+
+/// `install.sh`: for this user only, into aio-rt's tool home ([`HOMES`]).
+/// The bundle goes whole in `install/<id>/versions/<version>/` (as an update stages
 /// one, so the first update can be a patch from it) with `current` pointing at it
 /// (how updates swap versions), `~/.local/bin/<id>` through `current`,
 /// and `installed.json` saying what and from where (`bundle`: its name).
@@ -156,7 +164,7 @@ pub fn install_sh(app: &App, bundle: &str, menu: bool) -> String {
     format!(
         "#!/bin/sh\n# Install {id} for this user (no root needed).\nset -eu\nhere=$(cd \"$(dirname \"$0\")\" && pwd)\n\
          bin=\"${{XDG_BIN_HOME:-$HOME/.local/bin}}\"\ndata=\"${{XDG_DATA_HOME:-$HOME/.local/share}}\"\n\
-         home=\"${{AIORT_INSTALL_ROOT:-$data/aio-rt/install}}/{id}\"\n\
+         {HOMES}home=\"${{AIORT_INSTALL_ROOT:-$aio/install}}/{id}\"\n\
          mkdir -p \"$bin\" \"$home/versions/{v}\"\n\
          to=$(cd \"$home/versions/{v}\" && pwd)\n\
          if [ \"$here\" != \"$to\" ]; then rm -rf \"$to.new\"; mkdir -p \"$to.new\"; cp -R \"$here/.\" \"$to.new/\"; \
@@ -173,24 +181,25 @@ pub fn install_sh(app: &App, bundle: &str, menu: bool) -> String {
 }
 
 /// `uninstall.sh`: the app, its versions, menu entry and icon go; its data
-/// stays unless `--data` is given.
+/// (`AIORT_APPS_DIR`, else aio-rt's `apps/`) and cache stay unless `--data`
+/// is given.
 pub fn uninstall_sh(app: &App) -> String {
     let id = &app.id;
     format!(
         "#!/bin/sh\n# Remove {id} for this user. Its data stays, unless --data (ax backup can save it first).\nset -eu\n\
          bin=\"${{XDG_BIN_HOME:-$HOME/.local/bin}}\"\ndata=\"${{XDG_DATA_HOME:-$HOME/.local/share}}\"\n\
-         cache=\"${{XDG_CACHE_HOME:-$HOME/.cache}}\"\n\
+         {HOMES}apps=\"${{AIORT_APPS_DIR:-$aio/apps}}\"\n\
          rm -f \"$bin/{id}\" \"$data/applications/{id}.desktop\" \"$data/icons/hicolor/256x256/apps/{id}.png\"\n\
          list=\"${{XDG_CONFIG_HOME:-$HOME/.config}}/mimeapps.list\"\n\
          ours='^x-scheme-handler/[^=]*={id_re}\\.desktop;\\{{0,1\\}}$'\n\
          if [ -f \"$list\" ] && grep -q \"$ours\" \"$list\"; then grep -v \"$ours\" \"$list\" > \"$list.aio-rt\" || true; cat \"$list.aio-rt\" > \"$list\"; rm -f \"$list.aio-rt\"; fi\n\
          if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database \"$data/applications\" || true; fi\n\
-         rm -rf \"${{AIORT_INSTALL_ROOT:-$data/aio-rt/install}}/{id}\"\n\
+         rm -rf \"${{AIORT_INSTALL_ROOT:-$aio/install}}/{id}\"\n\
          if [ \"${{1:-}}\" = \"--data\" ]; then\n\
-         \x20 rm -rf \"$data/aio-rt/apps/{id}\" \"$cache/aio-rt/{id}\"\n\
+         \x20 rm -rf \"$apps/{id}\" \"$cache/{id}\"\n\
          \x20 printf '%s\\n' {name}\" and its data are removed.\"\n\
          else\n\
-         \x20 printf '%s\\n' {name}\" is removed. Its data is still in $data/aio-rt/apps/{id} (uninstall.sh --data removes it).\"\n\
+         \x20 printf '%s\\n' {name}\" is removed. Its data is still in $apps/{id} (uninstall.sh --data removes it).\"\n\
          fi\n",
         name = sh_quoted(&app.name),
         id_re = id.replace('.', "\\."),
@@ -1641,7 +1650,12 @@ mod tests {
         let sh = |script: &str, args: &[&str]| run(&dir, script, args);
         sh("install.sh", &[]);
         let (bin, data) = (home.join(".local/bin/notes"), home.join(".local/share"));
-        let install = data.join("aio-rt/install/notes");
+        // aio-rt's homes, as `aio::paths` has them on this OS.
+        let (tool, cache) = match cfg!(target_os = "macos") {
+            true => (home.join("Library/Application Support/aio-rt"), home.join("Library/Caches/aio-rt")),
+            false => (data.join("aio-rt"), home.join(".cache/aio-rt")),
+        };
+        let install = tool.join("install/notes");
         // a versioned dir, `current` → it, the command through `current`.
         assert_eq!(std::fs::read_link(install.join("current")).unwrap(), Path::new("versions/1.2.0"));
         assert_eq!(std::fs::read_link(&bin).unwrap(), install.join("current/notes"));
@@ -1663,9 +1677,14 @@ mod tests {
         let entry = std::fs::read_to_string(data.join("applications/notes.desktop")).unwrap();
         assert!(entry.contains(&format!("Exec=\"{}\"", bin.display())), "{entry}");
         assert!(data.join("icons/hicolor/256x256/apps/notes.png").exists());
+        // Where `ax installed` and `ax remove` look for it.
+        let env = |k: &str| (k == "HOME").then(|| home.clone());
+        let places = crate::installed::Places::of(&env, &tool, cache.clone());
+        assert!(crate::installed::list(&places, false).contains("notes"), "ax installed sees it");
         // The user's data is not the installer's to remove…
-        let kept = data.join("aio-rt/apps/notes/data");
+        let kept = tool.join("apps/notes/data");
         std::fs::create_dir_all(&kept).unwrap();
+        std::fs::create_dir_all(cache.join("notes")).unwrap();
         sh("uninstall.sh", &[]);
         assert!(!bin.exists() && !install.exists() && !data.join("applications/notes.desktop").exists());
         assert!(!data.join("icons/hicolor/256x256/apps/notes.png").exists());
@@ -1673,7 +1692,11 @@ mod tests {
         // …unless they ask: `--data`.
         sh("install.sh", &[]);
         sh("uninstall.sh", &["--data"]);
-        assert!(!kept.exists() && !install.exists());
+        assert!(!kept.exists() && !install.exists() && !cache.join("notes").exists());
+        // ax remove takes what install.sh put there.
+        sh("install.sh", &[]);
+        crate::installed::remove(&places, "notes", false).unwrap();
+        assert!(!install.exists() && std::fs::symlink_metadata(&bin).is_err());
         // AIORT_INSTALL_ROOT (aio's AIO_INSTALL_ROOT): the versions there, the command too.
         let opt = d.path().join("opt");
         let rooted = |script: &str| {
