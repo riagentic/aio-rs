@@ -216,10 +216,14 @@ impl Mover {
 
     /// The journal with its `.wm` watermark, the watermark first: a
     /// journal without its watermark would replay everything again, so one
-    /// whose watermark stays (its target exists, or it failed) stays too.
+    /// whose watermark stays (its target exists, or it failed) stays too,
+    /// and a watermark whose journal stays (its target exists) as well.
     fn journal(&self, from: &Path, to: &Path) -> Vec<Move> {
         if !exists(from) {
             return vec![];
+        }
+        if exists(to) {
+            return vec![self.file(from, to)];
         }
         let mut out = vec![];
         if exists(&with(from, ".wm")) {
@@ -291,8 +295,11 @@ impl Mover {
         if ours {
             out.extend(self.database(&db, &l.store));
             // Where the store's replay reads it (`<data>/journal` beside
-            // `state.db`, `<store>.journal` beside another name).
-            out.extend(self.journal(&with(&db, ".journal"), &crate::compat::data::journal_of(&l.store)));
+            // `state.db`, `<store>.journal` beside another name), once its
+            // database is there: one left in place keeps its journal.
+            if !exists(&db) {
+                out.extend(self.journal(&with(&db, ".journal"), &crate::compat::data::journal_of(&l.store)));
+            }
         }
         if theirs {
             out.extend(self.database(&auth, &auth_to));
@@ -452,6 +459,21 @@ mod tests {
         let kept = moves.iter().find(|m| m.from == l.cwd.join("data.db")).unwrap();
         assert_eq!(kept.outcome, Outcome::Kept);
         assert!(said(&moves, &l.data).iter().any(|s| s.contains("already exists")));
+        // And its journal: never replayed onto a store that isn't its database.
+        assert_eq!(read(&l.cwd.join("data.db.journal")), "JOURNAL");
+        assert!(!exists(&crate::compat::data::journal_of(&l.store)));
+    }
+
+    #[test]
+    fn a_journals_watermark_never_lands_beside_another_journal() {
+        let (_d, l) = scattered();
+        std::fs::write(l.cwd.join("data.db.journal.wm"), "7").unwrap();
+        let j = crate::compat::data::journal_of(&l.store);
+        crate::paths::private_dir(crate::paths::parent(&j)).unwrap();
+        std::fs::write(&j, "THEIRS").unwrap();
+        adopt(&l);
+        assert_eq!([read(&l.cwd.join("data.db.journal")), read(&l.cwd.join("data.db.journal.wm"))], ["JOURNAL", "7"]);
+        assert!(!exists(&with(&j, ".wm")), "the home's journal keeps its own watermark (none)");
     }
 
     #[test]
