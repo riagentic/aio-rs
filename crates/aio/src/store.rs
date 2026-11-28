@@ -30,6 +30,7 @@ use shared::{Db, Kept};
 pub(crate) use shared::{Hold, Member, Shared, Then, hold, release};
 
 mod spare;
+mod thin;
 
 /// One committed call.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -2695,6 +2696,18 @@ impl Core {
         Ok(st)
     }
 
+    /// More than `n` of its events after `from` up to `to` (the log's seq
+    /// counts every cell's of the file): at most `n + 1` read.
+    fn events_past(&self, from: i64, to: i64, n: u32) -> Result<bool, Error> {
+        let k = self.kind;
+        let count: u32 = self.db.conn().query_row(
+            "SELECT COUNT(*) FROM (SELECT 1 FROM log WHERE cell = ?1 AND seq > ?2 AND seq <= ?3 LIMIT ?4)",
+            params![k.id, from, to, n + 1],
+            |r| r.get(0),
+        )?;
+        Ok(count > n)
+    }
+
     fn has_events(&self, from: u64, to: u64) -> Result<bool, Error> {
         let k = self.kind;
         Ok(self.db.conn().query_row(
@@ -2840,8 +2853,9 @@ impl Core {
         // as it is, or not at all.
         let text = match snap {
             Some((_, v)) if v != k.version => None,
-            // Its snapshot is there already.
-            Some((s, _)) if s == cut => None,
+            // Its snapshot is there already; or one far before it (thinned):
+            // fold there, not replay up to a day's events on a call.
+            Some((s, _)) if s == cut || self.events_past(s, cut, 2 * SNAP_EVERY)? => None,
             _ if older => None,
             _ => snapshot(&*self.state_at(cut as u64)?, true)?,
         };
@@ -2854,11 +2868,19 @@ impl Core {
         };
         let c = self.db.conn();
         let tx = Atomic::new(&c)?;
-        if let Some(text) = text {
-            tx.execute(
+        match text {
+            Some(text) => _ = tx.execute(
                 "INSERT OR REPLACE INTO snap (cell, seq, v, state) VALUES (?1, ?2, ?3, ?4)",
                 params![k.id, cut, k.version, text],
-            )?;
+            )?,
+            // Thinned since it was read: no fold (read in this transaction,
+            // so a thinning after it fails the fold's writes instead).
+            None if !tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM snap WHERE cell = ?1 AND seq = ?2)",
+                params![k.id, cut],
+                |r| r.get::<_, bool>(0),
+            )? => return Ok(0),
+            None => {}
         }
         let n = tx.execute("DELETE FROM log WHERE cell = ?1 AND seq <= ?2", params![k.id, cut])?;
         tx.execute("DELETE FROM snap WHERE cell = ?1 AND seq < ?2", params![k.id, cut])?;
@@ -3241,6 +3263,52 @@ mod tests {
             snapshot_every(&path, std::time::Duration::from_secs(3600))
         });
         assert!(ended, "its file gone, the thread ends; a new store starts one");
+    }
+
+    /// Thinned old snapshots: every event still travels back exactly, the
+    /// store boots, folds at a kept snapshot and comes back from a good copy.
+    #[test]
+    fn thinned_snapshots_keep_every_event_exact_and_recover() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.db");
+        let mut s = Store::<Cursor>::open(&path).unwrap();
+        for i in 0..2000 {
+            s.call(&By::Test, "add", serde_json::json!([format!("r{i}")])).unwrap();
+        }
+        // An event a minute, ending 9 days ago: ~6 snapshots a day.
+        let now = now_ms();
+        let mut c = Connection::open(&path).unwrap();
+        c.execute("UPDATE log SET at = ?1 - 9 * 86400000 - (2000 - seq) * 60000", [now]).unwrap();
+        let snaps = |c: &Connection| c.query_row("SELECT COUNT(*) FROM snap", [], |r| r.get::<_, i64>(0)).unwrap();
+        let exact = |s: &Store<Cursor>, from: u64| {
+            for q in (from..=2000).step_by(61).chain([from, 2000]) {
+                let rows = s.state_at(q).unwrap().rows;
+                assert!(rows.len() as u64 == q && rows.last().is_none_or(|r| *r == format!("r{}", q - 1)), "event {q}");
+            }
+        };
+        let had = snaps(&c);
+        thin::thin(&mut c, now).unwrap();
+        // Over 2 or 3 days: the first of each, and the newest.
+        assert!(had >= 7 && snaps(&c) <= 4, "{had} thinned to {}", snaps(&c));
+        exact(&s, 0);
+        // A fold between kept snapshots folds at the one before it.
+        let cut: i64 = c.query_row("SELECT at FROM log WHERE seq = 1000", [], |r| r.get(0)).unwrap();
+        assert!(s.fold_before(cut).unwrap() > 0);
+        let floor = s.core.floor().unwrap();
+        assert!(floor < 1000);
+        exact(&s, floor);
+        drop(s);
+        // Booted on the thinned file, its good copy made then; the file damaged.
+        std::fs::remove_file(good_copy(&path)).unwrap();
+        drop(Store::<Cursor>::open(&path).unwrap());
+        drop(c);
+        let mut b = std::fs::read(&path).unwrap();
+        b[4096..].fill(0xAB);
+        std::fs::write(&path, &b).unwrap();
+        let s = Store::<Cursor>::open(&path).unwrap();
+        assert!(s.recovered().is_some());
+        assert_eq!(s.state().rows.len(), 2000);
+        exact(&s, floor);
     }
 
     #[test]

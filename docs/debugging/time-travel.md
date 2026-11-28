@@ -246,6 +246,12 @@ since the epoch) and returns how many; travel before `floor` is refused
 cell in memory (`Handle::memory()`, `#[cell(persist = false)]`) keeps
 its newest 1024 calls or more, and folds the rest as it goes.
 
+Every event in that span travels back exactly. Snapshots only shorten the
+replay: a disk store keeps all of the last day's (one every 256 events),
+then one per hour for the week before, then one per day. Stepping to an
+event a month back replays up to a day of that cell's events from the
+snapshot before it.
+
 What it costs:
 
 - A call's event holds its arguments; a step's holds the whole saved

@@ -78,6 +78,15 @@ version may break things.
 
 ### Changed
 
+- A disk store thins its old snapshots, off the calls, at most hourly
+  while it is written: all of the last day stay, then one per hour for
+  the week before, then one per day. Every event still travels back
+  exactly (the log keeps them all); a step to an old event replays up to
+  a day of its cell's events. A busy cell (10 000 calls a day, 20 KB of
+  state) over 90 days keeps 269 snapshots (5.6 MB) instead of 3 512
+  (73 MB): its file is 270 MB instead of 338, and so is its good copy.
+  A fold past a week stops at the kept snapshot before `keep` instead of
+  replaying up to a day's events on a call.
 - Sync costs less per change for a big state: a patch of a view over
   64 KB carries the view's digest (`digest`, `jsdigest`) at most once a
   second instead of on every patch; hashing a 50 000-item view took 3 ms

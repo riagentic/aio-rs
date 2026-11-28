@@ -408,6 +408,15 @@ assert!(h.store(|s| s.state_at(1)).is_err(), "the steps before the fold are gone
   about `keep` long. A store opened by hand keeps all until
   `h.store(|s| s.keep_history(keep))` (folds now, then as commits go on)
   or `fold_before`. `ax heap <app>` shows how big each cell's log is.
+- Old snapshots are thinned, off the calls, at most hourly while the app
+  writes: every snapshot of the last day stays, then the first of each
+  hour for the week before, then the first of each day. Each kept
+  snapshot is still exact, and every event still travels back exactly
+  (the log keeps them all): only the replay to an old event is longer, up
+  to an hour's or a day's events. A fold in the daily part folds at the
+  kept snapshot before `keep`, so the log keeps up to a day more. A
+  cell's oldest and newest snapshots and the first of each version are
+  never thinned; a kill mid-thinning leaves every snapshot still needed.
 
 ## Changing the shape
 

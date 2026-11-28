@@ -137,6 +137,8 @@ const CHECKPOINT_PAGES: std::os::raw::c_int = 1000;
 /// WAL pages past which a commit checkpoints itself, as SQLite would: the
 /// thread can't keep up (writes without a pause, its WAL never restarts).
 const CHECKPOINT_LAGGING: std::os::raw::c_int = 4 * CHECKPOINT_PAGES;
+/// How often a file's old snapshots are thinned ([`super::thin`]).
+const THIN_EVERY: std::time::Duration = std::time::Duration::from_secs(3600);
 
 /// A file's checkpoints (the WAL copied into the file: two disk syncs) on
 /// a thread of their own. SQLite's own ran in the commit that passed 1000
@@ -183,6 +185,7 @@ impl Checkpoints {
         // Never made here: a file gone stays gone.
         let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
         let mut db = None;
+        let mut thinned: Option<std::time::Instant> = None;
         loop {
             {
                 let mut s = lock(&self.state);
@@ -195,13 +198,28 @@ impl Checkpoints {
                 s.0 = false;
             }
             if db.is_none() {
-                db = Connection::open_with_flags(&self.path, flags).ok();
+                // Its own commits (thinning) unsynced, so they never hold the
+                // calls' writes through a disk sync: one a power loss undoes
+                // only brings snapshots back.
+                db = Connection::open_with_flags(&self.path, flags)
+                    .and_then(|c| c.execute_batch("PRAGMA synchronous = NORMAL").map(|()| c))
+                    .ok();
             }
             // PASSIVE: the calls' writers never wait for it.
             if let Some(c) = &db
                 && let Err(e) = c.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(()))
             {
                 eprintln!("[aio] storage: checkpoint of {}: {e}", self.path.display());
+            }
+            // Snapshots only grow with writes, which wake it: thinned at
+            // most hourly, never while nothing is written.
+            if let Some(c) = &mut db
+                && thinned.is_none_or(|t| t.elapsed() >= THIN_EVERY)
+            {
+                thinned = Some(std::time::Instant::now());
+                if let Err(e) = super::thin::thin(c, super::now_ms()) {
+                    eprintln!("[aio] storage: thinning the snapshots of {}: {e}", self.path.display());
+                }
             }
         }
     }

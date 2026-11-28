@@ -20,7 +20,8 @@ clients ── WebSocket / local door ──▶ the app (one process)
   commits); different cells run side by side.
 - A commit is an event in the log, written once per call (or once per
   100 ms for `#[coalesce]` runs); a snapshot every 256 events keeps a
-  boot short.
+  boot short; past a day they thin to one per hour, past a week to one
+  per day, so 90 days of a busy cell keep a few hundred, not thousands.
 - A client gets the whole state once, then patches: only the paths that
   changed, filtered per viewer by `visible` and `#[server]`. A patch
   that touches nothing a viewer sees isn't sent to that viewer.
