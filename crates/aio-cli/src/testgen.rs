@@ -14,18 +14,26 @@ use std::path::Path;
 pub const OUT: &str = "tests/ui_names/mod.rs";
 
 /// `name` as a Rust identifier (pure): `row-1` is `row_1`, a leading digit
-/// gets `_`, a keyword `r#`.
+/// gets `_`, a keyword `r#` (`self`, `crate`, `super`: `self_`).
 pub fn ident(name: &str) -> String {
     let mut s: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' }).collect();
     if s.is_empty() || s.starts_with(|c: char| c.is_ascii_digit()) {
         s.insert(0, '_');
     }
-    const KEYWORDS: [&str; 38] = [
-        "as", "async", "await", "break", "const", "continue", "dyn", "else", "enum", "extern", "false", "fn", "for",
-        "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "static", "struct",
-        "trait", "true", "type", "unsafe", "use", "where", "while", "abstract", "become", "box", "gen",
+    // Rust 2024's strict and reserved keywords.
+    const KEYWORDS: [&str; 52] = [
+        "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern", "false", "fn",
+        "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "self",
+        "Self", "static", "struct", "super", "trait", "true", "type", "unsafe", "use", "where", "while", "abstract",
+        "become", "box", "do", "final", "gen", "macro", "override", "priv", "try", "typeof", "unsized", "virtual",
+        "yield",
     ];
-    if KEYWORDS.contains(&s.as_str()) { format!("r#{s}") } else { s }
+    match s.as_str() {
+        // No raw form: `r#self` is no identifier.
+        "crate" | "self" | "Self" | "super" => format!("{s}_"),
+        k if KEYWORDS.contains(&k) => format!("r#{s}"),
+        _ => s,
+    }
 }
 
 /// The table's Rust (pure): `names` (top level), `handles`, each with the
@@ -104,6 +112,11 @@ mod tests {
         assert_eq!(ident("SaveButton"), "SaveButton");
         assert_eq!(ident("2fa"), "_2fa");
         assert_eq!(ident("type"), "r#type");
+        assert_eq!(
+            (ident("try"), ident("final"), ident("yield")),
+            ("r#try".into(), "r#final".into(), "r#yield".into())
+        );
+        assert_eq!((ident("self"), ident("crate")), ("self_".into(), "crate_".into()), "no raw form of these");
         assert_eq!(ident(""), "_");
     }
 
