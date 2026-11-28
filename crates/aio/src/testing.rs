@@ -843,7 +843,9 @@ impl<T: Cell> TestServer<T> {
         self.fetch_with(method, path, &headers, body).await
     }
 
-    /// `method path` with exactly these headers (none: a stranger).
+    /// `method path` with exactly these headers (none: a stranger). An
+    /// answer not whole in 5 s (a route that streams on, or hangs) is a
+    /// `TimedOut` error, never a test that waits for good.
     pub async fn fetch_with(
         &self,
         method: &str,
@@ -852,15 +854,23 @@ impl<T: Cell> TestServer<T> {
         body: &str,
     ) -> std::io::Result<Fetched> {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        let mut s = tokio::net::TcpStream::connect(&self.addr).await?;
         let extra: String = headers.iter().map(|(k, v)| format!("{k}: {v}\r\n")).collect();
         let len = body.len();
         let req = format!(
             "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n{extra}Content-Length: {len}\r\nConnection: close\r\n\r\n{body}"
         );
-        s.write_all(req.as_bytes()).await?;
-        let mut out = vec![];
-        s.read_to_end(&mut out).await?;
+        let asked = async {
+            let mut s = tokio::net::TcpStream::connect(&self.addr).await?;
+            s.write_all(req.as_bytes()).await?;
+            let mut out = vec![];
+            s.read_to_end(&mut out).await?;
+            Ok::<_, std::io::Error>(out)
+        };
+        let wait = patience();
+        let out = tokio::time::timeout(wait, asked).await.map_err(|_| {
+            let why = format!("{method} {path}: no whole answer in {wait:?} (a route that streams on, or hangs)");
+            std::io::Error::new(std::io::ErrorKind::TimedOut, why)
+        })??;
         parse(&out).ok_or_else(|| std::io::Error::other("not an HTTP answer"))
     }
 }
@@ -1468,6 +1478,26 @@ mod tests {
         assert!(!other.is_finished(), "it waits");
         drop(_world);
         other.join().unwrap();
+    }
+
+    #[cfg(feature = "server")]
+    #[test]
+    fn a_fetch_of_a_route_that_never_ends_times_out() {
+        use crate::http::{Http, Reply, Route};
+        #[crate::cell]
+        struct Idle {}
+        #[crate::methods]
+        impl Idle {}
+        patience_for_this_test(Duration::from_millis(300));
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            let on = |_| async { Reply::stream("text/plain", futures_util::stream::pending::<&'static str>()) };
+            let server = TestServer::start(Handle::<Idle>::memory(), Http::default().route(Route::get("/on", on)));
+            let server = server.await.unwrap();
+            let e = server.fetch("GET", "/on", "").await.unwrap_err();
+            assert_eq!(e.kind(), std::io::ErrorKind::TimedOut, "{e}");
+            assert!(e.to_string().contains("GET /on: no whole answer in 300ms"), "{e}");
+        });
     }
 
     #[cfg(feature = "server")]
