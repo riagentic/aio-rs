@@ -286,7 +286,7 @@ pub fn biggest(gauges: &[Reading], n: usize) -> String {
 static CLIENTS: Mutex<BTreeMap<u64, BTreeMap<String, Episode>>> = Mutex::new(BTreeMap::new());
 
 /// Names a client may report at most; longer names and errors are cut.
-const CLIENT_NAMES: usize = 16;
+pub(crate) const CLIENT_NAMES: usize = 16;
 
 /// The client on link `link` (`who`: its user and address, for the log) says
 /// these parts of it are degraded: `[{name, failures, since, lastError}]`,

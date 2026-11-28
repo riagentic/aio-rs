@@ -534,7 +534,11 @@ pub async fn session<T: Cell>(
                     }
                     "cdiag" => if let Some(name) = d["name"].as_str().filter(|n| !n.is_empty()) {
                         match d["kind"].as_str() {
-                            Some("down") => _ = down.insert(name.into(), d.clone()),
+                            // The few the server's health shows, no more (each frame said them all).
+                            Some("down") if down.len() < crate::health::CLIENT_NAMES || down.contains_key(name) => {
+                                _ = down.insert(name.into(), d.clone())
+                            }
+                            Some("down") => continue,
                             Some("up") => _ = down.remove(name),
                             _ => continue,
                         }

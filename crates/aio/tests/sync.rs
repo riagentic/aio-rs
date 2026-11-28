@@ -870,6 +870,28 @@ async fn an_aio_page_gets_its_vitals_pong_and_reports_what_is_degraded() {
     until("gone with the page", || said().is_none()).await;
 }
 
+/// A page naming part after part degraded: the server keeps the few it
+/// shows, so each frame costs the same, not more than the last.
+#[cfg(feature = "compat")]
+#[tokio::test(flavor = "multi_thread")]
+async fn an_aio_page_naming_endless_degraded_parts_costs_the_server_no_more_each_time() {
+    use serde_json::json;
+    let (_h, addr) = server().await;
+    let (mut w, _) = tokio_tungstenite::connect_async(format!("ws://{addr}/ws?token=secret")).await.unwrap();
+    for _ in 0..3 {
+        recv(&mut w).await;
+    }
+    let t = std::time::Instant::now();
+    for i in 0..30_000 {
+        let d =
+            json!({ "name": format!("v1page:part{i}"), "kind": "down", "failures": 1, "since": 1, "lastError": "x" });
+        send(&mut w, json!({ "v": 2, "t": "cdiag", "d": d })).await;
+    }
+    send(&mut w, json!({ "v": 2, "t": "vitals-ping", "d": { "t1": 1 } })).await;
+    assert_eq!(recv_kind(&mut w, "vitals-pong").await["t1"], 1);
+    assert!(t.elapsed() < std::time::Duration::from_secs(20), "{:?}", t.elapsed());
+}
+
 /// The next frame of kind `t`, skipping others.
 #[cfg(feature = "compat")]
 async fn recv_kind(w: &mut Sock, t: &str) -> serde_json::Value {
