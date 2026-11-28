@@ -1578,7 +1578,8 @@ impl Core {
             panic!("{e}");
         }
         let db = Db::memory().expect("in-memory SQLite");
-        init(&db.conn(), false).expect("in-memory schema");
+        // New and empty: nothing to check or upgrade, no journal to switch.
+        db.conn().execute_batch(&format!("{LAYOUT}; PRAGMA user_version = {SCHEMA};")).expect("in-memory schema");
         let mut s = Self {
             kind: state.kind(),
             state,
