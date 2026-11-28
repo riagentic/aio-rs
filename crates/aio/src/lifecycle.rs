@@ -431,15 +431,17 @@ pub fn scrubbed(
     env: impl IntoIterator<Item = (std::ffi::OsString, std::ffi::OsString)>,
     aio: bool,
 ) -> Vec<(String, Option<String>)> {
-    let env: Vec<(String, String)> =
-        env.into_iter().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
-    let mount = env.iter().find(|(k, _)| k == "APPDIR").map(|(_, v)| format!("{}/", v.trim_end_matches('/')));
+    // A value that isn't UTF-8 is still removed; only a path list is rewritten.
+    let env: Vec<(String, Option<String>)> =
+        env.into_iter().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()))).collect();
+    let appdir = env.iter().find(|(k, _)| k == "APPDIR").and_then(|(_, v)| v.as_deref());
+    let mount = appdir.map(|v| format!("{}/", v.trim_end_matches('/')));
     env.iter()
         .filter_map(|(k, v)| {
             if REFUSED.contains(&k.as_str()) || (!aio && k.starts_with("AIORT_")) {
                 return Some((k.clone(), None));
             }
-            let mount = mount.as_deref().filter(|_| PATHS.contains(&k.as_str()))?;
+            let (mount, v) = (mount.as_deref().filter(|_| PATHS.contains(&k.as_str()))?, v.as_ref()?);
             let sep = if k == "LD_PRELOAD" { [':', ' '].as_slice() } else { [':'].as_slice() };
             let kept: Vec<&str> = v.split(sep).filter(|p| !p.is_empty() && !p.starts_with(mount)).collect();
             let kept = kept.join(":");
@@ -522,5 +524,21 @@ mod tests {
         // An aio-rs app keeps its settings; without an AppImage, paths are left alone.
         assert!(!scrubbed(e, true).iter().any(|(k, _)| k == "AIORT_TOKEN"));
         assert!(scrubbed(env(&[("PATH", "/a:/b"), ("HOME", "/h")]), false).is_empty());
+    }
+
+    /// A setting whose value isn't UTF-8 (the sync key's bytes) is never
+    /// handed on for that: it goes as any other does.
+    #[cfg(unix)]
+    #[test]
+    fn a_setting_that_isnt_utf8_is_scrubbed_too() {
+        use std::os::unix::ffi::OsStringExt;
+        let bytes = |b: &[u8]| std::ffi::OsString::from_vec(b.to_vec());
+        let e = vec![
+            ("AIORT_SYNC_KEY".into(), bytes(b"\xffkey")),
+            ("APPDIR".into(), "/tmp/.mount_host".into()),
+            ("PATH".into(), bytes(b"/tmp/.mount_host/bin:/\xff")),
+        ];
+        let none = |k: &str| (k.to_string(), None);
+        assert_eq!(scrubbed(e, false), [none("AIORT_SYNC_KEY"), none("APPDIR")], "a path list it can't read is left");
     }
 }
