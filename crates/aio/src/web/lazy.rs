@@ -61,10 +61,12 @@ pub(crate) async fn load(slot: u32) -> Result<(), String> {
     let c = common.then(|| chunk(crate::web::chunk_file(&hash, None), None));
     let own = chunk(crate::web::chunk_file(&hash, Some(slot)), c.clone().map(|c| c.1));
     let files: Vec<(String, Promise)> = c.into_iter().chain([own]).collect();
-    for (file, p) in &files {
+    for (i, (file, p)) in files.iter().enumerate() {
         if let Err(e) = JsFuture::from(p.clone()).await {
-            // Each is fetched again on the next try (the view's waits on the common one).
-            CHUNKS.with_borrow_mut(|m| files.iter().for_each(|(f, _)| _ = m.remove(f)));
+            // It and what waits on it (the view's on the common one) are
+            // fetched again on the next try; a common one that loaded stays:
+            // instantiated again, its data would be written over live memory.
+            CHUNKS.with_borrow_mut(|m| files[i..].iter().for_each(|(f, _)| _ = m.remove(f)));
             return Err(format!("the view's code ({file}) could not be loaded: {}", said(&e)));
         }
     }
