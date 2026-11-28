@@ -376,6 +376,16 @@ the world.
   "Apply" as a person does, so the code behind it must check. In the test
   world `aio::process::Command` refuses a program that raises privileges
   (`pkexec`, `sudo`, `doas`, `su`); `std::process::Command` is not watched.
+- Other running apps: in the test world `aio::peer::Peer::find` and
+  `aio::compat::AioPeer::find` see only apps whose data is in it (a
+  `TestServer`'s, an `AppDirs::at` in a temp dir); the person's running
+  apps are out of reach, so a test passes or fails the same on any
+  machine. A test that must call one (an integration check against a
+  real service) says so: `aio::paths::reach_running_apps()`, until the
+  world ends; its own data stays in the sandbox. Outside the test world
+  (a plain `#[test]` with no harness) the app has no dirs:
+  `aio::paths::app_dirs()` fails `no app dirs yet`, and so does an
+  `AioPeer` call, which files this app's identity in them.
 - Tests that share one world of the process (a demo world the app
   builds, a `static` they change) take it in turn:
   `let _world = aio::testing::exclusive();`, once per test (a second take

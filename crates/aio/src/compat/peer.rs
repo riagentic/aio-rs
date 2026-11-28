@@ -34,7 +34,8 @@ impl AioPeer {
     /// The running aio app `app` (`None`: it isn't running), found by its
     /// lock record as aio's `peer(app)` finds it. Two running instances of
     /// it (two homes) are refused, naming both: guessing would call the
-    /// wrong one's data.
+    /// wrong one's data. In a test: only the test world's apps, unless it
+    /// reaches out ([`crate::paths::reach_running_apps`]).
     pub fn find(app: &str) -> io::Result<Option<Self>> {
         Ok(target(app)?.map(|_| Self { app: app.into() }))
     }
@@ -143,7 +144,14 @@ fn target(app: &str) -> io::Result<Option<Target>> {
         else {
             continue;
         };
-        if rec["appId"] == app && rec["status"] == "started" && rec.get("maintenance").is_none() && !stale(&rec) {
+        // In the test world, none without a home of its own there.
+        let home = std::path::Path::new(rec["home"].as_str().unwrap_or_default());
+        if rec["appId"] == app
+            && rec["status"] == "started"
+            && rec.get("maintenance").is_none()
+            && !stale(&rec)
+            && crate::paths::reachable(home)
+        {
             up.push(rec);
         }
     }

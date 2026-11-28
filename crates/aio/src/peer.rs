@@ -41,7 +41,8 @@ impl Peer {
     /// found wherever it runs (`--home`, a profile, its own `AIORT_DATA`),
     /// never by this app's environment. Two running instances (two homes)
     /// are refused, naming both: [`Self::at`] picks one. In a test: only
-    /// the test world's apps.
+    /// the test world's apps, unless it reaches out
+    /// ([`crate::paths::reach_running_apps`]).
     pub fn find(app: &str, user: &str) -> std::io::Result<Option<Self>> {
         let mut up = crate::paths::instances(app);
         let (id, data, doors) = match up.len() {

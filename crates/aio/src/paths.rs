@@ -13,6 +13,8 @@ fn env(k: &str) -> Option<PathBuf> {
         match k {
             "HOME" | "USERPROFILE" => return Some(root.join("home")),
             "LOCALAPPDATA" => return Some(root.join("home/AppData/Local")),
+            // Where this user's running apps are, once the test reaches out.
+            "XDG_RUNTIME_DIR" if REACH.load(std::sync::atomic::Ordering::Relaxed) => return real_env(k),
             k if k.starts_with("XDG_") => return None,
             // The caller's own sandbox (a wrapper's) is not the test's
             // world; a test's own, in a temp dir, is.
@@ -28,6 +30,9 @@ fn env(k: &str) -> Option<PathBuf> {
 fn real_env(k: &str) -> Option<PathBuf> {
     std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from)
 }
+
+/// The test world reaches this user's running apps ([`reach_running_apps`]).
+static REACH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// A test's world of its own: (its root, the real home, harnesses using it).
 static SANDBOX: std::sync::Mutex<Option<(PathBuf, PathBuf, usize)>> = std::sync::Mutex::new(None);
@@ -84,6 +89,7 @@ impl Drop for Sandbox {
         if let Some((root, _, n)) = s.as_mut() {
             *n -= 1;
             if *n == 0 {
+                REACH.store(false, std::sync::atomic::Ordering::Relaxed);
                 // The aio lock record its calls to aio apps filed, if any (a
                 // test never calls `aio::shutdown`).
                 #[cfg(all(feature = "compat", not(target_arch = "wasm32")))]
@@ -97,10 +103,24 @@ impl Drop for Sandbox {
     }
 }
 
+/// In the test world (shared by the tests running at once), until it
+/// ends: this user's running apps may be found and called
+/// (`aio::peer::Peer::find`, `aio::compat::AioPeer::find`), their doors
+/// and records read where they really are (`XDG_RUNTIME_DIR`). Nothing
+/// else of the real world opens: the test's own data stays in it.
+/// Outside the test world: nothing changes. Off by default: a test never
+/// reaches a person's apps unasked.
+pub fn reach_running_apps() {
+    if in_sandbox() {
+        REACH.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 /// May a peer whose data is `data` be reached from here? Always, but in
-/// the test world: only its own apps (in the temp dir).
+/// the test world: only its own apps (in the temp dir), unless it reaches
+/// out ([`reach_running_apps`]).
 pub(crate) fn reachable(data: &std::path::Path) -> bool {
-    guard(data).is_ok()
+    REACH.load(std::sync::atomic::Ordering::Relaxed) || guard(data).is_ok()
 }
 
 /// In the test world, data under the real home (outside the temp dir) is
@@ -688,7 +708,8 @@ pub(crate) fn unfile_running() {
 /// This user's running instances of app `app` on this machine, by its id
 /// or the aio app it ports (`[app] port_of`), wherever each runs (`--home`,
 /// a profile, `AIORT_DATA`): each one's id, data dir and socket dir, from
-/// the record it files there. In the test world, only its own apps.
+/// the record it files there. In the test world, only its own apps unless
+/// it reaches out ([`reach_running_apps`]).
 pub(crate) fn instances(app: &str) -> Vec<(String, PathBuf, PathBuf)> {
     // Both bases [`socket_dir`] picks from, whatever the id's length.
     let mut roots = vec![runtime().join("aio-rt")];

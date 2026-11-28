@@ -20,6 +20,7 @@ async fn aio_peers() {
         std::env::set_var("AIO_APPS_DIR", &apps);
     }
     a_test_s_call_leaves_no_lock_record(tmp.path(), &run).await;
+    a_test_reaches_a_person_s_app_only_when_it_says_so(&run).await;
     an_aio_app_sees_this_app_proven_on_its_socket(tmp.path(), &run).await;
 }
 
@@ -38,7 +39,7 @@ fn records(run: &std::path::Path) -> Vec<std::path::PathBuf> {
 
 /// An aio app on its socket, served here: aio's lock record, its verdict
 /// on the identity hello, its proto and state, and its calls' answers.
-fn served(tmp: &std::path::Path, run: &std::path::Path, id: &str) -> tokio::task::JoinHandle<()> {
+fn served(home: &std::path::Path, run: &std::path::Path, id: &str) -> tokio::task::JoinHandle<()> {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
     // aio's lock folder for AIO_APPS_DIR (`-` and the last 48 of its letters
     // and digits, each run of others one `-`).
@@ -52,7 +53,7 @@ fn served(tmp: &std::path::Path, run: &std::path::Path, id: &str) -> tokio::task
         false => run.join(format!("{id}.sock")).display().to_string(),
     };
     let rec = json!({ "appId": id, "pid": std::process::id(), "port": 0, "status": "started",
-        "home": tmp.join(id), "socketPath": sock });
+        "home": home, "socketPath": sock });
     std::fs::write(dir.join(format!("{id}.lock")), rec.to_string()).unwrap();
     let _in = aio::rt().enter();
     let mut l = aio::ipc::Listener::bind(&sock).unwrap();
@@ -83,13 +84,36 @@ fn served(tmp: &std::path::Path, run: &std::path::Path, id: &str) -> tokio::task
 /// the lock record its call filed goes with the test world.
 async fn a_test_s_call_leaves_no_lock_record(tmp: &std::path::Path, run: &std::path::Path) {
     let id = format!("aiorsfake{}", std::process::id());
-    let server = served(tmp, run, &id);
+    let server = served(&tmp.join(&id), run, &id);
     let world = aio::paths::sandbox().unwrap();
     let p = AioPeer::find(&id).unwrap().expect("the aio app runs");
     assert_eq!(p.call("svc", "add", json!([1])).await.unwrap(), json!(1));
     assert_eq!(records(run).len(), 1, "filed for the aio app to check the proof");
     drop(world);
     assert_eq!(records(run), Vec::<std::path::PathBuf>::new(), "gone with the test world");
+    server.abort();
+}
+
+/// An aio app of the person's (its home in their real home): out of a
+/// test's reach until it reaches out, and for that test world only.
+async fn a_test_reaches_a_person_s_app_only_when_it_says_so(run: &std::path::Path) {
+    let Some(real) = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+        .map(std::path::PathBuf::from)
+        .filter(|h| !h.starts_with(std::env::temp_dir()))
+    else {
+        return eprintln!("skipped: no home outside the temp dir");
+    };
+    let id = format!("aiorstheirs{}", std::process::id());
+    // Only named in its record: nothing is made there.
+    let server = served(&real.join(format!(".{id}")), run, &id);
+    let world = aio::paths::sandbox().unwrap();
+    assert!(AioPeer::find(&id).unwrap().is_none(), "out of reach");
+    aio::paths::reach_running_apps();
+    let p = AioPeer::find(&id).unwrap().expect("reached");
+    assert_eq!(p.call("svc", "add", json!([1])).await.unwrap(), json!(1));
+    drop(world);
+    let _again = aio::paths::sandbox().unwrap();
+    assert!(AioPeer::find(&id).unwrap().is_none(), "a new world: out of reach again");
     server.abort();
 }
 

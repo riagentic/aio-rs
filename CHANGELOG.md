@@ -70,6 +70,11 @@ version may break things.
 
 ### Added
 
+- `aio::paths::reach_running_apps()`: a test that must call the person's
+  running apps (`Peer::find`, `AioPeer::find`) says so, for its test
+  world's life. By default the test world now finds only its own apps,
+  `AioPeer` too, on every OS.
+
 - `compat::AioLink::stream` and `AioPeer::stream`: a streamed method's
   pieces (aio's `peer().stream()`, `emitChunk`; an aio-rs app's
   `cx.part`), each to `on_part` before its answer, the wait counted from

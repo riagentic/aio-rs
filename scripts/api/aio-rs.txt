@@ -1915,6 +1915,7 @@ aio::paths::plan: fn plan(id: &str, port_of: Option<(&str, &crate::config::Home)
 aio::paths::plan_app: fn plan_app(cfg: &crate::config::Config, ask: &Ask) -> io::Result<Plan>
 aio::paths::plan_in: fn plan_in(id: &str, port_of: Option<&str>, rules: &crate::config::Home, ask: &Ask, env: Env<'_>) -> Result<Plan, String>
 aio::paths::private_dir: fn private_dir(d: &std::path::Path) -> io::Result<()>
+aio::paths::reach_running_apps: fn reach_running_apps()
 aio::paths::rename_over: fn rename_over(from: &std::path::Path, to: &std::path::Path) -> io::Result<()>
 aio::paths::running: fn running(data: &std::path::Path) -> bool
 aio::paths::sandbox: fn sandbox() -> io::Result<Sandbox>

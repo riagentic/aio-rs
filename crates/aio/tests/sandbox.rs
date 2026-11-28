@@ -34,8 +34,22 @@ fn a_test_runs_in_a_world_of_its_own_and_real_data_is_refused() {
     }
     let tmp = tempfile::tempdir().unwrap();
     Store::<Probe>::open(tmp.path().join("state.db")).unwrap();
+    // This user's running apps: out of reach until the test reaches out.
+    let run = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from);
+    let run = run.filter(|r| !r.starts_with(std::env::temp_dir()));
+    let doors = || aio::paths::sockets_at("probe", &root.join("app/data"));
+    if let Some(run) = &run {
+        assert!(!doors().starts_with(run), "{}", doors().display());
+        aio::paths::reach_running_apps();
+        assert!(doors().starts_with(run), "{}", doors().display());
+    }
     // The last harness gone, the world goes with it, and paths are real again.
     drop(t);
     assert!(!root.exists(), "{} left behind", root.display());
     assert!(!aio::paths::tool_home().starts_with(&root));
+    // A new world is out of reach again.
+    let _again = aio::paths::sandbox().unwrap();
+    if let Some(run) = &run {
+        assert!(!doors().starts_with(run), "{}", doors().display());
+    }
 }
