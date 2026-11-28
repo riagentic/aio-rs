@@ -361,6 +361,41 @@ version may break things.
   value is read out from a live region that stays; the visible tip is
   hidden from screen readers.
 
+### Fixed
+
+- `ax record` no longer panics on a cell id with two underscores in a row
+  (`struct Foo_Bar`), one ending in `_`, or one starting with a letter
+  outside ASCII.
+- `ax timeline --from`, `ax record` on a stopped app and `ax surface
+  --headless` failed to build the test they write in an app with a
+  `#[cell]` or an `aio::client!` in a `#[cfg(test)]` module (`ax add
+  server`'s test has one): what only tests see is left out.
+- `ax test --mutants` says why cargo mutants failed: a break no test
+  noticed, a test hung by a break, or tests that fail with nothing broken.
+- `ax testgen` writes a table that compiles for a handle named by any Rust
+  keyword (`try`, `final`, `self`, …).
+- `cargo test -p aio-rs` and `cargo test --workspace` without the `usb`
+  feature build again: the `usb` example needs it.
+- `TestUi`: after `advance`, a wait (`until`, `until_text`,
+  `expect_cell`) no longer moves the views' clock: its polls fired timers
+  nothing advanced to.
+- `TestUi`: a `Mount::fetch` answer that panics answers the page's
+  request 500, saying so; the request was left waiting for good.
+- A second `aio::testing::exclusive()` on a thread that holds it fails
+  the test, naming the mistake, instead of hanging it.
+- `TestServer::fetch` and `fetch_with` give up with a `TimedOut` error
+  after 5 s without a whole answer (a route that streams on, or hangs).
+- A dropped `TestServer` stops its `ui_source` relays, and a dropped
+  `Sim` its lines: on a shared runtime (`aio::rt()`) they listened on for
+  the rest of the test binary.
+- The guide: the agents' throwaway run and the quickstart's `--fresh`
+  work as written; the testing guide's aio-rs line takes this release.
+
+### Changed
+
+- `ax smoke` and `ax build --smoke` end as soon as nothing of the app runs
+  after its stop, up to 3 s sooner each.
+
 ## [0.5.0] - 2026-11-26
 
 Feedback from three app ports, five bug-hunt rounds and a public API

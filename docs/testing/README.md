@@ -260,8 +260,9 @@ rt.block_on(async {
 - `TestServer::start(handle, http)` serves a cell as the app does, in a
   sandbox; `start_with(handle, opts)` takes `aio::sync::Options`
   (accounts, limits). `fetch` sends a request with the key, `fetch_with`
-  with exactly the headers given (none: a stranger), `page()` is a
-  browser page that keeps the cookies the server set (sign-in flows).
+  with exactly the headers given (none: a stranger); an answer not whole
+  in 5 s is a `TimedOut` error. `page()` is a browser page that keeps
+  the cookies the server set (sign-in flows).
 - `Sim::start(handle, clients, seed)` then `.run(steps, &calls, holds)`:
   each step a client calls (predicted at once, sent when its line is up),
   the server's own code calls, a line is cut or healed, or time passes;
@@ -366,8 +367,8 @@ the world.
   (`pkexec`, `sudo`, `doas`, `su`); `std::process::Command` is not watched.
 - Tests that share one world of the process (a demo world the app
   builds, a `static` they change) take it in turn:
-  `let _world = aio::testing::exclusive();`, once per test; the others
-  still run in parallel.
+  `let _world = aio::testing::exclusive();`, once per test (a second take
+  while the first lives fails the test); the others still run in parallel.
 - A test that needs hardware puts the transport behind a trait and gives
   the test world a simulated device, or replays a [cassette](cassettes.md).
 - A UI test's page and aio-rs's own outbound requests are held to this
