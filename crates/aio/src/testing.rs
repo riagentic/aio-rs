@@ -24,6 +24,8 @@ pub use electron::{Answered, Asked};
 #[cfg(feature = "server")]
 pub use sim::Sim;
 #[cfg(feature = "kit")]
+pub(crate) use ui::saved_source;
+#[cfg(feature = "kit")]
 pub use ui::{Info, Key, Modifiers, Mount, MountedComponent, MouseButton, Pointer, Surface, SurfaceElement, TestUi};
 
 use crate::{By, Cell, CellData, Cells, Door, Error, Handle, Store};

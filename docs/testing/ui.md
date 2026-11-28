@@ -101,10 +101,30 @@ assert_eq!(ui.failures(), ["add: say what to do"]);
 | `.no_scrollbars()` | no scrollbars and no room kept for them: pixel-stable shots on every OS |
 | `.before(\|\| ..)` | runs in the app's root scope before its first render: a seed, a route, a global; repeatable |
 | `.network(&["api.example.org"])` | hosts the page may reach besides this machine (`"*"`: any) |
+| `.saved()` | the app's `client!` cells kept in a store of this test's own, as the window keeps them, instead of in memory: what `restart` starts again from |
 
 Each mount is a fresh app instance: its `Global`s, its `client!`
 source and its context start over, so tests share nothing through them.
 Each mount also gets its own sandbox (see [the sandbox](README.md#every-test-runs-in-a-sandbox)).
+
+`ui.restart()` quits the app and starts it again in the same sandbox,
+as a person closing and opening the window: the views go, the cells'
+store shuts down as at a quit (a held `#[coalesce]` run saved), then a
+fresh app instance boots its cells from that store. What a test proves
+"still there after a restart", or a `#[transient]` field starting afresh:
+
+```rust,no_run
+# use aio::testing::Mount;
+# use aio::ui::prelude::*;
+# fn App() -> View { rsx! { button { "data-t": "add", "Add" } p { "data-t": "items", "[milk]" } } }
+let mut ui = Mount::default().saved().app(App);
+ui.click("add");
+let ui = ui.restart();          // by value: the old app is gone
+assert_eq!(ui.text("items"), "[milk]");
+```
+
+`before` hooks run at the first mount only: a restart starts the app as
+its `main` does.
 Every mount runs a contrast audit and prints, never fails, the text a
 person can't read (`aio: text a person can't read: …`); assert on
 `ui.contrast()` to make it a failure.

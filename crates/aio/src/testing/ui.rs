@@ -73,11 +73,21 @@ pub struct Mount {
     before: Vec<Box<dyn FnOnce()>>,
     network: Vec<String>,
     stubs: Vec<(String, super::electron::Stub)>,
+    /// The app's cells' store ([`Mount::saved`]); empty: a new one.
+    saved: Option<std::path::PathBuf>,
 }
 
 impl Default for Mount {
     fn default() -> Self {
-        Self { size: VIEWPORT, dark: false, scrollbars: true, before: vec![], network: vec![], stubs: vec![] }
+        Self {
+            size: VIEWPORT,
+            dark: false,
+            scrollbars: true,
+            before: vec![],
+            network: vec![],
+            stubs: vec![],
+            saved: None,
+        }
     }
 }
 
@@ -122,22 +132,36 @@ impl Mount {
         self
     }
 
+    /// The app's cells (`client!`'s, unless `main`-style code set
+    /// `SOURCE` or a `before` set `HANDLE`) kept in a store of this test's
+    /// own, as the app's window keeps them, instead of in memory: what
+    /// [`TestUi::restart`] starts again from.
+    pub fn saved(self) -> Self {
+        Self { saved: Some(std::path::PathBuf::new()), ..self }
+    }
+
     #[track_caller]
     pub fn app(self, app: fn() -> View) -> TestUi {
-        self.mount(Box::new(app))
+        self.mount(std::rc::Rc::new(app))
     }
 
     /// Mount one component alone, with its props (aio's `testComponent`).
     #[track_caller]
     pub fn component<P: Clone + 'static, M: 'static>(self, c: impl Component<P, M>, props: P) -> TestUi {
-        self.mount(Box::new(move || c.call(props.clone())))
+        self.mount(std::rc::Rc::new(move || c.call(props.clone())))
     }
 
     /// Open the page, then the views on air: a root shown, and a task
     /// that carries the page's frames to it and its edits back.
     #[track_caller]
-    fn mount(self, app: Box<dyn Fn() -> View>) -> TestUi {
+    fn mount(mut self, app: std::rc::Rc<dyn Fn() -> View>) -> TestUi {
         let sandbox = crate::paths::sandbox().expect("a test sandbox");
+        if let Some(p) = self.saved.as_mut().filter(|p| p.as_os_str().is_empty()) {
+            let dir = sandbox.root().join(format!("ui-{}", crate::uuid_v4().simple()));
+            std::fs::create_dir_all(&dir).expect("the test's store folder");
+            *p = dir.join("state.db");
+        }
+        SAVED.set(self.saved.clone().map(|p| (p, vec![])));
         UNSEEN.with_borrow_mut(|u| _ = u.get_or_insert_default());
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("runtime");
         crate::capabilities::hold_for_tests(&self.network);
@@ -151,7 +175,8 @@ impl Mount {
             for f in self.before {
                 root.within(f);
             }
-            root.show(app);
+            let shown = app.clone();
+            root.show(move || shown());
             let view = root.owner();
             (local.spawn_local(pump(root, from_page, to_page)), view)
         };
@@ -169,6 +194,7 @@ impl Mount {
             scope: vec![],
             frozen: false,
             held: 0,
+            again: self.saved.is_some().then(|| Again { mount: Mount { before: vec![], ..self }, app }),
             _sandbox: sandbox,
         })
     }
@@ -442,7 +468,38 @@ pub struct TestUi {
     /// The mouse buttons [`pointer`](TestUi::pointer) holds down (the
     /// DevTools protocol's `buttons` bits).
     held: u8,
+    /// How to start it again ([`restart`](TestUi::restart)): its cells saved.
+    again: Option<Again>,
     _sandbox: crate::paths::Sandbox,
+}
+
+/// A mount to make again: its settings, its store, its app.
+struct Again {
+    mount: Mount,
+    app: std::rc::Rc<dyn Fn() -> View>,
+}
+
+thread_local! {
+    /// The store of the `TestUi` mounted [`Mount::saved`] on this thread,
+    /// and the cells its app opened there.
+    static SAVED: std::cell::RefCell<Option<(std::path::PathBuf, Vec<crate::handle::Raw>)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Cell `T` on the saved store of the `TestUi` on this thread, its
+/// schedules running; none mounted so: `None` (memory).
+pub(crate) fn saved_source<T: Cell>() -> Option<crate::Source<T>> {
+    SAVED.with_borrow_mut(|s| {
+        let (path, open) = s.as_mut()?;
+        let h =
+            crate::Handle::<T>::open(&*path).unwrap_or_else(|e| panic!("[TestUi] its store {}: {e}", path.display()));
+        drop({
+            let _in = crate::rt().enter();
+            h.start()
+        });
+        open.push(h.raw.clone());
+        Some(crate::Source::Local(h))
+    })
 }
 
 impl Drop for TestUi {
@@ -602,6 +659,35 @@ impl TestUi {
     #[track_caller]
     pub fn with<P: Clone + 'static, M: 'static>(c: impl Component<P, M>, props: P) -> Self {
         Mount::default().component(c, props)
+    }
+
+    /// Quit the app and start it again in the same test world, as a person
+    /// closing and opening its window: its views unmounted, its cells' store
+    /// shut down as at a quit (a held `#[coalesce]` run saved, snapshotted,
+    /// closed), then a new page and a fresh app instance (its globals as it
+    /// starts them; `Mount::before` doesn't run again) booting its cells
+    /// from that store. Needs [`Mount::saved`]:
+    /// `let mut ui = Mount::default().saved().app(App); …; let mut ui = ui.restart();`
+    #[track_caller]
+    pub fn restart(mut self) -> TestUi {
+        let Some(Again { mount, app }) = self.again.take() else {
+            panic!("restart starts the app again from its saved cells: mount it with Mount::default().saved()")
+        };
+        // The world (its store) outlives the app between the two.
+        let world = crate::paths::sandbox().expect("a test sandbox");
+        let open = SAVED.take().map(|(_, open)| open).unwrap_or_default();
+        drop(self);
+        let budget = patience();
+        let cut: Vec<String> = crate::rt()
+            .block_on(futures_util::future::join_all(open.iter().map(|h| h.shutdown(budget))))
+            .into_iter()
+            .flat_map(|d| d.aborted)
+            .collect();
+        assert!(cut.is_empty(), "restart: the quit cut work short: {}", cut.join("; "));
+        drop(open);
+        let ui = mount.mount(app);
+        drop(world);
+        ui
     }
 
     /// Take the refusals the view's calls met so far (`method: why`), so

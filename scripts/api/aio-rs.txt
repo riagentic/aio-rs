@@ -2366,6 +2366,7 @@ aio::testing::Mount::dark: fn dark(self) -> Self
 aio::testing::Mount::fetch: fn fetch(self, host: &str, answer: impl Fn(&Asked) -> Answered + Send + Sync + 'static) -> Self
 aio::testing::Mount::network: fn network(self, hosts: &[&str]) -> Self
 aio::testing::Mount::no_scrollbars: fn no_scrollbars(self) -> Self
+aio::testing::Mount::saved: fn saved(self) -> Self
 aio::testing::Mount::size: fn size(self, width: u32, height: u32) -> Self
 aio::testing::MountedComponent.children: Vec<MountedComponent>
 aio::testing::MountedComponent.key: Option<String>
@@ -2515,6 +2516,7 @@ aio::testing::TestUi::readonly: fn readonly(&self, t: &str) -> bool
 aio::testing::TestUi::rect: fn rect(&self, t: &str) -> Rect
 aio::testing::TestUi::required: fn required(&self, t: &str) -> bool
 aio::testing::TestUi::resize: fn resize(&mut self, width: u32, height: u32)
+aio::testing::TestUi::restart: fn restart(self) -> TestUi
 aio::testing::TestUi::run: fn run<R>(&mut self, f: impl FnOnce() -> R) -> R
 aio::testing::TestUi::scroll: fn scroll(&mut self, t: &str, top: f64, left: f64)
 aio::testing::TestUi::select: fn select(&mut self, t: &str, value: &str)

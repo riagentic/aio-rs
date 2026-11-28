@@ -115,6 +115,11 @@ version may break things.
   `Auxiliary`), keys held, a point in px from its box's top left, a
   press, moves and a release apart, the wheel at a point:
   `ui.pointer("sheet").at(40.0, 25.0).button(MouseButton::Auxiliary).down().move_to(90.0, 25.0).up()`.
+- `Mount::saved()` and `TestUi::restart()`: a UI test quits its app and
+  starts it again from the cells' store, as a person closing and opening
+  the window (a held `#[coalesce]` run saved at the quit): "still there
+  after a restart" and a `#[transient]` field starting afresh are
+  testable.
 - `ax test --jobs n` (`AIO_TEST_JOBS`): n test binaries side by side,
   each one's output shown whole as it ends, and at most n UI pages open
   at once on the machine. By default the binaries run one after another

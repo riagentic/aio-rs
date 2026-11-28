@@ -1034,3 +1034,65 @@ fn a_click_on_what_partly_shows_scrolls_nothing_and_autofocus_scrolls_as_browser
     ui.click("g5");
     assert!(top(&mut ui, "side").as_f64().unwrap() > 0.0, "none of g5 showed: scrolled in, as a person must");
 }
+
+/// An app quit and started again in the same test world (`restart`).
+mod saved {
+    use aio::prelude::*;
+    use aio::testing::{Mount, TestUi, fails};
+    use aio::ui::prelude::*;
+
+    /// The list is kept, the draft isn't (`#[transient]`); each add waits
+    /// to be saved (`coalesce`): the quit must save it.
+    #[cell(persist, coalesce, id = "notes")]
+    pub struct Notes {
+        pub items: Vec<String>,
+        #[transient]
+        pub draft: String,
+    }
+
+    #[methods]
+    impl Notes {
+        pub fn add(&mut self, t: String) {
+            self.items.push(t);
+        }
+
+        pub fn write(&mut self, t: String) {
+            self.draft = t;
+        }
+    }
+
+    aio::client!(Notes, notes);
+
+    fn app() -> View {
+        use_live();
+        rsx! {
+            button { "data-t": "add", onclick: move |_| _ = act!(add("milk".into())), "Add" }
+            button { "data-t": "write", onclick: move |_| _ = act!(write("half".into())), "Write" }
+            p { "data-t": "items", "[{notes().items.join(\",\")}]" }
+            p { "data-t": "draft", "[{notes().draft}]" }
+        }
+    }
+
+    #[test]
+    fn a_restarted_app_boots_its_cells_from_its_saved_store() {
+        let mut ui = Mount::default().saved().app(app);
+        ui.click("add");
+        ui.click("write");
+        assert_eq!((ui.text("items"), ui.text("draft")), ("[milk]".into(), "[half]".into()));
+        let mut ui = ui.restart();
+        assert_eq!(
+            (ui.text("items"), ui.text("draft")),
+            ("[milk]".into(), "[]".into()),
+            "kept; the draft starts afresh"
+        );
+        ui.click("add");
+        let ui = ui.restart();
+        assert_eq!(ui.text("items"), "[milk,milk]", "and again");
+    }
+
+    #[test]
+    fn an_app_in_memory_cant_restart() {
+        let why = fails(|| _ = TestUi::new(app).restart());
+        assert!(why.contains("mount it with Mount::default().saved()"), "{why}");
+    }
+}

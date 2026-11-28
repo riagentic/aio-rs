@@ -919,6 +919,17 @@ pub(crate) fn telling() -> bool {
     WAITING.get() > 0
 }
 
+/// Not API: the store a UI test mounted `Mount::saved` keeps cell `T`
+/// in; `None` outside one (`client!`'s cells are then in memory).
+#[doc(hidden)]
+#[cfg(feature = "kit")]
+pub fn test_source<T: crate::Cell>() -> Option<crate::Source<T>> {
+    #[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
+    return crate::testing::saved_source::<T>();
+    #[cfg(not(all(feature = "testing", not(target_arch = "wasm32"))))]
+    None
+}
+
 /// The client side of a cell for views (feature `kit`): `client!(Todo, todo,
 /// todo_at)` makes `SOURCE` (set by `main`:
 /// `SOURCE.set(aio::Source::for_app(&cfg, &dirs)?)`; unset = memory, for
@@ -973,7 +984,9 @@ macro_rules! client {
                     (None, Some(path)) => {
                         SOURCE.get_or_init(|| $crate::Source::open(path).expect("open state")).clone()
                     }
-                    (None, None) => $crate::Source::Local($crate::Handle::memory()),
+                    // A UI test's: memory, or its saved store (`Mount::saved`).
+                    (None, None) => $crate::ui::test_source::<$cell>()
+                        .unwrap_or_else(|| $crate::Source::Local($crate::Handle::memory())),
                 },
                 concat!(module_path!(), "::HANDLE"),
             );
