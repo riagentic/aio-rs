@@ -1755,11 +1755,41 @@ mod tests {
             self.note = note;
         }
 
+        /// An effect whose closure asks about the cell before its future.
+        pub fn ask_first(&mut self, cx: &Cx) {
+            cx.run(Effect::new("asks", |h: Handle<Probe>| {
+                let busy = h.pending(None);
+                async move {
+                    _ = h.set(format!("{busy} busy"));
+                }
+            }));
+        }
+
         /// A queued effect of its own key per `n`.
         pub fn fetch(&mut self, cx: &Cx, n: u32) -> Result {
             cx.run(Effect::new("fetch", |_: Handle<Probe>| async {}).per(&n)?);
             Ok(())
         }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_effects_closure_may_use_its_handle_before_its_future() {
+        let h = Handle::<Probe>::memory();
+        let h2 = h.clone();
+        // A thread of its own on the runtime: one stuck never holds the test's end.
+        let rt = tokio::runtime::Handle::current();
+        let called = std::thread::spawn(move || {
+            let _rt = rt.enter();
+            h2.ask_first()
+        });
+        for _ in 0..300 {
+            if called.is_finished() && h.state().note.ends_with("busy") {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert!(called.is_finished(), "the call that started it returned");
+        assert_eq!(h.state().note, "1 busy");
     }
 
     #[tokio::test(flavor = "multi_thread")]

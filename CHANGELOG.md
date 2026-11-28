@@ -196,6 +196,10 @@ version may break things.
   on two threads, held one file's turn and waited for the other's,
   forever. Every reacting file's turn is now taken under one turn for
   the process first, as aio's one reduce.
+- An effect's closure runs in its task: code before its future (`|h| {
+  let n = h.pending(None); async move { .. } }`) ran as the runtime
+  started it, under the cell's locks, and any use of the cell there
+  (`pending`, `busy`, a call) hung the call that asked for the effect.
 
 ## [0.5.0] - 2026-11-26
 

@@ -336,8 +336,10 @@ impl<T: Cell> Effect<T> {
     where
         F: Future<Output = ()> + MaybeSend + 'static,
     {
+        // `f` itself runs in the task, not as the runtime starts it (under
+        // the cell's locks): code before its future may use the cell.
         #[cfg(not(target_arch = "wasm32"))]
-        let run: Run = Box::new(move |h| Box::pin(f(Handle::of(h))));
+        let run: Run = Box::new(move |h| Box::pin(async move { f(Handle::of(h)).await }));
         #[cfg(target_arch = "wasm32")]
         let run: Run<T> = Box::new(move |h| Box::pin(f(h)));
         Self {
