@@ -217,16 +217,30 @@ pub fn app_of(file: &Path) -> io::Result<String> {
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, format!("{} is not an aio-rs backup", file.display())))
 }
 
-/// Move `f` (with a database's `-wal` and `-shm`) to `f<mark>`; that path,
-/// if there was a file.
-fn set_aside(f: &Path, mark: &str) -> io::Result<Option<PathBuf>> {
+/// Move `f` (with a database's `-wal` and `-shm`) to `f<mark>`, and put
+/// `new` in its place; that path, if there was a file. With `new`, `f`
+/// names a whole file throughout (linked aside first, then replaced in one
+/// rename): a crash midway leaves the old file or the new one, never none.
+pub(crate) fn set_aside(f: &Path, mark: &str, new: Option<&Path>) -> io::Result<Option<PathBuf>> {
     let aside = with_suffix(f, mark);
     let had = f.exists();
-    for ext in ["", "-wal", "-shm"] {
+    if had && new.is_some() {
+        std::fs::hard_link(f, &aside).or_else(|e| match e.kind() {
+            io::ErrorKind::AlreadyExists => Err(e),
+            _ => std::fs::copy(f, &aside).map(drop),
+        })?;
+    }
+    // The journal first: never one left beside a file it isn't of.
+    for ext in ["-wal", "-shm"] {
         let from = with_suffix(f, ext);
         if from.exists() {
             std::fs::rename(from, with_suffix(&aside, ext))?;
         }
+    }
+    match new {
+        Some(new) => crate::paths::rename_over(new, f)?,
+        None if had => std::fs::rename(f, &aside)?,
+        None => {}
     }
     Ok(had.then_some(aside))
 }
@@ -282,8 +296,7 @@ pub fn restore(id: &str, file: &Path, store: &Path, _dirs: &crate::paths::AppDir
     }
     crate::paths::sync_file(&incoming)?;
     let mark = format!(".replaced-{}", crate::store::now_ms());
-    let aside = set_aside(store, &mark)?;
-    crate::paths::rename_over(&incoming, store)?;
+    let aside = set_aside(store, &mark, Some(&incoming))?;
     // The other files: what each replaces is set aside the same way, and
     // after a whole backup so is each file it didn't hold (data/ is then
     // what was backed up, nothing newer mixed in).
@@ -291,14 +304,13 @@ pub fn restore(id: &str, file: &Path, store: &Path, _dirs: &crate::paths::AppDir
         let mut now = Vec::new();
         self::files(crate::paths::parent(store), "", &name(store), &mut now)?;
         for path in now.iter().filter(|p| !files.contains(p)) {
-            set_aside(&crate::paths::parent(store).join(path), &mark)?;
+            set_aside(&crate::paths::parent(store).join(path), &mark, None)?;
         }
     }
     for path in &files {
         let to = crate::paths::parent(store).join(path);
-        set_aside(&to, &mark)?;
         std::fs::create_dir_all(crate::paths::parent(&to))?;
-        crate::paths::rename_over(&staged.join(path), &to)?;
+        set_aside(&to, &mark, Some(&staged.join(path)))?;
         crate::paths::sync_dir(crate::paths::parent(&to))?;
     }
     _ = std::fs::remove_dir_all(&staged);

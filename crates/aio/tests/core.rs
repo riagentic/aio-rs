@@ -725,6 +725,26 @@ fn a_damaged_store_is_set_aside_and_the_good_copy_boots() {
     assert_eq!(std::fs::read(&p2).unwrap(), b);
 }
 
+/// A recovery that fails midway (its good copy unreadable) leaves the
+/// damaged store where it was: the next boot is refused again, never
+/// started empty on a new file.
+#[test]
+fn a_failed_recovery_never_leaves_the_store_missing() {
+    let (d, p) = tmp();
+    drop(Handle::<Todo>::open(&p).unwrap());
+    let good = d.path().join("state.db.good");
+    std::fs::remove_file(&good).unwrap();
+    std::fs::create_dir(&good).unwrap();
+    let mut b = std::fs::read(&p).unwrap();
+    for x in &mut b[4096..] {
+        *x = 0xAB;
+    }
+    std::fs::write(&p, &b).unwrap();
+    assert!(Store::<Todo>::open(&p).is_err());
+    assert_eq!(std::fs::read(&p).unwrap(), b, "the damaged store stays in place");
+    assert!(Store::<Todo>::open(&p).is_err(), "never booted empty");
+}
+
 #[test]
 fn foreign_writes_are_refused_and_crash_leftovers_swept() {
     let (d, p) = tmp();

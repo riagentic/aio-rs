@@ -421,23 +421,18 @@ pub(crate) fn recover(path: &Path, why: String) -> Result<Recovered, Error> {
         .ok()
         .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_millis() as i64);
-    let mut quarantined = path.as_os_str().to_owned();
-    quarantined.push(format!(".damaged-{}", now_ms()));
-    let quarantined: std::path::PathBuf = quarantined.into();
-    for ext in ["", "-wal", "-shm"] {
-        let (mut a, mut b) = (path.as_os_str().to_owned(), quarantined.as_os_str().to_owned());
-        a.push(ext);
-        b.push(ext);
-        if Path::new(&a).exists() {
-            std::fs::rename(&a, &b).map_err(|e| Error(format!("can't set {} aside: {e}", path.display())))?;
-        }
-    }
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".restoring");
-    std::fs::copy(&good, &tmp)
-        .and_then(|_| crate::paths::sync_file(Path::new(&tmp)))
-        .and_then(|()| crate::paths::rename_over(Path::new(&tmp), path))
-        .map_err(|e| Error(format!("can't restore {}: {e}", path.display())))?;
+    let tmp = std::path::PathBuf::from(tmp);
+    // The copy made whole first, then put in place as the damaged file is set aside.
+    let quarantined = std::fs::copy(&good, &tmp)
+        .and_then(|_| crate::paths::sync_file(&tmp))
+        .and_then(|()| crate::backup::set_aside(path, &format!(".damaged-{}", now_ms()), Some(&tmp)))
+        .map_err(|e| {
+            _ = std::fs::remove_file(&tmp);
+            Error(format!("can't restore {} from its good copy: {e}; it is kept as is", path.display()))
+        })?
+        .unwrap_or_default();
     crate::paths::sync_dir(crate::paths::parent(path)).map_err(|e| Error(e.to_string()))?;
     eprintln!(
         "[aio] storage: {} was damaged ({why}); it is kept as {} and the app runs on its good copy: changes after it are lost",
