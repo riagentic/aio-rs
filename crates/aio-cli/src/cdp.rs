@@ -329,6 +329,12 @@ impl Session {
 
     /// Run `method` with `params`: its result, or the protocol's error.
     pub async fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+        self.call_within(method, params, WAIT).await
+    }
+
+    /// [`Session::call`], its answer waited for up to `within` (a page's
+    /// promise may take longer than [`WAIT`]).
+    pub async fn call_within(&mut self, method: &str, params: Value, within: Duration) -> Result<Value, String> {
         self.id += 1;
         let id = self.id;
         let m = json!({ "id": id, "method": method, "params": params });
@@ -347,7 +353,7 @@ impl Session {
                 }
             }
         };
-        tokio::time::timeout(WAIT, answer).await.map_err(|_| format!("CDP {method}: no answer in {WAIT:?}"))?
+        tokio::time::timeout(within, answer).await.map_err(|_| format!("CDP {method}: no answer in {within:?}"))?
     }
 
     /// The next `event`'s params (one heard during a call first), if one

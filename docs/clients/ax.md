@@ -1495,14 +1495,15 @@ ax where notes src/server.rs   # a file's items
 ### `ax eval`
 
 ```text
-ax eval <app> <code> [--cdp port] [--window n]
+ax eval <app> <code> [--wait s] [--cdp port] [--window n]
 ```
 
 JavaScript in the window, as the DevTools console runs it; its value as
 JSON. An expression, or statements and the last one's value (`'const f =
-…; f(2)'`), top-level `await` too. Promises are awaited, a DOM node is
-summarised, a throw fails (exit 1). For geometry, computed styles, a fetch
-from the page's origin.
+…; f(2)'`), top-level `await` too. Promises are awaited, for up to
+`--wait` seconds (10 by default: a slower one fails saying so), a DOM node
+is summarised, a throw fails (exit 1). For geometry, computed styles, a
+fetch from the page's origin.
 
 ```sh
 ax eval notes 'getComputedStyle(document.body).backgroundColor'

@@ -517,6 +517,9 @@ version may break things.
 
 ### Fixed
 
+- `ax eval` gave up on a promise after 10 s with only "CDP Runtime.evaluate:
+  no answer in 10s", and refused `--wait`: `--wait <s>` waits longer, and
+  a slower promise's error names it.
 - Windows: an app run as a service stopped whenever any user logged off:
   Windows tells session 0 of every user's logoff, and `stop_asked()` took
   it as a stop (a clean one, so the service manager did not start it

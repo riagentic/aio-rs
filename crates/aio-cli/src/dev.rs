@@ -670,7 +670,7 @@ pub const SHOWN_FIXED: &str = "window.__aioDiagDrop && window.__aioDiagDrop('bui
 fn on_page(window: Option<&(String, aio::paths::Plan)>, js: &str) -> Result<String, String> {
     let (id, p) = window.ok_or("no app to show it on")?;
     let door = crate::cdp::door(id, p).ok_or("it isn't running")?;
-    crate::eval::run(&crate::cdp::Reach::Door(door), 0, js)
+    crate::eval::run(&crate::cdp::Reach::Door(door), 0, js, crate::cdp::WAIT)
 }
 
 /// A signal on every saved change to the app's sources and assets.

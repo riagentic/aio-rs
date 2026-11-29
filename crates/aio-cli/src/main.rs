@@ -1726,7 +1726,8 @@ fn run(args: &[String]) -> Result<String, Fail> {
         }
         ("eval", [app, expr]) => {
             let at = reach(&t(app)?)?;
-            eval::run(&at, window()?, expr)
+            let within = value("--wait").map(|_| wait()).transpose()?.unwrap_or(cdp::WAIT);
+            eval::run(&at, window()?, expr, within)
         }
         ("surface", [app]) if has("--headless") => {
             let (lib, dir) = app_lib(app)?;
