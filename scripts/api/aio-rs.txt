@@ -1737,6 +1737,7 @@ aio::lifecycle::ask_restart: fn ask_restart()
 aio::lifecycle::ask_stop: fn ask_stop()
 aio::lifecycle::exit_code: fn exit_code() -> std::process::ExitCode
 aio::lifecycle::harden: fn harden()
+aio::lifecycle::listening: fn listening() -> bool
 aio::lifecycle::same_user: fn same_user(peer: std::io::Result<tokio::net::unix::UCred>) -> bool
 aio::lifecycle::scrub: fn scrub(cmd: &mut std::process::Command, aio: bool)
 aio::lifecycle::scrubbed: fn scrubbed(env: impl IntoIterator<Item = (std::ffi::OsString, std::ffi::OsString)>, aio: bool) -> Vec<(String, Option<String>)>

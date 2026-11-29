@@ -54,6 +54,14 @@ pub fn stopping() -> bool {
     STOPPING.load(std::sync::atomic::Ordering::SeqCst)
 }
 
+/// Whether this process takes a stop the graceful way now: [`stop_asked`]
+/// was called, so a signal no longer ends it at once. A service reports
+/// itself running once this holds. ([`ask_stop`] is kept from the start:
+/// one asked before waits for [`stop_asked`].)
+pub fn listening() -> bool {
+    LISTENING.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 /// Resolves when this process is asked to stop: SIGTERM or SIGINT (Unix),
 /// Ctrl+C, a closed console, logoff (not in session 0: a service hears
 /// every user's) or shutdown (Windows), or [`ask_stop`];

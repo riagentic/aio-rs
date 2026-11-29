@@ -1073,11 +1073,14 @@ fn stop_early_child() {
     }
     // A stop asked while the app starts (a service's stop, `ax stop`): nothing listens yet.
     aio::lifecycle::ask_stop();
+    assert!(!aio::lifecycle::listening());
     let rt = aio::rt();
     let asked = {
         let _in = rt.enter();
         aio::lifecycle::stop_asked().unwrap()
     };
+    // From here a signal is a graceful stop too: a service may say it runs.
+    assert!(aio::lifecycle::listening());
     rt.block_on(async { tokio::time::timeout(std::time::Duration::from_secs(5), asked).await }).unwrap();
     println!("stopped");
 }

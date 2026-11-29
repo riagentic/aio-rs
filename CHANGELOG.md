@@ -85,6 +85,11 @@ version may break things.
 
 ### Added
 
+- `aio::lifecycle::listening()`: whether the process takes a stop the
+  graceful way now (`stop_asked()` was called, so a signal no longer ends
+  it at once). A service reports itself running once it holds, instead of
+  guessing when the app's start has got there.
+
 - `aio::paths::reach_running_apps()`: a test that must call the person's
   running apps (`Peer::find`, `AioPeer::find`) says so, for its test
   world's life. By default the test world now finds only its own apps,
