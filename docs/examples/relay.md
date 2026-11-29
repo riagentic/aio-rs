@@ -10,7 +10,7 @@ partner with the key. `ax create <name> --template relay` makes one:
 ax create relay --template relay
 RELAY_KEY=<the partner's key> ax dev relay
 ax test relay
-ax build relay      # one binary (a .tar.gz) and its systemd, launchd or Task Scheduler file
+ax build relay      # one binary (a .tar.gz) and its supervisor files: as a user, as a system service
 ```
 
 It is a template, not a recipe to copy: what makes a relay safe (the

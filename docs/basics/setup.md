@@ -315,20 +315,25 @@ as aio.
 ## Run at startup, or as a service
 
 `ax build` of a server (`[app] mode = "server"`, built as a `cli`
-target) writes its supervisor's file beside the bundle, each with the
-line that installs it (`ax build` prints it):
+target) writes its supervisors' files beside the bundle, each with the
+line that installs it (`ax build` prints it): one runs it as the user,
+the other (`.system.`) as a system service, at boot with no one logged
+in, as an account of its own
+([targets](../build/targets.md#as-a-system-service)):
 
 | OS | File | Installs with |
 |---|---|---|
 | Linux | `<bundle>.service`, a systemd user unit | `cp` it to `~/.config/systemd/user/<id>.service`, `systemctl --user daemon-reload`, `systemctl --user enable --now <id>` (`loginctl enable-linger`: it runs without a login too) |
 | Linux | `<bundle>.system.service`, a systemd system unit (starts at boot, as a user systemd makes, data in `/var/lib/<id>`) | `sudo install -m 0755 <bundle>/<id> /usr/local/bin/<id>`, `sudo cp` it to `/etc/systemd/system/<id>.service`, `sudo systemctl daemon-reload`, `sudo systemctl enable --now <id>` |
 | macOS | `<bundle>.plist`, a launchd agent | `cp` it to `~/Library/LaunchAgents/app.aio.<id>.plist`, then `launchctl bootstrap gui/<uid> <that file>` |
+| macOS | `<bundle>.system.plist`, a launchd daemon (starts at boot, as the role account `_<id>`, data in `/usr/local/var/<id>`) | make `_<id>` once, then `sudo install` the binary to `/usr/local/bin/<id>`, `sudo cp` it to `/Library/LaunchDaemons/app.aio.<id>.plist`, `sudo launchctl bootstrap system <that file>` |
 | Windows | `<bundle>.ps1`, a Task Scheduler script | `powershell -ExecutionPolicy Bypass -File .\<bundle>.ps1 -Install`, as an administrator (`-Uninstall` removes the task) |
+| Windows | `<bundle>.system.ps1`, a Windows service (starts at boot, as `NT SERVICE\<id>`, data in its profile) | `powershell -ExecutionPolicy Bypass -File .\<bundle>.system.ps1 -Install`, as an administrator (`-Uninstall` removes the service) |
 
-Each runs the installed binary (`~/.local/bin/<id>`,
-`%LOCALAPPDATA%\Programs\<id>\<id>.exe`) as the user who installed it,
-and sets `AIO_SUPERVISED=1` and `AIO_STOP_STAYS_DOWN=1`. What the app does
-under them:
+Each sets `AIO_SUPERVISED=1` and `AIO_STOP_STAYS_DOWN=1`; the user's run
+the installed binary (`~/.local/bin/<id>`,
+`%LOCALAPPDATA%\Programs\<id>\<id>.exe`) as the user who installed it.
+What the app does under them:
 
 | The app | Exits with | The supervisor |
 |---|---|---|

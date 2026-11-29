@@ -913,16 +913,12 @@ fn cli(b: &Built) -> Result<(String, Vec<PathBuf>), String> {
         false => format!("install: tar -xzf {file}, then run its install.sh (puts {} on PATH)", b.app.id),
     };
     let mut files = vec![out.clone()];
-    // A server: its supervisor's file beside it (`service`).
-    if b.cfg.app.mode == aio::config::Mode::Server
-        && let Some((file, text, install)) = crate::service::file(&b.app, b.platform.os, &name)
-    {
-        let p = dist.join(file);
-        std::fs::write(&p, text).map_err(|e| format!("{}: {e}", p.display()))?;
-        how = format!("{how}\n{install}");
-        files.push(p);
-        if b.platform.os == "linux" {
-            let (file, text, install) = crate::service::system(&b.app, &name);
+    // A server: its supervisors' files beside it, the user's and the system's (`service`).
+    if b.cfg.app.mode == aio::config::Mode::Server {
+        let os = b.platform.os;
+        for (file, text, install) in
+            [crate::service::file(&b.app, os, &name), crate::service::system(&b.app, os, &name)].into_iter().flatten()
+        {
             let p = dist.join(file);
             std::fs::write(&p, text).map_err(|e| format!("{}: {e}", p.display()))?;
             how = format!("{how}\n{install}");

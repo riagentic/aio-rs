@@ -90,6 +90,19 @@ version may break things.
   it at once). A service reports itself running once it holds, instead of
   guessing when the app's start has got there.
 
+- A server runs as a system service on every OS: `ax build`'s `cli`
+  bundle of a `mode = "server"` app now carries a system supervisor for
+  macOS and Windows too, beside the user's: `<bundle>.system.plist`, a
+  launchd daemon (at boot, as the role account `_<id>`, its data in
+  `/usr/local/var/<id>`), and `<bundle>.system.ps1`, whose `-Install`
+  registers a Windows service (at boot, as the virtual account `NT
+  SERVICE\<id>`, started again 5 s after a crash; `-Uninstall` removes it).
+  The app answers Windows' service control manager by itself, with no code
+  of its own: `aio_shell::start` connects to it when it started the
+  process, `serve` reports running and stopped, and the SCM's stop (or the
+  machine's shutdown) is aio's graceful stop. Before, macOS and Windows had
+  only a logon agent or task, which ran while that user was logged in
+  ([targets](docs/build/targets.md#as-a-system-service)).
 - `aio::paths::reach_running_apps()`: a test that must call the person's
   running apps (`Peer::find`, `AioPeer::find`) says so, for its test
   world's life. By default the test world now finds only its own apps,

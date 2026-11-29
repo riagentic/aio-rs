@@ -426,9 +426,10 @@ starts and checks that the version before comes back with its data
 
 ## Services and tools
 
-A server or command-line app run by a supervisor (the systemd unit,
+A server or command-line app run by a supervisor (a systemd unit,
 launchd agent or Windows task `ax build` writes beside a `cli` bundle,
-which sets `AIO_SUPERVISED=1`) updates with nobody watching:
+which sets `AIO_SUPERVISED=1`) updates with nobody watching (a system
+service updates with its package instead):
 
 - With `auto = true` a staged release is installed at once (`installing
   1.5.0 now (auto, no window)`); with `auto = false` on a terminal it asks

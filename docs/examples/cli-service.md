@@ -446,11 +446,13 @@ ax build queue-cli --targets cli   # the tool: a binary for PATH
 
 Both are `cli` targets (or `[build] targets = ["cli"]` in their
 `aio.toml`): a service built as `desktop` gets a window bundle and no
-supervisor. Beside the service's binary comes its supervisor file, with
-the line that installs it: a systemd user unit (Linux; `loginctl
-enable-linger` runs it without a login), a launchd agent (macOS) or a
-Task Scheduler script (Windows). Each starts the service again 5 s after
-it exits, except after a stop: `ax stop` keeps it down
+supervisor. Beside the service's binary come its supervisor files, each
+with the line that installs it: one runs it as the user (a systemd user
+unit, a launchd agent, a Task Scheduler script), the other as a system
+service that starts at boot with no one logged in, as an account of its
+own (a systemd system unit, a launchd daemon, a Windows service). Each
+starts the service again 5 s after it exits, except after a stop: `ax
+stop` keeps it down
 ([targets](../build/targets.md#service)). The service updates itself
 from signed releases like any app ([release](../build/release.md)): it
 exits for the supervisor to start the new version.

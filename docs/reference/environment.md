@@ -37,7 +37,7 @@ Read by the app's process (`aio`, `aio-rs-shell`) at start.
 | `AIO_PROFILE` | a name or a path | aio's profile variable, read only by a ported app (`[app] port_of`), after `--profile` and `AIORT_PROFILE` |
 | `AIO_APPS_DIR` | a folder | aio's root of every app's data, read only by a ported app: its home is `<AIO_APPS_DIR>/<aio app>`, as in aio (any other app: `AIORT_APPS_DIR`) |
 | `AIO_DISCOVERY_PORT` | a UDP port (`8099`) | The port LAN discovery broadcasts and answers on; server and client must match. A value that is not a port above 0 is ignored. Needs `tls` |
-| `AIO_SUPERVISED` | `1` (unset) | A server or CLI app runs under a supervisor (the systemd unit, launchd agent or Windows task `ax build` writes, which set it): an update restarts by exiting, not by starting its own successor |
+| `AIO_SUPERVISED` | `1` (unset) | A server or CLI app runs under a supervisor (a systemd unit, launchd agent or daemon, Windows task or service `ax build` writes, which set it): an update restarts by exiting, not by starting its own successor |
 | `AIO_STOP_STAYS_DOWN` | `1` (unset) | With `AIO_SUPERVISED=1`: a stop (`ax stop`, SIGTERM) exits 143, so the supervisor leaves the app down; a restart for an update still exits 0 |
 | `AIORT_MOVE_TO_APPLICATIONS` | `never`, `off`, `false`, `0`, `no`, `move` (unset: ask) | macOS: whether a desktop app opened from its disk image or Downloads offers to move itself into Applications; `move` moves without asking (an unattended install) |
 | `NO_COLOR` | anything | No colour in the log on a terminal ([no-color.org](https://no-color.org)); an empty value counts as unset |

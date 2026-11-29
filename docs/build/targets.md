@@ -750,32 +750,64 @@ Ok(aio::lifecycle::exit_code())
   `--expose` change where it listens at launch; served beyond loopback it
   turns TLS on ([security](../auth/README.md#tls-and-the-network)).
 - Build it as `cli` (the default for a server): a `.tar.gz` whose
-  `install.sh` puts it on `PATH` (a `.zip` on Windows), and beside it a
-  supervisor file, with the line that installs it (on Linux also a
-  system unit, `<bundle>.system.service`, that starts at boot):
+  `install.sh` puts it on `PATH` (a `.zip` on Windows), and beside it two
+  supervisor files, each with the line that installs it: one runs it as
+  the user who installs it, the other as a system service, started at
+  boot with no one logged in, as an account of its own.
 
-| OS | File | Install it |
+| OS | As the user | As a system service |
 |---|---|---|
-| Linux | `<bundle>.service`, a systemd user unit | copy into `~/.config/systemd/user/`, `systemctl --user enable --now <id>`; `loginctl enable-linger` runs it without a login |
-| macOS | `<bundle>.plist`, a launchd agent | copy into `~/Library/LaunchAgents/`, `launchctl bootstrap gui/<uid> …` |
-| Windows | `<bundle>.ps1`, a Task Scheduler logon task | `powershell -ExecutionPolicy Bypass -File .\<bundle>.ps1 -Install` (as an administrator) |
+| Linux | `<bundle>.service`, a systemd user unit: copy into `~/.config/systemd/user/`, `systemctl --user enable --now <id>`; `loginctl enable-linger` runs it without a login | `<bundle>.system.service`, a systemd system unit: the binary in `/usr/local/bin/<id>`, the unit in `/etc/systemd/system/`, `sudo systemctl enable --now <id>` |
+| macOS | `<bundle>.plist`, a launchd agent: copy into `~/Library/LaunchAgents/`, `launchctl bootstrap gui/<uid> …` | `<bundle>.system.plist`, a launchd daemon: the binary in `/usr/local/bin/<id>`, the plist in `/Library/LaunchDaemons/`, `sudo launchctl bootstrap system …` |
+| Windows | `<bundle>.ps1`, a Task Scheduler logon task: `powershell -ExecutionPolicy Bypass -File .\<bundle>.ps1 -Install` (as an administrator) | `<bundle>.system.ps1`, a Windows service: `Expand-Archive <bundle>.zip .`, then `powershell -ExecutionPolicy Bypass -File .\<bundle>.system.ps1 -Install` (as an administrator) |
 
 - Each starts the installed binary again 5 s after it exits, but not
   after a stop: the supervisor sets `AIO_SUPERVISED=1` and
   `AIO_STOP_STAYS_DOWN=1`, so `ax stop` (or SIGTERM) exits 143 and stays
   down, and an update exits 0 for the supervisor to start the new version.
-  All three run as the user who installs them; nothing of the build
-  machine is written in them.
+  Nothing of the build machine is written in them.
 - `ax start`, `ax stop`, `ax status`, `ax health`, `ax logs` drive it like
   any app; `ax surface <app> --headless` shows its views without a window.
-- The system unit (aio's `build-service`) starts at boot with no login
-  and no linger: the binary in `/usr/local/bin/<id>`, run as a user of its
-  own that systemd makes (`DynamicUser`), its data in `/var/lib/<id>`
-  (`StateDirectory`), `AIO_SUPERVISED`, `AIO_STOP_STAYS_DOWN` and
-  `Restart=always` as the user unit. It updates with its package (a
-  system install is not the app's to swap). Another user, a container:
-  the operator's to write; the binary needs nothing but its flags and
-  `AIORT_DATA`.
+- A system service updates with its package: install the new version
+  the same way (on Windows, `-Install` again), never by itself (its
+  binary is the system's, not the app's to swap).
+
+### As a system service
+
+- **Linux** (aio's `build-service`): as a user of its own that systemd
+  makes (`DynamicUser`), its data in `/var/lib/<id>` (`StateDirectory`),
+  `Restart=always` but after a stop's 143.
+- **macOS**: launchd has no users of its own making, so the daemon runs
+  as `_<id>`, a hidden role account made once, before its install line
+  (a free UID between 450 and 499: `dscl . -list /Users UniqueID` lists
+  the taken ones):
+
+  ```sh
+  sudo sysadminctl -addUser _<id> -roleAccount -UID <uid> -home /usr/local/var/<id> -shell /usr/bin/false
+  ```
+
+  Its data is in `/usr/local/var/<id>` (`0700`, its own). launchd can't
+  tell exit codes apart, so the daemon runs the app in the agent's loop:
+  again 5 s after any exit but 143. `sudo launchctl bootout
+  system/app.aio.<id>` stops it until the next boot.
+- **Windows**: `-Install` copies `<id>.exe` (beside the script, or `-Exe
+  <path>`) into `%ProgramFiles%\<id>` and registers it with the service
+  control manager: started at boot (`Automatic`), as `NT SERVICE\<id>`, a
+  virtual account Windows makes for it (no password; its data in its own
+  profile, `C:\Windows\ServiceProfiles\<id>`, which only it, SYSTEM and
+  administrators open), started again 5 s after a crash (failure
+  actions). The app speaks the service protocol itself, with no code of
+  its own (`aio_shell::start` and `serve`, as in the template): it reports
+  running once it serves; `Stop-Service <id>` (or the machine's shutdown)
+  is aio's graceful stop, after which it stays down; a restart it asks
+  for (an update's) ends as a failure, which the failure actions start
+  again. `-Uninstall` removes the service and its program (its data
+  stays). Served beyond loopback, it needs an inbound rule in Windows
+  Firewall, as any service: `New-NetFirewallRule -DisplayName <id>
+  -Direction Inbound -Program "$env:ProgramFiles\<id>\<id>.exe" -Action
+  Allow`.
+- Another account, a container: the operator's to write; the binary
+  needs nothing but its flags and `AIORT_DATA`.
 
 ## CLI
 
