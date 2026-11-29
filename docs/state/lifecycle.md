@@ -326,8 +326,8 @@ returns `Drained`, the aborted effect keys).
 
 | `aio::lifecycle::` | What it does |
 |---|---|
-| `stop_asked()` | a future that resolves on SIGTERM or SIGINT (Unix), Ctrl+C, a closed console, logoff or shutdown (Windows), or `ask_stop()`; from the call on, those no longer end the process at once |
-| `ask_stop()` | stop this process the graceful way |
+| `stop_asked()` | a future that resolves on SIGTERM or SIGINT (Unix), Ctrl+C, a closed console, logoff or shutdown (Windows), or `ask_stop()`, at once if one came before; from the call on, those no longer end the process at once |
+| `ask_stop()` | stop this process the graceful way; it never ends it at once: one still starting stops once it listens (`stop_asked()`) |
 | `ask_restart()` | stop so the supervisor starts it again (an installed update); exits 0 |
 | `exit_code()` | what a server's `main` returns: `STAYS_DOWN` (143) when its supervisor asked a stop that stays down, else 0 |
 | `watched(cmd)`, `watch_parent()` | a child that stops itself, gracefully, when its parent goes, even on `kill -9` (aio's `AIO_PARENT_PID`) |

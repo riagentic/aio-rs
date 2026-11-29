@@ -450,6 +450,14 @@ version may break things.
 
 ### Fixed
 
+- `aio::lifecycle::ask_stop()` asked before anything listened (a stop
+  that came while the app started: a service's stop, `ax stop`) ended the
+  process at once: exit 1 on Windows, SIGTERM's default on Unix, with no
+  clean close of the store. It never ends the process now: the next
+  `stop_asked()` resolves at once, and a window still starting is not
+  shown. A watched child whose parent goes still ends when it doesn't
+  listen.
+
 - `ax pin`'s preflight refused a move for names, not uses: any line
   naming a removed item's last name counted (`s.trim()` for a removed
   `runtime::trim`, a `"Tab"` string, a local `mod place`), so `--force`

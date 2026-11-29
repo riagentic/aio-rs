@@ -1065,6 +1065,35 @@ fn a_dropped_lock_is_free_while_a_child_forked_under_it_starts() {
     assert!(spawning.join().unwrap().unwrap().success());
 }
 
+/// Run as a child by `a_stop_asked_before_anyone_listens_is_kept`.
+#[test]
+fn stop_early_child() {
+    if std::env::var_os("AIO_TEST_STOP_EARLY").is_none() {
+        return;
+    }
+    // A stop asked while the app starts (a service's stop, `ax stop`): nothing listens yet.
+    aio::lifecycle::ask_stop();
+    let rt = aio::rt();
+    let asked = {
+        let _in = rt.enter();
+        aio::lifecycle::stop_asked().unwrap()
+    };
+    rt.block_on(async { tokio::time::timeout(std::time::Duration::from_secs(5), asked).await }).unwrap();
+    println!("stopped");
+}
+
+#[test]
+fn a_stop_asked_before_anyone_listens_is_kept() {
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "stop_early_child", "--nocapture", "--test-threads=1"])
+        .env("AIO_TEST_STOP_EARLY", "1")
+        .output()
+        .unwrap();
+    // Not ended at once (SIGTERM, an exit 1): the stop waits for the app to listen.
+    assert!(out.status.success(), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("stopped"), "{out:?}");
+}
+
 /// Run as a child by `a_child_stops_when_its_parent_goes`.
 #[test]
 fn watched_child() {

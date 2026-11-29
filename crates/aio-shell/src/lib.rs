@@ -845,6 +845,11 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
         if let Some(why) = xroom::refuses(&|k| std::env::var(k).ok()) {
             return Err(std::io::Error::other(why));
         }
+        // Asked to stop while it started (`ax stop`, a service's stop): no window.
+        if aio::lifecycle::stopping() {
+            STOP_ASKED.store(true, std::sync::atomic::Ordering::Relaxed);
+            return Ok(());
+        }
         let mut cmd = tokio::process::Command::new(exe);
         // no hijackers, no inherited AppImage, no aio settings (the sync key).
         aio::lifecycle::scrub(cmd.as_std_mut(), false);
@@ -1277,9 +1282,7 @@ async fn take_launch(s: aio::ipc::Stream, ctl: Ctl, stop: fn(), ending: fn() -> 
     // `ax` stopping the app where there is no SIGTERM (Windows).
     if line.trim() == instance::QUIT {
         // The answer first: the stop may end this process before this task
-        // runs again (its main thread exits), or at once (asked before the
-        // app listens for a stop, SIGTERM's default), and the asker would
-        // hear nothing.
+        // runs again (its main thread exits), and the asker would hear nothing.
         _ = w.write_all(b"ok\n").await;
         stop();
         return;

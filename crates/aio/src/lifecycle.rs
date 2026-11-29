@@ -41,20 +41,11 @@ pub fn stop_code(stays_down: bool, restart: bool) -> u8 {
 }
 
 /// Ask this process to stop the graceful way, as SIGTERM does: a process
-/// waiting in [`stop_asked`] shuts down; one that isn't ends now.
+/// waiting in [`stop_asked`] shuts down; one not listening yet (still
+/// starting) does once it listens, as [`stop_asked`] then resolves at once.
 pub fn ask_stop() {
     STOPPING.store(true, std::sync::atomic::Ordering::SeqCst);
-    if LISTENING.load(std::sync::atomic::Ordering::SeqCst) {
-        STOP.notify_one();
-    } else {
-        #[cfg(unix)]
-        // SAFETY: signalling this process.
-        unsafe {
-            libc::kill(libc::getpid(), libc::SIGTERM);
-        }
-        #[cfg(not(unix))]
-        std::process::exit(1);
-    }
+    STOP.notify_waiters();
 }
 
 /// Whether this process was asked to stop ([`ask_stop`], or a signal
@@ -64,16 +55,20 @@ pub fn stopping() -> bool {
 }
 
 /// Resolves when this process is asked to stop: SIGTERM or SIGINT (Unix),
-/// Ctrl+C, a closed console, logoff or shutdown (Windows), or [`ask_stop`].
-/// From this call on (inside a tokio runtime), those no longer end the
-/// process at once.
+/// Ctrl+C, a closed console, logoff or shutdown (Windows), or [`ask_stop`];
+/// at once when it was asked already ([`stopping`]). From this call on
+/// (inside a tokio runtime), those no longer end the process at once.
 pub fn stop_asked() -> io::Result<impl Future<Output = ()>> {
+    // Made first: it sees every `ask_stop` from here on, even before it is polled.
+    let asked = STOP.notified();
     #[cfg(unix)]
     let wait = {
         use tokio::signal::unix::{SignalKind, signal};
         let (mut term, mut int) = (signal(SignalKind::terminate())?, signal(SignalKind::interrupt())?);
         async move {
-            tokio::select! { _ = term.recv() => {}, _ = int.recv() => {}, _ = STOP.notified() => {} }
+            if !stopping() {
+                tokio::select! { _ = term.recv() => {}, _ = int.recv() => {}, _ = asked => {} }
+            }
             STOPPING.store(true, std::sync::atomic::Ordering::SeqCst);
         }
     };
@@ -83,9 +78,11 @@ pub fn stop_asked() -> io::Result<impl Future<Output = ()>> {
         let (mut c, mut b, mut cl) = (ctrl_c()?, ctrl_break()?, ctrl_close()?);
         let (mut lo, mut sh) = (ctrl_logoff()?, ctrl_shutdown()?);
         async move {
-            tokio::select! {
-                _ = c.recv() => {}, _ = b.recv() => {}, _ = cl.recv() => {},
-                _ = lo.recv() => {}, _ = sh.recv() => {}, _ = STOP.notified() => {}
+            if !stopping() {
+                tokio::select! {
+                    _ = c.recv() => {}, _ = b.recv() => {}, _ = cl.recv() => {},
+                    _ = lo.recv() => {}, _ = sh.recv() => {}, _ = asked => {}
+                }
             }
             STOPPING.store(true, std::sync::atomic::Ordering::SeqCst);
         }
@@ -202,8 +199,7 @@ pub fn watch_parent() {
                 // Blocks until the parent's end closes (broken pipe) or fails.
                 while f.read(&mut b).is_ok_and(|n| n > 0) {}
             }
-            eprintln!("[aio] the parent process is gone; stopping");
-            ask_stop();
+            parent_gone();
         });
     }
     #[cfg(unix)]
@@ -220,9 +216,24 @@ pub fn watch_parent() {
             // Blocks until the parent's end closes (EOF) or fails.
             // SAFETY: `b` is a 1-byte buffer and read(2) is asked for 1 byte; `fd` stays open for the process's life (never closed here).
             while unsafe { libc::read(fd, b.as_mut_ptr().cast(), 1) } > 0 {}
-            eprintln!("[aio] the parent process is gone; stopping");
-            ask_stop();
+            parent_gone();
         });
+    }
+}
+
+/// The parent is gone: stop the graceful way where this process listens
+/// ([`stop_asked`]); else end now, as SIGTERM would, so it never outlives it.
+fn parent_gone() {
+    eprintln!("[aio] the parent process is gone; stopping");
+    ask_stop();
+    if !LISTENING.load(std::sync::atomic::Ordering::SeqCst) {
+        #[cfg(unix)]
+        // SAFETY: signalling this process.
+        unsafe {
+            libc::kill(libc::getpid(), libc::SIGTERM);
+        }
+        #[cfg(not(unix))]
+        std::process::exit(1);
     }
 }
 
