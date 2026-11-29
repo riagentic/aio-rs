@@ -272,6 +272,11 @@ pub fn start(cfg: &aio::config::Config, version: &str) -> io::Result<Start> {
     if args.iter().take_while(|a| *a != "--").any(|a| a == "--quit") {
         return quit_at(id, &plan.data).map(|()| Start::Done);
     }
+    // A server the service control manager started answers it in time.
+    #[cfg(windows)]
+    if cfg.app.mode == aio::config::Mode::Server {
+        crate::winservice::connect();
+    }
     _ = SCHEMES.set(cfg.app.schemes.clone());
     let Some(d) = claim_or_hand(id, &plan, ask.takeover, &args)? else {
         if shows.is_none() || cfg.app.mode == aio::config::Mode::Server {

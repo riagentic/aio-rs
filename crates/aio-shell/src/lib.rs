@@ -213,6 +213,8 @@ pub(crate) fn test_log() -> &'static std::sync::Mutex<Vec<String>> {
     &LINES
 }
 #[cfg(windows)]
+mod winservice;
+#[cfg(windows)]
 mod winstall;
 #[cfg(target_os = "linux")]
 mod xroom;
@@ -984,6 +986,8 @@ fn kept_serving(id: &str, serving: Option<String>) -> String {
 /// A server without a window: serve until asked to stop (SIGTERM, Ctrl-C,
 /// `ax stop`), then stop as [`run`] does when its window closes: the
 /// stores drained, no `health.json` left (`ax health`: not running).
+/// Started by Windows' service control manager, it is its service: running
+/// from here, stopped by its stop, and reported stopped at the end.
 pub fn serve(dirs: &aio::paths::AppDirs) -> std::io::Result<()> {
     if let Some(said) = said_contract() {
         return said;
@@ -991,6 +995,8 @@ pub fn serve(dirs: &aio::paths::AppDirs) -> std::io::Result<()> {
     // Inside the runtime: its signal handlers need it.
     wait(aio::rt(), async {
         let asked = aio::lifecycle::stop_asked()?;
+        #[cfg(windows)]
+        winservice::serving();
         // A parent that goes (`ax dev`, a test) stops us gracefully.
         aio::lifecycle::watch_parent();
         asked.await;
@@ -1005,6 +1011,8 @@ pub fn serve(dirs: &aio::paths::AppDirs) -> std::io::Result<()> {
         if aborted.is_empty() { String::new() } else { format!(" (aborted: {})", aborted.join(", ")) }
     );
     aio::log::finish();
+    #[cfg(windows)]
+    winservice::stopped();
     Ok(())
 }
 

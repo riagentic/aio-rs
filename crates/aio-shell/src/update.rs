@@ -55,8 +55,9 @@ const DATA_MARK: &str = "data-override";
 /// app restarting to install an update).
 #[doc(hidden)]
 pub const RELAUNCH: &str = "AIORT_RELAUNCH_AFTER";
-/// `1`: a supervisor (the systemd unit, launchd agent or Windows task that
-/// `ax build` writes for a server) starts this app again whenever it exits.
+/// `1`: a supervisor (one of the systemd units, launchd jobs, Windows task
+/// or service `ax build` writes for a server) starts this app again
+/// whenever it exits.
 /// An update then starts no process of its own: one the supervisor doesn't
 /// know is killed with the service, or fights its restart for the lock.
 #[doc(hidden)]
