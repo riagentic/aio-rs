@@ -392,7 +392,7 @@ async fn the_operator_moves_loads_pauses_and_shapes_on_the_door_alone() {
     tokio::spawn(aio::sync::serve(h.clone(), l, "secret".into()));
     let mut net =
         Live::connect(&Link { addr: addr.clone(), token: "secret".into(), root: None }, "steps", "ops").await.unwrap();
-    for m in ["load", "shape", "at"] {
+    for m in ["load", "shape", "at", "took"] {
         let e = net.ask(json!({ "t": m, "to": 1, "on": true })).await.unwrap_err();
         assert!(e.to_string().contains("only on the app's local door"), "{m}: {e}");
     }
@@ -408,6 +408,10 @@ async fn the_operator_moves_loads_pauses_and_shapes_on_the_door_alone() {
     assert!(c["calls"].as_u64().unwrap() >= 4, "its methods are timed: {c}");
     // The manager's cell health: enabled, and its effect backlog.
     assert_eq!((c["enabled"].as_bool(), c["effects"].as_u64()), (Some(true), Some(0)));
+    // `ax events --json`'s readings: how long this run's events took.
+    let took = t.ask(json!({ "t": "took", "seqs": [1, 999] })).await.unwrap();
+    assert!(took["ms"]["1"].is_number() && took["ms"].get("999").is_none(), "{took}");
+    assert!(took["refused"].is_array(), "{took}");
 }
 
 /// Only `a_tool_asks_what_a_caller_may_call_and_its_signatures` serves it.

@@ -1533,12 +1533,12 @@ async fn linked(
                         };
                         send_ax(&mut w, &reply).await?;
                     }
-                    // A loaded snapshot, the saved shape, diffs, cost, fields, writes: the operator's tools only.
+                    // A loaded snapshot, the saved shape, diffs, cost, timings, fields, writes: the operator's tools only.
                     // What it may call is any caller's to ask, of itself (aio's `am peer <url>`).
-                    Some(t @ ("load" | "shape" | "at" | "cost" | "fields" | "flush" | "drop")) if !door => {
+                    Some(t @ ("load" | "shape" | "at" | "cost" | "took" | "fields" | "flush" | "drop")) if !door => {
                         send_ax(&mut w, &json!({ "t": t, "err": not_here })).await?;
                     }
-                    Some(t @ ("load" | "shape" | "at" | "cost" | "peer" | "fields" | "flush" | "drop")) => {
+                    Some(t @ ("load" | "shape" | "at" | "cost" | "took" | "peer" | "fields" | "flush" | "drop")) => {
                         let ask = match door {
                             true => msg.clone(),
                             false => {

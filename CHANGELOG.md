@@ -531,6 +531,10 @@ version may break things.
   `stop_asked()` resolves at once, and a window still starting is not
   shown. A watched child whose parent goes still ends when it doesn't
   listen.
+- `ax events --json` on a running app showed no event's time and no
+  refused call, and the app logged `door: unknown message {"t":"took"}`
+  for each cell at each poll: the door's session never routed `took`,
+  which it answers. It does now, on the local door only.
 - `ax start` of an app with no window (`mode = "server"` or `"cli"`)
   started a nested display for it and said "the app's window is on the
   nested display". It gets no display now, contained as before. A start
