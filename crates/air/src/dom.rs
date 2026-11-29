@@ -186,10 +186,10 @@ impl Dom {
             (None, _) => {}
         }
     }
-    /// Script `id` ends: its replies are dropped, and a page script still
-    /// running (a listener's) is told, so it holds nothing and sends nothing.
+    /// Script `id` ends: its replies are dropped, and the page is told, so
+    /// it lets the script's route go and what its listeners send goes nowhere.
     fn end_eval(&mut self, id: u64) {
-        if self.evals.remove(&id).is_some_and(|e| e.done.is_none()) && self.server.is_none() {
+        if self.evals.remove(&id).is_some() && self.server.is_none() {
             self.op(op::EVAL_END).id(id);
         }
     }
@@ -1781,7 +1781,8 @@ pub fn exec(js: &str) {
 }
 
 impl Eval {
-    /// Hand the script a JSON value (its `await aio.recv()`).
+    /// Hand the script a JSON value (its `await aio.recv()`): one that
+    /// returned takes it too (its listeners'), while a handle on it lives.
     pub fn send_json(&self, json: &str) -> Result<(), String> {
         let id = self.held.id;
         dom(|d| match d.evals.contains_key(&id) {

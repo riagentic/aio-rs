@@ -82,6 +82,26 @@ fn keys_bubble_and_a_page_script_answers_its_view() {
     assert_eq!(ui.text("keys"), "field ArrowDown true, outer ArrowDown", "innermost first, then up");
 }
 
+/// A script that set a listener and returned: what the view sends reaches
+/// the listener's `aio.recv()` while the view holds the script.
+#[test]
+fn a_page_script_that_returned_still_takes_what_its_view_sends() {
+    fn app() -> View {
+        let got = signal(|| 0i64);
+        task(move || async move {
+            let mut e = eval("setTimeout(async () => aio.send((await aio.recv()) * 2), 0); return 1;");
+            _ = e.clone().join::<i64>().await;
+            _ = e.send(21);
+            if let Ok(v) = e.recv::<i64>().await {
+                got.set(v);
+            }
+        });
+        rsx! { p { "data-t": "got", "{got}" } }
+    }
+    let mut ui = TestUi::new(app);
+    ui.until_text("got", "42");
+}
+
 #[test]
 fn a_page_script_sends_bytes_to_its_view_as_they_are() {
     fn app() -> View {

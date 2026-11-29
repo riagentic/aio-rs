@@ -44,6 +44,8 @@ pub struct TestPage {
     root: Root,
     /// Scripts the views asked the page to run (`eval`), in order: id and code.
     pub scripts: Vec<(u64, String)>,
+    /// Scripts the page was told ended (their view, their last handle): ids.
+    pub ended: Vec<u64>,
     /// Bytes the views sent so far.
     pub bytes: usize,
     /// Edit frames applied so far.
@@ -113,6 +115,7 @@ impl TestPage {
             tpls: HashMap::new(),
             root,
             scripts: vec![],
+            ended: vec![],
             bytes: 0,
             frames: 0,
         }
@@ -291,7 +294,8 @@ impl TestPage {
                     r.str();
                 }
                 op::EVAL_END => {
-                    r.id();
+                    let id = r.id();
+                    self.ended.push(id);
                 }
                 op::STYLE => {
                     let span = self.span(&mut r);

@@ -332,6 +332,30 @@ fn a_page_script_that_returned_still_sends_what_its_timers_send() {
     sent.extend((id as f64).to_le_bytes());
     sent.extend([0, 1, 0, 0, 0, b'2']);
     assert!(!p.root().event(&sent));
+    assert_eq!(p.ended, [id], "the page lets its route go, nothing kept");
+}
+
+/// A script that set a listener and returned is still talked to while the
+/// view holds it: its callback's `aio.recv()` gets what the view sends.
+#[test]
+fn a_page_script_that_returned_takes_what_its_view_sends_until_its_handle_drops() {
+    thread_local!(static SENT: RefCell<Option<String>> = const { RefCell::new(None) });
+    fn app() -> View {
+        task(|| async {
+            let e = eval("addEventListener('x', async () => aio.send(await aio.recv())); return 1;");
+            _ = e.join_json().await;
+            SENT.set(Some(format!("{:?}", e.send_json("2"))));
+            _ = e.recv_json().await;
+        });
+        rsx! { p { "page" } }
+    }
+    let mut p = TestPage::mount(app);
+    let id = p.scripts[0].0;
+    p.answer(id, 1, "1");
+    assert_eq!(SENT.take().as_deref(), Some("Ok(())"));
+    assert!(p.ended.is_empty(), "held: its route stays in the page");
+    p.answer(id, 0, "2");
+    assert_eq!(p.ended, [id], "dropped: the page is told");
 }
 
 #[test]

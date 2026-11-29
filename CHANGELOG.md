@@ -531,6 +531,13 @@ version may break things.
   `stop_asked()` resolves at once, and a window still starting is not
   shown. A watched child whose parent goes still ends when it doesn't
   listen.
+- A page script that returned (`eval`) no longer took what its view
+  sent: the page let its route go at its return, so `.send(v)` answered
+  `Ok` and a listener's `await aio.recv()` never got it. The route lives
+  while a handle on the script does; the page is told when the last one
+  drops (or its view ends), so nothing is kept for good
+  ([views](docs/ui/views.md)); air's `TestPage::ended` lists the
+  scripts the page was told ended.
 - `ax events --json` on a running app showed no event's time and no
   refused call, and the app logged `door: unknown message {"t":"took"}`
   for each cell at each poll: the door's session never routed `took`,

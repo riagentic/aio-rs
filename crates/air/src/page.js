@@ -141,8 +141,9 @@
     window.__airEval = window.__airEval || new Map()
     window.__airEval.set(slot, [aio, (ok, v) => {
       window.__airEval.delete(slot)
-      // One whose view ended (EVAL_END) is answered to no one.
-      if (id && !evals.delete(id)) return
+      // One whose view ended (EVAL_END) is answered to no one. Its route
+      // stays: what Rust sends reaches its listeners until EVAL_END.
+      if (id && !evals.has(id)) return
       ok ? reply(id, 1, JSON.stringify(v === undefined ? null : v)) : reply(id, 2, String((v && v.message) || v))
     }])
     // A script of the page's own making where the page's policy allows no eval (aio::page RUN).

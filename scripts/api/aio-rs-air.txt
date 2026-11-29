@@ -347,6 +347,7 @@ air::styled: fn styled(view: View, property: &'static str, f: impl Fn() -> Optio
 air::take_edits: fn take_edits() -> Vec<u8>
 air::task: fn task<F: Future + 'static>(f: impl FnOnce() -> F + 'static)
 air::testing::TestPage.bytes: usize
+air::testing::TestPage.ended: Vec<u64>
 air::testing::TestPage.frames: usize
 air::testing::TestPage.scripts: Vec<(u64, String)>
 air::testing::TestPage::aim: fn aim(&self, t: &str, e: Raw) -> Raw
