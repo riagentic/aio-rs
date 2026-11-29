@@ -515,7 +515,10 @@ fn agents(n: &New, ui: bool) -> String {
         _ => "its cell and its served methods",
     };
     let surface = match ui {
-        true => format!("ax surface {name}                        # what is on screen, by name\n    "),
+        true => format!(
+            "ax wait {name} --idle                    # its window settled (what it mounts late too)\n    \
+             ax surface {name}                        # what is on screen, by name\n    "
+        ),
         false => String::new(),
     };
     let platforms = match ui {

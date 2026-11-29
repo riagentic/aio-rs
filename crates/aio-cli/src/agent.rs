@@ -63,10 +63,15 @@ the only writes, pure, &mut self → aio::Result · effects do the I/O · views 
         slug: "test",
         title: "TEST: in-process, against the real cell",
         deep: false,
-        min: "Handle::<Cell>::memory() (or ::open(path)) → h.call(\"method\", json!([args])) →
-assert on h.state() · UI tests through aio::testing",
-        body: "- A cell test opens a Handle on a temp or in-memory store, calls methods by name
-  with JSON args and asserts on the state: the same path the app takes.
+        min: "let mut t = TestCells::new(); let h = t.cell::<Cell>(); h.method(args) (typed: a
+refusal is an Err) → assert on h.state() · UI tests through aio::testing (TestUi)",
+        body: "(Every example in backticks here compiles: docs/agents.md, \"The brief's
+test example\", a doctest.)
+- A cell test boots the real cell in memory (aio::testing::TestCells) and
+  calls its methods typed, as the app does: `let mut t = TestCells::new();
+  let h = t.cell::<Todo>(); h.add(\"milk\".into()).unwrap();`, then asserts on
+  the state: `assert_eq!(h.state().items.len(), 1);`. t.seeded::<C>(json!({..}))
+  starts from a state, t.settle() runs effects, t.advance(d) moves time.
 - Refusals are values: assert the Err, never only that it didn't panic.
 - UI tests go through aio::testing (auto names from the markup), headless.
 - Sync under faults: aio::testing::Sim::start(h, clients, seed) then
@@ -91,11 +96,12 @@ reproduce as a red test → fix → green; never widen a type or swallow an erro
 3. ax events <app> [cell] (what ran, with which args, by whom).
 4. ax state <app> <cell> [path] / ax expect (what the running app holds).
 5. ax call <app> <cell> <method> [arg…] (act as a user would, --as <user>).
-6. The window, as a person (ax start's or ax dev's build: no flag): ax surface
+6. The window, as a person (ax start's or ax dev's build: no flag): ax wait
+   <app> --idle first (nothing in flight, the window still: ax start returns
+   once its page loaded, before what it mounts later, an island) · ax surface
    <app> (what shows, named as TestUi names it) · ax trigger <app> <path> click
    · ax expect-ui <app> <path> eq|contains <text> [--wait s] (TestUi's
-   until_text, until_contains; present, absent) · ax wait <app> --idle
-   (nothing in flight, the window still) · ax shot <app>. No sleep.
+   until_text, until_contains; present, absent) · ax shot <app>. No sleep.
 7. Reproduce as a red test, fix, green.
 NO: widen a type, delete an assertion, swallow an error, sleep-and-retry, pkill.",
     },
@@ -161,7 +167,8 @@ changed) · cargo check → ax dev <app> → tests",
         deep: false,
         min: "#[cell(id, persist, coalesce, shared, version, migrate, restore, save, visible, machine)] ·
 fields #[transient] #[server] · methods #[client(role, allow, predict)] #[derived]
-#[invariant] #[every]/#[cron] #[ttl] #[long] #[redact] #[coalesce] #[name] · cx.run(Effect) cx.after/every/at",
+#[invariant] #[every]/#[cron] #[ttl] #[long] #[redact] #[coalesce] · #[name(\"start\")] fn start_x
+(start, pause, state… are a handle's own) · cx.run(Effect) cx.after/every/at",
         body: "- #[cell(...)]: id = \"…\" (the data's identity: never change it; else the
   struct's name in snake case), persist (saved, an event per call), coalesce (every plain
   call shown at once and written within 100 ms, aio's debounced writes: the
@@ -187,8 +194,13 @@ fields #[transient] #[server] · methods #[client(role, allow, predict)] #[deriv
   keeps args out of logs; #[coalesce] on a cursor/scroll/selection method
   (called per keypress): each call shows at once, the run is written once,
   100 ms after it began (aio's persistDebounceMs), at a call that can't wait
-  or at close. #[name(\"start\")]: the name in the log and on the wire, the fn
-  named otherwise (Handle's own: start, state, travel…). Big state: fields
+  or at close. A method can't be named as a handle's own (a compile error):
+  busy, by, call, call_from, checkpoint, closing, done, enabled, events,
+  export_snapshot, listen, listens_to, load_snapshot, on_change, on_pending,
+  owns, pause, paused, pending, read, shutdown, snapshot, start, state, store,
+  tells, travel, until, watch. Keep the name: #[name(\"start\")] pub fn
+  start_game(..) is start in the log, on the wire and to ax call, and
+  h.start_game() on a handle. Big state: fields
   in Arc or aio::imbl, so a call's copy is cheap.
 - cx: cx.now(), cx.id(), cx.rand() (recorded, so replay is exact), cx.by();
   cx.run(Effect::new(\"key\", |h| async move { let r = io.await; _ = h.fetched(r); }))
@@ -589,6 +601,13 @@ mod tests {
         assert!(shown >= 10 && refused >= 4, "{shown} examples, {refused} refused");
         // The rules 0.4.2's brief had wrong: markup it said didn't exist.
         assert!(!ui.contains("no if let") && ui.contains("`if let Some(n)") && ui.contains("`match page.get()"));
+        // The test section's: typed calls, not the by-name ones a guess makes.
+        let test = SECTIONS.iter().find(|s| s.slug == "test").unwrap().body;
+        let spans: Vec<&str> = test.split('`').skip(1).step_by(2).collect();
+        assert!(spans.len() >= 2 && spans[0].contains("t.cell::<Todo>()"), "{spans:?}");
+        for code in spans {
+            assert!(builds.contains(&squash(code)), "the brief shows `{code}`, in no compiled block of docs/agents.md");
+        }
     }
 
     #[test]

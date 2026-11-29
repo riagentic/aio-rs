@@ -308,6 +308,29 @@ version may break things.
   styled. The `ax create` templates pass both; an app made from one adds
   `aio::kit::theme::LOOK` to its `use_css!` to keep its look. `UiStyles`
   and `aio::kit::CSS` are the kit's alone too.
+- `ax agent`: the CELL section lists every name a method can't have (a
+  handle's own: `start`, `pause`, `state`…) and the way to keep one
+  (`#[name("start")] pub fn start_game`); the TEST section shows a cell
+  test's typed calls (`t.cell::<C>()`, `h.add(..)`), a doctest, not the
+  by-name ones; DEBUG, and the loop of a new app's `AGENTS.md`, run
+  `ax wait <app> --idle` after `ax start` before driving the window (an
+  island mounts after the page's load, which `ax start` waits for).
+
+- `aio::peer` is in every native build: an app that only calls other apps
+  on this machine (`Peer::find`, `call`, `describe`, `blobs`) no longer
+  needs feature `server` (axum, hyper, tungstenite: 39 crates; a fresh
+  debug build of aio-rs 61 s → 44 s, 730 → 540 MB). `Peer::cell`, a
+  typed copy, still needs it. `aio::sync::{Live, Link, CALL_TIMEOUT}` are
+  the same items.
+- `Tabs` and `NavList` move the focus in the page, inside the key event
+  (`data-aio-roving`): an arrow no longer waits for a round trip to the
+  app before the focus moves, so keys pressed fast never start from the
+  old item. Keys, focus, selection and right to left work as before.
+- One typed page script: an element's `e.data().eval(js)` hands values as
+  serde types (`.recv::<T>()`, `.recv_bytes()`, `.send(v)`, `.join::<T>()`),
+  as `eval(js)` does; it gave JSON text. Both are `Eval` now, typed by `EvalExt`.
+  **Breaking:** only for code that calls them without the prelude's glob
+  (`use aio::ui::prelude::*`): it takes `aio::ui::EvalExt` in its `use`.
 - A new app's plain `cargo build` / `cargo test` builds in ax's shared
   build folder, not a `./target` of its own (GBs built twice): its
   `.cargo/config.toml` includes `.cargo/local.toml`, which ax writes on

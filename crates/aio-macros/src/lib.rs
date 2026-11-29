@@ -1698,6 +1698,18 @@ mod tests {
         assert_eq!(found, listed);
     }
 
+    /// `ax agent cell` names every method name `#[methods]` refuses.
+    #[test]
+    fn the_agent_brief_lists_the_names_a_method_cant_have() {
+        let at = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../aio-cli/src/agent.rs");
+        let brief = std::fs::read_to_string(at).unwrap().split_whitespace().collect::<Vec<_>>().join(" ");
+        let list = brief.split("named as a handle's own (a compile error): ").nth(1).unwrap();
+        let said: Vec<&str> = list[..list.find('.').unwrap()].split(", ").collect();
+        let mut taken: Vec<&str> = HANDLE_METHODS.iter().copied().chain(["call", "read"]).collect();
+        taken.sort();
+        assert_eq!(said, taken);
+    }
+
     #[test]
     fn async_methods_refuse_what_cannot_be_split() {
         let r = refused(parse_quote!(impl S { pub async fn m(&mut self) { } }));

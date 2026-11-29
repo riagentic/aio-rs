@@ -40,7 +40,7 @@ guide by URL (no path of the machine it was made on).
 | Step | Verbs |
 |---|---|
 | understand | `ax agent`, `cargo doc -p aio-rs --no-deps` (read the files, never `--open`) |
-| run | `ax dev <app>`, `ax start <app>` |
+| run | `ax dev <app>`, `ax start <app>`, then `ax wait <app> --idle` before driving its window (its page is up at start; what it mounts later, an island, may not be) |
 | look | `ax state`, `ax events`, `ax surface`, `ax shot`, `ax logs` |
 | act | `ax call`, `ax trigger` |
 | prove | `ax expect`, `ax test <app>` |
@@ -209,4 +209,36 @@ fn title() -> String {
     title
 }
 # fn main() {}
+```
+
+## The brief's test example
+
+Each example `ax agent test` shows in backticks is in this block, a
+doctest of aio-rs, checked as the view examples are.
+
+```rust
+use aio::prelude::*;
+use aio::testing::TestCells;
+
+#[cell(id = "todo")]
+pub struct Todo {
+    pub items: Vec<String>,
+}
+
+#[methods]
+impl Todo {
+    pub fn add(&mut self, title: String) -> Result {
+        ensure!(!title.is_empty(), "a title, please");
+        self.items.push(title);
+        Ok(())
+    }
+}
+
+# fn main() {
+let mut t = TestCells::new();
+let h = t.cell::<Todo>();
+h.add("milk".into()).unwrap();
+assert_eq!(h.state().items.len(), 1);
+assert!(h.add(String::new()).is_err(), "a refusal is an Err");
+# }
 ```
