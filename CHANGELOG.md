@@ -508,6 +508,11 @@ version may break things.
   `stop_asked()` resolves at once, and a window still starting is not
   shown. A watched child whose parent goes still ends when it doesn't
   listen.
+- `ax start` of an app with no window (`mode = "server"` or `"cli"`)
+  started a nested display for it and said "the app's window is on the
+  nested display". It gets no display now, contained as before. A start
+  whose nested display can't start is contained too (no tab in the
+  person's browser), as `ax dev`'s is.
 
 - `ax pin`'s preflight refused a move for names, not uses: any line
   naming a removed item's last name counted (`s.trim()` for a removed

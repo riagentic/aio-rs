@@ -540,7 +540,8 @@ ax start <app> [arg…] [--wait s] [--no-wait] [--fresh] [--display d] [--cdp] [
 Runs the app in the background, detached from your terminal (its own
 process group: a Ctrl-C there doesn't reach it), and waits until it is
 up: its lock held, its `health.json` written by this start, and, for a
-window app, its window ready. In a workspace it is built first, to run as
+window app, its window ready. An app with no window (`mode = "server"` or
+`"cli"`) gets no display. In a workspace it is built first, to run as
 the release build does (none of `ax dev`'s tooling: no operator door, no
 DevTools port, the process hardened; `--cdp` asks for that tooling) but
 for the window's own door, local and the user's only, so `ax shot`, `ax

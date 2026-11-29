@@ -5,6 +5,7 @@
 //! `logs/start.log`; a start that ends at once says why with its tail. The
 //! launch is recorded (`logs/start.json`: args, binary, pid, who) so
 //! `ax restart` replays its flags and `ax apps` says who started it.
+use crate::display::Choice;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -125,18 +126,13 @@ pub(crate) fn command(bin: &Path, args: &[String], log: &Path, display: Option<&
 
 /// Put `cmd`'s window where `place` decided: a nested display brings its own
 /// access cookie, private bus and GPU switches (`DISPLAY` alone leaves the
-/// app unable to authenticate to it); a named or fallback run is contained
-/// (nothing it opens reaches the person's browser).
-fn put_display(
-    cmd: &mut Command,
-    display: Option<&str>,
-    nested: Option<&crate::display::Nested>,
-    inherited: Option<&str>,
-) {
-    match nested {
-        Some(n) => n.onto(cmd, inherited, true),
-        None if display.is_some() => crate::display::contain(cmd),
-        None => {}
+/// app unable to authenticate to it); any other run but `current` is
+/// contained (nothing it opens reaches the person's browser).
+fn put_display(cmd: &mut Command, choice: &Choice, nested: Option<&crate::display::Nested>, inherited: Option<&str>) {
+    match (choice, nested) {
+        (_, Some(n)) => n.onto(cmd, inherited, true),
+        (Choice::Current, None) => {}
+        _ => crate::display::contain(cmd),
     }
 }
 
@@ -156,32 +152,36 @@ fn keep_cookie(n: &mut crate::display::Nested, logs: &Path) -> Result<(), String
 
 /// Where the window goes for `asked` (`--display`, else `AIORT_DISPLAY`),
 /// as `ax dev` decides it; a nested display started for it comes along,
-/// handed to the app once it is up (it ends with its last window).
-fn place(asked: Option<&str>) -> Result<(Option<String>, Option<crate::display::Nested>), String> {
-    use crate::display::Choice;
+/// handed to the app once it is up (it ends with its last window). An app
+/// with no `window` (a service, a command-line tool) gets none.
+fn place(asked: Option<&str>, window: bool) -> Result<(Choice, Option<crate::display::Nested>), String> {
     use std::io::IsTerminal;
     let asked = asked.map(String::from).or_else(|| std::env::var("AIORT_DISPLAY").ok());
-    Ok(match crate::display::choose(asked.as_deref(), std::io::stdin().is_terminal(), crate::display::desktop())? {
-        Choice::Current => (None, None),
-        Choice::Named(d) => (Some(d), None),
-        Choice::Nested => match crate::display::nest(asked.as_deref(), "ax start", false)? {
-            Some(n) => (Some(n.name.clone()), Some(n)),
-            None => (None, None),
-        },
-    })
+    let choice = crate::display::choose(asked.as_deref(), std::io::stdin().is_terminal(), crate::display::desktop())?;
+    let nested = match choice {
+        Choice::Nested if window => crate::display::nest(asked.as_deref(), "ax start", false)?,
+        _ => None,
+    };
+    Ok((choice, nested))
 }
 
 /// Whether app `t` opens a window (its `aio.toml`, in its workspace): a
 /// start of one is up once its window is ready, not just its health.
 pub fn windowed(t: &crate::target::Target) -> bool {
-    t.pkg.as_ref().and_then(|p| crate::build::app_of(p).ok()).is_some_and(|(_, c)| c.app.mode.has_window())
+    window_of(t) == Some(true)
+}
+
+/// [`windowed`], `None` with no `aio.toml` to say.
+fn window_of(t: &crate::target::Target) -> Option<bool> {
+    t.pkg.as_ref().and_then(|p| crate::build::app_of(p).ok()).map(|(_, c)| c.app.mode.has_window())
 }
 
 /// Start `bin args` for app `t` and wait at most `wait` for it to be up
 /// (healthy, and its window ready when it has one), its window where
 /// `asked` says (`--display`).
 pub fn run(t: &crate::target::Target, bin: &Path, args: &[String], asked: Option<&str>, wait: Duration) -> Out {
-    let (name, plan, window) = (t.name.as_str(), &t.plan, windowed(t));
+    let (name, plan, opens) = (t.name.as_str(), &t.plan, window_of(t));
+    let window = opens == Some(true);
     let health = || std::fs::read(plan.data.join("health.json")).ok().and_then(|b| serde_json::from_slice(&b).ok());
     // Up: never started twice. Starting or stopping: waited for (aio attach).
     let end = Instant::now() + wait;
@@ -207,8 +207,12 @@ pub fn run(t: &crate::target::Target, bin: &Path, args: &[String], asked: Option
     if !bin.exists() {
         return Err(format!("{name}: no binary at {}", bin.display()));
     }
-    let (display, mut nested) = place(asked)?;
-    let display = display.as_deref();
+    let (choice, mut nested) = place(asked, opens != Some(false))?;
+    let display = match (&choice, &nested) {
+        (_, Some(n)) => Some(n.name.as_str()),
+        (Choice::Named(d), None) => Some(d.as_str()),
+        _ => None,
+    };
     aio::paths::private_dir(&plan.logs).map_err(|e| format!("{}: {e}", plan.logs.display()))?;
     let log = plan.logs.join(LOG);
     let since = now_ms();
@@ -220,7 +224,7 @@ pub fn run(t: &crate::target::Target, bin: &Path, args: &[String], asked: Option
         n.bus = None;
         keep_cookie(n, &plan.logs)?;
     }
-    put_display(&mut cmd, display, nested.as_ref(), std::env::var("AIORT_ELECTRON_ARGS").ok().as_deref());
+    put_display(&mut cmd, &choice, nested.as_ref(), std::env::var("AIORT_ELECTRON_ARGS").ok().as_deref());
     let cdp = crate::cdp::open(&plan.logs, cdp)?;
     if let Some(p) = cdp {
         cmd.env("AIORT_CDP", p.to_string());
@@ -413,7 +417,7 @@ mod tests {
         let log = dir.path().join("start.log");
         let mut cmd = command(Path::new("/bin/true"), &[], &log, Some(":9")).unwrap();
         drop(std::fs::File::open(&log));
-        put_display(&mut cmd, Some(":9"), None, None);
+        put_display(&mut cmd, &Choice::Named(":9".into()), None, None);
         assert!(
             cmd.get_envs().any(|(k, v)| k == "AIORT_NO_OPEN" && v == Some(std::ffi::OsStr::new("1"))),
             "a run on someone else's display opens no tab in the person's browser"
@@ -607,6 +611,35 @@ mod tests {
         std::fs::write(&log, b"\xff\xfe\n[aio] window ready\nlast\n").unwrap();
         assert!(log_text(&log).contains(crate::smoke::READY));
         assert_eq!(tail(&log, 1), "last");
+    }
+
+    /// An app with no window (a service, a command-line tool) gets no
+    /// display, and so no line saying where its window is; still contained.
+    #[cfg(unix)]
+    #[test]
+    fn a_start_of_an_app_with_no_window_makes_no_display() {
+        let t = tempfile::tempdir().unwrap();
+        let p = plan(t.path());
+        let toml =
+            "[app]\nid = \"notes\"\nversion = \"1.0.0\"\nmode = \"server\"\n[server]\nlisten = \"127.0.0.1:0\"\n";
+        std::fs::write(t.path().join("aio.toml"), toml).unwrap();
+        let pkg = crate::dev::Pkg {
+            name: "notes".into(),
+            dirs: vec![t.path().into()],
+            bin: t.path().join("notes"),
+            version: "0.1.0".into(),
+            dev_feature: None,
+            door_feature: None,
+            features: vec![],
+        };
+        let server = crate::target::Target { pkg: Some(pkg), ..target_of(&p) };
+        assert_eq!(window_of(&server), Some(false), "its aio.toml says so");
+        let said = t.path().join("said");
+        let app = format!("echo \"${{DISPLAY:-none}} ${{AIORT_NO_OPEN:-}}\" > {}", said.display());
+        let e = run(&server, Path::new("/bin/sh"), &s(&["-c", &app]), Some("isolated"), WAIT).unwrap_err();
+        assert!(e.contains("ended at once"), "{e}");
+        let mine = std::env::var("DISPLAY").unwrap_or("none".into());
+        assert_eq!(std::fs::read_to_string(&said).unwrap().trim(), format!("{mine} 1"), "no display of its own");
     }
 
     #[cfg(target_os = "linux")]
