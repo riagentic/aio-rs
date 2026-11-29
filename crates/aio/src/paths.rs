@@ -265,7 +265,7 @@ fn cache_home_in(env: Env) -> PathBuf {
 
 /// Make `d` (and its parents) and keep it private: mode 0700 (Windows: a
 /// protected DACL that admits only this user, SYSTEM and an elevated
-/// Administrator, passed to what is made in it).
+/// Administrator, passed to what is in it).
 pub fn private_dir(d: &std::path::Path) -> io::Result<()> {
     #[cfg(windows)]
     return private_folder(d);
@@ -293,14 +293,18 @@ pub fn private_dir(d: &std::path::Path) -> io::Result<()> {
 
 /// [`private_dir`] on Windows. A new folder is made with the DACL, so no one
 /// else sees it even for a moment; one there before must be a real folder
-/// (no link) this process's owner owns, and is given it, as `chmod 0700`.
+/// (no link) this process's owner owns, and is given it, as `chmod 0700`,
+/// with what is in it (once: a folder that has it already is left alone).
 #[cfg(windows)]
 fn private_folder(d: &std::path::Path) -> io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
     use std::os::windows::fs::MetadataExt;
     use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, LocalFree};
-    use windows_sys::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
-    use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION, SetFileSecurityW};
+    use windows_sys::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT, SetNamedSecurityInfoW};
+    use windows_sys::Win32::Security::{
+        DACL_SECURITY_INFORMATION, GetSecurityDescriptorDacl, OWNER_SECURITY_INFORMATION,
+        PROTECTED_DACL_SECURITY_INFORMATION,
+    };
     use windows_sys::Win32::Storage::FileSystem::{CreateDirectoryW, FILE_ATTRIBUTE_REPARSE_POINT};
     if let Some(up) = d.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(up)?;
@@ -328,27 +332,50 @@ fn private_folder(d: &std::path::Path) -> io::Result<()> {
     }
     let (mut owner, mut psd) = (std::ptr::null_mut(), std::ptr::null_mut());
     // SAFETY: a NUL-terminated path; the descriptor (which holds `owner`) is
-    // freed once, after the owner is read.
-    let owner = unsafe {
+    // freed once, after the owner and the DACL are read.
+    let (owner, dacl) = unsafe {
         use std::ptr::null_mut as null;
-        let info = OWNER_SECURITY_INFORMATION;
+        let info = OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
         let got =
             GetNamedSecurityInfoW(wide.as_ptr(), SE_FILE_OBJECT, info, &mut owner, null(), null(), null(), &mut psd);
         if got != 0 {
             return Err(io::Error::from_raw_os_error(got as i32));
         }
-        let text = crate::ipc::win::sid_text(owner);
+        let read = (crate::ipc::win::sid_text(owner), crate::ipc::win::dacl_text(psd));
         LocalFree(psd);
-        text?
+        (read.0?, read.1?)
     };
     if owner != crate::ipc::win::owner_sid()? {
         return Err(refused());
     }
-    // SAFETY: a NUL-terminated path and a valid descriptor.
-    if unsafe { SetFileSecurityW(wide.as_ptr(), DACL_SECURITY_INFORMATION, sd.descriptor()) } == 0 {
-        return Err(io::Error::last_os_error());
+    // SAFETY: the descriptor `sd` holds.
+    if same_dacl(&dacl, &unsafe { crate::ipc::win::dacl_text(sd.descriptor()) }?) {
+        return Ok(());
+    }
+    let (mut present, mut acl, mut defaulted) = (0, std::ptr::null_mut(), 0);
+    // SAFETY: a NUL-terminated path and `sd`'s own DACL, read from it. Unlike
+    // SetFileSecurityW, this passes the DACL on to what the folder holds:
+    // a file made before (its parent's readers) is this user's too.
+    let got = unsafe {
+        GetSecurityDescriptorDacl(sd.descriptor(), &mut present, &mut acl, &mut defaulted);
+        let info = DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION;
+        use std::ptr::{null, null_mut};
+        SetNamedSecurityInfoW(wide.as_ptr(), SE_FILE_OBJECT, info, null_mut(), null_mut(), acl, null())
+    };
+    if got != 0 {
+        return Err(io::Error::from_raw_os_error(got as i32));
     }
     Ok(())
+}
+
+/// Is a folder's DACL `dacl` (SDDL) the one wanted, `want`, protected
+/// (pure)? Its flags may say more (`AI`, once passed on to what it holds).
+#[cfg(windows)]
+fn same_dacl(dacl: &str, want: &str) -> bool {
+    match (dacl.split_once('('), want.split_once('(')) {
+        (Some((flags, aces)), Some((_, wanted))) => flags.contains('P') && aces == wanted,
+        _ => false,
+    }
 }
 
 pub(crate) fn create(p: &std::path::Path, private: bool) -> io::Result<std::fs::File> {
@@ -1348,11 +1375,16 @@ mod tests {
         std::fs::create_dir(&old).unwrap();
         for p in [&new, &old] {
             private_dir(p).unwrap();
-            assert_eq!(dacl(p), crate::ipc::win::private_sddl(&sid, "OICI"), "{}", p.display());
+            assert!(super::same_dacl(&dacl(p), &crate::ipc::win::private_sddl(&sid, "OICI")), "{}", dacl(p));
             // What is made inside is this user's too (`AI` in a folder set after it was made).
             std::fs::write(p.join("f"), b"f").unwrap();
             let aces = dacl(&p.join("f")).split_once('(').map(|(_, a)| a.to_string());
-            assert_eq!(aces.as_deref(), Some(&*format!("A;ID;FA;;;{sid})(A;ID;FA;;;SY)(A;ID;FA;;;BA)")), "{}", p.display());
+            assert_eq!(
+                aces.as_deref(),
+                Some(&*format!("A;ID;FA;;;{sid})(A;ID;FA;;;SY)(A;ID;FA;;;BA)")),
+                "{}",
+                p.display()
+            );
         }
         // Not a folder of its own: a file, a junction (to a folder of ours).
         let (file, junction) = (d.path().join("file"), d.path().join("j"));
@@ -1361,6 +1393,47 @@ mod tests {
         assert!(made.unwrap().status.success());
         for p in [&file, &junction] {
             assert_eq!(private_dir(p).unwrap_err().kind(), io::ErrorKind::PermissionDenied, "{}", p.display());
+        }
+    }
+
+    /// A folder already private is left alone (nothing in it is set again);
+    /// any other entry, or one not protected, is set.
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_is_private_once_its_dacl_is_the_one_wanted() {
+        let want = "D:P(A;OICI;FA;;;S-1)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
+        assert!(super::same_dacl(want, want));
+        assert!(super::same_dacl("D:PAI(A;OICI;FA;;;S-1)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", want));
+        for not in [
+            "D:AI(A;OICI;FA;;;S-1)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)",
+            "D:P(A;OICI;FA;;;S-1)",
+            "D:P(A;OICI;FA;;;S-1)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FR;;;WD)",
+            "D:NO_ACCESS_CONTROL",
+            "",
+        ] {
+            assert!(!super::same_dacl(not, want), "{not}");
+        }
+    }
+
+    /// A folder made before (an older version's `data/`, under a parent
+    /// every user may read) takes back what is in it: a file there gave its
+    /// readers the parent's access, and a path reaches it past the folder.
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_made_private_takes_back_what_is_in_it() {
+        let d = tempfile::tempdir().unwrap();
+        let old = d.path().join("data");
+        std::fs::create_dir(&old).unwrap();
+        let grant = std::process::Command::new("icacls").arg(&old).args(["/grant", "*S-1-1-0:(OI)(CI)R"]).output();
+        assert!(grant.unwrap().status.success());
+        std::fs::create_dir(old.join("sub")).unwrap();
+        for f in ["sync.token", "sub/f"] {
+            std::fs::write(old.join(f), b"k").unwrap();
+            assert!(dacl(&old.join(f)).contains(";;;WD)"), "{f}: everyone reads it");
+        }
+        private_dir(&old).unwrap();
+        for f in ["sync.token", "sub/f"] {
+            assert!(!dacl(&old.join(f)).contains(";;;WD)"), "{f}: {}", dacl(&old.join(f)));
         }
     }
 

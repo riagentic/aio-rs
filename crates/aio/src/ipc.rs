@@ -414,6 +414,34 @@ pub(crate) mod win {
         format!("D:P(A;{inherit};FA;;;{me})(A;{inherit};FA;;;SY)(A;{inherit};FA;;;BA)")
     }
 
+    /// A descriptor's DACL as text (SDDL).
+    ///
+    /// # Safety
+    /// `sd` is a valid security descriptor.
+    pub(crate) unsafe fn dacl_text(sd: PSECURITY_DESCRIPTOR) -> io::Result<String> {
+        use windows_sys::Win32::Security::Authorization::ConvertSecurityDescriptorToStringSecurityDescriptorW;
+        use windows_sys::Win32::Security::DACL_SECURITY_INFORMATION;
+        // SAFETY: a valid descriptor (the caller's word); the text is freed once.
+        unsafe {
+            let mut s: *mut u16 = std::ptr::null_mut();
+            let info = DACL_SECURITY_INFORMATION;
+            if ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                sd,
+                SDDL_REVISION_1,
+                info,
+                &mut s,
+                std::ptr::null_mut(),
+            ) == 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            let n = (0..).take_while(|&i| *s.add(i) != 0).count();
+            let text = String::from_utf16_lossy(std::slice::from_raw_parts(s, n));
+            LocalFree(s.cast());
+            Ok(text)
+        }
+    }
+
     /// A security descriptor of what is this user's ([`private_sddl`]).
     pub(crate) struct Private(PSECURITY_DESCRIPTOR);
 

@@ -9,6 +9,11 @@ version may break things.
 
 ### Security
 
+- Windows: a folder made private before (`data/` and `logs/` of an older
+  version, under `C:\ProgramData`) got its DACL, but what was in it kept
+  the parent's: every local user could read `sync.token`, the app's full
+  key, by its path. The DACL is now passed on to what the folder holds
+  (once: a folder that has it already is left alone).
 - The local door, private files and private folders admit root (Unix)
   and SYSTEM and an elevated Administrator (Windows) besides the app's
   user: they manage an app run as its own service account, and could read
