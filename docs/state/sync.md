@@ -429,6 +429,10 @@ rt.block_on(async {
   its call, in words; the server goes on. A client waits
   `ServerFn::timeout` (30 s by default) and fails at once offline: a
   server function is never queued.
+- By name, as a tool calls it (`ax call --fn`, `aio::sync::Live::run`):
+  the arguments are the tuple as a JSON list, `[]` or `null` for a
+  `ServerFn<(), R>`. A program that has the `ServerFn` calls it typed:
+  `remote.run(F, args)`.
 - `Http::server_fn_streamed(F, access, |req, args, parts| ..)` sends parts
   as it goes (`parts.send(&x).await`, an LLM's tokens), received with
   `remote.run_streamed`.

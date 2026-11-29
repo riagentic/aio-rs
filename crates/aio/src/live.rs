@@ -236,8 +236,10 @@ impl Live {
     }
 
     /// Run the app's server function `name` with `args` (its arguments as
-    /// a JSON list) and wait for its answer, as long as a person is deciding
-    /// on it, else up to `CALL_TIMEOUT` (`ax call --fn`).
+    /// a JSON list; `[]` or `null` for a `ServerFn<(), R>`) and wait for its
+    /// answer, as long as a person is deciding on it, else up to
+    /// `CALL_TIMEOUT` (`ax call --fn`). Typed, by its `ServerFn`: a
+    /// `Remote`'s `run` (`Remote::connect`, `Peer::cell`).
     pub async fn run(&mut self, name: &str, args: Value) -> Result<Value> {
         let gone = |e: std::io::Error| Rejected::lost(format!("{name}: the link dropped ({e}); it may have run"));
         self.w
