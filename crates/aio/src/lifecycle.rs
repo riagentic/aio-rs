@@ -55,7 +55,8 @@ pub fn stopping() -> bool {
 }
 
 /// Resolves when this process is asked to stop: SIGTERM or SIGINT (Unix),
-/// Ctrl+C, a closed console, logoff or shutdown (Windows), or [`ask_stop`];
+/// Ctrl+C, a closed console, logoff (not in session 0: a service hears
+/// every user's) or shutdown (Windows), or [`ask_stop`];
 /// at once when it was asked already ([`stopping`]). From this call on
 /// (inside a tokio runtime), those no longer end the process at once.
 pub fn stop_asked() -> io::Result<impl Future<Output = ()>> {
@@ -75,13 +76,19 @@ pub fn stop_asked() -> io::Result<impl Future<Output = ()>> {
     #[cfg(windows)]
     let wait = {
         use tokio::signal::windows::{ctrl_break, ctrl_c, ctrl_close, ctrl_logoff, ctrl_shutdown};
-        let (mut c, mut b, mut cl) = (ctrl_c()?, ctrl_break()?, ctrl_close()?);
-        let (mut lo, mut sh) = (ctrl_logoff()?, ctrl_shutdown()?);
+        let (mut c, mut b, mut cl, mut sh) = (ctrl_c()?, ctrl_break()?, ctrl_close()?, ctrl_shutdown()?);
+        let mut lo = match logoff_stops(session()) {
+            true => Some(ctrl_logoff()?),
+            false => {
+                logoff_handled()?;
+                None
+            }
+        };
         async move {
             if !stopping() {
                 tokio::select! {
-                    _ = c.recv() => {}, _ = b.recv() => {}, _ = cl.recv() => {},
-                    _ = lo.recv() => {}, _ = sh.recv() => {}, _ = asked => {}
+                    _ = c.recv() => {}, _ = b.recv() => {}, _ = cl.recv() => {}, _ = sh.recv() => {},
+                    Some(()) = async { lo.as_mut()?.recv().await } => {}, _ = asked => {}
                 }
             }
             STOPPING.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -89,6 +96,39 @@ pub fn stop_asked() -> io::Result<impl Future<Output = ()>> {
     };
     LISTENING.store(true, std::sync::atomic::Ordering::SeqCst);
     Ok(wait)
+}
+
+/// Is a logoff a stop in session `session` (pure)? There it ends the
+/// session this process runs in, but session 0 (a service, a task run with
+/// no one logged on) is told of every user's logoff. Unknown counts as 0.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn logoff_stops(session: Option<u32>) -> bool {
+    session.is_some_and(|s| s != 0)
+}
+
+/// This process's session (Windows).
+#[cfg(windows)]
+fn session() -> Option<u32> {
+    let mut s = 0;
+    // SAFETY: this process's own id; `s` is only read once written.
+    let ok = unsafe { windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId(std::process::id(), &mut s) };
+    (ok != 0).then_some(s)
+}
+
+/// A logoff that is no stop is handled here, so no handler after this one
+/// (the default ends the process) sees it. Set once.
+#[cfg(windows)]
+fn logoff_handled() -> io::Result<()> {
+    static SET: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    // SAFETY: a handler that only compares its argument, set for the process's life.
+    let set = || unsafe { windows_sys::Win32::System::Console::SetConsoleCtrlHandler(Some(logoff_handler), 1) } != 0;
+    if *SET.get_or_init(set) { Ok(()) } else { Err(io::Error::other("the console's control handler could not be set")) }
+}
+
+/// [`logoff_handled`]'s handler: a logoff is handled, all else goes on.
+#[cfg(windows)]
+unsafe extern "system" fn logoff_handler(event: u32) -> windows_sys::core::BOOL {
+    (event == windows_sys::Win32::System::Console::CTRL_LOGOFF_EVENT).into()
 }
 
 /// The parent's end of the watch: while it lives, the child runs. (It also
@@ -491,6 +531,34 @@ mod tests {
         assert_eq!(super::terminate(0, false).unwrap_err().kind(), std::io::ErrorKind::InvalidInput);
     }
     use super::{STAYS_DOWN, scrubbed, stop_code};
+
+    /// Session 0 (a service) is told of every user's logoff: never its stop.
+    #[test]
+    fn a_logoff_stops_only_the_session_it_ends() {
+        assert!(super::logoff_stops(Some(1)) && super::logoff_stops(Some(7)));
+        assert!(!super::logoff_stops(Some(0)), "a service");
+        assert!(!super::logoff_stops(None), "unknown: as a service");
+    }
+
+    /// A logoff that is no stop goes no further (the default ends the
+    /// process); every other event goes on to the handlers before it.
+    #[cfg(windows)]
+    #[test]
+    fn a_logoff_that_is_no_stop_is_handled() {
+        use windows_sys::Win32::System::Console::{
+            CTRL_C_EVENT, CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT, CTRL_SHUTDOWN_EVENT,
+        };
+        // Run over ssh, as a service: session 0.
+        println!("session {:?}", super::session());
+        super::logoff_handled().unwrap();
+        super::logoff_handled().unwrap();
+        // SAFETY: the handler the call above set, called as Windows does.
+        let handled = |e| unsafe { super::logoff_handler(e) };
+        assert_eq!(handled(CTRL_LOGOFF_EVENT), 1);
+        for e in [CTRL_C_EVENT, CTRL_CLOSE_EVENT, CTRL_SHUTDOWN_EVENT] {
+            assert_eq!(handled(e), 0, "{e}");
+        }
+    }
 
     #[test]
     fn a_stop_stays_down_where_the_supervisor_asks_but_a_restart_never_does() {

@@ -450,6 +450,13 @@ version may break things.
 
 ### Fixed
 
+- Windows: an app run as a service stopped whenever any user logged off:
+  Windows tells session 0 of every user's logoff, and `stop_asked()` took
+  it as a stop (a clean one, so the service manager did not start it
+  again). In session 0 a logoff is no stop now, and is handled, so the
+  default handler doesn't end the process either; in a user's own session
+  it still is.
+
 - `aio::lifecycle::ask_stop()` asked before anything listened (a stop
   that came while the app started: a service's stop, `ax stop`) ended the
   process at once: exit 1 on Windows, SIGTERM's default on Unix, with no
