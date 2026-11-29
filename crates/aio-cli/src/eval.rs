@@ -135,6 +135,11 @@ mod tests {
             let rect = ev("document.getElementById('r').getBoundingClientRect()").await.unwrap().0;
             assert_eq!((rect["width"].as_f64(), rect["height"].as_f64()), (Some(50.0), Some(20.0)), "{rect}");
             assert_eq!(ev("Promise.resolve(42)").await.unwrap().0, 42, "awaited, not {{}}");
+            assert_eq!(
+                ev("new Promise(r => setTimeout(r, 300)).then(() => [1, 2])").await.unwrap().0,
+                json!([1, 2]),
+                "a later one"
+            );
             assert_eq!(ev("{ a: 1 }").await.unwrap().0, json!({ "a": 1 }), "an object, not a block");
             let node = ev("document.getElementById('r')").await.unwrap().0;
             assert_eq!(
