@@ -107,6 +107,13 @@ version may break things.
   while there is none). `aio::config::token` makes one when it is
   missing, so a command reading another process's key (an admin's) wrote
   a new `sync.token` as itself ([auth](docs/auth/README.md#the-key)).
+- `ax lint` `[runtime]` (error): a future tokio makes at once (`sleep`,
+  `timeout`, `tokio::spawn`…) as `block_on`'s argument.
+  `aio::rt().block_on(tokio::time::timeout(d, f))` builds its timer
+  before the runtime is entered and panics ("no reactor running"), on
+  whatever rare path runs it; made inside `async { .. }` it works
+  ([lint](docs/testing/lint.md#the-rest)).
+
 - `aio::paths::reach_running_apps()`: a test that must call the person's
   running apps (`Peer::find`, `AioPeer::find`) says so, for its test
   world's life. By default the test world now finds only its own apps,

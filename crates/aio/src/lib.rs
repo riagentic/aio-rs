@@ -1128,7 +1128,16 @@ pub fn refused(method: &str, e: &Rejected) {
 }
 
 /// The process's background engine: schedules, sync serving and synced
-/// copies run here, whatever runtime (if any) the UI uses.
+/// copies run here, whatever runtime (if any) the UI uses. A future tokio
+/// makes at once (a timer, a task) is made inside `block_on`'s future:
+/// `rt().block_on(tokio::time::timeout(d, f))` builds its timer before the
+/// runtime is entered and panics ("no reactor running"); `ax lint` says so.
+///
+/// ```
+/// # use std::time::Duration;
+/// let waited = aio::rt().block_on(async { tokio::time::timeout(Duration::from_secs(1), async { 7 }).await });
+/// assert_eq!(waited, Ok(7));
+/// ```
 #[cfg(not(target_arch = "wasm32"))]
 pub fn rt() -> &'static tokio::runtime::Runtime {
     static RT: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();

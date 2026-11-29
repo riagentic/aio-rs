@@ -1470,3 +1470,36 @@ fn a_target_folder_a_plain_cargo_made_is_pointed_at_with_its_size() {
     std::fs::remove_file(d.path().join("target/CACHEDIR.TAG")).unwrap();
     assert_eq!(stray_target(d.path(), ax.path()), None);
 }
+
+/// A future tokio makes at once (a timer, a task) built in `block_on`'s
+/// argument is made before the runtime is entered: a panic at run time.
+#[test]
+fn a_timer_made_before_block_on_enters_the_runtime_is_an_error() {
+    let d = project(&[(
+        "src/stop.rs",
+        r#"
+use tokio::time::{sleep, timeout};
+use std::time::Duration;
+
+pub fn stop(f: impl std::future::Future<Output = ()>) {
+    _ = aio::rt().block_on(tokio::time::timeout(Duration::from_secs(5), f));
+    aio::rt().block_on(sleep(Duration::from_secs(1)));
+    _ = aio::rt().block_on(tokio::spawn(async {}));
+    _ = aio::rt().block_on(async { timeout(Duration::from_secs(5), async {}).await });
+    _ = aio::rt().block_on(load());
+    // aio-ok(runtime): called inside rt().enter()
+    aio::rt().block_on(sleep(Duration::from_secs(1)));
+}
+
+async fn load() {}
+"#,
+    )]);
+    let r = lint(d.path());
+    let found: Vec<_> = r.issues.iter().filter(|i| i.area == "runtime").collect();
+    assert_eq!(
+        found.iter().map(|i| (i.line.unwrap(), i.message.split('`').nth(1).unwrap())).collect::<Vec<_>>(),
+        [(6, "tokio::time::timeout(..)"), (7, "sleep(..)"), (8, "tokio::spawn(..)")],
+        "{found:?}"
+    );
+    assert!(found.iter().all(|i| i.severity == Severity::Error && i.fix.as_deref().unwrap().contains("async {")));
+}

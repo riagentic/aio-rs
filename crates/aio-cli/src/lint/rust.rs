@@ -687,6 +687,33 @@ impl<'ast> Visit<'ast> for Checks<'_> {
         visit::visit_expr_call(self, e);
     }
 
+    fn visit_expr_method_call(&mut self, e: &'ast syn::ExprMethodCall) {
+        // A future tokio makes at once (a timer, a task) as `block_on`'s
+        // argument: made before the runtime is entered, it panics.
+        if e.method == "block_on"
+            && let Some(Expr::Call(c)) = e.args.first()
+            && let Expr::Path(p) = &*c.func
+            && let Some(last) = p.path.segments.last()
+        {
+            let timer = ["sleep", "sleep_until", "timeout", "timeout_at"].iter().any(|n| last.ident == n);
+            let tokio = p.path.segments.first().is_some_and(|s| s.ident == "tokio");
+            if timer || (tokio && ["spawn", "spawn_blocking"].iter().any(|n| last.ident == n)) {
+                let path = p.path.to_token_stream().to_string().replace(' ', "");
+                self.push(
+                    Severity::Error,
+                    "runtime",
+                    format!(
+                        "`{path}(..)` is made before `block_on` enters the runtime: it panics (\"no reactor \
+                         running\") unless this thread is in one already"
+                    ),
+                    p.span().start().line,
+                    "make it inside: rt().block_on(async { tokio::time::timeout(d, f).await })",
+                );
+            }
+        }
+        visit::visit_expr_method_call(self, e);
+    }
+
     fn visit_impl_item_fn(&mut self, i: &'ast syn::ImplItemFn) {
         self.hooks(&i.sig, &i.block);
         let outer = std::mem::replace(&mut self.tabs, tab_ids(i.block.to_token_stream()));

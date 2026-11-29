@@ -17,7 +17,7 @@
 //!   threads), hooks off a component's top level, rsx! markup without
 //!   accessible names, duplicate cell ids, cells no test names, `aio.toml`,
 //!   `.env` files git would commit, a class two stylesheets define
-//!   differently;
+//!   differently, a timer or task made before `block_on` enters the runtime;
 //! - **perf hints**: blocking std I/O (a file, a socket, `thread::sleep`,
 //!   `ureq`) in async code, which stalls the runtime thread.
 //!
