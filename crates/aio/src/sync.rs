@@ -2028,10 +2028,10 @@ impl Saver {
     /// file), if any. The file stays its owner's until [`Self::own`].
     fn of(file: &std::path::Path) -> (Arc<Self>, Option<Arc<Saved>>) {
         flush_at_exit();
-        // Made here, not first by the writer thread (see `only_me`); if it
+        // Made here, not first by the writer thread (see `private_sd`); if it
         // fails, each save tries again and says why.
         #[cfg(windows)]
-        let _ = crate::paths::only_me();
+        let _ = crate::paths::private_sd();
         let key = std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf());
         let s = {
             let mut all = lock(&SAVERS);

@@ -221,8 +221,10 @@ with aio's apps, [desktop](../clients/desktop.md#one-store-with-aio)). `~` is
 - The socket folder's name carries a hash of the data folder, so two copies
   of one app with different data (a `--profile`, an `--instance`,
   `AIORT_DATA`) never ask for the same socket or pipe, on any OS. Both are
-  private to the user (mode 0700; the pipe admits only this user).
-- `data/` and `logs/` are private (0700). The full layout of an app's
+  private to the user (mode 0700; the pipe admits only this user, SYSTEM
+  and an elevated Administrator).
+- `data/` and `logs/` are private (0700; on Windows a protected DACL for
+  the user, SYSTEM and Administrators). The full layout of an app's
   home, and backups: [files](../persistence/files.md).
 
 **For someone who only uses the app** (no `ax`, no terminal): its data is

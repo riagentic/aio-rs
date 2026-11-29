@@ -199,9 +199,10 @@ assert!(!serde_json::to_string(&events).unwrap().contains("482913"), "never the 
   raw, `#[server]` fields included: treat a backup as a secret.
 - `data/` and `logs/` are owner-only folders, and `sync.token`, profiles
   (`ax profile --out`) and reports owner-only files: mode `0700`/`0600` on
-  Unix; on Windows a protected DACL naming only you (a folder's passed to
-  what is made in it). Another user of the machine reads none of it; any
-  process of yours can. A folder that was there already must be a real
+  Unix; on Windows a protected DACL naming only you, SYSTEM and the
+  Administrators group (as root reads a 0700 folder; a folder's is passed
+  to what is made in it). Another user of the machine reads none of it;
+  any process of yours can. A folder that was there already must be a real
   one (no symlink or junction) of yours, or it is refused.
 
 ## Secrets the app needs

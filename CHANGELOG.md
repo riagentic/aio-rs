@@ -9,6 +9,16 @@ version may break things.
 
 ### Security
 
+- The local door, private files and private folders admit root (Unix)
+  and SYSTEM and an elevated Administrator (Windows) besides the app's
+  user: they manage an app run as its own service account, and could read
+  its key anyway. A private DACL now names SYSTEM and the Administrators
+  group, as root reads a 0700 folder.
+
+- A release build's path remap no longer depends on cargo taking
+  `build.rustflags`: a `[target] rustflags` in a cargo config dropped it,
+  shipping the build machine's paths. ax runs as rustc's wrapper and adds
+  the flags to every crate's call (a `RUSTC_WRAPPER` you set still runs).
 - A request's body had no time limit once its head was in: a client that
   sent a head and then a trickle of body (or none), on a public route,
   `/__aio/pair` or another path that reads before it checks the key, held

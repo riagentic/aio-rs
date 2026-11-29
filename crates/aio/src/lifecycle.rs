@@ -186,7 +186,7 @@ pub(crate) fn pipe() -> io::Result<[std::os::fd::OwnedFd; 2]> {
 }
 
 /// The parent's end of the watch (Windows): a one-instance named pipe only
-/// this user can open; closing it breaks the child's end.
+/// this user (and SYSTEM, an elevated Administrator) can open; closing it breaks the child's end.
 #[cfg(windows)]
 pub struct Watch {
     _pipe: std::os::windows::io::OwnedHandle,
@@ -201,7 +201,7 @@ pub fn watched(cmd: &mut Command) -> io::Result<Watch> {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let name = format!(r"\\.\pipe\aio-rt-watch-{}-{n}", std::process::id());
-    let sd = crate::ipc::win::OnlyMe::new()?;
+    let sd = crate::ipc::win::Private::new()?;
     let sa = sd.attributes();
     let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
     // SAFETY: a NUL-terminated name; `sa` outlives the call.

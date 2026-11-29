@@ -264,10 +264,11 @@ fn cache_home_in(env: Env) -> PathBuf {
 }
 
 /// Make `d` (and its parents) and keep it private: mode 0700 (Windows: a
-/// protected DACL that admits only this user, passed to what is made in it).
+/// protected DACL that admits only this user, SYSTEM and an elevated
+/// Administrator, passed to what is made in it).
 pub fn private_dir(d: &std::path::Path) -> io::Result<()> {
     #[cfg(windows)]
-    return only_me_dir(d);
+    return private_folder(d);
     #[cfg(not(windows))]
     {
         std::fs::create_dir_all(d)?;
@@ -294,7 +295,7 @@ pub fn private_dir(d: &std::path::Path) -> io::Result<()> {
 /// else sees it even for a moment; one there before must be a real folder
 /// (no link) this process's owner owns, and is given it, as `chmod 0700`.
 #[cfg(windows)]
-fn only_me_dir(d: &std::path::Path) -> io::Result<()> {
+fn private_folder(d: &std::path::Path) -> io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
     use std::os::windows::fs::MetadataExt;
     use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, LocalFree};
@@ -304,7 +305,7 @@ fn only_me_dir(d: &std::path::Path) -> io::Result<()> {
     if let Some(up) = d.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(up)?;
     }
-    let sd = crate::ipc::win::OnlyMe::folder()?;
+    let sd = crate::ipc::win::Private::folder()?;
     let sa = sd.attributes();
     let wide: Vec<u16> = d.as_os_str().encode_wide().chain([0]).collect();
     // SAFETY: a NUL-terminated path; `sa` and its descriptor outlive the call.
@@ -353,7 +354,7 @@ fn only_me_dir(d: &std::path::Path) -> io::Result<()> {
 pub(crate) fn create(p: &std::path::Path, private: bool) -> io::Result<std::fs::File> {
     #[cfg(windows)]
     if private {
-        return create_only_me(p);
+        return create_private(p);
     }
     let mut o = std::fs::OpenOptions::new();
     o.write(true).create_new(true);
@@ -367,18 +368,18 @@ pub(crate) fn create(p: &std::path::Path, private: bool) -> io::Result<std::fs::
 }
 
 /// [`create`]'s private file on Windows: made with a protected DACL that
-/// admits only this user, nothing inherited, so a folder others may read
+/// admits only this user (SYSTEM, an elevated Administrator), nothing inherited, so a folder others may read
 /// (a shared `--data`, `C:\Temp`) shows them nothing, not even for a moment.
 /// A rename keeps it.
 #[cfg(windows)]
-fn create_only_me(p: &std::path::Path) -> io::Result<std::fs::File> {
+fn create_private(p: &std::path::Path) -> io::Result<std::fs::File> {
     use std::os::windows::ffi::OsStrExt;
     use std::os::windows::io::FromRawHandle;
     use windows_sys::Win32::Foundation::{GENERIC_WRITE, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{
         CREATE_NEW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
     };
-    let sa = only_me()?.attributes();
+    let sa = private_sd()?.attributes();
     let wide: Vec<u16> = p.as_os_str().encode_wide().chain([0]).collect();
     // As std opens a file: shared for reading, writing and deleting.
     let share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
@@ -393,18 +394,18 @@ fn create_only_me(p: &std::path::Path) -> io::Result<std::fs::File> {
     Ok(unsafe { std::fs::File::from_raw_handle(h) })
 }
 
-/// [`create_only_me`]'s descriptor, made once per process. Made before a
+/// [`create_private`]'s descriptor, made once per process. Made before a
 /// thread that may be killed at the exit writes such a file (a saved
 /// copy's writer, [`crate::sync`]): Windows ends a process whose exit
 /// enters the system's SDDL code another thread was killed in, so the
 /// exit's own last save would be lost.
 #[cfg(windows)]
-pub(crate) fn only_me() -> io::Result<&'static crate::ipc::win::OnlyMe> {
-    static SD: std::sync::OnceLock<crate::ipc::win::OnlyMe> = std::sync::OnceLock::new();
+pub(crate) fn private_sd() -> io::Result<&'static crate::ipc::win::Private> {
+    static SD: std::sync::OnceLock<crate::ipc::win::Private> = std::sync::OnceLock::new();
     if let Some(sd) = SD.get() {
         return Ok(sd);
     }
-    let sd = crate::ipc::win::OnlyMe::new()?;
+    let sd = crate::ipc::win::Private::new()?;
     Ok(SD.get_or_init(|| sd))
 }
 
@@ -1326,7 +1327,7 @@ mod tests {
     #[test]
     fn a_private_file_is_this_users_alone_on_windows_too() {
         let d = tempfile::tempdir().unwrap();
-        let only_me = format!("D:P(A;;FA;;;{})", crate::ipc::win::user_sid().unwrap());
+        let only_me = crate::ipc::win::private_sddl(&crate::ipc::win::user_sid().unwrap(), "");
         write_private(&d.path().join("control.key"), b"k").unwrap();
         write_atomic(&d.path().join("a.lock"), b"r", true).unwrap();
         for f in ["control.key", "a.lock"] {
@@ -1347,10 +1348,11 @@ mod tests {
         std::fs::create_dir(&old).unwrap();
         for p in [&new, &old] {
             private_dir(p).unwrap();
-            assert_eq!(dacl(p), format!("D:P(A;OICI;FA;;;{sid})"), "{}", p.display());
-            // What is made inside is this user's alone too.
+            assert_eq!(dacl(p), crate::ipc::win::private_sddl(&sid, "OICI"), "{}", p.display());
+            // What is made inside is this user's too (`AI` in a folder set after it was made).
             std::fs::write(p.join("f"), b"f").unwrap();
-            assert_eq!(dacl(&p.join("f")), format!("D:(A;ID;FA;;;{sid})"), "{}", p.display());
+            let aces = dacl(&p.join("f")).split_once('(').map(|(_, a)| a.to_string());
+            assert_eq!(aces.as_deref(), Some(&*format!("A;ID;FA;;;{sid})(A;ID;FA;;;SY)(A;ID;FA;;;BA)")), "{}", p.display());
         }
         // Not a folder of its own: a file, a junction (to a folder of ours).
         let (file, junction) = (d.path().join("file"), d.path().join("j"));

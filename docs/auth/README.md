@@ -933,8 +933,14 @@ the vendors and products it names ([USB devices](../devices/usb.md#who-may-open-
 
 - The app's own tools (`ax state`, `ax call`, time travel) reach a
   running app through its local door: a private socket (a Unix socket,
-  or a named pipe whose DACL names only this user). Another user's
-  connection is refused and said.
+  or a named pipe whose DACL names only this user, SYSTEM and the
+  Administrators group). Another user's connection is refused and said.
+  root, and an Administrator in an elevated prompt, are let in: they
+  manage an app run as its own service account (`aio::peer::Peer::at`
+  with its data folder), and could read its `sync.token` anyway, so the
+  door gives them no new power. There is no setting for another group:
+  a member of one becomes root or an Administrator (`sudo`, an elevated
+  prompt) to manage the app.
 - Only a debug build's door has the operator's rights (any method,
   `#[server]` fields, time travel). A release build's door gets what a
   client with the key gets: `#[client]` methods as their rules say, and

@@ -67,7 +67,10 @@ outlive the run.
 | `updates.db`, `update-keys.json` | the updater's own state and the keys it trusts ([build](../build/README.md)) | |
 
 `data/` and `logs/` are made 0700, and files with keys 0600. On Windows
-the folder's ACL under the user's profile is what protects them.
+they get a protected DACL that admits only the app's user, SYSTEM and the
+Administrators group (an elevated prompt), passed on to what is in them:
+a home under `C:\ProgramData`, which every user may read, shows them
+nothing.
 
 ### Outside the app's home
 

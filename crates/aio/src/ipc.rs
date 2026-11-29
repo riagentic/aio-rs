@@ -94,19 +94,20 @@ impl Listener {
         Ok(Self { addr: addr.into(), next: win::server(addr, true)? })
     }
 
-    /// The next connection of this same user; others are dropped.
+    /// The next connection of this same user or root; others are dropped.
     #[cfg(unix)]
     pub async fn accept(&mut self) -> io::Result<Stream> {
         loop {
             let (s, _) = self.inner.accept().await?;
-            if crate::lifecycle::same_user(s.peer_cred()) {
+            if admitted(s.peer_cred()) {
                 return Ok(Box::new(s));
             }
             eprintln!("[aio] {}: a connection from another user was refused", self.addr);
         }
     }
 
-    /// The next connection: the pipe's DACL admits only this user.
+    /// The next connection: the pipe's DACL admits only this user, SYSTEM
+    /// and an elevated Administrator.
     #[cfg(windows)]
     pub async fn accept(&mut self) -> io::Result<Stream> {
         Ok(Box::new(self.next_pipe().await?.0))
@@ -136,7 +137,7 @@ impl Listener {
                 let (s, _) = self.inner.accept().await?;
                 let cred = s.peer_cred();
                 let pid = cred.as_ref().ok().and_then(|c| c.pid()).and_then(|p| u32::try_from(p).ok());
-                if !crate::lifecycle::same_user(cred) {
+                if !admitted(cred) {
                     eprintln!("[aio] {}: a connection from another user was refused", self.addr);
                     continue;
                 }
@@ -155,6 +156,21 @@ impl Listener {
             }
         }
     }
+}
+
+/// May the peer of a local socket in: this same user, or root (who reads
+/// this user's files and keys anyway, as an Administrator the pipe's DACL
+/// admits does)?
+#[cfg(unix)]
+fn admitted(peer: io::Result<tokio::net::unix::UCred>) -> bool {
+    // SAFETY: getuid has no preconditions.
+    peer.is_ok_and(|c| admits(c.uid(), unsafe { libc::getuid() }))
+}
+
+/// [`admitted`]'s rule for a peer of uid `peer` where this process is `me` (pure).
+#[cfg(unix)]
+fn admits(peer: u32, me: u32) -> bool {
+    peer == me || peer == 0
 }
 
 /// How long a door waits for the process it will serve to be named.
@@ -390,17 +406,24 @@ pub(crate) mod win {
         }
     }
 
-    /// A security descriptor that admits only this user (full access) and
-    /// no one else, the protected way (no inherited entries).
-    pub(crate) struct OnlyMe(PSECURITY_DESCRIPTOR);
+    /// The DACL of what is this user's (pure): full access for it, SYSTEM
+    /// and the Administrators group (a token run elevated; they can read it
+    /// anyway, as root reads a 0700 folder), no one else, protected (no
+    /// inherited entries). `inherit`: `OICI` for a folder.
+    pub(crate) fn private_sddl(me: &str, inherit: &str) -> String {
+        format!("D:P(A;{inherit};FA;;;{me})(A;{inherit};FA;;;SY)(A;{inherit};FA;;;BA)")
+    }
+
+    /// A security descriptor of what is this user's ([`private_sddl`]).
+    pub(crate) struct Private(PSECURITY_DESCRIPTOR);
 
     // SAFETY: the descriptor is never written after it is made, only read
     // by the calls it is given to, and freed once, on drop.
-    unsafe impl Send for OnlyMe {}
+    unsafe impl Send for Private {}
     // SAFETY: as for `Send`: shared, it is only read.
-    unsafe impl Sync for OnlyMe {}
+    unsafe impl Sync for Private {}
 
-    impl OnlyMe {
+    impl Private {
         pub(crate) fn new() -> io::Result<Self> {
             Self::with("")
         }
@@ -411,7 +434,7 @@ pub(crate) mod win {
         }
 
         fn with(inherit: &str) -> io::Result<Self> {
-            let sddl: Vec<u16> = format!("D:P(A;{inherit};GA;;;{})", user_sid()?).encode_utf16().chain([0]).collect();
+            let sddl: Vec<u16> = private_sddl(&user_sid()?, inherit).encode_utf16().chain([0]).collect();
             let mut sd = std::ptr::null_mut();
             // SAFETY: a NUL-terminated SDDL string; the descriptor is freed on drop.
             if unsafe {
@@ -441,7 +464,7 @@ pub(crate) mod win {
         }
     }
 
-    impl Drop for OnlyMe {
+    impl Drop for Private {
         fn drop(&mut self) {
             // SAFETY: allocated by ConvertStringSecurityDescriptor…, once.
             unsafe { LocalFree(self.0) };
@@ -451,7 +474,7 @@ pub(crate) mod win {
     /// One pipe instance; `first`: refuse if anyone holds the name already
     /// (no squatting on the app's door).
     pub(crate) fn server(addr: &str, first: bool) -> io::Result<NamedPipeServer> {
-        let sd = OnlyMe::new()?;
+        let sd = Private::new()?;
         let mut sa = sd.attributes();
         // SAFETY: `sa` and its descriptor outlive the call.
         unsafe {
@@ -589,8 +612,9 @@ mod tests {
         _ = other.wait();
     }
 
-    /// On Windows: the pipe's DACL names only this user, protected; a
-    /// second holder of the name and any other identity are refused.
+    /// On Windows: the pipe's DACL names only this user, SYSTEM and the
+    /// Administrators, protected; a second holder of the name and any other
+    /// identity are refused.
     #[cfg(windows)]
     #[tokio::test]
     async fn a_pipe_admits_only_this_user() {
@@ -638,10 +662,11 @@ mod tests {
             LocalFree(sd);
             t
         };
-        // One allow entry, for this user, nothing inherited.
-        assert!(sddl.starts_with("D:P(A;;") && sddl.ends_with(')'), "{sddl}");
+        // Three allow entries, this user's, SYSTEM's and the Administrators', nothing inherited.
+        let sddl = sddl.strip_suffix("(A;;FA;;;SY)(A;;FA;;;BA)").unwrap_or_else(|| panic!("{sddl}"));
+        assert!(sddl.starts_with("D:P(A;;FA;;;") && sddl.ends_with(')'), "{sddl}");
         assert_eq!(sddl.matches('(').count(), 1, "{sddl}");
-        // Its trustee is this user. The text may name a well-known account by
+        // The first's trustee is this user. The text may name a well-known account by
         // its alias (`LA` for the built-in Administrator), so the SIDs are compared.
         let sid = |s: &str| {
             let w: Vec<u16> = s.encode_utf16().chain([0]).collect();
@@ -678,6 +703,27 @@ mod tests {
         // This user opens it.
         let mine = std::fs::OpenOptions::new().read(true).write(true).open(&a);
         assert!(mine.is_ok(), "{mine:?}");
+    }
+
+    /// Root reads this user's files (the key) anyway: it may manage an app
+    /// run as its own account. Any other user may not.
+    #[cfg(unix)]
+    #[test]
+    fn a_local_door_admits_this_user_and_root() {
+        assert!(admits(1000, 1000) && admits(0, 1000) && admits(0, 0));
+        assert!(!admits(1001, 1000) && !admits(1000, 0));
+    }
+
+    /// Windows: what is this user's is SYSTEM's and the Administrators'
+    /// too (an elevated token), as a 0700 folder is root's.
+    #[cfg(windows)]
+    #[test]
+    fn a_private_dacl_admits_this_user_system_and_administrators() {
+        assert_eq!(win::private_sddl("S-1-5-19", ""), "D:P(A;;FA;;;S-1-5-19)(A;;FA;;;SY)(A;;FA;;;BA)");
+        assert_eq!(
+            win::private_sddl("S-1-5-21-1-2-3-1001", "OICI"),
+            "D:P(A;OICI;FA;;;S-1-5-21-1-2-3-1001)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
+        );
     }
 
     #[test]
