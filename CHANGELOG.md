@@ -103,6 +103,10 @@ version may break things.
   machine's shutdown) is aio's graceful stop. Before, macOS and Windows had
   only a logon agent or task, which ran while that user was logged in
   ([targets](docs/build/targets.md#as-a-system-service)).
+- `aio::config::token_if_any(data)`: the app's key, read only (`None`
+  while there is none). `aio::config::token` makes one when it is
+  missing, so a command reading another process's key (an admin's) wrote
+  a new `sync.token` as itself ([auth](docs/auth/README.md#the-key)).
 - `aio::paths::reach_running_apps()`: a test that must call the person's
   running apps (`Peer::find`, `AioPeer::find`) says so, for its test
   world's life. By default the test world now finds only its own apps,

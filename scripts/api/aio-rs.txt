@@ -664,6 +664,7 @@ aio::config::listen_says: fn listen_says(l: &Listen, id: &str) -> String
 aio::config::open_says: fn open_says(id: &str) -> String
 aio::config::share_says: fn share_says(l: &Listen, lan: Option<std::net::Ipv4Addr>, gate: Gate, key_file: &std::path::Path, pairing: bool) -> Vec<String>
 aio::config::token: fn token(data: &std::path::Path) -> std::io::Result<String>
+aio::config::token_if_any: fn token_if_any(data: &std::path::Path) -> std::io::Result<Option<String>>
 aio::config::weak_token: fn weak_token(t: &str) -> bool
 aio::connect::Near.addr: String
 aio::connect::Near.auth: bool

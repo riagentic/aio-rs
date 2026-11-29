@@ -87,6 +87,11 @@ characters or 80 bits) is said at boot.
   minutes). A missing key is not a guess, and a caller with a valid key
   is always served, so nobody can lock others out from a shared address.
   An IPv6 address counts by its /64.
+- **Reading it in code**: `aio::config::token(data)` is the app's own
+  (made when there is none); `aio::config::token_if_any(data)` only reads
+  (`None` while there is none): what a command that reaches another
+  process's server with its key (an admin's) uses, so it never writes one
+  as itself.
 - **Rotating it**: stop the app, delete `data/sync.token` (or set a new
   `AIORT_TOKEN`), start it; every client pairs again.
 - **Handing it to a client**: `ax profile <app> [--out file]` writes a

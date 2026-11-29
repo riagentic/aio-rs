@@ -220,23 +220,11 @@ pub fn token(data: &std::path::Path) -> std::io::Result<String> {
         }
         t
     };
-    if let Ok(t) = std::env::var("AIORT_TOKEN")
-        && !t.is_empty()
-    {
+    if let Some(t) = env_token() {
         return Ok(warn(t, "AIORT_TOKEN"));
     }
     let p = data.join("sync.token");
-    let read = || match std::fs::read(&p) {
-        Ok(b) => String::from_utf8(b).map(|t| Some(t.trim().to_string())).map_err(|_| {
-            std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                format!("{} isn't text: write the key in it, or delete it for a new random key", p.display()),
-            )
-        }),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(std::io::Error::new(e.kind(), format!("{}: {e}", p.display()))),
-    };
-    match read()? {
+    match token_file(&p)? {
         Some(t) if !t.is_empty() => return Ok(warn(t, "data/sync.token")),
         // Empty (a write cut short, a file blanked): no key, and `?token=`
         // would show this one. A new one in its place.
@@ -253,11 +241,39 @@ pub fn token(data: &std::path::Path) -> std::io::Result<String> {
     match crate::paths::write_private(&p, t.as_bytes()) {
         Ok(()) => Ok(t),
         // Another process made it first: its key is the key.
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => match read()? {
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => match token_file(&p)? {
             Some(t) if !t.is_empty() => Ok(warn(t, "data/sync.token")),
             _ => Err(e),
         },
         Err(e) => Err(e),
+    }
+}
+
+/// The key [`token`] gives, read only: `None` while there is none (no
+/// `AIORT_TOKEN`, no `data/sync.token` or an empty one). For a program
+/// that reads another process's key (an admin command): it never makes one.
+pub fn token_if_any(data: &std::path::Path) -> std::io::Result<Option<String>> {
+    match env_token() {
+        Some(t) => Ok(Some(t)),
+        None => Ok(token_file(&data.join("sync.token"))?.filter(|t| !t.is_empty())),
+    }
+}
+
+fn env_token() -> Option<String> {
+    std::env::var("AIORT_TOKEN").ok().filter(|t| !t.is_empty())
+}
+
+/// The key file's text, trimmed (`None`: there is none).
+fn token_file(p: &std::path::Path) -> std::io::Result<Option<String>> {
+    match std::fs::read(p) {
+        Ok(b) => String::from_utf8(b).map(|t| Some(t.trim().to_string())).map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("{} isn't text: write the key in it, or delete it for a new random key", p.display()),
+            )
+        }),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(std::io::Error::new(e.kind(), format!("{}: {e}", p.display()))),
     }
 }
 
@@ -1052,6 +1068,18 @@ mod tests {
             let e = c(&format!("run = \"x\"\n{bad}")).unwrap_err();
             assert!(e.contains("[build.islands.chart]") && e.contains("a path in the app's folder"), "{e}");
         }
+    }
+
+    /// A reader of another process's key gets it, or none: it never makes one.
+    #[test]
+    fn the_token_read_only_is_the_key_or_none_and_makes_none() {
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(token_if_any(d.path()).unwrap(), None);
+        assert!(!d.path().join("sync.token").exists(), "none made");
+        std::fs::write(d.path().join("sync.token"), "\n").unwrap();
+        assert_eq!(token_if_any(d.path()).unwrap(), None, "an empty one is none");
+        let a = token(d.path()).unwrap();
+        assert_eq!(token_if_any(d.path()).unwrap(), Some(a));
     }
 
     #[test]
