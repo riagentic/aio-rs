@@ -976,6 +976,11 @@ impl Http {
         self
     }
 
+    /// Does it serve a page at `/` (a shell, or tabs drawn here)?
+    pub(crate) fn has_page(&self) -> bool {
+        self.ui.is_some() || self.roots.iter().any(|r| r.shell)
+    }
+
     /// Serve the app shell (its built `dist`) at `/`.
     pub fn shell(mut self, dir: impl Into<PathBuf>) -> Self {
         let dir = dir.into();
@@ -1116,6 +1121,41 @@ fn locate<'a>(roots: &'a [Root], path: &str) -> (Option<&'a Root>, Ask) {
     match segs.last() {
         Some(s) if !s.is_empty() => (Some(root), Ask::File(file)),
         _ => (Some(root), Ask::Nothing),
+    }
+}
+
+/// The built-in web build `files` (`Build::shell_files`) as a folder under
+/// `under`, named by their hash: written once per build (whole, or not
+/// there), an older build's removed.
+pub(crate) fn unpacked(files: &[(&str, &[u8])], under: &Path) -> std::io::Result<PathBuf> {
+    let mut h = crate::sha256::Sha256::new();
+    for (path, bytes) in files {
+        h.update(format!("{path}\t{}\n", bytes.len()));
+        h.update(bytes);
+    }
+    let name = crate::sha256::hex(&h.finalize())[..16].to_string();
+    let dir = under.join(&name);
+    if dir.join("index.html").is_file() {
+        return Ok(dir);
+    }
+    let next = under.join(format!("{name}.{}", std::process::id()));
+    _ = std::fs::remove_dir_all(&next);
+    for (path, bytes) in files {
+        let f = next.join(path.trim_start_matches('/'));
+        std::fs::create_dir_all(f.parent().unwrap_or(&next))?;
+        std::fs::write(f, bytes)?;
+    }
+    let keep = [dir.file_name(), next.file_name()];
+    for e in std::fs::read_dir(under)?.flatten().filter(|e| !keep.contains(&Some(&e.file_name()))) {
+        _ = std::fs::remove_dir_all(e.path());
+    }
+    match std::fs::rename(&next, &dir) {
+        // Another start of the app put it there first.
+        Err(_) if dir.join("index.html").is_file() => {
+            _ = std::fs::remove_dir_all(&next);
+            Ok(dir)
+        }
+        r => r.map(|_| dir),
     }
 }
 
@@ -1738,6 +1778,23 @@ pub(crate) async fn request(
 
 #[cfg(test)]
 mod tests {
+    /// A built-in web build is a folder once per build: the same files
+    /// find it there, another build's replace it.
+    #[test]
+    fn a_built_in_web_build_unpacks_once_per_build() {
+        let d = tempfile::tempdir().unwrap();
+        let one: &[(&str, &[u8])] = &[("/index.html", b"<p>1"), ("/js/app.js", b"x()")];
+        let at = super::unpacked(one, d.path()).unwrap();
+        assert_eq!(std::fs::read(at.join("js/app.js")).unwrap(), b"x()");
+        std::fs::write(at.join("index.html"), "kept").unwrap();
+        assert_eq!(super::unpacked(one, d.path()).unwrap(), at, "found, not written again");
+        assert_eq!(std::fs::read_to_string(at.join("index.html")).unwrap(), "kept");
+        let two = super::unpacked(&[("/index.html", b"<p>2")], d.path()).unwrap();
+        assert_ne!(two, at);
+        let left: Vec<_> = std::fs::read_dir(d.path()).unwrap().flatten().map(|e| e.path()).collect();
+        assert_eq!(left, [two], "the older build gone");
+    }
+
     /// A file named by its content is kept for good; the name of other
     /// bytes, or no hash in it, is not.
     #[test]

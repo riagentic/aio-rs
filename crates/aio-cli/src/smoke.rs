@@ -487,10 +487,19 @@ fn get(port: u16, path: &str, key: &str) -> Result<(u16, Vec<u8>), String> {
 /// smoke): `/__aio/health`, `/` and each file it [names](named_files)
 /// answer 200. Its port from `data/serving.json`, its key from `data/sync.token`.
 fn served_page(root: &Path) -> (bool, String) {
-    let serving = std::fs::read(root.join("data/serving.json")).ok();
-    let serving = serving.and_then(|b| aio::serde_json::from_slice::<aio::serde_json::Value>(&b).ok());
-    let Some(port) = serving.and_then(|v| v["port"].as_u64()).and_then(|p| u16::try_from(p).ok()) else {
-        return (false, "page: no port in data/serving.json".into());
+    // Booted (its health file) comes before it listens (its cells opened, its page unpacked).
+    let port = || {
+        let serving = std::fs::read(root.join("data/serving.json")).ok();
+        let serving = serving.and_then(|b| aio::serde_json::from_slice::<aio::serde_json::Value>(&b).ok());
+        serving.and_then(|v| v["port"].as_u64()).and_then(|p| u16::try_from(p).ok())
+    };
+    let t = Instant::now();
+    let port = loop {
+        match port() {
+            Some(p) => break p,
+            None if t.elapsed() > BOOT => return (false, "page: no port in data/serving.json".into()),
+            None => std::thread::sleep(Duration::from_millis(100)),
+        }
     };
     let key = std::fs::read_to_string(root.join("data/sync.token")).unwrap_or_default();
     let ok = |path: &str| match get(port, path, key.trim()) {

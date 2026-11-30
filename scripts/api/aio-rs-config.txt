@@ -75,6 +75,7 @@ aio_config::config::Build.macos: MacBuild
 aio_config::config::Build.out: Option<String>
 aio_config::config::Build.platforms: Vec<String>
 aio_config::config::Build.runtime: RuntimeFrom
+aio_config::config::Build.shell_files: &'static [(&'static str, &'static [u8])]
 aio_config::config::Build.smoke: bool
 aio_config::config::Build.splash: Option<Splash>
 aio_config::config::Build.targets: Vec<Target>

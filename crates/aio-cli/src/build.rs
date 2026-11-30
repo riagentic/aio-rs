@@ -551,9 +551,17 @@ pub fn no_home_paths(bin: &[u8], at: &Path) -> Result<(), String> {
     }
 }
 
+/// Does a build of an app of `mode` shown as `ui` carry its web build as
+/// the page its server serves (pure)? A `ui = "browser"` app that serves.
+pub fn page_built_in(mode: aio::config::Mode, ui: aio::config::Shown) -> bool {
+    use aio::config::Mode;
+    matches!(mode, Mode::ClientServer | Mode::Server) && ui == aio::config::Shown::Browser
+}
+
 /// The release binary `name` of package `pkg`, built for `cross` (None:
 /// this machine); `link`: an object its link takes too (the exe's icon);
-/// `features`: what the app's aio.toml turns on ([`shell_features`]).
+/// `features`: what the app's aio.toml turns on ([`shell_features`]);
+/// `web`: the web build it carries as its page ([`page_built_in`]).
 #[allow(clippy::too_many_arguments)]
 pub fn release_binary(
     meta: &serde_json::Value,
@@ -565,6 +573,7 @@ pub fn release_binary(
     version: &str,
     features: &[String],
     look: &crate::fleet::Look,
+    web: Option<&Path>,
 ) -> Result<PathBuf, String> {
     let root = Path::new(meta["workspace_root"].as_str().ok_or("cargo metadata: no workspace_root")?);
     let mut cargo = cargo_for("the release build", &["rustc", "--release", "-p", pkg, "--bin", name], cross)?;
@@ -590,6 +599,11 @@ pub fn release_binary(
     };
     // The app's version (`aio::app_version!()`, `crate::version`).
     cargo.env("AIORT_APP_VERSION", version);
+    // Its page, built in by `aio::config!()`.
+    match web {
+        Some(d) => cargo.env("AIORT_WEB_SHELL", d),
+        None => cargo.env_remove("AIORT_WEB_SHELL"),
+    };
     // A target's own title and ui (`[build] targets`), read by aio-rs-shell.
     let ui = look.ui.map(|u| if u == aio::config::Shown::Browser { "browser" } else { "window" });
     for (k, v) in [("AIORT_BUILT_TITLE", look.title.as_deref()), ("AIORT_BUILT_UI", ui)] {
@@ -786,8 +800,29 @@ fn compile(
     eprintln!("ax build: {} {} for {} (release)…", app.name, app.version, p.name);
     crate::css::before(&pkg, "build")?;
     let features = shell_features(&meta, &pkg.name, &cfg, true);
-    let binary =
-        release_binary(&meta, &pkg.name, name, cross, exe_icon.as_deref(), channel, &app.version, &features, look)?;
+    // A served page: the app's web build, in its binary (aio's server-app: one file).
+    let web = match page_built_in(cfg.app.mode, look.ui.unwrap_or(cfg.app.ui)) {
+        true if crate::web::web_lib(&meta, &pkg.dirs).is_some() => Some(crate::web::build(name, false)?.1),
+        true => {
+            eprintln!(
+                "ax build: {name} has no web build to serve (`ax build --web` says why): its page is the one it gives"
+            );
+            None
+        }
+        false => None,
+    };
+    let binary = release_binary(
+        &meta,
+        &pkg.name,
+        name,
+        cross,
+        exe_icon.as_deref(),
+        channel,
+        &app.version,
+        &features,
+        look,
+        web.as_deref(),
+    )?;
     let bytes = std::fs::metadata(&binary).map_err(|e| format!("{}: {e}", binary.display()))?.len();
     if cfg.app.version.is_some()
         && !crate::version::carried(&std::fs::read(&binary).map_err(|e| e.to_string())?, &app.version)
@@ -1317,6 +1352,15 @@ fn package(kind: Kind, _: &Built) -> Result<(String, Vec<PathBuf>), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// aio's server-app: a browser-shown app that serves carries its page.
+    #[test]
+    fn a_browser_app_that_serves_carries_its_web_build() {
+        use aio::config::{Mode, Shown};
+        assert!(page_built_in(Mode::ClientServer, Shown::Browser) && page_built_in(Mode::Server, Shown::Browser));
+        assert!(!page_built_in(Mode::ClientServer, Shown::Window), "a window: its own page");
+        assert!(!page_built_in(Mode::Standalone, Shown::Browser) && !page_built_in(Mode::Client, Shown::Browser));
+    }
 
     /// A workspace of two apps on shared crates (docs/build/targets.md,
     /// "Two apps, one workspace"): each its own aio.toml, id, home and bundle.

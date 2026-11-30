@@ -39,6 +39,15 @@ pub fn config(input: TokenStream) -> TokenStream {
                 c.build.asset_files = &[#((#urls, include_bytes!(#files) as &[u8])),*];
             )
         });
+        // `ax build`'s web build of a `ui = "browser"` app that serves
+        // (`AIORT_WEB_SHELL`), in its binary alone (not a library's config).
+        let shell = std::env::var_os("CARGO_BIN_NAME").and(std::env::var_os("AIORT_WEB_SHELL")).map(|d| {
+            let (paths, files): (Vec<_>, Vec<_>) = web_files(Path::new(&d)).into_iter().unzip();
+            quote::quote!(
+                const _: Option<&str> = option_env!("AIORT_WEB_SHELL");
+                c.build.shell_files = &[#((#paths, include_bytes!(#files) as &[u8])),*];
+            )
+        });
         Ok(quote::quote!({
             const _: &str = include_str!(#file);
             #[allow(unused_mut)]
@@ -46,10 +55,31 @@ pub fn config(input: TokenStream) -> TokenStream {
             #splash
             #icon
             #assets
+            #shell
             c
         }))
     });
     made.unwrap_or_else(|e| e.to_compile_error()).into()
+}
+
+/// The files under `dir` (a web build), each `(its path in it, its file)`,
+/// sorted; dotfiles left out.
+fn web_files(dir: &Path) -> Vec<(String, String)> {
+    let mut out = vec![];
+    let mut todo = vec![(dir.to_path_buf(), String::new())];
+    while let Some((d, at)) = todo.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let (p, path) = (e.path(), format!("{at}/{name}"));
+            match () {
+                _ if name.starts_with('.') => {}
+                _ if p.is_dir() => todo.push((p, path)),
+                _ => out.push((path, p.to_string_lossy().into_owned())),
+            }
+        }
+    }
+    out.sort();
+    out
 }
 
 /// `aio::hue!()`: the app's one hue as a `u16` (`Config::hue`: `[ui] hue`,

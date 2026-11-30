@@ -329,6 +329,7 @@ fn one(
                 &b.app.version,
                 &crate::build::shell_features(&meta, &pkg.name, &b.cfg, true),
                 &Default::default(),
+                None,
             )?)?
         }
     };
@@ -695,6 +696,7 @@ pub fn run_android(name: &str, ask: &Ask) -> Result<String, String> {
                 &app.version,
                 &crate::build::shell_features(&meta, &pkg.name, &cfg, true),
                 &Default::default(),
+                None,
             )
             .map_err(|e| format!("{e}: the desktop build of {name} says which data the APK reads"))?,
         )?,

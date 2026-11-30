@@ -530,6 +530,10 @@ fn serve_app(
         }
     }
     let mut http = http.configured(&cfg.server, &dirs.files()).assets(cfg.build.asset_files);
+    // The web build `ax build` put in: the page, unless the app serves its own.
+    if !cfg.build.shell_files.is_empty() && !http.has_page() {
+        http = http.shell(crate::http::unpacked(cfg.build.shell_files, &dirs.cache.join("shell"))?);
+    }
     #[cfg(feature = "updates")]
     {
         http = crate::update::beside(http);

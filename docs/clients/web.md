@@ -115,7 +115,11 @@ before the script runs.
 | `aio_shell::web::tabs(http, App, win)` | each browser tab a live view in this process, drawn over its socket (what `ax ui --browser` uses) |
 | `aio_shell::web::page(&win)` | the tab page a `Window` describes |
 
-The `Http` goes to `aio::Source::for_app_with(&cfg, &dirs, http)`. The
+The `Http` goes to `aio::Source::for_app_with(&cfg, &dirs, http)`. A
+`ui = "browser"` app that serves needs no `dist` beside it: `ax build`
+builds its web build into its binary as the shell, served when the `Http`
+names none (`painted(App)` alone paints it;
+[targets](../build/targets.md#a-server-with-its-own-page-aios-server-app)). The
 shell answers unknown route-shaped paths with its `index.html`, so a deep
 link works, and needs the app's key, or with accounts a session
 ([sync](../state/sync.md#server-functions-and-routes)). The page connects

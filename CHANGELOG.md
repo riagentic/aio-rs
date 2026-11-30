@@ -216,6 +216,12 @@ version may break things.
   ([forms](docs/ui/forms.md#code-rules-refine-and-transform)).
 - `Form::changed(field!(name))`: the field differs from where it started
   (aio's `field.dirty`); `edited` says it was edited at all.
+- `ax build` of a `ui = "browser"` app that serves (client-server or
+  server) builds its web build into its binary (`aio::config!()`,
+  `Build::shell_files`): its server's page when the app names none, so a
+  server-app is one file with its wasm page. `--smoke` waits for the
+  server to listen before asking for its page
+  ([targets](docs/build/targets.md#a-server-with-its-own-page-aios-server-app)).
 - `ax test` refreshes the app's `ax testgen` table first, as a union: new
   names its root shows on fresh cells are added, names from a running
   window stay while the app's code still says them, and a stale name is

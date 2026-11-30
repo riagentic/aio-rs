@@ -757,12 +757,19 @@ listen = "0.0.0.0:8100"
 targets = ["cli"]
 ```
 
-Its launcher is the window template's, with the page given to its
-cells' server: `Source::for_app_with(&cfg, &dirs,
-aio_shell::web::tabs(aio::http::Http::default(), app::App, win))` in
-place of `Source::for_app(&cfg, &dirs)` (`win` the `aio_shell::Window`
-it runs). The page is in the binary; each browser tab is a live view of
-`App` in the app's process (aio-shell's `web` feature).
+Its page is its web build, in its binary: `ax build` makes the app's
+web build first (as `ax build --web`) and `aio::config!()` builds it in;
+the app's server serves it at `/` unless the app gives a page of its own
+(`Http::shell`, `ui`). The launcher is the window template's, its
+binary crate's `aio` with the `server` feature; the page's cells are
+synced copies of the server's when the library's `web()` sets each
+`SOURCE` to `aio::Source::Remote(aio::sync::Remote::<Cell>::open(id).await?)`
+([web](../clients/web.md#where-the-pages-cells-live)). At its first start
+the page is unpacked once into the app's cache folder and served from
+there. An app with no web build serves the page it gives, for instance
+each browser tab a live view of `App` in the app's process:
+`Source::for_app_with(&cfg, &dirs, aio_shell::web::tabs(aio::http::Http::default(),
+app::App, win))` (aio-shell's `web` feature).
 
 - `ax build board` makes the CLI bundle and, beside it, its supervisor
   files, the user's and the system's ([below](#service)): the install
@@ -779,9 +786,8 @@ it runs). The page is in the binary; each browser tab is a live view of
   ([security](../auth/README.md#tls-and-the-network)); a browser with no
   key gets the pairing page (`ax pair board --plain` says the code), or
   `ax open board --print` gives the link with the key once.
-- The page drawn in the browser instead (the app's wasm, offline-capable,
-  each tab rendering itself): `Http::default().shell(dir).painted(app::App)`
-  with `ax build board --web`'s folder shipped beside the binary
+- Its first paint on the server too (aio's SSR, before the wasm runs):
+  `Http::default().painted(app::App)` given to `Source::for_app_with`
   ([web](../clients/web.md#a-served-apps-page)).
 
 ## Service

@@ -908,6 +908,11 @@ pub struct Build {
     /// Their files, `(URL path, bytes)`, put in by `aio::config!()` (empty elsewhere).
     #[serde(skip)]
     pub asset_files: &'static [(&'static str, &'static [u8])],
+    /// The app's web build, `(path in it, bytes)`: what `ax build` puts in
+    /// a `ui = "browser"` app that serves (`AIORT_WEB_SHELL`, read by
+    /// `aio::config!()`), its server's page when the app gives none.
+    #[serde(skip)]
+    pub shell_files: &'static [(&'static str, &'static [u8])],
 }
 
 // `budget_mb` is parsed finite and above zero: never NaN.
