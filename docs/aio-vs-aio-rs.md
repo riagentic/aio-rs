@@ -297,6 +297,28 @@ the same way: on an emulator, save to screen, markup 0.01 s, a stylesheet
 
 ## Where aio is better
 
+### Builds, the web, setup and stability
+
+What aio-rs costs that aio doesn't, on the template app of each, as an
+outside review measured them (aio 1.0.28 beside aio-rs 0.5.0, one Linux
+x86_64 machine under load, medians, 2026-11-30). `scripts/numbers`
+measures aio-rs's cell of each row without † again.
+
+| | aio | aio-rs | The plan that closes it |
+|---|---|---|---|
+| Release desktop build, from empty | **25 s** | 68 s (fat LTO, AppImage and `.tar.gz`) | thin LTO for `ax build`, fat only for `ax release`; aio-rs's own crates prebuilt per release and toolchain |
+| Release build after a one-line edit † | **15 s** | 28 s (`ax build --quick`: no LTO, a bigger binary) | thin LTO by default, as above |
+| First debug build (nothing built) | **none**: TypeScript runs from source | 17 s (aio-rs and its dependencies, once per machine and toolchain) | prebuilt crates in the release (`ax setup` builds them before it returns since 0.4.0) |
+| First test run, cold † | **7.7 s** | 23 s (aio-rs's template test drives the real window) | the same prebuilt crates |
+| Web build † | **1.1 s**, cold or after an edit | 41 s cold, 5.1 s after an edit (`ax dev --web` patches in 0.2 s) | the shared release cache and incremental wasm for `ax build --web` |
+| Web page, first visit (gzip) | **127 KB** | 170 KB (the wasm 162 KB of it); wasm also compiles on the device | fewer generic copies in air (one shared draw path per list and memo), `wasm-opt -Oz`, a gzip budget at aio's 127 KB that `scripts/dx-metrics --check` fails past |
+| Setup † | Deno, which aio's installer fetches | Rust and a C toolchain ([setup](basics/setup.md)) | `ax setup` installs them, or says the one command per OS |
+| Build files † | 473 MB in the app's folder (`node_modules` 328 MB) | **9 MB** in the app's folder, and ~2.1 GB in the shared build folder (`ax prune` trims it) | a default cap on the shared build folder, pruned after each build |
+| API stability † | **frozen**: 1.x adds only, final at 1.0.28 | 0.x: a minor version may break; 0.5.0 had 22 breaking changes ([versions](basics/versioning.md)) | 1.0 freezes the core (cells, methods, `rsx!`, `aio.toml`, the wire) first; until then each break ships with its `ax lint --fix` rewrite |
+
+What a user sees at run time (start, memory, package size, speed) is
+the other way round ([above](#where-aio-rs-is-better)).
+
 ### One big crate's edit
 
 aio bundles the app again and reloads the page (a cell edit restarts

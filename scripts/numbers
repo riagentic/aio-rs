@@ -12,6 +12,9 @@ What is measured, and where the docs give it:
   idle window memory, live CSS / markup / Rust edits. Measured as
   scripts/dx-metrics measures them (that script's `measure`, in a
   temporary folder; nothing is written to scripts/dx-trend.csv).
+- docs/aio-vs-aio-rs.md "Where aio is better", aio-rs's column: the
+  release and first debug builds (the same run) and the web page a first
+  visit loads, gzipped.
 - docs/performance.md "Measured": a held key over a 1000-row list,
   `cargo test -p aio-rs -F kit --test list_speed -- --nocapture` (it draws in
   the Electron runtime `ax setup` fetches).
@@ -21,6 +24,7 @@ machine with other work beside it. Compare against aio, Tauri or Dioxus
 on the same machine as docs/comparison.md describes; their builds are not
 part of this checkout.
 """
+import gzip
 import importlib.machinery
 import importlib.util
 import itertools
@@ -54,6 +58,12 @@ PUBLISHED = [
     ("window_mb", "idle window, private", "Idle window memory", 0, "MB", 1),
     ("window_pss_mb", "idle window, PSS", "Idle window memory", 1, "MB", 1),
 ]
+# docs/aio-vs-aio-rs.md's costs table, aio-rs's column (its third), the same way.
+COSTS = [
+    ("release_s", "release build, from empty", "Release desktop build", 0, "s", 1),
+    ("clean_debug_s", "first debug build", "First debug build", 0, "s", 1),
+    ("web_gz_b", "web page, first visit, gzip", "Web page, first visit", 0, "KB", 1e-3),
+]
 
 
 def cells(line):
@@ -61,15 +71,24 @@ def cells(line):
     return [c.strip() for c in line.strip().strip("|").split("|")]
 
 
-def published(row, nth):
-    """The `nth` number of the aio-rs cell of docs/comparison.md's row
+def published(row, nth, page="comparison.md", col=1):
+    """The `nth` number of cell `col` (aio-rs's) of docs/`page`'s row
     starting `row`; "" when the page has none."""
     if row is None:
         return ""
-    page = (ROOT / "docs" / "comparison.md").read_text()
-    line = next((l for l in page.splitlines() if l.startswith(f"| {row}")), None)
-    found = re.findall(r"\d+(?:\.\d+)?", cells(line)[1]) if line else []
+    text = (ROOT / "docs" / page).read_text()
+    line = next((l for l in text.splitlines() if l.startswith(f"| {row}")), None)
+    found = re.findall(r"\d+(?:\.\d+)?", cells(line)[col]) if line else []
     return found[nth] if nth < len(found) else ""
+
+
+def web_gz(web):
+    """Bytes a first visit of the web build `web` loads, each file gzipped:
+    its page, scripts, styles and wasm (the service worker's cache aside)."""
+    if not web.is_dir():
+        return ""
+    page = [f for f in web.rglob("*") if f.suffix in (".html", ".js", ".css", ".wasm") and f.name != "sw.js"]
+    return sum(len(gzip.compress(f.read_bytes(), 9)) for f in page)
 
 
 def list_table():
@@ -132,11 +151,18 @@ def comparison():
     (ROOT / "target").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="aio-numbers-", dir=ROOT / "target") as tmp:
         row = dx.measure(pathlib.Path(tmp))
-    print("\ndocs/comparison.md, aio-rs's column:")
+        row["web_gz_b"] = web_gz(pathlib.Path(tmp) / dx.NAME / "dist" / f"{dx.NAME}-web")
+    beside(row, "comparison.md", 1, PUBLISHED)
+    beside(row, "aio-vs-aio-rs.md", 2, COSTS)
+
+
+def beside(row, page, col, rows):
+    """Measured `row` beside what docs/`page`'s column `col` says, by `rows`."""
+    print(f"\ndocs/{page}, aio-rs's column:")
     print(f"  {'':34} {'published':>10} {'here':>10}")
-    for col, label, doc_row, nth, unit, scale in PUBLISHED:
-        said = published(doc_row, nth)
-        got = row.get(col, "")
+    for key, label, doc_row, nth, unit, scale in rows:
+        said = published(doc_row, nth, page, col)
+        got = row.get(key, "")
         try:
             got = f"{float(got) * scale:.2f}".rstrip("0").rstrip(".")
         except (TypeError, ValueError):

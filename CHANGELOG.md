@@ -161,6 +161,11 @@ version may break things.
   installs over aio's; aio's updater doesn't install a port yet (a bridge
   is planned), so desktop users reinstall and keep their data
   ([migration](docs/migration/README.md#installed-users)).
+- docs/aio-vs-aio-rs.md names where aio is still ahead, with numbers and
+  the plan that closes each: build times, the web page's size, setup,
+  build files and API stability; `scripts/numbers` measures aio-rs's side
+  again
+  ([compared](docs/aio-vs-aio-rs.md#builds-the-web-setup-and-stability)).
 - `AIORT_ELECTRON_ARGS` takes `--disable-gpu-vsync` and
   `--disable-frame-rate-limit`: a 3D page's frames as fast as the GPU
   draws them, to measure it (the limit is what paces
