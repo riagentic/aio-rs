@@ -1176,6 +1176,31 @@ fn space_named_in_data_aio_prevent_presses_no_button() {
     assert_eq!(PRESSED.load(SeqCst), 0, "the button wasn't pressed");
 }
 
+static ROOT_HEARD: AtomicUsize = AtomicUsize::new(0);
+
+/// A key pressed with nothing focused is the app root's: its handler hears
+/// it and the keys its `data-aio-prevent` names lose their default (Space
+/// scrolls nothing), with no second event in the page.
+#[test]
+fn a_key_pressed_with_nothing_focused_is_the_roots_and_its_prevent_holds() {
+    use aio::ui::prelude::{Key, Modifiers};
+    let mut ui = TestUi::new(|| {
+        rsx! {
+            div { "data-aio-prevent": "Space", onkeydown: move |_| _ = ROOT_HEARD.fetch_add(1, SeqCst),
+                div { style: "height: 5000px", "tall" }
+            }
+        }
+    });
+    ui.eval(
+        "window.P = []; addEventListener('keydown', (e) => P.push(e.defaultPrevented)); document.activeElement.blur()",
+    );
+    let heard = ROOT_HEARD.load(SeqCst);
+    ui.press_key(Key::Character(" ".into()), Modifiers::empty());
+    assert_eq!(ROOT_HEARD.load(SeqCst), heard + 1, "the root heard it, once");
+    assert_eq!(ui.eval("P"), aio::serde_json::json!([true]), "one event, its default kept from it");
+    assert_eq!(ui.eval("scrollY"), aio::serde_json::json!(0), "Space scrolled nothing");
+}
+
 static MOVES: AtomicUsize = AtomicUsize::new(0);
 static UPS: AtomicUsize = AtomicUsize::new(0);
 

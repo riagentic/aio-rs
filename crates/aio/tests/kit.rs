@@ -3009,6 +3009,41 @@ fn a_key_pressed_with_nothing_focused_reaches_the_root() {
     assert_eq!(said(), ["dialog x", "window x"], "once, from where it was pressed");
 }
 
+/// The page's own listeners (a game's, on the window, capture or bubble)
+/// hear each key once, the person's: the root hears one pressed with
+/// nothing focused with no second event in the page; a claimed key nobody.
+#[test]
+fn a_key_reaches_the_pages_own_listeners_once() {
+    let mut ui = TestUi::new(coached);
+    ui.eval("window.H = []; for (const c of [true, false]) for (const t of ['keydown', 'keyup']) addEventListener(t, (e) => H.push(`${c ? 'capture' : 'bubble'} ${t} ${e.key} ${e.isTrusted}`), c)");
+    let heard = |ui: &mut TestUi| ui.eval("H.splice(0)");
+    ui.focus("window");
+    ui.press_key(Key::Character("x".into()), Modifiers::empty());
+    assert_eq!(said(), ["window x"]);
+    let once = |k: &str| {
+        aio::serde_json::json!([
+            format!("capture keydown {k} true"),
+            format!("bubble keydown {k} true"),
+            format!("capture keyup {k} true"),
+            format!("bubble keyup {k} true")
+        ])
+    };
+    assert_eq!(heard(&mut ui), once("x"), "nothing focused");
+    ui.press("ok", "x");
+    assert_eq!(said(), ["dialog x", "window x"]);
+    assert_eq!(heard(&mut ui), once("x"), "focused");
+    ui.click("coach");
+    heard(&mut ui);
+    ui.focus("window");
+    ui.press_key(Key::Enter, Modifiers::empty());
+    assert_eq!(said(), ["coach Enter"]);
+    assert_eq!(
+        heard(&mut ui),
+        aio::serde_json::json!(["capture keyup Enter true", "bubble keyup Enter true"]),
+        "claimed: its keydown nobody's"
+    );
+}
+
 #[test]
 fn a_claimed_key_goes_to_its_claim_before_anything_hears_it() {
     let mut ui = TestUi::new(coached);

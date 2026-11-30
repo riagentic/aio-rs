@@ -67,8 +67,8 @@
   const CONTROL = 'button, a[href], summary, input[type=checkbox], input[type=radio], input[type=button], input[type=submit], ' +
     'input[type=reset], input[type=image], [role=button], [role=switch], [role=checkbox], [role=menuitem], [role=tab], [role=link]'
   const presses = (t, k) => (k === ' ' || k === 'Enter') && t instanceof Element && t.matches(CONTROL)
-  const send = (ids, e) => {
-    const t = e.target || {}, form = e.type === 'submit' && t instanceof HTMLFormElement ? [...new FormData(t)] : []
+  const send = (ids, e, t) => {
+    const form = e.type === 'submit' && t instanceof HTMLFormElement ? [...new FormData(t)] : []
     const sc = t instanceof Element ? t : document.scrollingElement || {}
     // A key is asked (air::ASKED) where the wire can wait for its answer:
     // its edits are in before the frame is drawn.
@@ -101,21 +101,29 @@
   let reading = 0, queue = Promise.resolve()
   // How many events wait for their files (a test waits for none).
   window.__airReading = () => reading
-  const handle = (e) => {
+  // An event's target, but a key pressed with nothing focused (on <body>)
+  // the app root's: app-wide keys hear it, no second event in the page.
+  const at = (e) => (e.target === document.body && e.type.startsWith('key') && nodes.get(0).querySelector(':scope > :not(style)')) || e.target
+  window.__airAt = at
+  // `__airRoute(e, t)`: `e` to the app as if `t` were its target (aio::kit's claims).
+  const handle = (e, t = at(e)) => {
     const ids = []
     // AIR's SPA defaults: a handled submit never navigates, nor a link
     // handled by itself or what is in it (not a box around it that hears clicks).
-    const link = e.type === 'click' && e.target.closest && e.target.closest('a[href]')
+    const link = e.type === 'click' && t.closest && t.closest('a[href]')
     let own = false
-    for (const n of e.composedPath()) {
+    const path = t === e.target ? e.composedPath() : []
+    if (!path.length) for (let n = t; n; n = n.parentNode) path.push(n)
+    for (const n of path) {
       if (n === document || n === window) break
       if (n.__airOn && n.__airOn.has(e.type)) ids.push(n.__airId), (own ||= !!link && link.contains(n))
-      if (!e.bubbles && n === e.target) break
+      if (!e.bubbles && n === t) break
     }
     if (!ids.length) return
     if (e.type === 'submit' || own) e.preventDefault()
-    send(ids, e)
+    send(ids, e, t)
   }
+  window.__airRoute = handle
   const unbubbled = (e) => e.bubbles || handle(e)
   // aio.sendBytes's: an ArrayBuffer's or a typed array's bytes, as they are.
   const bytes = (b) => {

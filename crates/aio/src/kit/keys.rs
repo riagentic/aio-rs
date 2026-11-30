@@ -3,8 +3,8 @@
 //! and matches its modifiers exactly (`mod` = Ctrl or ⌘); a binding lives as
 //! long as the component that made it. Bindings fire under [`GlobalKeys`],
 //! the app root, and not while typing in a field unless they say so; a key
-//! pressed with nothing focused (`<body>`) reaches them too (the page's
-//! [`KEYS`](crate::page::KEYS)). [`use_key_claim`] takes a chord before
+//! pressed with nothing focused (`<body>`) reaches them too (air routes it
+//! to the app root). [`use_key_claim`] takes a chord before
 //! anything else hears it (aio's window listener in capture mode).
 use crate::ui::prelude::*;
 use std::cell::{Cell, RefCell};
@@ -126,7 +126,8 @@ impl Claims {
 
 /// The page's half of [`use_key_claim`] (installed once, by [`GlobalKeys`]):
 /// a claimed key is stopped in the window's capture phase, before any
-/// element hears it, and told to the claims' element alone. `hits` is
+/// element hears it, and routed to the claims' element alone, no second
+/// event in the page (the pointer's moves to theirs alike). `hits` is
 /// [`Chord::hit`] by the key's name (the Rust side also matches by the
 /// key's place).
 const PAGE_KEYS: &str = r#"(() => {
@@ -134,7 +135,6 @@ const PAGE_KEYS: &str = r#"(() => {
   window.__aioKeys = true;
   window.__aioClaims = window.__aioClaims || [];
   const root = () => document.querySelector('[data-aio-keys]');
-  const copy = (e, on) => on.dispatchEvent(new KeyboardEvent(e.type, e));
   // A field takes typing (air's page.js, `Raw::field`, says the same).
   const field = (t) => t instanceof HTMLInputElement ? !/^(checkbox|radio|button|submit|reset|range|color|file|image)$/.test(t.type)
     : t instanceof Element && (t.matches('textarea, select') || t.isContentEditable);
@@ -150,7 +150,7 @@ const PAGE_KEYS: &str = r#"(() => {
     if (!e.isTrusted || !at || !window.__aioClaims.some((c) => hits(c, e))) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    copy(e, at);
+    window.__airRoute(e, at);
   }, true);
   // The pointer's moves reach the window's listeners at most once per
   // MOVE_MS, the last one too (aio throttled its idle re-arm): not every
@@ -160,7 +160,7 @@ const PAGE_KEYS: &str = r#"(() => {
     timer = 0;
     last = performance.now();
     const at = root()?.querySelector('[data-aio-moves]');
-    if (at && move) at.dispatchEvent(new MouseEvent('mousemove', move));
+    if (at && move) window.__airRoute(move, at);
     move = null;
   };
   addEventListener('mousemove', (e) => {
@@ -180,7 +180,7 @@ pub const MOVE_MS: u32 = 100;
 /// ([`use_window_event`](super::use_window_event)) listen on: put it around
 /// the app once; it fills the window. It takes focus when nothing inside
 /// has it, so keys reach it from the start; a key pressed while nothing
-/// has focus (on `<body>`) reaches it too (the page's [`KEYS`](crate::page::KEYS)).
+/// has focus (on `<body>`) reaches it too (air routes it here).
 #[component]
 pub fn GlobalKeys(#[props(extends = GlobalAttributes)] attributes: Vec<Attribute>, children: View) -> View {
     use super::window::{Listeners, WindowEvent as W};

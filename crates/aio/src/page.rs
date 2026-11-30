@@ -85,7 +85,7 @@ window.__aioRun = (code) => {
 pub fn body(bridge: &str) -> String {
     let bridge = if bridge.is_empty() { String::new() } else { format!("<script>{bridge}</script>") };
     format!(
-        r#"<div id="main"></div>{bridge}<script>{}{RENDER}</script><script>{RUN}</script><script>{}</script><script>{KEYS}</script><script>{REVEAL}</script><script>{WHEEL}</script><script>{FOCUS}</script><script>{DRAG}</script><script>{DIALOG}</script><script>{PREVENT}</script><script>{ROVE}</script><script>{TYPING}</script><script>{ENTER}</script>{}"#,
+        r#"<div id="main"></div>{bridge}<script>{}{RENDER}</script><script>{RUN}</script><script>{}</script><script>{REVEAL}</script><script>{WHEEL}</script><script>{FOCUS}</script><script>{DRAG}</script><script>{DIALOG}</script><script>{PREVENT}</script><script>{ROVE}</script><script>{TYPING}</script><script>{ENTER}</script>{}"#,
         render_probe(&crate::vitals::get()),
         air::PAGE_JS,
         overlay(cfg!(feature = "dev"))
@@ -103,8 +103,7 @@ pub fn overlay(dev: bool) -> String {
 
 /// Dev builds only: Ctrl+. shows and hides the time-travel panel a dev
 /// build mounts beside the app (`kit::DevTimeTravel`), wherever the focus is.
-/// A person's key only: [`KEYS`]' copy of one pressed on `<body>` comes by
-/// here too, and would toggle it back.
+/// A person's key only, not one a script made.
 pub const TRAVEL_KEY: &str = "document.addEventListener('keydown', (e) => {
   if (e.isTrusted && e.ctrlKey && !e.altKey && !e.metaKey && e.key === '.') document.querySelector('[data-aio-travel]')?.click();
 });";
@@ -234,17 +233,6 @@ pub fn render_probe(v: &crate::vitals::Vitals) -> String {
 /// page's view hydrates them (`air::ssr::stream`, `Http::painted`).
 pub const SWAP: &str = air::ssr::SWAP_JS;
 
-/// Keys pressed with nothing focused land on `<body>` (after a click on
-/// nothing, a dialog closed onto nothing); they go to the app's root
-/// element instead, down and up, so app-wide shortcuts work then too (aio
-/// used a window listener).
-pub const KEYS: &str = "for (const type of ['keydown', 'keyup']) document.addEventListener(type, (e) => {
-  const root = document.querySelector('#main > :not(style)');
-  if (e.target !== document.body || !root) return;
-  const copy = new KeyboardEvent(type, e);
-  if (!root.dispatchEvent(copy)) e.preventDefault();
-});";
-
 /// A view's `prevent_default()` reaches the page too late (the event was
 /// sent to the app and the browser moved on: a liveview has no synchronous
 /// answer), so the page prevents keys itself: inside an element with
@@ -260,7 +248,8 @@ pub const KEYS: &str = "for (const type of ['keydown', 'keyup']) document.addEve
 /// `auxclick`) lose their default the same way (no scroll, no menu, no
 /// middle-click paste); with `data-aio-capture`, a press inside takes the
 /// pointer (`setPointerCapture`): its moves and release come to that
-/// element until it is let go, out of it too (a drag on a canvas).
+/// element until it is let go, out of it too (a drag on a canvas). A key
+/// pressed with nothing focused is the app root's, as air routes it.
 pub const PREVENT: &str = "(() => {
   const named = (at, k) => at.getAttribute('data-aio-prevent').split(' ').includes(k === ' ' ? 'Space' : k);
   const field = (t) => t.matches('input, textarea, select') || t.isContentEditable;
@@ -269,7 +258,7 @@ pub const PREVENT: &str = "(() => {
     if (!e.isComposing && t instanceof Element && field(t) && t.hasAttribute('data-aio-prevent') && named(t, e.key)) e.preventDefault();
   }, true);
   document.addEventListener('keydown', (e) => {
-    const t = e.target;
+    const t = window.__airAt ? window.__airAt(e) : e.target;
     if (e.defaultPrevented || e.isComposing || !(t instanceof Element) || field(t)) return;
     const at = t.closest('[data-aio-prevent],[aria-modal=\"true\"]');
     if (at && at.hasAttribute('data-aio-prevent') && named(at, e.key)) e.preventDefault();
@@ -605,8 +594,8 @@ mod tests {
         );
     }
 
-    /// Ctrl+. clicks the dev panel's switch; another key, Ctrl+Alt+., or the
-    /// page's own copy of a key (`KEYS`), not. In Node.
+    /// Ctrl+. clicks the dev panel's switch; another key, Ctrl+Alt+., or a
+    /// key a script made, not. In Node.
     #[test]
     fn a_dev_page_toggles_the_time_travel_panel_on_ctrl_dot() {
         assert!(overlay(true).contains(TRAVEL_KEY) && !overlay(false).contains("data-aio-travel"));

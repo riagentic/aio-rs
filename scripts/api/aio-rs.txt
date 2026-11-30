@@ -2969,7 +2969,6 @@ const aio::page::DRAG: &str
 const aio::page::ENTER: &str
 const aio::page::FOCUS: &str
 const aio::page::ID_AUDIT: &str
-const aio::page::KEYS: &str
 const aio::page::OVERLAY: &str
 const aio::page::PREVENT: &str
 const aio::page::RENDER: &str

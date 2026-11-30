@@ -432,7 +432,9 @@ assert_eq!(ui.text("editor"), "1");
 - Bindings don't fire while typing in a field (a text `input`, a
   `textarea`, a `select`, a `contenteditable` element; not a checkbox or a
   button) unless they say so (`Chord::in_fields`); a key pressed with
-  nothing focused reaches them too. An element that types though it is no
+  nothing focused reaches them too, the app root's as air routes it (the
+  page's own listeners, a game's on the window, hear it once, the person's;
+  a claimed key not at all). An element that types though it is no
   field (a canvas editor) calls `aio::kit::field_key(&e)` in its `onkeydown`.
   Space and Enter that press a focused control (a button, a link, a
   checkbox or radio, a `summary`, a `role` of `button`, `switch`,

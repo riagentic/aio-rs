@@ -286,6 +286,8 @@ version may break things.
   starts at the first warning, not a screen of boot lines. A tool that
   matched them by their start (`[aio] boot`) skips the level word first
   ([production](docs/debugging/production.md#what-an-app-says-at-start)).
+- **Breaking:** `aio::page::KEYS` is gone: the page script that copied a
+  key pressed on `<body>` to the app root (air routes it now, above).
 - **Breaking:** `compat::AioPeer::call` waits up to `CALL_TIMEOUT` for its
   answer, as `AioLink::call` and a native `Peer::call` do; it waited
   forever. `call_for(.., None)` waits as long as the aio app takes (a
@@ -591,6 +593,14 @@ version may break things.
 - A keydown with no key (a plain `Event`, as some scripts and autofill send)
   threw in the page's typing script (`e.key is not iterable`).
 
+- A key pressed with nothing focused reached the page twice: the page
+  copied it to the app root as a second, untrusted event that bubbled to
+  the window, so a game's own `keydown` listener heard every key twice (a
+  menu toggle opened and closed at once). air now routes such a key to the
+  root's handlers itself: the page's listeners hear each key once, the
+  person's, and `data-aio-prevent` on the root still holds. A claimed key
+  (`use_key_claim`) and the pointer's moves for `use_window_event` are
+  routed the same way, with no copy in the page.
 - `ax trigger <app> window press F1` was refused ("no key is named F1"),
   and `TestUi::press` sent F1 with no key code: a press now takes every
   key of a keyboard by its DOM name (`F1`-`F24`, `Insert`, `CapsLock`,
