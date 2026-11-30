@@ -766,6 +766,11 @@ version may break things.
 - A refused call in a browser said nothing: `call!`'s and `act!`'s
   refusals went to stderr, which a page drops. They show on the page's
   console now.
+- `ax dev` ended by Ctrl-C, SIGTERM or its terminal closing left its
+  watch sentinel (`ax-watch-*`) and its nested display's cookie
+  (`aio-display-*.auth`) in the temp folder until a later run swept them:
+  the handler that already passes the signal on to cargo removes them
+  first now. A SIGKILL's are still swept by the next run.
 - `ax test -- --nocapture` took `--nocapture` for the app ("no binary
   `--nocapture`"), and `ax test <app> -- x` took `x` for a filter: what
   follows `--` goes to each test binary now, as after `cargo test`'s (`--list`

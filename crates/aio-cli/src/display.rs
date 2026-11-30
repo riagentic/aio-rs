@@ -169,6 +169,9 @@ pub struct Nested {
     pub auth: PathBuf,
     pub bus: Option<Bus>,
     child: Child,
+    /// A held display's cookie, removed by a signal that ends ax (a handed
+    /// one's outlives ax: the app still connects with it).
+    named: Option<usize>,
 }
 
 impl Nested {
@@ -205,6 +208,7 @@ impl Drop for Nested {
             _ = std::fs::remove_file(format!("/tmp/.X11-unix/X{}", self.n));
             _ = std::fs::remove_file(&lock);
         }
+        crate::hotpatch::cargo_out::keep_on_exit(self.named);
         _ = std::fs::remove_file(&self.auth);
     }
 }
@@ -317,17 +321,19 @@ fn start_one(server: &str, held: bool) -> Result<Nested, String> {
         }
     }
     let auth = cookie_file(n)?;
+    let named = if held { crate::hotpatch::cargo_out::remove_on_exit(&auth) } else { None };
     cmd.args(["-nolisten", "tcp", "-auth"]).arg(&auth);
     let child = match cmd.stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
         Ok(c) => c,
         Err(e) => {
+            crate::hotpatch::cargo_out::keep_on_exit(named);
             _ = std::fs::remove_file(&auth);
             return Err(e.to_string());
         }
     };
     // A handed display has no bus: it would outlive the app.
     let bus = if held { bus(Some((&name, &auth))) } else { None };
-    let mut nested = Nested { name: name.clone(), n, auth, bus, child };
+    let mut nested = Nested { name: name.clone(), n, auth, bus, child, named };
     let sock = format!("/tmp/.X11-unix/X{n}");
     let until = Instant::now() + Duration::from_secs(10);
     while !Path::new(&sock).exists() {

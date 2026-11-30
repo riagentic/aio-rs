@@ -41,12 +41,83 @@ impl Stop {
 #[cfg(unix)]
 static GROUPS: [AtomicI32; 8] = [const { AtomicI32::new(0) }; 8];
 
+/// Temp files a signal that ends ax removes ([`remove_on_exit`]): `ax
+/// dev`'s watch sentinel and its display's cookie, which no drop removes then.
+#[cfg(unix)]
+static NAMED: [std::sync::atomic::AtomicPtr<libc::c_char>; 8] =
+    [const { std::sync::atomic::AtomicPtr::new(std::ptr::null_mut()) }; 8];
+#[cfg(windows)]
+static NAMED: Mutex<[Option<std::path::PathBuf>; 8]> = Mutex::new([const { None }; 8]);
+
+/// From now, a signal that ends ax (as [`arm`]) removes `path` (a file, or
+/// a folder once empty: named after what is in it); the slot to
+/// [`keep_on_exit`] it by, `None` when all are taken.
+pub fn remove_on_exit(path: &std::path::Path) -> Option<usize> {
+    install();
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?.into_raw();
+        use std::sync::atomic::Ordering::SeqCst;
+        let free = |s: &std::sync::atomic::AtomicPtr<_>| s.compare_exchange(std::ptr::null_mut(), c, SeqCst, SeqCst);
+        let slot = NAMED.iter().position(|s| free(s).is_ok());
+        if slot.is_none() {
+            // SAFETY: made by `into_raw` above, and named nowhere.
+            drop(unsafe { std::ffi::CString::from_raw(c) });
+        }
+        slot
+    }
+    #[cfg(windows)]
+    {
+        let mut named = NAMED.lock().unwrap_or_else(|e| e.into_inner());
+        let slot = named.iter().position(Option::is_none)?;
+        named[slot] = Some(path.to_path_buf());
+        Some(slot)
+    }
+}
+
+/// Removed by its owner (or kept on purpose): no signal removes it now.
+/// Unix: its name stays allocated (a handler may be reading it), a few bytes.
+pub fn keep_on_exit(slot: Option<usize>) {
+    let Some(slot) = slot else { return };
+    #[cfg(unix)]
+    if let Some(s) = NAMED.get(slot) {
+        s.store(std::ptr::null_mut(), std::sync::atomic::Ordering::SeqCst);
+    }
+    #[cfg(windows)]
+    if let Some(s) = NAMED.lock().unwrap_or_else(|e| e.into_inner()).get_mut(slot) {
+        *s = None;
+    }
+}
+
+/// What [`remove_on_exit`] named, removed (Unix: in a signal handler).
+fn remove_named() {
+    #[cfg(unix)]
+    for s in &NAMED {
+        let p = s.load(std::sync::atomic::Ordering::SeqCst);
+        if !p.is_null() {
+            // SAFETY: a name `remove_on_exit` made and never freed; unlink
+            // and rmdir are async-signal-safe.
+            unsafe {
+                if libc::unlink(p) != 0 {
+                    libc::rmdir(p);
+                }
+            }
+        }
+    }
+    #[cfg(windows)]
+    for p in NAMED.lock().unwrap_or_else(|e| e.into_inner()).iter().flatten() {
+        _ = std::fs::remove_file(p).or_else(|_| std::fs::remove_dir(p));
+    }
+}
+
 /// SIGINT, SIGTERM, SIGHUP to ax: passed on to every cargo's group, what
-/// is [`arm`]ed started, then ax ends as it would have (only
-/// async-signal-safe calls).
+/// is [`arm`]ed started, what is named removed, then ax ends as it would
+/// have (only async-signal-safe calls).
 #[cfg(unix)]
 extern "C" fn forward(sig: libc::c_int) {
     start_on_exit();
+    remove_named();
     for g in &GROUPS {
         let pgid = g.load(Relaxed);
         if pgid > 0 {
@@ -186,10 +257,11 @@ fn start_on_exit() {
 }
 
 /// Windows: a console's Ctrl-C, Ctrl-Break or closing: the armed
-/// [`OnExit`] started, then the default (ax ends).
+/// [`OnExit`] started, what is named removed, then the default (ax ends).
 #[cfg(windows)]
 extern "system" fn console_ctrl(_kind: u32) -> i32 {
     start_on_exit();
+    remove_named();
     0
 }
 
@@ -715,6 +787,59 @@ mod tests {
         assert!(!ran.stopped && ran.status.success());
         Stop::default().stale();
         assert!(!run(Command::new("true").arg(""), true, &stop).unwrap().stopped);
+    }
+
+    /// `ax dev` ended by Ctrl-C (or SIGTERM, the terminal closing; on
+    /// Windows a console's Ctrl-C or Ctrl-Break) ran no drop: its watch
+    /// sentinel and its display's cookie stayed in the temp folder. Run as
+    /// its own process, the probe names a sentinel folder and a file it
+    /// then keeps, and is ended: SIGTERM, or a Ctrl-Break to its group.
+    #[test]
+    fn a_signal_that_ends_ax_removes_what_it_named() {
+        if let Some(dir) = std::env::var_os("AX_ON_EXIT_PROBE") {
+            let dir = std::path::Path::new(&dir);
+            remove_on_exit(&dir.join("sentinel"));
+            remove_on_exit(dir);
+            keep_on_exit(remove_on_exit(&dir.with_extension("kept")));
+            #[cfg(unix)]
+            {
+                // SAFETY: a signal to this process, as a `kill` does.
+                unsafe { libc::raise(libc::SIGTERM) };
+            }
+            println!("named");
+            std::thread::sleep(std::time::Duration::from_secs(60));
+            unreachable!("the signal ends it");
+        }
+        let d = tempfile::tempdir().unwrap();
+        let (dir, kept) = (d.path().join("ax-watch-1-0"), d.path().join("ax-watch-1-0.kept"));
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("sentinel"), "").unwrap();
+        std::fs::write(&kept, "").unwrap();
+        let test =
+            format!("{}::a_signal_that_ends_ax_removes_what_it_named", module_path!().split_once("::").unwrap().1);
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        cmd.args(["--exact", "--nocapture", &test]).env("AX_ON_EXIT_PROBE", &dir).stdout(Stdio::piped());
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x200); // CREATE_NEW_PROCESS_GROUP
+        let mut child = cmd.spawn().unwrap();
+        #[cfg(windows)]
+        {
+            #[link(name = "kernel32")]
+            unsafe extern "system" {
+                fn GenerateConsoleCtrlEvent(event: u32, group: u32) -> i32;
+            }
+            let out = std::io::BufReader::new(child.stdout.take().unwrap());
+            assert!(std::io::BufRead::lines(out).map_while(Result::ok).any(|l| l == "named"), "the probe named them");
+            // SAFETY: CTRL_BREAK_EVENT to the probe's own group.
+            assert_ne!(unsafe { GenerateConsoleCtrlEvent(1, child.id()) }, 0, "{}", std::io::Error::last_os_error());
+        }
+        let status = child.wait().unwrap();
+        #[cfg(unix)]
+        assert_eq!(std::os::unix::process::ExitStatusExt::signal(&status), Some(libc::SIGTERM), "{status:?}");
+        #[cfg(windows)]
+        assert_eq!(status.code(), Some(0xC000013Au32 as i32), "STATUS_CONTROL_C_EXIT");
+        assert!(!dir.exists(), "the sentinel, then its folder");
+        assert!(kept.exists(), "kept: left alone");
     }
 
     /// The test above in a process of its own that ignores SIGINT, as an ax

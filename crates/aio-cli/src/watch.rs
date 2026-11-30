@@ -104,6 +104,8 @@ struct Shared {
 pub struct Watch {
     shared: Arc<Shared>,
     w: Arc<Mutex<Option<notify::RecommendedWatcher>>>,
+    /// The sentinel and its folder, removed by a signal that ends ax.
+    named: [Option<usize>; 2],
 }
 
 /// `p` as the watcher names it: its real path (macOS' FSEvents says
@@ -153,7 +155,13 @@ impl Watch {
             let (s, w) = (Arc::downgrade(&shared), Arc::downgrade(&w));
             std::thread::spawn(move || health(s, w));
         }
-        Ok((Watch { shared, w }, rx))
+        let named = shared.sentinel.as_ref().map_or([None; 2], |s| {
+            [
+                crate::hotpatch::cargo_out::remove_on_exit(s),
+                s.parent().and_then(crate::hotpatch::cargo_out::remove_on_exit),
+            ]
+        });
+        Ok((Watch { shared, w, named }, rx))
     }
 
     /// Watch `files` too (those outside the roots and there), each by its
@@ -205,6 +213,7 @@ fn sweep(tmp: &Path, alive: &dyn Fn(u32) -> bool) {
 
 impl Drop for Watch {
     fn drop(&mut self) {
+        self.named.into_iter().for_each(crate::hotpatch::cargo_out::keep_on_exit);
         if let Some(dir) = self.shared.sentinel.as_ref().and_then(|s| s.parent()) {
             _ = std::fs::remove_dir_all(dir);
         }
