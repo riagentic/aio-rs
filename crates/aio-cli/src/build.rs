@@ -486,6 +486,13 @@ fn link_args_here(triple: &str) -> &'static [&'static str] {
     link_args(triple, getconf.is_ok_and(|o| o.status.success() && relr_loads(&String::from_utf8_lossy(&o.stdout))))
 }
 
+/// Cargo's home: `CARGO_HOME`, else `~/.cargo`.
+pub fn cargo_home() -> Option<std::path::PathBuf> {
+    std::env::var_os("CARGO_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::home_dir().map(|h| h.join(".cargo")))
+}
+
 /// `--remap-path-prefix` flags that keep the build machine's paths (its
 /// user's name, its folders) out of a release binary's panic locations:
 /// the home as `~`, cargo's home as `/cargo`, the workspace as `/build`
@@ -505,10 +512,7 @@ pub fn remaps(home: Option<&Path>, cargo_home: Option<&Path>, root: &Path) -> Ve
 /// to a call that lacks them: cargo drops `build.rustflags` wherever a
 /// `[target] rustflags` applies. The person's own `RUSTC_WRAPPER` still runs.
 pub fn remap(cargo: &mut Command, root: &Path) {
-    let home = std::env::home_dir();
-    let cargo_home = std::env::var_os("CARGO_HOME")
-        .map(std::path::PathBuf::from)
-        .or_else(|| home.as_ref().map(|h| h.join(".cargo")));
+    let (home, cargo_home) = (std::env::home_dir(), cargo_home());
     let ours = remaps(home.as_deref(), cargo_home.as_deref(), root);
     // Only ax answers as the wrapper (a test's binary would run its tests).
     // Then the flags are the wrapper's alone: cargo never sees this

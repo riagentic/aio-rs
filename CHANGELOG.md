@@ -1156,6 +1156,24 @@ version may break things.
   refusal (with its `#[name("done")]` fix) no longer comes with an
   error at every use of the cell (`Todos: aio::Cell` is not satisfied).
 
+- A prebuilt pack carried its build machine's paths where no flag
+  remaps them, and its check let them through: cargo's source folders,
+  what a C compiler made (a build script's `out`, the C objects rustc
+  bundles into an rlib) and the programs only the build runs (what a
+  build script bakes in, `env!("CARGO_MANIFEST_DIR")`; what a linker
+  records, the toolchain's folder too). They are now swapped in place
+  for `~`, `/cargo` and `/rustup`, padded to the path's length so
+  no offset in the file moves (a macOS program signed again), cargo's
+  home in a build script's output is a mark read as the unpacking
+  machine's, and the check is strict: a file still holding the home,
+  cargo's or rustup's, in UTF-8 or UTF-16 (case-blind on Windows),
+  refuses the pack, each one named. PDBs are left out, as rustc's `.d`
+  lists are: cargo never checks them, and their paged streams split a
+  path where no swap or check finds it. Rust's own output stays
+  remapped as it is built and is never swapped. Stable cargo gives `cc` no remap of its own
+  (`CARGO_TRIM_PATHS_*` is set to none for every build script) and a
+  `CFLAGS` prefix map would rerun every C build on another machine;
+  MSVC has none.
 - `ax build --web` on Windows shipped the machine's cargo folder (the
   user's name) in its module, and refused it: cargo passes a crate with
   many features (web-sys) to rustc as a response file (`@file`), and ax

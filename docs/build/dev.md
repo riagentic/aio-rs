@@ -197,8 +197,8 @@ objects, and the patch's stub and link take ~0.4 s where they took
   off; `AIORT_PREBUILT_URL` and `AIORT_PREBUILT_KEY` name another server
   and its key. `ax dev <app> --warm --pack <dir>` writes the packs from
   builds in a folder of their own, with no path of the machine that made
-  them but that folder's and cargo's source folders, which a C compiler
-  records (`SHA256SUMS` signed with the key file `AIORT_PREBUILT_SIGN`
+  them: a file still holding its home, cargo's or rustup's refuses the
+  pack (`SHA256SUMS` signed with the key file `AIORT_PREBUILT_SIGN`
   names); aio-rs's release workflow runs it on each platform.
 
 ### Its data

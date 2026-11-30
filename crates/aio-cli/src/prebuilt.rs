@@ -27,11 +27,11 @@
 //! - the zip holds every unit of the build but the app's own packages
 //!   (path packages): aio-rs from git, C libraries a build script compiles
 //!   (SQLite, zstd). No machine's paths: rustc remaps them (ax as rustc's
-//!   wrapper, unseen by cargo), rustc's `.d` lists are left out, the build
-//!   folder in a build script's output is a mark, and a file that still
-//!   holds the home refuses the pack (but in the paths a C compiler
-//!   records: the pack's build folder, cargo's sources; and in programs
-//!   only the build runs).
+//!   wrapper, unseen by cargo), rustc's `.d` lists and PDBs are left out,
+//!   the build folder and cargo's home in a build script's output are
+//!   marks, what no flag remaps (C's output, a program only the build runs) has them
+//!   swapped in place ([`scrub`]), and any file that still holds the home,
+//!   cargo's or rustup's refuses the pack.
 //!
 //! A fetch is checked whole before anything reaches the build folder: an
 //! entry outside the pack's folders, with `..`, a link, a file over
@@ -75,6 +75,9 @@ pub const WITHIN: Duration = Duration::from_secs(300);
 /// The build folder, in a build script's output packed: the folder it is
 /// unpacked into instead.
 const TARGET_MARK: &str = "/@aio-prebuilt-target@";
+/// Cargo's home (where its sources are), in a build script's output packed:
+/// the unpacking machine's instead.
+const CARGO_MARK: &str = "/@aio-prebuilt-cargo@";
 /// A build script's files that name the build folder (cargo's own).
 const NAMES_TARGET: [&str; 3] = ["output", "root-output", "stderr"];
 /// Set on rustc by `--pack` and every release build ([`crate::build::remap`]):
@@ -429,6 +432,10 @@ fn unpack(zip: &Path, into: &Path, target: &Path, profiles: &[&str], caps: (u64,
             if name.contains("/build/") && to.file_name().is_some_and(|f| NAMES_TARGET.iter().any(|t| f == *t)) {
                 let text = std::fs::read_to_string(&to).map_err(|e| format!("{name}: {e}"))?;
                 let text = text.replace(TARGET_MARK, &target.display().to_string());
+                let text = match crate::build::cargo_home() {
+                    Some(c) => text.replace(CARGO_MARK, &c.display().to_string()),
+                    None => text,
+                };
                 std::fs::write(&to, text).map_err(|e| e.to_string())?;
             }
             #[cfg(unix)]
@@ -546,8 +553,7 @@ pub fn pack(pkg: &crate::dev::Pkg, name: &str, meta: &serde_json::Value, out: &P
     let fresh = Scratch::new(&workspace.join("target"), "ax-pack")?;
     let target = fresh.0.join("target");
     let home = std::env::home_dir().filter(|h| h.components().count() > 1);
-    let cargo_home =
-        std::env::var_os("CARGO_HOME").map(PathBuf::from).or_else(|| home.as_ref().map(|h| h.join(".cargo")));
+    let cargo_home = crate::build::cargo_home();
     let remaps = crate::build::remaps(home.as_deref(), cargo_home.as_deref(), &workspace).join("\x1f");
     let ax = std::env::current_exe().map_err(|e| e.to_string())?;
     let envs: Vec<(String, String)> = vec![
@@ -591,16 +597,15 @@ pub fn pack(pkg: &crate::dev::Pkg, name: &str, meta: &serde_json::Value, out: &P
         ("web", build(Some("--web"), &web_target)),
     ];
     let local = local_names(meta);
-    // Where cargo keeps the public sources, and this pack's own build
-    // folder: a C compiler records them (no remap reaches it), in a crate's
-    // bundled C library too. Anywhere else, the home refuses the pack.
-    let public: Vec<String> = cargo_home
-        .iter()
-        .flat_map(|c| [c.join("registry").join("src"), c.join("git").join("checkouts")])
-        .chain([fresh.0.clone()])
-        .map(|p| p.display().to_string())
+    // Each with what it reads as in a program only the build runs ([`scrub`]).
+    // Rustup's home too: a linker names the toolchain's files (a PDB's
+    // command line); it is in the home but where `RUSTUP_HOME` says else.
+    let rustup =
+        std::env::var_os("RUSTUP_HOME").map(PathBuf::from).or_else(|| home.as_ref().map(|h| h.join(".rustup")));
+    let needles: Vec<(String, &str)> = [(home, "~"), (cargo_home, "/cargo"), (rustup, "/rustup")]
+        .into_iter()
+        .filter_map(|(p, to)| Some((p?.display().to_string(), to)))
         .collect();
-    let needles: Vec<String> = [home, cargo_home].into_iter().flatten().map(|p| p.display().to_string()).collect();
     let floor = glibc().map_or(String::new(), |(a, b)| format!("-glibc{a}.{b}"));
     let mut said = vec![];
     for (what, profiles) in WHAT {
@@ -615,7 +620,7 @@ pub fn pack(pkg: &crate::dev::Pkg, name: &str, meta: &serde_json::Value, out: &P
         }
         let k = key_here(what, &workspace, &workspace)?;
         let file = format!("prebuilt-{k}{floor}.zip");
-        let n = write_zip(built, profiles, &local, (&needles, &public), &out.join(&file))?;
+        let n = write_zip(built, profiles, &local, &needles, &out.join(&file))?;
         let mb = std::fs::metadata(out.join(&file)).map_or(0, |m| m.len() >> 20);
         said.push(format!("  {what}: {file} ({n} files, {mb} MB)"));
     }
@@ -643,23 +648,31 @@ pub fn local_names(meta: &serde_json::Value) -> HashSet<String> {
 
 /// The files of `profiles`' units in build folder `fresh` but those of
 /// the app's own packages (`local`) into the zip at `to`: how many. No
-/// `.d` file (rustc's list of sources, by their paths here); the build
-/// folder in a build script's output as [`TARGET_MARK`]; a file still
-/// holding one of `needles` (the home, cargo's) refuses it, but as part of
-/// a `public` path (where cargo keeps the sources a C library was compiled
-/// from, the build folder it was compiled in), in what a C library's build left in its build
-/// script's `out`, or in a [`host_program`].
+/// `.d` file (rustc's list of sources, by their paths here), no PDB (a
+/// program's debug info, which cargo never checks: its paged streams split
+/// a path where no swap or check finds it); the build
+/// folder in a build script's output as [`TARGET_MARK`], cargo's home
+/// ([`CARGO_MARK`], the second of `needles`) too. What no flag remaps is
+/// [`scrub`]bed: a program only the build runs (what a crate bakes in,
+/// `env!("CARGO_MANIFEST_DIR")`, what its linker records) and what a C
+/// compiler made (a build script's `out`, the C objects rustc bundled into
+/// an rlib: stable cargo gives `cc` no remap that wouldn't rerun every C
+/// build on another machine, MSVC has none). Rust's own output (metadata,
+/// codegen units) is remapped as it is built ([`crate::build::remaps`]),
+/// never scrubbed. Then any file still holding one of `needles` (the home,
+/// cargo's, rustup's; in UTF-8 or Windows' UTF-16, case-blind on Windows)
+/// refuses the pack, each one named.
 fn write_zip(
     fresh: &Path,
     profiles: &[&str],
     local: &HashSet<String>,
-    (needles, public): (&[String], &[String]),
+    needles: &[(String, &str)],
     to: &Path,
 ) -> Result<usize, String> {
     let file = std::fs::File::create(to).map_err(|e| e.to_string())?;
     let mut z = zip::ZipWriter::new(file);
     let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    let mut n = 0;
+    let (mut n, mut held) = (0, vec![]);
     for (profile, kind) in profiles.iter().flat_map(|p| KINDS.map(|k| (*p, k))) {
         let Ok(entries) = std::fs::read_dir(fresh.join(profile).join(kind)) else { continue };
         let mut entries: Vec<_> = entries.flatten().map(|e| e.path()).collect();
@@ -670,28 +683,45 @@ fn write_zip(
             if unit.as_ref().is_none_or(|u| u.rsplit_once('-').is_some_and(|(n, _)| local.contains(n))) {
                 continue;
             }
-            for f in walk(&p).into_iter().filter(|f| f.extension().is_none_or(|x| x != "d")) {
+            for f in walk(&p).into_iter().filter(|f| f.extension().is_none_or(|x| x != "d" && x != "pdb")) {
                 let rel = f.strip_prefix(fresh).map_err(|e| e.to_string())?.to_string_lossy().replace('\\', "/");
                 let mut bytes = std::fs::read(&f).map_err(|e| format!("{}: {e}", f.display()))?;
                 if kind == "build" && f.file_name().is_some_and(|x| NAMES_TARGET.iter().any(|t| x == *t)) {
-                    let text = String::from_utf8_lossy(&bytes).replace(&fresh.display().to_string(), TARGET_MARK);
+                    let mut text = String::from_utf8_lossy(&bytes).replace(&fresh.display().to_string(), TARGET_MARK);
+                    if let Some((c, _)) = needles.get(1) {
+                        text = text.replace(c.as_str(), CARGO_MARK);
+                    }
                     let root = f.file_name().is_some_and(|x| x == "root-output");
                     bytes = if root { text } else { directives(&text) }.into_bytes();
                 }
+                // What C compilers and linkers made is swapped in place; Rust's is
+                // remapped as it is built, and checked below as it is.
                 let in_unit = rel.strip_prefix(profile).unwrap_or(&rel);
                 let c_out = kind == "build" && in_unit.split('/').nth(3) == Some("out");
-                if !c_out && !host_program(&f) {
-                    let seen = public.iter().fold(bytes.clone(), |b, p| without(&b, p.as_bytes()));
-                    let found = needles.iter().find(|s| seen.windows(s.len()).any(|w| w == s.as_bytes()));
-                    if let Some(found) = found {
-                        return Err(format!("{rel} holds this machine's path {found}: not packed"));
-                    }
+                if host_program(&f) || c_out {
+                    bytes = scrub(&f, bytes, needles)?;
+                } else if f.extension().is_some_and(|x| x == "rlib") {
+                    bytes = swapped_bundled(bytes, needles);
+                }
+                if let Some(found) = holds(&bytes, needles) {
+                    held.push(format!("{rel} ({found})"));
+                    continue;
                 }
                 z.start_file(rel, opts.unix_permissions(file_mode(&f))).map_err(|e| e.to_string())?;
                 std::io::Write::write_all(&mut z, &bytes).map_err(|e| e.to_string())?;
                 n += 1;
             }
         }
+    }
+    if !held.is_empty() {
+        drop(z);
+        _ = std::fs::remove_file(to);
+        let more = held.len().saturating_sub(20);
+        let tail = if more > 0 { format!("\n  and {more} more") } else { String::new() };
+        return Err(format!(
+            "these hold this machine's paths, not packed:\n  {}{tail}",
+            held[..held.len() - more].join("\n  ")
+        ));
     }
     z.finish().map_err(|e| e.to_string())?;
     Ok(n)
@@ -704,28 +734,123 @@ fn directives(text: &str) -> String {
     text.lines().filter(|l| l.starts_with("cargo:")).map(|l| format!("{l}\n")).collect()
 }
 
-/// A program the build runs and never links into the app (pure): a proc
-/// macro, a build script, their debug info and a DLL's import files. A
-/// linker may name the objects it was made from (macOS' debug map, a PDB,
-/// an export file): the build folder.
+/// The first of `needles` in `bytes`, as UTF-8 or as UTF-16 (Windows'
+/// own strings: a PE's, a PDB's) (pure).
+fn holds<'a>(bytes: &[u8], needles: &'a [(String, &str)]) -> Option<&'a str> {
+    let bytes = fold(bytes);
+    let has = |pat: &[u8]| !pat.is_empty() && bytes.windows(pat.len()).any(|w| w == pat);
+    needles.iter().map(|(s, _)| s.as_str()).find(|s| has(&fold(s.as_bytes())) || has(&fold(&utf16(s))))
+}
+
+/// `bytes` as this machine compares paths: Windows' case-blind (a PDB
+/// lists its sources lowercased) (pure).
+fn fold(bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    if cfg!(windows) { bytes.to_ascii_lowercase().into() } else { bytes.into() }
+}
+
+fn utf16(s: &str) -> Vec<u8> {
+    s.encode_utf16().flat_map(u16::to_le_bytes).collect()
+}
+
+/// A program only the build runs (a proc macro, a build script, a DLL's
+/// import files) (pure).
 fn host_program(f: &Path) -> bool {
     let ext = f.extension().and_then(|e| e.to_str()).unwrap_or_default();
     let name = f.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    ["so", "dylib", "dll", "exe", "pdb"].contains(&ext) || name.contains(".dll.") || name.starts_with("build-script-")
+    ["so", "dylib", "dll", "exe"].contains(&ext)
+        || name.contains(".dll.")
+        || name.starts_with("build-script-")
+        || name.starts_with("build_script_")
 }
 
-/// `bytes` with every `pat` taken out (pure).
-fn without(bytes: &[u8], pat: &[u8]) -> Vec<u8> {
-    let (mut out, mut i) = (Vec::with_capacity(bytes.len()), 0);
-    while i < bytes.len() {
-        if !pat.is_empty() && bytes[i..].starts_with(pat) {
-            i += pat.len();
-        } else {
-            out.push(bytes[i]);
-            i += 1;
+/// `bytes` with each of `needles` (a path, what it reads as) replaced by
+/// what it reads as, padded with separators to its length: no offset or
+/// length in the file moves, and the path still reads the same
+/// (`~////x` is `~/x`). The longer first (cargo's home is in the home);
+/// in UTF-8 and UTF-16 (pure).
+fn swapped(mut bytes: Vec<u8>, needles: &[(String, &str)]) -> Vec<u8> {
+    let mut by_length: Vec<&(String, &str)> = needles.iter().collect();
+    by_length.sort_by_key(|(p, _)| std::cmp::Reverse(p.len()));
+    let sep = if cfg!(windows) { '\\' } else { '/' };
+    let mut seen = fold(&bytes).into_owned();
+    for (path, to) in by_length {
+        let Some(pad) = path.chars().count().checked_sub(to.chars().count()) else { continue };
+        let padded: String = to.chars().chain(std::iter::repeat_n(sep, pad)).collect();
+        for (from, into) in [(path.as_bytes().to_vec(), padded.as_bytes().to_vec()), (utf16(path), utf16(&padded))] {
+            if from.len() != into.len() {
+                continue;
+            }
+            let (from, mut i) = (fold(&from).into_owned(), 0);
+            while let Some(at) = seen[i..].windows(from.len()).position(|w| w == from.as_slice()) {
+                let found = i + at..i + at + from.len();
+                bytes[found.clone()].copy_from_slice(&into);
+                seen[found.clone()].copy_from_slice(&fold(&into));
+                i = found.end;
+            }
         }
     }
+    bytes
+}
+
+/// The C objects in an rlib (a static library rustc bundled in) and the
+/// members' long names (an MSVC library names its members by full path:
+/// ring's objects, in cargo's sources) [`swapped`]; Rust's own members (its
+/// metadata, its codegen units) and the symbol table as they are (pure).
+fn swapped_bundled(bytes: Vec<u8>, needles: &[(String, &str)]) -> Vec<u8> {
+    const MAGIC: &[u8] = b"!<arch>\n";
+    if !bytes.starts_with(MAGIC) {
+        return bytes;
+    }
+    let (mut out, mut names, mut at): (Vec<u8>, &[u8], usize) = (bytes.clone(), &[], MAGIC.len());
+    while at + 60 <= bytes.len() {
+        let head = &bytes[at..at + 60];
+        let Some(size) = std::str::from_utf8(&head[48..58]).ok().and_then(|s| s.trim().parse::<usize>().ok()) else {
+            break;
+        };
+        let (data, raw) = (at + 60, String::from_utf8_lossy(&head[..16]).trim_end().to_string());
+        let end = data.saturating_add(size).min(bytes.len());
+        // GNU's long names (`/<offset>` into `//`), BSD's (`#1/<length>`, the name first in the data).
+        let name = if raw == "//" {
+            names = &bytes[data..end];
+            "//".to_string()
+        } else if let Some(n) = raw.strip_prefix("#1/").and_then(|n| n.parse::<usize>().ok()) {
+            String::from_utf8_lossy(&bytes[data..(data + n).min(end)]).trim_end_matches('\0').to_string()
+        } else if let Some(off) = raw.strip_prefix('/').and_then(|o| o.parse::<usize>().ok()) {
+            let rest = names.get(off..).unwrap_or_default();
+            String::from_utf8_lossy(&rest[..rest.iter().position(|&c| c == b'\n').unwrap_or(rest.len())])
+                .trim_end_matches('/')
+                .to_string()
+        } else {
+            raw.trim_end_matches('/').to_string()
+        };
+        let rust = name.is_empty() || name == "lib.rmeta" || name.ends_with(".rcgu.o") || name.starts_with("__.SYMDEF");
+        if !rust {
+            out[data..end].copy_from_slice(&swapped(bytes[data..end].to_vec(), needles));
+        }
+        at = end + (size & 1);
+    }
     out
+}
+
+/// A file no flag remaps (see [`write_zip`]) [`swapped`]; on macOS a
+/// program changed is signed again (ad hoc, as its linker did), else it
+/// would not load.
+fn scrub(f: &Path, bytes: Vec<u8>, needles: &[(String, &str)]) -> Result<Vec<u8>, String> {
+    let out = swapped(bytes.clone(), needles);
+    let macho = [[0xcf, 0xfa, 0xed, 0xfe], [0xca, 0xfe, 0xba, 0xbe]].iter().any(|m| bytes.starts_with(m));
+    if !cfg!(target_os = "macos") || !macho || out == bytes {
+        return Ok(out);
+    }
+    let at = f.with_extension("ax-signed");
+    std::fs::write(&at, &out).map_err(|e| e.to_string())?;
+    let signed = std::process::Command::new("codesign").args(["--force", "--sign", "-"]).arg(&at).output();
+    let back = std::fs::read(&at).map_err(|e| e.to_string());
+    _ = std::fs::remove_file(&at);
+    match signed {
+        Ok(o) if o.status.success() => back,
+        Ok(o) => Err(format!("{}: codesign: {}", f.display(), String::from_utf8_lossy(&o.stderr).trim())),
+        Err(e) => Err(format!("{}: codesign: {e}", f.display())),
+    }
 }
 
 fn file_mode(f: &Path) -> u32 {
@@ -930,7 +1055,10 @@ dependencies = ["syn 2.0.1"]
         let fp = format!("desktop-dev/.fingerprint/syn-{H}/lib-syn");
         let out = format!("desktop-dev/build/serde-{H}/root-output");
         let mark = format!("{TARGET_MARK}/desktop-dev/build/serde-{H}/out");
-        let good: [(&str, &[u8]); 3] = [(&lib, b"rlib"), (&fp, b"fp"), (&out, mark.as_bytes())];
+        let said = format!("desktop-dev/build/serde-{H}/output");
+        let include = format!("cargo:include={CARGO_MARK}/registry/src/s\n");
+        let good: [(&str, &[u8]); 4] =
+            [(&lib, b"rlib"), (&fp, b"fp"), (&out, mark.as_bytes()), (&said, include.as_bytes())];
         let fetch = |dir: &Path, key: &str| fetch_within(from(dir), || {}, "k", key, &target, &["desktop-dev"], WITHIN);
         // Refused: an entry outside the build's folders, a list not signed by the key, a wrong sum.
         served(&server.join("bad"), "k", &[(&lib, b"rlib"), ("desktop-dev/bin/evil", b"x")], &pkcs8);
@@ -947,10 +1075,13 @@ dependencies = ["syn 2.0.1"]
         assert!(left(&target).is_empty(), "no stage left: {:?}", left(&target));
         // Taken: each unit moved in, the build folder's mark read as this one, nothing left over.
         served(&server.join("good"), "k", &good, &pkcs8);
-        assert_eq!(fetch(&server.join("good"), &public).unwrap(), 3);
+        assert_eq!(fetch(&server.join("good"), &public).unwrap(), 4);
         assert_eq!(std::fs::read(target.join(&lib)).unwrap(), b"rlib");
         let root_output = std::fs::read_to_string(target.join(&out)).unwrap();
         assert_eq!(root_output, format!("{}/desktop-dev/build/serde-{H}/out", target.display()));
+        let cargo = crate::build::cargo_home().unwrap();
+        let output = std::fs::read_to_string(target.join(&said)).unwrap();
+        assert_eq!(output, format!("cargo:include={}/registry/src/s\n", cargo.display()), "this machine's cargo");
         assert!(left(&target).is_empty(), "{:?}", left(&target));
         // A unit already here is this machine's: it stays.
         std::fs::write(target.join(&lib), b"built here").unwrap();
@@ -999,21 +1130,24 @@ dependencies = ["syn 2.0.1"]
         std::fs::create_dir_all(build.join(format!("serde-{H}/out"))).unwrap();
         std::fs::write(deps.join(format!("libsyn-{H}.rlib")), b"rlib").unwrap();
         std::fs::write(deps.join(format!("syn-{H}.d")), b"/h0me/someone/.cargo/registry/src/syn/lib.rs").unwrap();
+        std::fs::write(deps.join(format!("serde_derive-{H}.pdb")), b"/h0me/some").unwrap();
         // The app's own unit: built on each machine.
         std::fs::write(deps.join("libnotes-fedcba9876543210.rlib"), b"app").unwrap();
         let out = fresh.join(format!("desktop-dev/build/serde-{H}/out"));
         std::fs::write(build.join(format!("serde-{H}/root-output")), out.display().to_string()).unwrap();
-        // A C library's build output may name where it was built.
-        std::fs::write(out.join("libsqlite3.a"), b"/h0me/someone/x.c").unwrap();
+        // A C library's build output, remapped as the Rust is.
+        std::fs::write(out.join("libsqlite3.a"), b"/cargo/registry/src/x.c").unwrap();
         let local: HashSet<String> = ["notes".to_string()].into();
-        let needles = ["/h0me/someone".to_string(), fresh.display().to_string()];
-        let public = ["/h0me/someone/.cargo/registry/src".to_string()];
-        let both = (&needles[..], &public[..]);
+        let needles = [("/h0me/someone".to_string(), "~"), ("/h0me/someone/.cargo".to_string(), "/cargo")];
+        let both = &needles[..];
+        // A build script's output names cargo's sources: as a mark.
+        let said = "cargo:include=/h0me/someone/.cargo/registry/src/s/inc\n";
+        std::fs::write(build.join(format!("serde-{H}/output")), said).unwrap();
         let zip = d.path().join("p.zip");
-        assert_eq!(write_zip(&fresh, &["desktop-dev"], &local, both, &zip).unwrap(), 3);
+        assert_eq!(write_zip(&fresh, &["desktop-dev"], &local, both, &zip).unwrap(), 4);
         let mut a = zip::ZipArchive::new(std::fs::File::open(&zip).unwrap()).unwrap();
         let names: Vec<String> = a.file_names().map(|n| n.unwrap().to_string()).collect();
-        assert!(names.iter().all(|n| !n.contains("notes") && !n.ends_with(".d")), "{names:?}");
+        assert!(names.iter().all(|n| !n.contains("notes") && !n.ends_with(".d") && !n.ends_with(".pdb")), "{names:?}");
         let mut root = String::new();
         a.by_name(&format!("desktop-dev/build/serde-{H}/root-output")).unwrap().read_to_string(&mut root).unwrap();
         let rest = out.strip_prefix(&fresh).unwrap();
@@ -1022,11 +1156,52 @@ dependencies = ["syn 2.0.1"]
             format!("{TARGET_MARK}{}{}", std::path::MAIN_SEPARATOR, rest.display()),
             "the folder as a mark"
         );
+        let mut output = String::new();
+        a.by_name(&format!("desktop-dev/build/serde-{H}/output")).unwrap().read_to_string(&mut output).unwrap();
+        assert_eq!(output, format!("cargo:include={CARGO_MARK}/registry/src/s/inc\n"), "cargo's home as a mark");
         assert!(write_zip(&fresh, &["release"], &local, both, &zip).is_ok_and(|n| n == 0), "another pack's folder");
-        // A library with C in it names where its sources are: public.
+        // Rust's own output naming the home refuses the pack, each file named,
+        // in UTF-16 too; a C library's build and a program the build runs are scrubbed.
         std::fs::write(deps.join(format!("libsyn-{H}.rlib")), b"rlib /h0me/someone/.cargo/registry/src/x/a.c").unwrap();
-        assert!(write_zip(&fresh, &["desktop-dev"], &local, both, &zip).is_ok());
-        assert_eq!(without(b"a/pp/b/pp", b"/pp"), b"a/b");
+        std::fs::write(out.join("libsqlite3.a"), utf16("/h0me/someone/x.c")).unwrap();
+        std::fs::write(build.join(format!("serde-{H}/build-script-build")), b"/h0me/someone/.cargo/x").unwrap();
+        let e = write_zip(&fresh, &["desktop-dev"], &local, both, &zip).unwrap_err();
+        assert!(e.contains("libsyn-") && !e.contains("libsqlite3.a") && !e.contains("build-script-build"), "{e}");
+        assert!(!zip.exists(), "no pack is left");
+        let sep = if cfg!(windows) { "\\" } else { "/" };
+        let swept = swapped(b"<</h0me/someone/.cargo/x and /h0me/someone/y>>".to_vec(), both);
+        let want = format!(
+            "<</cargo{s}{s}{s}{s}{s}{s}{s}{s}{s}{s}{s}{s}{s}{s}/x and ~{s}{s}{s}{s}{s}{s}{s}{s}{s}{s}{s}{s}/y>>",
+            s = sep
+        );
+        assert_eq!(String::from_utf8(swept).unwrap(), want, "each path as it reads, at its length");
+        assert_eq!(swapped(utf16("/h0me/someone/z"), both), utf16(&format!("~{}/z", sep.repeat(12))));
+        let upper = b"/H0ME/SOMEONE/z".to_vec();
+        assert_eq!(holds(&upper, both).is_some(), cfg!(windows), "Windows' paths are case-blind");
+        assert_eq!(swapped(upper.clone(), both) != upper, cfg!(windows));
+        // An rlib: its C object swapped, Rust's metadata and codegen unit as they are.
+        let member = |name: &str, data: &[u8]| {
+            let mut m = format!("{name:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n", 0, 0, 0, 644, data.len()).into_bytes();
+            m.extend(data);
+            if data.len() % 2 == 1 {
+                m.push(b'\n');
+            }
+            m
+        };
+        let c_name = "/h0me/someone/.cargo/r/x.o/";
+        let rlib = [
+            b"!<arch>\n".to_vec(),
+            member("//", format!("{c_name}\n").as_bytes()),
+            member("lib.rmeta/", b"/h0me/someone/a"),
+            member("a.rcgu.o/", b"/h0me/someone/b"),
+            member("/0", b"/h0me/someone/c"),
+        ]
+        .concat();
+        let swept = String::from_utf8_lossy(&swapped_bundled(rlib.clone(), both)).to_string();
+        assert_eq!(swept.len(), rlib.len(), "no offset moves");
+        assert!(swept.contains("/h0me/someone/a") && swept.contains("/h0me/someone/b"), "Rust's own: as built");
+        assert!(!swept.contains("/h0me/someone/c") && swept.contains(&format!("~{}/c", sep.repeat(12))), "{swept}");
+        assert!(swept.contains(&format!("/cargo{}/r/x.o/", sep.repeat(14))), "a long name: {swept}");
         let d = tempfile::tempdir().unwrap();
         let file = d.path().join("args");
         std::fs::write(&file, "--crate-name\nweb_sys\n--remap-path-prefix=/h=~\n").unwrap();
@@ -1038,17 +1213,6 @@ dependencies = ["syn 2.0.1"]
         let said = format!("cargo:include={TARGET_MARK}/x\nPATH = Some(C:\\Users\\someone)\ncargo::rustc-link-lib=z\n");
         assert_eq!(directives(&said), format!("cargo:include={TARGET_MARK}/x\ncargo::rustc-link-lib=z\n"));
         assert_eq!(directives("warning: a log\n"), "");
-        for (f, host) in [
-            ("libm-0.dylib", true),
-            ("m.dll", true),
-            ("m.dll.exp", true),
-            ("m.dll.lib", true),
-            ("build-script-build", true),
-            ("libm.rlib", false),
-            ("m.lib", false),
-        ] {
-            assert_eq!(host_program(Path::new(f)), host, "{f}");
-        }
         // A library that still names the home: the pack is refused.
         std::fs::write(deps.join(format!("libsyn-{H}.rlib")), b"rlib /h0me/someone/.cargo").unwrap();
         assert!(write_zip(&fresh, &["desktop-dev"], &local, both, &zip).unwrap_err().contains("/h0me/someone"));
