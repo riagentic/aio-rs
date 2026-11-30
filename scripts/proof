@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""The proof matrix: where each target was last proven, and at which
+commit. proof-matrix.json holds one row per target, written from a run's
+own record (a CI job's page, a machine's log): `target`, `ran` (what ran),
+`commit`, `date`, `evidence` (where the run says so). A row is BEHIND when
+its target's files changed after its commit: it proves the build before
+them, so run it again and replace the row.
+
+  scripts/proof          each target: its row, BEHIND or not, or none yet
+  scripts/proof --check  the file holds together (ci.sh lint): known
+                         targets, one row each, every field, every path
+  scripts/proof --record <target> <commit> <ran> <evidence>
+                         that target's row replaced, dated today (the
+                         commit must be in this repository)
+"""
+import datetime
+import json
+import pathlib
+import re
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+FILE = ROOT / "proof-matrix.json"
+# What every target is built from: a commit touching none of it (docs, the
+# repo's own tools) leaves a row current.
+CODE = ["crates", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml"]
+# Each target: what it is built and proven from, and how to prove it.
+TARGETS = {
+    "linux": (CODE + ["ci.sh"], "GitHub CI's `check (test)` job: ./ci.sh test on ubuntu-24.04"),
+    "web": (CODE + ["ci.sh"], "GitHub CI's `check (test)` job: the web build's browser tests in Chromium"),
+    "windows": (CODE, "GitHub CI's `test (windows-2025)` job: the workspace's tests"),
+    "windows (real)": (CODE + ["ci-windows.sh"], "./ci-windows.sh user@host: the tests on a real Windows (a VM)"),
+    "windows (hardware)": (CODE + ["ci-windows.sh"], "./ci-windows.sh user@host on a Windows PC, not a VM"),
+    "macos": (CODE, "GitHub CI's `test (macos-15)` job: the workspace's tests"),
+    "updates (linux)": (CODE + ["scripts/update-proof"], "GitHub CI's `update-proof (ubuntu-24.04)` job"),
+    "updates (windows)": (CODE + ["scripts/update-proof"], "GitHub CI's `update-proof (windows-2025)` job"),
+    "updates (macos)": (CODE + ["scripts/update-proof"], "GitHub CI's `update-proof (macos-15)` job"),
+    "macos (real)": (CODE, "the workspace's tests on a real Mac, over ssh (cargo test there)"),
+    "packages (linux)": (CODE + ["scripts/dx-metrics"], "GitHub CI's `dx (air)` job: the template's .deb, .tar.gz "
+                                                        "and AppImage built, smoke-started, measured"),
+    "android": (CODE + ["scripts/android-gate"], "scripts/android-gate on an emulator"),
+    "android (device)": (CODE + ["crates/aio-cli/android"], "no gate yet: `ax test <app> --android` on a phone "
+                                                            "(adb), its start and upgrade as the gate's"),
+    "web (webkit)": (CODE, "no gate yet: the web build's browser tests in WebKit (Safari on a Mac)"),
+    "soak": (CODE, "AIO_SOAK_MINUTES=4320 cargo test -p aio-rs --all-features --release --test soak "
+                   "-- --nocapture: 72 h under load, memory and store slopes"),
+    "aio interop": (CODE + ["scripts/aio-src"], "AIO_DENO_SRC=$(scripts/aio-src) cargo test with deno: compat_wire, "
+                                                "compat_peer and prune_aio against aio's src at its pin"),
+}
+FIELDS = {"target", "ran", "commit", "date", "evidence"}
+
+
+def problems(rows):
+    """What is wrong with the file's rows and the targets' paths (pure but
+    for the paths' existence)."""
+    out = []
+    if not isinstance(rows, list):
+        return ["proof-matrix.json: not a list of rows"]
+    seen = set()
+    for i, r in enumerate(rows):
+        if not isinstance(r, dict) or set(r) != FIELDS:
+            out.append(f"row {i + 1}: fields must be {sorted(FIELDS)}")
+            continue
+        if not all(isinstance(v, str) and v.strip() for v in r.values()):
+            out.append(f"row {i + 1}: an empty field")
+            continue
+        if r["target"] not in TARGETS:
+            out.append(f"row {i + 1}: no target {r['target']!r} (scripts/proof names them)")
+        if r["target"] in seen:
+            out.append(f"row {i + 1}: a second row for {r['target']!r}: replace the older one")
+        seen.add(r["target"])
+        if not re.fullmatch(r"[0-9a-f]{7,40}", r["commit"]):
+            out.append(f"row {i + 1}: commit {r['commit']!r} is not a hash")
+        try:
+            if datetime.date.fromisoformat(r["date"]) > datetime.date.today():
+                out.append(f"row {i + 1}: date {r['date']} is in the future")
+        except ValueError:
+            out.append(f"row {i + 1}: date {r['date']!r} is not YYYY-MM-DD")
+    for t, (paths, _) in TARGETS.items():
+        out += [f"{t}: no {p} in the tree" for p in paths if not (ROOT / p).exists()]
+    return out
+
+
+def git(*args):
+    r = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True)
+    return r.stdout.split("\n") if r.returncode == 0 else None
+
+
+def line(target, row, changed):
+    """A target's line, and the one under it (pure). `changed`: the
+    commits since the row's that touched its files (`<sha> <date>`, newest
+    first), None when the row's commit is not in this repository."""
+    how = TARGETS[target][1]
+    if row is None:
+        return f"  ✗ {target:<18} never recorded: {how}", None
+    head = f"{target:<18} {row['date']} @{row['commit']}  {row['ran']}  [{row['evidence']}]"
+    if changed is None:
+        return f"  ! {head}", f"      commit {row['commit']} is not in this repository: run it again: {how}"
+    if changed:
+        return f"  ! {head}", (f"      BEHIND: {len(changed)} commit(s) since changed what {target} is built "
+                               f"from (newest {changed[0]}): run it again: {how}")
+    return f"  ✓ {head}", None
+
+
+def main():
+    rows = json.loads(FILE.read_text())
+    bad = problems(rows)
+    if bad:
+        sys.exit("\n".join(f"proof: {b}" for b in bad))
+    if "--check" in sys.argv[1:]:
+        return
+    if sys.argv[1:2] == ["--record"]:
+        if len(sys.argv) != 6:
+            sys.exit("proof: --record <target> <commit> <ran> <evidence>")
+        target, commit, ran, evidence = sys.argv[2:]
+        if git("cat-file", "-e", f"{commit}^{{commit}}") is None:
+            sys.exit(f"proof: no commit {commit} in this repository")
+        row = {"target": target, "ran": ran, "commit": commit, "date": datetime.date.today().isoformat(),
+               "evidence": evidence}
+        rows = [r for r in rows if r["target"] != target] + [row]
+        rows.sort(key=lambda r: list(TARGETS).index(r["target"]) if r["target"] in TARGETS else len(TARGETS))
+        bad = problems(rows)
+        if bad:
+            sys.exit("\n".join(f"proof: {b}" for b in bad))
+        FILE.write_text(json.dumps(rows, indent=2, ensure_ascii=False) + "\n")
+        return print(f"proof: {target} recorded at {commit}")
+    by = {r["target"]: r for r in rows}
+    counts = {"✓": 0, "!": 0, "✗": 0}
+    print("proof matrix (proof-matrix.json)\n")
+    for t, (paths, _) in TARGETS.items():
+        r = by.get(t)
+        changed = None
+        if r and git("cat-file", "-e", f"{r['commit']}^{{commit}}") is not None:
+            changed = [c for c in git("log", "--format=%h %cs", f"{r['commit']}..HEAD", "--", *paths) or [] if c]
+        first, under = line(t, r, changed)
+        counts[first[2]] += 1
+        print(first)
+        if under:
+            print(under)
+    print(f"\n  {counts['✓']}/{len(TARGETS)} proven on today's files · {counts['!']} behind or unknown"
+          f" · {counts['✗']} never recorded")
+
+
+if __name__ == "__main__":
+    main()

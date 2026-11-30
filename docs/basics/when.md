@@ -70,4 +70,11 @@ per release; it may change more in a minor version.
 | The JS client (React, Solid, Svelte, Vue or plain DOM on the cells) | **experimental**: tested in one browser, not on npm yet |
 | iOS | not there |
 
+Where each target was last proven, and at which commit, is in
+[`proof-matrix.json`](../../proof-matrix.json): one row per target (what
+ran, the commit, the date, the CI job or log that shows it).
+`python3 -I scripts/proof` prints it and marks a row **BEHIND** when its
+target's files changed after that commit, so a row proves the build before
+them until it is run again; a target with no row says how to prove it.
+
 Coming from aio: [aio and aio-rs compared](../aio-vs-aio-rs.md).

@@ -1,0 +1,58 @@
+[
+  {
+    "target": "linux",
+    "ran": "./ci.sh test on ubuntu-24.04: the workspace's tests, parity, the Secret Service",
+    "commit": "c91a563a",
+    "date": "2026-11-26",
+    "evidence": "https://github.com/riagentic/aio-rs/actions/runs/45784671189/job/139788319795"
+  },
+  {
+    "target": "web",
+    "ran": "the web build's browser tests in Chromium (AIO_CI_WEB: none may skip)",
+    "commit": "c91a563a",
+    "date": "2026-11-26",
+    "evidence": "https://github.com/riagentic/aio-rs/actions/runs/45784671189/job/139788319795"
+  },
+  {
+    "target": "windows",
+    "ran": "the workspace's tests, hot-patch (MSVC, MinGW), live edits on windows-2025",
+    "commit": "c91a563a",
+    "date": "2026-11-26",
+    "evidence": "https://github.com/riagentic/aio-rs/actions/runs/45784671189/job/139788319699"
+  },
+  {
+    "target": "macos",
+    "ran": "the workspace's tests, hot-patch on macos-15",
+    "commit": "c91a563a",
+    "date": "2026-11-26",
+    "evidence": "https://github.com/riagentic/aio-rs/actions/runs/45784671189/job/139788319970"
+  },
+  {
+    "target": "updates (linux)",
+    "ran": "scripts/update-proof on ubuntu-24.04: a signed delta update, a broken one rolled back",
+    "commit": "c91a563a",
+    "date": "2026-11-26",
+    "evidence": "https://github.com/riagentic/aio-rs/actions/runs/45784671189/job/139788319610"
+  },
+  {
+    "target": "updates (windows)",
+    "ran": "scripts/update-proof on windows-2025: a signed delta update, a broken one rolled back",
+    "commit": "c91a563a",
+    "date": "2026-11-26",
+    "evidence": "https://github.com/riagentic/aio-rs/actions/runs/45784671189/job/139788319821"
+  },
+  {
+    "target": "updates (macos)",
+    "ran": "scripts/update-proof on macos-15: a signed delta update, a broken one rolled back",
+    "commit": "c91a563a",
+    "date": "2026-11-26",
+    "evidence": "https://github.com/riagentic/aio-rs/actions/runs/45784671189/job/139788319689"
+  },
+  {
+    "target": "packages (linux)",
+    "ran": "scripts/dx-metrics --check --air on ubuntu-24.04: the template built and packaged (.tar.gz, AppImage, web build), the AppImage smoke-started, sizes and times held to the base",
+    "commit": "c91a563a",
+    "date": "2026-11-26",
+    "evidence": "https://github.com/riagentic/aio-rs/actions/runs/45784671189/job/139788319205"
+  }
+]

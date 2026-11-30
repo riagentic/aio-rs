@@ -127,11 +127,13 @@ version may break things.
   minute: 10 minutes in GitHub CI's new `soak` job,
   `AIO_SOAK_MINUTES=4320` for 72 h ([proving](docs/testing/proving.md#the-soak)).
 - The proof matrix: `proof-matrix.json` says where each target (Linux,
-  Windows, macOS, a real Windows, updates on each OS, the web build,
-  Android, aio interop) was last proven, at which commit, and the CI job
-  or log that shows it; `python3 -I scripts/proof` marks a row BEHIND
-  once its target's files changed after it, and names the targets never
-  proven ([when to use aio-rs](docs/basics/when.md#how-proven-each-part-is)).
+  Windows, macOS, updates and packages, the web build in Chromium and
+  WebKit, a Windows VM and a Windows PC, a real Mac, Android on an
+  emulator and a phone, the 72 h soak, aio interop) was last proven, at
+  which commit, and the CI job or log that shows it. `python3 -I
+  scripts/proof` marks a row BEHIND once its target's files changed
+  after it, and says how to prove each target with no row yet
+  ([when to use aio-rs](docs/basics/when.md#how-proven-each-part-is)).
 - `AIORT_ELECTRON_ARGS` takes `--disable-gpu-vsync` and
   `--disable-frame-rate-limit`: a 3D page's frames as fast as the GPU
   draws them, to measure it (the limit is what paces

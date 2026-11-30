@@ -49,6 +49,9 @@ done
 # The mutation ledger holds together: each break's line found once, its test there
 # (scripts/mutants runs the breaks; GitHub CI runs the fast ones).
 scripts/mutants --check
+# The proof matrix holds together (scripts/proof without --check says
+# which rows are BEHIND their target's files).
+scripts/proof --check
 # air is aio-rs's one renderer since 0.2.0: no crate of the workspace's
 # graph (every target, feature and kind) is Dioxus's, and no file names it
 # but the record (CHANGELOG, the migration guide, the design notes), the
