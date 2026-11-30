@@ -92,12 +92,20 @@ pub fn body(bridge: &str) -> String {
     )
 }
 
-/// The dev overlay's script tag in a dev build, else nothing (the web
-/// build's page takes it too).
+/// The dev overlay's script tags in a dev build, else nothing (the web
+/// build's page takes them too); its problems badge ([`OVERLAY`]) left out
+/// with `AIORT_DEV_OVERLAY=off`, for a run whose screenshots show the app
+/// alone (the problems are still in the log).
 pub fn overlay(dev: bool) -> String {
-    match dev {
-        true => format!("<script>{OVERLAY}</script><script>{ID_AUDIT}</script><script>{TRAVEL_KEY}</script>"),
-        false => String::new(),
+    overlay_tags(dev, std::env::var("AIORT_DEV_OVERLAY").is_ok_and(|v| v == "off"))
+}
+
+/// [`overlay`]'s tags, `off`: without the problems badge (pure).
+fn overlay_tags(dev: bool, off: bool) -> String {
+    match (dev, off) {
+        (true, false) => format!("<script>{OVERLAY}</script><script>{ID_AUDIT}</script><script>{TRAVEL_KEY}</script>"),
+        (true, true) => format!("<script>{ID_AUDIT}</script><script>{TRAVEL_KEY}</script>"),
+        (false, _) => String::new(),
     }
 }
 
@@ -465,23 +473,26 @@ pub const DIALOG: &str = "(() => {
 /// the person is looking. Plain DOM (the renderer may be what broke), one
 /// row per problem with a count (a per-frame failure is one problem),
 /// newest first, at most 20 rows, a `clear`, a small corner badge (red for
-/// an error, amber for warnings only) that never covers the page.
-/// `window.__aioDiag(title, detail, show, level)` adds one (`show`: the list
-/// open; `level`: `error`, the default, or `warning`): the page's errors,
-/// the app's problems, a failed build, the live accessibility and contrast
-/// findings. `window.__aioDiagDrop(title)` takes those titled so away (a
-/// fixed build, a finding gone).
+/// an error, amber for warnings only) that never covers the page: 5 s
+/// after the last new problem it shrinks to a dot (its count on hover), so
+/// a game's HUD in that corner stays clear; a new problem (not a repeat)
+/// shows it whole again. Only the badge and the open list take the
+/// pointer. `window.__aioDiag(title, detail, show, level)` adds one
+/// (`show`: the list open; `level`: `error`, the default, or `warning`):
+/// the page's errors, the app's problems, a failed build, the live
+/// accessibility and contrast findings. `window.__aioDiagDrop(title)` takes
+/// those titled so away (a fixed build, a finding gone).
 pub const OVERLAY: &str = "(() => {
   const rows = new Map();
-  let root = null, list = null, badge = null, clear = null, open = false;
+  let root = null, list = null, badge = null, clear = null, open = false, small = false, timer = 0;
   const css = (el, s) => { el.style.cssText = s; return el; };
   const ensure = () => {
     if (root) return;
     root = css(document.createElement('div'), 'position:fixed;right:8px;bottom:8px;z-index:2147483647;max-width:min(560px,90vw);pointer-events:none;font:12px/1.4 ui-monospace,monospace');
     root.setAttribute('data-aio-dev', 'overlay');
     list = css(document.createElement('div'), 'display:none;max-height:40vh;overflow:auto;background:#1b1b1f;color:#f3f3f3;border-radius:6px;padding:6px 8px;margin-bottom:4px;pointer-events:auto');
-    badge = css(document.createElement('button'), 'float:right;pointer-events:auto;color:#fff;border:0;border-radius:10px;padding:2px 9px;cursor:pointer');
-    badge.onclick = () => { open = !open; draw(); };
+    badge = document.createElement('button');
+    badge.onclick = () => { open = !open; small = !open; draw(); };
     clear = css(document.createElement('button'), 'margin-top:4px;background:none;color:inherit;border:1px solid #fff4;border-radius:4px;font:inherit;cursor:pointer');
     clear.textContent = 'clear';
     clear.onclick = () => { rows.clear(); draw(); };
@@ -492,7 +503,7 @@ pub const OVERLAY: &str = "(() => {
     document.body.appendChild(root);
   };
   const draw = () => {
-    if (!rows.size) { if (root) root.remove(); root = null; open = false; return; }
+    if (!rows.size) { if (root) root.remove(); root = null; open = small = false; return; }
     ensure();
     list.textContent = '';
     const all = [...rows.values()].reverse();
@@ -502,9 +513,12 @@ pub const OVERLAY: &str = "(() => {
       list.appendChild(el);
     }
     list.appendChild(clear);
-    const total = all.reduce((n, r) => n + r.count, 0);
+    const total = all.reduce((n, r) => n + r.count, 0), said = total + (total === 1 ? ' problem' : ' problems');
+    const dot = small && !open;
+    css(badge, 'float:right;pointer-events:auto;color:#fff;border:0;cursor:pointer;' + (dot ? 'width:10px;height:10px;padding:0;border-radius:50%;opacity:.8' : 'border-radius:10px;padding:2px 9px'));
     badge.style.background = all.some((r) => r.level === 'error') ? '#b3261e' : '#7a5900';
-    badge.textContent = total + (total === 1 ? ' problem' : ' problems');
+    badge.textContent = dot ? '' : said;
+    badge.title = said;
     list.style.display = open ? 'block' : 'none';
   };
   const add = (title, detail, show, level) => {
@@ -515,6 +529,9 @@ pub const OVERLAY: &str = "(() => {
     else {
       if (rows.size >= 20) rows.delete(rows.keys().next().value);
       rows.set(k, { title, detail, count: 1, level: level === 'warning' ? 'warning' : 'error' });
+      small = false;
+      clearTimeout(timer);
+      timer = setTimeout(() => { small = true; draw(); }, 5000);
     }
     draw();
   };
@@ -599,6 +616,9 @@ mod tests {
     #[test]
     fn a_dev_page_toggles_the_time_travel_panel_on_ctrl_dot() {
         assert!(overlay(true).contains(TRAVEL_KEY) && !overlay(false).contains("data-aio-travel"));
+        // `AIORT_DEV_OVERLAY=off`: no problems badge, the rest of the dev tooling.
+        assert!(overlay_tags(true, false).contains("window.__aioDiag = add"));
+        assert!(!overlay_tags(true, true).contains("__aioDiag") && overlay_tags(true, true).contains(TRAVEL_KEY));
         let js = format!(
             "let clicks = 0, on;
              globalThis.document = {{

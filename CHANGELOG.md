@@ -296,6 +296,11 @@ version may break things.
   ([production](docs/debugging/production.md#what-an-app-says-at-start)).
 - **Breaking:** `aio::page::KEYS` is gone: the page script that copied a
   key pressed on `<body>` to the app root (air routes it now, above).
+- A dev build's problems badge shrinks to a dot 5 s after the last new
+  problem (its count on hover, a click opens the list; a repeat keeps it
+  small, a new problem shows it whole): it sat on a fullscreen game's HUD
+  corner and in every screenshot. `AIORT_DEV_OVERLAY=off` leaves it out
+  of a window's run ([errors](docs/debugging/errors.md#in-the-window)).
 - **Breaking:** `compat::AioPeer::call` waits up to `CALL_TIMEOUT` for its
   answer, as `AioLink::call` and a native `Peer::call` do; it waited
   forever. `call_for(.., None)` waits as long as the aio app takes (a

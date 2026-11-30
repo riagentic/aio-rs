@@ -324,8 +324,14 @@ its row goes), a web page's Rust panic with its place and, in a `ax dev`
 window, the app's own problems and warnings from the diagnostic bus
 (`app: call:notes.add`, a degraded part, a vitals step up), each with its
 tip. It is plain DOM, so it still reports when the renderer is what
-broke. A release page has none of it; `ax build --web --dev` gives a web
-build that has it.
+broke. Five seconds after the last new problem the badge shrinks to a
+dot (its count on hover; a click opens the list), so a game's HUD in that
+corner stays the game's: only the dot and the open list take the pointer,
+and a repeat keeps it small while a new problem shows it whole.
+`AIORT_DEV_OVERLAY=off` leaves the badge out of a desktop window's run
+(screenshots of the app alone; the problems are still in the log). A
+release page has none of it; `ax build --web --dev` gives a web build
+that has it.
 
 The page's CSS is checked too: a second after the page loads, each `#id`
 its own stylesheets style that no element has is warned once in the log

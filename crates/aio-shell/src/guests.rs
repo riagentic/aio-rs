@@ -1135,3 +1135,38 @@ async fn a_dev_pages_audit_sends_its_reader_once() {
     assert!(big.is_empty(), "{big:?}");
     _ = sh.child.kill().await;
 }
+
+/// A dev build's problems badge shrinks to a dot 5 s after the last new
+/// problem (a repeat keeps it small; a new one shows it whole), and only
+/// the dot takes the pointer: the corner beside it is the app's.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_dev_problems_badge_shrinks_out_of_the_apps_way() {
+    let _turn = crate::WINDOW_TURN.lock().await;
+    if !runtime::exe(&runtime::dir()).exists() {
+        return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
+    }
+    if !aio::ui::DEV {
+        return eprintln!("skipped: no dev feature");
+    }
+    let Some((_x, display)) = xvfb() else { return eprintln!("skipped: no Xvfb") };
+    let win = Window { title: "badge", ..Default::default() };
+    let (mut sh, _d) = open_on(&win, || rsx! { p { id: "p", "game" } }, Some(&display)).await;
+    sh.until("document.getElementById('p') !== null").await;
+    let badge = "document.querySelector('[data-aio-dev=overlay]').shadowRoot.lastElementChild";
+    sh.eval("window.__aioDiag('the island threw', 'x.js:1')").await;
+    assert_eq!(sh.eval(&format!("{badge}.textContent")).await, json!("1 problem"));
+    // What the pointer meets at the whole badge's left end.
+    sh.eval(&format!(
+        "const r = {badge}.getBoundingClientRect(); window.__at = [r.left + 3, r.top + r.height / 2]; true"
+    ))
+    .await;
+    let beside = "document.elementFromPoint(...window.__at) === document.querySelector('[data-aio-dev]')";
+    assert_eq!(sh.eval(beside).await, json!(true));
+    sh.until(&format!("{badge}.textContent === '' && {badge}.title === '1 problem'")).await;
+    assert_eq!(sh.eval(beside).await, json!(false), "the dot leaves the corner beside it to the app");
+    sh.eval("window.__aioDiag('the island threw', 'x.js:1')").await;
+    assert_eq!(sh.eval(&format!("[{badge}.textContent, {badge}.title]")).await, json!(["", "2 problems"]));
+    sh.eval("window.__aioDiag('another', '')").await;
+    assert_eq!(sh.eval(&format!("{badge}.textContent")).await, json!("3 problems"));
+    _ = sh.child.kill().await;
+}

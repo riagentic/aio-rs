@@ -59,6 +59,7 @@ Read by `aio_shell::run` and the shared Electron runtime.
 | `AIORT_DIALOG` | `none`, `browser` (unset) | The first-run and error windows (the runtime download, Retry or Quit): `none` shows none (the log has it all); `browser` uses a browser page instead of zenity or yad on Linux |
 | `AIORT_TITLE` | a title (unset) | The window's title for this run instead of the app's (aio's `--title=`); `ax dev --title` sets it |
 | `AIORT_SOCKET_TIMEOUT_MS` | milliseconds, digits only (`30000`) | How long the window waits for the app's first byte of an answer to one of its routes (`aio://app/…`, over its private socket) before it gives the page a 504 naming the request; a stream that goes quiet after its headers is never cut off. aio's `AIO_SOCKET_TIMEOUT_MS` is read too, under it |
+| `AIORT_DEV_OVERLAY` | `off` (unset) | A dev build's window (`ax dev`, `ax start`) leaves out its problems badge: screenshots of the app alone. The problems are still in the log ([errors](../debugging/errors.md#in-the-window)) |
 | `AIORT_NO_OPEN` | non-empty (unset) | The app hands nothing to the person's browser or file manager: each open is refused, naming what it would have opened. `ax dev` sets it for a caller with no terminal; a test sandbox has it always |
 
 ## `ax` and building
