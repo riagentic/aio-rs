@@ -135,6 +135,8 @@ pub(crate) struct Browser {
     console: ById<Vec<String>>,
     /// Each page's requests to the network, refused, not taken yet.
     refused: ById<Vec<String>>,
+    /// Each page's exceptions nothing caught, not taken yet.
+    threw: ById<Vec<String>>,
     /// Each page's answered hosts, with their answers.
     stubs: ById<Vec<(String, Stub)>>,
     stderr: Arc<Mutex<VecDeque<String>>>,
@@ -296,10 +298,11 @@ fn start(page: String) -> Result<Browser, String> {
     });
     let asks: ById<mpsc::Sender<Answer>> = Default::default();
     let (console, refused): (ById<Vec<String>>, ById<Vec<String>>) = Default::default();
+    let threw: ById<Vec<String>> = Default::default();
     let stubs: ById<Vec<(String, Stub)>> = Default::default();
     let (ready, up) = mpsc::channel();
     let (a, c, t, gone, r) = (asks.clone(), console.clone(), tail.clone(), child.clone(), refused.clone());
-    let st = stubs.clone();
+    let (st, th) = (stubs.clone(), threw.clone());
     std::thread::spawn(move || {
         for line in std::io::BufReader::new(stdout).lines().map_while(Result::ok) {
             let Ok(m) = serde_json::from_str::<Value>(&line) else { continue };
@@ -317,6 +320,8 @@ fn start(page: String) -> Result<Browser, String> {
                 lock(&c).entry(p).or_default().push(s.to_string());
             } else if let (Some(p), Some(u)) = (m["page"].as_u64(), m["refused"].as_str()) {
                 lock(&r).entry(p).or_default().push(u.to_string());
+            } else if let (Some(p), Some(t)) = (m["page"].as_u64(), m["threw"].as_str()) {
+                lock(&th).entry(p).or_default().push(t.to_string());
             } else if let Some(p) = m["page"].as_u64().filter(|_| m["paused"].is_object()) {
                 let stub = lock(&st).get(&p).and_then(|ss| {
                     let host = host_of(m["paused"]["request"]["url"].as_str().unwrap_or_default());
@@ -350,6 +355,7 @@ fn start(page: String) -> Result<Browser, String> {
         asks,
         console,
         refused,
+        threw,
         stubs,
         stderr: tail,
         next: AtomicU64::new(0),
@@ -511,6 +517,11 @@ impl Page {
     pub(crate) fn refused(&self) -> Vec<String> {
         lock(&self.browser.refused).remove(&self.id).unwrap_or_default()
     }
+
+    /// Take the page's exceptions nothing caught so far.
+    pub(crate) fn threw(&self) -> Vec<String> {
+        lock(&self.browser.threw).remove(&self.id).unwrap_or_default()
+    }
 }
 
 impl Drop for Page {
@@ -519,6 +530,7 @@ impl Drop for Page {
         _ = self.browser.call(json!({ "close": self.id }));
         lock(&self.browser.console).remove(&self.id);
         lock(&self.browser.refused).remove(&self.id);
+        lock(&self.browser.threw).remove(&self.id);
         lock(&self.browser.stubs).remove(&self.id);
     }
 }

@@ -318,10 +318,11 @@ pub const ROVE: &str = "(() => {
 /// moves in the key event itself, so the key's character lands in the
 /// field. A printable key only (Shift and AltGr as typing makes them; no
 /// Ctrl, Alt or ⌘ shortcut), and Space only when nothing has focus (on a
-/// control it presses it).
+/// control it presses it). A keydown with no key (a plain `Event`, as
+/// some scripts and autofill send) is none of these.
 pub const TYPING: &str = "document.addEventListener('keydown', (e) => {
   const a = document.activeElement;
-  if (e.defaultPrevented || e.isComposing || [...e.key].length !== 1 || (e.key === ' ' && a && a !== document.body)) return;
+  if (e.defaultPrevented || e.isComposing || typeof e.key !== 'string' || [...e.key].length !== 1 || (e.key === ' ' && a && a !== document.body)) return;
   if ((e.ctrlKey || e.altKey || e.metaKey) && !e.getModifierState('AltGraph')) return;
   if (a && (a.matches('textarea,select,input:not([type=checkbox],[type=radio],[type=button],[type=submit],[type=reset])') || a.isContentEditable)) return;
   const to = [...((a && a.closest('[aria-modal=\"true\"]')) || document).querySelectorAll('[data-aio-typing]')].find((el) => !el.disabled && el.getClientRects().length);

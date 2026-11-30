@@ -57,6 +57,8 @@ async function open({ width, height, network = [] }) {
   wc.on('will-navigate', (e) => e.preventDefault())
   wc.on('console-message', (e) => {
     if (e.level === 'error' || e.level === 'warning') out({ page: id, console: `${e.level}: ${e.message}` })
+    // An exception nothing caught (a throw, a rejection): the test's, with where.
+    if (e.level === 'error' && e.message.startsWith('Uncaught')) out({ page: id, threw: e.sourceId ? `${e.message} (${e.sourceId}:${e.lineNumber})` : e.message })
   })
   wc.debugger.attach('1.3')
   // A request a test answers (`Mount::fetch`, through `Fetch.enable`): to the test.

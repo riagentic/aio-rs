@@ -39,7 +39,8 @@ pub(crate) const BRIDGE: &str = r#"window.__aioWire = (() => {
     C.prototype.checkValidity = function () { asked++; try { return check.call(this); } finally { asked--; } };
   }
   document.addEventListener('invalid', (e) => {
-    if (asked) return;
+    // Only a form control is invalid (a script may send `invalid` to anything).
+    if (asked || !e.target.validity) return;
     const el = e.target, what = el.getAttribute('data-t') || el.getAttribute('name') || el.localName;
     invalid.push(el.validity.valueMissing ? `required field \`${what}\` is empty` : `field \`${what}\` is invalid: ${el.validationMessage}`);
   }, true);
@@ -510,7 +511,7 @@ impl Drop for TestUi {
             _ = std::fs::remove_dir_all(&dir);
             dir.ancestors().skip(1).take(2).for_each(|d| _ = std::fs::remove_dir(d));
         }
-        let unseen = [UNSEEN.take().unwrap_or_default(), wire_refusals(), self.offline()].concat();
+        let unseen = [UNSEEN.take().unwrap_or_default(), wire_refusals(), self.offline(), self.thrown()].concat();
         if !unseen.is_empty() && !std::thread::panicking() {
             panic!("refused and never looked at (take them with `failures`): {}", unseen.join("; "));
         }
@@ -690,12 +691,28 @@ impl TestUi {
         ui
     }
 
-    /// Take the refusals the view's calls met so far (`method: why`), so
-    /// the test's end doesn't fail on them.
+    /// Take the refusals the view's calls met so far (`method: why`), and
+    /// the page's refused requests and its exceptions nothing caught
+    /// (`page threw: …`), so the test's end doesn't fail on them.
     #[track_caller]
     pub fn failures(&mut self) -> Vec<String> {
         let mine = UNSEEN.with_borrow_mut(|u| u.as_mut().map(std::mem::take).unwrap_or_default());
-        [mine, wire_refusals(), self.offline()].concat()
+        [mine, wire_refusals(), self.offline(), self.thrown()].concat()
+    }
+
+    /// The page's exceptions nothing caught (an island's every frame), taken:
+    /// one line each, a repeat counted.
+    fn thrown(&self) -> Vec<String> {
+        let mut seen: Vec<(String, usize)> = Vec::new();
+        for t in self.page.threw() {
+            match seen.iter_mut().find(|(s, _)| *s == t) {
+                Some((_, n)) => *n += 1,
+                None => seen.push((t, 1)),
+            }
+        }
+        seen.into_iter()
+            .map(|(t, n)| if n > 1 { format!("page threw: {t} ×{n}") } else { format!("page threw: {t}") })
+            .collect()
     }
 
     /// The page's requests the network rule refused, taken.

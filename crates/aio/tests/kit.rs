@@ -2669,6 +2669,57 @@ fn an_island_is_a_box_of_its_own_with_its_placeholder_until_the_page_mounts_it()
     assert!(ui.absent("chart-wait"), "the placeholder went once it mounted");
 }
 
+/// A game's frame loop that throws on its second line for three frames (a
+/// name it never declared), after it drew.
+const THROWS: Island = Island::js(
+    "return (el) => { el.textContent = 'drawn'; let n = 0; const frame = () => { if (++n > 3) return el.dataset.done = 1;
+       requestAnimationFrame(frame); s.hover = n; }; requestAnimationFrame(frame); };",
+);
+
+fn throws() -> View {
+    rsx! { WebIsland::<Chart, ()> { island: THROWS, props: Chart { series: vec![] }, "data-t": "game" } }
+}
+
+#[test]
+fn an_islands_uncaught_throw_fails_the_test_with_where_it_was_thrown() {
+    let mut ui = TestUi::new(throws);
+    ui.until_text("game", "drawn");
+    let mut got = Vec::new();
+    for _ in 0..200 {
+        got.extend(ui.failures());
+        if !got.is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    // Named by where the island was made, at its script's own line.
+    let (head, at) =
+        ("page threw: Uncaught ReferenceError: s is not defined (aio-island/", "crates/aio/tests/kit.rs-L");
+    assert!(got.first().is_some_and(|t| t.starts_with(head) && t.contains(at) && t.contains(".js:2)")), "{got:?}");
+}
+
+#[test]
+#[should_panic(
+    expected = "never looked at (take them with `failures`): page threw: Uncaught ReferenceError: s is not defined"
+)]
+fn an_uncaught_throw_nobody_took_fails_the_test_at_its_end() {
+    let mut ui = TestUi::new(throws);
+    ui.until_text("game", "drawn");
+    // Three throws, said once, counted.
+    for _ in 0..200 {
+        if ui.attr("game", "data-done").is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let got = ui.failures();
+    assert!(got.len() == 1 && got[0].ends_with(".js:2) ×3"), "{got:?}");
+    // A throw after the last take is the test's end's.
+    ui.eval("setTimeout(() => s.again, 0)");
+    std::thread::sleep(std::time::Duration::from_millis(300));
+}
+
 /// A library the app doesn't vouch for: a frame of its own, events typed.
 const PROBE: Island = Island::js(
     "return (el, p, emit) => { el.textContent = 'drawn'; let page = true; try { parent.document.title; } catch (e) { page = false; }

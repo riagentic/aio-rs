@@ -540,6 +540,14 @@ version may break things.
   throws every frame): said once, then `(×n more)` at most every 5 s,
   where it took a line each time.
 
+- **Breaking:** a `TestUi` test fails on an exception its page didn't
+  catch, as on a refusal nobody took: `page threw: Uncaught
+  ReferenceError: s is not defined (aio-island/src/game.rs-L12.js:2) ×3`
+  (where it was thrown, a repeat counted); `ui.failures()` takes them. A
+  test that mounts an island and lets it run catches a typo in its
+  JavaScript, which no compiler sees
+  ([islands](docs/ui/islands.md#checking-the-script)).
+
 ### Fixed
 
 - `ax start` (and `restart`, `watch`) built the app without its build
@@ -558,6 +566,9 @@ version may break things.
 - `ax migrations` said a cell stored by a newer build "refuses it" while
   the app ran on it: a newer build's data that fits boots (a rollback). It
   now says the app boots on what it declares and keeps the rest.
+- A keydown with no key (a plain `Event`, as some scripts and autofill send)
+  threw in the page's typing script (`e.key is not iterable`).
+
 - `ax eval` gave up on a promise after 10 s with only "CDP Runtime.evaluate:
   no answer in 10s", and refused `--wait`: `--wait <s>` waits longer, and
   a slower promise's error names it.

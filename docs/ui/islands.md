@@ -175,6 +175,26 @@ out = "assets/chart.js"
 watch = ["web"]
 ```
 
+### Checking the script
+
+The Rust compiler never sees the island's JavaScript: a name it never
+declared throws in the page, maybe every frame, while the views keep
+working. Two nets catch it before a person does:
+
+- **A UI test that mounts it.** `TestUi` fails a test on any exception
+  the page didn't catch (`page threw: Uncaught ReferenceError: s is not
+  defined (aio-island/src/game.rs-L12.js:2) ×3`), so mount the island and
+  let it run a few frames ([UI tests](../testing/ui.md#refusals-nobody-looked-at)).
+- **A check in its step.** A failing `[build.islands]` step stops the
+  build, so put the app's own linter or type checker in front of the
+  bundler (oxlint's `no-undef`, `tsc --noEmit`: the app picks; aio ships
+  none), e.g. `run = ["npm", "run", "island"]` with `"island": "oxlint
+  web && esbuild …"` in `package.json`.
+
+In a running app, what the page throws lands in `ax logs` with the
+island's name and line (`src=aio-island/src/game.rs-L12.js:2`), a repeat
+folded into a count.
+
 ### Trust: `sandboxed()`
 
 An island's script runs in the page itself: it shares the page's DOM and

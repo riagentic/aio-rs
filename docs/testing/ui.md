@@ -510,7 +510,12 @@ lands on the test's list. One nobody took fails the test at its end:
 `refused and never looked at (take them with `failures`): add: say what
 to do`. Take the expected ones with `ui.failures()` (`method: why`) and
 assert on them. The same list holds the refusals of a served cell's
-server (`ui_source` below) and the page's refused network requests.
+server (`ui_source` below), the page's refused network requests, and
+its exceptions nothing caught: `page threw: Uncaught ReferenceError: s
+is not defined (aio-island/src/game.rs-L12.js:2) ×671` (one line each,
+a repeat counted). So a test that mounts an island and lets it run a few
+frames fails on a typo in its per-frame code, which no Rust compiler
+sees ([islands](../ui/islands.md#the-script)).
 
 ## The network
 
