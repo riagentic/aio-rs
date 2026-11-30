@@ -68,54 +68,22 @@ pub fn with_runtime(exe: &[u8], zip: &[u8]) -> Vec<u8> {
     [exe, zip, &(zip.len() as u64).to_le_bytes(), RUNTIME_MARK].concat()
 }
 
-/// A download's exe and, if it carries one, its runtime's zip. An
-/// Authenticode-signed download has its certificate table after the mark
-/// (the file padded to 8 bytes first): the mark is looked for before it too
-/// (aio's `sfx-trailer`), and the exe given back has no security directory
-/// (its signature covered the runtime, so it no longer holds).
+/// A download's exe and, if it carries one, its runtime's zip
+/// ([`aio_config::oneclick::appended`]). An Authenticode-signed one gives
+/// back an exe with no security directory (its signature covered the
+/// runtime, so it no longer holds).
 pub fn split_runtime(file: &[u8]) -> (std::borrow::Cow<'_, [u8]>, Option<&[u8]>) {
-    let at = |end: usize| {
-        let rest = file.get(..end)?.strip_suffix(RUNTIME_MARK)?;
-        let (head, len) = rest.split_at_checked(rest.len().checked_sub(8)?)?;
-        let len = usize::try_from(u64::from_le_bytes(len.try_into().ok()?)).ok()?;
-        let (exe, zip) = head.split_at_checked(head.len().checked_sub(len)?)?;
-        Some((exe, zip))
-    };
-    if let Some((exe, zip)) = at(file.len()) {
-        return (exe.into(), Some(zip));
-    }
-    let signed =
-        security_dir(file).and_then(|(entry, cert)| Some((entry, (0..8).find_map(|pad| at(cert.checked_sub(pad)?))?)));
-    match signed {
-        Some((entry, (exe, zip))) => {
+    match aio_config::oneclick::appended(file, RUNTIME_MARK) {
+        None => (file.into(), None),
+        Some((exe, zip, None)) => (exe.into(), Some(zip)),
+        Some((exe, zip, Some(entry))) => {
             let mut exe = exe.to_vec();
             if let Some(e) = exe.get_mut(entry..entry + 8) {
                 e.fill(0);
             }
             (exe.into(), Some(zip))
         }
-        None => (file.into(), None),
     }
-}
-
-/// A PE's security data directory (the one whose address is a file
-/// offset, the certificate table): where its entry is, and the table's
-/// offset; `None` unsigned or not a PE (pure).
-fn security_dir(pe: &[u8]) -> Option<(usize, usize)> {
-    let u32_at = |o: usize| Some(u32::from_le_bytes(pe.get(o..o + 4)?.try_into().ok()?) as usize);
-    let sig = u32_at(0x3c)?;
-    (u32_at(sig)? == 0x4550).then_some(())?; // "PE\0\0"
-    let opt = sig + 4 + 20;
-    let dirs = match u32_at(opt)? & 0xffff {
-        0x20b => opt + 112, // PE32+
-        0x10b => opt + 96,  // PE32
-        _ => return None,
-    };
-    const SECURITY: usize = 4;
-    (u32_at(dirs - 4)? > SECURITY).then_some(())?;
-    let entry = dirs + SECURITY * 8;
-    let (off, len) = (u32_at(entry)?, u32_at(entry + 4)?);
-    (off > 0 && len > 0 && off <= pe.len()).then_some((entry, off))
 }
 
 /// The registry values that make the installed `exe` the handler of the
@@ -240,12 +208,12 @@ mod tests {
         let (exe, zip) = split_runtime(&signed);
         assert_eq!(zip, Some(b"PK zip".as_slice()));
         assert_eq!(exe.len(), 0x200);
-        assert_eq!(security_dir(&exe), None, "the installed copy claims no signature it lost");
+        assert_eq!(aio_config::oneclick::security_dir(&exe), None, "the installed copy claims no signature it lost");
         assert_eq!(&exe[..0x100], &pe(cert, 64)[..0x100]);
         // Signed with no runtime: the file as it is.
         let plain = [pe(0x200, 8), vec![1; 8]].concat();
         assert_eq!(split_runtime(&plain), (plain.as_slice().into(), None));
-        assert_eq!(security_dir(b"MZ"), None, "not a PE");
+        assert_eq!(aio_config::oneclick::security_dir(b"MZ"), None, "not a PE");
     }
 
     #[test]

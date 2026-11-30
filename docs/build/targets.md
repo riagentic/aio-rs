@@ -421,8 +421,17 @@ Support/aio/electron/`, `%LOCALAPPDATA%\aio\electron\`).
 - Opened again, or once the installed app has updated past it, the
   download only starts the installed copy: an old download never puts its
   version over a newer install. A browser's ` (1)` in the name is fine.
-- The exe wears the app's icon. With `runtime = "bundled"` the one-click
-  exe carries the runtime appended and puts it beside the installed exe.
+- The download is compressed: a small front (aio-rs-config's
+  `aio-oneclick`, ~370 KB, built with the app) and the app's exe after it
+  (zstd), about half the exe (the template: 4.9 MB, downloaded 2.6 MB).
+  Opened, it runs the exe under its own name (it installs and starts as
+  above), unpacked once per version into the app's cache
+  (`%LOCALAPPDATA%\aio-rt\cache\<id>\oneclick\`, hash-checked, older
+  versions' copies removed, all of it taken by the uninstall): opened
+  again, it starts as fast as the plain exe.
+- The exe and the download wear the app's icon. With `runtime = "bundled"`
+  the one-click exe is the app's exe with the runtime appended (zipped
+  already: not compressed again), and puts it beside the installed exe.
 - Cross-built from Linux (`--windows`, or `windows` in `platforms`) with
   MinGW, or built on Windows. The bundles are not OS-signed yet:
   SmartScreen warns on the first open ([release](release.md#signing-for-the-os)).

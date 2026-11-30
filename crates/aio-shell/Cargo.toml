@@ -16,7 +16,7 @@ name = "aio_shell"
 [dependencies]
 aio = { workspace = true, features = ["outbound", "web", "kit"] }
 # The monogram of an app with no icon, drawn and written as a PNG.
-aio-config = { workspace = true, features = ["png"] }
+aio-config = { workspace = true, features = ["png", "oneclick"] }
 base64 = "0.23"
 bytes = "1"
 serde = { version = "1", features = ["derive"] }

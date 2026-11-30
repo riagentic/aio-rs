@@ -6,6 +6,7 @@ pub mod budgets;
 pub mod colors;
 pub mod config;
 pub mod icon;
+pub mod oneclick;
 pub mod perf;
 pub mod security;
 pub mod version;

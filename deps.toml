@@ -223,7 +223,7 @@ allow = [
     { crate = "zlib-rs", reason = "aio-rs/server, aio-rs-shell (zip), aio-rs-cli via flate2: an app's one deflate backend" },
     { crate = "zmij", reason = "aio-rs/core via serde_json" },
     { crate = "zopfli", reason = "aio-rs-shell/core via zip" },
-    { crate = "zstd", reason = "aio-rs-shell/core: delta updates against the installed version" },
+    { crate = "zstd", reason = "aio-rs-shell/core: delta updates against the installed version; aio-rs-config/oneclick: the compressed Windows one-click download" },
     { crate = "zstd-safe", reason = "aio-rs-shell/core via zstd" },
     { crate = "zstd-sys", reason = "aio-rs-shell/core via zstd" },
 ]

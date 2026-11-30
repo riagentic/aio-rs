@@ -312,6 +312,14 @@ aio_config::log::Level::Error
 aio_config::log::Level::Info
 aio_config::log::Level::Trace
 aio_config::log::Level::Warn
+aio_config::oneclick::Packed.hash: u64
+aio_config::oneclick::Packed.id: &'a str
+aio_config::oneclick::Packed::exe: fn exe(&self) -> Option<Vec<u8>>
+aio_config::oneclick::appended: fn appended<'a>(file: &'a [u8], mark: &[u8]) -> Option<(&'a [u8], &'a [u8], Option<usize>)>
+aio_config::oneclick::hash: fn hash(bytes: &[u8]) -> u64
+aio_config::oneclick::pack: fn pack(stub: &[u8], id: &str, exe: &[u8]) -> Vec<u8>
+aio_config::oneclick::packed: fn packed(file: &[u8]) -> Option<Packed<'_>>
+aio_config::oneclick::security_dir: fn security_dir(pe: &[u8]) -> Option<(usize, usize)>
 aio_config::paths::id_ok: fn id_ok(id: &str) -> std::io::Result<()>
 aio_config::perf::Budgets.call_ceiling: Option<std::time::Duration>
 aio_config::perf::Budgets.effect: Option<std::time::Duration>
@@ -933,6 +941,7 @@ mod aio_config::config
 mod aio_config::db
 mod aio_config::icon
 mod aio_config::log
+mod aio_config::oneclick
 mod aio_config::paths
 mod aio_config::perf
 mod aio_config::report
@@ -968,6 +977,7 @@ struct aio_config::config::Target
 struct aio_config::config::Ui
 struct aio_config::config::Updates
 struct aio_config::config::WindowsBuild
+struct aio_config::oneclick::Packed<'a>
 struct aio_config::perf::Budgets
 struct aio_config::perf::Storm
 struct aio_config::security::Security

@@ -21,12 +21,27 @@ base64 = "0.23"
 toml = { version = "1", default-features = false, features = ["std", "parse", "serde"], optional = true }
 # PNG writing: the desktop shell's monogram and `ax`; never in a web build.
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"], optional = true }
+# The compressed one-click download (`oneclick`): `ax` packs, `aio-oneclick` unpacks.
+zstd = { version = "0.14", default-features = false, features = ["thin"], optional = true }
 
 [features]
 # `ax dev`'s and `ax test`'s builds (aio's `dev`): a dev build's budgets.
 dev = []
 toml = ["dep:toml"]
 png = ["dep:flate2"]
+# The compressed Windows one-click download: its front, `aio-oneclick`.
+oneclick = ["dep:zstd"]
+
+[[bin]]
+name = "aio-oneclick"
+required-features = ["oneclick"]
+
+[[test]]
+name = "oneclick"
+required-features = ["oneclick"]
+
+[dev-dependencies]
+tempfile = "3"
 
 [lints]
 workspace = true

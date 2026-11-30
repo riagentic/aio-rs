@@ -575,6 +575,28 @@ pub fn page_built_in(mode: aio::config::Mode, ui: aio::config::Shown) -> bool {
     matches!(mode, Mode::ClientServer | Mode::Server) && ui == aio::config::Shown::Browser
 }
 
+/// The compressed one-click download's front: aio-rs-config's binary.
+const STUB: &str = "aio-oneclick";
+
+/// Build [`STUB`] for Windows `cross` (None: this machine) beside the
+/// app's binary, wearing its `icon` (the object the app's link takes):
+/// aio-rs-config's, as the app's lock has it (aio-rs-shell turns its
+/// `oneclick` on), in the app's release profile.
+fn stub(cross: Option<&'static Platform>, icon: Option<&Path>) -> Result<(), String> {
+    let mut cargo = cargo_for(
+        "the one-click download's front",
+        &["rustc", "--release", "-p", "aio-rs-config", "--bin", STUB],
+        cross,
+    )?;
+    if let Some(obj) = icon {
+        cargo.arg("--").arg(format!("-Clink-arg={}", obj.display()));
+    }
+    match cargo.status().map_err(|e| e.to_string())?.success() {
+        true => Ok(()),
+        false => Err(format!("the build of {STUB} failed")),
+    }
+}
+
 /// The release binary `name` of package `pkg`, built for `cross` (None:
 /// this machine); `link`: an object its link takes too (the exe's icon);
 /// `features`: what the app's aio.toml turns on ([`shell_features`]);
@@ -854,6 +876,9 @@ fn compile(
         look,
         web.as_deref(),
     )?;
+    if windows && cfg.build.runtime == aio::config::RuntimeFrom::Shared {
+        stub(cross, exe_icon.as_deref())?;
+    }
     let bytes = std::fs::metadata(&binary).map_err(|e| format!("{}: {e}", binary.display()))?.len();
     if cfg.app.version.is_some()
         && !crate::version::carried(&std::fs::read(&binary).map_err(|e| e.to_string())?, &app.version)
@@ -907,20 +932,19 @@ fn pack(b: &Built) -> Result<PathBuf, String> {
             }
             "windows" => {
                 whole(&out, |part| crate::bundle::windows_zip(app, binary, b.runtime.as_deref(), part))?;
-                // The one-click download beside it (`aio_shell::oneclick`),
-                // carrying the runtime of an offline build.
+                // The one-click download beside it (`aio_shell::oneclick`):
+                // compressed behind the stub `compile` built beside the
+                // binary, or carrying the runtime of an offline build (zipped
+                // already, and unpacked by the exe itself).
                 whole(&out.with_extension("exe"), |exe| {
-                    match &b.runtime {
-                        None => std::fs::copy(binary, exe).map(drop),
-                        Some(rt) => std::fs::write(
-                            exe,
-                            aio_shell::oneclick::with_runtime(
-                                &std::fs::read(binary).map_err(|e| e.to_string())?,
-                                &crate::bundle::runtime_zip(rt)?,
-                            ),
-                        ),
-                    }
-                    .map_err(|e| e.to_string())
+                    let read = |p: &Path| std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()));
+                    let stub = binary.with_file_name(format!("{STUB}.exe"));
+                    let file = match &b.runtime {
+                        Some(rt) => aio_shell::oneclick::with_runtime(&read(binary)?, &crate::bundle::runtime_zip(rt)?),
+                        None if stub.is_file() => aio_config::oneclick::pack(&read(&stub)?, &b.app.id, &read(binary)?),
+                        None => read(binary)?,
+                    };
+                    std::fs::write(exe, file).map_err(|e| e.to_string())
                 })?;
             }
             _ => whole(&out, |part| tar_bundle(b, &bundle_name(app, p), &staging, part, true))?,
