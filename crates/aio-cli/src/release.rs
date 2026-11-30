@@ -343,10 +343,12 @@ fn one(
     )?;
     if let Some(k) = aio {
         let port_of = b.cfg.app.port_of.as_deref().unwrap_or_default();
+        let at = ask.dir.unwrap_or(&b.dist).join("aio").join(channel);
         // aio's binary name: what its one-click `.exe` looks for in its folder.
-        let bin = match ask.aio_binary {
-            Some(n) => n.to_string(),
-            None => crate::aio_release::binary_name(&b.cfg.app.name)?,
+        let bin = match (ask.aio_binary, b.platform.os) {
+            (Some(n), _) => n.to_string(),
+            (None, "windows") => crate::aio_release::windows_binary(&at, &b.cfg.app.name, port_of)?,
+            (None, _) => port_of.to_string(),
         };
         let made = b.dist.join(format!(".{}-aio", b.app.id));
         _ = std::fs::remove_dir_all(&made);
@@ -369,7 +371,6 @@ fn one(
             }
             (os, _) => return Err(format!("--aio-key: aio's {os} update is sealed by a Mac: release it on one")),
         };
-        let at = ask.dir.unwrap_or(&b.dist).join("aio").join(channel);
         let laid = crate::aio_release::lay_out(&manifest.release, port_of, artifact, &at, k);
         _ = std::fs::remove_dir_all(&made);
         all.extend(laid?.iter().map(|p| p.display().to_string()));

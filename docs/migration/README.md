@@ -834,9 +834,12 @@ port, on the same data, with aio's rollback if it never comes up.
    cells it reads as aio's data gate reads them. `--appimage` for an
    AppImage install, `--windows` for a Windows one; a macOS one is
    released on a Mac, which seals the `.app`. A Windows folder names
-   the binary as aio did, its title spelled as aio spells it (`[app]
-   name`; `--aio-binary <name>` when aio's differs: a target's own
-   `name`, a non-ASCII title).
+   the binary as aio did (aio's one-click `.exe` looks for it): ax
+   reads the name from the aio app's release already in
+   `<dir>/aio/<channel>/` (lay the port out over a copy of the channel),
+   else takes `[app] name` spelled as aio spells a title when that is
+   the appId too, and otherwise refuses rather than guess;
+   `--aio-binary <name>` overrides it.
 3. Upload `aio/<channel>/` where the aio app's `updates.source` points,
    files before the manifest, as `aio ship` would.
 

@@ -162,8 +162,9 @@ version may break things.
 - aio's own updater installs an aio app's port: `ax release <app>
   --aio-key <aio key file>` also lays the port out as the aio app's
   release (`aio/<channel>/`: aio's signed format-3 manifest, the data its
-  cells read; a Windows port as aio's folder, its binary named as aio
-  names it, `--aio-binary` where that isn't `[app] name`; a macOS port as
+  cells read; a Windows port as aio's folder, its binary named as the
+  aio app's release already in the channel names it, refused rather than
+  guessed when none says (`--aio-binary` overrides); a macOS port as
   aio's sealed `.app.tar.gz`, released on a Mac), and a port (ax turns on
   the shell's new `port` feature) takes aio's handover as an aio build
   does: the relaunch wait, the boot count of `update-pending.json`, the

@@ -4,6 +4,7 @@
 //! newer version of itself. Laid out in `<dir>/aio/<channel>/`, the tree an
 //! aio app's `updates.source` points at: `<os>-<arch>.json` (aio's words:
 //! `linux`, `windows`, `darwin`; `x86_64`, `aarch64`) beside the artifact.
+use aio::serde_json::Value;
 use aio::update as up;
 use base64::Engine;
 use std::path::{Path, PathBuf};
@@ -137,16 +138,68 @@ pub fn manifest(r: &Release, key: &Key) -> Result<aio::serde_json::Value, String
     Ok(m)
 }
 
-/// aio's binary name for a title (its `slugify`, aio's `binaryName`):
-/// lowercase, each run of other characters one dash. aio spells a
-/// non-ASCII title with a hash: that one is given (`--aio-binary`).
-pub fn binary_name(title: &str) -> Result<String, String> {
-    if !title.is_ascii() {
-        return Err(format!("--aio-key: \"{title}\" isn't ASCII: give aio's binary name, --aio-binary <name>"));
-    }
-    let lower = title.to_ascii_lowercase();
+/// aio's spelling of a title as a binary name (its `slugify`): lowercase,
+/// each run of other characters one dash; none for a non-ASCII title
+/// (aio adds a hash of it).
+fn slug(title: &str) -> Option<String> {
+    let lower = title.is_ascii().then(|| title.to_ascii_lowercase())?;
     let words: Vec<&str> = lower.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect();
-    Ok(if words.is_empty() { "myapp".into() } else { words.join("-") })
+    Some(if words.is_empty() { "myapp".into() } else { words.join("-") })
+}
+
+/// The binary name in an aio Windows release (pure): its zip's top-level
+/// `.exe` when the zip is at hand (`exes`), else the artifact's name, which
+/// aio writes `<binary>-<version>-win-<arch>.zip` (or `.exe`, the
+/// one-click download).
+fn binary_in(m: &Value, exes: &[String]) -> Option<String> {
+    if let [one] = exes {
+        return one.strip_suffix(".exe").map(str::to_string);
+    }
+    let (url, version) = (m["url"].as_str()?, m["version"].as_str()?);
+    let file = url.rsplit('/').next()?;
+    let stem = file.strip_suffix(".zip").or_else(|| file.strip_suffix(".exe"))?;
+    let stem = stem.strip_suffix("-win-x64").or_else(|| stem.strip_suffix("-win-arm64"))?;
+    let bin = stem.strip_suffix(&format!("-{version}")).unwrap_or(stem);
+    (!bin.is_empty()).then(|| bin.to_string())
+}
+
+/// The top-level `.exe` files of the zip `file`.
+fn zip_exes(file: &Path) -> Vec<String> {
+    let Ok(mut z) = std::fs::File::open(file).map_err(drop).and_then(|f| zip::ZipArchive::new(f).map_err(drop)) else {
+        return vec![];
+    };
+    (0..z.len())
+        .filter_map(|i| z.by_index(i).ok()?.name().ok().map(|n| n.to_string()))
+        .filter(|n| !n.contains('/') && n.to_ascii_lowercase().ends_with(".exe"))
+        .collect()
+}
+
+/// The name aio's one-click `.exe` looks for in a Windows install: what the
+/// aio app's release already in `channel` (the folder this release goes
+/// into) says, else the title's spelling when it is the appId's too (aio's
+/// name for an app with no title of its own). Never a guess: anything else
+/// is refused, naming `--aio-binary`.
+pub fn windows_binary(channel: &Path, title: &str, app_id: &str) -> Result<String, String> {
+    for kind in ["windows-x86_64.electron-zip.json", "windows-x86_64.json"] {
+        let Some(m) =
+            std::fs::read(channel.join(kind)).ok().and_then(|b| aio::serde_json::from_slice::<Value>(&b).ok())
+        else {
+            continue;
+        };
+        let file = m["url"].as_str().and_then(|u| u.rsplit('/').next()).map(|f| channel.join(f));
+        if let Some(bin) = binary_in(&m, &file.map(|f| zip_exes(&f)).unwrap_or_default()) {
+            return Ok(bin);
+        }
+    }
+    match slug(title) {
+        Some(s) if s == app_id => Ok(s),
+        _ => Err(format!(
+            "--aio-key: which name aio gave the app's binary isn't known: no aio release for Windows in {} to read it from, \
+             and [app] name \"{title}\" isn't spelled as the appId \"{app_id}\". Put the aio app's current \
+             windows-x86_64.electron-zip.json there (from its channel), or name it: --aio-binary <name>",
+            channel.display()
+        )),
+    }
 }
 
 /// aio's words for a platform: its `Deno.build.os` and `.arch`.
@@ -322,13 +375,33 @@ console.log(JSON.stringify({ verified: v, versions, decided: d.kind }));
         assert_eq!(v["decided"], "offer", "{v}");
     }
 
-    /// aio's `slugify`: "ex-updates", "My  Notes!" → "my-notes", "" → "myapp".
+    /// aio's Windows release in the channel names the binary: its zip's
+    /// `.exe`, else its artifact's name; with none, the title's spelling only
+    /// when the appId agrees, else a refusal that names `--aio-binary`.
     #[test]
-    fn the_binary_is_named_as_aio_names_it() {
-        assert_eq!(binary_name("ex-updates").unwrap(), "ex-updates");
-        assert_eq!(binary_name("My  Notes!").unwrap(), "my-notes");
-        assert_eq!(binary_name("--").unwrap(), "myapp");
-        assert!(binary_name("Über").unwrap_err().contains("--aio-binary"));
+    fn the_binary_is_read_from_aios_release_never_guessed() {
+        let d = tempfile::tempdir().unwrap();
+        let ch = d.path();
+        let refused = windows_binary(ch, "Notes Pro", "notes").unwrap_err();
+        assert!(refused.contains("--aio-binary") && refused.contains("windows-x86_64.electron-zip.json"), "{refused}");
+        assert_eq!(windows_binary(ch, "Notes", "notes").unwrap(), "notes", "title and appId agree");
+        assert!(windows_binary(ch, "Über", "uber").is_err(), "aio hashes a non-ASCII title");
+        // aio's manifest (aio ship's fixture shape): the artifact's name says it.
+        let m = aio::serde_json::json!({ "manifestVersion": 3, "name": "notes", "version": "1.4.0",
+            "target": "electron-zip", "url": "notes-pro-1.4.0-win-x64.zip" });
+        std::fs::write(ch.join("windows-x86_64.electron-zip.json"), m.to_string()).unwrap();
+        assert_eq!(windows_binary(ch, "Notes Pro", "notes").unwrap(), "notes-pro");
+        // The zip at hand: its own `.exe` wins over the name.
+        let mut z = zip::ZipWriter::new(std::fs::File::create(ch.join("notes-pro-1.4.0-win-x64.zip")).unwrap());
+        for f in ["np.exe", "run.bat", "electron/electron.exe"] {
+            z.start_file(f, zip::write::SimpleFileOptions::default()).unwrap();
+        }
+        z.finish().unwrap();
+        assert_eq!(windows_binary(ch, "Notes Pro", "notes").unwrap(), "np");
+        // The one-click download's manifest, no version in its name.
+        let one = aio::serde_json::json!({ "version": "1.4.0", "url": "https://x.example/prod/notes-pro-win-x64.exe" });
+        assert_eq!(binary_in(&one, &[]).as_deref(), Some("notes-pro"));
+        assert_eq!(slug("My  Notes!").as_deref(), Some("my-notes"));
     }
 
     #[test]
