@@ -86,7 +86,8 @@ impl<I: 'static> Rule<I, String> {
         self.check(move |s| s.chars().count() <= n, msg)
     }
 
-    /// Refused with `msg` unless it reads as an email (`a@b.c`, no spaces).
+    /// Refused with `msg` unless it reads as an email (`ada.l@x.io`; as
+    /// Valibot's `email()` checks it).
     pub fn email(self, msg: impl Into<String>) -> Self {
         self.check(|s| email(s), msg)
     }
@@ -105,13 +106,14 @@ impl<I: 'static, N: PartialOrd + 'static> Rule<I, N> {
     }
 }
 
-/// `s` reads as an email: `a@b.c`, no spaces.
+/// `s` reads as an email: dot-separated words (letters, digits, `_+-`) `@`
+/// a host whose last label is two letters or more (Valibot's `email()`).
 pub(super) fn email(s: &str) -> bool {
     let (user, host) = s.split_once('@').unwrap_or_default();
-    !user.is_empty()
-        && !s.contains(char::is_whitespace)
-        && host.split('.').count() > 1
-        && host.split('.').all(|p| !p.is_empty())
+    let tld = host.rsplit_once('.').map(|(_, t)| t);
+    user.split('.').all(|w| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || "_+-".contains(c)))
+        && host.split(['.', '-']).all(|w| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric()))
+        && tld.is_some_and(|t| t.len() > 1 && t.chars().all(|c| c.is_ascii_alphabetic()))
 }
 
 /// What a schema's parse sees: the values, and the problems so far.

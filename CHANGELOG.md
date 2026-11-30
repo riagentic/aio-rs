@@ -171,6 +171,18 @@ version may break things.
   `\p{Alphabetic}`, `\p{Lowercase}`, Zod's emoji ones, ...), as
   ECMAScript does; ArkType's ISO date and Zod's `z.emoji()` were refused
   ([forms](docs/ui/forms.md#one-schema-with-a-typescript-client-json-schema)).
+- `Schema::json` reads every keyword Zod 4, Valibot 1 and ArkType 2 write:
+  nested objects and lists of them, unions (`anyOf`, `oneOf`), `allOf`
+  (Zod's several `.regex`), `$ref` to `#` and `$defs` (a tree too),
+  `prefixItems`, `propertyNames`, `minProperties`, `maxProperties`,
+  OpenAPI's `nullable`, and any `format` beside its `pattern` (Zod's
+  `cuid2`, `ulid`, `e164`, `base64`, ...). It agrees with each library on
+  a few hundred values (`tests/fixtures/forms`, made by the libraries),
+  but where it says otherwise on purpose, listed on the page. A union's
+  problem is the one of the alternative that got furthest. ArkType's
+  `message` is read as the field's message, and the page has the Zod and
+  Valibot exports that carry their own messages
+  ([forms](docs/ui/forms.md#the-librarys-own-messages)).
 - `AIORT_ELECTRON_ARGS` takes `--disable-gpu-vsync` and
   `--disable-frame-rate-limit`: a 3D page's frames as fast as the GPU
   draws them, to measure it (the limit is what paces
@@ -440,6 +452,12 @@ version may break things.
 - **Breaking:** `aio::paths::FLAGS` is `[&str; 22]`: aio's updater's
   `--__aio-relaunch-after=` is a launch flag a port takes (an app's own
   parser never sees it). `&aio::paths::FLAGS[..]` fits either.
+- A form's email check (`Rule::email`, `format: "email"` with no
+  `pattern`) is Valibot's: dot-separated words `@` a host whose last
+  label is two letters or more. `a@b.c`, `.a@x.io` and `a..b@x.io`
+  passed. A `uri` with `//` needs a host (`http://` passed); a
+  `date-time` needs its seconds, a `time` may leave them out (Valibot's
+  `isoTime()`).
 - **Breaking:** `aio::page::KEYS` is gone: the page script that copied a
   key pressed on `<body>` to the app root (air routes it now, above).
 - A dev build's problems badge shrinks to a dot 5 s after the last new
@@ -822,6 +840,9 @@ version may break things.
   checked by `^[a-z]*$`, or Zod's email pattern. The matcher keeps its
   stack on the heap now, and a pattern that backtracks without end gives
   up as no match after 10 million steps instead of hanging the page.
+- `Schema::json` named a problem by the JSON name (`firstName`), so the
+  input bound to `field!(first_name)` never showed it (serde's
+  `rename_all`): a problem is on the Rust field now.
 - `ax start` (and `restart`, `watch`) built the app without its build
   steps, so it started a stale page bundle: an edit under an island's
   sources never showed. `ax test` ran only the `[build.islands]` steps.

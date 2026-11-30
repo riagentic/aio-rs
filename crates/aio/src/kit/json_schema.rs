@@ -4,11 +4,12 @@
 //! `toJsonSchema()`), so one file serves the TypeScript client and the Rust
 //! form. Read once (`include_str!` at build time, or a file at run time);
 //! a keyword it can't check is refused there, never skipped.
+use super::forms::Problems;
 use super::pattern::Pattern;
 use super::schema::{Parse, Schema};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 /// What only describes (no rule to check).
@@ -23,6 +24,22 @@ const NOTES: &[&str] = &[
     "deprecated",
     "$schema",
     "$id",
+    "$anchor",
+    // An annotation in JSON Schema 2020-12; Zod writes the check as a `pattern` too.
+    "contentEncoding",
+];
+
+/// The formats checked when the schema has no `pattern` of its own (Valibot's).
+const FORMATS: &[(&str, &str)] = &[
+    ("email", "email address"),
+    ("uri", "URL"),
+    ("url", "URL"),
+    ("uuid", "UUID"),
+    ("date", "date"),
+    ("date-time", "date and time"),
+    ("time", "time"),
+    ("ipv4", "IPv4 address"),
+    ("ipv6", "IPv6 address"),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -32,15 +49,22 @@ enum Ty {
     Integer,
     Bool,
     List,
+    Object,
     Null,
 }
+
+/// What is said of a value that fails: the message, and how far it got
+/// (0: the wrong type, 1: not the literal asked for or a field missing,
+/// 2: anything else),
+/// which picks the alternative a union's message comes from.
+type Fail = (String, u8);
 
 #[derive(Debug, Default)]
 struct Check {
     types: Vec<Ty>,
     min_len: Option<u64>,
     max_len: Option<u64>,
-    pattern: Option<Pattern>,
+    patterns: Vec<Pattern>,
     format: Option<&'static str>,
     min: Option<Value>,
     max: Option<Value>,
@@ -49,10 +73,24 @@ struct Check {
     multiple_of: Option<f64>,
     one_of: Option<Vec<Value>>,
     items: Option<Box<Check>>,
+    prefix: Vec<Check>,
     min_items: Option<u64>,
     max_items: Option<u64>,
     unique: bool,
-    /// `errorMessage` (ajv-errors): one for all, or one per keyword.
+    props: Vec<(&'static str, Check)>,
+    required: Vec<String>,
+    /// `additionalProperties`: none (any), `false` (dropped), or their rule.
+    extra: Option<Option<Box<Check>>>,
+    keys: Option<Box<Check>>,
+    min_props: Option<u64>,
+    max_props: Option<u64>,
+    /// `anyOf` / `oneOf` (`exactly_one`).
+    any: Vec<Check>,
+    exactly_one: bool,
+    /// `allOf`, and a `$ref` (`#`, `#/$defs/..`) beside other keywords.
+    all: Vec<Check>,
+    refer: Option<String>,
+    /// `errorMessage` (ajv-errors): one for all, or one per keyword; ArkType's `message`.
     says: Option<Value>,
 }
 
@@ -86,18 +124,28 @@ fn ty(t: &str) -> Result<Ty, String> {
         "integer" => Ty::Integer,
         "boolean" => Ty::Bool,
         "array" => Ty::List,
+        "object" => Ty::Object,
         "null" => Ty::Null,
-        t => return Err(format!("type {t}: a form field is a string, number, integer, boolean, array or null")),
+        t => return Err(format!("type {t}: not a JSON Schema type")),
     })
 }
 
-/// One field's rules (`at`: its name, for what is refused).
-fn check(s: &Value, at: &str) -> Result<Check, String> {
-    let o = s.as_object().ok_or_else(|| format!("{at}: not a schema"))?;
+fn list<'a>(v: &'a Value, at: &str) -> Result<&'a Vec<Value>, String> {
+    v.as_array().ok_or_else(|| format!("{at}: a list"))
+}
+
+/// A schema's rules (`at`: where, for what is refused; `refs`: each `$ref` met).
+fn check(s: &Value, at: &str, refs: &mut Vec<(String, String)>) -> Result<Check, String> {
     let mut c = Check::default();
+    let o = match s {
+        Value::Bool(true) => return Ok(c),
+        s => s.as_object().ok_or_else(|| format!("{at}: not a schema"))?,
+    };
+    let mut format = None;
     for (k, v) in o {
         let k = k.as_str();
         let at = format!("{at}: {k}");
+        let mut sub = |v: &Value| check(v, &at, refs);
         match k {
             _ if NOTES.contains(&k) => {}
             "type" => {
@@ -108,17 +156,15 @@ fn check(s: &Value, at: &str) -> Result<Check, String> {
                     t => vec![ty(t.as_str().unwrap_or_default())?],
                 }
             }
+            // OpenAPI 3.0 (Zod's `target: "openapi-3.0"`).
+            "nullable" if v == true => c.types.push(Ty::Null),
+            "nullable" => {}
             "minLength" => c.min_len = Some(count(v, &at)?),
             "maxLength" => c.max_len = Some(count(v, &at)?),
-            "pattern" => {
-                c.pattern = Some(Pattern::new(v.as_str().unwrap_or_default()).map_err(|e| format!("{at}: {e}"))?)
-            }
-            "format" => {
-                const KNOWN: &[&str] = &["email", "uri", "url", "uuid", "date", "date-time", "time", "ipv4", "ipv6"];
-                let f = v.as_str().unwrap_or_default();
-                c.format =
-                    Some(KNOWN.iter().find(|k| **k == f).ok_or_else(|| format!("{at} {f}: not one aio-rs checks"))?);
-            }
+            "pattern" => c.patterns.push(
+                Pattern::new(v.as_str().ok_or_else(|| format!("{at}: a text"))?).map_err(|e| format!("{at}: {e}"))?,
+            ),
+            "format" => format = Some(v.as_str().ok_or_else(|| format!("{at}: a text"))?),
             "minimum" => c.min = Some(num(v, &at)?),
             "maximum" => c.max = Some(num(v, &at)?),
             "exclusiveMinimum" => c.xmin = Some(num(v, &at)?),
@@ -126,30 +172,112 @@ fn check(s: &Value, at: &str) -> Result<Check, String> {
             "multipleOf" => {
                 c.multiple_of = Some(v.as_f64().filter(|m| *m > 0.0).ok_or_else(|| format!("{at}: more than 0"))?)
             }
-            "enum" => c.one_of = Some(v.as_array().ok_or_else(|| format!("{at}: a list"))?.clone()),
+            "enum" => c.one_of = Some(list(v, &at)?.clone()),
             "const" => c.one_of = Some(vec![v.clone()]),
-            "items" => c.items = Some(Box::new(check(v, &at)?)),
+            "items" if v.is_array() => c.prefix = list(v, &at)?.iter().map(sub).collect::<Result<_, _>>()?,
+            "items" | "additionalItems" => c.items = Some(Box::new(sub(v)?)),
+            "prefixItems" => c.prefix = list(v, &at)?.iter().map(sub).collect::<Result<_, _>>()?,
             "minItems" => c.min_items = Some(count(v, &at)?),
             "maxItems" => c.max_items = Some(count(v, &at)?),
             "uniqueItems" => c.unique = v.as_bool().unwrap_or_default(),
-            "errorMessage" => c.says = Some(v.clone()),
-            // `X | null` (Zod's `.nullable()`): X's rules, and null.
-            "anyOf" | "oneOf" => {
-                let alts = v.as_array().ok_or_else(|| format!("{at}: a list"))?;
-                let null = |s: &Value| {
-                    s.get("type").and_then(Value::as_str) == Some("null") && s.as_object().is_some_and(|o| o.len() == 1)
-                };
-                let [one] = alts.iter().filter(|s| !null(s)).collect::<Vec<_>>()[..] else {
-                    return Err(format!("{at}: only `one schema or null` (a nullable field)"));
-                };
-                let inner = check(one, &at)?;
-                let types = std::mem::take(&mut c.types);
-                c = Check { types: inner.types.iter().copied().chain(types).chain([Ty::Null]).collect(), ..inner };
+            "properties" => {
+                let props = v.as_object().ok_or_else(|| format!("{at}: not an object"))?;
+                c.props = props
+                    .iter()
+                    .map(|(n, s)| Ok((named(n), check(s, &format!("{at}.{n}"), refs)?)))
+                    .collect::<Result<_, String>>()?;
             }
-            k => return Err(format!("{at}: `{k}` is not a keyword aio-rs checks: no field rule may be skipped")),
+            "required" => c.required = list(v, &at)?.iter().filter_map(Value::as_str).map(str::to_string).collect(),
+            "additionalProperties" => {
+                c.extra = Some(match v {
+                    Value::Bool(false) => None,
+                    v => Some(Box::new(sub(v)?)),
+                })
+            }
+            "propertyNames" => c.keys = Some(Box::new(sub(v)?)),
+            "minProperties" => c.min_props = Some(count(v, &at)?),
+            "maxProperties" => c.max_props = Some(count(v, &at)?),
+            "anyOf" | "oneOf" => {
+                c.any = list(v, &at)?.iter().map(sub).collect::<Result<_, _>>()?;
+                c.exactly_one = k == "oneOf";
+            }
+            "allOf" => c.all.extend(list(v, &at)?.iter().map(sub).collect::<Result<Vec<_>, _>>()?),
+            "$ref" => {
+                let to = v.as_str().ok_or_else(|| format!("{at}: a text"))?.to_string();
+                refs.push((to.clone(), at));
+                c.all.push(Check { refer: Some(to), ..Check::default() });
+            }
+            "errorMessage" => c.says = Some(v.clone()),
+            "message" if v.is_string() => c.says = c.says.take().or(Some(v.clone())),
+            k => return Err(format!("{at}: `{k}` is not a keyword aio-rs checks: no rule may be skipped")),
         }
     }
+    // A `pattern` beside a `format` is the library's own check of it (Zod's,
+    // ArkType's): the format is then only its name.
+    let patterned = !c.patterns.is_empty() || c.all.iter().any(|a| !a.patterns.is_empty());
+    if let Some(f) = format.filter(|_| !patterned) {
+        let known = FORMATS.iter().find(|(k, _)| *k == f);
+        c.format = Some(known.ok_or_else(|| format!("{at}: format {f}: not one aio-rs checks"))?.0);
+    }
     Ok(c)
+}
+
+/// A JSON Schema read: its rules by `$ref` (`#`: the form's object).
+struct Doc {
+    defs: HashMap<String, Check>,
+}
+
+/// The rules a `$ref` names that run on the same value (not a field's, an item's).
+fn same_value<'a>(c: &'a Check, out: &mut Vec<&'a str>) {
+    out.extend(c.refer.as_deref());
+    c.all.iter().chain(&c.any).for_each(|a| same_value(a, out));
+}
+
+fn doc(text: &str) -> Result<Doc, String> {
+    let s: Value = serde_json::from_str(text).map_err(|e| format!("JSON Schema: {e}"))?;
+    let mut top = s.as_object().ok_or("JSON Schema: not an object")?.clone();
+    let mut refs = vec![];
+    let mut defs = HashMap::new();
+    for key in ["$defs", "definitions"] {
+        for (n, d) in top.remove(key).as_ref().and_then(Value::as_object).into_iter().flatten() {
+            let at = format!("#/{key}/{n}");
+            defs.insert(at.clone(), check(d, &format!("JSON Schema {at}"), &mut refs)?);
+        }
+    }
+    let root = check(&Value::Object(top), "JSON Schema", &mut refs)?;
+    defs.insert("#".into(), root);
+    if let Some((to, at)) = refs.iter().find(|(to, _)| !defs.contains_key(to)) {
+        return Err(format!("{at} {to}: not a `#`, `#/$defs/..` or `#/definitions/..` of this schema"));
+    }
+    // A `$ref` loop on one value would never end: refused here.
+    for start in defs.keys() {
+        let (mut seen, mut todo) = (HashSet::new(), vec![start.as_str()]);
+        while let Some(at) = todo.pop() {
+            let mut next = vec![];
+            same_value(&defs[at], &mut next);
+            if next.contains(&start.as_str()) {
+                return Err(format!("JSON Schema {start}: a $ref loop that checks nothing"));
+            }
+            todo.extend(next.into_iter().filter(|n| seen.insert(*n)));
+        }
+    }
+    // A rule beside the fields (a union, an `allOf`, an `enum`) would go unchecked: refused.
+    let top = &defs["#"];
+    let plain = |c: &Check| c.any.is_empty() && c.one_of.is_none() && c.types.iter().all(|t| *t == Ty::Object);
+    let form = form_of(&defs);
+    if form.props.is_empty() || !form.all.is_empty() || !plain(form) || !plain(top) {
+        return Err("JSON Schema: not a form's: one object, its fields in `properties`".into());
+    }
+    Ok(Doc { defs })
+}
+
+/// The form's object: the top, or the one its lone `$ref` names.
+fn form_of(defs: &HashMap<String, Check>) -> &Check {
+    let top = &defs["#"];
+    match &top.all[..] {
+        [Check { refer: Some(r), .. }] if top.props.is_empty() => &defs[r],
+        _ => top,
+    }
 }
 
 /// The message for a broken `keyword`: the schema's own (`errorMessage`), else `plain`.
@@ -168,14 +296,22 @@ fn show(v: &Value) -> String {
     }
 }
 
-/// `v` as the field's type: a form holds text, so `"36"` is 36 for a
-/// number, `""` is no value unless the field is text (pure).
-fn coerce(c: &Check, v: Value) -> Result<Option<Value>, String> {
+impl Check {
+    fn nullable(&self, d: &Doc) -> bool {
+        self.types.contains(&Ty::Null)
+            || self.one_of.as_ref().is_some_and(|e| e.contains(&Value::Null))
+            || self.any.iter().any(|a| a.nullable(d))
+            || self.refer.as_ref().is_some_and(|r| d.defs[r].nullable(d))
+    }
+}
+
+/// `v` as `c`'s type: a form holds text, so `"36"` is 36 for a number,
+/// `""` is no value unless the field is text (pure).
+fn coerce(c: &Check, v: Value) -> Result<Option<Value>, Fail> {
     let wants = |t| c.types.is_empty() || c.types.contains(&t);
+    let wrong = |plain: &str| (said(c, "type", plain.into()), 0);
     Ok(match v {
         Value::Null => None,
-        // An empty input of a nullable field (Zod's `.nullable()`) is null.
-        Value::String(s) if s.trim().is_empty() && c.types.contains(&Ty::Null) => None,
         // An untyped `enum` (Valibot's `picklist([1, 2])`): the text is the
         // member it spells, a number or a boolean as well as a string.
         Value::String(s) if c.types.is_empty() && c.one_of.is_some() => {
@@ -191,103 +327,82 @@ fn coerce(c: &Check, v: Value) -> Result<Option<Value>, String> {
         Value::String(s) if wants(Ty::Text) => Some(Value::String(s)),
         Value::String(s) if s.trim().is_empty() => None,
         Value::String(s) if wants(Ty::Integer) || wants(Ty::Number) => {
-            let n: f64 = s.trim().parse().map_err(|_| said(c, "type", "A number".into()))?;
-            let n = match n.fract() == 0.0 && n.abs() < 9e15 {
-                true => Value::from(n as i64),
-                false => serde_json::Number::from_f64(n)
-                    .map(Value::Number)
-                    .ok_or_else(|| said(c, "type", "A number".into()))?,
-            };
-            Some(n)
+            let n: f64 = s.trim().parse().map_err(|_| wrong("A number"))?;
+            match n.fract() == 0.0 && n.abs() < 9e15 {
+                true => Some(Value::from(n as i64)),
+                false => Some(serde_json::Number::from_f64(n).map(Value::Number).ok_or_else(|| wrong("A number"))?),
+            }
         }
         Value::String(s) if wants(Ty::Bool) => match s.trim() {
             "true" => Some(Value::Bool(true)),
             "false" => Some(Value::Bool(false)),
-            _ => return Err(said(c, "type", "true or false".into())),
+            _ => return Err(wrong("true or false")),
         },
         v => Some(v),
     })
 }
 
-fn date(s: &str) -> bool {
-    let b = s.as_bytes();
-    let n = |r: std::ops::Range<usize>| {
-        s.get(r).filter(|d| d.bytes().all(|c| c.is_ascii_digit())).and_then(|d| d.parse::<u32>().ok())
-    };
-    let (Some(y), Some(m), Some(d)) = (n(0..4), n(5..7), n(8..10)) else { return false };
-    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-    let days = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-    b.len() == 10 && b[4] == b'-' && b[7] == b'-' && (1..=12).contains(&m) && d >= 1 && d <= days[m as usize - 1]
-}
-
-/// `HH:MM:SS(.f)` and, with `zone`, `Z` or `±HH:MM` after it.
-fn time(s: &str, zone: bool) -> bool {
-    let two = |t: &str, max: u32| {
-        t.len() == 2 && t.bytes().all(|c| c.is_ascii_digit()) && t.parse::<u32>().is_ok_and(|n| n <= max)
-    };
-    let (clock, rest) = s.split_at(s.find(['Z', 'z', '+', '-']).unwrap_or(s.len()));
-    let (hms, frac) = clock.split_once('.').unwrap_or((clock, "1"));
-    let p: Vec<&str> = hms.split(':').collect();
-    let off = match rest {
-        "" => !zone,
-        "Z" | "z" => true,
-        r => r.get(1..).and_then(|o| o.split_once(':')).is_some_and(|(h, m)| two(h, 23) && two(m, 59)),
-    };
-    p.len() == 3
-        && two(p[0], 23)
-        && two(p[1], 59)
-        && two(p[2], 60)
-        && !frac.is_empty()
-        && frac.bytes().all(|c| c.is_ascii_digit())
-        && off
-}
-
-fn formatted(f: &str, s: &str) -> bool {
-    let hex = |p: &str, n: usize| p.len() == n && p.bytes().all(|c| c.is_ascii_hexdigit());
-    match f {
-        "email" => super::schema::email(s),
-        "uri" | "url" => s.split_once(':').is_some_and(|(scheme, rest)| {
-            scheme.starts_with(|c: char| c.is_ascii_alphabetic())
-                && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
-                && !rest.is_empty()
-                && !s.contains(char::is_whitespace)
-        }),
-        "uuid" => {
-            let p: Vec<&str> = s.split('-').collect();
-            p.len() == 5 && [8, 4, 4, 4, 12].iter().zip(&p).all(|(n, p)| hex(p, *n))
+/// `v` read as `c` says: its value as the app gets it (none: no value),
+/// or why not (pure).
+fn read(d: &Doc, c: &Check, v: Value) -> Result<Option<Value>, Fail> {
+    if let Some(r) = &c.refer {
+        return read(d, &d.defs[r], v);
+    }
+    // An empty input of a nullable field (Zod's `.nullable()`) is null.
+    if matches!(&v, Value::String(s) if s.trim().is_empty()) && c.nullable(d) {
+        return Ok(None);
+    }
+    let Some(mut v) = coerce(c, v)? else { return Ok(None) };
+    for a in &c.all {
+        match read(d, a, v)? {
+            Some(x) => v = x,
+            None => return Ok(None),
         }
-        "date" => date(s),
-        "date-time" => {
-            s.len() > 11 && matches!(s.as_bytes()[10], b'T' | b't' | b' ') && date(&s[..10]) && time(&s[11..], true)
+    }
+    let v = own(d, c, v)?;
+    if c.any.is_empty() {
+        return Ok(Some(v));
+    }
+    let (mut won, mut wins, mut fails) = (None, 0, vec![]);
+    for a in &c.any {
+        match read(d, a, v.clone()) {
+            Ok(x) => {
+                wins += 1;
+                won = won.or(Some(x));
+                if !c.exactly_one {
+                    break;
+                }
+            }
+            Err(f) => fails.push(f),
         }
-        "time" => time(s, false),
-        "ipv4" => s.parse::<std::net::Ipv4Addr>().is_ok(),
-        _ => s.parse::<std::net::Ipv6Addr>().is_ok(),
+    }
+    let k = if c.exactly_one { "oneOf" } else { "anyOf" };
+    match won {
+        Some(_) if wins > 1 => Err((said(c, k, "Fits more than one of its forms".into()), 2)),
+        Some(x) => Ok(x),
+        // The alternative that got furthest says why; a tie, the union.
+        None => {
+            let best = fails.iter().map(|f| f.1).max().unwrap_or_default();
+            let mut top = fails.into_iter().filter(|f| f.1 == best);
+            match (top.next(), top.next()) {
+                (Some((m, l)), None) => Err((said(c, k, m), l)),
+                _ => Err((said(c, k, "Not an allowed value".into()), best)),
+            }
+        }
     }
 }
 
-const FORMATS: &[(&str, &str)] = &[
-    ("email", "email address"),
-    ("uri", "URL"),
-    ("url", "URL"),
-    ("uuid", "UUID"),
-    ("date", "date"),
-    ("date-time", "date and time"),
-    ("time", "time"),
-    ("ipv4", "IPv4 address"),
-    ("ipv6", "IPv6 address"),
-];
-
-/// The problems of value `v` under `c` (pure).
-fn problems(c: &Check, v: &Value) -> Vec<String> {
-    let mut out = vec![];
-    let mut no = |k: &str, plain: String| out.push(said(c, k, plain));
-    let is = |t: Ty| match (t, v) {
+/// `v` (of the right shape) checked by `c`'s own keywords; its items and
+/// fields read in turn (pure).
+fn own(d: &Doc, c: &Check, v: Value) -> Result<Value, Fail> {
+    let no = |k: &str, plain: String| Err((said(c, k, plain), 2));
+    let is = |t: Ty| match (t, &v) {
         (Ty::Text, Value::String(_))
         | (Ty::Bool, Value::Bool(_))
         | (Ty::List, Value::Array(_))
-        | (Ty::Null, Value::Null) => true,
-        (Ty::Number, Value::Number(_)) => true,
+        | (Ty::Object, Value::Object(_))
+        | (Ty::Null, Value::Null)
+        | (Ty::Number, Value::Number(_)) => true,
         (Ty::Integer, Value::Number(n)) => n.as_f64().is_some_and(|f| f.fract() == 0.0),
         _ => false,
     };
@@ -297,35 +412,36 @@ fn problems(c: &Check, v: &Value) -> Vec<String> {
             Ty::Integer | Ty::Number => "A number",
             Ty::Bool => "true or false",
             Ty::List => "A list",
+            Ty::Object => "An object",
             Ty::Text => "Text",
             Ty::Null => "Nothing",
         };
-        no("type", plain.into());
-        return out;
+        return Err((said(c, "type", plain.into()), 0));
     }
-    if let Some(e) = c.one_of.as_ref().filter(|e| !e.contains(v)) {
+    if let Some(e) = c.one_of.as_ref().filter(|e| !e.contains(&v)) {
         let k = if e.len() == 1 { "const" } else { "enum" };
-        no(k, format!("One of: {}", e.iter().map(show).collect::<Vec<_>>().join(", ")));
+        return Err((said(c, k, format!("One of: {}", e.iter().map(show).collect::<Vec<_>>().join(", "))), 1));
     }
     match v {
-        Value::String(s) => {
+        Value::String(ref s) => {
             let n = s.chars().count() as u64;
             let chars = |m: u64| if m == 1 { "character" } else { "characters" };
             if let Some(m) = c.min_len.filter(|m| n < *m) {
-                no("minLength", format!("At least {m} {}", chars(m)));
+                return no("minLength", format!("At least {m} {}", chars(m)));
             }
             if let Some(m) = c.max_len.filter(|m| n > *m) {
-                no("maxLength", format!("At most {m} {}", chars(m)));
+                return no("maxLength", format!("At most {m} {}", chars(m)));
             }
             if let Some(f) = c.format.filter(|f| !formatted(f, s)) {
                 let name = FORMATS.iter().find(|(k, _)| *k == f).map_or(f, |(_, n)| n);
-                no("format", format!("Not a valid {name}"));
+                return no("format", format!("Not a valid {name}"));
             }
-            if c.pattern.as_ref().is_some_and(|p| !p.found(s)) {
-                no("pattern", "Not in the expected form".into());
+            if c.patterns.iter().any(|p| !p.found(s)) {
+                return no("pattern", "Not in the expected form".into());
             }
+            Ok(v)
         }
-        Value::Number(n) => {
+        Value::Number(ref n) => {
             let f = n.as_f64().unwrap_or_default();
             let bounds = [
                 (&c.min, "minimum", "At least"),
@@ -343,94 +459,207 @@ fn problems(c: &Check, v: &Value) -> Vec<String> {
                     _ => f >= m,
                 };
                 if broken {
-                    no(k, format!("{says} {}", show(bv)));
+                    return no(k, format!("{says} {}", show(bv)));
                 }
             }
             if let Some(m) = c.multiple_of.filter(|m| ((f / m) - (f / m).round()).abs() > 1e-9) {
-                no("multipleOf", format!("A multiple of {m}"));
+                return no("multipleOf", format!("A multiple of {m}"));
             }
+            Ok(v)
         }
         Value::Array(a) => {
             let n = a.len() as u64;
             if let Some(m) = c.min_items.filter(|m| n < *m) {
-                no("minItems", format!("At least {m} items"));
+                return no("minItems", format!("At least {m} items"));
             }
             if let Some(m) = c.max_items.filter(|m| n > *m) {
-                no("maxItems", format!("At most {m} items"));
+                return no("maxItems", format!("At most {m} items"));
             }
-            if c.unique && a.iter().enumerate().any(|(i, x)| a[..i].contains(x)) {
-                no("uniqueItems", "No item twice".into());
+            let mut out = Vec::with_capacity(a.len());
+            for (i, x) in a.into_iter().enumerate() {
+                let Some(it) = c.prefix.get(i).or(c.items.as_deref()) else {
+                    out.push(x);
+                    continue;
+                };
+                match read(d, it, x).map_err(|(m, l)| (said(c, "items", m), l))? {
+                    Some(x) => out.push(x),
+                    None if it.nullable(d) => out.push(Value::Null),
+                    None => return Err((said(it, "required", "Required".into()), 1)),
+                }
             }
-            if let Some(p) = c.items.as_ref().and_then(|it| a.iter().flat_map(|x| problems(it, x)).next()) {
-                no("items", p);
+            if c.unique && out.iter().enumerate().any(|(i, x)| out[..i].contains(x)) {
+                return no("uniqueItems", "No item twice".into());
+            }
+            Ok(Value::Array(out))
+        }
+        Value::Object(m) => {
+            let (out, bad) = object(d, c, &m);
+            match bad.iter().map(|b| b.1.1).min() {
+                Some(l) => Err((bad.into_iter().next().map(|b| b.1.0).unwrap_or_default(), l)),
+                None => Ok(Value::Object(out)),
             }
         }
-        _ => {}
+        v => Ok(v),
     }
-    out
 }
 
-/// A JSON Schema of an object: its fields' rules, which are required.
-struct Fields {
-    fields: Vec<(&'static str, Check, bool)>,
-    /// `errorMessage.required` (ajv-errors): a field's message when it is missing.
-    missing: Map<String, Value>,
-}
+/// A problem in an object: on the field it names (none: the object as a whole).
+type Said = (Option<&'static str>, Fail);
 
-fn fields(text: &str) -> Result<Fields, String> {
-    let s: Value = serde_json::from_str(text).map_err(|e| format!("JSON Schema: {e}"))?;
-    let o = s.as_object().ok_or("JSON Schema: not an object")?;
-    let mut props = &Map::new();
-    let mut required = vec![];
-    let mut missing = Map::new();
-    for (k, v) in o {
-        match k.as_str() {
-            k if NOTES.contains(&k) => {}
-            "additionalProperties" => {}
-            "type" if v == "object" => {}
-            "properties" => props = v.as_object().ok_or("JSON Schema: properties is not an object")?,
-            "required" => required = v.as_array().into_iter().flatten().filter_map(Value::as_str).collect(),
-            "errorMessage" => missing = v.get("required").and_then(Value::as_object).cloned().unwrap_or_default(),
-            k => {
-                return Err(format!(
-                    "JSON Schema: `{k}` is not a keyword aio-rs checks on a form (one object, its fields)"
-                ));
+/// An object's fields read: what passed, and each problem by the field it
+/// is on (none: the object as a whole) (pure).
+fn object(d: &Doc, c: &Check, m: &Map<String, Value>) -> (Map<String, Value>, Vec<Said>) {
+    let (mut out, mut bad) = (Map::new(), vec![]);
+    for (name, f) in &c.props {
+        let given = m.get(*name);
+        match read(d, f, given.cloned().unwrap_or(Value::Null)) {
+            Err(e) => bad.push((Some(*name), e)),
+            // Required but nullable (Zod's `.nullable()`): an empty input is its null.
+            Ok(None) if c.required.iter().any(|r| r == name) && given.is_some() && f.nullable(d) => {
+                out.insert(name.to_string(), Value::Null);
             }
+            Ok(None) if c.required.iter().any(|r| r == name) => {
+                let own = match c.says.as_ref().and_then(|s| s.get("required")) {
+                    Some(Value::String(s)) => Some(s.clone()),
+                    Some(by) => by.get(*name).and_then(Value::as_str).map(str::to_string),
+                    None => None,
+                };
+                bad.push((Some(*name), (own.unwrap_or_else(|| said(f, "required", "Required".into())), 1)));
+            }
+            Ok(None) => {}
+            Ok(Some(v)) => _ = out.insert(name.to_string(), v),
         }
     }
-    let fields = props
-        .iter()
-        .map(|(name, s)| Ok((named(name), check(s, name)?, required.contains(&name.as_str()))))
-        .collect::<Result<_, String>>()?;
-    Ok(Fields { fields, missing })
-}
-
-impl Fields {
-    /// `values` (the form's, as JSON) checked: the app's value as JSON, or every problem (pure).
-    fn parse(&self, values: &Value) -> Result<Value, Vec<(&'static str, String)>> {
-        let mut out = Map::new();
-        let mut bad = vec![];
-        for (name, c, required) in &self.fields {
-            let given = values.get(*name);
-            match coerce(c, given.cloned().unwrap_or(Value::Null)) {
-                Err(m) => bad.push((*name, m)),
-                // Required but nullable (Zod's `.nullable()`): an empty input is its null.
-                Ok(None) if *required && given.is_some() && c.types.contains(&Ty::Null) => {
-                    out.insert(name.to_string(), Value::Null);
-                }
-                Ok(None) if *required => {
-                    let m = self.missing.get(*name).and_then(Value::as_str).map(str::to_string);
-                    bad.push((*name, m.unwrap_or_else(|| said(c, "required", "Required".into()))));
-                }
+    for r in c.required.iter().filter(|r| !c.props.iter().any(|(n, _)| n == r) && !m.contains_key(*r)) {
+        bad.push((None, (said(c, "required", format!("{r}: Required")), 1)));
+    }
+    for (k, v) in m.iter().filter(|(k, _)| !c.props.iter().any(|(n, _)| n == k)) {
+        if let Some(e) = c.keys.as_ref().and_then(|kc| read(d, kc, Value::String(k.clone())).err()) {
+            bad.push((None, e));
+        }
+        match &c.extra {
+            None => _ = out.insert(k.clone(), v.clone()),
+            Some(None) => {}
+            Some(Some(x)) => match read(d, x, v.clone()) {
+                Err(e) => bad.push((None, e)),
+                Ok(Some(v)) => _ = out.insert(k.clone(), v),
                 Ok(None) => {}
-                Ok(Some(v)) => {
-                    let p = problems(c, &v);
-                    bad.extend(p.into_iter().take(1).map(|m| (*name, m)));
-                    out.insert(name.to_string(), v);
-                }
-            }
+            },
         }
-        if bad.is_empty() { Ok(Value::Object(out)) } else { Err(bad) }
+    }
+    let n = m.len() as u64;
+    if let Some(l) = c.min_props.filter(|l| n < *l) {
+        bad.push((None, (said(c, "minProperties", format!("At least {l} entries")), 2)));
+    }
+    if let Some(l) = c.max_props.filter(|l| n > *l) {
+        bad.push((None, (said(c, "maxProperties", format!("At most {l} entries")), 2)));
+    }
+    (out, bad)
+}
+
+fn date(s: &str) -> bool {
+    let b = s.as_bytes();
+    let n = |r: std::ops::Range<usize>| {
+        s.get(r).filter(|d| d.bytes().all(|c| c.is_ascii_digit())).and_then(|d| d.parse::<u32>().ok())
+    };
+    let (Some(y), Some(m), Some(d)) = (n(0..4), n(5..7), n(8..10)) else { return false };
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let days = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    b.len() == 10 && b[4] == b'-' && b[7] == b'-' && (1..=12).contains(&m) && d >= 1 && d <= days[m as usize - 1]
+}
+
+/// `HH:MM:SS(.f)` and, with `zone`, `Z` or `±HH:MM` after it (RFC 3339);
+/// without, `HH:MM` too (Valibot's `isoTime()`, an `<input type=time>`).
+fn time(s: &str, zone: bool) -> bool {
+    let two = |t: &str, max: u32| {
+        t.len() == 2 && t.bytes().all(|c| c.is_ascii_digit()) && t.parse::<u32>().is_ok_and(|n| n <= max)
+    };
+    let (clock, rest) = s.split_at(s.find(['Z', 'z', '+', '-']).unwrap_or(s.len()));
+    let (hms, frac) = clock.split_once('.').unwrap_or((clock, "1"));
+    let p: Vec<&str> = hms.split(':').collect();
+    let off = match rest {
+        "" => !zone,
+        "Z" | "z" => true,
+        r => r.get(1..).and_then(|o| o.split_once(':')).is_some_and(|(h, m)| two(h, 23) && two(m, 59)),
+    };
+    (p.len() == 3 || p.len() == 2 && frac == "1" && !zone)
+        && two(p[0], 23)
+        && two(p[1], 59)
+        && p.get(2).is_none_or(|s| two(s, 60))
+        && !frac.is_empty()
+        && frac.bytes().all(|c| c.is_ascii_digit())
+        && off
+}
+
+fn formatted(f: &str, s: &str) -> bool {
+    let hex = |p: &str, n: usize| p.len() == n && p.bytes().all(|c| c.is_ascii_hexdigit());
+    match f {
+        "email" => super::schema::email(s),
+        "uri" | "url" => s.split_once(':').is_some_and(|(scheme, rest)| {
+            let host = rest.strip_prefix("//").map(|r| r.split(['/', '?', '#']).next().unwrap_or_default());
+            scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+                && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+                && !rest.is_empty()
+                && host != Some("")
+                && !s.contains(char::is_whitespace)
+        }),
+        "uuid" => {
+            let p: Vec<&str> = s.split('-').collect();
+            p.len() == 5 && [8, 4, 4, 4, 12].iter().zip(&p).all(|(n, p)| hex(p, *n))
+        }
+        "date" => date(s),
+        "date-time" => {
+            s.len() > 11 && matches!(s.as_bytes()[10], b'T' | b't' | b' ') && date(&s[..10]) && time(&s[11..], true)
+        }
+        "time" => time(s, false),
+        "ipv4" => s.parse::<std::net::Ipv4Addr>().is_ok(),
+        _ => s.parse::<std::net::Ipv6Addr>().is_ok(),
+    }
+}
+
+/// A form's field name as the Rust struct has it: `firstName`,
+/// `first-name` (serde's `rename_all`) are `first_name`, `userID` is
+/// `user_id`, `HTTPServer` is `http_server`.
+fn rust_name(json: &str) -> &'static str {
+    if !json.contains(|c: char| c.is_ascii_uppercase() || c == '-') {
+        return named(json);
+    }
+    if !json.contains(|c: char| c.is_lowercase()) {
+        return named(&json.to_lowercase().replace('-', "_"));
+    }
+    let (mut out, cs) = (String::new(), json.chars().collect::<Vec<_>>());
+    for (i, c) in cs.iter().enumerate() {
+        match *c {
+            '-' => out.push('_'),
+            c if c.is_ascii_uppercase() => {
+                // A word starts after a lower case letter or a digit, or at
+                // the last capital before a lower case one (`HTTPServer`).
+                let prev = i.checked_sub(1).map(|j| cs[j]);
+                let next_lower = cs.get(i + 1).is_some_and(|n| n.is_lowercase());
+                let starts = prev.is_some_and(|p| p.is_lowercase() || p.is_ascii_digit())
+                    || prev.is_some_and(|p| p.is_ascii_uppercase()) && next_lower;
+                if starts && !out.ends_with('_') {
+                    out.push('_');
+                }
+                out.push(c.to_ascii_lowercase());
+            }
+            c => out.push(c),
+        }
+    }
+    named(&out)
+}
+
+impl Doc {
+    fn form(&self) -> &Check {
+        form_of(&self.defs)
+    }
+
+    /// `values` (the form's, as JSON) read: each field that passed, and
+    /// every problem, on the field by its Rust name (pure).
+    fn parse(&self, values: &Value) -> (Map<String, Value>, Problems) {
+        let empty = Map::new();
+        let (out, bad) = object(self, self.form(), values.as_object().unwrap_or(&empty));
+        (out, bad.into_iter().map(|(n, (m, _))| (n.map_or("", rust_name), m)).collect())
     }
 }
 
@@ -438,24 +667,22 @@ impl<T: Clone + PartialEq + Serialize + 'static, O: DeserializeOwned + 'static> 
     /// The schema a JSON Schema says (Zod's `z.toJSONSchema(s)`,
     /// Valibot's `toJsonSchema(s)`, ArkType's `t.toJsonSchema()`): an
     /// object whose `properties` are the form's fields by name. Each field's
-    /// value is read as its type (a text input's `"36"` is 36), checked
-    /// (`type`, `minLength`, `maxLength`, `pattern`, `format`, `minimum`,
-    /// `maximum`, the exclusive ones, `multipleOf`, `enum`, `const`,
-    /// `items`, `minItems`, `maxItems`, `uniqueItems`, `required`, `X |
-    /// null`), and what passes is deserialized into `O`. Messages are the
-    /// schema's `errorMessage` (ajv-errors), else plain English. A keyword
-    /// it can't check is an error here, not a rule skipped.
+    /// value is read as its type (a text input's `"36"` is 36), checked by
+    /// every keyword those libraries write (nested objects and lists,
+    /// unions, `allOf`, `$ref`, ECMAScript `pattern`s, `format`s), and what
+    /// passes is deserialized into `O`. A problem is on the field by its
+    /// Rust name (`firstName` is `first_name`). Messages are the schema's
+    /// `errorMessage` (ajv-errors), else plain English. A keyword it can't
+    /// check is an error here, not a rule skipped.
     pub fn json(text: &str) -> Result<Self, String> {
-        let f = fields(text)?;
+        let doc = doc(text)?;
         Ok(Self::new(move |p: &mut Parse<T>| {
-            let values = serde_json::to_value(p.values()).unwrap_or_default();
-            match f.parse(&values) {
-                Err(bad) => {
-                    bad.into_iter().for_each(|(n, m)| p.problem(n, m));
-                    None
-                }
-                Ok(v) => serde_json::from_value(v).map_err(|e| p.problem("", e.to_string())).ok(),
+            let (out, bad) = doc.parse(&serde_json::to_value(p.values()).unwrap_or_default());
+            if !bad.is_empty() {
+                bad.into_iter().for_each(|(n, m)| p.problem(n, m));
+                return None;
             }
+            serde_json::from_value(Value::Object(out)).map_err(|e| p.problem("", e.to_string())).ok()
         }))
     }
 }
@@ -464,6 +691,20 @@ impl<T: Clone + PartialEq + Serialize + 'static, O: DeserializeOwned + 'static> 
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// A schema read, its parse as a whole.
+    struct Fields(Doc);
+
+    fn fields(text: &str) -> Result<Fields, String> {
+        doc(text).map(Fields)
+    }
+
+    impl Fields {
+        fn parse(&self, v: &Value) -> Result<Value, Problems> {
+            let (out, bad) = self.0.parse(v);
+            if bad.is_empty() { Ok(Value::Object(out)) } else { Err(bad) }
+        }
+    }
 
     /// What Zod 4 exports for its signup schema (`z.toJSONSchema`).
     const SIGNUP: &str = r#"{
@@ -589,12 +830,201 @@ mod tests {
             e(r#"{"type":"object","properties":{"a":{"format":"hostname"}}}"#)
                 .contains("hostname: not one aio-rs checks")
         );
-        assert!(e(r#"{"type":"object","properties":{"a":{"pattern":"\\p{Script=Greek}"}}}"#).contains("Script=Greek"));
-        assert!(e(r#"{"type":"object","properties":{"a":{"type":"object"}}}"#).contains("type object"));
-        assert!(e(r#"{"type":"object","$defs":{}}"#).contains("`$defs`"));
+        let a = |rule: &str| e(&format!(r#"{{"type":"object","properties":{{"a":{rule}}}}}"#));
+        assert!(a(r#"{"pattern":"\\p{Script=Greek}"}"#).contains("Script=Greek"));
+        assert!(a(r#"{"not":{}}"#).contains("`not`"));
+        assert!(a(r##"{"$ref":"#/$defs/b"}"##).contains("#/$defs/b: not"));
+        assert!(a(r#"{"type":"set"}"#).contains("type set"));
+        assert!(e(r##"{"properties":{"a":{"$ref":"#/$defs/b"}},"$defs":{"b":{"$ref":"#/$defs/c"},"c":{"anyOf":[{"$ref":"#/$defs/b"}]}}}"##).contains("loop"));
+        assert!(e(r#"{"type":"string"}"#).contains("one object"));
+        assert!(e(r#"{"properties":{"a":{}},"allOf":[{"required":["a"]}]}"#).contains("one object"));
+        assert!(e(r#"{"properties":{"a":{}},"enum":[{"a":1}]}"#).contains("one object"));
         assert!(
-            e(r#"{"type":"object","properties":{"a":{"anyOf":[{"type":"string"},{"type":"number"}]}}}"#)
-                .contains("nullable")
+            e(r##"{"$ref":"#/$defs/f","anyOf":[{}],"$defs":{"f":{"properties":{"a":{}}}}}"##).contains("one object")
+        );
+        let by_ref = fields(r##"{"$ref":"#/$defs/f","$defs":{"f":{"properties":{"a":{"type":"integer"}}}}}"##).unwrap();
+        assert_eq!(by_ref.parse(&json!({ "a": "x" })).unwrap_err(), vec![("a", "A number".to_string())]);
+        assert!(e(r#"{"properties":{"a":{}},"anyOf":[{"required":["a"]}]}"#).contains("one object"));
+    }
+
+    #[test]
+    fn nested_objects_lists_unions_and_refs_are_read_as_their_fields() {
+        let f = fields(
+            r##"{ "type": "object",
+          "properties": {
+            "addr": { "type": "object", "properties": { "zip": { "type": "integer" }, "street": { "type": "string", "minLength": 1 } },
+                      "required": ["zip", "street"], "additionalProperties": false },
+            "rows": { "type": "array", "items": { "$ref": "#/$defs/row" } },
+            "pair": { "type": "array", "prefixItems": [{ "type": "string" }, { "type": "number" }] },
+            "both": { "anyOf": [{ "type": "string", "format": "email" }, { "type": "string", "const": "" }] },
+            "kind": { "oneOf": [{ "type": "object", "properties": { "k": { "const": "a" }, "n": { "type": "number", "minimum": 1 } }, "required": ["k", "n"] },
+                                { "type": "object", "properties": { "k": { "const": "b" } }, "required": ["k"] }] },
+            "tag": { "type": "string", "allOf": [{ "pattern": "^a.*" }, { "pattern": ".*c$" }] },
+            "tree": { "$ref": "#/$defs/node" },
+            "firstName": { "type": "string", "minLength": 1 }
+          },
+          "required": ["addr", "firstName"],
+          "$defs": {
+            "row": { "type": "object", "properties": { "q": { "type": "integer", "minimum": 1 } }, "required": ["q"] },
+            "node": { "type": "object", "properties": { "name": { "type": "string", "minLength": 1 },
+                      "kids": { "type": "array", "items": { "$ref": "#/$defs/node" } } }, "required": ["name"] }
+          } }"##,
+        )
+        .unwrap();
+        let ok = json!({
+            "addr": { "zip": "12345", "street": "Main", "note": "dropped" },
+            "rows": [{ "q": "2" }], "pair": ["x", "1.5"], "both": "", "kind": { "k": "b" }, "tag": "abc",
+            "tree": { "name": "a", "kids": [{ "name": "b", "kids": [] }] }, "firstName": "Ada"
+        });
+        assert_eq!(
+            f.parse(&ok),
+            Ok(json!({
+                "addr": { "zip": 12345, "street": "Main" }, "rows": [{ "q": 2 }], "pair": ["x", 1.5], "both": "",
+                "kind": { "k": "b" }, "tag": "abc", "tree": { "name": "a", "kids": [{ "name": "b", "kids": [] }] },
+                "firstName": "Ada"
+            }))
+        );
+        let bad = json!({
+            "addr": { "zip": "x", "street": "" }, "rows": [{ "q": 0 }], "pair": [1, 2], "both": "ada@",
+            "kind": { "k": "a", "n": 0 }, "tag": "abd", "tree": { "name": "a", "kids": [{ "name": "" }] }, "firstName": ""
+        });
+        assert_eq!(
+            f.parse(&bad).unwrap_err(),
+            vec![
+                ("addr", "At least 1 character".to_string()),
+                ("both", "Not a valid email address".into()),
+                ("first_name", "At least 1 character".into()),
+                ("kind", "At least 1".into()),
+                ("pair", "Text".into()),
+                ("rows", "At least 1".into()),
+                ("tag", "Not in the expected form".into()),
+                ("tree", "At least 1 character".into()),
+            ],
+            "the furthest alternative says why; a problem is on the Rust field"
+        );
+        let none = f.parse(&json!({ "addr": { "zip": 1, "street": "x" }, "firstName": "A", "kind": { "k": "c" } }));
+        assert_eq!(none.unwrap_err(), vec![("kind", "Not an allowed value".to_string())]);
+    }
+
+    #[test]
+    fn a_problem_is_named_as_the_rust_field() {
+        let names = ["firstName", "first-name", "FIRST_NAME", "userID", "HTTPServer", "page2Url", "name"];
+        let rust: Vec<_> = names.iter().map(|n| rust_name(n)).collect();
+        assert_eq!(rust, ["first_name", "first_name", "first_name", "user_id", "http_server", "page2_url", "name"]);
+    }
+
+    #[test]
+    fn messages_are_the_schemas_own() {
+        let f = fields(
+            r#"{ "type": "object",
+          "properties": {
+            "name": { "type": "string", "minLength": 1, "maxLength": 3, "errorMessage": { "minLength": "Your name", "maxLength": "Short, please" } },
+            "nick": { "type": "string", "minLength": 2, "message": "Two letters at least" },
+            "age": { "type": "integer" }
+          },
+          "required": ["age"], "errorMessage": { "required": { "age": "Your age" } } }"#,
+        )
+        .unwrap();
+        let said = f.parse(&json!({ "name": "", "nick": "a" })).unwrap_err();
+        assert_eq!(
+            said,
+            vec![
+                ("age", "Your age".to_string()),
+                ("name", "Your name".into()),
+                ("nick", "Two letters at least".into())
+            ]
+        );
+        assert_eq!(
+            f.parse(&json!({ "name": "abcd", "age": 1 })).unwrap_err(),
+            vec![("name", "Short, please".to_string())]
+        );
+    }
+
+    /// Where `Schema::json` says otherwise on purpose: a form holds text (a
+    /// number field's `"1"` is 1); Rust's `None` is null, no value for an
+    /// optional field; a field the schema doesn't name is left out (as Zod
+    /// does, where Valibot's and ArkType's strict objects refuse it); a date
+    /// that doesn't exist is refused (Valibot checks the digits only); a
+    /// `time` may have seconds and a zone (Valibot's `isoTime()` has none).
+    const ON_PURPOSE: &[&str] = &[
+        r#"zod rows [{"q":"1"}]"#,
+        r#"valibot rows [{"q":"1"}]"#,
+        r#"arktype rows [{"q":"1"}]"#,
+        "zod maybe null",
+        "valibot maybe null",
+        r#"valibot strict {"street":"Main","zip":"12345"}"#,
+        r#"valibot strict {"street":"","zip":"12345"}"#,
+        r#"valibot strict {"street":"Main","zip":"1234"}"#,
+        r#"valibot strict {"street":"Main","x":1,"zip":"12345"}"#,
+        r#"arktype strict {"street":"Main","zip":"12345"}"#,
+        r#"arktype strict {"street":"","zip":"12345"}"#,
+        r#"arktype strict {"street":"Main","zip":"1234"}"#,
+        r#"arktype strict {"street":"Main","x":1,"zip":"12345"}"#,
+        r#"valibot born "2023-02-29""#,
+        r#"valibot at "2023-02-29T12:30:00Z""#,
+        r#"valibot clock "08:15:00""#,
+        r#"valibot clock "08:15:00.5""#,
+        r#"valibot clock "08:15:00Z""#,
+        r#"valibot clock "08:15:00+02:00""#,
+    ];
+
+    /// What each library said of each value, against what `Schema::json` says.
+    fn differs(lib: &str, fixture: &str) -> Vec<String> {
+        let probes: Vec<Value> = serde_json::from_str(fixture).unwrap();
+        let mut out = vec![];
+        for p in probes {
+            let field = p["field"].as_str().unwrap();
+            let d = doc(&p["schema"].to_string()).unwrap_or_else(|e| panic!("{lib} {field}: {e}"));
+            for case in p["cases"].as_array().unwrap() {
+                let (v, ok) = (&case[0], case[1].as_bool().unwrap());
+                let (_, bad) = d.parse(&json!({ field: v }));
+                let at = format!("{lib} {field} {v}");
+                if bad.is_empty() != ok && !ON_PURPOSE.contains(&at.as_str()) {
+                    out.push(format!("{at}: library {ok}, aio-rs {bad:?}"));
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn each_library_and_schema_json_agree_on_every_value() {
+        let mut all = differs("zod", include_str!("../../tests/fixtures/forms/zod.json"));
+        all.extend(differs("valibot", include_str!("../../tests/fixtures/forms/valibot.json")));
+        all.extend(differs("arktype", include_str!("../../tests/fixtures/forms/arktype.json")));
+        assert!(all.is_empty(), "{} differences:\n{}", all.len(), all.join("\n"));
+    }
+
+    /// Each library's own messages, carried by the exports forms.md shows.
+    #[test]
+    fn a_librarys_own_messages_are_carried_by_its_export() {
+        let all: Value = serde_json::from_str(include_str!("../../tests/fixtures/forms/messages.json")).unwrap();
+        for lib in ["zod", "valibot"] {
+            let f = fields(&all[lib].to_string()).unwrap();
+            assert_eq!(
+                f.parse(&json!({ "name": "", "email": "x", "age": "3" })).unwrap_err(),
+                vec![
+                    ("age", "18 or more".to_string()),
+                    ("email", "An email, please".into()),
+                    ("name", "Your name".into())
+                ],
+                "{lib}"
+            );
+            let said = f.parse(&json!({ "name": "abcdef", "email": "a@b.io", "age": "x" })).unwrap_err();
+            assert_eq!(
+                said,
+                vec![("age", "Your age as a number".to_string()), ("name", "Five at most".into())],
+                "{lib}"
+            );
+        }
+        let f = fields(&all["arktype"].to_string()).unwrap();
+        assert_eq!(
+            f.parse(&json!({ "name": "", "email": "x", "age": 3 })).unwrap_err(),
+            vec![
+                ("age", "18 or more".to_string()),
+                ("email", "An email, please".into()),
+                ("name", "Your name, five at most".into())
+            ]
         );
     }
 

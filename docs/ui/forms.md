@@ -298,26 +298,26 @@ unit-tested as above and can run in the cell's method too.
 aio's `useForm` took the Zod, Valibot or ArkType object as it is. Each
 of them exports it as JSON Schema (`z.toJSONSchema(s)`,
 `toJsonSchema(s)` of `@valibot/to-json-schema`, ArkType's
-`t.toJsonSchema()`), and `Schema::json` reads that file: the same rules
-check the TypeScript client and the Rust form.
+`t.toJsonSchema()`), and `Schema::json` reads that file unchanged: the
+same rules check the TypeScript client and the Rust form.
 
 ```rust
 use aio::kit::Schema;
 
 /// What the inputs hold.
 #[derive(Clone, Default, PartialEq, aio::serde::Serialize)]
-#[serde(crate = "aio::serde")]
+#[serde(crate = "aio::serde", rename_all = "camelCase")]
 pub struct Join {
-    pub name: String,
+    pub first_name: String,
     pub age: String,
     pub plan: String,
 }
 
 /// What the app sends.
 #[derive(Debug, PartialEq, aio::serde::Deserialize)]
-#[serde(crate = "aio::serde")]
+#[serde(crate = "aio::serde", rename_all = "camelCase")]
 pub struct Member {
-    pub name: String,
+    pub first_name: String,
     pub age: u8,
     pub plan: String,
 }
@@ -326,52 +326,135 @@ pub struct Member {
 const JOIN: &str = r#"{
   "type": "object",
   "properties": {
-    "name": { "type": "string", "minLength": 1, "errorMessage": "Your name, please" },
+    "firstName": { "type": "string", "minLength": 1, "errorMessage": "Your name, please" },
     "age": { "type": "integer", "minimum": 18, "maximum": 130 },
     "plan": { "enum": ["free", "pro"] }
   },
-  "required": ["name", "age", "plan"]
+  "required": ["firstName", "age", "plan"]
 }"#;
 
 # fn main() {
 let schema = Schema::<Join, Member>::json(JOIN).expect("a schema aio-rs can check");
-let ok = Join { name: "Ada".into(), age: "36".into(), plan: "pro".into() };
-assert_eq!(schema.parse(&ok), Ok(Member { name: "Ada".into(), age: 36, plan: "pro".into() }));
-let bad = Join { name: String::new(), age: "12".into(), ..ok };
+let ok = Join { first_name: "Ada".into(), age: "36".into(), plan: "pro".into() };
+assert_eq!(schema.parse(&ok), Ok(Member { first_name: "Ada".into(), age: 36, plan: "pro".into() }));
+let bad = Join { first_name: String::new(), age: "12".into(), ..ok };
 assert_eq!(
     schema.parse(&bad).unwrap_err(),
-    [("age", "At least 18".to_string()), ("name", "Your name, please".into())]
+    [("age", "At least 18".to_string()), ("first_name", "Your name, please".into())]
 );
 # }
 ```
 
 - Each property is a field of the form's values, by name; what passes
   is deserialized into the app's type, and a field that won't
-  deserialize is a problem on the form (`""`).
+  deserialize is a problem on the form (`""`). A problem is on the Rust
+  field, so `form.bind(field!(first_name))` shows `firstName`'s
+  (serde's `rename_all`: `firstName`, `first-name` are `first_name`).
 - A text input's value is read as its field's type: `"36"` is 36 for an
   `integer`, `""` is no value for a number, a boolean or a nullable field
-  (`X | null`). A missing `required` field says `Required`.
-- Checked: `type`, `minLength`, `maxLength`, `pattern` (ECMAScript:
-  classes, groups, lazy and greedy repeats, lookahead, lookbehind,
-  backreferences, `\p{L}`, `\p{N}`, `\p{Alphabetic}`, Zod's emoji
-  properties; a text of any length, and a pattern that backtracks without
-  end gives up as no match instead of hanging the page),
-  `format` (`email`, `uri`, `url`, `uuid`, `date`, `date-time`, `time`,
-  `ipv4`, `ipv6`), `minimum`, `maximum`, `exclusiveMinimum`,
-  `exclusiveMaximum`, `multipleOf`, `enum`, `const`, `items`,
-  `minItems`, `maxItems`, `uniqueItems`, `required`, `anyOf` of one
-  schema and `null`. Notes (`title`, `description`, `default`, ...) are
-  read past.
-- Any other keyword, a `\p{Script=..}` in a `pattern`, a nested
-  object or `$ref` is an error from `Schema::json`, naming it:
-  never a rule skipped. Read it once (`include_str!` builds it in; a
-  test that calls `Schema::json` fails the build's tests on such a file).
+  (`X | null`), and null (Rust's `None`) is no value. A missing
+  `required` field says `Required`. A field the schema doesn't name is
+  left out of what is parsed, as Zod does.
+- Checked: every keyword the three libraries write. `type`,
+  `minLength`, `maxLength`, `pattern` (ECMAScript: classes, groups, lazy
+  and greedy repeats, lookahead, lookbehind, backreferences, `\p{L}`,
+  `\p{N}`, `\p{Alphabetic}`, Zod's emoji properties; a text of any
+  length, and a pattern that backtracks without end gives up as no match
+  instead of hanging the page), `format` (`email`, `uri`, `url`, `uuid`,
+  `date`, `date-time`, `time`, `ipv4`, `ipv6`; beside a `pattern`, the
+  pattern is the check, as the library ran it, so Zod's `cuid2`, `ulid`,
+  `e164`, `base64`, ... are checked too), `minimum`, `maximum`,
+  `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `enum`, `const`,
+  lists (`items`, `prefixItems`, `minItems`, `maxItems`, `uniqueItems`),
+  nested objects (`properties`, `required`, `additionalProperties`,
+  `propertyNames`, `minProperties`, `maxProperties`), `anyOf`, `oneOf`,
+  `allOf`, `$ref` to `#` or `$defs` (a tree too) and OpenAPI's
+  `nullable`. Notes (`title`, `description`, `default`, ...) are read
+  past.
+- Proven against the libraries themselves: `tests/fixtures/forms` holds
+  what Zod 4, Valibot 1 and ArkType 2 export and what each says of a few
+  hundred values, and `Schema::json` agrees on every one, but where it
+  says otherwise on purpose: a number field's text is its number; a date
+  that doesn't exist (`2023-02-29`) is refused where Valibot checks the
+  digits only; a `time` may have seconds (Valibot's `isoTime()` has
+  none); a field the schema doesn't name is left out where Valibot's and
+  ArkType's strict objects refuse the value.
+- A union's problem is the one of the alternative that got furthest
+  (Zod 4's rule): `email or ""` given `ada@` says `Not a valid email
+  address`; when none got further, `Not an allowed value`.
+- Anything else (`not`, `if`, `patternProperties`, a `\p{Script=..}`, a
+  `$ref` loop) is an error from `Schema::json`, naming it: never a rule
+  skipped. Read it once (`include_str!` builds it in; a test that calls
+  `Schema::json` fails the build's tests on such a file).
 - Messages: the schema's own `errorMessage` (ajv-errors: one text, or
-  one per keyword; `errorMessage.required` at the top, by field), else
-  plain English (`At least 18`, `Not a valid email address`). Problems
-  come in the fields' name order.
-- A rule across fields or a check that waits: write that schema in Rust
-  (above); `.wait(..)` adds a waiting check to a `Schema::json` too.
+  one per keyword; `errorMessage.required` at the top, by field) or
+  ArkType's `message`, else plain English (`At least 18`, `Not a valid
+  email address`). Problems come in the fields' name order.
+
+#### The library's own messages
+
+A message written in the schema (`z.string().min(1, "Your name")`)
+isn't part of JSON Schema. These exports carry each one as
+`errorMessage`, by keyword (`tests/fixtures/forms/gen.ts` runs them, and
+a test checks what `Schema::json` then says):
+
+```ts
+// Zod: z.toJSONSchema(schema, { override: zodMessages })
+export function zodMessages({ zodSchema, jsonSchema }) {
+  const def = zodSchema._zod.def;
+  const says = {};
+  const say = (keys, error) => {
+    const m = (() => { try { return error?.(); } catch { return undefined; } })();
+    if (typeof m === "string") keys.forEach((k) => (says[k] = m));
+  };
+  // A format schema (`z.email("..")`) is its own check.
+  say(def.check === "string_format" ? ["type", "format", "pattern"] : ["type"], def.error);
+  for (const check of def.checks ?? []) {
+    const c = check._zod.def;
+    const keys = {
+      min_length: ["minLength", "minItems"],
+      max_length: ["maxLength", "maxItems"],
+      length_equals: ["minLength", "maxLength", "minItems", "maxItems"],
+      greater_than: [c.inclusive ? "minimum" : "exclusiveMinimum"],
+      less_than: [c.inclusive ? "maximum" : "exclusiveMaximum"],
+      multiple_of: ["multipleOf"],
+      string_format: ["format", "pattern"],
+    }[c.check];
+    if (keys) say(keys, c.error);
+  }
+  if (Object.keys(says).length) jsonSchema.errorMessage = says;
+}
+```
+
+```ts
+// Valibot: toJsonSchema(schema, { overrideSchema: valibotMessages, overrideAction: valibotMessages })
+export function valibotMessages({ valibotSchema, valibotAction, jsonSchema }) {
+  const it = valibotAction ?? valibotSchema;
+  const keys = valibotAction
+    ? {
+      min_length: ["minLength", "minItems"],
+      max_length: ["maxLength", "maxItems"],
+      length: ["minLength", "maxLength", "minItems", "maxItems"],
+      non_empty: ["minLength", "minItems"],
+      min_value: ["minimum"],
+      max_value: ["maximum"],
+      gt_value: ["exclusiveMinimum"],
+      lt_value: ["exclusiveMaximum"],
+      multiple_of: ["multipleOf"],
+      integer: ["type"],
+      regex: ["pattern"],
+      value: ["const"],
+    }[it.type] ?? (jsonSchema.format ? ["format"] : [])
+    : [{ picklist: "enum", enum: "enum", literal: "const" }[it.type] ?? "type"];
+  if (typeof it.message === "string") {
+    jsonSchema.errorMessage = { ...jsonSchema.errorMessage, ...Object.fromEntries(keys.map((k) => [k, it.message])) };
+  }
+  return jsonSchema;
+}
+```
+
+ArkType writes `.configure({ message: ".." })` into its export as
+`message`, which `Schema::json` reads as is.
 
 ## Rules that wait
 
