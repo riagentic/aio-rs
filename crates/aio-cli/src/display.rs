@@ -43,6 +43,19 @@ pub fn choose(asked: Option<&str>, interactive: bool, desktop: bool) -> Result<C
     }
 }
 
+/// [`choose`] for this run (`asked`, this terminal, this desktop), the
+/// cookies of displays that are gone swept first: a run that uses a display
+/// clears what a killed one left, nested or not.
+pub fn pick(asked: Option<&str>) -> Result<Choice, String> {
+    sweep_gone();
+    choose(asked, std::io::IsTerminal::is_terminal(&std::io::stdin()), desktop())
+}
+
+/// [`sweep`] of the temp folder: the displays whose lock is gone.
+fn sweep_gone() {
+    sweep(&std::env::temp_dir(), |n| Path::new(&format!("/tmp/.X{n}-lock")).exists());
+}
+
 fn on_path(exe: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(exe).is_file()))
 }
@@ -279,7 +292,7 @@ pub fn start(visible: bool, held: bool) -> Result<Nested, String> {
     // number before either server took it.
     static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _turn = ONE.lock().unwrap_or_else(|e| e.into_inner());
-    sweep(&std::env::temp_dir(), |n| Path::new(&format!("/tmp/.X{n}-lock")).exists());
+    sweep_gone();
     let all = servers(visible, desktop(), on_path("Xephyr"), on_path("Xvfb"));
     let mut why = Vec::new();
     for s in &all {

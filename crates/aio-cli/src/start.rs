@@ -155,9 +155,8 @@ fn keep_cookie(n: &mut crate::display::Nested, logs: &Path) -> Result<(), String
 /// handed to the app once it is up (it ends with its last window). An app
 /// with no `window` (a service, a command-line tool) gets none.
 fn place(asked: Option<&str>, window: bool) -> Result<(Choice, Option<crate::display::Nested>), String> {
-    use std::io::IsTerminal;
     let asked = asked.map(String::from).or_else(|| std::env::var("AIORT_DISPLAY").ok());
-    let choice = crate::display::choose(asked.as_deref(), std::io::stdin().is_terminal(), crate::display::desktop())?;
+    let choice = crate::display::pick(asked.as_deref())?;
     let nested = match choice {
         Choice::Nested if window => crate::display::nest(asked.as_deref(), "ax start", false)?,
         _ => None,

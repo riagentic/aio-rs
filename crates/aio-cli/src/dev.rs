@@ -1230,8 +1230,7 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
         eprintln!("ax dev: {name}'s window opens the DevTools protocol on 127.0.0.1:{p}");
     }
     use crate::display::Choice;
-    use std::io::IsTerminal;
-    let choice = crate::display::choose(asked.as_deref(), std::io::stdin().is_terminal(), crate::display::desktop())?;
+    let choice = crate::display::pick(asked.as_deref())?;
     // A service or a command-line tool opens no window: no display, no splash.
     let windowed = crate::build::app_of(&pkg).map_or(true, |(_, c)| c.app.mode.has_window());
     // Held for the whole run: dropped, the nested display stops.
@@ -2229,10 +2228,8 @@ fn detach(name: &str, args: &[String], plan: Option<&aio::paths::Plan>) -> Resul
     let mut cmd = Command::new(std::env::current_exe().map_err(|e| e.to_string())?);
     cmd.args(["dev", name]).args(args).stdin(std::process::Stdio::null()).stdout(file).stderr(err);
     if !args.iter().any(|a| a == "--display") {
-        use std::io::IsTerminal;
         let asked = std::env::var("AIORT_DISPLAY").ok();
-        let choice =
-            crate::display::choose(asked.as_deref(), std::io::stdin().is_terminal(), crate::display::desktop())?;
+        let choice = crate::display::pick(asked.as_deref())?;
         let word = match choice {
             crate::display::Choice::Current => "current".to_string(),
             crate::display::Choice::Nested => "isolated".to_string(),

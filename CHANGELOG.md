@@ -770,7 +770,9 @@ version may break things.
   watch sentinel (`ax-watch-*`) and its nested display's cookie
   (`aio-display-*.auth`) in the temp folder until a later run swept them:
   the handler that already passes the signal on to cargo removes them
-  first now. A SIGKILL's are still swept by the next run.
+  first now. A SIGKILL's are still swept by the next run: every `ax dev`
+  and `ax start` sweeps the cookies of displays that are gone, not only
+  one that starts a nested display.
 - Windows: a running app's `instance.lock` (and a port's
   `.aio-instance.lock`) could be deleted under it, std's open sharing
   delete, and its data folder with it: the app ran on, `ax status` said
