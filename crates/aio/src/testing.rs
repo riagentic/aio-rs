@@ -1460,45 +1460,144 @@ pub fn seeded_source<T: Cell>(seed: Value) -> crate::Source<T> {
     crate::Source::Local(Handle::new(Store::with(seeded(seed))))
 }
 
-/// Key `name` (as the DOM names it: `Enter`, `ArrowLeft`, `a`, ` `) with
-/// modifier `bits` (Alt 1, Ctrl 2, Meta 4, Shift 8) as the DevTools
-/// protocol's `Input.dispatchKeyEvent` takes it: its `key`, `code`, key
-/// code, the text it types (none when Alt, Ctrl or Meta is held) and the
-/// bits (pure). `None`: no key aio knows by that name.
+/// The keys of a US keyboard besides letters, digits and F1–F24, as the
+/// DOM names them: `key`, `code`, Windows key code. A `key`'s first row is
+/// the one it names (`-`: the main keyboard's, not the keypad's).
+const KEYS: [(&str, &str, u32); 53] = [
+    ("Enter", "Enter", 13),
+    ("Tab", "Tab", 9),
+    ("Escape", "Escape", 27),
+    ("Backspace", "Backspace", 8),
+    ("Delete", "Delete", 46),
+    ("Insert", "Insert", 45),
+    ("ArrowLeft", "ArrowLeft", 37),
+    ("ArrowUp", "ArrowUp", 38),
+    ("ArrowRight", "ArrowRight", 39),
+    ("ArrowDown", "ArrowDown", 40),
+    ("Home", "Home", 36),
+    ("End", "End", 35),
+    ("PageUp", "PageUp", 33),
+    ("PageDown", "PageDown", 34),
+    (" ", "Space", 32),
+    ("Control", "ControlLeft", 17),
+    ("Shift", "ShiftLeft", 16),
+    ("Alt", "AltLeft", 18),
+    ("Meta", "MetaLeft", 91),
+    ("Control", "ControlRight", 17),
+    ("Shift", "ShiftRight", 16),
+    ("Alt", "AltRight", 18),
+    ("Meta", "MetaRight", 92),
+    ("CapsLock", "CapsLock", 20),
+    ("NumLock", "NumLock", 144),
+    ("ScrollLock", "ScrollLock", 145),
+    ("Pause", "Pause", 19),
+    ("PrintScreen", "PrintScreen", 44),
+    ("ContextMenu", "ContextMenu", 93),
+    ("MediaPlayPause", "MediaPlayPause", 179),
+    ("MediaStop", "MediaStop", 178),
+    ("MediaTrackNext", "MediaTrackNext", 176),
+    ("MediaTrackPrevious", "MediaTrackPrevious", 177),
+    ("AudioVolumeMute", "AudioVolumeMute", 173),
+    ("AudioVolumeDown", "AudioVolumeDown", 174),
+    ("AudioVolumeUp", "AudioVolumeUp", 175),
+    ("`", "Backquote", 192),
+    ("-", "Minus", 189),
+    ("=", "Equal", 187),
+    ("[", "BracketLeft", 219),
+    ("]", "BracketRight", 221),
+    ("\\", "Backslash", 220),
+    (";", "Semicolon", 186),
+    ("'", "Quote", 222),
+    (",", "Comma", 188),
+    (".", "Period", 190),
+    ("/", "Slash", 191),
+    ("+", "NumpadAdd", 107),
+    ("-", "NumpadSubtract", 109),
+    ("*", "NumpadMultiply", 106),
+    ("/", "NumpadDivide", 111),
+    (".", "NumpadDecimal", 110),
+    ("Enter", "NumpadEnter", 13),
+];
+
+/// What Shift types on a US keycap, and the keycap's own character.
+const SHIFTED: [(char, char); 21] = [
+    ('~', '`'),
+    ('_', '-'),
+    ('+', '='),
+    ('{', '['),
+    ('}', ']'),
+    ('|', '\\'),
+    (':', ';'),
+    ('"', '\''),
+    ('<', ','),
+    ('>', '.'),
+    ('?', '/'),
+    ('!', '1'),
+    ('@', '2'),
+    ('#', '3'),
+    ('$', '4'),
+    ('%', '5'),
+    ('^', '6'),
+    ('&', '7'),
+    ('*', '8'),
+    ('(', '9'),
+    (')', '0'),
+];
+
+/// Key `name` with modifier `bits` (Alt 1, Ctrl 2, Meta 4, Shift 8) as the
+/// DevTools protocol's `Input.dispatchKeyEvent` takes it: its `key`,
+/// `code`, key code, the text it types (none when Alt, Ctrl or Meta is
+/// held) and the bits (pure). `name`: a character (`a`, `?`, `é`), a DOM
+/// key name (`Enter`, `ArrowLeft`, `F1`…`F24`, `Insert`, `MediaPlayPause`),
+/// or a `KeyboardEvent.code` (`KeyW`, `Digit1`, `Numpad7`, `NumpadAdd`,
+/// `Backquote`: the key it types on a US keyboard). `None`: no such key.
 pub fn cdp_key(name: &str, bits: u32) -> Option<Value> {
-    let named = [
-        ("Enter", 13, "\r"),
-        ("Tab", 9, ""),
-        ("Escape", 27, ""),
-        ("Backspace", 8, ""),
-        ("Delete", 46, ""),
-        ("ArrowLeft", 37, ""),
-        ("ArrowUp", 38, ""),
-        ("ArrowRight", 39, ""),
-        ("ArrowDown", 40, ""),
-        ("Home", 36, ""),
-        ("End", 35, ""),
-        ("PageUp", 33, ""),
-        ("PageDown", 34, ""),
-        (" ", 32, " "),
-    ];
-    let (code, vk, text) = match named.iter().find(|(n, ..)| *n == name) {
-        Some((n, vk, text)) => (if *n == " " { "Space".into() } else { n.to_string() }, *vk, text.to_string()),
-        None => {
-            let mut cs = name.chars();
-            let (Some(c), None) = (cs.next(), cs.next()) else { return None };
-            let up = c.to_ascii_uppercase();
-            let code = match c {
-                'a'..='z' | 'A'..='Z' => format!("Key{up}"),
-                '0'..='9' => format!("Digit{c}"),
-                _ => String::new(),
-            };
-            (code, if c.is_ascii_alphanumeric() { up as u32 } else { 0 }, c.to_string())
-        }
+    let (key, code, vk) = key_named(name)?;
+    let text = match key.as_str() {
+        "Enter" => "\r".to_string(),
+        k if k.chars().count() == 1 => key.clone(),
+        _ => String::new(),
     };
     // A modified key types nothing (Ctrl+a selects, it doesn't type "a").
     let text = if bits & 7 == 0 { text } else { String::new() };
-    Some(serde_json::json!({ "key": name, "code": code, "windowsVirtualKeyCode": vk, "text": text, "modifiers": bits }))
+    Some(serde_json::json!({ "key": key, "code": code, "windowsVirtualKeyCode": vk, "text": text, "modifiers": bits }))
+}
+
+/// [`cdp_key`]'s `key`, `code` and key code of `name` (pure).
+fn key_named(name: &str) -> Option<(String, String, u32)> {
+    let mut cs = name.chars();
+    if let (Some(c), None) = (cs.next(), cs.next()) {
+        // A character: its keycap's code (Shift's twin on its keycap).
+        let cap = SHIFTED.iter().find(|(s, _)| *s == c).map_or(c, |(_, b)| *b);
+        let (up, own) = (cap.to_ascii_uppercase(), cap.to_string());
+        let (code, vk) = match cap {
+            'a'..='z' | 'A'..='Z' => (format!("Key{up}"), up as u32),
+            '0'..='9' => (format!("Digit{cap}"), cap as u32),
+            _ => KEYS.iter().find(|(k, ..)| *k == own).map_or((String::new(), 0), |(_, c, vk)| (c.to_string(), *vk)),
+        };
+        return Some((name.into(), code, vk));
+    }
+    if let Some((k, c, vk)) =
+        KEYS.iter().find(|(k, ..)| *k == name).or_else(|| KEYS.iter().find(|(_, c, _)| *c == name))
+    {
+        return Some((k.to_string(), c.to_string(), *vk));
+    }
+    let f = name
+        .strip_prefix('F')
+        .and_then(|n| n.parse::<u32>().ok().filter(|f| (1..=24).contains(f) && f.to_string() == n));
+    if let Some(f) = f {
+        return Some((name.into(), name.into(), 111 + f));
+    }
+    // A code: the key it types.
+    let tail = |p: &str| name.strip_prefix(p).filter(|t| t.len() == 1).and_then(|t| t.chars().next());
+    if let Some(c) = tail("Key").filter(char::is_ascii_uppercase) {
+        return Some((c.to_ascii_lowercase().into(), name.into(), c as u32));
+    }
+    if let Some(d) = tail("Digit").filter(char::is_ascii_digit) {
+        return Some((d.into(), name.into(), d as u32));
+    }
+    let d = tail("Numpad").filter(char::is_ascii_digit)?;
+    Some((d.into(), name.into(), 96 + d.to_digit(10)?))
 }
 
 #[cfg(test)]
@@ -1736,6 +1835,46 @@ mod tests {
         assert_eq!((k(" ", 0)["code"].clone(), k("7", 0)["code"].clone()), (json!("Space"), json!("Digit7")));
         assert_eq!(k("é", 0)["text"], "é");
         assert_eq!(cdp_key("Entr", 0), None);
+    }
+
+    /// Every key a person's keyboard has, by its DOM key name or its
+    /// KeyboardEvent.code, as the DOM reports it: key, code, key code, text.
+    #[test]
+    fn every_key_is_named_as_the_dom_names_it_by_key_or_by_code() {
+        let k = |name| {
+            let e = cdp_key(name, 0).unwrap_or_else(|| panic!("no key {name}"));
+            (
+                e["key"].as_str().unwrap().to_string(),
+                e["code"].as_str().unwrap().to_string(),
+                e["windowsVirtualKeyCode"].as_u64().unwrap(),
+                e["text"].as_str().unwrap().to_string(),
+            )
+        };
+        let is = |key: &str, code: &str, vk: u64, text: &str| (key.to_string(), code.to_string(), vk, text.to_string());
+        assert_eq!(k("F1"), is("F1", "F1", 112, ""));
+        assert_eq!(k("F24"), is("F24", "F24", 135, ""));
+        assert_eq!(cdp_key("F25", 0), None);
+        assert_eq!(k("Insert"), is("Insert", "Insert", 45, ""));
+        assert_eq!(k("Control"), is("Control", "ControlLeft", 17, ""));
+        assert_eq!(k("CapsLock"), is("CapsLock", "CapsLock", 20, ""));
+        assert_eq!(k("MediaPlayPause"), is("MediaPlayPause", "MediaPlayPause", 179, ""));
+        assert_eq!(k("AudioVolumeUp"), is("AudioVolumeUp", "AudioVolumeUp", 175, ""));
+        assert_eq!(k("`"), is("`", "Backquote", 192, "`"));
+        assert_eq!(k("/"), is("/", "Slash", 191, "/"));
+        assert_eq!(k("?"), is("?", "Slash", 191, "?"), "Shift's twin is on its keycap");
+        assert_eq!(k("!"), is("!", "Digit1", 49, "!"));
+        assert_eq!(k("-"), is("-", "Minus", 189, "-"), "the main keyboard's, not the keypad's");
+        // By code: the key it types (US layout).
+        assert_eq!(k("Backquote"), is("`", "Backquote", 192, "`"));
+        assert_eq!(k("KeyW"), is("w", "KeyW", 87, "w"));
+        assert_eq!(k("Digit0"), is("0", "Digit0", 48, "0"));
+        assert_eq!(k("Space"), is(" ", "Space", 32, " "));
+        assert_eq!(k("Numpad7"), is("7", "Numpad7", 103, "7"));
+        assert_eq!(k("NumpadAdd"), is("+", "NumpadAdd", 107, "+"));
+        assert_eq!(k("NumpadEnter"), is("Enter", "NumpadEnter", 13, "\r"));
+        assert_eq!(k("ShiftRight"), is("Shift", "ShiftRight", 16, ""));
+        assert_eq!(cdp_key("KeyAA", 0), None);
+        assert_eq!(cdp_key("Numpad10", 0), None);
     }
 
     #[test]

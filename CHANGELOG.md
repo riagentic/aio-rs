@@ -587,6 +587,13 @@ version may break things.
 - A keydown with no key (a plain `Event`, as some scripts and autofill send)
   threw in the page's typing script (`e.key is not iterable`).
 
+- `ax trigger <app> window press F1` was refused ("no key is named F1"),
+  and `TestUi::press` sent F1 with no key code: a press now takes every
+  key of a keyboard by its DOM name (`F1`-`F24`, `Insert`, `CapsLock`,
+  `Control`, the media keys) or its `KeyboardEvent.code` (`KeyW`,
+  `Digit1`, `Numpad7`, `NumpadAdd`, `Backquote`, `ShiftRight`), each sent
+  with its code and key code; punctuation carries its keycap's code (`?`:
+  `Slash`). An unknown name's error lists the names.
 - `ax shot` gave up on a frame after 10 s with only "CDP
   Page.captureScreenshot: no answer in 10s" (a busy 3D scene under
   software rendering takes 10-20 s): `--wait <s>` waits longer, as `ax

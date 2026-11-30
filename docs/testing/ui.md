@@ -258,7 +258,7 @@ pasted one). Press keys with `press`.
 
 | Call | Presses |
 |---|---|
-| `press(t, "Enter")` | a key, by its DOM name, on `t` (focused first, no click) |
+| `press(t, "Enter")` | a key, by its DOM name (`F1`, `Insert`, `MediaPlayPause`), or its `code` (`KeyW`, `NumpadAdd`), on `t` (focused first, no click) |
 | `press(t, "ctrl+s")` | a chord, as `use_global_key` writes it (`mod+k`: ⌘ on macOS, else Ctrl) |
 | `press("window", "Escape")` | a key with nothing focused: what a global shortcut hears |
 | `press_with(t, "Enter", Modifiers::CONTROL)` | a key holding modifiers (a modified Enter submits nothing) |

@@ -1382,12 +1382,22 @@ events:
 | `type <text>` | types, appending |
 | `setValue <text>` | replaces the value |
 | `clear` | empties it |
-| `press <key>` | a key tap (`Enter`, `ctrl+k`, `mod+s`: `mod` is Cmd on macOS, else Ctrl) |
+| `press <key>` | a key tap (`Enter`, `F1`, `ctrl+k`, `mod+s`: `mod` is Cmd on macOS, else Ctrl) |
 | `keyDown <key>`, `keyUp <key>` | hold a key, then let go (games, drags) |
 | `select <value>` | picks an option |
 | `check`, `uncheck` | a checkbox |
 | `scroll [top[,left]]` | scrolls it there; with no position, scrolls it into view |
 | `dragTo <path>` | drags it onto another element |
+
+A key is a character (`a`, `?`, `é`), a DOM key name (`Enter`, `Escape`,
+`Space`, `Tab`, the arrows, `Home`, `End`, `PageUp`, `PageDown`, `Insert`,
+`Delete`, `F1`…`F24`, `Control`, `Shift`, `Alt`, `Meta`, `CapsLock`, the
+media keys such as `MediaPlayPause` and `AudioVolumeUp`), or a
+`KeyboardEvent.code` (`KeyW`, `Digit1`, `Numpad7`, `NumpadAdd`, `Backquote`,
+`ShiftRight`: the key at that place on a US keyboard). The page gets it as
+from a keyboard: trusted (`isTrusted`), keydown, keypress when it types,
+keyup, with its `code` and key code; a game that ignores script-made
+events (`dispatchEvent` from `ax eval`) hears it.
 
 Path `window`: a key to the window itself (a global key). With no
 `--window` it acts on the window opened (or reloaded) last, as aio's

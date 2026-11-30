@@ -97,9 +97,20 @@ pub fn key(spec: &str) -> Result<Value, String> {
     let mac = cfg!(target_os = "macos");
     let (ctrl, meta) = (c.ctrl || (c.cmd && !mac), c.meta || (c.cmd && mac));
     let bits = u32::from(c.alt) | u32::from(ctrl) << 1 | u32::from(meta) << 2 | u32::from(c.shift) << 3;
-    aio::testing::cdp_key(&c.key, bits)
-        .ok_or_else(|| format!("{spec}: no key is named {} (Enter, Escape, ArrowLeft, a, …)", c.key))
+    aio::testing::cdp_key(&c.key, bits).ok_or_else(|| {
+        format!("{spec}: no key is named {}; a key is a character (a, A, 7, ?, é) or {KEY_NAMES}", c.key)
+    })
 }
+
+/// The keys a press names besides a character: the DOM's key names, then
+/// `KeyboardEvent.code`s (the key at that place on a US keyboard).
+const KEY_NAMES: &str = "Enter, Tab, Escape, Space, Backspace, Delete, Insert, ArrowUp, ArrowDown, \
+    ArrowLeft, ArrowRight, Home, End, PageUp, PageDown, F1…F24, Control, Shift, Alt, Meta, CapsLock, NumLock, \
+    ScrollLock, Pause, PrintScreen, ContextMenu, MediaPlayPause, MediaStop, MediaTrackNext, MediaTrackPrevious, \
+    AudioVolumeUp, AudioVolumeDown, AudioVolumeMute; or a KeyboardEvent.code: KeyA…KeyZ, Digit0…Digit9, \
+    Numpad0…Numpad9, NumpadAdd, NumpadSubtract, NumpadMultiply, NumpadDivide, NumpadDecimal, NumpadEnter, \
+    Backquote, Minus, Equal, BracketLeft, BracketRight, Backslash, Semicolon, Quote, Comma, Period, Slash, \
+    ShiftRight, ControlRight, AltRight, MetaRight";
 
 /// What a trigger sends the page: input events, each waited for until one
 /// goes unanswered within the session's wait (the page busy running a
@@ -403,6 +414,20 @@ mod tests {
         assert_eq!(m, Some(if cfg!(target_os = "macos") { 4 } else { 2 }), "mod: the platform's");
         assert!(key("Hyper+a").unwrap_err().contains("is not a modifier"));
         assert!(key("Enterr").unwrap_err().contains("no key is named Enterr"));
+        // A game's keys: function keys, by name or code, held with modifiers.
+        let k = key("F1").unwrap();
+        assert_eq!(
+            (k["key"].as_str(), k["code"].as_str(), k["windowsVirtualKeyCode"].as_u64()),
+            (Some("F1"), Some("F1"), Some(112))
+        );
+        assert_eq!(key("shift+f10").unwrap()["modifiers"], 8);
+        assert_eq!(key("NumpadAdd").unwrap()["key"], "+");
+        let e = key("F25").unwrap_err();
+        assert!(e.contains("no key is named F25") && e.contains("F1…F24") && e.contains("NumpadAdd"), "{e}");
+        // Each name the error lists is one (a range: both its ends).
+        for n in KEY_NAMES.split([',', ';']).filter_map(|t| t.rsplit(' ').next()).flat_map(|n| n.split('…')) {
+            assert!(key(n).is_ok(), "{n}");
+        }
     }
 
     #[cfg(unix)]
@@ -538,6 +563,53 @@ mod tests {
             assert!(e.contains("can't click data-t=\"off\": it is disabled"), "{e}");
             let e = step(&mut s, "HiddenButton", "click", None).await.0.unwrap_err();
             assert!(e.contains("by name: Form, EmailInput"), "hidden: no name: {e}");
+        });
+    }
+
+    /// A press is a person's key as the page's listeners see it: trusted,
+    /// keydown, keypress when it types, keyup, its code and key code, its
+    /// modifiers, on the element aimed at, or the page with `window`; a
+    /// game's keys too: function keys, the keypad's (skipped without Chromium).
+    #[cfg(unix)]
+    #[test]
+    fn a_press_reaches_the_page_as_a_real_key() {
+        let html = "<input data-t=field><script>window.L = []; for (const t of ['keydown', 'keypress', 'keyup']) \
+            addEventListener(t, (e) => L.push([t, e.key, e.code, e.keyCode, e.isTrusted, e.shiftKey, e.target.localName].join(' ')), true)</script>";
+        let Some(page) = crate::cdp::tests::Chromium::open(html) else { return };
+        aio::rt().block_on(async {
+            let mut s = page.session().await;
+            let mut press = async |path: &str, k: &str| {
+                trigger(&mut s, path, "press", Some(k)).await.unwrap();
+                let l = s.eval("L.splice(0)").await.unwrap();
+                l.as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect::<Vec<_>>()
+            };
+            assert_eq!(
+                press("field", "a").await,
+                [
+                    "keydown a KeyA 65 true false input",
+                    "keypress a KeyA 97 true false input",
+                    "keyup a KeyA 65 true false input"
+                ]
+            );
+            assert_eq!(
+                press("window", "F1").await,
+                ["keydown F1 F1 112 true false body", "keyup F1 F1 112 true false body"],
+                "the field lets go"
+            );
+            assert_eq!(
+                press("window", "shift+F10").await,
+                ["keydown F10 F10 121 true true body", "keyup F10 F10 121 true true body"]
+            );
+            assert_eq!(
+                press("window", "NumpadAdd").await,
+                [
+                    "keydown + NumpadAdd 107 true false body",
+                    "keypress + NumpadAdd 43 true false body",
+                    "keyup + NumpadAdd 107 true false body"
+                ]
+            );
+            assert_eq!(press("window", "Backquote").await[0], "keydown ` Backquote 192 true false body");
+            assert_eq!(press("window", "Insert").await[0], "keydown Insert Insert 45 true false body");
         });
     }
 

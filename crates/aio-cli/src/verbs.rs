@@ -457,7 +457,8 @@ type-checked and rendered as the app's tests are, by cargo",
         "trigger <app> <path> <action> [text] [--cdp port] [--window n] [--wait-client ms]",
         "act on the element at path as a person does, with real mouse and
 keys: click dblclick hover focus blur, type <text> (appends), setValue
-<text> (replaces), clear, press|keyDown|keyUp <key> (Enter, ctrl+k, mod+s),
+<text> (replaces), clear, press|keyDown|keyUp <key> (a, Enter, F1, ctrl+k,
+mod+s, or a KeyboardEvent.code: KeyW, NumpadAdd; trusted, as a keyboard's),
 select <value>, check uncheck, scroll [top[,left]] (none: it into view),
 dragTo <path>; path window: a key to the window itself (a global key);
 answers once the window painted it; a page still busy after 10 s got it
