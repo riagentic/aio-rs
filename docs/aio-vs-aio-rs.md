@@ -476,7 +476,7 @@ row is missing; what aio still has is [above](#what-aio-has-that-aio-rs-doesnt).
 | App-wide start hook, `fatalOnStart`, `isolate`, `onRestore`, `getFullState` | yes | `Cells::on_start`, `fatal_on_start`, `AIORT_ISOLATE`, `on_restore`, `view` | ✅ |
 | Disable, breaker | resets state; `circuitBreaker` | keeps state; `Cells::trip_after` | 🔄 |
 | Call hook | `beforeReduce` (may change; sees the state and the request) | `before_call` (lets in or refuses), `rewrite_call` (may change); the call, its `Caller`, the state it runs on (`call.state::<T>()`) and a network call's `request` (address, headers without credentials) | ✅ |
-| Worker cells | `worker: true` | not needed: native code, `off_thread` (in a browser a Web Worker), `spawn_blocking` | 🔄 |
+| Worker cells | `worker: true`, `workerRespawn`, a crashed or shut-down worker's thread ended | not needed: each cell its own lock, so only it waits; `off_thread` (in a browser a Web Worker) stopped when its effect ends (`aio::effect::cancelled()`; a page's worker at once); a panic refuses its call and the cell serves on; code that can't stop itself in a process of its own, killed at once | 🔄 |
 | View-only state | `scope: "client"`, `persist: "none"` | `#[cell(persist = false)]`, or a `Global` | ✅ |
 | Visibility | `visible`, `forUser`, `cellDefaults.visible`; a hidden read throws | `#[cell(visible = f)]`, `aio::visible_by_default(f)` for every cell without its own (a field it leaves out reaches the copy as its default); a `Hidden<T>` field it hides (`Hidden::withheld()`) and `#[server]` fields panic when read on that copy, naming the field | ✅ |
 | Plugins | `definePlugin` (`onAction`, `allowedOrigins`, …) | `aio::plugin::Plugin` (`on_action`, `allowed_origins`, …) | ✅ |

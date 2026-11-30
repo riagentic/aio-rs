@@ -355,6 +355,49 @@ says so). Only `off_thread` or `spawn_blocking` moves it to a thread of
 its own; in a browser, only `off_thread` (a Web Worker): the page has one
 thread.
 
+Stopping it (aio's worker cells end their thread):
+
+- Cooperatively, on every target: an `off_thread` `fn` checks
+  `aio::effect::cancelled()` between chunks (`blocking`'s work its
+  `Cancel`). It turns true on `cancel_blocking(key)` and when the effect
+  awaiting the work ends early: `cx.abort`, `Mode::Newest`,
+  `Effect::timeout`, the call ceiling, the app's stop. A cancelled
+  answer is a refusal, never handed back. In a page the worker ends at once.
+- At once, natively, for code that can't check (a library's loop, a
+  hanging FFI call): run it in a process of its own, the app's own binary
+  started with a flag of the app's, through `aio::process`. A timeout,
+  an aborted effect (the `Child` dropped) or the app's stop kills it,
+  whatever it was doing, and the app goes on; a crash in it is an exit
+  code, never the app's.
+
+```rust,no_run
+use std::time::Duration;
+
+// main.rs, before aio_shell::start: the worker side.
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if let [_, flag, n] = &args[..] && flag == "--crunch" {
+        let n: u64 = n.parse().unwrap_or(0);
+        println!("{}", (1..=n).map(|i| i % 7).sum::<u64>());
+        return;
+    }
+    // ... aio_shell::start(..) as usual
+}
+
+// In an effect: the caller side, killed at its timeout or when the effect ends.
+async fn crunch(n: u64) -> std::io::Result<u64> {
+    let out = aio::process::Command::new(std::env::current_exe()?)
+        .args(["--crunch", &n.to_string()])
+        .run(Some(Duration::from_secs(30)))
+        .await?;
+    out.stdout.trim().parse().map_err(std::io::Error::other)
+}
+```
+
+A panic in a method, an effect or `off_thread` work is already no crash:
+the call is refused, the cell keeps its last committed state and serves
+the next call (aio's `workerRespawn`, with no respawn to wait for).
+
 ## 7. Share big fields: `aio::Big`
 
 A call works on a copy of the state, and after it the state is compared
@@ -718,11 +761,12 @@ assert_eq!(costs(&tree, "Label"), (1, 0), "a field it doesn't read costs it noth
   windows, rows by props).
 - `ax components` has no time per component in the tree (aio DevTools'
   `lastRenderMs`): the time is per render, in `--renders`.
-- aio's `blocking.cancel(id)` stops a running task; natively
-  `spawn_blocking` can't be stopped once it runs: `cx.abort(key)` drops
-  the effect at its next await, and the thread's result is thrown away
-  (`blocking` hands its work a `Cancel` to check). In a browser
-  `off_thread` work is stopped at once: its worker ends.
+- aio's `blocking.cancel(id)` and a worker cell's end stop a running
+  task; natively a thread can't be ended from outside: `blocking` and
+  `off_thread` work stops when it checks its `Cancel` or
+  `aio::effect::cancelled()`, and work that can't check runs in a process
+  of its own to be killed at once ([above](#6-keep-methods-short-heavy-work-off-the-thread)).
+  In a browser `off_thread` work is stopped at once: its worker ends.
 
 ## API
 

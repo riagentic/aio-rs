@@ -158,7 +158,8 @@ aio app did.
 | `sync: true`, merge strategies | `#[cell(shared)]`; methods merge by replay (see the sync table) |
 | `onPersist`, `onRestore` | `#[cell(save = f, restore = f)]` |
 | `retired cells`, `am persist --drop` | `#[cell(retire = ["old"])]` |
-| `worker: true`, `workerRespawn` | none: every cell is native code on its own lock; heavy work goes to `aio::effect::off_thread` in an effect (a worker thread; in a browser a Web Worker), or `tokio::task::spawn_blocking` natively |
+| `worker: true` | not needed: every cell is native code on its own lock, so a slow method stalls only its own cell. Heavy work goes to `aio::effect::off_thread(key, f, input)` in an effect (a worker thread; in a browser a Web Worker), stopped when the effect ends (`aio::effect::cancelled()` in `f`; in a page at once); code that can't check runs in a process of its own, killed at once ([performance](../performance.md#6-keep-methods-short-heavy-work-off-the-thread)) |
+| `workerRespawn` | built in: a panic in a method or `off_thread` work refuses that call, and the cell serves the next one from its last committed state, with no respawn to wait for and no crash loop to cap |
 | `bindCell`, `composeCells` | `aio::client!(Cell, name)`; one cell holding others as fields (`#[aio_cell]` in a port) |
 
 A method's fn named like one of `Handle`'s own (`start`, `state`, `call`,
@@ -328,9 +329,9 @@ assert_eq!(h.state().people[0].note, None);
 | `call` | `aio::call!(door, method(..))` |
 | `self("tick")` | a method calls its own cell's method directly, or `cx.after(key, ms, "tick", args)` |
 | `own` | `h.own(key, Some(Box::new(res)))` (`Door::own`): kept under its key, the one it replaces dropped; `None` drops it |
-| `blocking` | `tokio::task::spawn_blocking` inside an effect |
+| `blocking`, `blocking.cancel` | `aio::effect::blocking(key, \|cancel\| ..)` inside an effect, `aio::effect::cancel_blocking(key)` |
 | `spawn`, `runCommand` (`aio/server`) | `aio::process::Command::new(p).args(..).on_line(f)`, `.spawn()` (a `Child`: `write`, `close_stdin`, `pause`, `resume`, `kill`, `wait`) or `.run(timeout)`; aborting the effect kills the tree |
-| `isCellWorker` | none (no worker cells) |
+| `isCellWorker` | not needed: no code runs in a cell's own isolate; `aio::effect::cancelled()` tells `off_thread` work it was given up |
 | `table`, `pk`, `integer`, `text`, `real`, `ref` | `#[table("name")]` on a `Vec`/map field of `#[data]` rows; columns are the row's Rust types |
 | `bytes`, `count`, `dur` (formatting) | `aio::fmt::bytes`, `aio::fmt::count`, `aio::fmt::dur` |
 | `serverUser`, `serverRequest` | `cx.by()`, `cx.role()` in a method; the request in a route or server function |
@@ -397,7 +398,7 @@ byte-identical with `aio::compat::js`, where Rust's `{:.1}` would differ
 | `totpCode` | `aio::testing::totp_code` |
 | `uiNames`, `uiRects`, `generateUITypes`, `testGen` | `ax surface <app> --names`, `--rects`; names are checked when a test runs (no generated types) |
 | `smoke`, `testApps` | `aio::testing::smoke(bundle)`, `ax smoke`; `aio::testing::TestApps` |
-| `crashWorker` | none (no worker cells) |
+| `crashWorker` | a method or `off_thread` `fn` that panics (`panic!` under a test flag): the call is refused and the cell serves the next ([performance](../performance.md#6-keep-methods-short-heavy-work-off-the-thread)) |
 | `freePort` | bind `127.0.0.1:0` |
 | `deno test` | `ax test <app>` (`cargo test`); the tests get `aio::testing` from `[dev-dependencies] aio = { …, features = ["testing"] }` |
 

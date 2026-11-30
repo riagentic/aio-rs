@@ -108,8 +108,10 @@ other.
   `fn` (a worker shares no memory with the page: it gets what it needs as
   `input`); input and output cross as JSON. Up to a core less than the
   device has run at once; more wait their turn. `cancel_blocking(key)`,
-  or the effect ending early, stops it (in a page at once: its worker
-  ends); a panic is a refusal with its message. A worker loads the lazy
+  or the effect ending early, stops it: in a page at once (its worker
+  ends), natively when `f` next checks `aio::effect::cancelled()` (as
+  `blocking`'s work checks its `Cancel`); a cancelled answer is a refusal
+  either way, and a panic is one with its message. A worker loads the lazy
   views' chunks the page has, so `f` may be one only a
   [lazy view](../ui/islands.md#lazy-views-lazy) uses.
 - `aio::effect::retry(retries, timeout, || io())` runs `io` again up to
@@ -729,7 +731,7 @@ What aio has and aio-rs does not, or does differently:
 ## API
 
 `cargo doc -p aio-rs --no-deps --open`: `aio::Effect`, `aio::Mode`,
-`aio::effect` (`retry`, `key`, `blocking`, `cancel_blocking`, `call_ceiling`), `aio::Answer`, `aio::Cx` (schedules,
+`aio::effect` (`retry`, `key`, `blocking`, `off_thread`, `cancelled`, `cancel_blocking`, `call_ceiling`), `aio::Answer`, `aio::Cx` (schedules,
 `run`, `abort`, `tell`), `aio::Backoff`, `aio::cron`, `aio::tell` (`Tell`,
 `show_with`), `aio::on_effect`, `aio::held`, `aio::Handle` (`pending`,
 `on_pending`, `busy`, `done`, `until`, `watch`, `on_change`, `events`,

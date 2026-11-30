@@ -801,6 +801,7 @@ aio::effect::blocking: async fn blocking<R: Send + 'static>(key: &str, f: impl F
 aio::effect::busy: fn busy() -> Vec<String>
 aio::effect::call_ceiling: fn call_ceiling() -> std::time::Duration
 aio::effect::cancel_blocking: fn cancel_blocking(key: &str) -> usize
+aio::effect::cancelled: fn cancelled() -> bool
 aio::effect::key: fn key(name: &str, args: &impl serde::Serialize) -> crate::Result<String>
 aio::effect::off_thread: async fn off_thread<I, O>(key: &str, f: fn(I) -> O, input: I) -> crate::Result<O> where I: serde::Serialize + serde::de::DeserializeOwned + Send + 'static, O: serde::Serialize + serde::de::DeserializeOwned + Send + 'static
 aio::effect::retry: async fn retry<R, E: std::fmt::Display, F: Future<Output = Result<R, E>>>(retries: u32, timeout: Option<std::time::Duration>, f: impl FnMut() -> F) -> crate::Result<R>

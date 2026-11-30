@@ -167,7 +167,19 @@ pub async fn blocking<R: Send + 'static>(key: &str, f: impl FnOnce(&Cancel) -> R
     tokens().lock().unwrap_or_else(|e| e.into_inner()).entry(key.into()).or_default().push(c.clone());
     let listed = Listed(key.into(), c.clone());
     let worker = c.clone();
-    let out = tokio::task::spawn_blocking(move || f(&worker)).await;
+    let out = tokio::task::spawn_blocking(move || {
+        /// This thread's work unlisted from [`cancelled`] however `f` ends.
+        struct Clear;
+        impl Drop for Clear {
+            fn drop(&mut self) {
+                CURRENT.with(|c| c.take());
+            }
+        }
+        CURRENT.with(|c| c.replace(Some(worker.clone())));
+        let _clear = Clear;
+        f(&worker)
+    })
+    .await;
     let cancelled = c.cancelled();
     drop(listed);
     match out {
@@ -175,6 +187,24 @@ pub async fn blocking<R: Send + 'static>(key: &str, f: impl FnOnce(&Cancel) -> R
         Ok(r) => Ok(r),
         Err(e) => Err(crate::Rejected::new(format!("blocking `{key}` failed: {e}"))),
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+thread_local! {
+    /// The [`Cancel`] of the [`blocking`] work this thread runs.
+    static CURRENT: std::cell::RefCell<Option<Cancel>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Was the [`off_thread`] or [`blocking`] work running on this thread
+/// cancelled ([`cancel_blocking`], or the effect awaiting it aborted,
+/// timed out or dropped)? An `off_thread` `fn` checks it between chunks,
+/// as `blocking`'s work checks its [`Cancel`]. `false` off such work, and
+/// in a page, where cancelled work is stopped at once (its worker ends).
+pub fn cancelled() -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    return CURRENT.with(|c| c.borrow().as_ref().is_some_and(Cancel::cancelled));
+    #[cfg(target_arch = "wasm32")]
+    false
 }
 
 /// Cancel the [`blocking`] or [`off_thread`] work running under `key`:
@@ -204,7 +234,9 @@ pub fn cancel_blocking(key: &str) -> usize {
 /// page stays responsive. `f` is a plain `fn` (it captures nothing: a
 /// worker shares no memory with the page); its input and output cross as
 /// JSON. A panic in `f` is a refusal; [`cancel_blocking`]`(key)`, or the
-/// effect ending early, stops it (in a page at once: its worker ends).
+/// effect ending early, stops it: in a page at once (its worker ends),
+/// natively when `f` next checks [`cancelled`] (its answer is a refusal
+/// either way).
 pub async fn off_thread<I, O>(key: &str, f: fn(I) -> O, input: I) -> crate::Result<O>
 where
     I: serde::Serialize + serde::de::DeserializeOwned + Send + 'static,

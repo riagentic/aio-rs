@@ -204,3 +204,63 @@ async fn what_the_app_still_does_is_named_until_it_ends() {
     }
     assert!(h.state().done && !busy("effect import.load") && !busy("blocking scan"), "{:?}", aio::effect::busy());
 }
+
+/// Chunks an `off_thread` crunch did before it stopped, and whether it saw the stop.
+static CHUNKS: AtomicU32 = AtomicU32::new(0);
+static STOPPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// aio's worker cell crunching until its call is given up: a plain `fn`
+/// (as `off_thread` takes on every target) that checks `cancelled()`.
+fn crunch(chunks: u32) -> u32 {
+    for i in 0..chunks {
+        if aio::effect::cancelled() {
+            STOPPED.store(true, SeqCst);
+            return i;
+        }
+        CHUNKS.fetch_add(1, SeqCst);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    chunks
+}
+
+#[cell]
+pub struct Crunch {
+    pub out: Option<u32>,
+}
+
+#[methods]
+impl Crunch {
+    pub fn go(&mut self, cx: &Cx) {
+        let e = Effect::new("crunch", |h: Handle<Crunch>| async move {
+            if let Ok(n) = aio::effect::off_thread("crunch", crunch, 600_000).await {
+                _ = h.crunched(n);
+            }
+        });
+        cx.run(e.timeout(Duration::from_millis(50)));
+    }
+
+    pub fn crunched(&mut self, n: u32) {
+        self.out = Some(n);
+    }
+}
+
+/// An effect's timeout stops its `off_thread` work, which sees it through
+/// `cancelled()`; off such work `cancelled()` is false.
+#[tokio::test(flavor = "multi_thread")]
+async fn off_thread_work_sees_its_effect_time_out_and_stops() {
+    assert!(!aio::effect::cancelled(), "no work here");
+    let h = Handle::<Crunch>::memory();
+    h.go().unwrap();
+    for _ in 0..2000 {
+        if STOPPED.load(SeqCst) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    assert!(STOPPED.load(SeqCst), "the crunch never saw its effect time out");
+    let at = CHUNKS.load(SeqCst);
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    assert_eq!(CHUNKS.load(SeqCst), at, "it stopped working");
+    assert_eq!(h.state().out, None, "a cancelled answer is never handed back");
+    assert!(!aio::effect::busy().iter().any(|b| b == "blocking crunch"), "unlisted");
+}

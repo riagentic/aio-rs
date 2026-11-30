@@ -216,6 +216,14 @@ version may break things.
   ([forms](docs/ui/forms.md#code-rules-refine-and-transform)).
 - `Form::changed(field!(name))`: the field differs from where it started
   (aio's `field.dirty`); `edited` says it was edited at all.
+- `aio::effect::cancelled()`: `off_thread` work sees that it was given
+  up (`cancel_blocking`, its effect aborted, timed out or ended by the
+  app's stop) and stops between chunks, as `blocking`'s work checks its
+  `Cancel`. Natively an `off_thread` `fn` had no way to know and ran to
+  its end; in a page its worker is ended at once, as before. The
+  performance guide shows work that can't check run in a process of its
+  own, killed at once (aio's worker cells end their thread)
+  ([performance](docs/performance.md#6-keep-methods-short-heavy-work-off-the-thread)).
 - `AIORT_ELECTRON_ARGS` takes `--disable-gpu-vsync` and
   `--disable-frame-rate-limit`: a 3D page's frames as fast as the GPU
   draws them, to measure it (the limit is what paces
