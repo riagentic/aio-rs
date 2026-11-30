@@ -214,7 +214,8 @@ step, each --pace ms (800) on screen, drawn --video-scheme light or dark
 APK for the device built, installed, started: passed once its window is ready
 and it still runs; AIO_AVD booted when none is attached, or --device);
 --mutants: cargo mutants over the app's packages (each function broken in
-turn: the ones no test noticed are listed; `cargo install cargo-mutants`)",
+turn: the ones no test noticed are listed; `cargo install cargo-mutants`);
+args after -- go to the test binaries, as cargo test's (-- --nocapture)",
     ),
     v(
         "check",
@@ -1050,7 +1051,13 @@ fn read_one(args: &[String], here: &dyn Fn() -> Result<String, String>) -> Resul
             (_, v) => out.extend(std::iter::once(name.to_string()).chain(v)),
         }
     }
-    let rest = if verb.name == "dev" { &args[own..] } else { args.get(own + 1..).unwrap_or_default() };
+    let after = args.get(own + 1..).unwrap_or_default();
+    // `test`'s words after `--` are its test binaries' (`--nocapture`), as cargo test's.
+    let (rest, pass) = match verb.name {
+        "dev" => (&args[own..], &[][..]),
+        "test" => (&[][..], after),
+        _ => (after, &[][..]),
+    };
     words.extend(rest.iter().cloned());
     if left_out {
         words.insert(0, here()?);
@@ -1078,6 +1085,10 @@ fn read_one(args: &[String], here: &dyn Fn() -> Result<String, String>) -> Resul
     // Words after the flags, behind `--` so none is read as a flag again.
     out.push("--".into());
     out.extend(words);
+    if !pass.is_empty() {
+        out.push("--".into());
+        out.extend(pass.iter().cloned());
+    }
     Ok(Ask::Run(out))
 }
 
@@ -1168,6 +1179,18 @@ mod tests {
         for new in ["new notes", "init notes"] {
             assert!(r(new).unwrap_err().starts_with("ax create <name>"), "{new}");
         }
+    }
+
+    /// cargo test's `--`: what follows is the test binaries' (D1: it was read as the app).
+    #[test]
+    fn test_hands_what_follows_its_dashes_to_the_test_binaries() {
+        assert_eq!(run("test -- --nocapture"), ["test", "--", "here-app", "--", "--nocapture"]);
+        assert_eq!(
+            run("test app adds --jobs 2 -- --test-threads 1"),
+            ["test", "--jobs", "2", "--", "app", "adds", "--", "--test-threads", "1"]
+        );
+        assert_eq!(run("test app --"), ["test", "--", "app"], "nothing to pass");
+        assert!(r("test app a b").unwrap_err().contains("one word too many: b"), "still one filter");
     }
 
     #[test]

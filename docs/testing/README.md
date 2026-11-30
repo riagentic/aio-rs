@@ -64,7 +64,8 @@ cargo test -p notes --lib          # plain cargo works too
 
 - `ax test <app> [filter]` runs `cargo test` on every package of the app
   (its library holds the tests, its launcher the binary) and fails when
-  no test ran: a green run tested something.
+  no test ran: a green run tested something. What follows `--` goes to
+  each test binary, as `cargo test`'s: `ax test notes -- --nocapture`.
 - `--video out` records each UI test without changing it (a folder: one
   video per test; a `.mp4` or `.webm` file: one video), `--pace ms` per
   step on screen (800). See [a video of a test](ui.md#a-video-of-a-test).

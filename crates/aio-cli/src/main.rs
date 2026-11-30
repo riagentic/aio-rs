@@ -1140,11 +1140,21 @@ fn run(args: &[String]) -> Result<String, Fail> {
         }
         ("dev", [name, ..]) => dev::run(name, &pos[1..]),
         ("check", [name]) => check::run(name, has("--release")),
-        ("test", [name]) if has("--android") => install::lane(name, value("--device")),
-        ("test", [name]) if has("--mutants") => testrun::mutants(name),
-        ("test", [name, filter @ ..]) if filter.len() <= 1 => {
-            let tuning = (value("--pace"), value("--video-scheme"), value("--jobs"));
-            testrun::run(name, filter.first().copied(), value("--video"), tuning)
+        ("test", [name, rest @ ..]) => {
+            // `[filter] [-- args…]`: the args go to the test binaries.
+            let (filter, pass) = rest.split_at(rest.iter().position(|a| *a == "--").unwrap_or(rest.len()));
+            let pass = pass.get(1..).unwrap_or_default();
+            match (has("--android"), has("--mutants")) {
+                (false, false) => {
+                    let tuning = (value("--pace"), value("--video-scheme"), value("--jobs"));
+                    testrun::run(name, filter.first().copied(), pass, value("--video"), tuning)
+                }
+                _ if !filter.is_empty() || !pass.is_empty() => {
+                    return Err(usage("--android and --mutants run every test: no filter, no args after --"));
+                }
+                (true, _) => install::lane(name, value("--device")),
+                (_, true) => testrun::mutants(name),
+            }
         }
         ("preview", [app, component, props @ ..]) if props.len() <= 1 => {
             let (lib, dir) = app_lib(app)?;
@@ -2429,6 +2439,16 @@ fn main() -> ExitCode {
 mod tests {
     use super::*;
     use aio::prelude::*;
+
+    /// `--android` and `--mutants` with a filter ran the desktop tests, the flag dropped.
+    #[test]
+    fn a_test_lane_that_runs_every_test_refuses_a_filter() {
+        let s = |l: &str| l.split(' ').map(String::from).collect::<Vec<_>>();
+        for line in ["test --android -- app adds", "test --mutants -- app -- --nocapture"] {
+            let e = run(&s(line)).unwrap_err();
+            assert!(matches!(&e, Fail::Usage(u) if u.contains("no filter")), "{line}: {e:?}");
+        }
+    }
 
     /// `ax start` (restart, watch) runs the app's build steps before cargo,
     /// as `ax dev`, `ax build` and `ax test` do: it never starts a stale

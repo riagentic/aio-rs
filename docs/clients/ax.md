@@ -122,7 +122,9 @@ is refused with exit 2 and the right usage, never guessed or dropped:
   too many: extra`) or too few.
 - `--flag value` and `--flag=value` are the same.
 - `--` ends the flags: every word after it is a word, however it looks
-  (`ax call notes notes add -- --draft` passes the text `--draft`).
+  (`ax call notes notes add -- --draft` passes the text `--draft`). After
+  `ax test`'s, the words go to the test binaries, as after `cargo test`'s
+  (`ax test notes -- --nocapture`).
 - Flags are `--words`. The one-letter ones are `-f` (`ax logs --follow`),
   `-y` (`ax prune --yes`), `-h` and `-V`; any other `-x` is refused (a
   negative number such as `-3` is a word).
@@ -455,7 +457,7 @@ or `ax start` without `--cdp`.
 ### `ax test`
 
 ```text
-ax test <app> [filter] [--video out] [--pace ms] [--video-scheme s] [--android] [--device serial] [--mutants]
+ax test <app> [filter] [--video out] [--pace ms] [--video-scheme s] [--android] [--device serial] [--mutants] [-- args…]
 ```
 
 The app's tests (`cargo test`), UI tests included, headless: no window on
@@ -471,10 +473,12 @@ the screen. The app's build steps (`[build] css`, a stale
 | `--android` | the emulator lane instead: its APK for the device built, installed and started; passed once its window is ready and it still runs (`AIO_AVD` booted when none is attached) |
 | `--device serial` | with `--android`: that device (else `ANDROID_SERIAL`) |
 | `--mutants` | `cargo mutants` over the app's packages: each function broken in turn, the ones no test noticed listed and failing the run (`cargo install cargo-mutants`; [proving the tests](../testing/proving.md)) |
+| `-- args…` | to each test binary, as `cargo test -- args` (`--nocapture`, `--test-threads 1`, `--list`) |
 
 ```sh
 ax test notes
 ax test notes add_rejects_empty
+ax test notes add_rejects_empty -- --nocapture   # its println! shown
 ax test notes --video videos/
 ```
 

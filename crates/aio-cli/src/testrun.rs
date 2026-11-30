@@ -54,6 +54,13 @@ pub fn args(pkgs: &[String], aio: &str, filter: Option<&str>, video: bool) -> Ve
     a
 }
 
+/// What ends cargo's arguments (pure): the filter, then `--` and what goes
+/// to each test binary (`--nocapture`), if anything does.
+pub fn tail(filter: Option<&str>, pass: &[&str]) -> Vec<String> {
+    let end = (!pass.is_empty()).then_some("--");
+    filter.into_iter().chain(end).chain(pass.iter().copied()).map(String::from).collect()
+}
+
 /// The target selections that run each of the packages' test targets
 /// by itself (pure): each one `cargo test` runs (`test = true`: a
 /// library, binaries, integration tests), and the libraries' doc tests.
@@ -186,11 +193,12 @@ pub fn mutants_said(name: &str, code: Option<i32>) -> Result<String, String> {
     }
 }
 
-/// Run app `name`'s tests, a video of each UI test into `video`, `jobs`
-/// binaries at once.
+/// Run app `name`'s tests, `pass` to each test binary, a video of each UI
+/// test into `video`, `jobs` binaries at once.
 pub fn run(
     name: &str,
     filter: Option<&str>,
+    pass: &[&str],
     video: Option<&str>,
     (pace, scheme, jobs_flag): (Option<&str>, Option<&str>, Option<&str>),
 ) -> Result<String, String> {
@@ -226,8 +234,7 @@ pub fn run(
     // Each target as `cargo test` runs it: its folder, its variables.
     let features = video.map_or(vec![], |_| vec!["--features".to_string(), format!("{aio}/video")]);
     let runs = targets(&meta, &all).into_iter().map(|t| {
-        let tail = filter.map(String::from);
-        [args(&all, &aio, None, false), t, features.clone(), crate::dev::layout(), tail.into_iter().collect()].concat()
+        [args(&all, &aio, None, false), t, features.clone(), crate::dev::layout(), tail(filter, pass)].concat()
     });
     let runs: Vec<_> = runs.collect();
     let at_once = jobs.map_or(1, |(n, _)| n.min(runs.len()));
@@ -240,6 +247,7 @@ pub fn run(
     let (ok, out) = side_by_side(runs, at_once, &env);
     match (ok, ran(&out)) {
         (false, _) => Err(format!("{name}: tests failed")),
+        (true, 0) if pass.contains(&"--list") => Ok(format!("{name}: listed")),
         (true, 0) => Err(match filter {
             Some(f) => format!("{name}: no test matches `{f}` (in {})", all.join(", ")),
             None => format!("{name}: no test ran (in {}): add a #[test] to src/lib.rs", all.join(", ")),
@@ -273,13 +281,19 @@ mod tests {
             args(&todo, "aio", Some("adds"), true),
             ["test", "-p", "todo-app", "-p", "todo", "--features", "aio/video", "adds"]
         );
-        assert!(run("x", None, None, (Some("0"), None, None)).unwrap_err().contains("--pace 0"));
+        assert_eq!(tail(Some("adds"), &["--nocapture"]), ["adds", "--", "--nocapture"]);
+        assert_eq!(tail(None, &["--test-threads", "1"]), ["--", "--test-threads", "1"]);
+        assert!(tail(None, &[]).is_empty());
+        assert!(run("x", None, &[], None, (Some("0"), None, None)).unwrap_err().contains("--pace 0"));
         assert!(
-            run("x", None, None, (None, Some("sepia"), None))
+            run("x", None, &[], None, (None, Some("sepia"), None))
                 .unwrap_err()
                 .contains("--video-scheme sepia: light or dark")
         );
-        assert_eq!(run("x", None, None, (None, None, Some("0"))).unwrap_err(), "--jobs 0: how many at once, 1 or more");
+        assert_eq!(
+            run("x", None, &[], None, (None, None, Some("0"))).unwrap_err(),
+            "--jobs 0: how many at once, 1 or more"
+        );
     }
 
     /// Each target `cargo test` runs, by itself: the libraries (and their

@@ -740,6 +740,11 @@ version may break things.
 - A refused call in a browser said nothing: `call!`'s and `act!`'s
   refusals went to stderr, which a page drops. They show on the page's
   console now.
+- `ax test -- --nocapture` took `--nocapture` for the app ("no binary
+  `--nocapture`"), and `ax test <app> -- x` took `x` for a filter: what
+  follows `--` goes to each test binary now, as after `cargo test`'s (`--list`
+  lists and passes). `ax test <app> <filter> --android` (or `--mutants`)
+  ran the desktop tests, the flag dropped: refused now.
 - `ax start` (and `restart`, `watch`) built the app without its build
   steps, so it started a stale page bundle: an edit under an island's
   sources never showed. `ax test` ran only the `[build.islands]` steps.
