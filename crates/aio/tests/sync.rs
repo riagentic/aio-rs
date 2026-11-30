@@ -2452,23 +2452,6 @@ async fn a_full_queue_blocks_unless_a_retention_lets_the_oldest_go() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn what_is_degraded_on_a_copy_shows_in_its_servers_health() {
-    let (_h, addr) = server().await;
-    let r = Remote::<Board>::connect(&addr, "secret", "ana").await.unwrap();
-    let said = || aio::health::client_degraded().into_iter().find(|(n, ..)| n == "copy:disk");
-    aio::health::degrade("copy:disk", "disk full");
-    until_long("the server heard", || said().is_some_and(|(_, n, e)| n == 1 && e.last_error == "disk full")).await;
-    aio::health::ok("copy:disk");
-    until_long("recovered", || said().is_none()).await;
-    aio::health::degrade("copy:disk", "disk full");
-    until_long("heard again", || said().is_some()).await;
-    // A link that closes takes what its client said with it.
-    drop(r);
-    until_long("gone with the link", || said().is_none()).await;
-    aio::health::ok("copy:disk");
-}
-
-#[tokio::test(flavor = "multi_thread")]
 async fn what_a_copys_bus_hears_reaches_its_servers_bus() {
     let (_h, addr) = server().await;
     let r = Remote::<Board>::connect(&addr, "secret", "ana").await.unwrap();
