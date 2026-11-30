@@ -1130,6 +1130,11 @@ version may break things.
 - `ax help create` named five of the seven templates: `relay` and
   `server-app` too now, and a test holds it (and `ax agent new`) to the
   template list.
+- A method named like one of `Handle`'s (`done`, `start`, `state`…) is
+  the build's one error: `#[methods]` still makes the cell, so the
+  refusal (with its `#[name("done")]` fix) no longer comes with an
+  error at every use of the cell (`Todos: aio::Cell` is not satisfied).
+
 - `ax build --web` on Windows shipped the machine's cargo folder (the
   user's name) in its module, and refused it: cargo passes a crate with
   many features (web-sys) to rustc as a response file (`@file`), and ax

@@ -828,6 +828,7 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
     let mut skipping: Vec<String> = vec![];
     let mut untraveled: Vec<String> = vec![];
     let (mut on_start, mut on_stop, mut on_aio) = (None, None, None);
+    let mut clash: Option<syn::Error> = None;
     for it in &mut imp.items {
         let ImplItem::Fn(f) = it else { continue };
         if let Some(d) = take(&mut f.attrs, "derived") {
@@ -961,7 +962,9 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
                  `{by}::{fname}`, never this method. Rename the fn and keep its name: \
                  `#[name(\"{fname}\")] pub fn {fname}_{cell}(..)`"
             );
-            return Err(syn::Error::new(m.span(), why));
+            // Said, and the rest expanded: the cell stays a cell, so this is
+            // the build's one error, not one more at each use of the cell.
+            clash.get_or_insert(syn::Error::new(m.span(), why));
         }
         if names.contains(&mname) {
             return Err(syn::Error::new(m.span(), format!("two methods are named `{mname}`")));
@@ -1140,7 +1143,9 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
     // `aio::compat::on_aio` builds only with aio-rs's feature `compat` (it says so).
     let aio_gate = on_aio.as_ref().map(|m| quote!(const _: &str = ::aio::compat::on_aio(#m);));
     let on_aio = on_aio.map(|m| quote!(const ON_AIO: Option<&'static str> = Some(#m);));
+    let clash = clash.map(|e| e.to_compile_error());
     Ok(quote! {
+        #clash
         #imp
 
         #aio_gate
@@ -1702,8 +1707,17 @@ mod tests {
         }
     }
 
+    /// The refusal: an `Err`, or a `compile_error!` beside the expansion.
     fn refused(mut imp: syn::ItemImpl) -> String {
-        expand(&mut imp).err().map(|e| e.to_string()).unwrap_or_default()
+        let t = match expand(&mut imp) {
+            Err(e) => return e.to_string(),
+            Ok(t) => t.into_iter().collect::<Vec<_>>(),
+        };
+        let at = t.iter().position(|x| x.to_string() == "compile_error");
+        match at.and_then(|i| t.get(i + 2)) {
+            Some(proc_macro2::TokenTree::Group(g)) => syn::parse2::<syn::LitStr>(g.stream()).unwrap().value(),
+            _ => String::new(),
+        }
     }
 
     #[test]
@@ -1717,6 +1731,11 @@ mod tests {
         assert!(r.contains("`travel` is also"), "{r}");
         let r = refused(parse_quote!(impl S { pub fn read(&mut self) {} }));
         assert!(r.contains("`read` is also `aio::Door::read`"), "{r}");
+        // Said once, and the cell still made: no further error at each use of it.
+        let mut imp: syn::ItemImpl = parse_quote!(impl S { pub fn done(&mut self) {} pub fn add(&mut self) {} });
+        let t = expand(&mut imp).expect("expanded").to_string();
+        assert_eq!(t.matches("compile_error").count(), 1, "{t}");
+        assert!(t.contains("impl :: aio :: Cell for S") && t.contains("\"add\""), "{t}");
         assert!(
             refused(parse_quote!(impl S { #[name("start")] pub fn begin(&mut self) {} })).is_empty(),
             "its name kept"
