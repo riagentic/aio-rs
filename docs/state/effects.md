@@ -268,6 +268,13 @@ assert_eq!(end.now(), Some(Ok(())), "and its caller has the end");
   used after it, fails the build naming it.
 - An async method returns `aio::Result<R>`. A refusal after an await
   refuses that step: what the steps before committed stays.
+- An HTTP call, aio's `await (await fetch(url)).text()`:
+  `let body: String = aio::fetch(&url).await?;` (aio-rs's `outbound`
+  feature; `net` has it). A GET's text, held to `[capabilities] network`
+  (aio.toml names the host), 30 s at most; a refused host, a failed link
+  or a status other than 2xx is the refusal, naming the URL. Another
+  method, headers or a body: `aio::capabilities::agent` with `aio::ureq`
+  ([integrations](../examples/integrations.md#1-calling-an-http-api)).
 - Each step after an await is called by the method's effect
   (`By::Effect("buy")`), not by the first caller: keep what the first part
   reads of `cx.by()` or `cx.role()` in a typed `let`. A step's refusal

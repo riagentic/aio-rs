@@ -15,9 +15,8 @@ system. The example is a small shop hub that does all five.
 
 Every Rust block on this page compiles and runs as a test of aio-rs. The
 app needs aio-rs's features `net` (the server, routes, sign-in) and
-`outbound` (the HTTP client; `net` includes it), and `ureq = { version =
-"3", default-features = false, features = ["rustls"] }` for the agent's
-type. Prerequisites: [sync](../state/sync.md#server-functions-and-routes)
+`outbound` (the HTTP client; `net` includes it); `aio::ureq` is the
+agent's crate, no version of the app's own to match. Prerequisites: [sync](../state/sync.md#server-functions-and-routes)
 and [accounts](../auth/README.md).
 
 ## 1. Calling an HTTP API
@@ -27,6 +26,12 @@ the await of an async method: the part before the await is a call, the
 request runs as an effect, and the part after it is a second call with
 the answer, which the log keeps. A replay of the log rebuilds the rates
 without asking the API again.
+
+A plain GET is one line: `let body: String = aio::fetch(&url).await?;`
+(its text, held to `[capabilities] network`, 30 s at most). Below, the
+request is built by hand (its own timeout, its JSON read in the effect)
+through `aio::capabilities::agent`, as anything `fetch` doesn't make is:
+another method, headers, a body.
 
 ```rust
 use aio::prelude::*;
@@ -65,7 +70,7 @@ type Rates = BTreeMap<String, f64>;
 /// to `[capabilities] network` before a byte is sent. Blocking: run off
 /// the async threads.
 fn get_rates(url: &str) -> std::result::Result<Rates, String> {
-    let cfg = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).build();
+    let cfg = aio::ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).build();
     let agent = aio::capabilities::agent("rates", cfg);
     let mut res = agent.get(url).call().map_err(|e| format!("{url}: {e}"))?;
     let text = res.body_mut().read_to_string().map_err(|e| e.to_string())?;
@@ -147,7 +152,7 @@ assert!(no.to_string().contains(r#"add "rates.example.net" to network in aio.tom
   other: the agent's resolver checks each host, redirects too. An entry
   may be a host, `host:port`, `*.example.org`, `lan` or `*`.
 - **Off the async threads**: `ureq` blocks, so the request runs in
-  `aio::rt().spawn_blocking(..)`. An async HTTP client works too, as long
+  `aio::rt().spawn_blocking(..)` (`aio::fetch` does it for a GET). An async HTTP client works too, as long
   as its future is the awaited one.
 - **Retries**: `cx.after` and `cx.backoff` with the same key replace the
   one set before, so there is only ever one refresh waiting. Schedules
@@ -447,8 +452,9 @@ second) into a degraded health, so an alert fires before people notice
 
 - No HMAC or webhook helper ships with aio-rs: the check above is the
   app's own (SHA-256 is `aio::sha256`).
-- The HTTP client aio-rs holds to the network list is `ureq`, which
-  blocks: run it in `spawn_blocking`. An async client of the app's own
+- The HTTP client aio-rs holds to the network list is `ureq`
+  (`aio::ureq`), which blocks: run it in `spawn_blocking`, or GET with
+  `aio::fetch`. An async client of the app's own
   is not checked against `[capabilities] network`: call
   `aio::capabilities::check("what", url)` before each request.
 - OIDC is the authorization code flow for browsers; there is no device

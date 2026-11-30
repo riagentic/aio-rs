@@ -142,6 +142,24 @@ pub fn agent(what: &'static str, config: ureq::config::Config) -> ureq::Agent {
     ureq::Agent::with_parts(config, Held(what).chain(DefaultConnector::default()), Held(what))
 }
 
+/// `GET url`'s body as text, aio's `await (await fetch(url)).text()`: held
+/// to `[capabilities] network` as aio's own requests are, 30 s at most, on a
+/// blocking thread, so an async method awaits it:
+/// `let body: String = aio::fetch(&url).await?;` (the URL is taken at the
+/// call: the future borrows nothing). A refused host, a failed link or a
+/// status other than 2xx is the error, naming the URL. Another method,
+/// headers or a body: [`agent`] (`aio::ureq`).
+#[cfg(feature = "outbound")]
+pub fn fetch(url: impl Into<String>) -> impl Future<Output = Result<String, String>> + Send + 'static {
+    let url = url.into();
+    let get = move || {
+        let cfg = ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(30))).build();
+        let mut res = agent("fetch", cfg).get(&url).call().map_err(|e| format!("{url}: {e}"))?;
+        res.body_mut().read_to_string().map_err(|e| format!("{url}: {e}"))
+    };
+    async move { crate::rt().spawn_blocking(get).await.unwrap_or_else(|e| Err(e.to_string())) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

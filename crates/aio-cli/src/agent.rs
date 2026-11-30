@@ -183,7 +183,8 @@ changed) · cargo check → ax dev <app> → tests",
         min: "#[cell(id, persist, coalesce, shared, version, migrate, restore, save, visible, machine)] ·
 fields #[transient] #[server] · methods #[client(role, allow, predict)] #[derived]
 #[invariant] #[every]/#[cron] #[ttl] #[long] #[redact] #[coalesce] · #[name(\"start\")] fn start_x
-(start, pause, state… are a handle's own) · cx.run(Effect) cx.after/every/at",
+(start, pause, state… are a handle's own) · cx.run(Effect) cx.after/every/at ·
+HTTP: let body: String = aio::fetch(&url).await?; in a pub async fn",
         body: "- #[cell(...)]: id = \"…\" (the data's identity: never change it; else the
   struct's name in snake case), persist (saved, an event per call), coalesce (every plain
   call shown at once and written within 100 ms, aio's debounced writes: the
@@ -222,7 +223,11 @@ fields #[transient] #[server] · methods #[client(role, allow, predict)] #[deriv
   does the I/O after the commit and hands the result back as a call (Mode
   Queue | Newest | First, .timeout(d)); cx.after/every(key, ms, method, args),
   cx.at(key, ms since the epoch, ..), cx.backoff(key, attempt, Backoff, ..)
-  and cx.cancel(key) schedule calls, saved, surviving a restart.",
+  and cx.cancel(key) schedule calls, saved, surviving a restart.
+- HTTP (aio's fetch): let body: String = aio::fetch(&url).await?; in a pub
+  async fn (feature outbound, net has it): a GET's text, the host listed in
+  aio.toml's [capabilities] network; JSON: aio::serde_json::from_str. POST,
+  headers: aio::capabilities::agent (docs/examples/integrations.md).",
     },
     Section {
         slug: "ui",

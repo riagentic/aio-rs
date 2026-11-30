@@ -68,3 +68,56 @@ async fn a_host_outside_the_list_is_refused_before_a_byte_is_sent() {
     let r = agent().get(&format!("http://{}/", redirecting("/"))).call();
     assert!(!r.is_err_and(|e| e.to_string().contains("[capabilities]")), "loopback is never refused");
 }
+
+/// A loopback HTTP server answering `GET /ok` with `hello`, anything else 404.
+fn answering() -> String {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = l.local_addr().unwrap().to_string();
+    std::thread::spawn(move || {
+        for mut s in l.incoming().flatten() {
+            let mut buf = [0; 4096];
+            let n = s.read(&mut buf).unwrap_or(0);
+            let r = match buf[..n].starts_with(b"GET /ok ") {
+                true => "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello",
+                false => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            };
+            _ = s.write_all(r.as_bytes());
+        }
+    });
+    addr
+}
+
+#[cell]
+pub struct Page {
+    pub body: String,
+}
+
+#[methods]
+impl Page {
+    /// An app's HTTP call: the await of an async method, its answer kept.
+    pub async fn pull(&mut self, url: String) -> Result {
+        let body: String = aio::fetch(&url).await?;
+        self.body = body;
+        Ok(())
+    }
+}
+
+/// `aio::fetch`: a GET's text, a status other than 2xx an error, and held
+/// to the list as aio's own requests; awaited in an async method as is.
+#[tokio::test(flavor = "multi_thread")]
+async fn fetch_gets_text_held_to_the_list() {
+    aio::capabilities::set(&["api.example.org".into()]);
+    let at = answering();
+    assert_eq!(aio::fetch(&format!("http://{at}/ok")).await, Ok("hello".into()));
+    let e = aio::fetch(&format!("http://{at}/gone")).await.unwrap_err();
+    assert!(e.starts_with(&format!("http://{at}/gone: ")) && e.contains("404"), "{e}");
+    let e = aio::fetch("https://dl.example.org/x.json").await.unwrap_err();
+    assert!(e.contains("fetch: dl.example.org is not in"), "{e}");
+    let h = Handle::<Page>::memory();
+    h.pull(format!("http://{at}/ok")).unwrap();
+    h.done("pull").await;
+    assert_eq!(h.state().body, "hello");
+    h.pull(format!("http://{at}/gone")).unwrap();
+    h.done("pull").await;
+    assert_eq!(h.state().body, "hello", "a refusal changes nothing");
+}

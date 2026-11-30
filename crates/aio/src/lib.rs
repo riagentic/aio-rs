@@ -190,6 +190,8 @@ pub use aio_macros::{cell, data, methods};
 pub use answer::Answer;
 #[doc(hidden)]
 pub use answer::{Reply, Step, call_key, finish, ttl_key};
+#[cfg(all(feature = "outbound", not(target_arch = "wasm32")))]
+pub use capabilities::fetch;
 pub use cx::{Backoff, By, Cx, Inputs, On, Plan};
 pub use derived::{Cache, Derived, Reads, Ver, Watching};
 pub use effect::{Effect, Mode};
@@ -198,6 +200,11 @@ pub use effect::{Effect, Mode};
 /// Ordered ones only (`OrdMap`, `OrdSet`, `Vector`): replay must be exact.
 #[cfg(feature = "imbl")]
 pub use imbl;
+/// The HTTP client aio's own requests use, for one [`fetch`] doesn't make
+/// (another method, headers, a body): through `capabilities::agent`, held
+/// to `[capabilities] network` as aio's are. No version of the app's own to match.
+#[cfg(feature = "outbound")]
+pub use ureq;
 pub use uuid::Uuid;
 
 /// aio-rs's version (the `aio-rs` crate's, as Cargo.lock has it): what an app's About names.

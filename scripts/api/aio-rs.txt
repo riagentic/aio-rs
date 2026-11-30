@@ -462,6 +462,7 @@ aio::budgets::guard: fn guard(cell: &str, n: u64) -> Option<(crate::log::Level, 
 aio::budgets::report: fn report() -> serde_json::Value
 aio::capabilities::agent: fn agent(what: &'static str, config: ureq::config::Config) -> ureq::Agent
 aio::capabilities::check: fn check(what: &str, target: &str) -> std::io::Result<()>
+aio::capabilities::fetch: fn fetch(url: impl Into<String>) -> impl Future<Output = Result<String, String>> + Send + 'static
 aio::capabilities::grant: fn grant(target: &str)
 aio::capabilities::held: fn held(network: Option<&[String]>, what: &str, target: &str) -> std::io::Result<()>
 aio::capabilities::network: fn network() -> Option<Vec<String>>
@@ -839,6 +840,7 @@ aio::feedback::Status::Idle
 aio::feedback::Status::Saved
 aio::feedback::cell: fn cell() -> Option<Handle<Feedback>>
 aio::feedback::open: fn open() -> Option<Handle<Feedback>>
+aio::fetch: fn fetch(url: impl Into<String>) -> impl Future<Output = Result<String, String>> + Send + 'static
 aio::filter::Filter.exclude: &'static [&'static str]
 aio::filter::Filter.include: &'static [&'static str]
 aio::filter::Filter::is_all: fn is_all(&self) -> bool
@@ -5120,6 +5122,7 @@ use aio::update::channel_refused = aio_config::update::channel_refused
 use aio::update::git_remote = aio_config::update::git_remote
 use aio::update::github_repo = aio_config::update::github_repo
 use aio::update::ssh_key = aio_config::update::ssh_key
+use aio::ureq = ureq
 use aio::vitals::Counts = aio_config::vitals::Counts
 use aio::vitals::Status = aio_config::vitals::Status
 use aio::vitals::Tier = aio_config::vitals::Tier

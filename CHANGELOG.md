@@ -574,6 +574,12 @@ version may break things.
   `aio-island/…` name) ([ax](docs/clients/ax.md#ax-cpu)). `ax profile`
   stays the app's client profile (aio's `am profile`, `--out`, `--link`),
   which a sampler under the same name had made unreachable.
+- `aio::fetch(&url)`: a GET's text, aio's `await (await fetch(url)).text()`,
+  held to `[capabilities] network` as aio's own requests, 30 s at most, off
+  the async threads: one line in an async method, `let body: String =
+  aio::fetch(&url).await?;`, where an app added a version-matched `ureq`,
+  built an agent and ran it in `spawn_blocking`. `aio::ureq` is that client
+  for any other request ([effects](docs/state/effects.md#async-methods)).
 
 ### Changed
 
