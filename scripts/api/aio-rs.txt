@@ -3654,6 +3654,7 @@ impl Default for Patches
 impl Default for Phase
 impl Default for Phases
 impl Default for Placement
+impl Default for Queued
 impl Default for Ready
 impl Default for Req
 impl Default for Request

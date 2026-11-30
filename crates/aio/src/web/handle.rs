@@ -123,7 +123,7 @@ impl<T: Cell> Handle<T> {
     /// is saved after each call; another starts fresh), its `restore` run.
     pub fn saved(app: &str) -> Self {
         let key = T::PERSIST.then(|| storage::key(app, T::ID));
-        let doc = key.as_deref().and_then(|k| Some((k, storage::load(&super::Local, k, super::say)?)));
+        let doc = key.as_deref().and_then(|k| Some((k, storage::load_own(&super::Local, k, super::say)?)));
         let doc = doc.filter(|(_, d)| d.cell == T::ID);
         let sched = doc.as_ref().map(|(_, d)| d.sched.clone()).unwrap_or_default();
         // One it can't read is kept aside first: the fresh state is saved over it.

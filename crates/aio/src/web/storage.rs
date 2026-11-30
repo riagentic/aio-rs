@@ -22,7 +22,7 @@ pub trait Kv {
 }
 
 /// A call made on the copy, waiting for the server (the wire's `call`).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Queued {
     pub op: String,
     pub method: String,
@@ -60,13 +60,17 @@ pub struct Doc {
 impl Doc {
     /// The document as stored.
     pub fn text(&self) -> String {
+        self.write(Queued::value)
+    }
+
+    fn write(&self, queued: fn(&Queued) -> Value) -> String {
         let mut m = Map::new();
         m.insert("cell".into(), self.cell.as_str().into());
         m.insert("v".into(), self.v.into());
         m.insert("user".into(), self.user.as_str().into());
         m.insert("seq".into(), self.seq.into());
         m.insert("view".into(), self.view.clone());
-        m.insert("pending".into(), self.pending.iter().map(Queued::value).collect());
+        m.insert("pending".into(), self.pending.iter().map(queued).collect());
         let strs = |l: &[String]| l.iter().map(|s| Value::from(s.as_str())).collect::<Value>();
         for (k, v, empty) in [
             ("sched", self.sched.iter().map(Due::value).collect(), self.sched.is_empty()),
@@ -82,6 +86,17 @@ impl Doc {
 
     /// A stored document, or why `text` is none.
     pub fn parse(text: &str) -> Result<Self, String> {
+        Self::read(text, Queued::of)
+    }
+
+    /// [`Self::parse`] as a page cell reads its own: the calls waiting
+    /// there (a synced copy's) are counted, each a blank [`Queued`], not
+    /// read, so a page with no synced copy links none of their reading.
+    fn own(text: &str) -> Result<Self, String> {
+        Self::read(text, |_| Some(Queued::default()))
+    }
+
+    fn read(text: &str, queued: fn(&Value) -> Option<Queued>) -> Result<Self, String> {
         let mut v: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
         if !v.is_object() {
             return Err("not an object".into());
@@ -91,7 +106,7 @@ impl Doc {
             v: field(&v, "v", |x| u32::try_from(x.as_u64()?).ok())?,
             user: field(&v, "user", |x| or_default(x, str_of))?,
             seq: field(&v, "seq", Value::as_u64)?,
-            pending: field(&v, "pending", |x| x.as_array()?.iter().map(Queued::of).collect())?,
+            pending: field(&v, "pending", |x| x.as_array()?.iter().map(queued).collect())?,
             sched: field(&v, "sched", |x| or_default(x, |x| x.as_array()?.iter().map(Due::of).collect()))?,
             paths: field(&v, "paths", |x| or_default(x, strs_of))?,
             done: field(&v, "done", |x| or_default(x, strs_of))?,
@@ -277,8 +292,17 @@ fn free(kv: &impl Kv, base: String) -> String {
 /// of another shape) is kept at `<key>.corrupt` (then `-2`…) and said,
 /// then counts as none: what it held is lost, but never silently.
 pub fn load(kv: &impl Kv, key: &str, say: impl Fn(&str)) -> Option<Doc> {
+    read_at(kv, key, say, Doc::parse)
+}
+
+/// [`load`] as a page cell reads its own document ([`Doc::own`]).
+pub(crate) fn load_own(kv: &impl Kv, key: &str, say: impl Fn(&str)) -> Option<Doc> {
+    read_at(kv, key, say, Doc::own)
+}
+
+fn read_at(kv: &impl Kv, key: &str, say: impl Fn(&str), parse: fn(&str) -> Result<Doc, String>) -> Option<Doc> {
     let raw = kv.get(key)?;
-    match Doc::parse(&raw) {
+    match parse(&raw) {
         Ok(d) => Some(d),
         Err(e) => {
             let aside = free(kv, format!("{key}.corrupt"));
@@ -407,9 +431,13 @@ pub fn save(kv: &impl Kv, key: &str, mut doc: Doc, done: &HashSet<String>, say: 
 /// document with no calls waiting and no twin to merge with, so none of
 /// its merging; still never over a synced copy's calls waiting there.
 pub fn put(kv: &impl Kv, key: &str, doc: &Doc, say: impl Fn(&str)) -> Result<(), String> {
-    match load(kv, key, say) {
+    if !doc.pending.is_empty() {
+        return Err(format!("\"{key}\": a page cell's document has no calls waiting"));
+    }
+    match load_own(kv, key, say) {
         Some(t) if !t.pending.is_empty() => Err(kept(key, &t, &doc.user)),
-        _ => kv.set(key, &doc.text()),
+        // None to write: a page with no synced copy links none of their writing.
+        _ => kv.set(key, &doc.write(|_| Value::Null)),
     }
 }
 
@@ -435,7 +463,7 @@ pub fn orphans(kv: &impl Kv, app: &str, syncing: &[&str]) -> Vec<(String, usize)
             if cell.ends_with(".corrupt") || syncing.contains(&cell) {
                 return None;
             }
-            let n = Doc::parse(&kv.get(&k)?).ok()?.pending.len();
+            let n = Doc::own(&kv.get(&k)?).ok()?.pending.len();
             (n > 0).then(|| (cell.to_string(), n))
         })
         .collect();
@@ -662,6 +690,12 @@ mod tests {
         save(&kv, K, doc("ann", 5, vec![]), &["a".to_string()].into(), |_| {}).unwrap();
         put(&kv, K, &doc("", 6, vec![]), |_| {}).unwrap();
         assert_eq!(load(&kv, K, |_| {}).unwrap().seq, 6, "none waiting: replaced");
+        assert!(put(&kv, K, &doc("", 7, vec![q("b", 1)]), |_| {}).is_err(), "a page cell has no calls waiting");
+        assert_eq!(load(&kv, K, |_| {}).unwrap().seq, 6);
+        // Its own read counts a synced copy's waiting calls, unread.
+        save(&kv, K, doc("ann", 8, vec![q("c", 1), q("d", 2)]), &none(), |_| {}).unwrap();
+        assert_eq!(load_own(&kv, K, |_| {}).unwrap().pending.len(), 2);
+        assert_eq!(orphans(&kv, "app", &[]), [("todos".to_string(), 2)]);
     }
 
     #[test]
