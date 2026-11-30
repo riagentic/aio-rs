@@ -58,7 +58,7 @@ pub fn save_through(dir: &Path, name: &str, to: OwnedFd, wait: Duration) -> io::
         let copied = File::open(&fifo).and_then(|mut from| io::copy(&mut from, &mut File::from(to)));
         _ = std::fs::remove_dir_all(&gone);
         if let Err(e) = copied {
-            eprintln!("[aio-shell] the saved file did not reach its document: {e}");
+            eprintln!("ERROR [aio-shell] the saved file did not reach its document: {e}");
         }
     });
     let late = path.clone();
@@ -67,7 +67,10 @@ pub fn save_through(dir: &Path, name: &str, to: OwnedFd, wait: Duration) -> io::
         // Still waiting for a writer: this open ends it (nothing written).
         use std::os::unix::fs::OpenOptionsExt;
         if std::fs::OpenOptions::new().write(true).custom_flags(libc::O_NONBLOCK).open(&late).is_ok() {
-            eprintln!("[aio-shell] nothing was written to {} in {wait:?}: the document stays empty", late.display());
+            eprintln!(
+                "ERROR [aio-shell] nothing was written to {} in {wait:?}: the document stays empty",
+                late.display()
+            );
         }
     });
     Ok(path.to_string_lossy().into_owned())

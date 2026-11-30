@@ -584,7 +584,10 @@ pub(crate) fn window_died() {
 
 /// What is said when the window's task panicked (pure).
 fn window_panicked(payload: &(dyn std::any::Any + Send)) -> String {
-    format!("[aio-shell] window panicked: {} (it no longer updates; restart the app)", aio::report::panic_text(payload))
+    format!(
+        "ERROR [aio-shell] window panicked: {} (it no longer updates; restart the app)",
+        aio::report::panic_text(payload)
+    )
 }
 
 /// The window is ending (a stop asked, or it closed): a later launch is
@@ -691,7 +694,7 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
                 Some((dir.join("icon.png"), size))
             }
             None => {
-                eprintln!("[aio] {}: the window icon is not a PNG; Electron's is shown", dirs.id);
+                eprintln!("WARN  [aio] {}: the window icon is not a PNG; Electron's is shown", dirs.id);
                 None
             }
         },
@@ -754,7 +757,7 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
                 let views = views.clone();
                 tokio::spawn(async move {
                     if let Err(e) = views.launch(s, app).await {
-                        eprintln!("[aio-shell] window: {e}");
+                        eprintln!("ERROR [aio-shell] window: {e}");
                     }
                 });
             }
@@ -851,7 +854,7 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
             std::thread::spawn(move || match prune::record(&root, &used) {
                 Ok(()) => _ = prune::auto(&root, &name, std::time::SystemTime::now()),
                 Err(e) => eprintln!(
-                    "[aio] runtime: could not record that this app uses Electron {} in {} ({e}): `ax prune` or \
+                    "WARN  [aio] runtime: could not record that this app uses Electron {} in {} ({e}): `ax prune` or \
                      `am prune` may then offer to delete it",
                     used.version,
                     root.display()
@@ -968,7 +971,7 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
         _ if STOP_ASKED.load(std::sync::atomic::Ordering::Relaxed) || !keep => r,
         _ => {
             if let Err(e) = &r {
-                eprintln!("[aio] {}: the window failed: {e}", dirs.id);
+                eprintln!("ERROR [aio] {}: the window failed: {e}", dirs.id);
             }
             eprintln!("{}", kept_serving(&dirs.id, std::fs::read_to_string(dirs.data.join("serving.json")).ok()));
             // Its door takes launches and stops again, as a server's.
@@ -1053,7 +1056,7 @@ fn in_browser(dirs: &aio::paths::AppDirs) -> std::io::Result<()> {
     aio::rt().block_on(async {
         if let Err(e) = os::open_url(&url).await {
             let at = url.split_once("?token=").map_or(&*url, |(u, _)| u);
-            eprintln!("[aio] {}: open {at} in a browser ({e})", dirs.id);
+            eprintln!("WARN  [aio] {}: open {at} in a browser ({e})", dirs.id);
         }
     });
     // A later launch opens it again (`take_launch`).
@@ -1278,7 +1281,7 @@ async fn control(r: tokio::io::ReadHalf<aio::ipc::Stream>, ctl: Ctl, state: Opti
                 if let Some(s) = &state
                     && let Err(e) = place::save(s, &m, win.width, win.height)
                 {
-                    eprintln!("[aio] window state not saved: {e}");
+                    eprintln!("WARN  [aio] window state not saved: {e}");
                 }
             }
             Some("picked") => page::picked(&m),
@@ -1351,7 +1354,7 @@ async fn take_launch(s: aio::ipc::Stream, ctl: Ctl, stop: fn(), ending: fn() -> 
                 if let Err(e) = os::open_url(url).await {
                     // The key stays out of the log.
                     let at = url.split_once("?token=").map_or(&**url, |(u, _)| u);
-                    eprintln!("[aio] open {at} in a browser ({})", e.to_string().replace(url.as_str(), at));
+                    eprintln!("WARN  [aio] open {at} in a browser ({})", e.to_string().replace(url.as_str(), at));
                 }
             })
         }
@@ -1402,7 +1405,7 @@ mod tests {
         let said = super::window_panicked(&String::from("called `Result::unwrap()` on an `Err` value"));
         assert_eq!(
             said,
-            "[aio-shell] window panicked: called `Result::unwrap()` on an `Err` value (it no longer updates; restart the app)"
+            "ERROR [aio-shell] window panicked: called `Result::unwrap()` on an `Err` value (it no longer updates; restart the app)"
         );
     }
 

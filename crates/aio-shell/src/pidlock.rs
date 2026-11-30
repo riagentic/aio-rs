@@ -408,7 +408,7 @@ pub fn with_lock<T>(lock: &Path, wait: Duration, on_wait: &mut dyn FnMut() -> bo
     let out = f(had);
     if had && let Err(e) = release(lock) {
         eprintln!(
-            "[aio] could not release {} ({e}): the next start takes it over once this process exits",
+            "WARN  [aio] could not release {} ({e}): the next start takes it over once this process exits",
             lock.display()
         );
     }

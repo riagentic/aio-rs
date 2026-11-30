@@ -192,7 +192,7 @@ pub fn page(s: &Splash, title: &str, version: &str, colors: &[[String; 4]; 2]) -
 /// no splash, or an image that is not a PNG (said).
 pub fn plan(s: &Splash, colors: &[[String; 4]; 2], target: Option<[i32; 4]>) -> Option<aio::serde_json::Value> {
     let Some((w, h)) = window_size(s) else {
-        eprintln!("[aio] the splash image is not a PNG: no splash");
+        eprintln!("WARN  [aio] the splash image is not a PNG: no splash");
         return None;
     };
     // Rounded or bordered: the window is clear, the page draws the box.
@@ -267,7 +267,10 @@ pub(crate) const RUN_TIME_SHOW: Duration = Duration::from_millis(50);
 pub(crate) fn run_time_show(ask: Option<fn() -> SplashShow>, build: SplashShow) -> (SplashShow, bool) {
     let Some(ask) = ask else { return (build, false) };
     let keep = |why: String| {
-        eprintln!("[aio] splash: the app's run-time show {why}; the build's show (\"{}\") is used", show_name(build));
+        eprintln!(
+            "WARN  [aio] splash: the app's run-time show {why}; the build's show (\"{}\") is used",
+            show_name(build)
+        );
         (build, false)
     };
     let t = Instant::now();

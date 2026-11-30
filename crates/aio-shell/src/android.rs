@@ -80,7 +80,7 @@ pub fn start(env: &mut JNIEnv, class: &JClass, files: &JString, app: &App) -> Re
     let dirs = aio::paths::AppDirs::planned(&cfg.app.id, plan).map_err(|e| e.to_string())?;
     aio::boot::begin(&cfg, app.version, &dirs).map_err(|e| e.to_string())?;
     if imported {
-        eprintln!("[aio] the aio APK's state is now {}", dirs.store.display());
+        eprintln!("INFO  [aio] the aio APK's state is now {}", dirs.store.display());
     }
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|e| e.to_string())?;
     {
@@ -89,7 +89,7 @@ pub fn start(env: &mut JNIEnv, class: &JClass, files: &JString, app: &App) -> Re
         // Its releases are offered as the APK to open (`update::apk`).
         #[cfg(feature = "updates")]
         if let Err(e) = crate::update::open(&cfg, app.version, &dirs) {
-            eprintln!("[aio] no updates cell: {e}");
+            eprintln!("WARN  [aio] no updates cell: {e}");
         }
         #[cfg(feature = "updates")]
         crate::update::watch(&cfg, app.version, &dirs.data);
@@ -111,7 +111,7 @@ pub fn start(env: &mut JNIEnv, class: &JClass, files: &JString, app: &App) -> Re
         asking: Mutex::new(vec![]),
         dirs,
     };
-    eprintln!("[aio] {} started on Android", cfg.app.id);
+    eprintln!("INFO  [aio] {} started on Android", cfg.app.id);
     let page = HOST.get_or_init(|| host).page.clone();
     _ = aio::KEYSTORE.set(aio::Keystore { seal: |b, d| keystore("seal", b, d), open: |b, d| keystore("open", b, d) });
     _ = aio::USB_HOST.set(aio::UsbHost { list: usb_list, open: usb_open });
@@ -241,7 +241,7 @@ pub fn connect() {
     let (views, root) = (h.views.clone(), h.root);
     h.rt.spawn(async move {
         if let Err(e) = views.launch(Box::new(view), root).await {
-            eprintln!("[aio-shell] window: {e}");
+            eprintln!("ERROR [aio-shell] window: {e}");
         }
     });
     let codec = LengthDelimitedCodec::builder().max_frame_length(256 << 20).new_codec();
@@ -270,7 +270,7 @@ fn to_page(frame: &str) {
         env.delete_local_ref(s)
     })();
     if let Err(e) = sent {
-        eprintln!("[aio-shell] a frame did not reach the page: {e}");
+        eprintln!("WARN  [aio-shell] a frame did not reach the page: {e}");
     }
 }
 
@@ -298,7 +298,7 @@ pub fn back() {
             env.call_static_method(&h.class, "notTaken", "()V", &[]).map(drop)
         })();
         if let Err(e) = told {
-            eprintln!("[aio-shell] Back's default did not run: {e}");
+            eprintln!("WARN  [aio-shell] Back's default did not run: {e}");
         }
     });
 }
@@ -443,7 +443,7 @@ pub(crate) async fn save(title: &str, name: &str, extensions: &[String]) -> std:
 pub fn stop() {
     let aborted = aio::shutdown(std::time::Duration::from_secs(5));
     if !aborted.is_empty() {
-        eprintln!("[aio] stopped (aborted: {})", aborted.join(", "));
+        eprintln!("WARN  [aio] stopped (aborted: {})", aborted.join(", "));
     }
     aio::health::stop();
     aio::log::finish();

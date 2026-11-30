@@ -112,7 +112,7 @@ pub(crate) fn listen() {
     }
     match load() {
         Some(k) => _ = KIT.set(k),
-        None => eprintln!("[aio] macOS: AppKit could not be loaded: links to the app's schemes are not heard"),
+        None => eprintln!("WARN  [aio] macOS: AppKit could not be loaded: links to the app's schemes are not heard"),
     }
 }
 

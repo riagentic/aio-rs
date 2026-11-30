@@ -142,7 +142,7 @@ app.on('web-contents-created', (_e, wc) => wc.on('will-prevent-unload', (e) => {
   const act = G.unload(leaving, SHELL.confirmUnload)
   if (act === 'leave') return e.preventDefault()
   if (act === 'stay') {
-    if (!vetoSaid) console.error('[aio-shell] the page vetoed leaving (a beforeunload handler): the window stays open and no dialog is shown. Window { confirm_unload: true } asks Leave / Stay. (Said once.)')
+    if (!vetoSaid) console.error('WARN  [aio-shell] the page vetoed leaving (a beforeunload handler): the window stays open and no dialog is shown. Window { confirm_unload: true } asks Leave / Stay. (Said once.)')
     vetoSaid = true
     return
   }
@@ -151,7 +151,7 @@ app.on('web-contents-created', (_e, wc) => wc.on('will-prevent-unload', (e) => {
   try {
     if ((owner ? dialog.showMessageBoxSync(owner, o) : dialog.showMessageBoxSync(o)) === 0) e.preventDefault()
   } catch (err) {
-    console.error(`[aio-shell] the Leave / Stay dialog did not open (${err.message}): the page stays`)
+    console.error(`WARN  [aio-shell] the Leave / Stay dialog did not open (${err.message}): the page stays`)
   }
 }))
 
@@ -232,7 +232,7 @@ function socketFetch(reqPath, method, headers, body) {
     r.on('error', (e) => resolve(new Response(`aio: cannot reach the app over its ${where}: ${e.message}`, { status: 502, headers: { 'Content-Type': 'text/plain' } })))
     deadline = setTimeout(() => {
       const msg = `aio: no answer from the app for ${method} ${reqPath} after ${REQ_TIMEOUT_MS} ms over its ${where}. The request was dropped so the window keeps working; if this route is that slow to its first byte, raise AIORT_SOCKET_TIMEOUT_MS.`
-      try { console.error(`[aio-shell] ${msg}`) } catch (_) {}
+      try { console.error(`WARN  [aio-shell] ${msg}`) } catch (_) {}
       resolve(new Response(msg, { status: 504, headers: { 'Content-Type': 'text/plain' } }))
       try { r.destroy(new Error(`aio: request timed out after ${REQ_TIMEOUT_MS} ms`)) } catch (_) {}
     }, REQ_TIMEOUT_MS)
@@ -258,7 +258,7 @@ async function keepCookies(lines, reqPath) {
       if (c.gone) await jar.remove(url, c.name)
       else await jar.set({ url, ...c })
     } catch (e) {
-      console.error(`[aio-shell] the cookie ${c.name} the app set is not kept: ${e.message}`)
+      console.error(`WARN  [aio-shell] the cookie ${c.name} the app set is not kept: ${e.message}`)
     }
   }
   await jar.flushStore().catch(() => {})
@@ -487,7 +487,7 @@ app.whenReady().then(() => {
   const said = new Map()
   const say = (kind, key, line) => {
     const l = G.refusal(said, kind, key, line)
-    if (l) console.error(`[aio-shell] ${l}`)
+    if (l) console.error(`WARN  [aio-shell] ${l}`)
   }
   const ALLOWED = ['clipboard-sanitized-write', 'fullscreen', ...SHELL.allow]
   // Chromium checks these by itself on every load: not the page asking.
@@ -510,7 +510,7 @@ app.whenReady().then(() => {
     fs.mkdirSync(to, { recursive: true })
     const file = path.join(to, path.basename(item.getFilename()))
     item.setSavePath(file)
-    console.error(`[aio-shell] saved, not asked (AIORT_NO_OPEN, a contained run): ${file}`)
+    console.error(`INFO  [aio-shell] saved, not asked (AIORT_NO_OPEN, a contained run): ${file}`)
   })
   // Every other session is someone else's site (a <Browser>, a child
   // window): no permission (fullscreen when the app says; a child window's
@@ -618,13 +618,13 @@ app.whenReady().then(() => {
     }
     // CSS backgrounds and colours printed too (aio's printBackground).
     if (l === 'print' && w && !w.isDestroyed()) {
-      w.webContents.print({ silent: false, printBackground: true }, (ok, why) => { if (!ok && why !== 'Print job canceled') console.error(`[aio-shell] print: ${why}`) })
+      w.webContents.print({ silent: false, printBackground: true }, (ok, why) => { if (!ok && why !== 'Print job canceled') console.error(`WARN  [aio-shell] print: ${why}`) })
     }
     // The app is shutting down (a signal): close like the user did, past
     // the page's veto.
     if (l === 'quit') leave()
   }
-  ctl.on('error', (e) => console.error(`[aio-shell] control: ${e.message}`))
+  ctl.on('error', (e) => console.error(`WARN  [aio-shell] control: ${e.message}`))
   // No answer (an old app, a broken line): open at the declared size anyway.
   setTimeout(() => { if (!w) open({}) }, 2000)
   const toApp = (bytes) => {
@@ -668,7 +668,7 @@ app.whenReady().then(() => {
       if (loaded && w && !w.isDestroyed() && !w.webContents.isCrashed()) toPage(f)
       else early.push(f)
     }))
-    s.on('error', (e) => console.error(`[aio-shell] app socket: ${e.message}`))
+    s.on('error', (e) => console.error(`ERROR [aio-shell] app socket: ${e.message}`))
     s.on('close', () => { if (s === wire) leave() })
     return s
   }
@@ -709,7 +709,7 @@ app.whenReady().then(() => {
     const g = webContents.fromId(id)
     if (!g || g.getType() !== 'webview' || g.hostWebContents !== w.webContents || keyed.has(g)) return
     const set = G.hostKeys(keys)
-    if (!set) return console.error(`[aio-shell] <Browser> host keys IGNORED: ${JSON.stringify(keys).slice(0, 200)}: 1 to 16 KeyboardEvent.key names`)
+    if (!set) return console.error(`WARN  [aio-shell] <Browser> host keys IGNORED: ${JSON.stringify(keys).slice(0, 200)}: 1 to 16 KeyboardEvent.key names`)
     keyed.add(g)
     g.on('before-input-event', (_e, i) => {
       if (i.type !== 'keyDown' || !set.has(i.key) || w.isDestroyed()) return
@@ -729,10 +729,10 @@ app.whenReady().then(() => {
       const r = G.popup(url, Date.now(), st)
       const from = G.origin(wc.getURL())
       if (r.why) say('pop-up', `${from} ${r.why.slice(0, 16)}`, `pop-up BLOCKED from ${from}: ${r.why}`)
-      else if (arg('no-open')) console.error(`[aio-shell] not opened (AIORT_NO_OPEN, a contained run): ${r.open}`)
+      else if (arg('no-open')) console.error(`INFO  [aio-shell] not opened (AIORT_NO_OPEN, a contained run): ${r.open}`)
       else {
         st.opened = Date.now()
-        shell.openExternal(r.open).catch((e) => console.error(`[aio-shell] could not open ${G.origin(r.open)}: ${e.message}`))
+        shell.openExternal(r.open).catch((e) => console.error(`WARN  [aio-shell] could not open ${G.origin(r.open)}: ${e.message}`))
       }
       return { action: 'deny' }
     })
@@ -762,7 +762,7 @@ app.whenReady().then(() => {
         webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox, partition: part, preload: p ? path.join(dir, 'guest', ...p.name.split('/')) : undefined },
       })
       const wc = c.webContents
-      if (!sandbox) console.error(`[aio-shell] the child window on ${G.origin(m.url)} opened WITHOUT Chromium's sandbox (Child { unsandboxed: true }): its preload runs with Node`)
+      if (!sandbox) console.error(`WARN  [aio-shell] the child window on ${G.origin(m.url)} opened WITHOUT Chromium's sandbox (Child { unsandboxed: true }): its preload runs with Node`)
       const id = wc.id
       if ((m.permissions || []).length) grants.set(id, { origin: G.origin(m.url), perms: m.permissions })
       wc.once('destroyed', () => grants.delete(id))
@@ -779,7 +779,7 @@ app.whenReady().then(() => {
       wc.on('will-navigate', nav)
       wc.on('will-redirect', (e) => { if (e.isMainFrame) nav(e) })
       c.setMenuBarVisibility(false)
-      c.loadURL(m.url).catch((e) => console.error(`[aio-shell] child window ${G.origin(m.url)}: ${e.message}`))
+      c.loadURL(m.url).catch((e) => console.error(`WARN  [aio-shell] child window ${G.origin(m.url)}: ${e.message}`))
       answer({})
     } catch (e) {
       answer({ error: e.message })
@@ -867,7 +867,7 @@ app.whenReady().then(() => {
   let unsupportedSaid = false
   function notify(m) {
     if (!Notification.isSupported()) {
-      if (!unsupportedSaid) console.error(`[aio-shell] notify: this desktop shows no notifications; "${m.title}" was not shown`)
+      if (!unsupportedSaid) console.error(`WARN  [aio-shell] notify: this desktop shows no notifications; "${m.title}" was not shown`)
       unsupportedSaid = true
       return
     }
@@ -885,7 +885,7 @@ app.whenReady().then(() => {
     // Linux too: no notification service on the session bus is a failure without a reason.
     n.on('failed', (_e, why) => {
       done()
-      console.error(`[aio-shell] notify: "${m.title}" was not shown: ${why || 'the desktop has no notification service'}`)
+      console.error(`WARN  [aio-shell] notify: "${m.title}" was not shown: ${why || 'the desktop has no notification service'}`)
     })
     n.show()
   }
@@ -904,7 +904,7 @@ app.whenReady().then(() => {
     // Linux with no display (none set, or Chromium's headless ozone: `ax
     // build --smoke` without Xvfb): GTK aborts the whole runtime on a tray.
     if (process.platform === 'linux' && (app.commandLine.getSwitchValue('ozone-platform') === 'headless' || !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY)) {
-      return console.error('[aio-shell] tray: skipped, no display (headless)')
+      return console.error('INFO  [aio-shell] tray: skipped, no display (headless)')
     }
     // Linux: a tray needs a host (a StatusNotifierWatcher on the session
     // bus); without one the icon never shows, so close-to-tray minimizes
@@ -922,7 +922,7 @@ app.whenReady().then(() => {
     try {
       tray = new Tray(icon || nativeImage.createEmpty())
     } catch (e) {
-      return console.error(`[aio-shell] tray: no system tray on this desktop: ${e.message}`)
+      return console.error(`WARN  [aio-shell] tray: no system tray on this desktop: ${e.message}`)
     }
     if (TRAY.closeToTray) {
       let said = false
@@ -931,7 +931,7 @@ app.whenReady().then(() => {
         e.preventDefault()
         if (host !== false) return w.hide()
         w.minimize()
-        if (!said) console.error('[aio-shell] tray: this desktop has no tray (no org.kde.StatusNotifierWatcher), so the window was minimized, not hidden')
+        if (!said) console.error('WARN  [aio-shell] tray: this desktop has no tray (no org.kde.StatusNotifierWatcher), so the window was minimized, not hidden')
         said = true
       })
     }
@@ -1056,7 +1056,7 @@ app.whenReady().then(() => {
     w.once('ready-to-show', () => { painted = true; show() })
     if (!SHELL.showCapMs) show()
     else setTimeout(() => {
-      if (!painted) console.error(`[aio-shell] the page did not paint within ${SHELL.showCapMs} ms: the window is shown anyway (Window { show_cap_ms })`)
+      if (!painted) console.error(`WARN  [aio-shell] the page did not paint within ${SHELL.showCapMs} ms: the window is shown anyway (Window { show_cap_ms })`)
       show()
     }, SHELL.showCapMs)
     w.webContents.on('did-finish-load', () => {
@@ -1065,7 +1065,7 @@ app.whenReady().then(() => {
       tell({ t: 'window', state: 'loaded' })
       if (arg('smoke') === '1' && !smoked) {
         smoked = true
-        setTimeout(() => smoke(w).catch((e) => console.error(`[aio-shell] smoke: check REFUSED: ${e && e.stack || e}`.replace(/\n/g, '\\n'))), 1000)
+        setTimeout(() => smoke(w).catch((e) => console.error(`ERROR [aio-shell] smoke: check REFUSED: ${e && e.stack || e}`.replace(/\n/g, '\\n'))), 1000)
       }
     })
     // a hang is told; a crashed renderer is told and reloaded on a new
@@ -1123,7 +1123,7 @@ app.whenReady().then(() => {
       delete params.preload
       if (p && p.name) wp.preload = path.join(dir, 'guest', ...p.name.split('/'))
       if (p && p.why) {
-        console.error(`[aio-shell] <Browser> preload REFUSED: ${p.why}. The guest loads with no preload; declare it in Window { web: Web { preloads: &[(name, include_str!(..))], .. } }`)
+        console.error(`WARN  [aio-shell] <Browser> preload REFUSED: ${p.why}. The guest loads with no preload; declare it in Window { web: Web { preloads: &[(name, include_str!(..))], .. } }`)
         // The page hears it too (aio's `aio:guest-preload-refused`): GuestEvent::PreloadRefused.
         w.webContents.send('aio:guest-refused', { preload: want.startsWith(G.PRELOAD) ? want.slice(G.PRELOAD.length) : want, reason: p.why })
       }
@@ -1144,8 +1144,8 @@ app.whenReady().then(() => {
     // A contained run (AIORT_NO_OPEN) leaves the person's browser alone.
     popups(w.webContents, true)
     w.webContents.on('will-navigate', (e) => e.preventDefault())
-    w.webContents.on('did-fail-load', (_e, code, desc, url) => console.error(`[aio-shell] load failed ${code} ${desc} ${url}`))
-    w.webContents.on('preload-error', (_e, p, err) => console.error(`[aio-shell] preload ${p} failed: ${err && err.stack || err}`.replace(/\n/g, '\\n')))
+    w.webContents.on('did-fail-load', (_e, code, desc, url) => console.error(`ERROR [aio-shell] load failed ${code} ${desc} ${url}`))
+    w.webContents.on('preload-error', (_e, p, err) => console.error(`ERROR [aio-shell] preload ${p} failed: ${err && err.stack || err}`.replace(/\n/g, '\\n')))
     // The page's console goes to the app's log at its own level (log and
     // info as INFO; debug in a dev build only), with the file it came from:
     // 8 KB each, at most 100 a second (one line says how many were
@@ -1171,7 +1171,7 @@ app.whenReady().then(() => {
       console.error(said)
     })
     // A load cut short (a crashed renderer reloaded meanwhile) is said, not thrown.
-    w.loadURL('aio://app/').catch((e) => console.error(`[aio-shell] the page did not load: ${e.message}`))
+    w.loadURL('aio://app/').catch((e) => console.error(`ERROR [aio-shell] the page did not load: ${e.message}`))
   }
 })
 app.on('window-all-closed', () => app.quit())
@@ -1200,15 +1200,15 @@ async function smoke(w) {
   for (const u of urls) {
     const r = await w.webContents.session.fetch(u).catch((e) => ({ status: String(e) }))
     if (r.status === 200) ok++
-    else console.error(`[aio-shell] smoke: asset REFUSED: ${u} answers ${r.status}`)
+    else console.error(`ERROR [aio-shell] smoke: asset REFUSED: ${u} answers ${r.status}`)
   }
   let attached = 0
   for (const name of SHELL.preloads) {
     const why = await attaches(path.join(dir, 'guest', ...name.split('/')))
-    if (why) console.error(`[aio-shell] smoke: guest preload REFUSED: ${name}: ${why}`)
+    if (why) console.error(`ERROR [aio-shell] smoke: guest preload REFUSED: ${name}: ${why}`)
     else attached++
   }
-  console.error(`[aio-shell] smoke: ${ok} of ${urls.length} asset URLs answer 200, ${attached} of ${SHELL.preloads.length} guest preloads attach`)
+  console.error(`INFO  [aio-shell] smoke: ${ok} of ${urls.length} asset URLs answer 200, ${attached} of ${SHELL.preloads.length} guest preloads attach`)
 }
 
 // Why the preload `file` does not attach to a sandboxed guest, or null.

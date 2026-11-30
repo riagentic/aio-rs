@@ -55,5 +55,5 @@ contextBridge.exposeInMainWorld('__aioWindow', {
 try {
   contextBridge.executeInMainWorld({ func: () => { window.close = () => window.__aioClose() } })
 } catch (e) {
-  console.error(`[aio-shell] window.close() is not routed through the window: ${(e && e.message) || e}`)
+  console.error(`WARN  [aio-shell] window.close() is not routed through the window: ${(e && e.message) || e}`)
 }

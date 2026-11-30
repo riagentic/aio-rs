@@ -356,6 +356,30 @@ version may break things.
   styled. The `ax create` templates pass both; an app made from one adds
   `aio::kit::theme::LOOK` to its `use_css!` to keep its look. `UiStyles`
   and `aio::kit::CSS` are the kit's alone too.
+- **Breaking:** a `TestUi` test fails on an exception its page didn't
+  catch, as on a refusal nobody took: `page threw: Uncaught
+  ReferenceError: s is not defined (aio-island/src/game.rs-L12.js:2) ×3`
+  (where it was thrown, a repeat counted); `ui.failures()` takes them. A
+  test that mounts an island and lets it run catches a typo in its
+  JavaScript, which no compiler sees
+  ([islands](docs/ui/islands.md#checking-the-script)).
+- Every line the runtime writes to the log carries a level: `INFO` for
+  routine ones (the start and boot report, `window ready`, a stop, an
+  update's steps, the DevTools port), `WARN` for a part that degraded or
+  failed while the app went on (a sync link, a timed backup, a refused
+  sign-in, an update that failed), `ERROR` for lost work or data and a
+  failed start (a held run not saved, a store refusing writes, a panic, a
+  page that did not load). `ax logs --level warn` starts at the first
+  warning, and the runtime's warnings and errors now reach
+  `warning.log`, `error.log`, the closing count and `ax errors`, which
+  counted only the app's own. A tool that matched a line by its start
+  (`[aio] boot`) skips the level word first
+  ([debugging](docs/debugging/README.md#3-logs)).
+- A dev build's problems badge shrinks to a dot 5 s after the last new
+  problem (its count on hover, a click opens the list; a repeat keeps it
+  small, a new problem shows it whole): it sat on a fullscreen game's HUD
+  corner and in every screenshot. `AIORT_DEV_OVERLAY=off` leaves it out
+  of a window's run ([errors](docs/debugging/errors.md#in-the-window)).
 - `ax agent`: the CELL section lists every name a method can't have (a
   handle's own: `start`, `pause`, `state`…) and the way to keep one
   (`#[name("start")] pub fn start_game`); the TEST section shows a cell

@@ -145,21 +145,21 @@ pub(crate) fn extra(env: &dyn Fn(&str) -> Option<String>, typed: Option<&str>, d
     let debug = cfg!(feature = "dev");
     let (mut ok, refused) = from_env(&env("AIORT_ELECTRON_ARGS").unwrap_or_default(), cfg!(feature = "door"));
     for (tok, why) in refused {
-        eprintln!("[aio] AIORT_ELECTRON_ARGS: {tok} is not passed: {why}");
+        eprintln!("WARN  [aio] AIORT_ELECTRON_ARGS: {tok} is not passed: {why}");
     }
     match cdp(typed, env("AIORT_CDP").as_deref(), debug, devtools) {
         Ok(c) => {
             if let Some(s) = c.first() {
                 let by = if typed.is_some() { "--cdp" } else { "AIORT_CDP" };
-                let warn = if debug { "" } else { "WARN " };
+                let word = if debug { "INFO " } else { "WARN " };
                 eprintln!(
-                    "[aio] {warn}DevTools protocol open on 127.0.0.1 ({s}): {by}; any process of this machine can \
+                    "{word} [aio] DevTools protocol open on 127.0.0.1 ({s}): {by}; any process of this machine can \
                      drive the window while it is open"
                 );
             }
             ok.extend(c);
         }
-        Err(e) => eprintln!("[aio] {e}: no DevTools protocol"),
+        Err(e) => eprintln!("WARN  [aio] {e}: no DevTools protocol"),
     }
     ok
 }

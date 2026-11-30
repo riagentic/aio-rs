@@ -58,7 +58,7 @@ pub fn page(win: &Window) -> String {
 pub fn tabs(http: aio::http::Http, app: fn() -> View, win: Window) -> aio::http::Http {
     http.ui(page(&win), move |t| async move {
         if let Err(e) = crate::views::Views::new().launch(Box::new(t.wire), app).await {
-            eprintln!("[aio-shell] browser tab: {e}");
+            eprintln!("WARN  [aio-shell] browser tab: {e}");
         }
     })
 }

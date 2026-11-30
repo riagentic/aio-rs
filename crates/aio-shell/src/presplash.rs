@@ -712,7 +712,7 @@ impl Session {
     }
 
     fn lost(&self, why: &str) {
-        eprintln!("[aio] splash: not shown ({why})");
+        eprintln!("INFO  [aio] splash: not shown ({why})");
         self.event(Event::End(Close::Lost));
         self.finish();
     }
@@ -735,9 +735,9 @@ impl Session {
         i.st = step(i.st, e, self.min_ms, self.cap_ms);
         if i.st.ready_at.is_some() && was.ready_at.is_none() && i.opened_at.is_some() {
             match i.st.shown_at {
-                None => eprintln!("[aio] splash: the app's window showed before the splash was on screen"),
+                None => eprintln!("INFO  [aio] splash: the app's window showed before the splash was on screen"),
                 Some(at) => eprintln!(
-                    "[aio] splash: the app's window showed {} ms after the splash appeared",
+                    "INFO  [aio] splash: the app's window showed {} ms after the splash appeared",
                     self.now().saturating_sub(at)
                 ),
             }
@@ -761,7 +761,10 @@ impl Session {
                 if let Some(what) = shown.filter(|_| !i.said_shown) {
                     i.said_shown = true;
                     let ms = since.elapsed().as_millis();
-                    eprintln!("[aio] splash: visible {ms} ms after it was asked for ({}): {what}", self.kind.name());
+                    eprintln!(
+                        "INFO  [aio] splash: visible {ms} ms after it was asked for ({}): {what}",
+                        self.kind.name()
+                    );
                     drop(i);
                     self.event(Event::Shown(self.now()));
                     // Where the app's window is, if it said so before this.
@@ -778,7 +781,7 @@ impl Session {
                 if let Some(why) = lost
                     && self.lock().st.closed.is_none()
                 {
-                    eprintln!("[aio] splash: not shown ({why})");
+                    eprintln!("INFO  [aio] splash: not shown ({why})");
                     self.event(Event::End(Close::Lost));
                 }
                 self.event(Event::Tick(self.now()))
@@ -805,11 +808,11 @@ impl Session {
         let Some(view) = view else { return forget() };
         match why {
             Some(Close::Cap) => eprintln!(
-                "[aio] splash: closed after {} s without the app's window ([build.splash] max)",
+                "WARN  [aio] splash: closed after {} s without the app's window ([build.splash] max)",
                 self.cap_ms as f64 / 1000.0
             ),
             Some(Close::Lost) | None => {}
-            Some(c) => eprintln!("[aio] splash: closed ({})", format!("{c:?}").to_lowercase()),
+            Some(c) => eprintln!("INFO  [aio] splash: closed ({})", format!("{c:?}").to_lowercase()),
         }
         view.close(self.fade_ms);
         forget();
@@ -865,7 +868,7 @@ impl Session {
             i.st.closed = Some(Close::Ready);
             if self.kind != Kind::Forms {
                 let whose = if self.by_app { "the app's run-time show" } else { "show" };
-                eprintln!("[aio] splash: not shown ({whose} is \"first-start\", no download)");
+                eprintln!("INFO  [aio] splash: not shown ({whose} is \"first-start\", no download)");
             }
             drop(i);
             self.finish();

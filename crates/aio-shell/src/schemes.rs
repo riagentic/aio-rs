@@ -23,7 +23,7 @@ fn set(id: &str, _: &str, schemes: &[String]) {
     let Ok(entry) = std::fs::read_to_string(&file) else { return };
     let Some(fixed) = with_schemes(&entry, schemes) else { return };
     if let Err(e) = aio::paths::write_atomic(&file, fixed.as_bytes(), false) {
-        return eprintln!("[aio] {}: its links can't be registered: {e}", file.display());
+        return eprintln!("WARN  [aio] {}: its links can't be registered: {e}", file.display());
     }
     let had = handled(&entry);
     for s in schemes.iter().filter(|s| !had.contains(&s.as_str())) {

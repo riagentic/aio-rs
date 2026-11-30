@@ -93,7 +93,7 @@ pub fn gpu_failed(tail: &[String]) -> bool {
 pub fn full_x(line: &str, display: &str) -> Option<String> {
     line.contains("Maximum number of clients reached").then(|| {
         format!(
-            "[aio] the X server {display} is full (\"Maximum number of clients reached\"): programs that never \
+            "ERROR [aio] the X server {display} is full (\"Maximum number of clients reached\"): programs that never \
              closed their connections hold it (`xlsclients -display {display}` lists them); close them or restart the X session"
         )
     })

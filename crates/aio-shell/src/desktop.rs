@@ -226,7 +226,7 @@ pub fn show(rt: &tokio::runtime::Handle, t: &aio::tell::Tell) {
         Ok(Shown::Notice(n)) => {
             _ = rt.spawn(async move {
                 if let Err(e) = notify(&n).await {
-                    eprintln!("[aio-shell] notify: {e}");
+                    eprintln!("WARN  [aio-shell] notify: {e}");
                 }
             })
         }
@@ -234,14 +234,14 @@ pub fn show(rt: &tokio::runtime::Handle, t: &aio::tell::Tell) {
             for (which, frames) in icons {
                 let frames: Vec<&[u8]> = frames.iter().map(Vec::as_slice).collect();
                 if let Err(e) = icon(which, &frames, fps) {
-                    eprintln!("[aio-shell] icon: {e}");
+                    eprintln!("WARN  [aio-shell] icon: {e}");
                 }
             }
             if let Some(t) = tip {
                 tooltip(&t);
             }
         }
-        Err(e) => eprintln!("[aio-shell] icon: {e}"),
+        Err(e) => eprintln!("WARN  [aio-shell] icon: {e}"),
     }
 }
 
@@ -339,7 +339,10 @@ pub(crate) fn channel() -> &'static broadcast::Sender<Ask> {
 /// Hand `a` to the views; said when none takes it.
 pub(crate) fn deliver(a: Ask) {
     if let Err(e) = channel().send(a) {
-        eprintln!("[aio] a click asked {:?}, but no view takes it: call aio_shell::desktop::use_asks in the root", e.0);
+        eprintln!(
+            "WARN  [aio] a click asked {:?}, but no view takes it: call aio_shell::desktop::use_asks in the root",
+            e.0
+        );
     }
 }
 
