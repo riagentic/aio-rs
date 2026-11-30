@@ -463,8 +463,8 @@ fn readme(n: &New, ui: bool) -> String {
     let css = match n.tailwind {
         true => {
             "\nStyles: edit `src/app.css`; `[build] css` (Tailwind's `tailwindcss` on PATH) writes\n\
-                 `assets/style.css` from it before every build. Commit both: `cargo` and `ax test` read\n\
-                 the written one.\n"
+                 `assets/style.css` from it before every build ax makes. Commit both: a plain `cargo`\n\
+                 build reads the written one.\n"
         }
         false => "",
     };
@@ -1156,7 +1156,7 @@ mod tests {
             source.contains("@import \"tailwindcss\";") && source.ends_with(STYLE_CSS),
             "the template's styles kept"
         );
-        assert_eq!(get(&all, "assets/style.css"), STYLE_CSS, "cargo and ax test build before Tailwind ever ran");
+        assert_eq!(get(&all, "assets/style.css"), STYLE_CSS, "a plain cargo build before Tailwind ever ran");
         assert!(get(&all, "README.md").contains("src/app.css"));
         assert!(aio::config::Config::parse(get(&of("x", "app"), "aio.toml")).unwrap().build == Default::default());
         let e = |n: New| files(&n).unwrap_err();

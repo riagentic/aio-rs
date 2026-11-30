@@ -572,7 +572,7 @@ What `ax build <app>` makes ([build](../build/README.md),
 | `platforms` | list | `[]` | The OS and CPU each desktop target is built for: `linux`, `linux-arm64`, `windows`, `windows-arm64`, `macos`, `macos-arm64`, `host`. Empty: this machine. `--platforms a,b` per build. |
 | `out` | folder | `"dist"` | Where `ax build` puts what it makes and `ax release`, `ax install` and `ax lab` look (aio's `build.out`): relative to the workspace, or absolute. `--out dir` wins for one run. |
 | `budget_mb` | number or size | 10 (a server: 6) | The binary's size budget in MB (`14.5`, or a size as `[budgets]` writes one: `"14.5MB"`); the build fails above it and names the crates that take the space (`ax build --sizes`). For apps with heavy libraries. |
-| `css` | command or list | none | A CSS toolchain run before every build and on every change under `ax dev`: a command line split on spaces, or an argv list. Never through a shell. |
+| `css` | command or list | none | A CSS toolchain run before every build ax makes (`ax start`, `restart`, `watch`, `dev`, `build`, `test`) and on every change under `ax dev`: a command line split on spaces, or an argv list. Never through a shell. A plain `cargo build` runs none. |
 | `smoke` | bool | `false` | Every build then starts each Linux artifact it made headless, stops it and checks its log (as `--smoke`). |
 | `runtime` | `shared`, `bundled` | `"shared"` | Where a desktop app's Electron comes from: `shared` (one per machine, fetched at the first start) or `bundled` (in the package beside the binary, trimmed: an offline install; a macOS one is made on a Mac). |
 | `chromium_extras` | `keep`, `strip` | `"keep"` | A bundled runtime's optional GPU extras (software Vulkan, DirectX shader compilers): `strip` for a smaller package that draws less well where no GPU driver works. |
@@ -589,8 +589,8 @@ budget_mb = 14
 
 Steps that make a file the app builds in, by name: an island's script
 bundle ([islands](../ui/islands.md#bundling)), or any file a tool writes
-from sources. `ax dev`, `ax build` and `ax test` run each first, in the
-app's folder, while its `out` is missing or older than a file under
+from sources. Every build ax makes (`ax start`, `restart`, `watch`,
+`dev`, `build`, `test`) runs each first, after `css`, in the app's folder, while its `out` is missing or older than a file under
 `watch`; under `ax dev` a save there makes it again. A step that fails, or
 runs and leaves `out` unwritten, stops the build. A plain `cargo build`
 runs none.

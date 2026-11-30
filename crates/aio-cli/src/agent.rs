@@ -117,6 +117,10 @@ ax lint before every commit",
   OS in dist/. --smoke starts it headless and checks its log. --sizes: the
   binary against its budget, as shipped (a plain cargo build --release is
   bigger: no ax link flags), and its crates.
+- A generated file the app embeds (a JS island's bundle, Tailwind's CSS):
+  aio.toml's [build] css or [build.islands.<name>] (run, out, watch); every
+  build ax makes (start, restart, watch, dev, build, test) runs it first,
+  a plain cargo build never.
 - ax keygen <app>, then ax release <app> [--channel c]: signed updates.",
     },
     Section {

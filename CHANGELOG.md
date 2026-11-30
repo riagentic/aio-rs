@@ -517,6 +517,12 @@ version may break things.
 
 ### Fixed
 
+- `ax start` (and `restart`, `watch`) built the app without its build
+  steps, so it started a stale page bundle: an edit under an island's
+  sources never showed. `ax test` ran only the `[build.islands]` steps.
+  Every build ax makes (`ax start`, `restart`, `watch`, `dev`, `build`,
+  `test`) now runs `[build] css` and each stale `[build.islands]` step
+  first, the same way ([aio.toml](docs/reference/aio-toml.md#build)).
 - `ax eval` gave up on a promise after 10 s with only "CDP Runtime.evaluate:
   no answer in 10s", and refused `--wait`: `--wait <s>` waits longer, and
   a slower promise's error names it.

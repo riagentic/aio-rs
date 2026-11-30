@@ -151,8 +151,9 @@ const CHART: Island = Island::js(include_str!("../assets/chart.js"));
 inside the app on every target (desktop, Android, the web build).
 
 Let ax make it, so it is never stale and need not be committed: a
-`[build.islands.<name>]` step runs before `ax dev`, `ax build` and
-`ax test` build, while its `out` is older than a file it `watch`es
+`[build.islands.<name>]` step runs before every build ax makes
+(`ax start`, `restart`, `watch`, `dev`, `build`, `test`), while its `out`
+is older than a file it `watch`es
 ([aio.toml](../reference/aio-toml.md#buildislands)):
 
 ```toml

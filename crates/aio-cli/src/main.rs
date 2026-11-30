@@ -682,15 +682,19 @@ fn asks_dev(args: &[String]) -> bool {
     crate::cdp::take_flag(args).is_ok_and(|(_, port)| port.is_some())
 }
 
-/// The binary `ax start` runs for `t` with `args`: built now in its
-/// workspace, else the installed one (its bin link). Built as the release
+/// The binary `ax <verb>` (start, restart, watch) runs for `t` with `args`:
+/// built now in its workspace, after the app's build steps
+/// ([`css::before`]), else the installed one (its bin link). Built as the release
 /// build runs (no operator door, no DevTools port, hardened) but for the
 /// window's `ui` door, which ax shot, eval and trigger reach; with `--cdp`:
 /// asking for DevTools is asking for ax dev's tooling.
-fn app_bin(t: &Target, args: &[String]) -> Result<PathBuf, String> {
+fn app_bin(t: &Target, args: &[String], verb: &str) -> Result<PathBuf, String> {
     match &t.pkg {
-        Some(pkg) => dev::build(pkg, Some(&t.plan.logs), asks_dev(args))
-            .ok_or_else(|| format!("{}: the build failed (`ax errors {}`)", t.name, t.name)),
+        Some(pkg) => {
+            css::before(pkg, verb)?;
+            dev::build(pkg, Some(&t.plan.logs), asks_dev(args))
+                .ok_or_else(|| format!("{}: the build failed (`ax errors {}`)", t.name, t.name))
+        }
         None => {
             let bin = places().bin.join(&t.id);
             if bin.exists() {
@@ -1515,8 +1519,8 @@ fn run(args: &[String]) -> Result<String, Fail> {
             let one = |n: &str| {
                 let t = t(n)?;
                 let line = match args[0].as_str() {
-                    "restart" => start::restart(n, &t, &|a| app_bin(&t, a), &typed, wait),
-                    _ => start::run(&t, &app_bin(&t, &typed)?, &typed, value("--display"), wait),
+                    "restart" => start::restart(n, &t, &|a| app_bin(&t, a, "restart"), &typed, wait),
+                    _ => start::run(&t, &app_bin(&t, &typed, "start")?, &typed, value("--display"), wait),
                 }?;
                 Ok::<_, String>(if json { started(&t, &line, wait).to_string() } else { line })
             };
@@ -1563,8 +1567,8 @@ fn run(args: &[String]) -> Result<String, Fail> {
             start::watch(
                 &saves,
                 aio::paths::running(&t.plan.data),
-                &|| start::run(&t, &app_bin(&t, &typed)?, &typed, value("--display"), start::WAIT),
-                &|| start::restart(app, &t, &|a| app_bin(&t, a), &typed, wait),
+                &|| start::run(&t, &app_bin(&t, &typed, "watch")?, &typed, value("--display"), start::WAIT),
+                &|| start::restart(app, &t, &|a| app_bin(&t, a, "watch"), &typed, wait),
                 &said,
                 &root,
             );
@@ -1584,12 +1588,12 @@ fn run(args: &[String]) -> Result<String, Fail> {
             typed.extend(words.iter().map(|w| w.to_string()));
             typed.extend(has("--cdp").then(|| "--cdp".to_string()));
             let line = match args[0].as_str() {
-                "restart" => start::restart(app, &t, &|a| app_bin(&t, a), &typed, wait)?,
+                "restart" => start::restart(app, &t, &|a| app_bin(&t, a, "restart"), &typed, wait)?,
                 _ => {
                     if has("--fresh") {
                         dev::throw_away(Some(&t.plan))?;
                     }
-                    start::run(&t, &app_bin(&t, &typed)?, &typed, value("--display"), wait)?
+                    start::run(&t, &app_bin(&t, &typed, "start")?, &typed, value("--display"), wait)?
                 }
             };
             Ok(if json { started(&t, &line, wait).to_string() } else { line })
@@ -2403,6 +2407,41 @@ mod tests {
     use super::*;
     use aio::prelude::*;
 
+    /// `ax start` (restart, watch) runs the app's build steps before cargo,
+    /// as `ax dev`, `ax build` and `ax test` do: it never starts a stale
+    /// page bundle.
+    #[cfg(unix)]
+    #[test]
+    fn a_start_runs_the_apps_build_steps_before_it_builds() {
+        let d = tempfile::tempdir().unwrap();
+        let toml = "[app]\nid = \"notes\"\n[build]\ncss = [\"sh\", \"-c\", \"echo fresh > out.css; exit 3\"]\n";
+        std::fs::write(d.path().join("aio.toml"), toml).unwrap();
+        let pkg = dev::Pkg {
+            name: "notes".into(),
+            dirs: vec![d.path().into()],
+            bin: d.path().join("notes"),
+            version: "0.1.0".into(),
+            dev_feature: None,
+            door_feature: None,
+            features: vec![],
+        };
+        let home = d.path().join("home");
+        let plan = aio::paths::Plan {
+            data: home.join("data"),
+            logs: home.join("logs"),
+            cache: home.join("cache"),
+            store: home.join("data/state.db"),
+            profile: None,
+            port_of: None,
+            from: "--home",
+            asked: true,
+        };
+        let t = Target { name: "notes".into(), id: "notes".into(), plan, pkg: Some(pkg) };
+        let e = app_bin(&t, &[], "start").unwrap_err();
+        assert!(e.starts_with("[build] css `sh -c echo fresh > out.css; exit 3` failed"), "{e}");
+        assert_eq!(std::fs::read_to_string(d.path().join("out.css")).unwrap(), "fresh\n", "it ran, before cargo");
+    }
+
     /// A method's and a server function's arguments read the same: words, `--args` or `--body`.
     #[test]
     fn a_calls_body_is_its_one_object_and_nothing_with_it() {
@@ -2636,7 +2675,10 @@ mod tests {
         let out = errors(None, &patched, 20, false);
         assert!(out.ends_with("patch 3: t3 [aio] hot-patch 1 applied (12 functions)\n  t4 thread 'main' panicked at src/lib.rs:3:5\n  t5 WARN  [x] two"), "{out}");
         // The newest n, still under their start.
-        assert_eq!(errors(None, &log, 1, false), "start 2: t3 [aio] notes 2.0.0 starting (pid 11)\n  t5 WARN  [x] two");
+        assert_eq!(
+            errors(None, &log, 1, false),
+            "start 2: t3 [aio] notes 2.0.0 starting (pid 11)\n  t5 WARN  [x] two"
+        );
         assert!(errors(None, &log[..1], 20, false).starts_with("no warnings or errors in the log (1 lines)"));
         let b = dev::build_log(0, "error[E0425]: cannot find value `x`\n --> src/lib.rs:1:1");
         let out = errors(Some(&b), &[], 20, false);

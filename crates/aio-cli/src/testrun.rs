@@ -210,12 +210,7 @@ pub fn run(
     let found = meta["packages"].as_array().into_iter().flatten().find(|p| p["name"] == pkg.name.as_str());
     let aio = found.and_then(aio_dep).ok_or(format!("{} doesn't depend on aio-rs", pkg.name))?;
     let all = packages(&meta, &pkg.dirs);
-    // An app's stale island bundles first (a library of views has no aio.toml).
-    if let (Ok((_, cfg)), Ok(dir)) = (crate::build::app_of(&pkg), crate::build::app_dir(&pkg)) {
-        for did in crate::css::islands(&cfg, &dir)? {
-            eprintln!("ax test: {did}");
-        }
-    }
+    crate::css::before(&pkg, "test")?;
     let base = args(&all, &aio, None, video.is_some());
     let built = Command::new("cargo").args(&base).arg("--no-run").args(crate::dev::layout()).status();
     if !built.map_err(|e| format!("can't run cargo: {e}"))?.success() {

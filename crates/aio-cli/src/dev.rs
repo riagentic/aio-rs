@@ -795,10 +795,9 @@ impl Storm {
 /// said, the app kept. None: none ran; else what was saved while they ran
 /// ([`saved_meanwhile`]).
 fn css(pkg: &Pkg, rx: &mpsc::Receiver<Vec<PathBuf>>) -> Option<Vec<PathBuf>> {
-    let (_, cfg) = crate::build::app_of(pkg).ok()?;
-    match crate::build::app_dir(pkg).and_then(|dir| crate::css::step(&cfg, &dir)) {
-        Ok(did) if did.is_empty() => return None,
-        Ok(did) => did.iter().for_each(|d| eprintln!("ax dev: {d}")),
+    match crate::css::before(pkg, "dev") {
+        Ok(false) => return None,
+        Ok(true) => {}
         Err(e) => eprintln!("ax dev: {e}"),
     }
     Some(saved_meanwhile(rx))

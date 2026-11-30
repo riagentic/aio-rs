@@ -682,9 +682,7 @@ impl Site {
     /// Its CSS step, the bundle and the page into `out` (`hot`: [`bind`]'s);
     /// what was said, and what a patch is linked against.
     fn make(&self, out: &Path, dev: bool, hot: Option<(&Path, &Path)>) -> Made {
-        for did in crate::css::step(&self.cfg, &app_dir(&self.pkg)?)? {
-            eprintln!("ax build: {did}");
-        }
+        crate::css::before(&self.pkg, "build")?;
         let lib = (self.lib_pkg.as_str(), self.lib.as_str(), self.aio.as_str());
         swapped_in(out, |next| {
             let base = bind(&self.root, &self.target, lib, &self.app, next, dev, true, hot)?;

@@ -779,9 +779,7 @@ fn compile(
         app.icon = Some(default_icon(target, &app, cfg.hue(), os == "macos")?);
     }
     eprintln!("ax build: {} {} for {} (release)…", app.name, app.version, p.name);
-    for did in crate::css::step(&cfg, &app_dir(&pkg)?)? {
-        eprintln!("ax build: {did}");
-    }
+    crate::css::before(&pkg, "build")?;
     let features = shell_features(&meta, &pkg.name, &cfg, true);
     let binary =
         release_binary(&meta, &pkg.name, name, cross, exe_icon.as_deref(), channel, &app.version, &features, look)?;
@@ -1261,9 +1259,7 @@ pub(crate) fn android(name: &str, ask: crate::android::Ask) -> Result<(String, V
     let debug = ask.debug;
     let flavour = if debug { "debug" } else { "release" };
     eprintln!("ax build: {} {} for Android ({flavour})…", app.name, app.version);
-    for did in crate::css::step(&cfg, &app_dir(&pkg)?)? {
-        eprintln!("ax build: {did}");
-    }
+    crate::css::before(&pkg, "build")?;
     let dist = dist(Path::new(root), &cfg);
     let features = shell_features(&meta, &pkg.name, &cfg, false);
     let lib = crate::android::Lib { pkg: &pkg.name, lib: &lib, target_dir: Path::new(target), features: &features };

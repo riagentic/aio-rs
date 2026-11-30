@@ -848,14 +848,15 @@ pub struct Build {
     /// workspace, or absolute; unset: `dist`. `--out` wins for one run.
     #[serde(default)]
     pub out: Option<String>,
-    /// A CSS toolchain run before every build and on every change in
+    /// A CSS toolchain run before every build ax makes (`ax start`,
+    /// `restart`, `watch`, `dev`, `build`, `test`) and on every change in
     /// `ax dev` (Tailwind, Sass): a command line split on spaces, or argv as
     /// a list. Never through a shell.
     #[serde(default)]
     pub css: Option<Css>,
     /// Steps that make a file the app builds in (an island's script bundle),
-    /// by name: each runs before `ax dev`, `ax build` and `ax test` build,
-    /// while its `out` is missing or older than a file it `watch`es.
+    /// by name: each runs before every build ax makes (as `css` does), while
+    /// its `out` is missing or older than a file it `watch`es.
     #[serde(default)]
     pub islands: std::collections::BTreeMap<String, IslandBuild>,
     #[serde(default)]

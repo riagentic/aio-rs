@@ -140,7 +140,7 @@ strict = false
 | `smoke` | false | every build then starts each bundle it can (as `--smoke`) |
 | `runtime` | `shared` | `shared`: one Electron per machine, fetched at the first start; `bundled`: inside the package, for offline machines |
 | `chromium_extras` | `keep` | a bundled runtime's software Vulkan and DirectX shader compilers; `strip` drops them (smaller, draws worse where no GPU driver works) |
-| `css` | none | a CSS toolchain run before every build and on every change in `ax dev`: a command split on spaces, or an argv list; never through a shell |
+| `css` | none | a CSS toolchain run before every build ax makes (`ax start`, `dev`, `build`, `test`…) and on every change in `ax dev`: a command split on spaces, or an argv list; never through a shell |
 | `[build.splash]` | none | [the splash](#the-splash) |
 | `[build.assets]` | none | folders beside `aio.toml` built into the app by URL prefix, answered at the same path in the window, the app's server, the web build and the APK ([build](README.md#build-ax-build)) |
 | `[build.macos]` | | [macOS](#macos) |

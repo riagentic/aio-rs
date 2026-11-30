@@ -2,9 +2,11 @@
 //! `include_str!` embeds is fresh: its CSS toolchain (`[build] css`, aio's
 //! `build.css`: Tailwind, Sass or a script) before every build, and each
 //! `[build.islands.<name>]` (an island's bundle) while its file is older
-//! than what it watches. They fail loud: a step that did not run would ship
-//! yesterday's file with every check green. A build stops on it; `ax dev`
-//! says so and keeps the running app.
+//! than what it watches. Every verb that builds runs them, through
+//! [`before`]: `ax start`, `restart`, `watch`, `dev`, `build` and `test`.
+//! They fail loud: a step that did not run would ship yesterday's file with
+//! every check green. A build stops on it; `ax dev` says so and keeps the
+//! running app.
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Instant, SystemTime};
@@ -36,14 +38,27 @@ pub fn run(argv: &[String], dir: &Path, key: &str) -> Result<String, String> {
     Ok(format!("{key}: `{command}` ({ms} ms)"))
 }
 
+/// What runs before `ax <verb>` builds `pkg`: [`step`] in the app's
+/// folder, each step said. Whether one ran; none for a package with no
+/// aio.toml (a library of views).
+pub fn before(pkg: &crate::dev::Pkg, verb: &str) -> Result<bool, String> {
+    if crate::build::toml_of(pkg).is_err() {
+        return Ok(false);
+    }
+    let (_, cfg) = crate::build::app_of(pkg)?;
+    let did = step(&cfg, &crate::build::app_dir(pkg)?)?;
+    did.iter().for_each(|d| eprintln!("ax {verb}: {d}"));
+    Ok(!did.is_empty())
+}
+
 /// The app's steps that ran, in order: its CSS step, then [`islands`].
-pub fn step(cfg: &aio::config::Config, dir: &Path) -> Result<Vec<String>, String> {
+fn step(cfg: &aio::config::Config, dir: &Path) -> Result<Vec<String>, String> {
     let css = cfg.build.css.as_ref().map(|c| run(&c.0, dir, "css")).transpose()?;
     Ok(css.into_iter().chain(islands(cfg, dir)?).collect())
 }
 
 /// Each island whose file is stale, made again: what ran.
-pub fn islands(cfg: &aio::config::Config, dir: &Path) -> Result<Vec<String>, String> {
+fn islands(cfg: &aio::config::Config, dir: &Path) -> Result<Vec<String>, String> {
     let mut did = vec![];
     for (name, i) in &cfg.build.islands {
         let (out, watch) = (dir.join(&i.out), i.watch.iter().map(|w| dir.join(w)).collect::<Vec<_>>());

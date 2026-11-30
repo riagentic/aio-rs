@@ -354,7 +354,8 @@ css = "tailwindcss -i src/app.css -o assets/style.css"
 ```
 
 The command (split on spaces, or an argv list; never through a shell)
-runs in the app's folder before every build and on every change under
+runs in the app's folder before every build ax makes (`ax start`,
+`restart`, `watch`, `dev`, `build`, `test`) and on every change under
 `ax dev`, so what `include_str!` embeds is fresh. It fails loud: a build
 stops on it, `ax dev` says so and keeps the running app. Tailwind, PostCSS
 and Sass all fit; point their output at a file `use_css!` names.

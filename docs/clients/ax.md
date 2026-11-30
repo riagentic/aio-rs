@@ -458,7 +458,8 @@ ax test <app> [filter] [--video out] [--pace ms] [--video-scheme s] [--android] 
 ```
 
 The app's tests (`cargo test`), UI tests included, headless: no window on
-the screen.
+the screen. The app's build steps (`[build] css`, a stale
+`[build.islands]` bundle) run first.
 
 | Arg, flag | Does |
 |---|---|
@@ -543,8 +544,9 @@ up: its lock held, its `health.json` written by this start, and, for a
 window app, its window ready: its page loaded (what the page mounts later,
 an island's script, may still be coming: `ax wait <app> --idle` before
 driving it). An app with no window (`mode = "server"` or `"cli"`) gets no
-display. In a workspace it is built first, to run as
-the release build does (none of `ax dev`'s tooling: no operator door, no
+display. In a workspace it is built first, after the app's build steps
+(`[build] css`, a stale `[build.islands]` bundle; as every build ax
+makes), to run as the release build does (none of `ax dev`'s tooling: no operator door, no
 DevTools port, the process hardened; `--cdp` asks for that tooling) but
 for the window's own door, local and the user's only, so `ax shot`, `ax
 eval`, `ax trigger`, `ax expect-ui` and `ax wait` reach it with no flag;
