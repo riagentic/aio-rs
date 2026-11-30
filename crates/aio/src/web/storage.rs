@@ -381,14 +381,7 @@ pub fn settled(mine: &[Queued], theirs: &Doc, user: &str) -> Vec<String> {
 /// browser refused it: the copy goes on in memory.
 pub fn save(kv: &impl Kv, key: &str, mut doc: Doc, done: &HashSet<String>, say: impl Fn(&str)) -> Result<(), String> {
     let theirs = match load(kv, key, &say) {
-        Some(t) if t.user != doc.user && !t.pending.is_empty() => {
-            return Err(format!(
-                "\"{key}\" holds {} unsent calls by {}: they are kept, and not sent as {}",
-                t.pending.len(),
-                t.user,
-                doc.user
-            ));
-        }
+        Some(t) if t.user != doc.user && !t.pending.is_empty() => return Err(kept(key, &t, &doc.user)),
         Some(t) if t.user == doc.user => Some(t),
         _ => None,
     };
@@ -408,6 +401,25 @@ pub fn save(kv: &impl Kv, key: &str, mut doc: Doc, done: &HashSet<String>, say: 
     }
     doc.pending.retain(|q| !gone.contains(&q.op));
     kv.set(key, &doc.text())
+}
+
+/// Write a page cell's own document `doc` at `key`: [`save`] for a
+/// document with no calls waiting and no twin to merge with, so none of
+/// its merging; still never over a synced copy's calls waiting there.
+pub fn put(kv: &impl Kv, key: &str, doc: &Doc, say: impl Fn(&str)) -> Result<(), String> {
+    match load(kv, key, say) {
+        Some(t) if !t.pending.is_empty() => Err(kept(key, &t, &doc.user)),
+        _ => kv.set(key, &doc.text()),
+    }
+}
+
+/// Why a write is refused over `theirs`, another user's calls waiting at `key`.
+fn kept(key: &str, theirs: &Doc, user: &str) -> String {
+    format!(
+        "\"{key}\" holds {} unsent calls by {}: they are kept, and not sent as {user}",
+        theirs.pending.len(),
+        theirs.user
+    )
 }
 
 /// The cells of app `app` whose stored calls no copy here will ever send:
@@ -635,6 +647,21 @@ mod tests {
         save(&kv, K, doc("ann", 2, vec![]), &["a1".to_string()].into(), |_| {}).unwrap();
         save(&kv, K, doc("bob", 5, vec![q("b1", 2)]), &none(), |_| {}).unwrap();
         assert_eq!(load(&kv, K, |_| {}).unwrap().user, "bob");
+    }
+
+    #[test]
+    fn a_page_cells_write_replaces_its_own_never_a_synced_copys_waiting_calls() {
+        let kv = Map::default();
+        put(&kv, K, &doc("", 1, vec![]), |_| {}).unwrap();
+        put(&kv, K, &doc("", 2, vec![]), |_| {}).unwrap();
+        assert_eq!(load(&kv, K, |_| {}).unwrap().seq, 2, "its own: replaced");
+        save(&kv, K, doc("ann", 3, vec![q("a", 1)]), &none(), |_| {}).unwrap();
+        let e = put(&kv, K, &doc("", 4, vec![]), |_| {}).unwrap_err();
+        assert!(e.contains("holds 1 unsent calls by ann"), "{e}");
+        assert_eq!(ops(&kv, K), ["a"], "kept");
+        save(&kv, K, doc("ann", 5, vec![]), &["a".to_string()].into(), |_| {}).unwrap();
+        put(&kv, K, &doc("", 6, vec![]), |_| {}).unwrap();
+        assert_eq!(load(&kv, K, |_| {}).unwrap().seq, 6, "none waiting: replaced");
     }
 
     #[test]

@@ -2908,6 +2908,7 @@ aio::web::storage::load: fn load(kv: &impl Kv, key: &str, say: impl Fn(&str)) ->
 aio::web::storage::merge: fn merge(mine: &[Queued], theirs: &[Queued], done: &std::collections::HashSet<String>) -> Vec<Queued>
 aio::web::storage::orphans: fn orphans(kv: &impl Kv, app: &str, syncing: &[&str]) -> Vec<(String, usize)>
 aio::web::storage::prefix: fn prefix(app: &str) -> String
+aio::web::storage::put: fn put(kv: &impl Kv, key: &str, doc: &Doc, say: impl Fn(&str)) -> Result<(), String>
 aio::web::storage::rearm: fn rearm(have: &mut Vec<Due>, d: &Due, now: i64)
 aio::web::storage::save: fn save(kv: &impl Kv, key: &str, doc: Doc, done: &std::collections::HashSet<String>, say: impl Fn(&str)) -> Result<(), String>
 aio::web::storage::settled: fn settled(mine: &[Queued], theirs: &Doc, user: &str) -> Vec<String>
