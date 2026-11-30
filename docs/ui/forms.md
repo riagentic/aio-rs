@@ -392,8 +392,9 @@ assert_eq!(
   `Schema::json` fails the build's tests on such a file).
 - Messages: the schema's own `errorMessage` (ajv-errors: one text, or
   one per keyword; `errorMessage.required` at the top, by field) or
-  ArkType's `message`, else plain English (`At least 18`, `Not a valid
-  email address`). Problems come in the fields' name order.
+  ArkType's `message`, else the app's ([below](#in-the-apps-words-or-language)),
+  else plain English (`At least 18`, `Not a valid email address`).
+  Problems come in the fields' name order.
 
 #### The library's own messages
 
@@ -459,6 +460,39 @@ export function valibotMessages({ valibotSchema, valibotAction, jsonSchema }) {
 
 ArkType writes `.configure({ message: ".." })` into its export as
 `message`, which `Schema::json` reads as is.
+
+#### In the app's words or language
+
+`.says(f)` words every problem the schema has no message of its own
+for: `f` gets a `Said` (the `keyword` broken, its `limit`, the value's
+type `got` for a `type` problem, and the `plain` English) and gives the
+message, or `None` for the plain one. `Said::table(json)` reads a table
+of them: `keyword` or `keyword.limit` (`format.email`, `type.integer`)
+to a text where `{limit}` and `{got}` stand for those. A port that ran
+Zod in another language (`z.config(z.locales.de())`) keeps its messages:
+`zodLocale(z.locales.de())` in `tests/fixtures/forms/gen.ts` writes that
+locale's table (`zod-de.json` there is German), read as is. aio has no
+translation layer of its own, nor does aio-rs: a `says` that reads the
+app's language (a signal) re-words the errors shown when it changes.
+
+```rust
+use aio::kit::{Said, Schema};
+use std::collections::BTreeMap;
+
+type Values = BTreeMap<String, String>;
+
+const JOIN: &str = r#"{ "type": "object",
+  "properties": { "name": { "type": "string", "minLength": 2 } }, "required": ["name"] }"#;
+
+# fn main() {
+let de = Said::table(r#"{ "minLength": "Zu klein: erwartet, dass string >={limit} Zeichen hat" }"#).expect("a table");
+let schema = Schema::<Values, Values>::json(JOIN).expect("a schema").says(de);
+let v = Values::from([("name".to_string(), "a".to_string())]);
+assert_eq!(schema.parse(&v).unwrap_err(), [("name", "Zu klein: erwartet, dass string >=2 Zeichen hat".to_string())]);
+# }
+```
+
+In a view, by the app's language: `.says(move |s| if lang.get() == "de" { de(s) } else { None })`.
 
 #### Code rules: `.refine` and `.transform`
 
@@ -776,7 +810,7 @@ handlers (`oninput`, `onchange: f.touch(..)`) is touched on `change`
 ## API
 
 `cargo doc -p aio-rs --no-deps --all-features --open`: `aio::kit::use_form`,
-`use_form_schema`, `Schema` (`json`, `before`, `after`, `check`, `then`, `wait`), `Rule`, `Parse`, `text`, `rule`, `optional`,
+`use_form_schema`, `Schema` (`json`, `says`, `before`, `after`, `check`, `then`, `wait`), `Said`, `Rule`, `Parse`, `text`, `rule`, `optional`,
 `Form`, `Problems`, `use_async_rule`, `move_item`, `Field`, `Input`,
 `Textarea`, `Select`, `Opt`, `Checkbox`, `RadioGroup`, `Switch`, `Button`;
 `aio::Rejected`, `aio::Code`.

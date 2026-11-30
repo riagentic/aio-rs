@@ -166,6 +166,13 @@ version may break things.
   build files and API stability; `scripts/numbers` measures aio-rs's side
   again
   ([compared](docs/aio-vs-aio-rs.md#builds-the-web-setup-and-stability)).
+- A `Schema::json`'s messages in the app's words or language:
+  `.says(f)` gets what broke (`Said`: keyword, limit, the value's type,
+  the plain English) and gives the message; `Said::table(json)` reads a
+  table of them, and the fixtures' `gen.ts` writes one from a Zod locale,
+  so a port that ran Zod in German says what it said. A `says` that reads
+  the app's language re-words the errors when it changes
+  ([forms](docs/ui/forms.md#in-the-apps-words-or-language)).
 - A form's `pattern` (`Schema::json`) takes lookbehind, backreferences
   (`\1`, `\k<name>`) and Unicode properties (`\p{L}`, `\p{N}`,
   `\p{Alphabetic}`, `\p{Lowercase}`, Zod's emoji ones, ...), as

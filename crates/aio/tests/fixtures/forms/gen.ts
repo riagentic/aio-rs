@@ -194,6 +194,51 @@ export function valibotMessages({ valibotSchema, valibotAction, jsonSchema }: an
   return jsonSchema;
 }
 
+/** A Zod locale (`z.locales.de()`) as the message table `Said::table` reads. */
+// deno-lint-ignore no-explicit-any
+export function zodLocale(locale: any): Record<string, string> {
+  const say = (issue: Record<string, unknown>): string => locale.localeError(issue);
+  const n = 12345;
+  const at = (issue: Record<string, unknown>) => say(issue).replaceAll(String(n), "{limit}");
+  const out: Record<string, string> = {};
+  // A type's message names what came: `{got}` where the samples' words differ.
+  const samples: [string, unknown][] = [["string", "s"], ["number", 1], ["boolean", true], ["array", []], ["object", {}], ["null", null]];
+  const zodType: Record<string, string> = { integer: "int" };
+  for (const t of ["string", "number", "integer", "boolean", "array", "object", "null"]) {
+    const said = samples.map(([, input]) => say({ code: "invalid_type", expected: zodType[t] ?? t, input }));
+    let pre = 0;
+    while (said.every((m) => m[pre] === said[0][pre]) && pre < said[0].length) pre++;
+    while (pre > 0 && /\p{L}/u.test(said[0][pre - 1])) pre--;
+    let post = 0;
+    while (said.every((m) => m.at(-1 - post) === said[0].at(-1 - post)) && post < said[0].length - pre) post++;
+    while (post > 0 && /\p{L}/u.test(said[0].at(-post)!)) post--;
+    out[`type.${t}`] = said[0].slice(0, pre) + "{got}" + said[0].slice(said[0].length - post);
+    samples.forEach(([g], i) => (out[`got.${g}`] = said[i].slice(pre, said[i].length - post)));
+    out[`required.${t}`] = say({ code: "invalid_type", expected: zodType[t] ?? t, input: undefined });
+  }
+  for (const [k, code, origin, inclusive] of [
+    ["minLength", "too_small", "string", true],
+    ["maxLength", "too_big", "string", true],
+    ["minimum", "too_small", "number", true],
+    ["maximum", "too_big", "number", true],
+    ["exclusiveMinimum", "too_small", "number", false],
+    ["exclusiveMaximum", "too_big", "number", false],
+    ["minItems", "too_small", "array", true],
+    ["maxItems", "too_big", "array", true],
+  ] as const) {
+    out[k] = at({ code, origin, inclusive, minimum: n, maximum: n, input: "" });
+  }
+  out.multipleOf = at({ code: "not_multiple_of", divisor: n, input: 1 });
+  out.enum = say({ code: "invalid_value", values: ["LIMIT", "AND"], input: "" }).replace('"LIMIT"|"AND"', "{limit}");
+  out.const = say({ code: "invalid_value", values: ["LIMIT"], input: "" }).replace('"LIMIT"', "{limit}");
+  out.pattern = say({ code: "invalid_format", format: "regex", pattern: "LIMIT", input: "" }).replace("LIMIT", "{limit}");
+  const formats: Record<string, string> = { email: "email", uri: "url", url: "url", uuid: "uuid", date: "date", "date-time": "datetime", time: "time", ipv4: "ipv4", ipv6: "ipv6" };
+  for (const [f, zf] of Object.entries(formats)) out[`format.${f}`] = say({ code: "invalid_format", format: zf, input: "" });
+  out.anyOf = say({ code: "invalid_union", errors: [], input: "" });
+  out.oneOf = out.anyOf;
+  return out;
+}
+
 function messages() {
   const zs = z.object({
     name: z.string().min(1, "Your name").max(5, { error: "Five at most" }),
@@ -217,7 +262,13 @@ function messages() {
   };
 }
 
-for (const [lib, probes] of [["zod", zod], ["valibot", valibot], ["arktype", arktype], ["messages", messages]] as const) {
+for (const [lib, probes] of [
+  ["zod", zod],
+  ["valibot", valibot],
+  ["arktype", arktype],
+  ["messages", messages],
+  ["zod-de", () => zodLocale(z.locales.de())],
+] as const) {
   const out = new URL(`./${lib}.json`, import.meta.url);
   await Deno.writeTextFile(out, JSON.stringify(probes()) + "\n");
 }

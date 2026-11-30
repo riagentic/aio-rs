@@ -1523,6 +1523,11 @@ aio::kit::Rule::required: fn required(self, msg: impl Into<String>) -> Self
 aio::kit::Rule::run: fn run(&self, i: I) -> Result<O, String>
 aio::kit::Rule::then: fn then<P: 'static>(self, f: impl Fn(O) -> Result<P, String> + 'static) -> Rule<I, P>
 aio::kit::Rule::trim: fn trim(self) -> Self
+aio::kit::Said.got: &'static str
+aio::kit::Said.keyword: &'static str
+aio::kit::Said.limit: String
+aio::kit::Said.plain: String
+aio::kit::Said::table: fn table(json: &str) -> Result<impl Fn(&Said) -> Option<String> + 'static, String>
 aio::kit::Scale::Linear
 aio::kit::Scale::Log
 aio::kit::Schema::after: fn after<V, A: DeserializeOwned + 'static, B: Serialize + 'static>(self, f: FieldOf<T, V>, r: Rule<A, B>) -> Self
@@ -1531,6 +1536,7 @@ aio::kit::Schema::check: fn check(self, field: &'static str, ok: impl Fn(&O) -> 
 aio::kit::Schema::json: fn json(text: &str) -> Result<Self, String>
 aio::kit::Schema::new: fn new(parse: impl Fn(&mut Parse<'_, T>) -> Option<O> + 'static) -> Self
 aio::kit::Schema::parse: fn parse(&self, values: &T) -> Result<O, Problems>
+aio::kit::Schema::says: fn says(self, says: impl Fn(&Said) -> Option<String> + 'static) -> Self
 aio::kit::Schema::then: fn then(self, f: impl Fn(O) -> Result<O, Problems> + 'static) -> Self
 aio::kit::Schema::wait: fn wait<V, F>(self, f: FieldOf<T, V>, debounce: Duration, check: impl Fn(V) -> F + 'static) -> Self where V: Clone + PartialEq + 'static, F: Future<Output = Option<String>> + 'static
 aio::kit::Select: fn Select(_: SelectProps) -> View
@@ -3287,6 +3293,7 @@ impl Clone for Route
 impl Clone for Row
 impl Clone for RowProps
 impl Clone for Rows
+impl Clone for Said
 impl Clone for SameSite
 impl Clone for Saved
 impl Clone for Scale
@@ -3556,6 +3563,7 @@ impl Debug for Rng
 impl Debug for Roster
 impl Debug for Row
 impl Debug for Rows
+impl Debug for Said
 impl Debug for SameSite
 impl Debug for Sampler
 impl Debug for Saved
@@ -3986,6 +3994,7 @@ impl PartialEq for Request
 impl PartialEq for Roster
 impl PartialEq for Row
 impl PartialEq for Rows
+impl PartialEq for Said
 impl PartialEq for SameSite
 impl PartialEq for Saved
 impl PartialEq for Scale
@@ -4234,6 +4243,7 @@ impl StructuralPartialEq for Request
 impl StructuralPartialEq for Roster
 impl StructuralPartialEq for Row
 impl StructuralPartialEq for Rows
+impl StructuralPartialEq for Said
 impl StructuralPartialEq for SameSite
 impl StructuralPartialEq for Saved
 impl StructuralPartialEq for Scale
@@ -4665,6 +4675,7 @@ struct aio::kit::ProgressProps
 struct aio::kit::RadioGroupProps
 struct aio::kit::RowProps
 struct aio::kit::Rule<I, O>
+struct aio::kit::Said
 struct aio::kit::Schema<T: 'static, O: 'static>
 struct aio::kit::SelectProps
 struct aio::kit::Series

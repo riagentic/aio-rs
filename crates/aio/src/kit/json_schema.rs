@@ -62,14 +62,102 @@ enum Ty {
 /// (0: the wrong type, 1: not the literal asked for or a field missing,
 /// 2: anything else),
 /// which picks the alternative a union's message comes from.
-type Fail = (String, u8);
+type Fail = (Msg, u8);
+
+/// A problem's message: the schema's own, or what broke, worded once the
+/// check is done (by the app's [`Schema::says`], else in plain English).
+#[derive(Clone, Debug, PartialEq)]
+enum Msg {
+    Own(String),
+    Broke(Said),
+}
+
+/// What a JSON Schema check found wrong, for a message in the app's words
+/// or language ([`Schema::says`], [`Said::table`]).
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Said {
+    /// The keyword broken: `type`, `required`, `minLength`, `maxLength`,
+    /// `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`,
+    /// `multipleOf`, `format`, `pattern`, `enum`, `const`, `minItems`,
+    /// `maxItems`, `uniqueItems`, `minProperties`, `maxProperties`,
+    /// `anyOf`, `oneOf`.
+    pub keyword: &'static str,
+    /// What it asks: `3`, `email`, `integer` (for `type` and `required`:
+    /// the type), the pattern, the members (`free, pro`); `""` for a union.
+    pub limit: String,
+    /// For `type`, the value's: `string`, `number`, `boolean`, `array`,
+    /// `object` or `null`; else `""`.
+    pub got: &'static str,
+    /// aio-rs's own words: `At least 3 characters`.
+    pub plain: String,
+}
+
+impl Said {
+    /// The messages of a table, for [`Schema::says`]: a JSON object of
+    /// `keyword` or `keyword.limit` (`format.email`, `type.integer`) to a
+    /// text where `{limit}` and `{got}` stand for those, and `got.<type>`
+    /// for how `{got}` is said (`"got.number": "Zahl"`). A keyword it
+    /// lacks keeps its plain message. `tests/fixtures/forms/gen.ts` writes
+    /// one from a Zod locale (`z.locales.de()`).
+    pub fn table(json: &str) -> Result<impl Fn(&Said) -> Option<String> + 'static, String> {
+        let t: HashMap<String, String> = serde_json::from_str(json).map_err(|e| format!("messages: {e}"))?;
+        Ok(move |s: &Said| {
+            let m = t.get(&format!("{}.{}", s.keyword, s.limit)).or_else(|| t.get(s.keyword))?;
+            let got = t.get(&format!("got.{}", s.got)).map_or(s.got, String::as_str);
+            Some(m.replace("{limit}", &s.limit).replace("{got}", got))
+        })
+    }
+}
+
+/// What a check found, unworded: `keyword` asked `limit`.
+fn broke(keyword: &'static str, limit: impl ToString, plain: impl Into<String>) -> Msg {
+    Msg::Broke(Said { keyword, limit: limit.to_string(), got: "", plain: plain.into() })
+}
+
+/// The app's wording of a problem ([`Schema::says`]).
+type Says = Rc<dyn Fn(&Said) -> Option<String>>;
+
+/// `m` in words: the schema's own, the app's, or plain English.
+fn worded(m: Msg, says: Option<&Says>) -> String {
+    match m {
+        Msg::Own(s) => s,
+        Msg::Broke(b) => says.and_then(|f| f(&b)).unwrap_or(b.plain),
+    }
+}
+
+fn ty_name(t: Option<&Ty>) -> &'static str {
+    match t {
+        Some(Ty::Text) => "string",
+        Some(Ty::Number) => "number",
+        Some(Ty::Integer) => "integer",
+        Some(Ty::Bool) => "boolean",
+        Some(Ty::List) => "array",
+        Some(Ty::Object) => "object",
+        Some(Ty::Null) => "null",
+        None => "",
+    }
+}
+
+/// The JSON type of `v`.
+fn got(v: &Value) -> &'static str {
+    match v {
+        Value::Null => "null",
+        Value::Bool(_) => "boolean",
+        Value::Number(_) => "number",
+        Value::String(_) => "string",
+        Value::Array(_) => "array",
+        Value::Object(_) => "object",
+    }
+}
 
 #[derive(Debug, Default)]
 struct Check {
     types: Vec<Ty>,
     min_len: Option<u64>,
     max_len: Option<u64>,
-    patterns: Vec<Pattern>,
+    /// Each `pattern`: its source and the compiled one.
+    patterns: Vec<(String, Pattern)>,
     format: Option<&'static str>,
     min: Option<Value>,
     max: Option<Value>,
@@ -166,9 +254,10 @@ fn check(s: &Value, at: &str, refs: &mut Vec<(String, String)>) -> Result<Check,
             "nullable" => {}
             "minLength" => c.min_len = Some(count(v, &at)?),
             "maxLength" => c.max_len = Some(count(v, &at)?),
-            "pattern" => c.patterns.push(
-                Pattern::new(v.as_str().ok_or_else(|| format!("{at}: a text"))?).map_err(|e| format!("{at}: {e}"))?,
-            ),
+            "pattern" => {
+                let src = v.as_str().ok_or_else(|| format!("{at}: a text"))?;
+                c.patterns.push((src.to_string(), Pattern::new(src).map_err(|e| format!("{at}: {e}"))?));
+            }
             "format" => format = Some(v.as_str().ok_or_else(|| format!("{at}: a text"))?),
             "minimum" => c.min = Some(num(v, &at)?),
             "maximum" => c.max = Some(num(v, &at)?),
@@ -285,12 +374,12 @@ fn form_of(defs: &HashMap<String, Check>) -> &Check {
     }
 }
 
-/// The message for a broken `keyword`: the schema's own (`errorMessage`), else `plain`.
-fn said(c: &Check, keyword: &str, plain: String) -> String {
+/// The message for a broken `keyword`: the schema's own (`errorMessage`), else `m`.
+fn said(c: &Check, keyword: &str, m: Msg) -> Msg {
     match &c.says {
-        Some(Value::String(s)) => s.clone(),
-        Some(Value::Object(m)) => m.get(keyword).and_then(Value::as_str).map_or(plain, str::to_string),
-        _ => plain,
+        Some(Value::String(s)) => Msg::Own(s.clone()),
+        Some(Value::Object(o)) => o.get(keyword).and_then(Value::as_str).map_or(m, |s| Msg::Own(s.to_string())),
+        _ => m,
     }
 }
 
@@ -314,7 +403,10 @@ impl Check {
 /// `""` is no value unless the field is text (pure).
 fn coerce(c: &Check, v: Value) -> Result<Option<Value>, Fail> {
     let wants = |t| c.types.is_empty() || c.types.contains(&t);
-    let wrong = |plain: &str| (said(c, "type", plain.into()), 0);
+    let wrong = |plain: &str| {
+        let b = Said { keyword: "type", limit: ty_name(c.types.first()).into(), got: "string", plain: plain.into() };
+        (said(c, "type", Msg::Broke(b)), 0)
+    };
     Ok(match v {
         Value::Null => None,
         // An untyped `enum` (Valibot's `picklist([1, 2])`): the text is the
@@ -383,7 +475,7 @@ fn read(d: &Doc, c: &Check, v: Value) -> Result<Option<Value>, Fail> {
     }
     let k = if c.exactly_one { "oneOf" } else { "anyOf" };
     match won {
-        Some(_) if wins > 1 => Err((said(c, k, "Fits more than one of its forms".into()), 2)),
+        Some(_) if wins > 1 => Err((said(c, k, broke(k, "", "Fits more than one of its forms")), 2)),
         Some(x) => Ok(x),
         // The alternative that got furthest says why; a tie, the union.
         None => {
@@ -391,7 +483,7 @@ fn read(d: &Doc, c: &Check, v: Value) -> Result<Option<Value>, Fail> {
             let mut top = fails.into_iter().filter(|f| f.1 == best);
             match (top.next(), top.next()) {
                 (Some((m, l)), None) => Err((said(c, k, m), l)),
-                _ => Err((said(c, k, "Not an allowed value".into()), best)),
+                _ => Err((said(c, k, broke(k, "", "Not an allowed value")), best)),
             }
         }
     }
@@ -400,7 +492,8 @@ fn read(d: &Doc, c: &Check, v: Value) -> Result<Option<Value>, Fail> {
 /// `v` (of the right shape) checked by `c`'s own keywords; its items and
 /// fields read in turn (pure).
 fn own(d: &Doc, c: &Check, v: Value) -> Result<Value, Fail> {
-    let no = |k: &str, plain: String| Err((said(c, k, plain), 2));
+    let no =
+        |k: &'static str, limit: &dyn ToString, plain: String| Err((said(c, k, broke(k, limit.to_string(), plain)), 2));
     let is = |t: Ty| match (t, &v) {
         (Ty::Text, Value::String(_))
         | (Ty::Bool, Value::Bool(_))
@@ -421,28 +514,30 @@ fn own(d: &Doc, c: &Check, v: Value) -> Result<Value, Fail> {
             Ty::Text => "Text",
             Ty::Null => "Nothing",
         };
-        return Err((said(c, "type", plain.into()), 0));
+        let b = Said { keyword: "type", limit: ty_name(c.types.first()).into(), got: got(&v), plain: plain.into() };
+        return Err((said(c, "type", Msg::Broke(b)), 0));
     }
     if let Some(e) = c.one_of.as_ref().filter(|e| !e.contains(&v)) {
         let k = if e.len() == 1 { "const" } else { "enum" };
-        return Err((said(c, k, format!("One of: {}", e.iter().map(show).collect::<Vec<_>>().join(", "))), 1));
+        let all = e.iter().map(show).collect::<Vec<_>>().join(", ");
+        return Err((said(c, k, broke(k, &all, format!("One of: {all}"))), 1));
     }
     match v {
         Value::String(ref s) => {
             let n = s.chars().count() as u64;
             let chars = |m: u64| if m == 1 { "character" } else { "characters" };
             if let Some(m) = c.min_len.filter(|m| n < *m) {
-                return no("minLength", format!("At least {m} {}", chars(m)));
+                return no("minLength", &m, format!("At least {m} {}", chars(m)));
             }
             if let Some(m) = c.max_len.filter(|m| n > *m) {
-                return no("maxLength", format!("At most {m} {}", chars(m)));
+                return no("maxLength", &m, format!("At most {m} {}", chars(m)));
             }
             if let Some(f) = c.format.filter(|f| !formatted(f, s)) {
                 let name = FORMATS.iter().find(|(k, _)| *k == f).map_or(f, |(_, n)| n);
-                return no("format", format!("Not a valid {name}"));
+                return no("format", &f, format!("Not a valid {name}"));
             }
-            if c.patterns.iter().any(|p| !p.found(s)) {
-                return no("pattern", "Not in the expected form".into());
+            if let Some((src, _)) = c.patterns.iter().find(|(_, p)| !p.found(s)) {
+                return no("pattern", src, "Not in the expected form".into());
             }
             Ok(v)
         }
@@ -464,21 +559,21 @@ fn own(d: &Doc, c: &Check, v: Value) -> Result<Value, Fail> {
                     _ => f >= m,
                 };
                 if broken {
-                    return no(k, format!("{says} {}", show(bv)));
+                    return no(k, &show(bv), format!("{says} {}", show(bv)));
                 }
             }
             if let Some(m) = c.multiple_of.filter(|m| ((f / m) - (f / m).round()).abs() > 1e-9) {
-                return no("multipleOf", format!("A multiple of {m}"));
+                return no("multipleOf", &m, format!("A multiple of {m}"));
             }
             Ok(v)
         }
         Value::Array(a) => {
             let n = a.len() as u64;
             if let Some(m) = c.min_items.filter(|m| n < *m) {
-                return no("minItems", format!("At least {m} items"));
+                return no("minItems", &m, format!("At least {m} items"));
             }
             if let Some(m) = c.max_items.filter(|m| n > *m) {
-                return no("maxItems", format!("At most {m} items"));
+                return no("maxItems", &m, format!("At most {m} items"));
             }
             let mut out = Vec::with_capacity(a.len());
             for (i, x) in a.into_iter().enumerate() {
@@ -489,18 +584,23 @@ fn own(d: &Doc, c: &Check, v: Value) -> Result<Value, Fail> {
                 match read(d, it, x).map_err(|(m, l)| (said(c, "items", m), l))? {
                     Some(x) => out.push(x),
                     None if it.nullable(d) => out.push(Value::Null),
-                    None => return Err((said(it, "required", "Required".into()), 1)),
+                    None => {
+                        return Err((
+                            said(it, "required", broke("required", ty_name(it.types.first()), "Required")),
+                            1,
+                        ));
+                    }
                 }
             }
             if c.unique && out.iter().enumerate().any(|(i, x)| out[..i].contains(x)) {
-                return no("uniqueItems", "No item twice".into());
+                return no("uniqueItems", &"", "No item twice".into());
             }
             Ok(Value::Array(out))
         }
         Value::Object(m) => {
-            let (out, bad) = object(d, c, &m);
+            let (out, mut bad) = object(d, c, &m);
             match bad.iter().map(|b| b.1.1).min() {
-                Some(l) => Err((bad.into_iter().next().map(|b| b.1.0).unwrap_or_default(), l)),
+                Some(l) => Err((bad.swap_remove(0).1.0, l)),
                 None => Ok(Value::Object(out)),
             }
         }
@@ -509,11 +609,11 @@ fn own(d: &Doc, c: &Check, v: Value) -> Result<Value, Fail> {
 }
 
 /// A problem in an object: on the field it names (none: the object as a whole).
-type Said = (Option<&'static str>, Fail);
+type Bad = (Option<&'static str>, Fail);
 
 /// An object's fields read: what passed, and each problem by the field it
 /// is on (none: the object as a whole) (pure).
-fn object(d: &Doc, c: &Check, m: &Map<String, Value>) -> (Map<String, Value>, Vec<Said>) {
+fn object(d: &Doc, c: &Check, m: &Map<String, Value>) -> (Map<String, Value>, Vec<Bad>) {
     let (mut out, mut bad) = (Map::new(), vec![]);
     for (name, f) in &c.props {
         match prop(d, c, name, f, m.get(*name)) {
@@ -535,11 +635,12 @@ fn prop(d: &Doc, c: &Check, name: &str, f: &Check, given: Option<&Value>) -> Res
         None if required && given.is_some() && f.nullable(d) => Ok(Some(Value::Null)),
         None if required => {
             let own = match c.says.as_ref().and_then(|s| s.get("required")) {
-                Some(Value::String(s)) => Some(s.clone()),
-                Some(by) => by.get(name).and_then(Value::as_str).map(str::to_string),
+                Some(Value::String(s)) => Some(Msg::Own(s.clone())),
+                Some(by) => by.get(name).and_then(Value::as_str).map(|s| Msg::Own(s.to_string())),
                 None => None,
             };
-            Err((own.unwrap_or_else(|| said(f, "required", "Required".into())), 1))
+            let plain = || said(f, "required", broke("required", ty_name(f.types.first()), "Required"));
+            Err((own.unwrap_or_else(plain), 1))
         }
         v => Ok(v),
     }
@@ -547,9 +648,9 @@ fn prop(d: &Doc, c: &Check, name: &str, f: &Check, given: Option<&Value>) -> Res
 
 /// What object `c` says beside its fields: required names it hasn't,
 /// the other keys, how many there are (pure).
-fn rest(d: &Doc, c: &Check, m: &Map<String, Value>, out: &mut Map<String, Value>, bad: &mut Vec<Said>) {
+fn rest(d: &Doc, c: &Check, m: &Map<String, Value>, out: &mut Map<String, Value>, bad: &mut Vec<Bad>) {
     for r in c.required.iter().filter(|r| !c.props.iter().any(|(n, _)| n == r) && !m.contains_key(*r)) {
-        bad.push((None, (said(c, "required", format!("{r}: Required")), 1)));
+        bad.push((None, (said(c, "required", broke("required", r, format!("{r}: Required"))), 1)));
     }
     for (k, v) in m.iter().filter(|(k, _)| !c.props.iter().any(|(n, _)| n == k)) {
         if let Some(e) = c.keys.as_ref().and_then(|kc| read(d, kc, Value::String(k.clone())).err()) {
@@ -567,10 +668,10 @@ fn rest(d: &Doc, c: &Check, m: &Map<String, Value>, out: &mut Map<String, Value>
     }
     let n = m.len() as u64;
     if let Some(l) = c.min_props.filter(|l| n < *l) {
-        bad.push((None, (said(c, "minProperties", format!("At least {l} entries")), 2)));
+        bad.push((None, (said(c, "minProperties", broke("minProperties", l, format!("At least {l} entries"))), 2)));
     }
     if let Some(l) = c.max_props.filter(|l| n > *l) {
-        bad.push((None, (said(c, "maxProperties", format!("At most {l} entries")), 2)));
+        bad.push((None, (said(c, "maxProperties", broke("maxProperties", l, format!("At most {l} entries"))), 2)));
     }
 }
 
@@ -675,7 +776,7 @@ impl Doc {
 /// One field's step before or after the JSON Schema's checks: its JSON name, and the step.
 pub(super) type Step = (&'static str, Rc<dyn Fn(Value) -> Result<Value, String>>);
 
-type Build<T, O> = Rc<dyn Fn(&[Step], &[Step]) -> ParseFn<T, O>>;
+type Build<T, O> = Rc<dyn Fn(&[Step], &[Step], Option<Says>) -> ParseFn<T, O>>;
 
 /// What [`Schema::json`] keeps so a field's step can be added later.
 pub(super) struct Json<T: 'static, O: 'static> {
@@ -683,11 +784,12 @@ pub(super) struct Json<T: 'static, O: 'static> {
     fields: Rc<[&'static str]>,
     before: Vec<Step>,
     after: Vec<Step>,
+    says: Option<Says>,
 }
 
 impl<T, O> Json<T, O> {
     pub(super) fn parse(&self) -> ParseFn<T, O> {
-        (self.build)(&self.before, &self.after)
+        (self.build)(&self.before, &self.after, self.says.clone())
     }
 }
 
@@ -710,16 +812,17 @@ impl<T: Clone + PartialEq + Serialize + 'static, O: DeserializeOwned + 'static> 
     /// unions, `allOf`, `$ref`, ECMAScript `pattern`s, `format`s), and what
     /// passes is deserialized into `O`. A problem is on the field by its
     /// Rust name (`firstName` is `first_name`). Messages are the schema's
-    /// `errorMessage` (ajv-errors), else plain English. A keyword it can't
-    /// check is an error here, not a rule skipped.
+    /// `errorMessage` (ajv-errors), else the app's ([`Schema::says`]), else
+    /// plain English. A keyword it can't check is an error here, not a rule
+    /// skipped.
     pub fn json(text: &str) -> Result<Self, String> {
         let doc = Rc::new(doc(text)?);
         let fields: Rc<[&'static str]> = doc.form().props.iter().map(|(n, _)| *n).collect();
-        let build = Rc::new(move |before: &[Step], after: &[Step]| -> ParseFn<T, O> {
+        let build = Rc::new(move |before: &[Step], after: &[Step], says: Option<Says>| -> ParseFn<T, O> {
             let (doc, before, after) = (doc.clone(), before.to_vec(), after.to_vec());
             // Each field's input and what came of it: a field not edited
             // since is not read again (a keystroke reads one field).
-            let seen = RefCell::new(HashMap::<&'static str, (Option<Value>, Result<Option<Value>, String>)>::new());
+            let seen = RefCell::new(HashMap::<&'static str, (Option<Value>, Result<Option<Value>, Msg>)>::new());
             Rc::new(move |p: &mut Parse<T>| {
                 let values = serde_json::to_value(p.values()).unwrap_or_default();
                 let empty = Map::new();
@@ -735,7 +838,7 @@ impl<T: Clone + PartialEq + Serialize + 'static, O: DeserializeOwned + 'static> 
                             let steps = |all: &[Step], v: Option<Value>| {
                                 all.iter()
                                     .filter(|(n, _)| n == name)
-                                    .try_fold(v, |v, (_, step)| v.map(&**step).transpose())
+                                    .try_fold(v, |v, (_, step)| v.map(&**step).transpose().map_err(Msg::Own))
                             };
                             let done = steps(&before, given.cloned()).and_then(|v| {
                                 let v = prop(&doc, form, name, f, v.as_ref()).map_err(|(m, _)| m)?;
@@ -755,13 +858,13 @@ impl<T: Clone + PartialEq + Serialize + 'static, O: DeserializeOwned + 'static> 
                 rest(&doc, form, m, &mut out, &mut whole);
                 bad.extend(whole.into_iter().map(|(n, (m, _))| (n.map_or("", rust_name), m)));
                 if !bad.is_empty() {
-                    bad.into_iter().for_each(|(n, m)| p.problem(n, m));
+                    bad.into_iter().for_each(|(n, m)| p.problem(n, worded(m, says.as_ref())));
                     return None;
                 }
                 serde_json::from_value(Value::Object(out)).map_err(|e| p.problem("", e.to_string())).ok()
             })
         });
-        Ok(Self::read(Json { build, fields, before: vec![], after: vec![] }))
+        Ok(Self::read(Json { build, fields, before: vec![], after: vec![], says: None }))
     }
 
     fn with_step(mut self, f: &'static str, s: Rc<dyn Fn(Value) -> Result<Value, String>>, after: bool) -> Self {
@@ -775,6 +878,22 @@ impl<T: Clone + PartialEq + Serialize + 'static, O: DeserializeOwned + 'static> 
             false => j.before.push((name, s)),
             true => j.after.push((name, s)),
         }
+        self.parse = j.parse();
+        self
+    }
+
+    /// Its messages in the app's words or language: `says` gets what broke
+    /// ([`Said`]) and gives the message, or none for the plain one (a
+    /// schema's own `errorMessage` still wins). [`Said::table`] reads a
+    /// table, one per language (a Zod locale's: `gen.ts`); a `says` that
+    /// reads the app's language (a signal) re-words the errors when it
+    /// changes: `.says(move |s| if lang.get() == "de" { de(s) } else { None })`.
+    ///
+    /// # Panics
+    /// On a schema not read by [`Schema::json`].
+    pub fn says(mut self, says: impl Fn(&Said) -> Option<String> + 'static) -> Self {
+        let j = self.json.as_mut().expect("`says` is for a schema read by Schema::json");
+        j.says = Some(Rc::new(says));
         self.parse = j.parse();
         self
     }
@@ -825,7 +944,7 @@ mod tests {
     impl Fields {
         fn parse(&self, v: &Value) -> Result<Value, Problems> {
             let (out, bad) = object(&self.0, self.0.form(), v.as_object().unwrap());
-            let bad: Problems = bad.into_iter().map(|(n, (m, _))| (n.map_or("", rust_name), m)).collect();
+            let bad: Problems = bad.into_iter().map(|(n, (m, _))| (n.map_or("", rust_name), worded(m, None))).collect();
             if bad.is_empty() { Ok(Value::Object(out)) } else { Err(bad) }
         }
     }
@@ -1150,6 +1269,69 @@ mod tests {
                 ("name", "Your name, five at most".into())
             ]
         );
+    }
+
+    type Map2 = std::collections::BTreeMap<String, Value>;
+
+    const SIGNUP_DE: &str = r#"{ "type": "object", "properties": {
+        "name": { "type": "string", "minLength": 2 }, "age": { "type": "integer", "minimum": 18 },
+        "email": { "type": "string", "format": "email" }, "plan": { "enum": ["free", "pro"] },
+        "code": { "type": "string", "pattern": "^[A-Z]+$" }, "nick": { "type": "string", "minLength": 1, "errorMessage": "Ein Spitzname" } },
+      "required": ["name", "age", "email", "plan", "code", "nick"] }"#;
+
+    /// A Zod locale's messages (made by `gen.ts` from `z.locales.de()`):
+    /// each problem said as Zod says it in German; the schema's own message wins.
+    #[test]
+    fn a_zod_locale_says_each_problem_as_zod_did() {
+        let de = Said::table(include_str!("../../tests/fixtures/forms/zod-de.json")).unwrap();
+        let s = Schema::<Map2, Map2>::json(SIGNUP_DE).unwrap().says(de);
+        let v: Map2 = serde_json::from_value(json!({
+            "name": "a", "age": "x", "email": "a@b", "plan": "gold", "code": "ab", "nick": ""
+        }))
+        .unwrap();
+        let said = s.parse(&v).unwrap_err();
+        assert_eq!(
+            said,
+            vec![
+                ("age", "Ungültige Eingabe: erwartet int, erhalten string".to_string()),
+                ("code", "Ungültiger String: muss dem Muster ^[A-Z]+$ entsprechen".into()),
+                ("email", "Ungültig: E-Mail-Adresse".into()),
+                ("name", "Zu klein: erwartet, dass string >=2 Zeichen hat".into()),
+                ("nick", "Ein Spitzname".into()),
+                ("plan", "Ungültige Option: erwartet eine von free, pro".into()),
+            ]
+        );
+        let missing = s.parse(&serde_json::from_value(json!({ "name": "ab", "age": 3 })).unwrap()).unwrap_err();
+        assert_eq!(missing[0], ("age", "Zu klein: erwartet, dass number >=18 ist".to_string()));
+        assert_eq!(missing[1], ("code", "Ungültige Eingabe: erwartet string, erhalten undefined".to_string()));
+        let plain = Said::table(r#"{ "minLength": "Mindestens {limit}" }"#).unwrap();
+        let s = Schema::<Map2, Map2>::json(SIGNUP_DE).unwrap().says(plain);
+        let age = s.parse(&serde_json::from_value(json!({ "age": "x" })).unwrap()).unwrap_err();
+        assert_eq!(age[0], ("age", "A number".to_string()), "a keyword the table lacks keeps its plain message");
+        assert!(Said::table("[]").is_err());
+    }
+
+    /// A `says` that reads the app's language re-words the errors shown when it changes.
+    #[test]
+    fn a_says_that_reads_the_language_rewords_the_errors_when_it_changes() {
+        use crate::ui::prelude::*;
+        let mut page = air::testing::TestPage::mount(|| {
+            let lang = signal(|| "en");
+            let de = Said::table(r#"{ "minLength": "Mindestens {limit} Zeichen" }"#).unwrap();
+            let json = r#"{ "properties": { "a": { "type": "string", "minLength": 2 } } }"#;
+            let s =
+                Schema::<Map2, Map2>::json(json).unwrap().says(move |s| if lang.get() == "de" { de(s) } else { None });
+            let form = super::super::use_form_schema(|| Map2::from([("a".into(), json!("x"))]), s);
+            form.submit();
+            rsx! {
+                p { "data-t": "e", {form.error("a").unwrap_or_default()} }
+                button { "data-t": "de", onclick: move |_| lang.set("de"), "de" }
+            }
+        });
+        page.flush();
+        assert_eq!(page.text("e"), "At least 2 characters");
+        page.click("de");
+        assert_eq!(page.text("e"), "Mindestens 2 Zeichen");
     }
 
     #[derive(Clone, PartialEq, Default, Serialize)]
