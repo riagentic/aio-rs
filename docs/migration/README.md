@@ -110,8 +110,8 @@ cell flags, launch flags or nothing (built in). "None" says what to do instead.
 | `onRestore` | `#[cell(restore = f)]` |
 | `logging` | `[log]` |
 | `diagnostics`, `redactActions` | `#[cell(diagnostics = false)]`, `#[redact]` |
-| `diagnostics: { checkpoint }`, `onCheckpointRestore` | none: there is no checkpoint; every commit is in the store, the record a boot reads |
-| `reduce`, `execute` (the engine's reducer and effect runner, which `cells` compile to) | none: cells and methods are the only state model; a reducer's cases are methods, its effects a method's effects |
+| `diagnostics.checkpoint`, `onCheckpointRestore` | not needed: aio's checkpoint (`logs/checkpoint.json`, the whole state every 5 s in dev) put back what its 100 ms write debounce lost in a crash; aio-rs commits every call before it returns, so a crash loses nothing committed and the store is the record (`ax events`, `ax timetravel`, problem reports for the rest). A damaged store recovered from its good copy calls `#[cell(recovered = f)]` (`fn(Self, &aio::Recovered) -> Self`), the hook that picks the state to boot on |
+| `reduce`, `execute` (`aio.run(initialState, config)`, removed in aio 1.0) | `#[methods]` (a method is the reducer's case, typed); `Effect` via `cx.run` for what `execute` did; `aio::before_call`, `aio::on_action` around them |
 
 ### Defaults that differ
 
@@ -157,6 +157,7 @@ aio app did.
 | `long: ["m"]` | an effect without `.timeout(..)`: it runs as long as it needs |
 | `sync: true`, merge strategies | `#[cell(shared)]`; methods merge by replay (see the sync table) |
 | `onPersist`, `onRestore` | `#[cell(save = f, restore = f)]` |
+| the dev shape check (`<appId>:__shapes` stamps: a stored field the declaration dropped or retyped refuses a dev boot and is dropped with a warning in production; a field a method wrote off its type restored as the default) | built in, stricter: saved data with a field the cell no longer declares, or one its type can't read, refuses the boot in every build, naming the cell and field, the file kept; bump `version` (with `migrate`) to change the shape; a method can't write a field off its type (Rust's types); `ax migrations <app>` lists each cell's stored version and its drift ([persistence](../persistence/README.md#changing-the-shape)) |
 | `retired cells`, `am persist --drop` | `#[cell(retire = ["old"])]` |
 | `worker: true` | not needed: every cell is native code on its own lock, so a slow method stalls only its own cell. Heavy work goes to `aio::effect::off_thread(key, f, input)` in an effect (a worker thread; in a browser a Web Worker), stopped when the effect ends (`aio::effect::cancelled()` in `f`; in a page at once); code that can't check runs in a process of its own, killed at once ([performance](../performance.md#6-keep-methods-short-heavy-work-off-the-thread)) |
 | `workerRespawn` | built in: a panic in a method or `off_thread` work refuses that call, and the cell serves the next one from its last committed state, with no respawn to wait for and no crash loop to cap |
