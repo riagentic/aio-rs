@@ -223,6 +223,12 @@ impl<T: Clone + PartialEq + 'static, O: 'static> Form<T, O> {
         self.state.read().edited.contains(field)
     }
 
+    /// Does field `f` differ from where it started (aio's `field.dirty`)?
+    pub fn changed<V: PartialEq>(&self, f: FieldOf<T, V>) -> bool {
+        let s = self.state.read();
+        (f.get)(&s.values) != (f.get)(&s.initial)
+    }
+
     /// Try a submit: every error shows; the values if valid.
     pub fn submit(self) -> Option<T> {
         self.state.write().tried = true;

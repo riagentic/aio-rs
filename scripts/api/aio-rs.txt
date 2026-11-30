@@ -1317,6 +1317,7 @@ aio::kit::FieldProps.required: Prop<bool>
 aio::kit::Form::bind: fn bind(self, f: FieldOf<T, String>) -> Bind
 aio::kit::Form::bind_check: fn bind_check(self, f: FieldOf<T, bool>) -> Bind
 aio::kit::Form::bind_parsed: fn bind_parsed<V: std::str::FromStr + std::fmt::Display + 'static>(self, f: FieldOf<T, V>) -> Bind
+aio::kit::Form::changed: fn changed<V: PartialEq>(&self, f: FieldOf<T, V>) -> bool
 aio::kit::Form::checking: fn checking(&self, field: &'static str) -> bool
 aio::kit::Form::dirty: fn dirty(&self) -> bool
 aio::kit::Form::edit: fn edit(self, field: &'static str, f: impl FnOnce(&mut T))

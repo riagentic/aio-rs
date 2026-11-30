@@ -3171,7 +3171,9 @@ fn a_bound_input_shows_its_error_once_left_and_one_field_resets_alone() {
             Input { "data-t": "city", bind: form.bind(aio::field!(city)) }
             p { "data-t": "said", {form.values().city} }
             p { "data-t": "touched", {form.touched("city").to_string()} }
+            p { "data-t": "changed", {format!("{} {}", form.changed(aio::field!(city)), form.edited("city"))} }
             button { "data-t": "reset-city", onclick: move |_| form.reset_field(aio::field!(city)), "reset" }
+            button { "data-t": "rome", onclick: move |_| form.set_field(aio::field!(city), "Rome".into()), "Rome" }
         }
     });
     let value = |ui: &mut TestUi, t: &str| {
@@ -3185,6 +3187,9 @@ fn a_bound_input_shows_its_error_once_left_and_one_field_resets_alone() {
     assert_eq!(ui.count("[data-t=name][aria-invalid=true]"), 1);
     ui.type_text("city", "x");
     assert_eq!(ui.text("said"), "Romex", "an edit writes the field");
+    assert_eq!(ui.text("changed"), "true true");
+    ui.click("rome");
+    assert_eq!(ui.text("changed"), "false true", "edited back: not changed (aio's `field.dirty`), still edited");
     ui.click("reset-city");
     assert_eq!(
         (ui.text("said"), value(&mut ui, "city"), ui.text("touched")),

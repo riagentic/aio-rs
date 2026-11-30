@@ -159,6 +159,7 @@ the values parse into), which is `Copy`: move it into every handler.
 | `f.checking(field)` | `bool` | a waiting rule on the field is running |
 | `f.dirty()` | `bool` | the values differ from where they started |
 | `f.edited(field)` | `bool` | the field was edited |
+| `f.changed(field!(name))` | `bool` | the field differs from where it started (aio's `field.dirty`) |
 | `f.submit()` | `Option<T>` | every error shows; the values when valid |
 | `f.parsed()`, `f.submit_parsed()` | `Option<O>` | the values parsed by the [schema](#a-schema) (`use_form`'s: the values) when valid; the second tries a submit first |
 | `f.reset()` | | back to the initial values; nothing left or tried |

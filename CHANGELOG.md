@@ -190,6 +190,8 @@ version may break things.
   (the object's `.refine` with a `path`) and `.then(f)` (`.superRefine`,
   the object's `.transform`) on the parsed value: a port keeps every rule
   ([forms](docs/ui/forms.md#code-rules-refine-and-transform)).
+- `Form::changed(field!(name))`: the field differs from where it started
+  (aio's `field.dirty`); `edited` says it was edited at all.
 - `AIORT_ELECTRON_ARGS` takes `--disable-gpu-vsync` and
   `--disable-frame-rate-limit`: a 3D page's frames as fast as the GPU
   draws them, to measure it (the limit is what paces
