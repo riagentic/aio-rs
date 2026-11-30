@@ -304,7 +304,8 @@ fn stray_target(dir: &Path, ax: &Path) -> Option<Issue> {
 const CRATE_LINES: usize = 15_000;
 
 /// Each crate (a folder with a Cargo.toml) of more than [`CRATE_LINES`]
-/// lines of Rust in its `src`, tests left out (pure).
+/// lines of Rust in its `src`, tests left out (pure): at its `[package]`
+/// line, so `# aio-ok(perf): <why>` above it keeps one crate on purpose.
 fn big_crates(texts: &HashMap<String, String>) -> Vec<Issue> {
     let roots: Vec<&str> = texts.keys().filter_map(|r| r.strip_suffix("Cargo.toml")).collect();
     let mut lines: BTreeMap<&str, usize> = BTreeMap::new();
@@ -318,8 +319,13 @@ fn big_crates(texts: &HashMap<String, String>) -> Vec<Issue> {
         let msg = format!(
             "{n} lines of Rust in one crate: `ax dev` recompiles all of it for an edit anywhere in it (~1 s per {CRATE_LINES} lines)"
         );
-        Issue::new(Severity::Hint, "perf", msg, &format!("{root}Cargo.toml"), 0)
-            .fix("keep its views in crates of their own, each a page an edit recompiles alone: ax add <app> page <name>")
+        let manifest = format!("{root}Cargo.toml");
+        let at = texts[&manifest].lines().position(|l| l.trim() == "[package]").map_or(0, |i| i + 1);
+        Issue::new(Severity::Warn, "perf", msg, &manifest, at).fix(
+            "split its views by area into page crates, each recompiled alone for its own edits: `ax add <app> page \
+             <name>` makes one (the first moves the cells to core/), then move a view module's code into \
+             pages/<name>/src/lib.rs (its `crate::` paths to the core crate's name) and show it from the app",
+        )
     })
     .collect()
 }

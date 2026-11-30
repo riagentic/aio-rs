@@ -45,7 +45,7 @@ thousand lines (its views by area, say), each a path dependency and a
 member of the app's workspace. `ax add <app> page <name>` makes one
 ([ax add](../clients/ax.md#ax-add)); the first moves the cells to the
 app's core crate (`core/`), which the library and every page read them
-from. `ax lint` hints at a crate of
+from. `ax lint` warns of a crate of
 more than 15 000 lines. An edit then recompiles its own crate alone and
 is patched in; the crates built on it compile after, off the time to the
 screen ([dev](dev.md#hot-patching)). So keep the often-edited code

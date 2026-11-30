@@ -1401,7 +1401,7 @@ fn a_finding_a_flag_fixes_is_marked_fixable() {
 }
 
 #[test]
-fn a_crate_too_big_to_edit_fast_is_a_perf_hint_at_its_manifest() {
+fn a_crate_too_big_to_edit_fast_is_a_perf_warning_at_its_manifest_saying_how_to_split() {
     let view = "fn v() {}\n".repeat(CRATE_LINES / 2);
     let d = project(&[
         ("Cargo.toml", "[package]\nname = \"a\"\n"),
@@ -1415,13 +1415,19 @@ fn a_crate_too_big_to_edit_fast_is_a_perf_hint_at_its_manifest() {
     let perf: Vec<&Issue> = r.issues.iter().filter(|i| i.area == "perf").collect();
     assert_eq!(perf.len(), 1, "the root crate alone: {:?}", found(&r));
     assert_eq!(perf[0].file.as_deref(), Some("Cargo.toml"));
-    assert_eq!(perf[0].severity, Severity::Hint);
+    assert_eq!(perf[0].severity, Severity::Warn);
     assert!(
         perf[0].message.starts_with(&format!("{} lines of Rust in one crate", CRATE_LINES + 1)),
         "{}",
         perf[0].message
     );
-    assert!(perf[0].fix.as_deref().unwrap().contains("ax add <app> page <name>"));
+    let fix = perf[0].fix.as_deref().unwrap();
+    assert!(fix.contains("ax add <app> page <name>") && fix.contains("pages/<name>/src/lib.rs"), "{fix}");
+    assert_eq!(perf[0].line, Some(1), "at [package]");
+    // One crate on purpose: said once, above [package].
+    std::fs::write(d.path().join("Cargo.toml"), "# aio-ok(perf): one crate on purpose\n[package]\nname = \"a\"\n")
+        .unwrap();
+    assert!(lint(d.path()).issues.iter().all(|i| i.area != "perf"), "{:?}", found(&lint(d.path())));
 }
 
 #[test]

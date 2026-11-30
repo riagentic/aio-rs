@@ -181,7 +181,7 @@ runs, before and after on the same machine the same hour):
   view stayed old: the app's root view, in the crate above, never got the
   patch). An edit dropping a symbol an earlier patch added compiles the
   crates above with it (their running objects may use it). `ax add <app>
-  page <name>` makes a page crate, and `ax lint` hints at a crate past
+  page <name>` makes a page crate, and `ax lint` warns of a crate past
   15 000 lines ([what an edit costs](build/README.md#what-an-edit-costs)).
 
 What closed the other rows:

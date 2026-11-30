@@ -596,6 +596,10 @@ version may break things.
   made before is kept (the installs need it), and each release build
   says what it costs, with the fix while the app has no users yet
   ([signing](docs/build/targets.md#identity-and-signing)).
+- `ax lint`: a crate of more than 15 000 lines of Rust is a warning (was
+  a hint), at its `[package]` line, saying how to split it: `ax add <app>
+  page <name>`, then a view module's code moved into the page. `# aio-ok(perf):
+  <why>` above `[package]` keeps one crate on purpose.
 - **Breaking:** `aio::page::KEYS` is gone: the page script that copied a
   key pressed on `<body>` to the app root (air routes it now, above).
 - A dev build's problems badge shrinks to a dot 5 s after the last new

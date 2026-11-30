@@ -160,7 +160,7 @@ to it), and an `async` block, are the effect's, run after the commit.
 | Finding | Level |
 |---|---|
 | blocking std I/O in async code (an `async fn`, an `async` block or closure): `std::fs`, `File`, `OpenOptions`, `std::net` sockets, `thread::sleep`, `ureq`, `reqwest::blocking`, by full path or through a `use std::…` | warn: use the async one (`tokio::fs`, `tokio::time::sleep`), or `aio::effect::blocking(…)` |
-| a crate (a folder with a `Cargo.toml`) of more than 15 000 lines of Rust in its `src`, tests left out | hint, at its `Cargo.toml`: `ax dev` recompiles all of it for an edit anywhere in it (~1 s per 15 000 lines); keep its views in page crates (`ax add <app> page <name>`) |
+| a crate (a folder with a `Cargo.toml`) of more than 15 000 lines of Rust in its `src`, tests left out | warn, at its `Cargo.toml`'s `[package]`: `ax dev` recompiles all of it for an edit anywhere in it (~1 s per 15 000 lines); split its views by area into page crates: `ax add <app> page <name>` makes one (the first moves the cells to `core/`), then move a view module's code into `pages/<name>/src/lib.rs` (its `crate::` paths to the core crate's) and show it from the app. One crate on purpose: `# aio-ok(perf): <why>` above `[package]` |
 
 aio's sync-I/O hint: an effect that blocks holds the runtime thread, so
 every effect and call behind it waits. A plain closure's body is left
