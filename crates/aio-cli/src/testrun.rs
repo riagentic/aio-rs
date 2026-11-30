@@ -236,16 +236,18 @@ pub fn build(
     if let Some(said) = envs.is_empty().then(|| crate::prebuilt::fetch("dev", meta)).flatten() {
         eprintln!("{said}");
     }
-    let built = Command::new("cargo")
-        .args(args(&all, &aio, None, video))
-        .arg("--no-run")
-        .args(crate::dev::layout())
-        .envs(envs.iter().cloned())
-        .status();
-    match built.map_err(|e| format!("can't run cargo: {e}"))?.success() {
-        true => Ok((all, aio)),
-        false => Err(format!("{}: the tests don't build", pkg.name)),
+    let mut cargo = Command::new("cargo");
+    cargo.args(args(&all, &aio, None, video)).arg("--no-run").args(crate::dev::layout()).envs(envs.iter().cloned());
+    // cargo's words as they come, then aio's fix for an error it knows.
+    let built = crate::hotpatch::cargo_out::run(&mut cargo, false, &Default::default())
+        .map_err(|e| format!("can't run cargo: {e}"))?;
+    if built.status.success() {
+        return Ok((all, aio));
     }
+    if let Some(h) = crate::dev::hints(&built.said) {
+        eprintln!("{h}");
+    }
+    Err(format!("{}: the tests don't build", pkg.name))
 }
 
 /// Run app `name`'s tests, `pass` to each test binary, a video of each UI

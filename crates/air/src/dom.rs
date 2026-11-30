@@ -828,6 +828,10 @@ fn boxed<T: FromRaw>(mut f: Box<dyn FnMut(Event<T>)>) -> Handler {
 /// (`async move { … }`: spawned under the component that drew the element,
 /// so it ends with that component, not with a branch or a row of it drawn
 /// again).
+#[diagnostic::on_unimplemented(
+    message = "a handler returns nothing, an `Option` or a future, not `{Self}`",
+    note = "a `Result` is handled, never dropped: `if let Err(e) = … {{ … }}`; a cell's method from a view: `act!(add(1))`, which logs a refusal"
+)]
 #[doc(hidden)]
 pub trait HandlerReturn<M> {
     fn run(self);
@@ -846,6 +850,7 @@ impl<T> HandlerReturn<Plain> for Option<T> {
     fn run(self) {}
 }
 
+#[diagnostic::do_not_recommend]
 impl<F: std::future::Future<Output = ()> + 'static> HandlerReturn<Async> for F {
     fn run(self) {
         _ = crate::task::spawn(self);

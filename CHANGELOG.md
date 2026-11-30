@@ -571,6 +571,16 @@ version may break things.
   starts at the first warning, not a screen of boot lines. A tool that
   matched them by their start (`[aio] boot`) skips the level word first
   ([production](docs/debugging/production.md#what-an-app-says-at-start)).
+- A newcomer's mistakes in views and cells name their fix: a cell's field
+  of a type without `#[aio::data]` says so before serde's errors do (whose
+  hint, a `serde` derive, would need a dependency the app hasn't); a
+  component's fn without `#[component]`, a cell's impl without
+  `#[aio::methods]` and a handler that drops a `Result` each say what to
+  write. `ax dev`, `ax test` (it said nothing past cargo's words) and `ax
+  lint` add aio's fix after a borrow in a hole (E0597, E0716), a cell's
+  method called without `act!`, state assigned in place, a part or signal
+  used as its value, and a method a `Handle` can't see. A test builds
+  each mistake and checks what it is told.
 - A handler may return what `act!` gives: `onclick: move |_| act!(add(1))`
   (was `_ = act!(add(1))`, which still builds); the templates and the
   guide write it so.

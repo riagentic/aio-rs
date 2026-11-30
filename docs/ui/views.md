@@ -954,6 +954,12 @@ Routes are [routing](routing.md); styles and dark mode are
 
 ## Common mistakes
 
+`ax dev`, `ax test` and `ax lint` say aio's fix after a compiler error
+whose fix is aio's (`= ax: …`, the last lines of the build's output); the
+macros and aio's traits name theirs in the error itself (a cell's field
+without `#[aio::data]`, a component's fn without `#[component]`, a cell's
+impl without `#[aio::methods]`).
+
 - State read at the top of the body (`let n = part(..).get();`, `let s =
   name();`, then `"{n}"`): read once, as the view mounts, it never
   follows. Read it where it is shown (`"{n}"` with `let n = part(..)`,

@@ -593,29 +593,83 @@ pub fn build_features(pkg: &Pkg, dev: bool) -> Vec<String> {
     pkg.features_with(dev).into_iter().flat_map(|f| ["--features".to_string(), f]).collect()
 }
 
-/// Compiler errors whose fix is aio's to say, by what rustc says, and the fix.
-const HINTS: &[(&[&str], &str)] = &[
+/// Compiler errors whose fix is aio's to say: what one error says (any of
+/// these, each with all its parts) and the fix.
+const HINTS: &[(&[&[&str]], &str)] = &[
     (
-        &["aio::serde::Serialize", "aio::serde::Deserialize"],
+        &[&["aio::serde::Serialize"], &["aio::serde::Deserialize"]],
         "ax: a type a cell keeps (a field's, a method argument's) is saved and sent: put #[aio::data] on it \
          (it derives serde through aio: no serde dependency to add)",
     ),
     (
         &[
-            "cannot find function `part`",
-            "cannot find type `Ui`",
-            "cannot find value `Ui`",
-            "cannot find function `use_live`",
+            &["cannot find function `part`"],
+            &["cannot find type `Ui`"],
+            &["cannot find value `Ui`"],
+            &["cannot find function `use_live`"],
         ],
         "ax: client! makes part, Ui (act!'s door), use_live and the cell's reader in the module that calls it; \
          another module takes them, with the view API, from the prelude it makes there: \
          use crate::prelude::*; (use crate::<module>::prelude::*; for a client! in a module)",
     ),
+    (
+        &[&["E0597", "`'static`"], &["E0716", "`'static`"]],
+        "ax: a view's holes and handlers (and a spawned task) outlive the code that made them: give them \
+         values of their own (let t = title.clone(); or .to_string()), not borrows of its locals",
+    ),
+    (
+        &[&["E0425", "cannot find function", "move |"]],
+        "ax: a view calls its cell's methods with act!: onclick: move |_| act!(add(1))",
+    ),
+    (
+        &[&["cannot assign to data in an `Arc`"], &["cannot borrow data in an `Arc` as mutable"]],
+        "ax: a cell's state changes only through its methods: act!(add(1)) in a view, handle.add(1) elsewhere",
+    ),
+    (
+        &[
+            &["E0308", "Signal<"],
+            &["E0308", "Part<"],
+            &["E0308", "Memo<"],
+            &["E0369", "Signal<"],
+            &["E0369", "Part<"],
+            &["E0369", "Memo<"],
+            &["E0599", "Signal<"],
+            &["E0599", "Part<"],
+            &["E0599", "Memo<"],
+            &["is not an iterator", "Signal<"],
+            &["is not an iterator", "Part<"],
+            &["is not an iterator", "Memo<"],
+        ],
+        "ax: a part (a signal, a memo) is a handle on a value, not the value: read it with .get() or \
+         .with(|v| ..) (for t in tasks.get(), n.get() > 0), set a signal with .set(v); \
+         a cell's methods go through act!(add(1))",
+    ),
+    (
+        &[&["E0599", "aio::Handle<"]],
+        "ax: a Handle calls the pub fns of its cell's #[aio::methods] impl: is the method there, and pub?",
+    ),
 ];
+
+/// aio's fixes for the errors in `text` it knows, each once (pure).
+fn known(text: &str) -> Vec<&'static str> {
+    // One error: its first line to the next error's or warning's.
+    let mut errors = vec![];
+    let mut at = 0;
+    for (i, _) in text.match_indices('\n') {
+        let next = &text[i + 1..];
+        if next.starts_with("error") || next.starts_with("warning") {
+            errors.push(&text[at..i]);
+            at = i + 1;
+        }
+    }
+    errors.push(&text[at..]);
+    let says = |alts: &[&[&str]]| errors.iter().any(|e| alts.iter().any(|parts| parts.iter().all(|p| e.contains(p))));
+    HINTS.iter().filter(|(alts, _)| says(alts)).map(|(_, h)| *h).collect()
+}
 
 /// aio's fix for the first error in `text` it knows (pure).
 pub fn hint(text: &str) -> Option<&'static str> {
-    HINTS.iter().find(|(said, _)| said.iter().any(|s| text.contains(s))).map(|(_, h)| *h)
+    known(text).first().copied()
 }
 
 /// Compiler output `text` with aio's hint after it for each error it knows (pure).
@@ -628,8 +682,7 @@ pub fn with_hints(text: &str) -> String {
 
 /// aio's hints for the errors in `text` it knows, one `  = ` line each (pure).
 pub fn hints(text: &str) -> Option<String> {
-    let hints: Vec<&str> =
-        HINTS.iter().filter(|(said, _)| said.iter().any(|s| text.contains(s))).map(|(_, h)| *h).collect();
+    let hints = known(text);
     (!hints.is_empty()).then(|| format!("  = {}", hints.join("\n  = ")))
 }
 
@@ -2439,6 +2492,89 @@ mod tests {
         let said = with_hints(e);
         assert_eq!(said.matches("= ax: client! makes part").count(), 1, "{said}");
         assert!(said.contains("use crate::prelude::*;"), "{said}");
+    }
+
+    /// A newcomer's mistakes in views and cells (`tests/fixtures/beginner`,
+    /// an example each), built as an app builds: each error names its fix,
+    /// in rustc's words, a macro's, a trait's or ax's hint; what a newcomer
+    /// writes that should build, builds.
+    #[cfg(unix)]
+    #[test]
+    fn a_newcomers_mistakes_each_name_their_fix() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap();
+        let fixture = root.join("crates/aio-cli/tests/fixtures/beginner");
+        std::fs::create_dir_all(root.join("target")).unwrap();
+        let d = tempfile::Builder::new().prefix("aio-beginner-").tempdir_in(root.join("target")).unwrap();
+        for dir in ["src", "examples"] {
+            std::fs::create_dir(d.path().join(dir)).unwrap();
+            for f in std::fs::read_dir(fixture.join(dir)).unwrap() {
+                let f = f.unwrap().path();
+                std::fs::copy(&f, d.path().join(dir).join(f.file_name().unwrap())).unwrap();
+            }
+        }
+        let aio = root.join("crates/aio");
+        let manifest = format!(
+            "[package]\nname = \"beginner\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n\
+             [dependencies]\naio = {{ package = \"aio-rs\", path = {:?}, features = [\"kit\"] }}\n\n[workspace]\n",
+            aio.to_str().unwrap()
+        );
+        std::fs::write(d.path().join("Cargo.toml"), manifest).unwrap();
+        std::fs::copy(root.join("Cargo.lock"), d.path().join("Cargo.lock")).unwrap();
+        // Its build where ax add's test builds aio-rs (scripts/parity's folder).
+        let builds = std::env::var_os("CARGO_TARGET_DIR")
+            .filter(|d| !d.is_empty())
+            .map_or_else(|| root.join("target"), Into::into);
+        let target = std::env::var_os("AIO_PARITY_TARGET").map_or_else(|| builds.join("parity"), Into::into);
+        let out = Command::new("cargo")
+            .args(["check", "--examples", "--keep-going", "--quiet", "--message-format=json"])
+            .current_dir(d.path())
+            .env_remove("RUSTUP_TOOLCHAIN")
+            .env_remove("CARGO")
+            .env("CARGO_TARGET_DIR", target)
+            .env("CARGO_NET_OFFLINE", "true")
+            .output()
+            .unwrap();
+        // Each example's errors, as a terminal shows them.
+        let mut errors: std::collections::BTreeMap<String, String> = Default::default();
+        for line in String::from_utf8_lossy(&out.stdout).lines() {
+            let Ok(m) = serde_json::from_str::<serde_json::Value>(line) else { continue };
+            if m["reason"] == "compiler-message" && m["message"]["level"] == "error" {
+                let said = errors.entry(m["target"]["name"].as_str().unwrap().to_string()).or_default();
+                said.push_str(m["message"]["rendered"].as_str().unwrap());
+            }
+        }
+        assert!(!errors.is_empty(), "nothing built: {}", String::from_utf8_lossy(&out.stderr));
+        let part = "= ax: a part (a signal, a memo) is a handle on a value, not the value";
+        let owned = "= ax: a view's holes and handlers (and a spawned task) outlive the code that made them";
+        let told: [(&str, &[&str]); 19] = [
+            ("borrow_local", &["E0597", owned]),
+            ("temporary", &["E0716", owned]),
+            ("no_act", &["cannot find function `add`", "= ax: a view calls its cell's methods with act!"]),
+            ("method_on_part", &["no method named `add`", part]),
+            ("assign_state", &["E0594", "= ax: a cell's state changes only through its methods"]),
+            ("no_data", &["`Vec<Tag>` can't be a cell's field: a type of yours in it needs `#[aio::data]`"]),
+            ("wrong_field", &["no field `cnt`", "available fields are: `tasks`, `count`"]),
+            ("wrong_arg", &["expected `i64`, found `&str`"]),
+            ("private_method", &["no method named `bump`", "= ax: a Handle calls the pub fns"]),
+            ("reserved_name", &["`state` is also `aio::Handle::state`", "#[name(\"state\")]"]),
+            ("handler_no_arg", &["E0593", "take and ignore the expected argument"]),
+            ("for_no_key", &["a `for` in rsx! needs `key:`"]),
+            ("signal_assign", &["expected `Signal<String>`, found `String`", part]),
+            ("no_component", &["`String` is no component's props: is the fn a `#[component]`?"]),
+            ("no_methods", &["`C` has no methods a handle calls: its impl needs `#[aio::methods]`"]),
+            ("for_part", &["is not an iterator", part]),
+            ("part_compare", &["E0369", part]),
+            ("return_type", &["a cell method returns aio::Result<T>"]),
+            ("result_handler", &["a handler returns nothing, an `Option` or a future, not `Result<"]),
+        ];
+        for (example, says) in told {
+            let said = errors.remove(example).unwrap_or_default();
+            let said = with_hints(&said);
+            for s in says {
+                assert!(said.contains(s), "{example}: not told {s:?}:\n{said}");
+            }
+        }
+        assert!(errors.is_empty(), "these should build: {errors:#?}");
     }
 
     #[test]

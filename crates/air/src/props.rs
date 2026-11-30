@@ -12,6 +12,10 @@ use crate::dom::{AttrSlot, AttrValue, IntoAttr, attr, set_attr_now};
 use crate::reactive::{Callback, Mark, Memo, Signal, fresh, memo_seeded, recorded, replay};
 
 /// A props struct `rsx!` can build: `#[component]` and `#[derive(Props)]` make one.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is no component's props: is the fn a `#[component]`?",
+    note = "`#[component] fn Hello(name: String) -> View`; a props struct of your own: `#[derive(Clone, Props)]`"
+)]
 pub trait Props: Sized {
     type Builder;
     fn builder() -> Self::Builder;

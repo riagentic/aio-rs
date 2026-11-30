@@ -51,6 +51,7 @@ aio::args: fn args<A: DeserializeOwned>(v: serde_json::Value) -> Result<A>
 aio::args_named: fn args_named<A: DeserializeOwned>(v: serde_json::Value, names: &[&str]) -> Result<A>
 aio::big::differs: fn differs(cell: &'static str, field: &'static str, differs: impl FnOnce() -> bool) -> bool
 aio::call_key: fn call_key(cx: &crate::Cx, method: &str, args: &serde_json::Value) -> crate::Result<String>
+aio::cell_field: fn cell_field<T: CellField>()
 aio::checkpoint_all: fn checkpoint_all() -> Vec<String>
 aio::cli::Args::get: fn get<T: std::str::FromStr>(&self, name: &str) -> Option<T>
 aio::cli::Args::get_all: fn get_all<T: std::str::FromStr>(&self, name: &str) -> Vec<T>
@@ -1071,6 +1072,7 @@ struct aio::route::HostBack
 struct aio::ui::Nudge
 struct aio::ui::Parts<T>
 struct aio::ui::chord::Chord
+trait aio::CellField: Clone + std::fmt::Debug + PartialEq + Serialize + DeserializeOwned
 trait aio::Typed: Cell
 trait aio::Visible<S, M>
 trait aio::compat::data::SliceType

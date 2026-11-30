@@ -567,8 +567,28 @@ macro_rules! reject {
     };
 }
 
+/// What a cell's field is: saved, sent, compared and copied. `#[cell]`
+/// checks each field (but one with its own `#[serde(..)]`), so a type of
+/// the app's own without `#[aio::data]` is named in aio's words first.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` can't be a cell's field: a type of yours in it needs `#[aio::data]`",
+    note = "`#[aio::data] #[derive(Clone, Debug, Default, PartialEq)] pub struct …`: aio brings serde, the app adds no dependency"
+)]
+#[doc(hidden)]
+pub trait CellField: Clone + std::fmt::Debug + PartialEq + Serialize + DeserializeOwned {}
+
+#[diagnostic::do_not_recommend]
+impl<T: Clone + std::fmt::Debug + PartialEq + Serialize + DeserializeOwned> CellField for T {}
+
+#[doc(hidden)]
+pub fn cell_field<T: CellField>() {}
+
 /// What `#[cell]` generates: identity, flags and how old data upgrades.
 /// Its hidden items are the macros' plumbing, not API.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a cell: it needs `#[aio::cell]`",
+    note = "`#[aio::cell] pub struct {Self} {{ … }}`, its methods in `#[aio::methods] impl {Self} {{ … }}`"
+)]
 pub trait CellData: Clone + Default + PartialEq + Serialize + DeserializeOwned + Send + Sync + 'static {
     /// The cell's id (`#[cell(id = "todo")]`, else its name in snake case).
     const ID: &'static str;
@@ -956,6 +976,10 @@ pub struct Declared {
 ///     pub fn double(&self) -> i64 { self.n * 2 }
 /// }
 /// ```
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` has no methods a handle calls: its impl needs `#[aio::methods]`",
+    note = "`#[aio::methods] impl {Self} {{ pub fn add(&mut self, …) {{ … }} }}`: each `pub fn` is a call"
+)]
 pub trait Cell: CellData {
     /// Its methods' names. Hidden items are the macros' plumbing, not API.
     const METHODS: &'static [&'static str];

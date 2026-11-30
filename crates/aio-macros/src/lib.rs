@@ -467,6 +467,11 @@ pub fn cell(attr: TokenStream, item: TokenStream) -> TokenStream {
         })
         .collect();
     let field_tys = s.fields.iter().map(|x| &x.ty);
+    // Each field checked in aio's words, before serde's derive says it in its own.
+    let checks = s.fields.iter().filter(|x| !x.attrs.iter().any(|a| a.path().is_ident("serde"))).map(|x| {
+        let ty = &x.ty;
+        quote::quote_spanned!(ty.span()=> ::aio::cell_field::<#ty>();)
+    });
     let bits = (0..members.len()).map(|i| i.min(63) as u32);
     let (lows, low): (Vec<_>, Vec<u32>) = members.iter().take(63).cloned().zip(0..).unzip();
     let fields = quote! {
@@ -485,6 +490,7 @@ pub fn cell(attr: TokenStream, item: TokenStream) -> TokenStream {
         }
     };
     quote! {
+        const _: fn() = || { #(#checks)* };
         #[derive(Clone, Debug, #default PartialEq, ::aio::serde::Serialize, ::aio::serde::Deserialize)]
         #[serde(crate = "::aio::serde", default)]
         #s
