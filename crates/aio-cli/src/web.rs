@@ -2167,8 +2167,9 @@ pub(crate) mod browser {
         up.abort();
         _ = up.await;
         until(&mut t, &format!("{SHOWN}.then((s) => s.online)"), json!(false)).await;
-        // In parts: each call writes the queue to the page's storage.
-        let part = aio::sync::PENDING_MAX / 5;
+        // In parts well inside a CDP answer's 10 s: each call writes the
+        // queue to the page's storage (near full, ~5 ms a call).
+        let part = aio::sync::PENDING_MAX / 20;
         for from in (0..aio::sync::PENDING_MAX).step_by(part) {
             let fill = format!(
                 "{APP}.then((m) => {{ let n = 0; for (let i = {from}; i < {}; i++) n += m.add('c' + i); return n; }})",

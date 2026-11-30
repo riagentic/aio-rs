@@ -195,6 +195,8 @@ struct Inner<T: Cell> {
     can: Mutex<Vec<String>>,
     /// How long a waiting call is kept once the queue is full ([`Remote::retain`]).
     keep: Mutex<Option<std::time::Duration>>,
+    /// This tab's last write of the document ([`storage::save_after`]).
+    wrote: Mutex<Option<storage::Wrote>>,
 }
 
 impl<T: Cell> Inner<T> {
@@ -209,7 +211,7 @@ impl<T: Cell> Inner<T> {
     fn write(&self) {
         let doc = lock(&self.copy).doc();
         let done: HashSet<String> = lock(&self.done).iter().rev().take(storage::DONE_KEPT).cloned().collect();
-        match storage::save(&Local, &self.key, doc, &done, say) {
+        match storage::save_after(&Local, &self.key, doc, &done, say, &mut lock(&self.wrote)) {
             Ok(()) => self.unsaved.store(false, Ordering::Relaxed),
             Err(e) if !self.unsaved.swap(true, Ordering::Relaxed) => say(&format!(
                 "sync {}: the copy can't be kept in this browser ({e}): it goes on in this page, but its unsent \
@@ -607,6 +609,7 @@ impl<T: Cell> Remote<T> {
             screen: Mutex::default(),
             can: Mutex::new(first.as_ref().map(|(_, m)| can_of(m)).unwrap_or_default()),
             keep: Mutex::new(retention()),
+            wrote: Mutex::default(),
         });
         let r = Self::of(inner);
         r.mirror_twins();

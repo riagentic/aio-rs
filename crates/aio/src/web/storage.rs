@@ -313,8 +313,17 @@ pub(crate) fn load_own(kv: &impl Kv, key: &str, say: impl Fn(&str)) -> Option<Do
 }
 
 fn read_at(kv: &impl Kv, key: &str, say: impl Fn(&str), parse: fn(&str) -> Result<Doc, String>) -> Option<Doc> {
-    let raw = kv.get(key)?;
-    match parse(&raw) {
+    read_raw(kv, key, &kv.get(key)?, say, parse)
+}
+
+fn read_raw(
+    kv: &impl Kv,
+    key: &str,
+    raw: &str,
+    say: impl Fn(&str),
+    parse: fn(&str) -> Result<Doc, String>,
+) -> Option<Doc> {
+    match parse(raw) {
         Ok(d) => Some(d),
         Err(e) => {
             let aside = free(kv, format!("{key}.corrupt"));
@@ -415,8 +424,34 @@ pub fn settled(mine: &[Queued], theirs: &Doc, user: &str) -> Vec<String> {
 /// (theirs, as by [`merge`]) and the newer server view of the two. Another
 /// user's document is replaced only once its calls are none. `Err` when the
 /// browser refused it: the copy goes on in memory.
-pub fn save(kv: &impl Kv, key: &str, mut doc: Doc, done: &HashSet<String>, say: impl Fn(&str)) -> Result<(), String> {
-    let theirs = match load(kv, key, &say) {
+pub fn save(kv: &impl Kv, key: &str, doc: Doc, done: &HashSet<String>, say: impl Fn(&str)) -> Result<(), String> {
+    save_after(kv, key, doc, done, say, &mut None)
+}
+
+/// What a tab wrote last at a key ([`save_after`]): the text and its document.
+pub(crate) struct Wrote {
+    text: String,
+    doc: Doc,
+}
+
+/// [`save`] by a tab that wrote `wrote` last: while the key holds that very
+/// text no twin wrote since, and its document is known without reading it
+/// back (each queued call writes the queue: parsing thousands of calls per
+/// call was most of its cost).
+pub(crate) fn save_after(
+    kv: &impl Kv,
+    key: &str,
+    mut doc: Doc,
+    done: &HashSet<String>,
+    say: impl Fn(&str),
+    wrote: &mut Option<Wrote>,
+) -> Result<(), String> {
+    let raw = kv.get(key);
+    let stored = match wrote.take().filter(|w| raw.as_deref() == Some(w.text.as_str())) {
+        Some(w) => Some(w.doc),
+        None => raw.as_deref().and_then(|raw| read_raw(kv, key, raw, &say, Doc::parse)),
+    };
+    let theirs = match stored {
         Some(t) if t.user != doc.user && !t.pending.is_empty() => return Err(kept(key, &t, &doc.user)),
         Some(t) if t.user == doc.user => Some(t),
         _ => None,
@@ -436,7 +471,10 @@ pub fn save(kv: &impl Kv, key: &str, mut doc: Doc, done: &HashSet<String>, say: 
         }
     }
     doc.pending.retain(|q| !gone.contains(&q.op));
-    kv.set(key, &doc.text())
+    let text = doc.text();
+    kv.set(key, &text)?;
+    *wrote = Some(Wrote { text, doc });
+    Ok(())
 }
 
 /// Write a page cell's own document `doc` at `key`: [`save`] for a
@@ -638,6 +676,24 @@ mod tests {
         assert_eq!(key("todo", "todos"), "aio.todo:todos");
         assert_ne!(key("a", "x"), key("b", "x"));
         assert_eq!(prefix("evil:app/x"), "aio.evil_app_x", "no separator gets in");
+    }
+
+    /// A tab's write after its own keeps what a read back would: the
+    /// document it wrote while the key still holds it, a twin's once it
+    /// wrote since.
+    #[test]
+    fn a_write_after_the_tabs_own_keeps_what_a_read_back_would() {
+        let kv = Map::default();
+        let mut wrote = None;
+        let mut mine = |d: Doc, done: &HashSet<String>| save_after(&kv, K, d, done, |_| {}, &mut wrote).unwrap();
+        mine(doc("ann", 1, vec![q("a1", 10)]), &none());
+        // Taken off the copy, not answered (signed out): still kept, as by a read.
+        mine(doc("ann", 1, vec![q("a2", 12)]), &none());
+        assert_eq!(ops(&kv, K), ["a1", "a2"]);
+        // A twin wrote meanwhile: its call is kept beside the next.
+        save(&kv, K, doc("ann", 1, vec![q("b1", 11)]), &none(), |_| {}).unwrap();
+        mine(doc("ann", 2, vec![q("a3", 13)]), &["a1".to_string()].into());
+        assert_eq!(ops(&kv, K), ["b1", "a2", "a3"]);
     }
 
     #[test]
