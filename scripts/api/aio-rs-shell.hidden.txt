@@ -185,6 +185,7 @@ aio_shell::update::check: fn check(cfg: &aio::config::Config, version: &str, dat
 aio_shell::update::confirm: fn confirm(id: &str, version: &str)
 aio_shell::update::contract_of: fn contract_of(binary: &std::path::Path) -> Result<up::Contract, String>
 aio_shell::update::dir: fn dir(id: &str) -> std::path::PathBuf
+aio_shell::update::disk_bytes: fn disk_bytes(dir: &std::path::Path) -> Option<(u64, u64)>
 aio_shell::update::free_bytes: fn free_bytes(dir: &std::path::Path) -> Option<u64>
 aio_shell::update::from_git: fn from_git(cfg: &aio::config::Config, (remote, r): (&str, &str), d: &std::path::Path, data: &std::path::Path, version: &str, build: &dyn Fn(&std::path::Path) -> io::Result<std::path::PathBuf>) -> io::Result<String>
 aio_shell::update::go_back: fn go_back(id: &str) -> io::Result<()>

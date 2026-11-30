@@ -1,7 +1,8 @@
 //! `ax doctor <app>` (aio: `am doctor`): is the running app the code on
 //! disk, and who decided each setting it runs with. A process keeps the code
 //! it started with; a rebuild or an edit after that is a finding, and the
-//! finding names its fix.
+//! finding names its fix. And this machine: what a build needs (`ax
+//! setup`'s Rust and C toolchain), ax's build store and room on its disk.
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -28,6 +29,20 @@ pub struct Facts {
     /// Its config serves beyond loopback with no Origin check
     /// (`[server] strict_origin` undecided): what `--harden` closes.
     pub unhardened: Vec<String>,
+    /// What a build needs, as found here (`setup::build_needs`).
+    pub needs: Vec<crate::setup::Need>,
+    /// ax's build store, when there is one.
+    pub store: Option<Store>,
+}
+
+/// ax's build store: its folder, its size, its cap, and its disk's free
+/// and total bytes (when the OS says).
+#[derive(Debug)]
+pub struct Store {
+    pub dir: PathBuf,
+    pub bytes: u64,
+    pub cap: Option<u64>,
+    pub disk: Option<(u64, u64)>,
 }
 
 /// Is runtime `v` older than `than` (pure)? Unparsable: not said.
@@ -113,6 +128,18 @@ pub fn verdict(f: &Facts) -> (Vec<String>, Vec<String>) {
         ));
     }
     found.extend(f.unhardened.iter().map(|h| format!("{h} (ax doctor --harden writes it)")));
+    found.extend(
+        f.needs.iter().filter_map(|n| n.found.as_ref().err().map(|e| format!("{} missing ({}): {e}", n.what, n.why))),
+    );
+    if let Some(s) = &f.store {
+        let cap = s.cap.map_or("no cap".into(), |c| format!("cap {}", crate::places::human(c)));
+        said.push(format!(
+            "builds: {} in {} ({cap}, ax setup --build-cap; ax prune says what can go)",
+            crate::places::human(s.bytes),
+            s.dir.display()
+        ));
+        found.extend(s.disk.and_then(|(free, total)| crate::builds::low_disk(free, total, &s.dir, s.bytes)));
+    }
     let Some(h) = &f.health else {
         said.insert(0, "not running: nothing to compare with the disk".into());
         return (found, said);
@@ -215,7 +242,36 @@ mod tests {
             patched: None,
             runtime: None,
             unhardened: vec![],
+            needs: vec![],
+            store: None,
         }
+    }
+
+    #[test]
+    fn the_machine_says_a_missing_toolchain_and_a_full_disk_beside_the_store() {
+        let needs = vec![crate::setup::rust("linux", None, false, false)];
+        let store = |free| Store {
+            dir: "/c/target".into(),
+            bytes: 68 << 30,
+            cap: Some(20 << 30),
+            disk: Some((free, 2048 << 30)),
+        };
+        let (found, said) = verdict(&Facts { needs, store: Some(store(17 << 30)), ..facts(None, None) });
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert!(
+            found[0]
+                .starts_with("Rust (rustup, rustc, cargo) missing (builds every app): no rustc on PATH; install: curl")
+        );
+        assert!(found[1].contains("is 100% full (17.0 GB free)") && found[1].contains("take 68.0 GB"), "{found:?}");
+        assert!(
+            said.contains(
+                &"builds: 68.0 GB in /c/target (cap 20.0 GB, ax setup --build-cap; ax prune says what can go)"
+                    .to_string()
+            ),
+            "{said:?}"
+        );
+        let (found, _) = verdict(&Facts { store: Some(store(400 << 30)), ..facts(None, None) });
+        assert!(found.is_empty(), "room left: {found:?}");
     }
 
     fn up(version: &str, aio: &str) -> serde_json::Value {

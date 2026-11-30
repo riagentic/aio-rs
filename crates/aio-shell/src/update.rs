@@ -1134,6 +1134,12 @@ fn manifest(url: &str, d: &Path) -> io::Result<Vec<u8>> {
 /// Bytes free on the disk holding `dir`, if the OS says.
 #[doc(hidden)]
 pub fn free_bytes(dir: &Path) -> Option<u64> {
+    disk_bytes(dir).map(|(free, _)| free)
+}
+
+/// Bytes free (to this user) and in all on the disk holding `dir`, if the OS says.
+#[doc(hidden)]
+pub fn disk_bytes(dir: &Path) -> Option<(u64, u64)> {
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStrExt;
@@ -1141,23 +1147,24 @@ pub fn free_bytes(dir: &Path) -> Option<u64> {
         // SAFETY: a valid C string and a zeroed out-struct.
         let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
         // SAFETY: `c` is a NUL-terminated path alive for the call; `s` is ours to fill.
-        (unsafe { libc::statvfs(c.as_ptr(), &mut s) } == 0).then(|| s.f_bavail as u64 * s.f_frsize as u64)
+        (unsafe { libc::statvfs(c.as_ptr(), &mut s) } == 0)
+            .then(|| (s.f_bavail as u64 * s.f_frsize as u64, s.f_blocks as u64 * s.f_frsize as u64))
     }
     #[cfg(windows)]
     {
         use std::os::windows::ffi::OsStrExt;
         let w: Vec<u16> = dir.as_os_str().encode_wide().chain([0]).collect();
-        let mut free = 0u64;
-        // SAFETY: a NUL-terminated path; the other outputs may be null.
+        let (mut free, mut total) = (0u64, 0u64);
+        // SAFETY: a NUL-terminated path; the last output may be null.
         let ok = unsafe {
             windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(
                 w.as_ptr(),
                 &mut free,
-                std::ptr::null_mut(),
+                &mut total,
                 std::ptr::null_mut(),
             )
         };
-        (ok != 0).then_some(free)
+        (ok != 0).then_some((free, total))
     }
     #[cfg(not(any(unix, windows)))]
     None
@@ -3087,6 +3094,7 @@ mod tests {
         room(&t.path().join("versions"), 100 << 20, Some(1 << 40)).unwrap();
         assert!(room(&t.path().join("versions"), 1, None).is_ok(), "an unknown is no refusal");
         assert!(free_bytes(t.path()).is_some_and(|f| f > 0));
+        assert!(disk_bytes(t.path()).is_some_and(|(f, all)| f > 0 && all >= f));
         assert_eq!(std::fs::read_dir(t.path().join("versions")).unwrap().count(), 0, "the probe is gone");
         #[cfg(unix)]
         {

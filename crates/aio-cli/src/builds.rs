@@ -1,9 +1,10 @@
 //! ax's shared build folder (`dev::shared_target`: one per toolchain under
 //! aio's cache home): its size per toolchain, target and profile, what of
 //! it `ax prune` offers (a profile unused for N days; the least recently
-//! used past `ax setup --build-cap`), and room on its disk before a build.
-//! A profile a cargo builds in right now (it holds cargo's lock) is never
-//! removed.
+//! used past the cap, [`CAP`] or `ax setup --build-cap`; incremental caches
+//! unused [`CACHE_DAYS`]), what goes by itself once a day before a build
+//! (past the cap, and those caches), and room on its disk before a build.
+//! Nothing a cargo builds in right now (it holds cargo's lock) is removed.
 use crate::places::{human, size};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -14,6 +15,14 @@ pub const LOW: u64 = 5 << 30;
 pub const FULL: u64 = 1 << 30;
 /// A profile used this recently stays under the cap (today's work).
 const RECENT: Duration = Duration::from_secs(86_400);
+/// The cap when `ax setup --build-cap` set none: a few apps' debug,
+/// release, web and Android builds on one toolchain fit, so what goes is
+/// an older toolchain's folder or a kind of build unused for days.
+pub const CAP: u64 = 20 << 30;
+/// An incremental cache unused this many days goes ([`caches`]).
+pub const CACHE_DAYS: u64 = 14;
+/// Under this share of its disk free, the store's size is said once a day.
+const LOW_PCT: u64 = 10;
 
 /// One profile's folder of builds (`<toolchain>/[<target>/]<profile>`).
 #[derive(Clone, Debug, PartialEq)]
@@ -45,13 +54,15 @@ fn used(d: &Path) -> SystemTime {
     m(d).into_iter().chain(inside).max().unwrap_or(SystemTime::UNIX_EPOCH)
 }
 
+fn part(store: &Path, p: PathBuf) -> Part {
+    let name = p.strip_prefix(store).unwrap_or(&p).to_string_lossy().replace('\\', "/");
+    Part { bytes: size(&p), used: used(&p), name, path: p }
+}
+
 /// Every profile folder of `store`: a folder holding cargo's `.cargo-lock`,
 /// in a toolchain's folder or in one of its targets'.
 pub fn parts(store: &Path) -> Vec<Part> {
-    let part = |p: PathBuf| {
-        let name = p.strip_prefix(store).unwrap_or(&p).to_string_lossy().replace('\\', "/");
-        Part { bytes: size(&p), used: used(&p), name, path: p }
-    };
+    let part = |p| part(store, p);
     let mut out = vec![];
     for tc in dirs(store) {
         for d in dirs(&tc) {
@@ -62,6 +73,15 @@ pub fn parts(store: &Path) -> Vec<Part> {
         }
     }
     out
+}
+
+/// The incremental caches of `profiles` (`incremental/<crate>-<hash>`).
+/// rustc reads one only when its crate is built again, and starts another
+/// for each new hash of the crate (another aio-rs, dependency, feature set),
+/// never removing the old: in a profile used daily they pile up, most of a
+/// busy store. One removed costs its crate one full compile, never a wrong build.
+pub fn caches(store: &Path, profiles: &[Part]) -> Vec<Part> {
+    profiles.iter().flat_map(|p| dirs(&p.path.join("incremental"))).map(|d| part(store, d)).collect()
 }
 
 /// What goes (pure): a part unused `days` or more, then, past `cap`, the
@@ -118,11 +138,13 @@ pub fn show(store: &Path, plan: &[(Part, Option<String>)], now: SystemTime) -> S
     out.join("\n")
 }
 
-/// Remove what the plan names, each only while no cargo builds in it: its
-/// locks taken first and held while what they guard goes, then the locks
-/// (a file held open is deleted on Windows too: std opens it shareable),
-/// then the empty folder. What was removed and what wasn't, said.
-pub fn apply(plan: &[(Part, Option<String>)]) -> (Vec<String>, Vec<String>) {
+/// Remove what the plan names, each only while no cargo builds in its
+/// profile (the folder at or above it with cargo's `.cargo-lock`): the
+/// profile's locks taken first and held while the part goes, then a
+/// profile's own locks (a file held open is deleted on Windows too: std
+/// opens it shareable), then the empty folder. What was removed, and what
+/// wasn't with why.
+pub fn apply(plan: &[(Part, Option<String>)]) -> (Vec<&Part>, Vec<String>) {
     let is_lock = |p: &Path| p.is_file() && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(".cargo"));
     let remove = |p: &Path| match std::fs::symlink_metadata(p)?.is_dir() {
         true => std::fs::remove_dir_all(p),
@@ -131,27 +153,106 @@ pub fn apply(plan: &[(Part, Option<String>)]) -> (Vec<String>, Vec<String>) {
     let (mut done, mut failed) = (vec![], vec![]);
     for (p, _) in plan.iter().filter(|(_, w)| w.is_some()) {
         let Ok(entries) = std::fs::read_dir(&p.path) else { continue };
-        let (lock, rest): (Vec<PathBuf>, Vec<PathBuf>) = entries.flatten().map(|e| e.path()).partition(|e| is_lock(e));
+        let guard = p.path.ancestors().find(|a| a.join(".cargo-lock").is_file()).unwrap_or(&p.path);
+        let locks: Vec<PathBuf> =
+            std::fs::read_dir(guard).into_iter().flatten().flatten().map(|e| e.path()).filter(|e| is_lock(e)).collect();
         let held: Vec<std::fs::File> =
-            lock.iter().filter_map(|l| std::fs::OpenOptions::new().read(true).write(true).open(l).ok()).collect();
+            locks.iter().filter_map(|l| std::fs::OpenOptions::new().read(true).write(true).open(l).ok()).collect();
         if held.iter().any(|f| f.try_lock().is_err()) {
             failed.push(format!("{}: a build is running in it", p.name));
             continue;
         }
-        let gone = rest.iter().chain(&lock).try_for_each(|e| remove(e));
+        let rest: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|e| !locks.contains(e)).collect();
+        let own = locks.iter().filter(|l| l.parent() == Some(&p.path));
+        let gone = rest.iter().chain(own).try_for_each(|e| remove(e));
         drop(held);
         match gone.and_then(|()| std::fs::remove_dir(&p.path)) {
-            Ok(()) => done.push(format!("{} ({})", p.name, human(p.bytes))),
+            Ok(()) => done.push(p),
             Err(e) => failed.push(format!("{}: {e}", p.name)),
         }
     }
     (done, failed)
 }
 
-/// `ax prune`'s builds: the plan of `store` (`--days`, the cap), said;
+/// What [`tidy`] removes (pure): past `cap` the least recently used
+/// profiles, and in those kept the incremental caches (`caches`, the
+/// profiles' as [`caches`] finds them) unused `cache_days`.
+pub fn tidy_plan(
+    parts: Vec<Part>,
+    caches: impl Fn(&[Part]) -> Vec<Part>,
+    days: u64,
+    cache_days: u64,
+    cap: Option<u64>,
+    now: SystemTime,
+) -> Vec<(Part, Option<String>)> {
+    let mut v = plan(parts, days, cap, now);
+    let kept: Vec<Part> = v.iter().filter(|(_, w)| w.is_none()).map(|(p, _)| p.clone()).collect();
+    let stale = plan(caches(&kept), cache_days, None, now).into_iter().filter(|(_, w)| w.is_some());
+    v.extend(stale.map(|(p, w)| (p, w.map(|w| format!("incremental cache {w}")))));
+    v
+}
+
+/// Whether the daily tidy is due, last done at `last` (pure): a day on,
+/// never done, or a clock set back.
+pub fn due(last: Option<SystemTime>, now: SystemTime) -> bool {
+    last.is_none_or(|t| now.duration_since(t).is_ok_and(|d| d >= RECENT) || t > now)
+}
+
+/// The disk of the store under [`LOW_PCT`] free (pure): said with the
+/// store's size and the command that lists what of it can go.
+pub fn low_disk(free: u64, total: u64, store: &Path, bytes: u64) -> Option<String> {
+    (free.saturating_mul(100) < total.saturating_mul(LOW_PCT)).then(|| {
+        format!(
+            "the disk of {} is {}% full ({} free); ax's builds there take {}: `ax prune` says what of them can go",
+            store.display(),
+            100 - free.saturating_mul(100) / total.max(1),
+            human(free),
+            human(bytes)
+        )
+    })
+}
+
+/// Once a day, before a build ([`due`], stamped in aio's tool home):
+/// [`tidy_plan`] applied, what went said, and a disk under [`LOW_PCT`]
+/// free said with the store's size.
+fn tidy(store: &Path, now: SystemTime) {
+    let stamp = aio::paths::tool_home().join("build-tidy");
+    if !due(std::fs::metadata(&stamp).and_then(|m| m.modified()).ok(), now) {
+        return;
+    }
+    _ = std::fs::create_dir_all(aio::paths::tool_home()).and_then(|()| std::fs::write(&stamp, ""));
+    let cap = cap();
+    let plan = tidy_plan(parts(store), |p| caches(store, p), u64::MAX, CACHE_DAYS, cap, now);
+    let (done, failed) = apply(&plan);
+    let (caches, profiles): (Vec<&Part>, Vec<&Part>) = done.into_iter().partition(|p| p.name.contains("/incremental/"));
+    if !profiles.is_empty() {
+        let names: Vec<String> = profiles.iter().map(|p| format!("{} ({})", p.name, human(p.bytes))).collect();
+        let cap = human(cap.unwrap_or_default());
+        eprintln!("ax: builds past the {cap} cap (ax setup --build-cap) removed: {}", names.join(", "));
+    }
+    if !caches.is_empty() {
+        eprintln!(
+            "ax: {} incremental caches unused {CACHE_DAYS} days removed ({}): each crate's next build compiles it whole",
+            caches.len(),
+            human(caches.iter().map(|p| p.bytes).sum())
+        );
+    }
+    for f in failed {
+        eprintln!("ax: not removed: {f}");
+    }
+    let kept = plan.iter().filter(|(p, w)| w.is_none() && !p.name.contains("/incremental/")).map(|(p, _)| p.bytes);
+    let disk = aio_shell::update::disk_bytes(existing(store));
+    if let Some(said) = disk.and_then(|(free, total)| low_disk(free, total, store, kept.sum())) {
+        eprintln!("ax: {said}");
+    }
+}
+
+/// `ax prune`'s builds: the plan of `store` (`--days`, the cap, the
+/// incremental caches unused [`CACHE_DAYS`] or `--days` if fewer), said;
 /// `--yes` (`-y`) removes what it names.
 pub fn run(store: &Path, args: &[&str], cap: Option<u64>, now: SystemTime) -> Result<String, String> {
-    let plan = plan(parts(store), crate::prune::days(args)?, cap, now);
+    let days = crate::prune::days(args)?;
+    let plan = tidy_plan(parts(store), |p| caches(store, p), days, days.min(CACHE_DAYS), cap, now);
     let said = show(store, &plan, now);
     let n = plan.iter().filter(|(_, w)| w.is_some()).count();
     if n == 0 {
@@ -165,6 +266,7 @@ pub fn run(store: &Path, args: &[&str], cap: Option<u64>, now: SystemTime) -> Re
         ));
     }
     let (done, failed) = apply(&plan);
+    let done: Vec<String> = done.iter().map(|p| format!("{} ({})", p.name, human(p.bytes))).collect();
     let mut out = vec![said, format!("removed {}", done.join(", "))];
     out.extend(failed.into_iter().map(|f| format!("not removed: {f}")));
     Ok(out.join("\n"))
@@ -193,26 +295,35 @@ pub fn parse_size(s: &str) -> Result<u64, String> {
     }
 }
 
-/// The cap `ax setup --build-cap` set, if any.
+/// The cap of the file `ax setup --build-cap` writes (pure): [`CAP`] with
+/// none, none when it says `off`.
+pub fn cap_of(file: Option<&str>) -> Option<u64> {
+    match file.map(str::trim) {
+        None => Some(CAP),
+        Some("off") => None,
+        Some(s) => Some(parse_size(s).unwrap_or(CAP)),
+    }
+}
+
+/// The cap: `ax setup --build-cap`'s, else [`CAP`].
 pub fn cap() -> Option<u64> {
-    parse_size(&std::fs::read_to_string(cap_file()).ok()?).ok()
+    cap_of(std::fs::read_to_string(cap_file()).ok().as_deref())
 }
 
 /// `ax setup --build-cap <size|off>`: kept, said.
 pub fn set_cap(v: &str) -> Result<String, String> {
     let f = cap_file();
-    if v == "off" {
-        _ = std::fs::remove_file(&f);
-        return Ok("build cap: off (ax prune still offers builds unused 30 days)".into());
-    }
-    let b = parse_size(v)?;
+    let said = match v.trim() {
+        "off" => "build cap: off (ax prune still offers builds unused 30 days)".to_string(),
+        v => format!(
+            "build cap: {}: once a day before ax dev, start, test, build or release, the least recently used \
+             builds past it go (never today's, never one building)",
+            human(parse_size(v)?)
+        ),
+    };
     std::fs::create_dir_all(f.parent().unwrap_or(&f)).map_err(|e| e.to_string())?;
     std::fs::write(&f, v.trim()).map_err(|e| format!("{}: {e}", f.display()))?;
-    Ok(format!(
-        "build cap: {}: before each ax dev, start and build, the least recently used builds past it go \
-         (never today's, never one building)",
-        human(b)
-    ))
+    Ok(said)
 }
 
 /// Before a build (pure): `free` bytes on the disk of `dir`, and what
@@ -245,24 +356,12 @@ fn existing(p: &Path) -> &Path {
     p.ancestors().find(|a| a.exists()).unwrap_or(p)
 }
 
-/// Before `ax dev`, `start`, `build`: the cap applied (what went, said),
-/// then room on the build folder's disk checked ([`room`]).
-/// `runtimes(days)`: what `ax prune` frees of the runtime store.
+/// Before a build: the daily [`tidy`], then room on the build folder's
+/// disk checked ([`room`]). `runtimes(days)`: what `ax prune` frees of the
+/// runtime store.
 pub fn before(runtimes: &dyn Fn(u64) -> u64) -> Result<(), String> {
     let (store, now) = (store(), SystemTime::now());
-    if let Some(cap) = cap() {
-        let all = parts(&store);
-        if all.iter().map(|p| p.bytes).sum::<u64>() > cap {
-            let plan = plan(all, u64::MAX, Some(cap), now);
-            let (done, failed) = apply(&plan);
-            if !done.is_empty() {
-                eprintln!("ax: builds past the {} cap (ax setup --build-cap) removed: {}", human(cap), done.join(", "));
-            }
-            for f in failed {
-                eprintln!("ax: build cap: not removed: {f}");
-            }
-        }
-    }
+    tidy(&store, now);
     let dir = crate::dev::shared_target();
     let free = aio_shell::update::free_bytes(existing(&dir));
     if free.is_none_or(|f| f >= LOW) {
@@ -317,6 +416,60 @@ mod tests {
     }
 
     #[test]
+    fn the_cap_is_on_by_default_and_off_only_when_asked() {
+        assert_eq!(cap_of(None), Some(CAP), "no file: the default");
+        assert_eq!(cap_of(Some("off\n")), None);
+        assert_eq!(cap_of(Some("40G\n")), Some(40 * GB));
+        assert_eq!(cap_of(Some("forty")), Some(CAP), "a file spoiled by hand: the default, not none");
+    }
+
+    #[test]
+    fn the_tidy_runs_once_a_day() {
+        let now = SystemTime::now();
+        assert!(due(None, now), "never done");
+        assert!(!due(Some(now - Duration::from_secs(3600)), now));
+        assert!(due(Some(now - RECENT), now));
+        assert!(due(Some(now + Duration::from_secs(3600)), now), "a clock set back");
+    }
+
+    /// Stale incremental caches go from profiles kept, never from today's
+    /// or from a profile that goes whole; each with why.
+    #[test]
+    fn stale_incremental_caches_go_from_the_profiles_kept() {
+        let now = SystemTime::now();
+        let all = vec![part("1.97.0/desktop-dev", 9, 3, now), part("1.98.0/desktop-dev", 14, 0, now)];
+        let caches = |kept: &[Part]| {
+            kept.iter()
+                .flat_map(|p| {
+                    [
+                        part(&format!("{}/incremental/notes-a", p.name), 1, 20, now),
+                        part(&format!("{}/incremental/notes-b", p.name), 1, 2, now),
+                    ]
+                })
+                .collect::<Vec<_>>()
+        };
+        let p = tidy_plan(all.clone(), caches, u64::MAX, CACHE_DAYS, Some(10 * GB), now);
+        assert_eq!(gone(&p), ["1.97.0/desktop-dev", "1.98.0/desktop-dev/incremental/notes-a"]);
+        assert_eq!(p.last().unwrap().1.as_deref(), Some("incremental cache unused 20 days"));
+        // Under the cap: only the stale caches, of each profile.
+        let p = tidy_plan(all, caches, u64::MAX, CACHE_DAYS, Some(30 * GB), now);
+        assert_eq!(gone(&p), ["1.97.0/desktop-dev/incremental/notes-a", "1.98.0/desktop-dev/incremental/notes-a"]);
+    }
+
+    #[test]
+    fn a_disk_under_a_tenth_free_is_said_with_the_store() {
+        let s = Path::new("/c/target");
+        assert_eq!(low_disk(20 * GB, 100 * GB, s, 9 * GB), None);
+        let w = low_disk(17 * GB, 2048 * GB, s, 68 * GB).unwrap();
+        assert!(
+            w.contains("is 100% full (17.0 GB free)") && w.contains("take 68.0 GB") && w.contains("ax prune"),
+            "{w}"
+        );
+        assert!(low_disk(9 * GB, 100 * GB, s, 0).unwrap().contains("91% full"));
+        assert_eq!(low_disk(0, 0, s, 0), None, "a disk that says nothing");
+    }
+
+    #[test]
     fn little_room_warns_none_refuses_each_with_the_command() {
         let d = Path::new("/c/target/1.98.0");
         assert_eq!(room(Some(6 * GB), d, 0, 0), Ok(None));
@@ -367,10 +520,28 @@ mod tests {
         // A cargo builds in desktop-dev: its lock is held.
         let held = std::fs::File::open(a.join(".cargo-lock")).unwrap();
         held.lock().unwrap();
-        let (done, failed) = apply(&plan(found, 0, None, SystemTime::now()));
+        let removed = plan(found, 0, None, SystemTime::now());
+        let (done, failed) = apply(&removed);
         assert_eq!(failed, ["1.98.0/desktop-dev: a build is running in it"]);
         assert_eq!(done.len(), 2, "{done:?}");
         assert!(a.join("deps/libx.rlib").exists() && !b.exists() && !c.exists());
         assert!(s.join("1.98.0/aio/hotpatch/x").exists(), "ax's own folder is no profile");
+        // Its incremental caches: found, and kept while that cargo builds.
+        std::fs::create_dir_all(a.join("incremental/notes-1x/s-abc")).unwrap();
+        std::fs::write(a.join("incremental/notes-1x/s-abc/dep-graph.bin"), "g").unwrap();
+        let kept = parts(s);
+        let found = caches(s, &kept);
+        assert_eq!(
+            found.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
+            ["1.98.0/desktop-dev/incremental/notes-1x"]
+        );
+        let all = plan(found, 0, None, SystemTime::now());
+        assert_eq!(apply(&all).1, ["1.98.0/desktop-dev/incremental/notes-1x: a build is running in it"]);
+        drop(held);
+        assert_eq!(apply(&all).0.len(), 1);
+        assert!(
+            !a.join("incremental/notes-1x").exists() && a.join(".cargo-lock").is_file(),
+            "the profile's lock stays"
+        );
     }
 }

@@ -509,8 +509,9 @@ step is a new event: none is lost",
         "doctor <app> [--harden]",
         "is the running app the code on disk (version, build, edits since),
 who decided each setting (config, dirs, environment), and hints: a
-runtime older than this ax ships, an open door ([server] open);
---harden: the security switches it hasn't decided on written into its
+runtime older than this ax ships, an open door ([server] open); and
+this machine: a missing Rust, rustup, cargo or C toolchain, ax's build
+folder's size, its disk under 10% free; --harden: the security switches it hasn't decided on written into its
 aio.toml (a server beyond loopback: [server] strict_origin = true), said",
     ),
     v(

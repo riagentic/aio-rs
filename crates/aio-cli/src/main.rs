@@ -1120,8 +1120,9 @@ fn run(args: &[String]) -> Result<String, Fail> {
     if let Some(d) = value("--out") {
         build::ask_out(d).map_err(usage)?;
     }
-    // A build into a full disk dies deep in cargo: the cap applied, the room checked first.
-    if matches!(args[0].as_str(), "dev" | "start" | "restart" | "build" | "run") && !has("--list") {
+    // A build into a full disk dies deep in cargo: the store tidied (daily), the room checked first.
+    if matches!(args[0].as_str(), "dev" | "start" | "restart" | "build" | "run" | "test" | "release") && !has("--list")
+    {
         let now = std::time::SystemTime::now();
         builds::before(&|days| prune::freed(&aio_shell::runtime::root(), days, now))?;
     }
@@ -2334,6 +2335,13 @@ fn run(args: &[String]) -> Result<String, Fail> {
                     .and_then(|s| s.trim().parse().ok()),
                 runtime,
                 unhardened,
+                needs: setup::build_needs(),
+                store: Some(builds::store()).filter(|d| d.is_dir()).map(|dir| doctor::Store {
+                    bytes: places::size(&dir),
+                    cap: builds::cap(),
+                    disk: aio_shell::update::disk_bytes(&dir),
+                    dir,
+                }),
             };
             match json {
                 true => {

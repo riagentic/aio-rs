@@ -596,6 +596,17 @@ version may break things.
   made before is kept (the installs need it), and each release build
   says what it costs, with the fix while the app has no users yet
   ([signing](docs/build/targets.md#identity-and-signing)).
+- ax's build folder has a cap by default (20 GB; `ax setup --build-cap
+  <size|off>` sets another or none): it grew without end, to tens of GB.
+  Once a day, before an `ax dev`, `start`, `test`, `build` or `release`,
+  the least recently used profiles past it go (never one used today or
+  one a cargo builds in), and in every profile so do incremental caches
+  unused 14 days (rustc starts one per new hash of a crate and never
+  removes the old: most of a busy folder); each said. A disk under 10 %
+  free is said with the folder's size, and `ax doctor` says its size, its
+  disk, and a missing Rust, rustup, cargo or C toolchain. `ax prune`
+  offers those caches too. `ax test` and `ax release` check the disk's
+  room before building, as `ax build` does.
 - `ax lint`: a crate of more than 15 000 lines of Rust is a warning (was
   a hint), at its `[package]` line, saying how to split it: `ax add <app>
   page <name>`, then a view module's code moved into the page. `# aio-ok(perf):

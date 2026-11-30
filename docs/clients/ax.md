@@ -219,7 +219,8 @@ for every app, and no build output lands in a repo.
 ax setup [--check] [--build-cap size|off]
 ```
 
-What making apps needs. Checks Rust and the C toolchain it links with;
+What making apps needs. Checks Rust (rustup, which reads each app's
+pinned Rust, rustc and cargo) and the C toolchain it links with;
 fetches prebuilt, SHA-256 checked, the shared Electron runtime (then
 starts it once, so a missing system library is named) and the
 wasm-bindgen the web build binds with; checks the Rust targets Android and the web build need; lists the
@@ -228,7 +229,7 @@ optional tools. Each missing one is said with the command that gets it.
 | Flag | Does |
 |---|---|
 | `--check` | look only, fetch nothing |
-| `--build-cap 40G` | keep ax's build folder under 40 GB: before each `ax dev`, `start` and `build`, the least recently used build profiles past it go (never one used today, never one a cargo builds in), each said; `off`: no cap |
+| `--build-cap 40G` | keep ax's build folder under 40 GB instead of the default 20 GB: once a day, before an `ax dev`, `start`, `test`, `build` or `release`, the least recently used build profiles past it go (never one used today, never one a cargo builds in), each said; `off`: no cap |
 
 Exit 1 while a needed tool is missing. Run it once per machine, and again
 after upgrading aio-rs. [Setup](../basics/setup.md).
@@ -802,6 +803,11 @@ switch it hasn't decided on: a server beyond loopback that takes a socket
 saying no Origin. `--harden` writes those switches into its `aio.toml`
 (`[server] strict_origin = true`) and says each; a value the app already
 set, either way, stays (aio's `am fix --harden`).
+
+And this machine: a missing piece every build needs (Rust with rustup and
+cargo, the C toolchain; as `ax setup` says it, with the command that gets
+it) is a finding; ax's build folder is said with its size and cap, and its
+disk under 10 % free is a finding with what `ax prune` offers.
 
 ### `ax theme adopt`
 
@@ -1883,12 +1889,20 @@ ax prune [--yes] [--days N] [--keep a,b]
 - Then ax's build folder (one per toolchain in aio's cache home), each
   profile with its size (`1.98.0/desktop-dev`,
   `1.98.0/wasm32-unknown-unknown/debug`): one unused `--days` (30) days
-  goes, and past the cap `ax setup --build-cap` set, the least recently
-  used (not one used today). A profile a cargo builds in right now (it
-  holds cargo's lock) is never removed; an app's next build in a removed
-  one starts over. `AIORT_TARGET_DIR`, the person's own folder, is never
+  goes, and past the cap (20 GB, or what `ax setup --build-cap` set), the
+  least recently used (not one used today). In the profiles kept, an
+  incremental cache (`incremental/<crate>-<hash>`) unused 14 days (or
+  `--days`, if fewer) goes: rustc starts one for each new hash of a crate
+  (another aio-rs, dependency or feature set) and never removes the old,
+  so they pile up in a profile used daily; its crate's next build there
+  compiles it whole. Nothing a cargo builds in right now (it holds the
+  profile's lock) is removed; an app's next build in a removed profile
+  starts over. `AIORT_TARGET_DIR`, the person's own folder, is never
   pruned.
-- Before `ax dev`, `ax start`, `ax build` and `ax run`, ax checks the disk
+- Once a day, before an `ax dev`, `start`, `test`, `build` or `release`,
+  ax does the same by itself past the cap and for those caches, each said,
+  and says its build folder's size when its disk is under 10 % free.
+- Before `ax dev`, `ax start`, `ax test`, `ax build`, `ax release` and `ax run`, ax checks the disk
   of its build folder: under 5 GB free it warns, under 1 GB it refuses
   (cargo would stop mid-build with "No space left on device"), each time
   with what `ax prune --yes` (and `--days 0`) would free.

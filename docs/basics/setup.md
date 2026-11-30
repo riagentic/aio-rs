@@ -216,10 +216,14 @@ with aio's apps, [desktop](../clients/desktop.md#one-store-with-aio)). `~` is
 - `ax data <app>` prints an app's folders and what to back up; `ax doctor
   <app>` says who chose them (a flag, a variable, the default).
 - The build folder grows with every toolchain, target and profile built
-  (tens of GB over months). `ax prune` lists each profile with its size and
-  offers the ones unused 30 days; `ax setup --build-cap 40G` keeps it under
-  a cap by itself. A build warns under 5 GB free on its disk and refuses
-  under 1 GB, with what `ax prune --yes` would free.
+  (tens of GB over months). ax keeps it under 20 GB by itself (`ax setup
+  --build-cap 40G` sets another cap, `off` none): once a day before a
+  build, the least recently used profiles past it go (never one used
+  today or one building), and so do incremental caches unused 14 days.
+  `ax prune` lists each profile with its size and offers the ones unused
+  30 days; `ax doctor <app>` says the folder's size. A build warns under
+  5 GB free on its disk and refuses under 1 GB, with what `ax prune
+  --yes` would free; a disk under 10 % free is said once a day.
 - The socket folder's name carries a hash of the data folder, so two copies
   of one app with different data (a `--profile`, an `--instance`,
   `AIORT_DATA`) never ask for the same socket or pipe, on any OS. Both are
