@@ -55,6 +55,7 @@ ax build notes --list                   # the kinds, and the app's targets
 ax build notes --targets desktop,deb    # some of them (labels or kinds)
 ax build notes --platforms linux,windows
 ax build notes --deb                    # the bundle and its .deb (--appimage too; --windows, --android: that kind alone)
+ax build notes --aab                    # the APKs and the bundle for Google Play, checked as Play checks it
 ax build notes --web                    # the web app instead, in dist/notes-web/
 ax build notes --sizes                  # the release binary against its budget, packed nowhere
 ax build notes --smoke                  # then start each Linux bundle headless and stop it
@@ -77,7 +78,7 @@ dirty (a dirty build is never a release).
 | `appimage` | one portable Linux file (`--appimage`) | Linux |
 | `dmg` | a macOS disk image to drag into Applications | a Mac (or one over ssh) |
 | `cli` | a headless binary on `PATH`, no menu entry; a server's (a `client-server` app's too) also gets its supervisor files | each of `platforms` |
-| `android` | signed APKs, one per CPU, and an `.aab` when asked (`--android`) | Linux, macOS, Windows |
+| `android` | signed APKs, one per CPU, and the `.aab` for Google Play when asked (`--android`; `--aab`) | Linux, macOS, Windows |
 | `web` | the installable web app in `dist/<id>-web/` (`--web` alone) | anywhere with the `wasm32` target |
 | `ios` | the Xcode project of an iPhone and iPad client in `dist/<id>-ios/` (`--ios` alone) | anywhere; Xcode on a Mac builds it |
 
@@ -511,7 +512,8 @@ reserved `https://app.invalid`.
   each zipaligned, signed and within the 10 MB budget; with
   `universal = true` also `…-android-universal.apk` (every CPU in one file,
   to share; `ax install` takes it when there is none for the phone's CPU);
-  with `aab = true` also `dist/<id>-<version>-android.aab` for Play.
+  with `--aab` (or `aab = true`) also `dist/<id>-<version>-android.aab`
+  for [Google Play](#google-play).
   minSdk 29 (Android 10, the oldest whose WebView still gets updates, as
   aio), targetSdk 36 (Android 16: the level Google Play takes new apps and
   updates at since 2026-08-31; Back reaches the app through the system's
@@ -561,6 +563,40 @@ assert!(bad("[app]\nid = \"notes\"\n\n[build.android]\nschemes = [\"https\"]\n")
 assert!(bad("[app]\nid = \"notes\"\n\n[build.android]\napplication_id = \"notes\"\n").contains("not an Android package name"));
 # }
 ```
+
+### Google Play
+
+```sh
+ax build notes --aab      # or [build.android] aab = true, for every build
+```
+
+`dist/<id>-<version>-android.aab` holds every CPU type (a build for one
+alone, as `ax test --android` makes, never writes it). Its key is Play's
+**upload key**: with Play App Signing (Play's default) Google signs what
+phones get, and the upload key only proves an upload is yours (lost:
+Play resets it on request). Play takes an RSA upload key of 2048 bits or
+more. The bundle is signed with the keystore named
+([above](#identity-and-signing)); with none, with an upload key aio-rs
+makes for the app on first use, `~/.config/aio-rt/keys/<id>.upload.p12`
+(RSA 4096; back it up), never the APKs' own key (EC, which Play refuses)
+nor Android's debug key (a port's APKs', below). The build names the key.
+
+Before it says the bundle is made, the build checks it as Play does
+(Gradle's bundletool validated its structure as it made it): a target of
+API 36 or higher and not debuggable (its manifest, read by the SDK's
+`aapt2` from an APK of the same build), an RSA upload key of 2048 bits
+or more, the app's library for every CPU type. Whatever Play would
+refuse (an own `android/app/build.gradle.kts` targeting lower, an EC
+keystore named) fails the build with the reason, not the upload. Then it
+names the upload steps: Play Console, the app, Test and release, a track
+(internal testing first), Create new release.
+
+The version code (above) must grow with each upload: Play refuses one it
+has seen. Users who already run your APK from elsewhere update to Play's
+only when Play signs with the same key, given to Play as the app signing
+key at the first upload; Play takes only an RSA one, so an app meant for
+Play and for sideloading names an RSA keystore from its first release
+(aio-rs's own APK key is EC).
 
 ### Over aio's APK: a port's upgrade
 

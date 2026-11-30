@@ -276,6 +276,14 @@ version may break things.
   performance guide shows work that can't check run in a process of its
   own, killed at once (aio's worker cells end their thread)
   ([performance](docs/performance.md#6-keep-methods-short-heavy-work-off-the-thread)).
+- `ax build <app> --aab`: the APKs and the Android App Bundle for Google
+  Play, without `[build.android] aab = true` (aio makes one from a signed
+  release). Every bundle is checked as Play checks it before the build
+  says it is made: a target of API 36 or higher, not debuggable, the
+  app's library for every CPU type; what Play would refuse fails the
+  build with the reason (an EC keystore named, say). The build names its
+  upload key and the upload steps
+  ([Google Play](docs/build/targets.md#google-play)).
 - `AIORT_ELECTRON_ARGS` takes `--disable-gpu-vsync` and
   `--disable-frame-rate-limit`: a 3D page's frames as fast as the GPU
   draws them, to measure it (the limit is what paces
@@ -960,6 +968,12 @@ version may break things.
   files beside its bundle (`.service`, `.plist`, `.ps1`) were listed as
   artifacts not smoke-tested. They start the bundle, whose smoke is
   theirs.
+- `[build.android] aab`'s bundle was signed with the APKs' own key, EC
+  (or a port's Android debug key), and Play takes only an RSA upload key
+  of 2048 bits or more: every such bundle was refused at upload. With no
+  keystore named, it is signed with an upload key aio-rs makes for the
+  app on first use, `~/.config/aio-rt/keys/<id>.upload.p12` (RSA 4096);
+  the APKs keep their key ([Google Play](docs/build/targets.md#google-play)).
 - Android: the APKs and the bundle target API 36 (Android 16), the level
   Google Play takes new apps and updates at since 2026-08-31: a bundle
   targeting 35, as made before, is refused at upload. Built with the

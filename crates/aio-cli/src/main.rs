@@ -1369,6 +1369,9 @@ fn run(args: &[String]) -> Result<String, Fail> {
         ("build", [_]) if has("--dev") && !has("--web") => {
             return Err(usage("--dev is a web build's: ax build <app> --web --dev"));
         }
+        ("build", [_]) if has("--aab") && has("--debug") => {
+            return Err(usage("--aab is Play's, a release: ax build <app> --aab (no --debug)"));
+        }
         ("build", [app]) if has("--debug") => match has("--android") {
             true => build::android(app, android::Ask { debug: true, ..android::Ask::RELEASE }).map(|(said, _)| said),
             false => return Err(usage("--debug is an Android build's: ax build <app> --android --debug")),
@@ -1379,6 +1382,9 @@ fn run(args: &[String]) -> Result<String, Fail> {
             // The kind flags name targets too; --deb and --appimage come with the bundle.
             let mut select: Vec<&str> = value("--targets").into_iter().collect();
             select.extend(["--android", "--windows"].iter().filter(|f| has(f)).map(|f| &f[2..]));
+            if has("--aab") && !has("--android") {
+                select.push("android");
+            }
             if has("--deb") || has("--appimage") {
                 select.push("desktop");
             }
@@ -1393,7 +1399,8 @@ fn run(args: &[String]) -> Result<String, Fail> {
                 (false, true) => smoke::Smoke::On,
                 _ => smoke::Smoke::Off,
             };
-            let built = build::run(app, Some(select.as_str()).filter(|s| !s.is_empty()), value("--platforms"), smoke);
+            let select = Some(select.as_str()).filter(|s| !s.is_empty());
+            let built = build::run(app, select, value("--platforms"), smoke, has("--aab"));
             match (json, build::manifest_of(app, since)) {
                 (true, Some(m)) => {
                     let v = |text: &str, ok: bool| {

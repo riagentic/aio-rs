@@ -1084,7 +1084,12 @@ pub fn android(name: &str, device: Option<&str>, native: bool) -> Result<String,
     ])?)
     .and_then(|a| crate::android::ABIS.iter().find(|(b, _)| *b == a))
     .ok_or_else(|| format!("{} runs a CPU ax builds no APK for", dev.label()))?;
-    let ask = crate::android::Ask { debug: true, abis: std::slice::from_ref(abi), kind: crate::android::Apk::Dev };
+    let ask = crate::android::Ask {
+        debug: true,
+        abis: std::slice::from_ref(abi),
+        kind: crate::android::Apk::Dev,
+        ..crate::android::Ask::RELEASE
+    };
     let mut logs = crate::install::logcat(&dev.serial)?;
     let component = format!("{id}/aio.rt.MainActivity");
     loop {

@@ -125,7 +125,9 @@ ax lint before every commit",
   aio.toml's [build] css or [build.islands.<name>] (run, out, watch); every
   build ax makes (start, restart, watch, dev, build, test) runs it first,
   a plain cargo build never.
-- ax keygen <app>, then ax release <app> [--channel c]: signed updates.",
+- ax keygen <app>, then ax release <app> [--channel c]: signed updates.
+- Android: ax build <app> --android (signed APKs), --aab (and the Google Play
+  bundle, checked as Play checks it); ax test <app> --android on an emulator.",
     },
     Section {
         slug: "new",

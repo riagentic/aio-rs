@@ -135,7 +135,7 @@ a macOS app's zip on a Mac, a Windows bundle on Windows (AIO_WINDOWS_SSH)",
     ),
     v(
         "build",
-        "build <app> [--targets a,b] [--platforms a,b] [--app-version v] [--out dir] [--list] [--sizes] [--smoke] [--smoke-strict] [--quick] [--force] [--deb] [--appimage] [--android] [--debug] [--windows] [--web] [--ios] [--dev]",
+        "build <app> [--targets a,b] [--platforms a,b] [--app-version v] [--out dir] [--list] [--sizes] [--smoke] [--smoke-strict] [--quick] [--force] [--deb] [--appimage] [--android] [--debug] [--aab] [--windows] [--web] [--ios] [--dev]",
         "the app's [build] targets (aio.toml), else an installable app for
 this OS: dist/<id>-<version>-<os>-<arch>.* (Linux .tar.gz, macOS
 zipped .app, Windows one-click .exe + zip; --windows: cross-built from Linux);
@@ -161,7 +161,9 @@ change rebuilds in seconds, the binary ~37% bigger; to try, never to ship
 cleaned first, on each target built; libraries kept: aio's --force);
 --deb: a Debian package ([app] maintainer); --appimage: one portable file;
 --android: signed APKs instead (the app's lib calls android_app!; --debug:
-debug APKs, the page in chrome://inspect);
+debug APKs, the page in chrome://inspect); --aab: and the bundle for Google
+Play ([build.android] aab: always), every CPU type in it, signed with the
+upload key, checked as Play checks it (API 36, not debuggable);
 --web: an installable web app (PWA) in dist/<id>-web/ instead: the app's
 lib for wasm32, a manifest, Apple tags, icons and an offline service worker
 (--web --dev: a debug build, its page showing its errors on it);

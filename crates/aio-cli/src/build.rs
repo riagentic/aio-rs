@@ -997,12 +997,14 @@ pub fn list(name: &str) -> Result<String, String> {
 /// `a,b`) on each of its platforms (`[build] platforms`, or `platforms`),
 /// a failed one not stopping the rest. `smoke`: then every Linux artifact
 /// (a Mac: server or CLI bundle) made for this machine, and each built on a
-/// Mac there, is started and stopped as a user would (`smoke`).
+/// Mac there, is started and stopped as a user would (`smoke`). `aab`
+/// (`--aab`): an Android target makes its bundle for Play too.
 pub fn run(
     name: &str,
     select: Option<&str>,
     platforms: Option<&str>,
     smoke: crate::smoke::Smoke,
+    aab: bool,
 ) -> Result<String, String> {
     use crate::smoke::Smoke;
     let meta = crate::dev::metadata()?;
@@ -1057,7 +1059,7 @@ pub fn run(
     }
     let (mut made, mut out, mut failed, mut records) = (vec![], vec![], vec![], vec![]);
     for t in &plan {
-        let r = target(name, &meta, t, &mut made, smoke != Smoke::Off);
+        let r = target(name, &meta, t, &mut made, smoke != Smoke::Off, aab);
         let application_id = match t.kind {
             Kind::Android => {
                 let (a, c) = app_of(&crate::dev::locate(&meta, &t.bin)?)?;
@@ -1208,13 +1210,15 @@ fn remote_mac(name: &str, meta: &serde_json::Value, t: &Planned) -> Result<Optio
 
 /// Build `t` of app `name` (its bundle once: `made` keeps what is built;
 /// a macOS one away from a Mac on its Mac, smoke-tested there with
-/// `smoke`: [`remote_mac`]); how to install what it made, and the files.
+/// `smoke`: [`remote_mac`]; an Android one its bundle too with `aab`); how
+/// to install what it made, and the files.
 fn target(
     name: &str,
     meta: &serde_json::Value,
     t: &Planned,
     made: &mut Vec<Built>,
     smoke: bool,
+    aab: bool,
 ) -> Result<(String, Vec<PathBuf>), String> {
     let host = crate::platform::host()?;
     if let Some(mac) = remote_mac(name, meta, t)? {
@@ -1234,7 +1238,7 @@ fn target(
     }
     let p = match t.kind {
         Kind::Android => {
-            return android(&t.bin, crate::android::Ask::RELEASE);
+            return android(&t.bin, crate::android::Ask { aab, ..crate::android::Ask::RELEASE });
         }
         Kind::Web => return crate::web::build(&t.bin, false).map(|(said, out)| (said, vec![out])),
         Kind::Ios => return crate::ios::build(&t.bin).map(|(said, out)| (said, vec![out])),
@@ -1309,7 +1313,9 @@ pub(crate) fn android(name: &str, ask: crate::android::Ask) -> Result<(String, V
     let lib = crate::android::Lib { pkg: &pkg.name, lib: &lib, target_dir: Path::new(target), features: &features };
     let apks = crate::android::build(&app, &cfg, &app_dir(&pkg)?, &lib, &dist, ask)?;
     let how = |p: &Path| match p.extension().and_then(|e| e.to_str()) {
-        Some("aab") => "upload it to Play".to_string(),
+        Some("aab") => "upload it in Play Console: the app, Test and release, a track (internal testing first), \
+                        Create new release (Play App Signing signs what phones get; this key only uploads: keep it)"
+            .to_string(),
         _ if debug => format!("ax install {name} --android --apk {}", p.display()),
         _ => format!("ax install {name} --android"),
     };

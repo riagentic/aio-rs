@@ -442,7 +442,7 @@ pub fn android(name: &str, o: &Opts) -> Result<String, String> {
     let pkg = crate::dev::locate(&meta, name)?;
     let (app, cfg) = crate::build::app_of(&pkg)?;
     if o.build {
-        eprintln!("{}", crate::build::run(name, Some("android"), None, crate::smoke::Smoke::Off)?);
+        eprintln!("{}", crate::build::run(name, Some("android"), None, crate::smoke::Smoke::Off, false)?);
     }
     let want = if o.emulator { Want::Any } else { Want::Phone };
     let serial = o.device.map(String::from).or_else(serial_env);

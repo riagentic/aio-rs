@@ -1641,7 +1641,7 @@ ax preview notes ui::Card 'title: "Inbox".into(), count: 0'
 ### `ax build`
 
 ```text
-ax build <app> [--targets a,b] [--platforms a,b] [--app-version v] [--out dir] [--list] [--sizes] [--smoke] [--smoke-strict] [--quick] [--force] [--deb] [--appimage] [--android] [--debug] [--windows] [--web] [--dev]
+ax build <app> [--targets a,b] [--platforms a,b] [--app-version v] [--out dir] [--list] [--sizes] [--smoke] [--smoke-strict] [--quick] [--force] [--deb] [--appimage] [--android] [--debug] [--aab] [--windows] [--web] [--dev]
 ```
 
 The app's `[build] targets` (`aio.toml`), else an installable app for this
@@ -1660,6 +1660,7 @@ OS: `dist/<id>-<version>-<os>-<arch>.*` (Linux `.tar.gz`, macOS zipped
 | `--appimage` | one portable Linux file |
 | `--android` | signed APKs instead (the app's lib calls `android_app!`) |
 | `--debug` | with `--android`: debug APKs, debuggable, the page in `chrome://inspect` |
+| `--aab` | the APKs and the bundle for Google Play (`[build.android] aab`: always), every CPU type in it, checked as Play checks it; the upload key and steps said ([Google Play](../build/targets.md#google-play)) |
 | `--web` | an installable web app (PWA) in `dist/<id>-web/` instead: the app for wasm32, a manifest, icons, an offline service worker |
 | `--dev` | with `--web`: a debug build that shows its errors on its page |
 | `--ios` | the Xcode project of an iPhone and iPad thin client in `dist/<id>-ios/` instead (Xcode on a Mac builds and signs it; [iOS](../build/targets.md#ios)) |

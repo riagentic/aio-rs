@@ -7,7 +7,8 @@
 //! (`[build.android] keystore`, or `AIO_ANDROID_KEYSTORE` in CI), else with a
 //! key made on first use in `~/.config/aio-rt/keys/<id>.android.p12` (keep
 //! it: Android only updates an app signed by the same key). With
-//! `[build.android] aab`, also `dist/<id>-<version>-android.aab` for Play.
+//! `[build.android] aab` or `--aab`, also `dist/<id>-<version>-android.aab`
+//! for Play, checked as Play checks it.
 use crate::build::{App, BUDGET_MB, over_budget};
 use aio::config::{AndroidBuild, ColorScheme, Splash};
 use std::collections::BTreeMap;
@@ -16,6 +17,10 @@ use std::process::Command;
 
 /// The NDK's API level for the libraries: the APK's minSdk.
 const API: u32 = 29;
+
+/// The API level Google Play takes new apps and updates at (since
+/// 2026-08-31): the template's targetSdk.
+pub const PLAY_API: u32 = 36;
 
 /// The library's link: relocations packed (Android 9+ reads RELR) and
 /// identical functions folded, a twentieth off the library.
@@ -807,23 +812,41 @@ fn host_os() -> &'static str {
     std::env::consts::OS
 }
 
-/// keytool's arguments making app `id`'s key, its password read from `pass` (pure).
-fn keygen_args(id: &str, pass: &Pass) -> Vec<String> {
-    let fixed =
-        ["-genkeypair", "-storetype", "PKCS12", "-keyalg", "EC", "-groupname", "secp256r1", "-validity", "36500"];
-    let named = ["-alias".into(), id.into(), "-dname".into(), format!("CN={id}")];
-    fixed.map(String::from).into_iter().chain(named).chain(pass.jarsigner("-storepass")).collect()
+/// Which of an app's keys aio-rs makes when no keystore is named.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Key {
+    /// The APKs' (`<id>.android.p12`): EC P-256, as made since 0.1.
+    Apk,
+    /// The bundle's, Play's upload key (`<id>.upload.p12`): RSA 4096, as
+    /// Play takes an upload key (RSA, 2048 bits or more) and EC not.
+    Upload,
 }
 
-/// aio's signing key for app `id`: made once (keytool), kept in the keys dir `dir`.
-fn key(id: &str, jdk: &Path, dir: &Path) -> Result<Signing, String> {
+/// keytool's arguments making app `id`'s `kind` of key, its password read
+/// from `pass` (pure).
+fn keygen_args(id: &str, kind: Key, pass: &Pass) -> Vec<String> {
+    let alg: &[&str] = match kind {
+        Key::Apk => &["-keyalg", "EC", "-groupname", "secp256r1"],
+        Key::Upload => &["-keyalg", "RSA", "-keysize", "4096"],
+    };
+    let fixed = ["-genkeypair", "-storetype", "PKCS12"].iter().chain(alg).chain(&["-validity", "36500"]);
+    let named = ["-alias".into(), id.into(), "-dname".into(), format!("CN={id}")];
+    fixed.map(|a| a.to_string()).chain(named).chain(pass.jarsigner("-storepass")).collect()
+}
+
+/// aio-rs's `kind` of key for app `id`: made once (keytool), kept in the keys dir `dir`.
+fn key(id: &str, kind: Key, jdk: &Path, dir: &Path) -> Result<Signing, String> {
     aio::paths::private_dir(dir).map_err(|e| e.to_string())?;
-    let ks = dir.join(format!("{id}.android.p12"));
-    let pass_file = dir.join(format!("{id}.android.pass"));
+    let name = match kind {
+        Key::Apk => format!("{id}.android"),
+        Key::Upload => format!("{id}.upload"),
+    };
+    let ks = dir.join(format!("{name}.p12"));
+    let pass_file = dir.join(format!("{name}.pass"));
     let pass = Pass::File(pass_file.clone());
     // One build makes it, another at once waits and finds it: else each
     // writes a password and the keystore opens with one of them only.
-    let lock = dir.join(format!("{id}.android.lock"));
+    let lock = dir.join(format!("{name}.lock"));
     let _held = std::fs::File::create(&lock)
         .and_then(|f| f.lock().map(|()| f))
         .map_err(|e| format!("{}: {e}", lock.display()))?;
@@ -831,10 +854,10 @@ fn key(id: &str, jdk: &Path, dir: &Path) -> Result<Signing, String> {
         let secret = format!("{:032x}", u128::from_le_bytes(aio::random_bytes::<16>()));
         aio::paths::write_atomic(&pass_file, secret.as_bytes(), true).map_err(|e| e.to_string())?;
         // Made aside, put in place whole: a build cut short leaves none.
-        let made = dir.join(format!("{id}.android.p12.new"));
+        let made = dir.join(format!("{name}.p12.new"));
         _ = std::fs::remove_file(&made);
         let st = Command::new(jdk.join("bin").join(exe("keytool", host_os())))
-            .args(keygen_args(id, &pass))
+            .args(keygen_args(id, kind, &pass))
             .arg("-keystore")
             .arg(&made)
             .output()
@@ -843,7 +866,15 @@ fn key(id: &str, jdk: &Path, dir: &Path) -> Result<Signing, String> {
             return Err(format!("keytool: {}", String::from_utf8_lossy(&st.stderr).trim()));
         }
         aio::paths::rename_over(&made, &ks).map_err(|e| format!("{}: {e}", ks.display()))?;
-        eprintln!("ax build: made the Android signing key {} (back it up: updates need it)", ks.display());
+        match kind {
+            Key::Apk => {
+                eprintln!("ax build: made the Android signing key {} (back it up: updates need it)", ks.display())
+            }
+            Key::Upload => eprintln!(
+                "ax build: made the Google Play upload key {} (back it up: lost, Play resets it on request)",
+                ks.display()
+            ),
+        }
     }
     Ok(Signing { keystore: ks, alias: id.to_string(), pass, key_pass: None })
 }
@@ -877,11 +908,13 @@ pub struct Ask<'a> {
     pub abis: &'a [(&'a str, &'a str)],
     /// The app, or its dev copy beside it ([`Apk::Dev`]).
     pub kind: Apk,
+    /// The bundle for Play too (`--aab`), as `[build.android] aab` asks.
+    pub aab: bool,
 }
 
 impl Ask<'_> {
     /// The app's release APKs, one per CPU type.
-    pub const RELEASE: Ask<'static> = Ask { debug: false, abis: &ABIS, kind: Apk::App };
+    pub const RELEASE: Ask<'static> = Ask { debug: false, abis: &ABIS, kind: Apk::App, aab: false };
 }
 
 /// The app's library: its package, its lib target, the target dir.
@@ -974,13 +1007,13 @@ fn write_project(proj: &Path, files: &[(String, Vec<u8>)], sdk: &Path) -> Result
 }
 
 /// What a build makes beside its APKs, one per CPU type: the bundle (a
-/// release `[build.android] aab` asks for) and the universal APK. Only a
-/// build of every CPU type makes them: one for a device's alone (`ax test
-/// --android`) would leave in `dist/` a bundle or universal APK of that CPU
-/// only, over the whole one, under the same name (pure).
+/// release `[build.android] aab` or `--aab` asks for) and the universal
+/// APK. Only a build of every CPU type makes them: one for a device's alone
+/// (`ax test --android`) would leave in `dist/` a bundle or universal APK
+/// of that CPU only, over the whole one, under the same name (pure).
 pub fn extras(cfg: &AndroidBuild, ask: &Ask) -> (bool, bool) {
     let every = ask.abis.len() == ABIS.len();
-    (every && cfg.aab && !ask.debug, every && cfg.universal)
+    (every && (cfg.aab || ask.aab) && !ask.debug, every && cfg.universal)
 }
 
 /// Build the APKs of the app's library `lib` into `dist` as `ask` says, and
@@ -1087,6 +1120,7 @@ pub fn build(
             return Ok(apks);
         }
         let tools = newest(&sdk.join("build-tools")).ok_or("no Android build-tools in the SDK")?;
+        let given_key = given.clone();
         let sign = match (given, port_of) {
             (Some(s), _) => s,
             (None, Some(aio)) => match aio_key(env_dir("ANDROID_USER_HOME"), env_dir("XDG_CONFIG_HOME"), &home()) {
@@ -1101,10 +1135,10 @@ pub fn build(
                         "ax build: no ~/.android/debug.keystore here (aio's key for {aio}'s APK): signed with aio-rs's own; \
                          a phone with the aio APK refuses it until that one is uninstalled (its data with it)"
                     );
-                    key(&app.id, &jdk, &crate::release::keys_dir())?
+                    key(&app.id, Key::Apk, &jdk, &crate::release::keys_dir())?
                 }
             },
-            (None, None) => key(&app.id, &jdk, &crate::release::keys_dir())?,
+            (None, None) => key(&app.id, Key::Apk, &jdk, &crate::release::keys_dir())?,
         };
         let out_dir = proj.join("app/build/outputs/apk/release");
         let path = std::env::join_paths(
@@ -1141,8 +1175,21 @@ pub fn build(
             apks.push(apk);
         }
         if aab {
+            // The keystore named, else Play's upload key aio-rs makes (RSA):
+            // never the APKs' own EC key, nor Android's debug key (a port's).
+            let up = match given_key {
+                Some(s) => s,
+                None => key(&app.id, Key::Upload, &jdk, &crate::release::keys_dir())?,
+            };
             let aab = dist.join(format!("{base}.aab"));
-            sign_aab(&jdk, &sign, &proj.join("app/build/outputs/bundle/release/app-release.aab"), &aab)?;
+            sign_aab(&jdk, &up, &proj.join("app/build/outputs/bundle/release/app-release.aab"), &aab)?;
+            check_aab(&tools, &jdk, apks.first().ok_or("the build made no APK")?, &aab)?;
+            eprintln!(
+                "ax build: {} checked as Google Play checks it (API {PLAY_API}, not debuggable, an RSA upload key, \
+                 every CPU type); its upload key: {}",
+                aab.display(),
+                up.keystore.display()
+            );
             apks.push(aab);
         }
         Ok(apks)
@@ -1212,6 +1259,72 @@ fn sign_aab(jdk: &Path, sign: &Signing, unsigned: &Path, out: &Path) -> Result<(
     )
 }
 
+/// What Google Play refuses in a release: from its manifest (`aapt2 dump
+/// badging` of an APK the same Gradle run made, whose manifest the bundle
+/// shares) a target below [`PLAY_API`] or a debuggable app; from the
+/// bundle's signer (`keytool -printcert -jarfile`) an upload key other
+/// than RSA of 2048 bits or more; from its entries a CPU type of `abis`
+/// without the app's library (Play would serve it to the others only). Pure.
+pub fn play_refusals(badging: &str, cert: &str, entries: &[String], abis: &[(&str, &str)]) -> Vec<String> {
+    let target =
+        badging.lines().find_map(|l| l.strip_prefix("targetSdkVersion:'")?.split('\'').next()?.parse::<u32>().ok());
+    let mut out = vec![];
+    match target {
+        Some(api) if api >= PLAY_API => {}
+        Some(api) => out.push(format!("it targets API {api}; Play takes {PLAY_API} or higher")),
+        None => out.push(format!("it names no target API; Play takes {PLAY_API} or higher")),
+    }
+    if badging.lines().any(|l| l.trim() == "application-debuggable") {
+        out.push("it is debuggable".into());
+    }
+    // `Subject Public Key Algorithm: 4096-bit RSA key`, `256-bit EC (secp256r1) key`.
+    let key = cert.lines().find_map(|l| l.trim().strip_prefix("Subject Public Key Algorithm: "));
+    match key.and_then(|k| k.split_once("-bit ")).map(|(bits, alg)| (bits.parse::<u32>().unwrap_or(0), alg)) {
+        Some((bits, "RSA key")) if bits >= 2048 => {}
+        _ => out.push(format!(
+            "its upload key is {}; Play takes RSA of 2048 bits or more (keytool -genkeypair -keyalg RSA -keysize 4096)",
+            key.unwrap_or("unknown")
+        )),
+    }
+    for (abi, _) in abis {
+        if !entries.iter().any(|e| *e == format!("base/lib/{abi}/libapp.so")) {
+            out.push(format!("no {abi} library in it"));
+        }
+    }
+    out
+}
+
+/// Bundle `aab` checked as Play checks it before it takes one
+/// ([`play_refusals`], `apk` one of the same build's): a refusal fails the
+/// build. Its structure Gradle's bundletool validated as it made it.
+fn check_aab(tools: &Path, jdk: &Path, apk: &Path, aab: &Path) -> Result<(), String> {
+    let said = |cmd: &mut Command, what: &str| -> Result<String, String> {
+        let o = cmd.output().map_err(|e| format!("{what}: {e}"))?;
+        match o.status.success() {
+            true => Ok(String::from_utf8_lossy(&o.stdout).into_owned()),
+            false => Err(format!("{what}: {}", String::from_utf8_lossy(&o.stderr).trim())),
+        }
+    };
+    let os = host_os();
+    let badging = said(Command::new(tools.join(exe("aapt2", os))).args(["dump", "badging"]).arg(apk), "aapt2")?;
+    let cert = said(
+        Command::new(jdk.join("bin").join(exe("keytool", os))).args(["-printcert", "-jarfile"]).arg(aab),
+        "keytool -printcert",
+    )?;
+    let file = std::fs::File::open(aab).map_err(|e| format!("{}: {e}", aab.display()))?;
+    let zip = zip::ZipArchive::new(file).map_err(|e| format!("{}: {e}", aab.display()))?;
+    let entries: Vec<String> = zip
+        .file_names()
+        .map(|n| n.map(|n| n.into_owned()))
+        .collect::<Result<_, _>>()
+        .map_err(|e| format!("{}: {e}", aab.display()))?;
+    let refused = play_refusals(&badging, &cert, &entries, &ABIS);
+    match refused.is_empty() {
+        true => Ok(()),
+        false => Err(format!("{}: Google Play would refuse it: {}", aab.display(), refused.join("; "))),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1234,7 +1347,7 @@ mod tests {
             .map(|i| {
                 let (jdk, keys) = (jdk.clone(), keys.clone());
                 std::thread::sleep(std::time::Duration::from_millis(50 * i));
-                std::thread::spawn(move || key("notes", &jdk, &keys))
+                std::thread::spawn(move || key("notes", Key::Apk, &jdk, &keys))
             })
             .collect();
         for m in made {
@@ -1294,6 +1407,36 @@ mod tests {
         // `ax test --android`: the device's CPU alone, never over the whole bundle.
         let one = Ask { abis: &ABIS[2..], ..Ask::RELEASE };
         assert_eq!(extras(&both, &one), (false, false));
+        let flag = Ask { aab: true, ..Ask::RELEASE };
+        assert_eq!(extras(&AndroidBuild::default(), &flag), (true, false), "--aab: without aio.toml's");
+        assert_eq!(extras(&AndroidBuild::default(), &Ask { abis: &ABIS[..1], ..flag }), (false, false));
+    }
+
+    #[test]
+    fn play_refusals_name_a_low_target_a_debuggable_app_and_a_missing_cpu() {
+        let entries: Vec<String> = ABIS.iter().map(|(a, _)| format!("base/lib/{a}/libapp.so")).collect();
+        // `aapt2 dump badging` of a release APK, as build-tools 36 prints it.
+        let ok = "package: name='aio.rt.n' versionCode='1000002' versionName='0.1.2' compileSdkVersion='36'\n\
+                  minSdkVersion:'29'\ntargetSdkVersion:'36'\napplication: label='n' icon='res/S5.png'\n\
+                  native-code: 'x86_64'\n";
+        // `keytool -printcert -jarfile` of the signed bundle.
+        let rsa = "Signer #1:\n\nCertificate #1:\nOwner: CN=n\nSignature algorithm name: SHA384withRSA\n\
+                   Subject Public Key Algorithm: 4096-bit RSA key\nVersion: 3\n";
+        assert!(play_refusals(ok, rsa, &entries, &ABIS).is_empty());
+        let old = ok.replace("targetSdkVersion:'36'", "targetSdkVersion:'35'");
+        assert_eq!(play_refusals(&old, rsa, &entries, &ABIS), ["it targets API 35; Play takes 36 or higher"]);
+        let debuggable = ok.replace("application:", "application-debuggable\napplication:");
+        assert_eq!(play_refusals(&debuggable, rsa, &entries, &ABIS), ["it is debuggable"]);
+        assert_eq!(play_refusals(ok, rsa, &entries[1..], &ABIS), ["no arm64-v8a library in it"]);
+        assert!(play_refusals("package: name='n'", rsa, &entries, &ABIS)[0].contains("no target API"));
+        // The APKs' own key (EC) is no upload key; nor a short RSA one.
+        let ec = rsa.replace("4096-bit RSA key", "256-bit EC (secp256r1) key");
+        assert!(
+            play_refusals(ok, &ec, &entries, &ABIS)[0].starts_with("its upload key is 256-bit EC (secp256r1) key;")
+        );
+        let short = rsa.replace("4096-bit", "1024-bit");
+        assert_eq!(play_refusals(ok, &short, &entries, &ABIS).len(), 1);
+        assert!(play_refusals(ok, "", &entries, &ABIS)[0].contains("is unknown"));
     }
 
     #[test]
@@ -1312,7 +1455,7 @@ mod tests {
         assert!(back[..back.find("\n    }").unwrap()].contains("Host.back();"), "the app is asked first");
         // Play takes apps targeting 36 only, where the system calls onBackPressed no more: the dispatcher does.
         let gradle = TEMPLATE[3].1;
-        assert!(gradle.contains("targetSdk = 36") && gradle.contains("compileSdk = 36"));
+        assert!(gradle.contains(&format!("targetSdk = {PLAY_API}")) && gradle.contains("compileSdk = 36"));
         assert!(TEMPLATE[4].1.contains("android:enableOnBackInvokedCallback=\"true\""));
         for a in [activity, DEV_ACTIVITY.1] {
             let on = &a[a.find("void onCreate(").unwrap()..];
@@ -1699,9 +1842,12 @@ mod tests {
         );
         assert_eq!(s.pass.apksigner(), "env:AIO_ANDROID_KEYSTORE_PASSWORD", "the password never on a command line");
         assert_eq!(Pass::File("/k/p".into()).jarsigner("-storepass"), ["-storepass:file", "/k/p"]);
-        let made = keygen_args("notes", &Pass::File("/k/notes.android.pass".into()));
+        let made = keygen_args("notes", Key::Apk, &Pass::File("/k/notes.android.pass".into()));
         assert!(made.ends_with(&["-storepass:file".into(), "/k/notes.android.pass".into()]), "{made:?}");
         assert!(made.windows(2).any(|w| w == ["-alias", "notes"]) && made.contains(&"CN=notes".into()), "{made:?}");
+        assert!(made.windows(2).any(|w| w == ["-keyalg", "EC"]), "the APKs' key as made since 0.1");
+        let up = keygen_args("notes", Key::Upload, &Pass::File("/k/notes.upload.pass".into()));
+        assert!(up.windows(4).any(|w| w == ["-keyalg", "RSA", "-keysize", "4096"]), "Play's upload key: RSA");
         // CI: the environment names it, alias and key password too.
         let ci = env(&[
             ("AIO_ANDROID_KEYSTORE", "keys/up.jks"),
