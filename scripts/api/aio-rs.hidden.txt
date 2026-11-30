@@ -749,7 +749,7 @@ aio::kit::redux::called: fn called(cell: &'static str, method: &str, args: serde
 aio::kit::redux::jump: fn jump<T: crate::Cell>(s: &crate::Source<T>, seq: Option<u64>, state: &serde_json::Value, newest: bool) -> Result<(), String>
 aio::kit::redux::register: fn register(b: Bridged)
 aio::kit::redux::steps: fn steps<T: crate::Cell>(s: &crate::Source<T>) -> Steps
-aio::kit::theme::made: fn made(hue: u16, soft: bool, look: &str) -> String
+aio::kit::theme::made: fn made(head: &str, look: &str) -> String
 aio::kit::travel::DevTimeTravel: fn DevTimeTravel() -> View
 aio::kit::travel::TimeTravelPanel: fn TimeTravelPanel(_: TimeTravelPanelProps) -> View
 aio::kit::travel::TimeTravelPanelProps.onask: EventHandler<crate::TimeAsk>

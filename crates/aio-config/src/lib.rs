@@ -3,6 +3,7 @@
 //! checks the file as the app builds. Its modules are named as aio's, so a
 //! config written as Rust ([`config::Lit`]) names `aio::<module>::<type>`.
 pub mod budgets;
+pub mod colors;
 pub mod config;
 pub mod icon;
 pub mod perf;

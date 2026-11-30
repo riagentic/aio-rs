@@ -560,7 +560,6 @@ aio::cli::parse: fn parse<S: AsRef<str>>(spec: &Spec, argv: &[S]) -> Result<Args
 aio::cli::table: fn table<S: AsRef<str>>(columns: &[Column<'_>], rows: &[Vec<S>], style: Style) -> String
 aio::cli::watch: fn watch<T, F>(now: &T, listen: impl FnOnce(Box<dyn Fn(&std::sync::Arc<T>) + Send + Sync>), render: F) where T: Send + Sync + 'static, F: Fn(&T) -> String + Send + Sync + 'static
 aio::cli::width: fn width(s: &str) -> usize
-aio::colors::identity: fn identity(hue: u16) -> [[String; 4]; 2]
 aio::columns::Col.default: Option<Fill>
 aio::columns::Col.name: &'static str
 aio::columns::Col.nullable: bool
@@ -4827,6 +4826,7 @@ use aio::capabilities::host_port = aio_config::capabilities::host_port
 use aio::cell = aio_macros::cell
 use aio::cli::Options = aio_macros::Options
 use aio::colors::hue = aio_config::icon::hue
+use aio::colors::identity = aio_config::colors::identity
 use aio::config::* = aio_config::config::*
 use aio::credits = aio_macros::credits
 use aio::data = aio_macros::data

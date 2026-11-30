@@ -1,3 +1,9 @@
+aio_config::colors::accent_fill: fn accent_fill(hue: u16) -> (String, &'static str, Hsl)
+aio_config::colors::contrast: fn contrast(a: f64, b: f64) -> f64
+aio_config::colors::hex: fn hex(c: Hsl) -> String
+aio_config::colors::luminance: fn luminance(c: Hsl) -> f64
+aio_config::colors::oklab_mix_luminance: fn oklab_mix_luminance(a: Hsl, b: Hsl, p: f64) -> f64
+aio_config::colors::rgb: fn rgb((h, s, l): Hsl) -> [f64; 3]
 impl TrivialClone for Align
 impl TrivialClone for BarPosition
 impl TrivialClone for BarStyle
@@ -27,3 +33,4 @@ impl TrivialClone for Transport
 impl TrivialClone for Tz
 impl TrivialClone for Ui
 impl TrivialClone for Vitals
+type aio_config::colors::Hsl = (f64, f64, f64)

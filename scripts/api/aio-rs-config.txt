@@ -16,6 +16,9 @@ aio_config::capabilities::host_port: fn host_port(target: &str) -> (String, Opti
 aio_config::capabilities::udev_rule: fn udev_rule(vendor: u16, product: Option<u16>) -> String
 aio_config::capabilities::udev_rules: fn udev_rules(id: &str, usb: &[String]) -> Option<String>
 aio_config::capabilities::usb_entry: fn usb_entry(entry: &str) -> Result<(Option<u16>, Option<u16>), String>
+aio_config::colors::hue: fn hue(name: &str) -> u16
+aio_config::colors::identity: fn identity(hue: u16) -> [[String; 4]; 2]
+aio_config::colors::tokens: fn tokens(hue: u16, soft: bool) -> String
 aio_config::config::Accounts.cookie: bool
 aio_config::config::Accounts.max_sessions: Option<u32>
 aio_config::config::Accounts.on: bool
@@ -924,6 +927,7 @@ mod aio_config
 mod aio_config::auth
 mod aio_config::budgets
 mod aio_config::capabilities
+mod aio_config::colors
 mod aio_config::config
 mod aio_config::db
 mod aio_config::icon

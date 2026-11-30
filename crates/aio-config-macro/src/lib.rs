@@ -86,16 +86,18 @@ pub fn theme(input: TokenStream) -> TokenStream {
         let dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default());
         if asked.is_none() && aio_config::config::find(&dir).is_none() {
             let hue = aio_config::icon::hue(&std::env::var("CARGO_PKG_NAME").unwrap_or_default());
-            return Ok(quote::quote!(aio::kit::theme::made(#hue, false, "")));
+            let head = aio_config::colors::tokens(hue, false);
+            return Ok(quote::quote!(aio::kit::theme::made(#head, "")));
         }
         let (file, c) = parsed(&dir, asked.as_deref()).map_err(error)?;
         let file = file.to_string_lossy().into_owned();
-        let (hue, soft) = (c.hue(), c.ui.neutral == Neutral::Soft);
+        // The tokens made here: the page computes no colour.
+        let head = aio_config::colors::tokens(c.hue(), c.ui.neutral == Neutral::Soft);
         let sheet = match c.ui.theme {
             Look::None => quote::quote!(::std::string::String::new()),
-            Look::Tokens | Look::Auto => quote::quote!(aio::kit::theme::made(#hue, #soft, "")),
-            Look::Full if c.ui.layout => quote::quote!(aio::kit::theme::made(#hue, #soft, aio::kit::theme::LOOK)),
-            Look::Full => quote::quote!(aio::kit::theme::made(#hue, #soft, aio::kit::theme::LOOK_BARE)),
+            Look::Tokens | Look::Auto => quote::quote!(aio::kit::theme::made(#head, "")),
+            Look::Full if c.ui.layout => quote::quote!(aio::kit::theme::made(#head, aio::kit::theme::LOOK)),
+            Look::Full => quote::quote!(aio::kit::theme::made(#head, aio::kit::theme::LOOK_BARE)),
         };
         Ok(quote::quote!({
             const _: &str = include_str!(#file);
