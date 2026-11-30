@@ -1,7 +1,8 @@
 //! Text the page fetches made smaller, as the app builds (`const`): a
 //! stylesheet without comments and needless spaces ([`css`]), a script
-//! without indentation and comment lines ([`js`]). Each removes ASCII
-//! bytes only, so its result is UTF-8 as its source was.
+//! without comments, needless spaces and blank lines ([`js`]). Each removes
+//! ASCII bytes and whole comments only, so its result is UTF-8 as its
+//! source was.
 
 /// `src` as CSS without comments or needless whitespace into `out`, as
 /// much as fits; returns the whole length (an empty `out` counts it).
@@ -66,46 +67,225 @@ pub const fn css(src: &[u8], out: &mut [u8]) -> usize {
     n
 }
 
-/// `src` as JavaScript without each line's indentation and without lines
-/// that are only a `//` comment, into `out` as much as fits; returns the
-/// whole length (an empty `out` counts it). Lines stay lines (no
-/// semicolon is ever inferred differently). `None`: a line ends inside a
-/// template literal, whose spaces are text: `src` is left as it is. A line
-/// after one ending in a `\` (a string continued) is kept whole: it is text.
+/// `src` as JavaScript without comments and needless spaces, into `out` as
+/// much as fits; returns the whole length (an empty `out` counts it).
+/// Lines stay lines (a line break may end a statement, so none is ever
+/// joined; blank ones go); a space is kept only where two tokens would run
+/// into one (`a b`, `+ +`, `/ /`, `1 .x`, `< !`, `- >`). Strings, template
+/// literals (`${}` within, over lines) and regular expressions are copied as
+/// written. A `/` starts a regular expression unless it follows a name
+/// (not a keyword such as `return`), a number, a string, `)` or `]`.
+/// `None`: `src` is not JavaScript this reads (an unclosed string, comment,
+/// template or regular expression): it is left as it is.
 pub const fn js(src: &[u8], out: &mut [u8]) -> Option<usize> {
-    let (mut i, mut n, mut ticks, mut joined) = (0, 0, 0usize, false);
+    let (mut i, mut n, mut space) = (0, 0, false);
+    // The last byte written (`\n` at a line's start) and the last token, if
+    // a name: where it is (an empty range: none).
+    let (mut last, mut name) = (b'\n', (0, 0));
+    // The `{` depth, and the depths at which template literals' `${` opened.
+    let (mut depth, mut opened, mut nest) = (0u32, 0usize, [0u32; 16]);
     while i < src.len() {
-        while !joined && i < src.len() && (src[i] == b' ' || src[i] == b'\t') {
-            i += 1;
+        let c = src[i];
+        let next = if i + 1 < src.len() { src[i + 1] } else { 0 };
+        if c == b'\n' || c == b'\r' {
+            if last != b'\n' {
+                (n, last) = (put(out, n, b'\n'), b'\n');
+            }
+            (i, space) = (i + 1, false);
+            continue;
         }
-        let comment = !joined && i + 1 < src.len() && src[i] == b'/' && src[i + 1] == b'/';
-        let start = i;
-        while i < src.len() && src[i] != b'\n' {
-            if !comment {
-                if src[i] == b'`' && (i == 0 || src[i - 1] != b'\\') {
-                    ticks += 1;
+        if c == b' ' || c == b'\t' {
+            (i, space) = (i + 1, true);
+            continue;
+        }
+        if c == b'/' && next == b'/' {
+            while i < src.len() && src[i] != b'\n' && src[i] != b'\r' {
+                i += 1;
+            }
+            continue;
+        }
+        if c == b'/' && next == b'*' {
+            let (mut j, mut broke) = (i + 2, false);
+            while j + 1 < src.len() && !(src[j] == b'*' && src[j + 1] == b'/') {
+                broke |= src[j] == b'\n' || src[j] == b'\r';
+                j += 1;
+            }
+            if j + 1 >= src.len() {
+                return None;
+            }
+            // One over lines is a line break (it may end a statement).
+            if broke && last != b'\n' {
+                (n, last) = (put(out, n, b'\n'), b'\n');
+            }
+            (i, space) = (j + 2, !broke);
+            continue;
+        }
+        let (j, was_name) = if c == b'"' || c == b'\'' {
+            match quoted(src, i) {
+                Some(j) => (j, false),
+                None => return None,
+            }
+        } else if c == b'`' || (c == b'}' && opened > 0 && nest[opened - 1] == depth) {
+            if c == b'}' {
+                (opened, depth) = (opened - 1, depth - 1);
+            }
+            let mut j = i + 1;
+            loop {
+                if j >= src.len() {
+                    return None;
                 }
-                n = put(out, n, src[i]);
+                if src[j] == b'\\' {
+                    j += 2;
+                } else if src[j] == b'`' {
+                    j += 1;
+                    break;
+                } else if src[j] == b'$' && j + 1 < src.len() && src[j + 1] == b'{' {
+                    if opened == nest.len() {
+                        return None;
+                    }
+                    depth += 1;
+                    (nest[opened], opened, j) = (depth, opened + 1, j + 2);
+                    break;
+                } else {
+                    j += 1;
+                }
             }
-            i += 1;
-        }
-        if ticks % 2 == 1 {
-            return None;
-        }
-        // An odd run of `\` ends it: the line goes on.
-        let mut j = i;
-        while j > start && src[j - 1] == b'\\' {
-            j -= 1;
-        }
-        joined = !comment && (i - j) % 2 == 1;
-        if i < src.len() {
-            if !comment {
-                n = put(out, n, b'\n');
+            (j, false)
+        } else if c == b'/' && regex_after(src, last, name) {
+            match regex(src, i) {
+                Some(j) => (j, false),
+                None => return None,
             }
-            i += 1;
+        } else if word(c) {
+            let mut j = i + 1;
+            while j < src.len() && (word(src[j]) || (src[j] == b'.' && c.is_ascii_digit())) {
+                j += 1;
+            }
+            (j, true)
+        } else {
+            match c {
+                b'{' => depth += 1,
+                b'}' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            (i + 1, false)
+        };
+        if space && last != b'\n' && apart(last, c) {
+            n = put(out, n, b' ');
         }
+        let mut k = i;
+        while k < j {
+            n = put(out, n, src[k]);
+            k += 1;
+        }
+        (last, name, space) = (src[j - 1], if was_name { (i, j) } else { (j, j) }, false);
+        i = j;
+    }
+    if opened > 0 {
+        return None;
     }
     Some(n)
+}
+
+/// A name's, number's or keyword's byte (`\` of an escape, `#` of a
+/// private name, and every byte of a non-ASCII character included).
+const fn word(c: u8) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, b'_' | b'$' | b'\\' | b'#') || c >= 0x80
+}
+
+/// Whether a space between `a` and `b` keeps two tokens two.
+const fn apart(a: u8, b: u8) -> bool {
+    (word(a) && word(b))
+        || (matches!(a, b'+' | b'-') && a == b)
+        || (a == b'/' && matches!(b, b'/' | b'*'))
+        || (a.is_ascii_digit() && b == b'.')
+        || (a == b'<' && b == b'!')
+        || (a == b'-' && b == b'>')
+}
+
+/// Whether a `/` starts a regular expression, after `last` and the name in
+/// `src` at `name` (if the last token was one): not after a value.
+const fn regex_after(src: &[u8], last: u8, name: (usize, usize)) -> bool {
+    if name.0 < name.1 {
+        const KEYWORDS: [&[u8]; 14] = [
+            b"return",
+            b"typeof",
+            b"case",
+            b"do",
+            b"else",
+            b"in",
+            b"of",
+            b"new",
+            b"delete",
+            b"void",
+            b"throw",
+            b"instanceof",
+            b"yield",
+            b"await",
+        ];
+        let mut k = 0;
+        while k < KEYWORDS.len() {
+            if is(src, name, KEYWORDS[k]) {
+                return true;
+            }
+            k += 1;
+        }
+        return false;
+    }
+    !matches!(last, b')' | b']' | b'"' | b'\'' | b'`') && !word(last)
+}
+
+/// Whether `src[from..to]` is `kw`.
+const fn is(src: &[u8], (from, to): (usize, usize), kw: &[u8]) -> bool {
+    if to - from != kw.len() {
+        return false;
+    }
+    let mut k = 0;
+    while k < kw.len() {
+        if src[from + k] != kw[k] {
+            return false;
+        }
+        k += 1;
+    }
+    true
+}
+
+/// The end of the string quoted at `i` (`None`: unclosed on its line; a
+/// `\` before a line break goes on).
+const fn quoted(src: &[u8], i: usize) -> Option<usize> {
+    let mut j = i + 1;
+    while j < src.len() {
+        match src[j] {
+            b'\\' => j += 2,
+            b'\n' | b'\r' => return None,
+            c if c == src[i] => return Some(j + 1),
+            _ => j += 1,
+        }
+    }
+    None
+}
+
+/// The end of the regular expression at `i`, its flags included (`None`:
+/// unclosed on its line).
+const fn regex(src: &[u8], i: usize) -> Option<usize> {
+    let (mut j, mut class) = (i + 1, false);
+    while j < src.len() {
+        match src[j] {
+            b'\\' => j += 2,
+            b'\n' | b'\r' => return None,
+            b'[' => (class, j) = (true, j + 1),
+            b']' => (class, j) = (false, j + 1),
+            b'/' if !class => {
+                j += 1;
+                while j < src.len() && word(src[j]) {
+                    j += 1;
+                }
+                return Some(j);
+            }
+            _ => j += 1,
+        }
+    }
+    None
 }
 
 const fn put(out: &mut [u8], n: usize, c: u8) -> usize {
@@ -135,7 +315,7 @@ macro_rules! shrunk {
     (js, $src:expr) => {{
         const N: usize = match $crate::shrink::js($src.as_bytes(), &mut []) {
             Some(n) => n,
-            None => panic!("shrink: a template literal spans lines"),
+            None => panic!("shrink: an unclosed string, comment, template or regular expression"),
         };
         const A: [u8; N] = {
             let mut a = [0u8; N];
@@ -199,17 +379,31 @@ mod tests {
     }
 
     #[test]
-    fn js_loses_indentation_and_comment_lines_never_lines() {
-        let src = "// head\nfunction f() {\n    // inside\n    return 1 // kept\n    + `a b`\n}\n";
-        assert_eq!(js_of(src).unwrap(), "function f() {\nreturn 1 // kept\n+ `a b`\n}\n");
-        assert_eq!(js_of("const t = `a\n  b`;\n"), None, "a template literal over lines is text");
-        assert_eq!(js_of("x\\`y\n"), Some("x\\`y\n".into()), "an escaped backtick opens none");
-        let joined = "const s = 'a \\\n    // b';\n    // c\n";
-        assert_eq!(js_of(joined).unwrap(), "const s = 'a \\\n    // b';\n", "a string's next line is its text");
+    fn js_loses_comments_and_spaces_never_lines_or_meaning() {
+        let src = "// head\nfunction f(a, b) {\n    // inside\n    return a + b // kept? no\n    + `a  b`\n}\n\n\n";
+        assert_eq!(js_of(src).unwrap(), "function f(a,b){\nreturn a+b\n+`a  b`\n}\n");
+        // Two tokens stay two; a line break stays one (it may end a statement).
         assert_eq!(
-            js_of("x = 1 // c:\\\\\n    y\n").unwrap(),
-            "x = 1 // c:\\\\\ny\n",
-            "an escaped backslash ends no line"
+            js_of("a + +b; c - -d; e / /f/; g < !h; i-- > j; 1 .x\n").unwrap(),
+            "a+ +b;c- -d;e/ /f/;g< !h;i-- >j;1 .x\n"
         );
+        assert_eq!(js_of("let x = y\n(z)\n").unwrap(), "let x=y\n(z)\n");
+        assert_eq!(js_of("a /* one */ b\nc /* over\nlines */ d\n").unwrap(), "a b\nc\nd\n");
+        // Strings, templates (over lines, `${}` within) and regexes as written.
+        assert_eq!(js_of("s = 'a  //  b' + \"c /* d */\"\n").unwrap(), "s='a  //  b'+\"c /* d */\"\n");
+        let t = "t = `a  ${ x ? `in ${ y }` : { k: 1 }.k }  b\n   c` ;\n";
+        assert_eq!(js_of(t).unwrap(), "t=`a  ${x?`in ${y}`:{k:1}.k}  b\n   c`;\n");
+        assert_eq!(js_of("r = / a [/ ] b/g.test(s)\n").unwrap(), "r=/ a [/ ] b/g.test(s)\n");
+        assert_eq!(js_of("return / a /.test(s)\n").unwrap(), "return/ a /.test(s)\n", "after a keyword");
+        assert_eq!(js_of("x = (a) / 2 / b\n").unwrap(), "x=(a)/2/b\n", "after a value: a division");
+        let joined = "const s = 'a \\\n    // b';\n    // c\n";
+        assert_eq!(js_of(joined).unwrap(), "const s='a \\\n    // b';\n", "a string's next line is its text");
+        assert_eq!(js_of("let \\u0061 = 1\n").unwrap(), "let \\u0061=1\n", "an escape in a name is of it");
+        // What it cannot read it leaves as it is.
+        for open in ["s = 'a\n'", "t = `a", "c /* d", "r = /a\n/", "t = `${"] {
+            assert_eq!(js_of(open), None, "{open}");
+        }
+        // The count without an `out` is the length written with one.
+        assert_eq!(js(src.as_bytes(), &mut []), js_of(src).map(|s| s.len()));
     }
 }

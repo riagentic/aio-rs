@@ -474,7 +474,7 @@ pub fn pack(
     }
     // A standalone app has no server to take its console: none is sent.
     let logged = dev || (cfg.app.mode != aio::config::Mode::Standalone && cfg.server.page_log);
-    // A release's scripts without their indentation and comment lines, as its glue.
+    // A release's scripts without their comments and needless spaces, as its glue.
     let small = |js: String| if dev { js } else { trimmed(&js).unwrap_or(js) };
     let scripts = (
         named("page.js", small(page_js(dev, logged)).as_bytes())?,
@@ -624,8 +624,8 @@ pub fn bind(
         };
         std::fs::write(&bound, main).map_err(|e| e.to_string())?;
     }
-    // The glue held in a worker; a release's without its indentation and
-    // comment lines: ~20% less to fetch.
+    // The glue held in a worker; a release's without its comments and
+    // needless spaces: ~25% less to fetch.
     let glue = out.join(format!("{BUNDLE}.js"));
     let js = held(&std::fs::read_to_string(&glue).map_err(|e| e.to_string())?)?;
     let js = if dev { js } else { trimmed(&js).unwrap_or(js) };
@@ -1285,11 +1285,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_release_glue_loses_indentation_and_comment_lines() {
+    fn a_release_glue_loses_comments_and_needless_spaces() {
         let glue =
             "/**\n * The app.\n */\nexport function web() {\n    // Cast intrinsic for `x`.\n    wasm.web();\n}\n";
-        assert_eq!(trimmed(glue).unwrap(), "/**\n* The app.\n*/\nexport function web() {\nwasm.web();\n}\n");
-        assert_eq!(trimmed("const s = `a\n  b`;\n"), None, "a template literal over lines stays as it is");
+        assert_eq!(trimmed(glue).unwrap(), "export function web(){\nwasm.web();\n}\n");
+        assert_eq!(trimmed("const s = `a\n  b`;\n").unwrap(), "const s=`a\n  b`;\n", "a template literal as written");
+        assert_eq!(trimmed("const s = 'a;\n"), None, "what it cannot read stays as it is");
     }
 
     #[test]
@@ -1753,7 +1754,7 @@ pub(crate) mod browser {
         assert!(index.contains("<body>\n<style>#aio-splash{") && index.contains("<p>Starting Web test</p>"));
         // The page's own files by their content, as the page names them.
         let splash = aio::http::content_name("splash.png", include_bytes!("../../aio/tests/fixtures/splash.png"));
-        // A release's scripts as its glue: without indentation and comment lines.
+        // A release's scripts as its glue: without comments and needless spaces.
         let (page_js, start_js) = (trimmed(&page_js(false, false)).unwrap(), trimmed(&start_js(false)).unwrap());
         assert!(page_js.len() < super::page_js(false, false).len() && !page_js.contains("\n  "));
         let page_file = aio::http::content_name("page.js", page_js.as_bytes());

@@ -370,14 +370,18 @@ version may break things.
   Chrome, Chromium or Edge is used, as before.
 - A web build is about 30% smaller where it doesn't use what it left
   out: the template app's first visit (the page, its scripts, the glue
-  and the wasm, gzip -9) is 123.6 KB, from 174.4 KB, under aio's own
+  and the wasm, gzip -9) is 121.1 KB, from 174.4 KB, under aio's own
   template (127.1 KB). A page links the sync client only when it opens
   a synced copy; a page cell's effects, schedules and async answers only
   when one of its methods can ask for them (takes `cx`, is async,
   `#[ttl]` or scheduled); `aio::theme!()` makes its colour tokens as the
   app builds, not in every page at start; a page's stored documents are
   read and written over `serde_json::Value`, not by a serde parser per
-  field type. `scripts/dx-metrics` gates the first visit (`web_visit_gz`)
+  field type; a client's live views are woken by a flag, not a tokio
+  channel; the page's scripts, the glue and air's interpreter lose their
+  comments and needless spaces (`aio::shrink::js` reads strings,
+  templates and regular expressions; lines stay lines), no longer only
+  indentation and comment lines. `scripts/dx-metrics` gates the first visit (`web_visit_gz`)
   at 124,000 B on any machine, under aio's 127,093 B.
 - **Breaking:** `aio::web::storage::{Doc, Queued, Due}` no longer
   implement serde's `Serialize`/`Deserialize`: `Doc::parse` and

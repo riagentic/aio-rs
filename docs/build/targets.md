@@ -696,9 +696,10 @@ pub fn web() {
   `[build.assets]`, those files at their paths. Put it on any HTTPS host, or serve it from
   the app's own server (`aio::http::Http::shell(dir)`).
 - What the page fetches is made small: the kit's stylesheet and air's
-  interpreter are built into the wasm without comments or indentation,
-  and wasm-bindgen's script loses its indentation and comment lines (the
-  template's site: 454 → 418 KB, drawn the same). Formatting a float
+  interpreter are built into the wasm without comments or needless
+  spaces, and wasm-bindgen's script and the page's own lose theirs (lines
+  stay lines; the template's first visit: 121.1 KB gzipped, drawn the
+  same). Formatting a float
   (`format!("{x}")` of an `f64`) adds ~10 KB of wasm: print integers
   where you can.
 - `--web --dev`: a debug build whose page shows its errors on it.
