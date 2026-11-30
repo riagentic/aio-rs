@@ -630,9 +630,10 @@ fn scratch_current(at: &Path, stamp: &str) -> bool {
 }
 
 /// Whether `ax setup` (the installers' last step) runs `ax setup --warm`'s
-/// build before it returns (pure): not for `--check`, else as `ax create` warms.
+/// build before it returns (pure): at a terminal, not for `--check` (a
+/// script's or CI's setup isn't held up minutes; `--warm` asks).
 fn setup_warms(check: bool, terminal: bool, env: Option<&str>) -> bool {
-    !check && dev::warms_after_create(terminal, false, env)
+    !check && terminal && dev::warms_after_create(false, env)
 }
 
 /// The build folder `ax setup --warm` builds into from `here`: the scratch
@@ -1241,9 +1242,9 @@ fn run(args: &[String]) -> Result<String, Fail> {
             }
             made.notes.extend(create::lock(&made.at));
             made.notes.push(create::git_init(&made.at, create::git_identity(&here)));
-            // The first `ax dev` is a launch, not a 20 s build: built now, in the background.
-            let terminal = std::io::IsTerminal::is_terminal(&std::io::stderr()) && !json;
-            if dev::warms_after_create(terminal, has("--no-warm"), std::env::var("AIORT_NO_WARM").ok().as_deref()) {
+            // The first `ax dev` is a launch, not a 20 s build: built now, in the
+            // background, while a person or an agent writes the code.
+            if dev::warms_after_create(has("--no-warm"), std::env::var("AIORT_NO_WARM").ok().as_deref()) {
                 let log = target.join("aio").join(format!("warm-{}.log", made.name));
                 made.notes.push(match dev::warm_in_background(&made.at, &made.name, &log) {
                     Ok(()) => format!(

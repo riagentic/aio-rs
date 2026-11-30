@@ -2007,16 +2007,22 @@ fn fat_request(pkg: &Pkg, name: &str, stop: &Stop) -> Option<crate::hotpatch::Re
 /// `ax dev <app> --warm`: the fat build, so the next `ax dev` finds it
 /// done, then what `ax test` builds (aio-rs with its test kit: another
 /// build of it), so the first `ax test` compiles only the app (4.4 s for
-/// the template's, not 35 s).
+/// the template's, not 35 s), then what a plain `cargo check` in the
+/// workspace builds (aio-rs's metadata: a third), so a first check does too.
 fn warm(pkg: &Pkg, name: &str, logs: Option<&Path>) -> Result<String, String> {
     let started = std::time::Instant::now();
     let (mut fat, mut patching) = (None, true);
     match dev_build(pkg, name, logs, &mut fat, &mut patching, &Stop::default()) {
         Built::Bin(_) => {
-            let tests = match crate::testrun::build(&metadata()?, pkg, false, &[]) {
+            let mut tests = match crate::testrun::build(&metadata()?, pkg, false, &[]) {
                 Ok(_) => "ax dev and ax test".to_string(),
                 Err(e) => format!("ax dev ({e})"),
             };
+            // As the person types it: no flags, from the workspace's root.
+            let root = workspace_root(&std::env::current_dir().map_err(|e| e.to_string())?);
+            if Command::new("cargo").arg("check").current_dir(root).status().is_ok_and(|s| s.success()) {
+                tests.push_str(" and cargo check");
+            }
             Ok(format!(
                 "{name}: built for {tests} in {:.1} s: its next start is a launch",
                 started.elapsed().as_secs_f64()
@@ -2027,11 +2033,11 @@ fn warm(pkg: &Pkg, name: &str, logs: Option<&Path>) -> Result<String, String> {
     }
 }
 
-/// Whether `ax create` warms the new app (`ax setup`, aio-rs) in the
-/// background: at a terminal (a person, who runs `ax dev` next), unless
-/// asked not to (pure).
-pub fn warms_after_create(terminal: bool, no_warm: bool, env: Option<&str>) -> bool {
-    terminal && !no_warm && !env_on(env)
+/// Whether `ax create` warms the new app in the background: a person runs
+/// `ax dev` next, an agent writes the code first and then runs it; unless
+/// asked not to (a script that times a cold build) (pure).
+pub fn warms_after_create(no_warm: bool, env: Option<&str>) -> bool {
+    !no_warm && !env_on(env)
 }
 
 /// An `AIORT_NO_*` switch's value is on (pure): set, and neither empty nor `0`.
@@ -2769,11 +2775,10 @@ mod tests {
         };
         assert_eq!(watched(&pkg, Path::new("/w"), &Watching::Off), Vec::<PathBuf>::new());
         assert!(build_features(&pkg, true).is_empty());
-        assert!(warms_after_create(true, false, None), "a person at a terminal: warmed");
-        assert!(!warms_after_create(false, false, None), "an agent, a script, a test: never");
-        assert!(!warms_after_create(true, true, None), "--no-warm");
-        assert!(!warms_after_create(true, false, Some("1")), "AIORT_NO_WARM=1");
-        assert!(warms_after_create(true, false, Some("0")));
+        assert!(warms_after_create(false, None), "a person or an agent: warmed");
+        assert!(!warms_after_create(true, None), "--no-warm");
+        assert!(!warms_after_create(false, Some("1")), "AIORT_NO_WARM=1");
+        assert!(warms_after_create(false, Some("0")));
         let shell = Pkg {
             dev_feature: Some("aio-shell/dev".into()),
             door_feature: Some("aio-shell/door".into()),
@@ -2926,17 +2931,17 @@ mod tests {
         assert_eq!(persons_target(None, o("/t"), o("/other")), o("/t"), "set again by the person");
         assert_eq!(persons_target(o("/mine"), o("/t"), None), None, "AIORT_TARGET_DIR wins");
         assert_eq!(persons_target(None, None, None), None);
-    }
-
-    /// Run again as a child by [`the_warm_up_runs_with_no_console_of_its_own`]:
-    /// its console window (0: none) to the file `AX_CONSOLE_PROBE` names.
-    #[cfg(windows)]
         // An outer ax's pin (ax create's, run beside the app) is not the person's ask.
         let s = |v: &str| Some(v.to_string());
         assert_eq!(persons_toolchain(s("stable"), None), s("stable"), "the person's");
         assert_eq!(persons_toolchain(s("stable"), s("stable")), None, "an ax's, for its children");
         assert_eq!(persons_toolchain(s("nightly"), s("stable")), s("nightly"), "set again by the person");
         assert_eq!(persons_toolchain(s(""), None), None);
+    }
+
+    /// Run again as a child by [`the_warm_up_runs_with_no_console_of_its_own`]:
+    /// its console window (0: none) to the file `AX_CONSOLE_PROBE` names.
+    #[cfg(windows)]
     #[test]
     fn console_probe() {
         #[link(name = "kernel32")]

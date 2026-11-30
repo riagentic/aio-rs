@@ -130,7 +130,8 @@ Each missing piece is one line with the command that gets it; the exit
 code is 1 until every needed one is there.
 
 At a terminal (the installers end with `ax setup`), it then gets
-aio-rs and its dependencies for `ax dev` and `ax test` before it returns
+aio-rs and its dependencies for `ax dev`, `ax test` and a plain `cargo
+check` before it returns
 (`ax setup --warm`): downloaded prebuilt from the release (a 131 MB pack
 on Linux, checked against the key `ax upgrade` pins;
 [prebuilt aio-rs](../build/dev.md#the-session)), else built, cargo's
@@ -141,7 +142,10 @@ and its first `ax test` 4.4 s (the template's, 3 cores), under aio's
 7.7 s. Ctrl-C leaves the
 rest to the first build. `--check`, a run with no terminal (CI, scripts,
 agents) and `AIORT_NO_WARM=1` leave it out (then the first start is
-Rust's compile time, ~25 s); `ax setup --warm` does it anywhere.
+Rust's compile time, ~25 s); `ax setup --warm` does it anywhere. `ax
+create` then builds each new app the same way in the background while
+its code is written, a person's or an agent's (`--no-warm`: not, as for
+a script that times a cold build).
 
 ### Needed
 

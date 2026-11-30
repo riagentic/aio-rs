@@ -263,7 +263,7 @@ aio 1.0.25-beta, one Linux machine, Xvfb, one script driving both,
 
 | | `am dev` | `ax dev` |
 |---|---|---|
-| First start, nothing built yet | 2.6 s | **1.9 s** on a fresh install: `ax setup` (the installers' last step) builds aio-rs before it returns (~30 s once per machine), `ax create` the app's own crates in the background (~1.5 s); 2.6 s median without the latter (`--no-warm`); 24 s with neither (no terminal, `AIORT_NO_WARM=1`) |
+| First start, nothing built yet | 2.6 s | **1.9 s** on a fresh install: `ax setup` (the installers' last step) builds aio-rs before it returns (~30 s once per machine), `ax create` the app's own crates in the background (~1.5 s); 2.6 s median without the latter (`--no-warm`); 24 s with neither (`ax setup` with no terminal, `AIORT_NO_WARM=1`) |
 | Start again, nothing changed | 1.1 s | **0.33 s** (the last build runs as it is) |
 | Start after an edited session | 0.8 s | **0.35 s** (built behind the session) |
 | Start, sources changed with `ax dev` off | 0.8 s | **0.42 s** (the last build started at once, the edit patched in as its window opens; 1.3 s before) |

@@ -567,7 +567,7 @@ def template(aio, root, tmp, env):
     if "air" not in feats:
         print(f"dx-metrics: {root.name}'s aio-rs-shell has no `air`: no numbers for it", file=sys.stderr)
         return None
-    run([aio, "create", NAME, "--aio", root], tmp, env)
+    run([aio, "create", NAME, "--aio", root, "--no-warm"], tmp, env)
     app = tmp / NAME
     shutil.copy(root / "Cargo.lock", app / "Cargo.lock")
     if "dioxus" in feats.get("default", []):

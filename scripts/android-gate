@@ -199,7 +199,7 @@ class Gate:
         fail("the emulator did not boot in 300 s")
 
     def make_app(self):
-        self.run(self.exe, "create", APP, "--aio", ROOT)
+        self.run(self.exe, "create", APP, "--aio", ROOT, "--no-warm")
         lib = self.app / "src" / "lib.rs"
         text = lib.read_text()
         view = "pub fn App() -> View {\n    use_live();\n"

@@ -153,7 +153,9 @@ cargo check → ax dev <app> --detach → tests",
   start for a list and a form), cli (a command-line tool), service (cells
   served, no window), canvas (a window drawing a world a pure function
   moves), relay (a partner API's calls made for the app's installs, its key
-  held here), server-app (a server with its own page, for browsers).
+  held here), server-app (a server with its own page, for browsers). It
+  then builds the app in the background (for ax dev, ax test, cargo check)
+  while you write its code: the first of each takes the app alone.
 - First, once per machine: ax setup (checks Rust and the C toolchain, fetches
   the shared runtime and wasm-bindgen; each missing piece is said with the command that gets
   it; exit 1 until all are there; --check only looks).

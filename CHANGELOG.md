@@ -612,6 +612,15 @@ version may break things.
   (was `_ = act!(add(1))`, which still builds); the templates and the
   guide write it so.
 
+- `ax create` builds the new app ahead in the background for an agent
+  too (it did at a terminal only), and `ax dev --warm` (what `ax setup`
+  and `ax create` run) also builds what a plain `cargo check` needs, so an
+  agent's first check, run and test take the app alone. Scripts that time
+  a cold build pass `--no-warm` (dx-metrics, mutants, update-proof,
+  android-gate). An agent's notes app on a fresh home after `ax setup`
+  (2 build jobs, 40 s of writing it): state checked 56 s after `ax
+  create`, tests green 59 s (16 s and 19 s after the writing; aio: 18 s
+  and 42 s) ([setup](docs/basics/setup.md)).
 - `ax agent` and an app's `AGENTS.md` run the app for an agent with `ax
   dev <app> --detach` (in the background, every method callable), as aio's
   brief runs `am start`: their loop said `ax start`, whose door refuses the

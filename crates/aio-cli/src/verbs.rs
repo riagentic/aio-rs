@@ -35,8 +35,10 @@ installed app has it); --aio-version: its aio-rs release from git (default:
 this ax's; main, latest); --aio: an aio-rs checkout instead (a folder
 from here, else from the app's; Cargo.toml names it relative to the app); --target: its [build] targets (ax build --list); --css
 tailwind: Tailwind writes its stylesheet; a failure leaves nothing behind;
-at a terminal it then builds the app for ax dev in the background, so the
-first ax dev is a launch (--no-warm, AIORT_NO_WARM=1: not)",
+it then builds the app for ax dev, ax test and cargo check in the
+background while its code is written (a person's or an agent's), so the
+first of each takes the app alone (--no-warm, AIORT_NO_WARM=1: not, as
+for a script that times a cold build)",
     ),
     v(
         "add",
@@ -88,8 +90,8 @@ goes on a nested display, not the person's, and opens no browser tab (auto);
 --watch=false (--no-watch): build and run it once; --watch=src/ui,assets:
 reload, patch and rebuild on changes there only (dirs of the app);
 --detach: the session in the background (logs/dev.out; ax stop ends it);
---warm: only the builds ax dev starts from and ax test runs (ax create runs it
-in the background);
+--warm: only the builds ax dev starts from, ax test runs and a plain cargo
+check makes (ax create runs it in the background);
 --warm --pack <dir>: instead, aio-rs prebuilt (the dev and release packs
 a first build downloads, SHA256SUMS) into <dir>, from builds of their own;
 --verbose: the app's log at debug; --title <t>: the window's title this run;

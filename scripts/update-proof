@@ -211,7 +211,7 @@ def prove(p):
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     p.httpd = httpd
     url = f"http://127.0.0.1:{httpd.server_address[1]}"
-    p.ax("create", APP, "--template", "service", "--aio", ROOT, cwd=p.work)
+    p.ax("create", APP, "--template", "service", "--aio", ROOT, "--no-warm", cwd=p.work)
     p.run("git", "init", "-q")
     key = re.search(r"ed25519:[A-Za-z0-9+/=]+", p.ax("keygen", APP))
     if not key:
