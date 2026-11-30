@@ -570,6 +570,12 @@ version may break things.
 - aio-rs's `server` feature is nothing in a browser build (wasm32): an
   app's library, which the page is built from too, takes it for its
   native build alone; its web build is the same without it.
+- An app's Android signing key that aio-rs makes is RSA 4096, the only
+  kind Google Play signs with as an app signing key, so the app's
+  installs can later take its updates from Play; it was EC P-256. A key
+  made before is kept (the installs need it), and each release build
+  says what it costs, with the fix while the app has no users yet
+  ([signing](docs/build/targets.md#identity-and-signing)).
 - **Breaking:** `aio::page::KEYS` is gone: the page script that copied a
   key pressed on `<body>` to the app root (air routes it now, above).
 - A dev build's problems badge shrinks to a dot 5 s after the last new

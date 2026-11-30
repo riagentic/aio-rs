@@ -542,9 +542,15 @@ key_alias = "notes"
   application id signed by the same key. Never change either once
   users have it.
 - No keystore named: a key is made on first use in
-  `~/.config/aio-rt/keys/<id>.android.p12`. Keep it (back it up): a lost
-  key means users must uninstall to get the next version. A port signs
-  with aio's key instead (below).
+  `~/.config/aio-rt/keys/<id>.android.p12`, RSA 4096 (the only kind
+  Google Play signs with, so the app's installs can later take Play's
+  updates). Keep it (back it up): a lost key means users must uninstall
+  to get the next version. A port signs with aio's key instead (below).
+- A key aio-rs made before its keys were RSA is EC P-256: it is kept
+  (the installs need it), and each release build says what it costs:
+  phones with those APKs can't later take the app's updates from Play
+  without an uninstall. Before the app has users, delete it and its
+  `.pass` file (the next build makes an RSA key), or name an RSA keystore.
 - The password is never in `aio.toml`: the build reads
   `AIO_ANDROID_KEYSTORE_PASSWORD` (and `AIO_ANDROID_KEY_PASSWORD` when
   the key has its own). In CI, `AIO_ANDROID_KEYSTORE` and
@@ -578,8 +584,9 @@ Play resets it on request). Play takes an RSA upload key of 2048 bits or
 more. The bundle is signed with the keystore named
 ([above](#identity-and-signing)); with none, with an upload key aio-rs
 makes for the app on first use, `~/.config/aio-rt/keys/<id>.upload.p12`
-(RSA 4096; back it up), never the APKs' own key (EC, which Play refuses)
-nor Android's debug key (a port's APKs', below). The build names the key.
+(RSA 4096; back it up), apart from the APKs' key (Play's advice: a
+separate upload key), never Android's debug key (a port's APKs', below).
+The build names the key.
 
 Before it says the bundle is made, the build checks it as Play does
 (Gradle's bundletool validated its structure as it made it): a target of
@@ -594,9 +601,8 @@ names the upload steps: Play Console, the app, Test and release, a track
 The version code (above) must grow with each upload: Play refuses one it
 has seen. Users who already run your APK from elsewhere update to Play's
 only when Play signs with the same key, given to Play as the app signing
-key at the first upload; Play takes only an RSA one, so an app meant for
-Play and for sideloading names an RSA keystore from its first release
-(aio-rs's own APK key is EC).
+key at the first upload: Play takes only an RSA one, as aio-rs's own
+APK key is (one made before is EC: the build says so, above).
 
 ### Over aio's APK: a port's upgrade
 

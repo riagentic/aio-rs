@@ -815,7 +815,9 @@ fn host_os() -> &'static str {
 /// Which of an app's keys aio-rs makes when no keystore is named.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Key {
-    /// The APKs' (`<id>.android.p12`): EC P-256, as made since 0.1.
+    /// The APKs' (`<id>.android.p12`): RSA 4096, the only kind Play takes
+    /// as an app signing key (one made before is EC P-256: kept, its cost
+    /// said, [`apk_key_note`]).
     Apk,
     /// The bundle's, Play's upload key (`<id>.upload.p12`): RSA 4096, as
     /// Play takes an upload key (RSA, 2048 bits or more) and EC not.
@@ -826,8 +828,7 @@ enum Key {
 /// from `pass` (pure).
 fn keygen_args(id: &str, kind: Key, pass: &Pass) -> Vec<String> {
     let alg: &[&str] = match kind {
-        Key::Apk => &["-keyalg", "EC", "-groupname", "secp256r1"],
-        Key::Upload => &["-keyalg", "RSA", "-keysize", "4096"],
+        Key::Apk | Key::Upload => &["-keyalg", "RSA", "-keysize", "4096"],
     };
     let fixed = ["-genkeypair", "-storetype", "PKCS12"].iter().chain(alg).chain(&["-validity", "36500"]);
     let named = ["-alias".into(), id.into(), "-dname".into(), format!("CN={id}")];
@@ -1140,6 +1141,18 @@ pub fn build(
             },
             (None, None) => key(&app.id, Key::Apk, &jdk, &crate::release::keys_dir())?,
         };
+        // aio-rs's own key, made EC before its keys were RSA: what it costs, said (a release of every CPU).
+        if given_key.is_none() && sign.alias != "androiddebugkey" && ask.abis.len() == ABIS.len() {
+            let listed = Command::new(jdk.join("bin").join(exe("keytool", os)))
+                .args(["-list", "-v", "-keystore"])
+                .arg(&sign.keystore)
+                .args(sign.pass.jarsigner("-storepass"))
+                .output()
+                .map_err(|e| format!("keytool: {e}"))?;
+            if let Some(note) = apk_key_note(&String::from_utf8_lossy(&listed.stdout), &sign.keystore) {
+                eprintln!("ax build: {note}");
+            }
+        }
         let out_dir = proj.join("app/build/outputs/apk/release");
         let path = std::env::join_paths(
             std::iter::once(jdk.join("bin")).chain(std::env::var_os("PATH").iter().flat_map(std::env::split_paths)),
@@ -1277,13 +1290,11 @@ pub fn play_refusals(badging: &str, cert: &str, entries: &[String], abis: &[(&st
     if badging.lines().any(|l| l.trim() == "application-debuggable") {
         out.push("it is debuggable".into());
     }
-    // `Subject Public Key Algorithm: 4096-bit RSA key`, `256-bit EC (secp256r1) key`.
-    let key = cert.lines().find_map(|l| l.trim().strip_prefix("Subject Public Key Algorithm: "));
-    match key.and_then(|k| k.split_once("-bit ")).map(|(bits, alg)| (bits.parse::<u32>().unwrap_or(0), alg)) {
-        Some((bits, "RSA key")) if bits >= 2048 => {}
-        _ => out.push(format!(
+    match play_key(cert) {
+        Some((_, true)) => {}
+        k => out.push(format!(
             "its upload key is {}; Play takes RSA of 2048 bits or more (keytool -genkeypair -keyalg RSA -keysize 4096)",
-            key.unwrap_or("unknown")
+            k.map_or("unknown", |(k, _)| k)
         )),
     }
     for (abi, _) in abis {
@@ -1292,6 +1303,35 @@ pub fn play_refusals(badging: &str, cert: &str, entries: &[String], abis: &[(&st
         }
     }
     out
+}
+
+/// The key keytool describes in `text` (`-printcert`, `-list -v`: `4096-bit
+/// RSA key`, `256-bit EC (secp256r1) key`), and whether Play takes it as an
+/// upload or app signing key (RSA, 2048 bits or more). Pure.
+pub fn play_key(text: &str) -> Option<(&str, bool)> {
+    let key = text.lines().find_map(|l| l.trim().strip_prefix("Subject Public Key Algorithm: "))?;
+    let ok = key
+        .split_once("-bit ")
+        .is_some_and(|(bits, alg)| alg == "RSA key" && bits.parse().is_ok_and(|b: u32| b >= 2048));
+    Some((key, ok))
+}
+
+/// What the APKs' own key `keystore` (described by keytool's `listed`)
+/// costs when Play can't take it: an EC key aio-rs made before its keys
+/// were RSA. Its installs can't later move to Play's updates (Play signs
+/// with an RSA key only, and Android updates an app only from its key).
+/// None when Play can take it. Pure.
+pub fn apk_key_note(listed: &str, keystore: &Path) -> Option<String> {
+    let (key, ok) = play_key(listed)?;
+    (!ok).then(|| {
+        format!(
+            "the APKs' key {} is a {key}, which Google Play can't sign with: phones that install these APKs \
+             can't later take the app's updates from Play (only after an uninstall, their data with it). \
+             Before the app has users, delete it (and its .pass file): the next build makes an RSA key; \
+             or name an RSA keystore ([build.android] keystore)",
+            keystore.display()
+        )
+    })
 }
 
 /// Bundle `aab` checked as Play checks it before it takes one
@@ -1410,6 +1450,19 @@ mod tests {
         let flag = Ask { aab: true, ..Ask::RELEASE };
         assert_eq!(extras(&AndroidBuild::default(), &flag), (true, false), "--aab: without aio.toml's");
         assert_eq!(extras(&AndroidBuild::default(), &Ask { abis: &ABIS[..1], ..flag }), (false, false));
+    }
+
+    #[test]
+    fn an_ec_apk_key_is_named_with_what_it_costs_and_the_fix() {
+        // `keytool -list -v` of a keystore.
+        let listed = |k: &str| format!("Alias name: notes\nOwner: CN=notes\nSubject Public Key Algorithm: {k}\n");
+        let ks = Path::new("/k/notes.android.p12");
+        let note = apk_key_note(&listed("256-bit EC (secp256r1) key"), ks).unwrap();
+        assert!(note.contains("/k/notes.android.p12 is a 256-bit EC (secp256r1) key") && note.contains("Play"));
+        assert!(note.contains("delete it") && note.contains("[build.android] keystore"), "the fix: {note}");
+        assert_eq!(apk_key_note(&listed("4096-bit RSA key"), ks), None);
+        assert_eq!(play_key(&listed("1024-bit RSA key")), Some(("1024-bit RSA key", false)));
+        assert_eq!(apk_key_note("", ks), None, "keytool said nothing: no guess");
     }
 
     #[test]
@@ -1845,7 +1898,7 @@ mod tests {
         let made = keygen_args("notes", Key::Apk, &Pass::File("/k/notes.android.pass".into()));
         assert!(made.ends_with(&["-storepass:file".into(), "/k/notes.android.pass".into()]), "{made:?}");
         assert!(made.windows(2).any(|w| w == ["-alias", "notes"]) && made.contains(&"CN=notes".into()), "{made:?}");
-        assert!(made.windows(2).any(|w| w == ["-keyalg", "EC"]), "the APKs' key as made since 0.1");
+        assert!(made.windows(4).any(|w| w == ["-keyalg", "RSA", "-keysize", "4096"]), "Play signs with RSA only");
         let up = keygen_args("notes", Key::Upload, &Pass::File("/k/notes.upload.pass".into()));
         assert!(up.windows(4).any(|w| w == ["-keyalg", "RSA", "-keysize", "4096"]), "Play's upload key: RSA");
         // CI: the environment names it, alias and key password too.
