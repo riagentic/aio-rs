@@ -237,6 +237,8 @@ pub struct Ask<'a> {
     /// Signed with a key made for it alone (`--unsigned`): a local look at a
     /// release, with no key kept and no `[updates] keys`; no app takes it.
     pub unsigned: bool,
+    /// A port's aio release too, signed by this aio key file (`--aio-key`).
+    pub aio_key: Option<&'a Path>,
 }
 
 /// Build, sign and lay out a release of `name` for each platform asked.
@@ -245,11 +247,20 @@ pub struct Ask<'a> {
 pub fn run(name: &str, ask: &Ask) -> Result<String, String> {
     let (app, cfg) = crate::build::app_of(&crate::dev::locate(&crate::dev::metadata()?, name)?)?;
     let keys = signing_keys(&app.id, name, &cfg.updates, ask)?;
+    let aio = match ask.aio_key {
+        None => None,
+        Some(_) if cfg.app.port_of.is_none() => {
+            return Err(
+                "--aio-key: only a port ([app] port_of = \"<the aio app's appId>\") is released as its aio app".into(),
+            );
+        }
+        Some(f) => Some(crate::aio_release::key(f)?),
+    };
     let platforms: Vec<_> = match ask.platforms.is_empty() {
         true => vec![None],
         false => ask.platforms.iter().map(|p| Some(*p)).collect(),
     };
-    Ok(platforms.into_iter().map(|p| one(name, p, ask, &keys)).collect::<Result<Vec<_>, _>>()?.join("\n"))
+    Ok(platforms.into_iter().map(|p| one(name, p, ask, &keys, aio.as_ref())).collect::<Result<Vec<_>, _>>()?.join("\n"))
 }
 
 /// The contract a `--data` file gives.
@@ -265,6 +276,7 @@ fn one(
     p: Option<&'static crate::platform::Platform>,
     ask: &Ask,
     (key, signers): &(Vec<u8>, Vec<Vec<u8>>),
+    aio: Option<&crate::aio_release::Key>,
 ) -> Result<String, String> {
     let (b, bundle) = match ask.no_build {
         true => crate::build::built(name, p)?,
@@ -318,7 +330,7 @@ fn one(
         }
     };
     let out = ask.dir.unwrap_or(&b.dist).join(channel);
-    let (all, manifest) = lay_out(
+    let (mut all, manifest) = lay_out(
         &b,
         (&bundle, &manifest),
         &out,
@@ -326,6 +338,23 @@ fn one(
         (key, signers),
         &ask.patch_from,
     )?;
+    if let Some(k) = aio {
+        let port_of = b.cfg.app.port_of.as_deref().unwrap_or_default();
+        let folder = b.dist.join(format!("{port_of}-{}-win-x64.zip", b.app.version));
+        let artifact = match (b.platform.os, ask.appimage) {
+            ("linux", true) => (bundle.as_path(), "appimage"),
+            ("linux", false) => (b.binary.as_path(), "binary"),
+            ("windows", _) => {
+                crate::bundle::aio_windows_zip(port_of, &b.binary, b.runtime.as_deref(), &folder)?;
+                (folder.as_path(), "electron-zip")
+            }
+            (os, _) => return Err(format!("--aio-key: aio's {os} update takes a sealed .app.tar.gz, not made yet")),
+        };
+        let at = ask.dir.unwrap_or(&b.dist).join("aio").join(channel);
+        let laid = crate::aio_release::lay_out(&manifest.release, port_of, artifact, &at, k)?;
+        _ = std::fs::remove_file(&folder);
+        all.extend(laid.iter().map(|p| p.display().to_string()));
+    }
     // Built for this release: it lives in the channel dir now.
     if !ask.no_build {
         _ = std::fs::remove_file(&bundle);
@@ -706,7 +735,7 @@ fn publish_help(url: Option<&str>, channel: &str, version: &str, files: &[&str])
     }
 }
 
-fn sha256_hex(b: &[u8]) -> String {
+pub(crate) fn sha256_hex(b: &[u8]) -> String {
     aio::sha256::hex(&aio::sha256::Sha256::digest(b))
 }
 

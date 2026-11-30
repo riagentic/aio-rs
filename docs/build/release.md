@@ -197,6 +197,7 @@ assert_eq!(trusted_after, [next_public]);
 | `--no-build` | releases the bundles `ax build` left in `dist/` |
 | `--allow-dirty` | a build of uncommitted edits too (its version says `-dirty.<hash>`) |
 | `--unsigned` | a key made for this release only: to look at, never taken |
+| `--aio-key file` | a port (`[app] port_of`): also as its aio app's release, in `aio/<c>/`, signed by that aio key, so aio's own updater installs the port ([installed users](../migration/README.md#installed-users)) |
 | `--workflow` | writes the GitHub workflow that does this on a tag |
 | `--pages`, `--web` | with `--workflow`: the channel deployed to GitHub Pages too; the app's web build at the site's root ([below](#github-pages)) |
 

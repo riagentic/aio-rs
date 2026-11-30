@@ -2,6 +2,7 @@
 //! while the app runs (SQLite WAL readers never block its writer).
 mod add;
 mod agent;
+mod aio_release;
 /// APKs: made by the NDK and Gradle (Linux, macOS, Windows).
 mod android;
 mod auth;
@@ -1263,6 +1264,7 @@ fn run(args: &[String]) -> Result<String, Fail> {
                 appimage: has("--appimage"),
                 unsigned: has("--unsigned"),
                 key: value("--key").map(Path::new),
+                aio_key: value("--aio-key").map(Path::new),
             };
             match has("--android") {
                 true => release::run_android(name, &ask),

@@ -227,6 +227,29 @@ pub fn windows_zip(app: &App, binary: &Path, runtime: Option<&Path>, out: &Path)
     z.finish().map(drop).map_err(|e| e.to_string())
 }
 
+/// A Windows port as its aio app's folder install (aio's Electron zip):
+/// the binary as `<name>.exe`, aio's `run.bat` that starts it, and its own
+/// runtime as `electron/` (`runtime`). No shared-runtime marker: asked,
+/// the port says which runtime it needs (`--aio-electron-runtime`), and a
+/// server's answer, none, would refuse a marked package.
+pub fn aio_windows_zip(name: &str, binary: &Path, runtime: Option<&Path>, out: &Path) -> Result<(), String> {
+    let e = |e: std::io::Error| e.to_string();
+    let mut z = zip::ZipWriter::new(std::fs::File::create(out).map_err(e)?);
+    let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let bat =
+        format!("@echo off\r\nSET \"HERE=%~dp0\"\r\nSET \"ELECTRON_PATH=\"\r\nstart \"\" \"%HERE%{name}.exe\" %*\r\n");
+    for (file, bytes) in
+        [(format!("{name}.exe"), std::fs::read(binary).map_err(e)?), ("run.bat".into(), bat.into_bytes())]
+    {
+        z.start_file(file, opts).map_err(|e| e.to_string())?;
+        z.write_all(&bytes).map_err(e)?;
+    }
+    if let Some(rt) = runtime {
+        zip_dir(&mut z, rt)?;
+    }
+    z.finish().map(drop).map_err(|e| e.to_string())
+}
+
 /// The runtime in `rt` zipped as `electron/`: what the one-click download
 /// carries (`aio_shell::oneclick::with_runtime`).
 pub fn runtime_zip(rt: &Path) -> Result<Vec<u8>, String> {
