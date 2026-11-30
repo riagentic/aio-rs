@@ -91,6 +91,15 @@ pub async fn run(s: &mut Session, app: &str, out: &Path) -> Result<String, Strin
     write(app, &names, &handles, out)
 }
 
+/// The module a test in `tests/` takes `out` by (`tests/ui_names/mod.rs`,
+/// `/app/tests/names.rs`: `ui_names`, `names`), the last `tests` folder
+/// in its path; `None`: it is in none (pure).
+fn test_module(out: &Path) -> Option<String> {
+    let parts: Vec<&std::ffi::OsStr> = out.iter().collect();
+    let at = parts.iter().rposition(|p| *p == "tests")?;
+    parts.get(at + 1).map(|m| Path::new(m).with_extension("").display().to_string())
+}
+
 /// The test of the app's that mounts `root` (a component of crate
 /// `krate`) as its tests do and prints its names and handles (pure).
 pub fn written(krate: &str, root: &str) -> String {
@@ -142,8 +151,8 @@ fn write(app: &str, names: &[String], handles: &BTreeMap<String, Vec<String>>, o
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     std::fs::write(out, table(app, names, handles)).map_err(|e| format!("{}: {e}", out.display()))?;
-    let use_it = match out.strip_prefix("tests").ok().and_then(|p| p.iter().next()) {
-        Some(m) => format!("`mod {};` in a test of tests/", Path::new(m).with_extension("").display()),
+    let use_it = match test_module(out) {
+        Some(m) => format!("`mod {m};` in a test of tests/"),
         None => "include it in a test".into(),
     };
     Ok(format!(
@@ -169,6 +178,14 @@ pub(crate) mod tests {
     #[component]
     pub fn Shown() -> View {
         rsx! { button { "Save" } ul { li { "data-t": "row-1", "One " button { "Delete" } } } }
+    }
+
+    #[test]
+    fn the_table_says_the_module_a_test_takes_it_by() {
+        assert_eq!(test_module(Path::new("tests/ui_names/mod.rs")).as_deref(), Some("ui_names"));
+        assert_eq!(test_module(Path::new("/w/tests/app/tests/ui_names/mod.rs")).as_deref(), Some("ui_names"));
+        assert_eq!(test_module(Path::new("/w/app/tests/names.rs")).as_deref(), Some("names"));
+        assert_eq!(test_module(Path::new("/w/app/src/names.rs")), None);
     }
 
     #[test]
