@@ -201,6 +201,10 @@ the other needs:
 | What may go | what no installed app's record names; `am prune`, `ax prune` and both apps' once-a-day clean-up (30 days unused, under the entry's lock) agree |
 | When it was last used | `.aio-last-used` in the entry, an ISO time |
 
+A test holds them to it: aio's own code records and prunes beside aio-rs's on
+one store, and both plans must keep what the other's records name
+(`prune_aio`).
+
 A store left in `aio-rt/electron` by an earlier development build is
 moved: the first start (or `ax runtime`, `ax setup`, `ax prune`) moves
 what is there into aio's store, each entry under its lock: deleted when
