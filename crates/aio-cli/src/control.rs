@@ -25,7 +25,7 @@ pub const VERBS: &[&str] = &[
     "clients",
     "shot",
     "eval",
-    "profile",
+    "cpu",
     "surface",
     "trigger",
     "expect-ui",

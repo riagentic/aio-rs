@@ -1,4 +1,4 @@
-//! `ax profile <app> [secs]`: the app's window's JavaScript sampled for
+//! `ax cpu <app> [secs]`: the app's window's JavaScript sampled for
 //! `secs` seconds over the DevTools protocol (as `ax shot`), saved as a
 //! `.cpuprofile` DevTools opens (Performance, load profile), and said as the
 //! functions that took the most time themselves, each with its script and
@@ -67,7 +67,7 @@ pub fn summary(p: &Value) -> (f64, f64, Vec<Row>) {
     ((us(&p["endTime"]) - us(&p["startTime"])) / 1000.0, idle, rows)
 }
 
-/// What `ax profile` says of `p`, saved to `file` (pure).
+/// What `ax cpu` says of `p`, saved to `file` (pure).
 pub fn said(p: &Value, file: &Path, json: bool) -> String {
     let (span, idle, rows) = summary(p);
     let rows = &rows[..rows.len().min(TOP)];

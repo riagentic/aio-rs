@@ -15,6 +15,7 @@ mod cdp;
 mod check;
 mod components;
 mod control;
+mod cpu;
 mod create;
 mod credits;
 mod css;
@@ -48,7 +49,6 @@ mod places;
 mod platform;
 mod prebuilt;
 mod preview;
-mod profile;
 mod prune;
 mod record;
 mod release;
@@ -1816,7 +1816,7 @@ fn run(args: &[String]) -> Result<String, Fail> {
             let within = value("--wait").map(|_| wait()).transpose()?.unwrap_or(cdp::WAIT);
             shot::run(&out, (&at, window()?, within), (value("--selector"), has("--full"), size), base, tol, json)
         }
-        ("profile", [app, secs @ ..]) if secs.len() <= 1 => {
+        ("cpu", [app, secs @ ..]) if secs.len() <= 1 => {
             let span = match secs.first() {
                 Some(s) => s
                     .parse()
@@ -1827,9 +1827,9 @@ fn run(args: &[String]) -> Result<String, Fail> {
                 None => std::time::Duration::from_secs(5),
             };
             let t = t(app)?;
-            let out = value("--out").map_or_else(|| profile::default_file(&t.id), PathBuf::from);
+            let out = value("--out").map_or_else(|| cpu::default_file(&t.id), PathBuf::from);
             let at = reach(&t)?;
-            profile::run(&at, window()?, span, &out, json)
+            cpu::run(&at, window()?, span, &out, json)
         }
         ("eval", [app, expr]) => {
             let at = reach(&t(app)?)?;

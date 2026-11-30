@@ -34,7 +34,7 @@ buttons ([below](#ax-ui-the-visual-app-manager)).
 | Is the running process the code on disk? | `ax doctor` |
 | Where does it keep its data? | `ax data` |
 | What does it cost (memory, bytes sent)? | `ax heap`, `ax metrics`, `ax cost` |
-| Which of the window's functions take its time? | `ax profile` |
+| Which of the window's functions take its time? | `ax cpu` |
 | Make the files a person installs | `ax build`, `ax release` |
 | Find what types can't check | `ax lint` |
 | Where does this code run: the server, the window, the page? | `ax where` |
@@ -1608,10 +1608,10 @@ ax eval notes 'getComputedStyle(document.body).backgroundColor'
 ax eval notes 'document.querySelectorAll("li").length'
 ```
 
-### `ax profile`
+### `ax cpu`
 
 ```text
-ax profile <app> [secs] [--out file] [--cdp port] [--window n]
+ax cpu <app> [secs] [--out file] [--cdp port] [--window n]
 ```
 
 The window's JavaScript sampled for `secs` seconds (5 by default) by the
@@ -1625,7 +1625,7 @@ several call paths is one row. `--json`: `{file, ms, idle_ms, top:
 [{function, at, self_ms}]}`.
 
 ```sh
-ax profile game 10
+ax cpu game 10
 #  game-20261130-101500.cpuprofile (10.0 s, 71% idle; DevTools: Performance, load profile)
 #    self ms      %  function  (script:line)
 #     1840.2   18.4  drawMinimap  (aio-island/src/game.rs-L12.js:5145)

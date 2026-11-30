@@ -390,8 +390,8 @@ styles, a fetch from the page's origin;
 the window's DevTools protocol as for ax shot",
     ),
     v(
-        "profile",
-        "profile <app> [secs] [--out file] [--cdp port] [--window n]",
+        "cpu",
+        "cpu <app> [secs] [--out file] [--cdp port] [--window n]",
         "the window's JavaScript sampled for secs seconds (default 5; CDP
 Profiler), saved as a .cpuprofile DevTools opens (Performance, load
 profile; --out, default <id>-<time>.cpuprofile), then the 20 functions
@@ -1197,6 +1197,12 @@ mod tests {
         }
     }
 
+        // One verb a name: a second is never reached (its flags refused, its help the first's).
+        let mut names: Vec<&str> = VERBS.iter().map(|v| v.name).collect();
+        names.sort_unstable();
+        assert!(names.windows(2).all(|w| w[0] != w[1]), "a name twice: {names:?}");
+        assert_eq!(run("profile app --link"), ["profile", "--link", "--", "app"], "aio's am profile");
+        assert_eq!(run("cpu app 10"), ["cpu", "--", "app", "10"]);
     #[test]
     fn an_unknown_flag_is_refused_with_what_was_meant() {
         // aio am-unknown-flags: every gated verb refuses --zzz.
