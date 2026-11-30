@@ -42,6 +42,9 @@ pub enum Fix {
     Append(&'static str),
     /// No rewrite: a TODO line above each use.
     Todo,
+    /// `client!(T, reader)`'s reader gives what derefs to the state's
+    /// `Arc`: where an `Arc` is wanted, `Arc::clone(&reader())`.
+    Reader,
 }
 
 /// Every release with breaks, oldest first.
@@ -149,6 +152,26 @@ pub const RELEASES: &[Release] = &[
                 fix: Fix::Todo,
                 note: "`aio::kit::page_window` is private: keep a copy",
             },
+            Break {
+                item: "aio::client",
+                fix: Fix::Reader,
+                note: "the reader `client!` makes gives `aio::ui::Current`: where an `Arc` of the state is wanted, `Arc::clone(&reader())`",
+            },
+            Break {
+                item: "aio::web::storage::Doc",
+                fix: Fix::Todo,
+                note: "`aio::web::storage::Doc` isn't serde: `Doc::parse(&text)?`, `doc.text()`",
+            },
+            Break {
+                item: "aio::web::storage::Queued",
+                fix: Fix::Todo,
+                note: "`aio::web::storage::Queued` isn't serde: read and written in its `Doc` (`Doc::parse`, `doc.text()`)",
+            },
+            Break {
+                item: "aio::web::storage::Due",
+                fix: Fix::Todo,
+                note: "`aio::web::storage::Due` isn't serde: read and written in its `Doc` (`Doc::parse`, `doc.text()`)",
+            },
         ],
     },
 ];
@@ -187,38 +210,55 @@ pub struct Rewrite {
     pub diff: String,
 }
 
-/// `text`, a Rust file, with `breaks` applied (pure). Err (never
-/// expected): the rewrite wouldn't parse, nothing changed.
-pub fn rewrite(text: &str, breaks: &[(&'static Release, &'static Break)]) -> Result<Rewrite, String> {
-    // A file that never names an item's last segment, as a whole word, is left unread.
+/// [`rewrite_in`] with the readers of `text` alone.
+#[cfg(test)]
+fn rewrite(text: &str, breaks: &[(&'static Release, &'static Break)]) -> Result<Rewrite, String> {
+    rewrite_in(text, breaks, &[])
+}
+
+/// The readers `client!` makes in `text` ([`Fix::Reader`]): their names.
+pub fn readers(text: &str) -> Vec<String> {
+    match text.contains("client") {
+        true => Scan::of(text).map(|f| f.readers()).unwrap_or_default(),
+        false => vec![],
+    }
+}
+
+/// `text`, a Rust file, with `breaks` applied (pure), the readers other
+/// files of the app make (`readers`) too. Err (never expected): the
+/// rewrite wouldn't parse, nothing changed.
+fn rewrite_in(
+    text: &str,
+    breaks: &[(&'static Release, &'static Break)],
+    readers: &[String],
+) -> Result<Rewrite, String> {
+    // A file that never names an item's last segment (a reader, for its
+    // row), as a whole word, is left unread.
     let word = |c: char| c.is_alphanumeric() || c == '_';
-    let named = |b: &Break| {
-        let n = b.item.rsplit("::").next().unwrap_or(b.item);
+    let has = |n: &str| {
         text.match_indices(n).any(|(i, _)| !text[..i].ends_with(word) && !text[i + n.len()..].starts_with(word))
+    };
+    let named = |b: &Break| {
+        has(b.item.rsplit("::").next().unwrap_or(b.item))
+            || matches!(b.fix, Fix::Reader) && readers.iter().any(|r| has(r))
     };
     let breaks: Vec<_> = breaks.iter().filter(|(_, b)| named(b)).collect();
     if breaks.is_empty() {
         return Ok(Rewrite { text: text.into(), changes: vec![], diff: String::new() });
     }
     let unchanged = || Ok(Rewrite { text: text.into(), changes: vec![], diff: String::new() });
-    let Ok(ts) = text.parse::<TokenStream>() else { return unchanged() };
-    let mut f = Scan::new(text);
-    f.flatten(ts, false);
-    f.defs();
-    f.bindings();
-    f.paths = f.find_paths();
-    for l in &f.leaves {
-        let names: Vec<String> = l.path.iter().map(|s| s.0.clone()).collect();
-        match &l.local {
-            _ if l.glob => f.globs.push(names),
-            Some(n) if n != "_" => f.aliases.entry(n.clone()).or_default().push(names),
-            _ => {}
-        }
-    }
+    let Some(f) = Scan::of(text) else { return unchanged() };
     let mut out = Out::default();
     for &&(r, b) in &breaks {
         f.leaves_of(r, b, &mut out);
         f.paths_of(r, b, &mut out);
+        if let Fix::Reader = b.fix {
+            let mut names = f.readers();
+            names.extend(readers.iter().cloned());
+            names.sort();
+            names.dedup();
+            names.iter().for_each(|n| f.reader_uses(r, b, n, &mut out));
+        }
     }
     let (new, diff) = apply(text, &f.lines, out.edits)?;
     if new != text
@@ -326,6 +366,25 @@ fn starts(full: &[String], item: &[&str]) -> bool {
 }
 
 impl<'a> Scan<'a> {
+    /// `text` read: its tokens, `use`s, items, bindings and paths.
+    fn of(text: &'a str) -> Option<Self> {
+        let ts = text.parse::<TokenStream>().ok()?;
+        let mut f = Scan::new(text);
+        f.flatten(ts, false);
+        f.defs();
+        f.bindings();
+        f.paths = f.find_paths();
+        for l in &f.leaves {
+            let names: Vec<String> = l.path.iter().map(|s| s.0.clone()).collect();
+            match &l.local {
+                _ if l.glob => f.globs.push(names),
+                Some(n) if n != "_" => f.aliases.entry(n.clone()).or_default().push(names),
+                _ => {}
+            }
+        }
+        Some(f)
+    }
+
     fn new(text: &'a str) -> Self {
         let lines = std::iter::once(0).chain(text.match_indices('\n').map(|(i, _)| i + 1)).collect();
         Scan {
@@ -907,6 +966,183 @@ impl<'a> Scan<'a> {
         }
     }
 
+    /// The readers this file's `aio::client!(T, reader)` make.
+    fn readers(&self) -> Vec<String> {
+        let mut out = vec![];
+        for (start, seg) in &self.paths {
+            let names: Vec<String> = seg.iter().filter_map(|&i| self.ident(i).map(String::from)).collect();
+            let end = *seg.last().expect("a path has a segment");
+            let client =
+                self.resolve(&names, seg[0] != *start).is_ok_and(|c| c.iter().any(|(f, ..)| f == &["aio", "client"]));
+            if !client
+                || !self.punct(end + 1, '!')
+                || !matches!(self.toks.get(end + 2).map(|t| &t.tok), Some(Tok::Open(_)))
+            {
+                continue;
+            }
+            // `T, reader`: the name after a top-level comma that ends an argument.
+            let (open, close) = (end + 2, self.close[&(end + 2)]);
+            let depth = self.depths();
+            let read = (open + 1..close).find(|&j| {
+                depth[j] == depth[open] + 1
+                    && self.punct(j, ',')
+                    && self.ident(j + 1).is_some()
+                    && (j + 2 == close || self.punct(j + 2, ','))
+            });
+            out.extend(read.and_then(|j| self.ident(j + 1)).map(String::from));
+        }
+        out
+    }
+
+    /// A type at tokens `from..to` that is an `Arc<..>`: the path as written.
+    fn arc(&self, from: usize, to: usize) -> Option<&str> {
+        let seg = self.path_at(from);
+        let last = *seg.last()?;
+        (last + 1 < to && self.ident(last) == Some("Arc") && self.punct(last + 1, '<'))
+            .then(|| &self.text[self.toks[from].at..self.toks[last].end])
+    }
+
+    /// The type of parameter `k` of the file's one `fn name` (a receiver
+    /// counted when `method`): its tokens; None when the file has no such
+    /// `fn`, or more than one.
+    fn param(&self, depth: &[usize], name: &str, k: usize, method: bool) -> Option<(usize, usize)> {
+        let defs: Vec<usize> =
+            (1..self.toks.len()).filter(|&j| self.ident(j - 1) == Some("fn") && self.ident(j) == Some(name)).collect();
+        let [def] = defs[..] else { return None };
+        let open = self
+            .next_at(depth, def + 1, depth[def], |j| matches!(self.toks[j].tok, Tok::Open(Delimiter::Parenthesis)))?;
+        let close = self.close[&open];
+        let commas: Vec<usize> =
+            (open + 1..close).filter(|&j| depth[j] == depth[open] + 1 && self.punct(j, ',')).collect();
+        let bounds: Vec<(usize, usize)> = std::iter::once(open)
+            .chain(commas.iter().copied())
+            .zip(commas.iter().copied().chain(std::iter::once(close)))
+            .map(|(a, b)| (a + 1, b))
+            .filter(|(a, b)| a < b)
+            .collect();
+        let receiver = bounds.first().is_some_and(|&(a, b)| (a..b).any(|j| self.ident(j) == Some("self")));
+        let (a, b) = *bounds.get(k + usize::from(method && receiver))?;
+        let colon = (a..b)
+            .find(|&j| depth[j] == depth[open] + 1 && self.punct(j, ':') && !self.colons(j) && !self.colons(j - 1))?;
+        Some((colon + 1, b))
+    }
+
+    /// Each call of reader `name` in the file where an `Arc` is wanted
+    /// (bound to an `Arc<..>` type, passed for a parameter of one of the
+    /// file's `fn`s that is one): `Arc::clone(&name())`; where that can't
+    /// be told (passed to a `fn` the file doesn't have, `name().clone()`
+    /// kept), a TODO.
+    fn reader_uses(&self, r: &Release, b: &'static Break, name: &str, out: &mut Out) {
+        if self.local.contains(name) {
+            return; // the file's own `fn name`: not the reader
+        }
+        let depth = self.depths();
+        let what = format!(
+            "`{name}()` gives `aio::ui::Current` and `{name}().clone()` the views' handle: where an `Arc` of the state is wanted, `Arc::clone(&{name}())`"
+        );
+        for i in 0..self.toks.len() {
+            let empty = matches!(self.toks.get(i + 1).map(|t| &t.tok), Some(Tok::Open(Delimiter::Parenthesis)))
+                && self.close[&(i + 1)] == i + 2;
+            if self.ident(i) != Some(name)
+                || !empty
+                || self.toks[i].used
+                || self.sites.contains(&i)
+                || self.bound_at(i, name)
+            {
+                continue;
+            }
+            // From the path's first segment (`crate::todo()`).
+            let mut s = i;
+            while s >= 3 && self.colons(s - 2) && self.ident(s - 3).is_some() {
+                s -= 3;
+            }
+            if s > 0
+                && (self.punct(s - 1, '.')
+                    || self.ident(s - 1).is_some_and(|w| w == "fn")
+                    || (s >= 2 && self.colons(s - 2)))
+            {
+                continue;
+            }
+            let mut e = i + 2;
+            let cloned = self.punct(e + 1, '.')
+                && self.ident(e + 2) == Some("clone")
+                && matches!(self.toks.get(e + 3).map(|t| &t.tok), Some(Tok::Open(Delimiter::Parenthesis)))
+                && self.close[&(e + 3)] == e + 4;
+            if cloned {
+                e += 4;
+            }
+            let d = depth[s];
+            let after_ok = |c: &[char]| {
+                c.iter().any(|&c| self.punct(e + 1, c))
+                    || matches!(self.toks.get(e + 1).map(|t| &t.tok), Some(Tok::Close(Delimiter::Parenthesis)) if c.contains(&')'))
+            };
+            let line = self.line(self.toks[i].at);
+            // `let x: Arc<T> = name();`
+            let assigned = s >= 1
+                && matches!(self.toks[s - 1].tok, Tok::Punct('=', Spacing::Alone))
+                && !(s >= 2 && matches!(self.toks[s - 2].tok, Tok::Punct('=' | '<' | '>' | '!', Spacing::Joint)))
+                && after_ok(&[';']);
+            let wanted: Option<Option<(usize, usize)>> = if assigned {
+                let let_at = (0..s - 1)
+                    .rev()
+                    .take_while(|&j| {
+                        depth[j] >= d
+                            && !(depth[j] == d
+                                && (self.punct(j, ';') || matches!(self.toks[j].tok, Tok::Open(_) | Tok::Close(_))))
+                    })
+                    .find(|&j| depth[j] == d && self.ident(j) == Some("let"));
+                let_at.map(|l| {
+                    (l + 1..s - 1)
+                        .find(|&j| depth[j] == d && self.punct(j, ':') && !self.colons(j) && !self.colons(j - 1))
+                        .map(|c| (c + 1, s - 1))
+                })
+            } else if s >= 1
+                && (self.punct(s - 1, ',') || matches!(self.toks[s - 1].tok, Tok::Open(Delimiter::Parenthesis)))
+                && after_ok(&[',', ')'])
+            {
+                // An argument: of which call, which one.
+                let open = (0..s).rev().find(|&j| depth[j] + 1 == d && matches!(self.toks[j].tok, Tok::Open(_)));
+                match open {
+                    Some(o)
+                        if matches!(self.toks[o].tok, Tok::Open(Delimiter::Parenthesis))
+                            && o >= 1
+                            && self.ident(o - 1).is_some() =>
+                    {
+                        let k = (o + 1..s).filter(|&j| depth[j] == d && self.punct(j, ',')).count();
+                        let method = o >= 2 && self.punct(o - 2, '.');
+                        let callee = self.ident(o - 1).unwrap_or_default();
+                        match self.param(&depth, callee, k, method) {
+                            Some(ty) => Some(Some(ty)),
+                            None => {
+                                self.todo(out, self.toks[s].at, r, b, &what, line);
+                                continue;
+                            }
+                        }
+                    }
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            match wanted {
+                Some(Some((a, z))) => {
+                    if let Some(arc) = self.arc(a, z) {
+                        let call = &self.text[self.toks[s].at..self.toks[i + 2].end];
+                        out.edits.push(Edit {
+                            at: self.toks[s].at,
+                            end: self.toks[e].end,
+                            new: format!("{arc}::clone(&{call})"),
+                            first: false,
+                        });
+                        out.changes.push(Change { line, item: b.item, version: r.version, done: true });
+                    }
+                }
+                _ if cloned => self.todo(out, self.toks[s].at, r, b, &what, line),
+                _ => {}
+            }
+        }
+    }
+
     /// `Item { old: .. }` (rsx!): `new`; a TODO when both are given.
     fn prop(&self, out: &mut Out, r: &Release, b: &'static Break, at: usize, (old, new): (&str, &str), line: usize) {
         if !matches!(self.toks.get(at + 1).map(|t| &t.tok), Some(Tok::Open(Delimiter::Brace))) {
@@ -1068,10 +1304,18 @@ pub fn plan(root: &Path, breaks: &[(&'static Release, &'static Break)]) -> (Vec<
     if breaks.is_empty() {
         return (plan, refused);
     }
-    for path in crate::pin::rust_files(root) {
-        let Ok(old) = std::fs::read_to_string(&path) else { continue };
+    let files: Vec<_> = crate::pin::rust_files(root)
+        .into_iter()
+        .filter_map(|p| std::fs::read_to_string(&p).ok().map(|t| (p, t)))
+        .collect();
+    // A reader `client!` makes in one file is called in the others.
+    let readers: Vec<String> = match breaks.iter().any(|(_, b)| matches!(b.fix, Fix::Reader)) {
+        true => files.iter().flat_map(|(_, t)| readers(t)).collect(),
+        false => vec![],
+    };
+    for (path, old) in files {
         let rel = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
-        match rewrite(&old, breaks) {
+        match rewrite_in(&old, breaks, &readers) {
             Ok(new) if !new.changes.is_empty() => plan.push(Planned { path, rel, old, new }),
             Ok(_) => {}
             Err(e) => refused.push(format!("{rel}: {e}")),
@@ -1179,7 +1423,8 @@ mod tests {
             match b.fix {
                 // The old path may stay a minor, deprecated.
                 Fix::Path(to) => assert!(api.contains(to), "{}", b.item),
-                Fix::Todo => {}
+                // A macro, unlisted.
+                Fix::Todo | Fix::Reader => {}
                 _ => assert!(api.contains(b.item), "{}", b.item),
             }
         }
@@ -1309,6 +1554,61 @@ mod tests {
             ),
             "fn f() {\nlet theme = aio::kit::theme_css(aio::hue!()) + aio::kit::theme::LOOK;\nlet n = (aio::kit::theme_css(1) + aio::kit::theme::LOOK).len();\nuse_css!(s, &(aio::kit::theme_css(2) + aio::kit::theme::LOOK); \"a.css\")\n}"
         );
+    }
+
+    /// `client!`'s reader is rewritten only where an `Arc` is wanted, a
+    /// TODO only where that can't be told, nothing elsewhere.
+    #[test]
+    fn a_reader_becomes_an_arc_only_where_one_is_wanted() {
+        let todo = |indent: &str| {
+            format!(
+                "{indent}// TODO(aio-rs 0.6.0): `todo()` gives `aio::ui::Current` and `todo().clone()` the views' handle: where an `Arc` of the state is wanted, `Arc::clone(&todo())` ({TODO})\n"
+            )
+        };
+        let t = "use std::sync::Arc;\naio::client!(Todo, todo);\nfn keep(s: Arc<Todo>) {}\nfn show(t: &Todo, n: u8) {}\nstruct S;\nimpl S {\n    fn take(&self, s: Arc<Todo>) {}\n}\nfn f(x: S) {\n    let a: Arc<Todo> = todo();\n    let b: std::sync::Arc<Todo> = todo().clone();\n    keep(todo());\n    keep(todo().clone());\n    x.take(todo());\n    show(&todo(), 1);\n    let n = todo().items.len();\n    let t: Todo = todo().as_ref().clone();\n    let c = todo().clone();\n    log(todo());\n    println!(\"{:?}\", todo());\n}\n";
+        let want = format!(
+            "use std::sync::Arc;\naio::client!(Todo, todo);\nfn keep(s: Arc<Todo>) {{}}\nfn show(t: &Todo, n: u8) {{}}\nstruct S;\nimpl S {{\n    fn take(&self, s: Arc<Todo>) {{}}\n}}\nfn f(x: S) {{\n    let a: Arc<Todo> = Arc::clone(&todo());\n    let b: std::sync::Arc<Todo> = std::sync::Arc::clone(&todo());\n    keep(Arc::clone(&todo()));\n    keep(Arc::clone(&todo()));\n    x.take(Arc::clone(&todo()));\n    show(&todo(), 1);\n    let n = todo().items.len();\n    let t: Todo = todo().as_ref().clone();\n{}    let c = todo().clone();\n{}    log(todo());\n    println!(\"{{:?}}\", todo());\n}}\n",
+            todo("    "),
+            todo("    ")
+        );
+        assert_eq!(fixed(t), want);
+        let r = rewrite(t, &between("0.5.0", None)).unwrap();
+        assert_eq!(r.changes.iter().filter(|c| c.done).count(), 5);
+        // The invocation alone, a name the file binds or defines: nothing.
+        for t in [
+            "aio::client!(Todo, todo);\n",
+            "use aio::client;\nclient!(Todo<A, B>, todo, at);\nfn f(todo: fn() -> Arc<Todo>) {\n    let a: Arc<Todo> = todo();\n}\n",
+            "aio::client!(Todo, todo);\nfn todo() -> Arc<Todo> {\n    x()\n}\nfn f() {\n    let a: Arc<Todo> = todo();\n}\n",
+        ] {
+            assert_eq!(fixed(t), t);
+        }
+        assert_eq!(readers("use aio::client;\nclient!(Todo<A, B>, todo, at);\n"), ["todo"]);
+        // A view in another file calls the reader one file makes.
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("main.rs"), "aio::client!(Todo, todo);\n").unwrap();
+        let view = "use crate::prelude::*;\nfn v() {\n    let s: Arc<Todo> = todo();\n}\n";
+        std::fs::write(d.path().join("view.rs"), view).unwrap();
+        let plan = plan(d.path(), &between("0.5.0", None)).0;
+        assert_eq!(plan.len(), 1);
+        assert_eq!(plan[0].new.text, view.replace("= todo()", "= Arc::clone(&todo())"));
+    }
+
+    /// A document read by serde: no rewrite can make its change safely.
+    #[test]
+    fn a_stored_document_is_a_todo_line() {
+        let line = |what: &str| format!("// TODO(aio-rs 0.6.0): {what} ({TODO})");
+        let t = "use aio::web::storage::{Doc, Due};\nfn f(t: &str) -> Doc {\n    serde_json::from_str::<Doc>(t).unwrap()\n}\n";
+        let r = rewrite(t, &between("0.5.0", None)).unwrap();
+        assert_eq!(r.changes.len(), 4, "the use, both names, the read: {}", r.text);
+        assert!(
+            r.text.contains(&format!(
+                "    {}\n    serde_json",
+                line("`aio::web::storage::Doc` isn't serde: `Doc::parse(&text)?`, `doc.text()`")
+            )),
+            "{}",
+            r.text
+        );
+        assert_eq!(fixed(&r.text), r.text);
     }
 
     #[test]
