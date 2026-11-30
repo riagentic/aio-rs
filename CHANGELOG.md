@@ -1284,6 +1284,14 @@ version may break things.
   CPU, over the whole ones of the same name: a bundle uploaded after it
   reached that CPU's phones only. The bundle and the universal APK are
   made by a build of every CPU type alone.
+- A synced copy sending a long queue on a new link still replayed the
+  whole queue for each answer when the answer wasn't the call's own
+  replay: any call that takes the server's random number, id or time.
+  200 such calls ran 20 499 times on the copy (350 took over 10 s on a
+  loaded machine); now an answer leaves what's shown to be made again
+  once it is read, the frames that wait already are taken in one go and
+  the listeners told once after them, and a copy nobody listens to
+  never makes it: 200 calls run at most 600 times.
 - A synced copy's `on_conflict` could miss a server change that came
   while a call was being made: the call was sent before the copy showed
   it, and a change taken in between was met against the copy without

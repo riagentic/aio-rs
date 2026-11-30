@@ -143,7 +143,12 @@ struct Copy {
     view: Value,
     confirmed: St,
     pending: Vec<Arc<Pending>>,
+    /// What's shown ([`Copy::fresh`] reads it): made again when `stale`.
     shown: St,
+    /// A server answer changed what `shown` is made of: it is made again
+    /// once read, so a burst of answers costs one replay of the queue,
+    /// not one per answer.
+    stale: bool,
     /// Who the waiting calls are by.
     by: By,
     /// The server's view (and state) the oldest waiting call was made on.
@@ -176,6 +181,7 @@ impl Copy {
             confirmed: st.clone(),
             pending,
             shown: st,
+            stale: false,
             by,
             base,
             merges: Vec::new(),
@@ -207,6 +213,7 @@ impl Copy {
     /// (one that no longer applies is skipped; the server will refuse it),
     /// the fields of [`Remote::merge`] both changed shown merged.
     fn reshow(&mut self) {
+        self.stale = false;
         if self.pending.is_empty() {
             self.base = None;
         }
@@ -232,6 +239,14 @@ impl Copy {
             }
             _ => st,
         };
+    }
+
+    /// What's shown, made again first if a server answer left it stale.
+    fn fresh(&mut self) -> &St {
+        if self.stale {
+            self.reshow();
+        }
+        &self.shown
     }
 
     /// The calls still waiting, replayed on `from`: `from` itself when
@@ -260,7 +275,7 @@ impl Copy {
         self.confirmed = next;
         self.ran(op);
         if !stands {
-            self.reshow();
+            self.stale = true;
         }
     }
 
@@ -275,11 +290,11 @@ impl Copy {
     /// Before a server view comes: what to check it against for conflicts
     /// (its view, what it shows), unless no call waits or `own` is one of them
     /// (the change is its own).
-    fn before(&self, own: &Value) -> Option<(Value, Value)> {
+    fn before(&mut self, own: &Value) -> Option<(Value, Value)> {
         if self.pending.is_empty() || self.pending.iter().any(|p| own.as_str() == Some(p.op.as_str())) {
             return None;
         }
-        Some((self.view.clone(), self.shown.to_json().ok()?))
+        Some((self.view.clone(), self.fresh().to_json().ok()?))
     }
 }
 
@@ -728,6 +743,10 @@ impl std::error::Error for WrongKey {}
 /// A server fn call's answer to come, and whether a person is deciding.
 type Running = (tokio::sync::oneshot::Sender<Result<Value>>, tokio::sync::watch::Sender<bool>);
 
+/// At most this many frames that wait already are taken before the
+/// listeners are told ([`Inner::bursting`]).
+const BURST: usize = 256;
+
 struct Inner {
     /// Its cell's constants.
     kind: &'static Kind,
@@ -764,6 +783,9 @@ struct Inner {
     rtt: std::sync::atomic::AtomicU64,
     listeners: Mutex<Vec<Listener>>,
     in_order: crate::handle::InOrder,
+    /// The reader takes frames that wait already: the listeners are told
+    /// once after them ([`RawRemote::change`]).
+    bursting: AtomicBool,
     refusals: Mutex<Vec<Refusal>>,
     tells: Mutex<Vec<crate::tell::Show>>,
     syncs: Mutex<Vec<OnSync>>,
@@ -1076,6 +1098,7 @@ impl RawRemote {
             rtt: Default::default(),
             listeners: Mutex::default(),
             in_order: crate::handle::InOrder::default(),
+            bursting: AtomicBool::new(false),
             refusals: Mutex::default(),
             tells: Mutex::default(),
             syncs: Mutex::default(),
@@ -1310,22 +1333,47 @@ impl RawRemote {
                 }
             }
         };
-        let reader = async {
-            while let Some(Ok(f)) = stream.next().await {
-                seen();
-                match f {
-                    Msg::Text(t) => match serde_json::from_str::<Value>(&t) {
-                        Ok(m) => self.take(m),
-                        Err(_) => break,
-                    },
-                    Msg::Pong(p) => {
-                        if let Ok(sent) = <[u8; 8]>::try_from(&p[..]) {
-                            let us = (start.elapsed().as_micros() as u64).saturating_sub(u64::from_be_bytes(sent));
-                            self.inner.rtt.store((us / 1000).max(1), Ordering::Relaxed);
-                        }
+        // One frame taken: false when the link is done.
+        let take = |f: Msg| {
+            seen();
+            match f {
+                Msg::Text(t) => match serde_json::from_str::<Value>(&t) {
+                    Ok(m) => self.take(m),
+                    Err(_) => return false,
+                },
+                Msg::Pong(p) => {
+                    if let Ok(sent) = <[u8; 8]>::try_from(&p[..]) {
+                        let us = (start.elapsed().as_micros() as u64).saturating_sub(u64::from_be_bytes(sent));
+                        self.inner.rtt.store((us / 1000).max(1), Ordering::Relaxed);
                     }
-                    Msg::Ping(_) => {}
-                    Msg::Close(..) => break,
+                }
+                Msg::Ping(_) => {}
+                Msg::Close(..) => return false,
+            }
+            true
+        };
+        let reader = async {
+            use futures_util::FutureExt;
+            while let Some(Ok(f)) = stream.next().await {
+                // The frames that wait already (a queue's answers after a
+                // reconnect), taken in one go: what's shown is made again
+                // and told once after them, not after each.
+                self.inner.bursting.store(true, Ordering::SeqCst);
+                let mut open = take(f);
+                for _ in 0..BURST {
+                    if !open {
+                        break;
+                    }
+                    match stream.next().now_or_never() {
+                        None => break,
+                        Some(Some(Ok(f))) => open = take(f),
+                        Some(_) => open = false,
+                    }
+                }
+                self.inner.bursting.store(false, Ordering::SeqCst);
+                self.tell();
+                if !open {
+                    break;
                 }
             }
         };
@@ -1393,7 +1441,7 @@ impl RawRemote {
             Some("patch") => {
                 let (prev, seq) = (m["prev"].as_u64().unwrap_or(0), m["seq"].as_u64().unwrap_or(0));
                 let (mine, view, before, paths) = {
-                    let c = lock(&self.inner.copy);
+                    let mut c = lock(&self.inner.copy);
                     (c.seq, c.view.clone(), c.before(&m["op"]), c.paths.clone())
                 };
                 if seq <= mine {
@@ -1433,7 +1481,7 @@ impl RawRemote {
                     let n = c.pending.len();
                     c.pending.retain(|p| p.op != op);
                     if c.pending.len() != n {
-                        c.reshow();
+                        c.stale = true;
                     }
                 });
                 if let (Err(e), Some(method)) = (&r, &method) {
@@ -1592,17 +1640,25 @@ impl RawRemote {
                 s.put(*owner, c.saved());
             }
         }
-        self.tell();
+        // In a burst the reader tells once, after it (the newest state).
+        if !self.inner.bursting.load(Ordering::SeqCst) {
+            self.tell();
+        }
     }
 
     /// Show the listeners the state: it changed, or the link went up or down.
     fn tell(&self) {
-        self.inner.in_order.tell(|| crate::handle::tell_all(&self.inner.listeners, &self.state()));
+        self.inner.in_order.tell(|| {
+            // Nobody listening: what's shown isn't made again for no one.
+            if !lock(&self.inner.listeners).is_empty() {
+                crate::handle::tell_all(&self.inner.listeners, &self.state());
+            }
+        });
     }
 
     /// What the client shows: confirmed + its calls still waiting.
     pub(crate) fn state(&self) -> St {
-        lock(&self.inner.copy).shown.clone()
+        lock(&self.inner.copy).fresh().clone()
     }
 
     /// The server's state as last heard.
@@ -1864,7 +1920,7 @@ impl RawRemote {
                 // Sent as is: the server alone runs it (and may refuse it).
                 true => (Value::Null, None),
                 false => {
-                    let mut next = c.shown.dup();
+                    let mut next = c.fresh().dup();
                     let out = crate::store::apply_guarded(own(&mut next), &cx, method, args.clone())
                         .map_err(Rejected::from)?;
                     next.check()?;

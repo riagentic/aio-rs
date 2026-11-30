@@ -1665,6 +1665,52 @@ async fn another_users_calls_that_cant_be_kept_aside_are_never_saved_over() {
     assert!(kept.len() == 1 && std::fs::read_to_string(&kept[0]).unwrap().contains("made as ana"));
 }
 
+/// How often [`Rolls::roll`] ran, on the copy and on its server.
+static ROLLED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+#[cell(shared)]
+pub struct Rolls {
+    pub rolls: Vec<u64>,
+}
+
+#[methods]
+impl Rolls {
+    /// The server's number is never the one predicted: no answer is what
+    /// the copy's replay of the call makes.
+    #[client]
+    pub fn roll(&mut self, cx: &Cx) -> Result {
+        ROLLED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.rolls.push(cx.rand());
+        Ok(())
+    }
+}
+
+/// A long queue sent on a new link costs work in step with it, not with
+/// its square: an answer that isn't the call's replay leaves what's shown
+/// to be made again once read, not each time (a loaded machine took over
+/// 10 s to take 350 answers when each replayed the whole queue).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_queue_sent_on_a_new_link_is_never_replayed_once_per_answer() {
+    use std::sync::atomic::Ordering;
+    const N: usize = 200;
+    let h = Handle::<Rolls>::memory();
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap().to_string();
+    tokio::spawn(serve(h.clone(), l, "secret".into()));
+    let dir = tempfile::tempdir().unwrap();
+    let (r, _) = Remote::<Rolls>::connect_later(None, "ana", &dir.path().join("copy.json")).await.unwrap();
+    for _ in 0..N {
+        r.roll().unwrap();
+    }
+    ROLLED.store(0, Ordering::SeqCst);
+    r.relink(aio::sync::Link { addr, token: "secret".into(), root: None });
+    until_long("all confirmed", || r.pending() == 0).await;
+    // Each call: once on the server, once checked against its answer.
+    let ran = ROLLED.load(Ordering::SeqCst);
+    assert!(ran <= 3 * N, "{ran} runs of {N} calls");
+    assert_eq!(r.state().rolls, h.state().rolls, "what's shown is the server's");
+}
+
 /// Calls made while another user's waiting calls are being kept aside are
 /// never dropped with them: each is sent, or refused and said.
 #[tokio::test(flavor = "multi_thread")]
