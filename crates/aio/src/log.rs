@@ -335,15 +335,18 @@ type Back = i32;
 #[cfg(windows)]
 type Back = (usize, std::os::windows::io::OwnedHandle);
 
-fn tee() -> std::sync::MutexGuard<'static, Option<(std::thread::JoinHandle<()>, Back)>> {
-    static T: std::sync::Mutex<Option<(std::thread::JoinHandle<()>, Back)>> = std::sync::Mutex::new(None);
+type Copier = std::thread::JoinHandle<String>;
+
+fn tee() -> std::sync::MutexGuard<'static, Option<(Copier, Back)>> {
+    static T: std::sync::Mutex<Option<(Copier, Back)>> = std::sync::Mutex::new(None);
     T.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// The copier: each line to the terminal (when there is one, its level
 /// word coloured when `paint`) and the log; repeats collapsed, and the run's
-/// errors and warnings counted on the last line.
-fn copy(pipe: File, mut term: Option<impl Write>, paint: bool, mut log: Sinks, brief: bool) {
+/// errors and warnings counted on the last line. Its answer: the last line
+/// it read.
+fn copy(pipe: File, mut term: Option<impl Write>, paint: bool, mut log: Sinks, brief: bool) -> String {
     let (mut repeats, mut tally) = (Repeats::default(), Tally::default());
     ERRORS.store(0, Relaxed);
     let mut brief = BriefBoot { on: brief, rows: vec![] };
@@ -367,7 +370,7 @@ fn copy(pipe: File, mut term: Option<impl Write>, paint: bool, mut log: Sinks, b
     // as best it can be, never the copier's end (its pipe would close, and
     // the next write to stderr panic). A line is cut at `MAX_LINE`.
     let mut r = io::BufReader::new(pipe);
-    let mut line = Vec::new();
+    let (mut line, mut last) = (Vec::new(), String::new());
     loop {
         line.clear();
         match io::Read::take(&mut r, MAX_LINE as u64).read_until(b'\n', &mut line) {
@@ -405,6 +408,7 @@ fn copy(pipe: File, mut term: Option<impl Write>, paint: bool, mut log: Sinks, b
         }
         tally.count(&line);
         ERRORS.store(tally.errors, Relaxed);
+        last.clone_from(&line);
         repeats.next(line).iter().for_each(|l| out(Some(l)));
         // Nothing more written yet: the app is quiet (a boot report, said in
         // one write by `boot::say`, has all its rows here).
@@ -414,6 +418,7 @@ fn copy(pipe: File, mut term: Option<impl Write>, paint: bool, mut log: Sinks, b
     }
     repeats.end().iter().chain(&tally.said()).for_each(|l| out(Some(l)));
     out(None);
+    last
 }
 
 /// Read past the rest of a line, its `\n` too: how many bytes it had.
@@ -841,6 +846,29 @@ fn finish_at_exit() {
     ONCE.call_once(|| _ = unsafe { atexit(at_exit) });
 }
 
+/// The last line written to stderr, once the copier is done.
+static LAST: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// The error `main` returned, as Rust printed it (`Error: …`): the last line
+/// on stderr when it starts so. Read it after [`finish`], at exit (what
+/// `aio_shell` shows a desktop app's user).
+#[doc(hidden)]
+pub fn main_error() -> Option<String> {
+    error_line(&LAST.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+/// `last` when it is the error `main` returned (pure).
+fn error_line(last: &str) -> Option<String> {
+    last.starts_with("Error: ").then(|| last.to_string())
+}
+
+/// The copier's answer, kept for [`main_error`].
+fn ended(copier: Copier) {
+    if let Ok(last) = copier.join() {
+        *LAST.lock().unwrap_or_else(|e| e.into_inner()) = last;
+    }
+}
+
 /// Write out every line still on its way to the log, then send stderr
 /// straight to the terminal again. Call it last before exiting: a stop or
 /// crash reason is the last line, and must not be lost.
@@ -870,7 +898,7 @@ fn finish_by(wait: Option<std::time::Duration>) {
         drop(back.1);
     }
     let Some(wait) = wait else {
-        _ = copier.join();
+        ended(copier);
         return;
     };
     let end = std::time::Instant::now() + wait;
@@ -878,7 +906,7 @@ fn finish_by(wait: Option<std::time::Duration>) {
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
     if copier.is_finished() {
-        _ = copier.join();
+        ended(copier);
     }
 }
 
@@ -902,6 +930,25 @@ mod tests {
             .collect();
         assert!(all.contains("[app] after"), "{all}");
         assert!(all.contains("\u{fffd}\u{fffd}b") && !all.contains('\r'), "{all:?}");
+    }
+
+    /// The copier answers with the last line it read: `main`'s error when
+    /// Rust printed one last, never an error said before other lines.
+    #[test]
+    fn the_last_line_tells_mains_error() {
+        let d = tempfile::tempdir().unwrap();
+        let logs = d.path().join("logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        let copied = |text: &str| {
+            let input = d.path().join("in");
+            std::fs::write(&input, text).unwrap();
+            let sinks = super::Sinks::open(&logs).unwrap();
+            super::error_line(&super::copy(std::fs::File::open(&input).unwrap(), None::<Vec<u8>>, false, sinks, false))
+        };
+        let e = r#"Error: Custom { kind: Other, error: "disk full" }"#;
+        assert_eq!(copied(&format!("INFO  [aio] booting\n{e}\n")).as_deref(), Some(e));
+        assert_eq!(copied(&format!("{e}\nINFO  [aio] went on\n")), None);
+        assert_eq!(copied(""), None);
     }
 
     /// A line with no end in sight (a child dumping a blob to stderr) is

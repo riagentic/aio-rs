@@ -1192,6 +1192,14 @@ version may break things.
   (`CARGO_TRIM_PATHS_*` is set to none for every build script) and a
   `CFLAGS` prefix map would rerun every C build on another machine;
   MSVC has none.
+- A desktop app that stops on an error says so on screen: opened from
+  its icon (no terminal), a release build that can't start or whose
+  `main` returns an error shows the OS's own message (Windows' message
+  box, a macOS alert, the Linux GTK dialog) with the reason and its log's
+  path, where it used to vanish with the reason only in its log. Never
+  with a terminal, under a supervisor, in a smoke test, in Windows'
+  session 0 or with `AIORT_DIALOG=none`
+  ([production](docs/debugging/production.md#an-error-that-stops-it-on-screen)).
 - An uninstall (`uninstall.sh`, Windows' `--uninstall` from Settings ›
   Apps, `ax remove`) takes the app's cache too (aio-rt's `cache/<id>`,
   what the app makes again): only its data stays, as said. On Windows a

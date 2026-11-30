@@ -218,6 +218,13 @@ fn run_with(args: Vec<String>) -> io::Result<Start> {
 /// boot report), or hand `args` to the instance holding it. `version`: the
 /// app's, `env!("CARGO_PKG_VERSION")`.
 pub fn start(cfg: &aio::config::Config, version: &str) -> io::Result<Start> {
+    // Asked first: Windows' hidden console (`hide_console`) would answer yes.
+    let terminal = io::IsTerminal::is_terminal(&io::stderr());
+    starting(cfg, version, terminal).inspect_err(crate::fatal::note)
+}
+
+/// [`start`]; `terminal`: stderr was a terminal as the process began.
+fn starting(cfg: &aio::config::Config, version: &str, terminal: bool) -> io::Result<Start> {
     // A process `aio::effect::off_process` started: its job alone, then gone.
     aio::effect::serve_off_process();
     // Windows: before anything starts a console program (the installer's
@@ -288,7 +295,12 @@ pub fn start(cfg: &aio::config::Config, version: &str) -> io::Result<Start> {
     _ = KEEP_SERVER.set(ask.keep_server);
     let supervised = std::env::var_os(crate::update::SUPERVISED).is_some_and(|v| v == "1");
     let shows = shown(ask.client.as_deref(), built(option_env!("AIORT_BUILT_UI"), cfg.app.ui), supervised)?;
+    // A window app says on screen what stopped it (`fatal`).
+    if shows.is_some() && cfg.app.mode != aio::config::Mode::Server {
+        crate::fatal::arm(&cfg.app.name, crate::splash::colors(cfg.hue(), None), terminal);
+    }
     let plan = aio::paths::plan_app(cfg, &ask)?;
+    crate::fatal::logs(&plan.logs);
     // `<app> --quit`: the instance running on these dirs is asked to stop,
     // the graceful way (Windows has no SIGTERM: scripts, the smoke test).
     // Never after a bare `--`: a link's text is no flag.

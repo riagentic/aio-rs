@@ -64,6 +64,17 @@ code on disk (version, build, edits since). A setting that was refused
 stops the start instead: `AIORT_CONFIG` is refused, never ignored (an app
 reads only the `aio.toml` it was built with).
 
+### An error that stops it, on screen
+
+A desktop app opened from its icon has no terminal: one that stops on an
+error (its data unreadable, a store it can't open, `main` returning an
+error) says so in the OS's own message, with its log's path, before it
+exits: a message box on Windows, an alert on macOS, a GTK dialog on Linux
+(zenity or yad where GTK can't draw). Only for a release build started
+without a terminal, on a desktop someone can answer; never under a
+supervisor, in a smoke test, in Windows' session 0 (ssh, a service) or
+with `AIORT_DIALOG=none`. The log has the same line (`Error: …`).
+
 ## Health
 
 Every 10 s the app writes `data/health.json` (owner-only, replaced whole,

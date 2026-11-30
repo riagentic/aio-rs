@@ -142,6 +142,7 @@ mod connect;
 pub mod delta;
 pub mod desktop;
 mod dialog;
+mod fatal;
 mod feedback;
 mod firstpage;
 mod firstrun;

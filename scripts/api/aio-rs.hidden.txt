@@ -779,6 +779,7 @@ aio::kit::ucd::linked: const fn linked(used: [bool; 433]) -> [Option<&'static Pr
 aio::kit::ucd::used: const fn used(text: &str) -> [bool; 433]
 aio::log::emit: fn emit(level: Level, module: &str, cat: Option<&str>, msg: std::fmt::Arguments<'_>, data: &[(&str, &dyn Display)])
 aio::log::hot_patched: fn hot_patched(n: u64, functions: usize) -> String
+aio::log::main_error: fn main_error() -> Option<String>
 aio::paths::real_tool_home: fn real_tool_home() -> std::path::PathBuf
 aio::perf::calls_during: fn calls_during<R>(f: impl FnOnce() -> R) -> (R, Vec<(String, Phases)>)
 aio::prelude::Answer::typed: fn typed<R>(self) -> Answer<R>

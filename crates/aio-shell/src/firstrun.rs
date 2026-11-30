@@ -659,6 +659,37 @@ impl Backend {
         Ok(Progress { child, feed, last: String::new(), css })
     }
 
+    /// Show `message` with an OK and wait for it (`fatal`'s error); one that
+    /// can't be shown is only in the log. Windows has its own message box.
+    #[cfg_attr(windows, allow(dead_code))]
+    pub(crate) fn tell(&self, title: &str, message: &str, look: &Look) {
+        let _ = match self {
+            Backend::Gtk { fallback } => match gtk_choose(title, message, vec!["OK".into()], look) {
+                Ok(_) => Ok(()),
+                Err(why) => match fallback.as_deref() {
+                    Some(b) => {
+                        gtk_said(&why, b);
+                        return b.tell(title, message, look);
+                    }
+                    None => Err(io::Error::other(why)),
+                },
+            },
+            Backend::Zenity { bin, yad } => {
+                let (title, text) = (format!("--title={title}"), format!("--text={}", pango(message)));
+                let args = match yad {
+                    false => vec!["--error".into(), title, text, "--width=460".into()],
+                    true => vec![title, text, "--button=OK:0".into(), "--width=460".into()],
+                };
+                quiet(Command::new(bin)).args(args).status().map(drop)
+            }
+            Backend::Cocoa => {
+                let alert = "on run argv\ndisplay alert (item 1 of argv) message (item 2 of argv) as critical\nend run";
+                quiet(Command::new("/usr/bin/osascript")).args(["-e", alert, title, message]).status().map(drop)
+            }
+            Backend::Forms | Backend::Browser { .. } => Ok(()),
+        };
+    }
+
     /// Ask Retry or Quit, with `message`, and with `previous` the version
     /// an update replaced too. A question that can't be asked is a Quit.
     pub(crate) fn ask(&self, title: &str, message: &str, previous: bool, look: &Look) -> Answer {
@@ -788,15 +819,21 @@ fn gtk_progress(title: &str, heading: &str, look: &Look) -> Result<Progress, Str
 #[cfg(target_os = "linux")]
 fn gtk_ask(title: &str, message: &str, previous: bool, look: &Look) -> Result<Answer, String> {
     let buttons = gtk_buttons(previous);
-    let (w, st) = gtk_dialog(title, None, message, buttons.iter().map(|(b, _)| b.to_string()).collect(), look)?;
-    let answer = loop {
+    let names = buttons.iter().map(|(b, _)| b.to_string()).collect();
+    let pressed = gtk_choose(title, message, names, look)?;
+    Ok(pressed.and_then(|i| buttons.get(i)).map_or(Answer::Quit, |(_, a)| *a))
+}
+
+/// Shows `message` with `buttons` over GTK and waits: the button pressed,
+/// `None` for the window closed; `Err`: GTK could not show it.
+#[cfg(target_os = "linux")]
+fn gtk_choose(title: &str, message: &str, buttons: Vec<String>, look: &Look) -> Result<Option<usize>, String> {
+    let (w, st) = gtk_dialog(title, None, message, buttons, look)?;
+    let pressed = loop {
         {
             let st = st.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(i) = st.answer {
-                break Ok(buttons.get(i).map_or(Answer::Quit, |(_, a)| *a));
-            }
-            if st.cancelled {
-                break Ok(Answer::Quit);
+            if st.answer.is_some() || st.cancelled {
+                break Ok(st.answer);
             }
             if let Some(why) = &st.lost {
                 break Err(why.clone());
@@ -805,7 +842,7 @@ fn gtk_ask(title: &str, message: &str, previous: bool, look: &Look) -> Result<An
         std::thread::sleep(Duration::from_millis(20));
     };
     w.close(0);
-    answer
+    pressed
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -815,6 +852,11 @@ fn gtk_progress(_: &str, _: &str, _: &Look) -> Result<Progress, String> {
 
 #[cfg(not(target_os = "linux"))]
 fn gtk_ask(_: &str, _: &str, _: bool, _: &Look) -> Result<Answer, String> {
+    Err("GTK draws on Linux only".into())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn gtk_choose(_: &str, _: &str, _: Vec<String>, _: &Look) -> Result<Option<usize>, String> {
     Err("GTK draws on Linux only".into())
 }
 
