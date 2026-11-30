@@ -343,6 +343,10 @@ version may break things.
   by-name ones; DEBUG, and the loop of a new app's `AGENTS.md`, run
   `ax wait <app> --idle` after `ax start` before driving the window (an
   island mounts after the page's load, which `ax start` waits for).
+- `ax agent`'s DEBUG shows `ax trigger`'s paths (`text=…`, `"css=#map
+  canvas"`) and `ax trigger <app> window press F1`, and says events an
+  `ax eval` dispatches are untrusted (a game ignores them), so an agent
+  drives a game with real input instead.
 
 - `aio::peer` is in every native build: an app that only calls other apps
   on this machine (`Peer::find`, `call`, `describe`, `blobs`) no longer
