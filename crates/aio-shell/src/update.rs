@@ -2075,9 +2075,10 @@ fn executable(#[cfg_attr(not(unix), allow(unused))] file: &Path) -> io::Result<(
 }
 
 /// Unpack a bundle into `into` as it is installed: Linux's `.tar.gz` (its
-/// one top dir stripped), macOS's zipped `.app` (`ditto`, which keeps its
-/// links and signature), Windows's zipped `.exe`. `ax release` unpacks
-/// bundles for `os` so to make patches.
+/// one top dir stripped), macOS's zipped `.app` (on a Mac `ditto`, which
+/// keeps its links and signature; elsewhere, as `ax release` making a
+/// Mac's patches on Linux, the zip as written), Windows's zipped `.exe`.
+/// `ax release` unpacks bundles for `os` so to make patches.
 #[doc(hidden)]
 pub fn unpack_for(os: &str, bundle: &[u8], into: &Path) -> io::Result<()> {
     let file = into.join(".bundle");
@@ -2100,7 +2101,9 @@ fn unpack_file(os: &str, file: &Path, into: &Path) -> io::Result<()> {
             .arg(into)
             .args(["--strip-components=1", "--no-same-owner", "--no-same-permissions"])
             .status()?),
-        "macos" => ok(Command::new("/usr/bin/ditto").args(["-x", "-k"]).arg(file).arg(into).status()?),
+        "macos" if cfg!(target_os = "macos") => {
+            ok(Command::new("/usr/bin/ditto").args(["-x", "-k"]).arg(file).arg(into).status()?)
+        }
         _ => {
             zip::ZipArchive::new(std::fs::File::open(file)?).and_then(|mut z| z.extract(into)).map_err(io::Error::other)
         }
@@ -2226,6 +2229,21 @@ pub fn watch(cfg: &aio::config::Config, version: &str, data: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A Mac's bundle unpacks wherever `ax release` runs (no `ditto` off a Mac).
+    #[test]
+    fn a_macs_zipped_app_unpacks_on_any_os() {
+        use std::io::Write;
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let opts = zip::write::SimpleFileOptions::default().unix_permissions(0o755);
+        z.start_file("notes.app/Contents/MacOS/notes", opts).unwrap();
+        z.write_all(b"bin").unwrap();
+        let zip = z.finish().unwrap().into_inner();
+        let t = tempfile::tempdir().unwrap();
+        unpack_for("macos", &zip, t.path()).unwrap();
+        assert_eq!(std::fs::read(t.path().join("notes.app/Contents/MacOS/notes")).unwrap(), b"bin");
+        assert!(!t.path().join(".bundle").exists());
+    }
 
     #[test]
     fn a_supervised_app_is_the_supervisor_s_only_with_no_window() {

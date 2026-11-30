@@ -1192,6 +1192,10 @@ version may break things.
   (`CARGO_TRIM_PATHS_*` is set to none for every build script) and a
   `CFLAGS` prefix map would rerun every C build on another machine;
   MSVC has none.
+- `ax release --platforms macos-arm64 --patch-from <v>` on Linux or
+  Windows made no patch ("No such file or directory"): it unpacked the
+  Mac's bundles with `ditto`, which only a Mac has. Off a Mac the zip is
+  unpacked as written.
 - The Windows one-click download is half its size: 2.6 MB for the
   template where it was the 4.9 MB exe (aio's: 25.8 MB). `ax build` puts
   a ~370 KB front (aio-rs-config's `aio-oneclick`, with the app's icon)
