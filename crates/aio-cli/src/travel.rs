@@ -296,7 +296,9 @@ pub fn migrations(db: &Connection, shape: &dyn Fn(&str) -> Option<Value>, json_o
         let note = match (r["declared"].as_u64(), r["stored"].as_u64()) {
             (None, _) => "  (not declared by a running app: start it to compare)",
             (Some(d), Some(s)) if s < d => "  (the next start migrates it)",
-            (Some(d), Some(s)) if s > d => "  (stored by a newer build: this one refuses it)",
+            (Some(d), Some(s)) if s > d => {
+                "  (stored by a newer build: this one boots on what it declares and keeps the rest)"
+            }
             _ => "",
         };
         let ups: Vec<String> = r["upgrades"]
@@ -498,6 +500,12 @@ mod tests {
         let w = Connection::open(&store).unwrap();
         w.execute("INSERT INTO snap (cell, seq, v, state) VALUES ('steps', 9000, 2, '{\"n\":1}')", []).unwrap();
         let out = migrations(&db(), &shape, false).unwrap();
-        assert!(out.contains("steps: v1, stored v2; upgraded v1→v2 at event 9000  (stored by a newer build"), "{out}");
+        assert!(
+            out.contains(
+                "steps: v1, stored v2; upgraded v1→v2 at event 9000  (stored by a newer build: this one boots on \
+                 what it declares and keeps the rest)"
+            ),
+            "{out}"
+        );
     }
 }

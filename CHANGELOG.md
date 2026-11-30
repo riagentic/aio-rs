@@ -538,6 +538,9 @@ version may break things.
   version drops the field; a cell's own `migrate` gets it at its old
   `from`), and a docs page shows it
   ([persistence](docs/persistence/README.md#dropping-a-field)).
+- `ax migrations` said a cell stored by a newer build "refuses it" while
+  the app ran on it: a newer build's data that fits boots (a rollback). It
+  now says the app boots on what it declares and keeps the rest.
 - `ax eval` gave up on a promise after 10 s with only "CDP Runtime.evaluate:
   no answer in 10s", and refused `--wait`: `--wait <s>` waits longer, and
   a slower promise's error names it.
