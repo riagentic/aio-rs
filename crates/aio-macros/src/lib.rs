@@ -774,6 +774,9 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
     let (mut dsigs, mut dbodies, mut typed_fns) = (vec![], vec![], vec![]);
     let (mut steps, mut rules, mut unpredicted, mut redacted, mut said) = (vec![], vec![], vec![], vec![], vec![]);
     let (mut schedules, mut coalesced, mut asyncs, mut ttls, mut reads_of) = (vec![], vec![], vec![], vec![], vec![]);
+    // A method that takes `cx` (or is async) may ask for effects, schedules
+    // and answers: none does, and a page's cell links none of their running.
+    let mut uses_cx = false;
     let mut skipping: Vec<String> = vec![];
     let mut untraveled: Vec<String> = vec![];
     let (mut on_start, mut on_stop, mut on_aio) = (None, None, None);
@@ -876,6 +879,7 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
             let (every, cron, skip) = schedule(h, &a)?;
             schedules
                 .push(quote!(::aio::Declared { method: #mname, every: #every, cron: #cron, skip_if_running: #skip }));
+            uses_cx = true;
         }
         if !callable {
             if let Some(a) = named {
@@ -956,6 +960,7 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
             let FnArg::Typed(pt) = a else { continue };
             if i == 0 && is_cx(&pt.ty) {
                 cx = Some(quote!(cx,));
+                uses_cx = true;
                 continue;
             }
             let v = match &*pt.pat {
@@ -975,6 +980,7 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
             vars.push(v);
         }
         let run = quote!(self.#m(#cx #(#pass),*));
+        uses_cx |= is_async;
         let run = if is_async {
             let ttl = match ttl {
                 Some(ms) => quote!(Some((::aio::call_key(cx, #mname, &::aio::json(&(#(&#vars,)*))?)?, #ms))),
@@ -1105,6 +1111,7 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
             const SKIP_IF_RUNNING: &'static [&'static str] = &[#(#skipping),*];
             const UNTRAVELED: &'static [&'static str] = &[#(#untraveled),*];
             const READS: &'static [(&'static str, ::std::option::Option<&'static [&'static str]>)] = &[#(#reads_of),*];
+            const USES_CX: bool = #uses_cx;
             #on_start
             #on_stop
             #on_aio

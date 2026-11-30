@@ -1002,6 +1002,11 @@ pub trait Cell: CellData {
     /// Its `#[ttl]` async methods: their effects are keyed by their arguments too.
     #[doc(hidden)]
     const TTL: &'static [&'static str] = &[];
+    /// May a method ask anything of the runtime through `cx` (effects,
+    /// schedules, answers)? `#[methods]` says no when none takes a `cx`, is
+    /// async, `#[ttl]` or scheduled: a page's cell then links none of that.
+    #[doc(hidden)]
+    const USES_CX: bool = true;
     /// Each async method's reads of its own state, as `#[methods]` finds
     /// them in its body: the fields it reads, or `None` when it may read
     /// any (it passes `self` on, calls a method of `self`). A field it only

@@ -76,8 +76,20 @@ fn kept<T: Cell>(st: &T) -> Value {
     v
 }
 
+/// Does `T` ask anything of the runtime through `cx` ([`Cell::USES_CX`];
+/// always in a dev build, whose hot-patched methods may start to)? A cell
+/// that never does links none of their running: effects, schedules, answers.
+const fn asks<T: Cell>() -> bool {
+    T::USES_CX || cfg!(feature = "dev")
+}
+
 impl<T: Cell> Handle<T> {
     fn new(st: T, key: Option<String>, mut sched: Vec<storage::Due>) -> Self {
+        if !asks::<T>() && !sched.is_empty() {
+            // Set by an earlier build: no method of this one runs on a schedule.
+            super::say(&format!("{}: {} saved schedules dropped: no method sets one now", T::ID, sched.len()));
+            sched.clear();
+        }
         if let Err(e) = storage::declare(&mut sched, T::SCHEDULES, super::now_ms()) {
             super::say(&format!("{}.{e}", T::ID));
         }
@@ -96,7 +108,9 @@ impl<T: Cell> Handle<T> {
             timer: Mutex::default(),
         };
         let h = Self { inner: Arc::new(inner), by: By::System };
-        h.arm();
+        if asks::<T>() {
+            h.arm();
+        }
         h
     }
 
@@ -168,6 +182,10 @@ impl<T: Cell> Handle<T> {
         #[cfg(not(feature = "dev"))]
         let out = st.apply(&cx, method, args)?;
         st.check()?;
+        if !asks::<T>() {
+            self.commit(st, Vec::new());
+            return Ok(out);
+        }
         let asks = cx.into_asks();
         // A schedule names a method by its name: a typo is refused now, by the
         // call that set it, not found when it fires.
@@ -262,7 +280,8 @@ impl<T: Cell> Handle<T> {
     /// A call, followed to its end when it is an async method's; one with
     /// a `#[ttl]` answer still good is answered without running.
     fn enter(&self, method: &str, args: Value) -> Result<(Value, crate::Answer)> {
-        if !lock(&self.inner.answered).is_empty()
+        if asks::<T>()
+            && !lock(&self.inner.answered).is_empty()
             && let Some(v) = lock(&self.inner.answered).get(method, &args, None, super::now_ms())
         {
             return Ok((v.clone(), crate::Answer::ready(Ok(v))));
@@ -324,7 +343,7 @@ impl<T: Cell> Handle<T> {
         let st = Arc::new(st);
         *lock(&self.inner.state) = st.clone();
         self.save(&st);
-        for e in effects {
+        for e in effects.into_iter().filter(|_| asks::<T>()) {
             match e.downcast::<Effect<T>>() {
                 Ok(e) => self.spawn(*e),
                 Err(e) => match e.downcast::<Abort>() {

@@ -10,6 +10,7 @@ aio::Cell::SKIP_IF_RUNNING: const &'static [&'static str]
 aio::Cell::TTL: const &'static [&'static str]
 aio::Cell::UNPREDICTED: const &'static [&'static str]
 aio::Cell::UNTRAVELED: const &'static [&'static str]
+aio::Cell::USES_CX: const bool
 aio::Cell::async_mode: fn async_mode(method: &str) -> Option<crate::Mode>
 aio::Cell::blind: fn blind(method: &str) -> u64
 aio::Cell::redacts: fn redacts(method: &str) -> bool
@@ -786,6 +787,7 @@ aio::prelude::Cell::SKIP_IF_RUNNING: const &'static [&'static str]
 aio::prelude::Cell::TTL: const &'static [&'static str]
 aio::prelude::Cell::UNPREDICTED: const &'static [&'static str]
 aio::prelude::Cell::UNTRAVELED: const &'static [&'static str]
+aio::prelude::Cell::USES_CX: const bool
 aio::prelude::Cell::async_mode: fn async_mode(method: &str) -> Option<crate::Mode>
 aio::prelude::Cell::blind: fn blind(method: &str) -> u64
 aio::prelude::Cell::redacts: fn redacts(method: &str) -> bool

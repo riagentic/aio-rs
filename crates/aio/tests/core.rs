@@ -135,6 +135,54 @@ fn generated_identity() {
     t.helper();
 }
 
+/// No method takes `cx`, is async or scheduled: a page's cell links none
+/// of what `cx` can ask (`Cell::USES_CX`).
+#[cell]
+pub struct Plain {
+    n: i64,
+}
+
+#[methods]
+impl Plain {
+    pub fn add(&mut self, by: i64) {
+        self.n += by;
+    }
+}
+
+#[cell]
+pub struct Ticks {
+    n: u32,
+}
+
+#[methods]
+impl Ticks {
+    #[every("1m")]
+    pub fn tick(&mut self) {
+        self.n += 1;
+    }
+}
+
+#[cell]
+pub struct Waits {
+    n: u32,
+}
+
+#[methods]
+impl Waits {
+    pub async fn wait(&mut self) -> Result {
+        self.n += 1;
+        Ok(())
+    }
+}
+
+#[test]
+fn a_cell_asks_through_cx_only_when_a_method_can() {
+    const { assert!(!<Plain as Cell>::USES_CX, "no method takes cx") };
+    const { assert!(<Todo as Cell>::USES_CX, "a method takes cx") };
+    const { assert!(<Ticks as Cell>::USES_CX, "a declared schedule") };
+    const { assert!(<Waits as Cell>::USES_CX, "an async method") };
+}
+
 #[test]
 fn typed_calls_and_refusals() {
     let h = Handle::<Todo>::memory();
