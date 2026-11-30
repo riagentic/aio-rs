@@ -17,13 +17,19 @@ green (CONTRIBUTING.md, "Make a release").
    still runs 3 s later. Its log says start 1.
 4. Release 2 (one commit on): the same, installed over 1 (`adb install -r`,
    an upgrade). Its log says start 2: the data of 1 was kept.
-5. The emulator is stopped, the AVD and the work folder removed, and the
+5. Release 3 (one more commit), as Google Play installs it: `ax build gate
+   --aab` makes and checks the bundle (every CPU type), bundletool (Google's
+   release, pinned by its SHA-256, kept in the target dir) makes the
+   emulator's split APKs from it, apksigner signs them with the app's key,
+   and `adb install-multiple` puts them over 2. Its log says start 3.
+6. The emulator is stopped, the AVD and the work folder removed, and the
    emulator's `modem-nv-ram-5600` file beside the user's AVDs too.
 
 Needs the Android SDK (emulator, platform-tools, cmdline-tools, an x86_64
 system image), KVM, the NDK and JDK `ax build --android` uses.
 """
 
+import hashlib
 import os
 import re
 import shutil
@@ -31,12 +37,16 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PORT = "5600"
 SERIAL = f"emulator-{PORT}"
 APP = "gate"
+# Google's bundletool release, as Play makes a device's APKs from a bundle.
+BUNDLETOOL = ("1.18.3", "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29")
 
 LIB = '''
 /// The Android gate's proof (scripts/android-gate): the app's starts,
@@ -215,6 +225,57 @@ class Gate:
         say(f"release {n} ({version[1] if version else '?'}): {said[0]}; [gate] start {n}")
         return version[1] if version else None
 
+    def bundle(self, n):
+        out = self.run(self.exe, "build", APP, "--aab", cwd=self.app)
+        aab = re.search(r"^(\S+\.aab) \(", out, re.M)
+        if not aab or "checked as Google Play checks it" not in out:
+            fail(f"release {n}: no checked bundle:\n{out[-2000:]}")
+        version, sha = BUNDLETOOL
+        jar = Path(self.env["CARGO_TARGET_DIR"]) / "aio" / f"bundletool-all-{version}.jar"
+        if not jar.is_file():
+            url = f"https://github.com/google/bundletool/releases/download/{version}/{jar.name}"
+            body = urllib.request.urlopen(url, timeout=120).read()
+            if hashlib.sha256(body).hexdigest() != sha:
+                fail(f"{url}: not the bundletool pinned (SHA-256 {sha})")
+            jar.parent.mkdir(parents=True, exist_ok=True)
+            jar.with_suffix(".part").write_bytes(body)
+            jar.with_suffix(".part").replace(jar)
+        keys = Path(self.env["XDG_CONFIG_HOME"]) / "aio-rt" / "keys"
+        java = Path(os.environ["JAVA_HOME"]) / "bin" / "java" if os.environ.get("JAVA_HOME") else "java"
+        apks = self.work / "gate.apks"
+        # Unsigned (a home of its own: no debug key found), then signed with
+        # the app's key by the SDK's apksigner: bundletool's own signer
+        # takes a config split for API 1, where EC signs nothing.
+        self.run(java, f"-Duser.home={self.work / 'home'}", "-jar", jar, "build-apks", f"--bundle={aab[1]}",
+                 f"--output={apks}", "--connected-device", f"--device-id={SERIAL}", f"--adb={self.adb}")
+        apksigner = sorted((self.root / "build-tools").glob("*/apksigner"))[-1]
+        split = self.work / "splits"
+        signed = []
+        with zipfile.ZipFile(apks) as z:
+            for name in (n for n in z.namelist() if n.endswith(".apk")):
+                apk = split / f"{len(signed)}.apk"
+                apk.parent.mkdir(exist_ok=True)
+                apk.write_bytes(z.read(name))
+                # A config split names no minSdk: the app's (29), as Play signs them.
+                self.run(apksigner, "sign", "--min-sdk-version", "29", "--ks", keys / f"{APP}.android.p12",
+                         "--ks-key-alias", APP,
+                         "--ks-pass", f"file:{keys / f'{APP}.android.pass'}", apk)
+                signed.append(apk)
+        if not signed:
+            fail(f"release {n}: bundletool made no APK for {SERIAL} from {aab[1]}")
+        self.sh("logcat", "-c")
+        self.sh("install-multiple", "-r", *signed)
+        self.sh("shell", "am", "start", "-W", "-n", f"aio.rt.{APP}/aio.rt.MainActivity")
+        end = time.time() + 60
+        while time.time() < end:
+            starts = re.findall(r"\[gate\] start (\d+)", self.sh("logcat", "-d", "-s", "aio:V"))
+            if starts:
+                break
+            time.sleep(2)
+        if starts[-1:] != [str(n)]:
+            fail(f"release {n} from the bundle: the app's starts are {starts}, want {n} last")
+        say(f"release {n} from {Path(aab[1]).name}: installed as Play would, [gate] start {n}")
+
     def stop(self):
         if self.emulator and self.emulator.poll() is None:
             # The console's token is in the emulator's home.
@@ -246,10 +307,12 @@ def main():
         v2 = g.release(2)
         if v1 and v2 and v1 == v2:
             fail(f"release 2 is the same version as 1 ({v1}): no upgrade was made")
+        g.commit("three")
+        g.bundle(3)
         log = g.sh("logcat", "-d")
         if "panicked" in log or "a view failed" in log:
             fail(f"the views failed:\n{log[-3000:]}")
-        say(f"PASS: {v1} started, upgraded to {v2} in place, its data kept")
+        say(f"PASS: {v1} started, upgraded to {v2} in place, then from its bundle as Play would, its data kept")
     finally:
         g.stop()
         if keep:

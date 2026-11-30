@@ -284,6 +284,10 @@ version may break things.
   build with the reason (an EC keystore named, say). The build names its
   upload key and the upload steps
   ([Google Play](docs/build/targets.md#google-play)).
+- `scripts/android-gate` also installs the sample app from its Play
+  bundle, as Play would: split APKs made by Google's bundletool (pinned
+  by its SHA-256) installed over the APK release, its data kept
+  ([ci](docs/build/ci.md#the-android-gate)).
 - `AIORT_ELECTRON_ARGS` takes `--disable-gpu-vsync` and
   `--disable-frame-rate-limit`: a 3D page's frames as fast as the GPU
   draws them, to measure it (the limit is what paces

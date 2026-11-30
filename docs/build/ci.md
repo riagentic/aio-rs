@@ -185,7 +185,7 @@ throwaway home under `dist/`, removed after):
 | Script | Proves | Where |
 |---|---|---|
 | `scripts/update-proof` | a sample service installed from its bundle (Linux `install.sh`, macOS `.app`, Windows `--install`) takes a signed release made from a patch, then a broken release fails its first boot and is rolled back, the data from before it read back | GitHub CI, Linux, macOS, Windows |
-| `scripts/android-gate` | a sample APK starts on an emulator, and an upgrade installed over it keeps its data | before each release, on a machine with the Android SDK and KVM |
+| `scripts/android-gate` | a sample APK starts on an emulator, and an upgrade installed over it keeps its data, then one from its Play bundle | before each release, on a machine with the Android SDK and KVM |
 | `scripts/numbers` | the README's and docs' numbers, measured again, printed beside the published ones with the machine | any time (Linux x86_64 for the comparison) |
 
 ### The Android gate
@@ -206,13 +206,19 @@ another emulator, a phone or the AVDs already on the machine:
   `panicked` or failed view in the app's log: start 1.
 - One commit on (a new version), the same over it (`adb install -r`, an
   upgrade): start 2, so the data of the first install was kept.
+- One more commit, as Google Play installs it: `ax build gate --aab`
+  makes the bundle of every CPU type and checks it as Play does;
+  Google's bundletool (fetched once into the target dir, pinned by its
+  SHA-256) makes the emulator's split APKs from it, the SDK's
+  `apksigner` signs them with the app's key, and `adb install-multiple`
+  puts them over the second: start 3.
 - After: the emulator stopped (`adb -s emulator-5600 emu kill`), the AVD
   and work folder removed, and `modem-nv-ram-5600`, which the emulator
   writes beside the user's AVDs, deleted.
 
 Needs the SDK's `emulator`, `platform-tools`, `cmdline-tools/latest`, an
-x86_64 system image, KVM, and what `ax build --android` needs
-([setup](../basics/setup.md)).
+x86_64 system image, KVM, what `ax build --android` needs
+([setup](../basics/setup.md)), and the network once, for bundletool.
 
 ### air's package gates
 

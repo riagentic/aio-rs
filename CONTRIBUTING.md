@@ -128,8 +128,8 @@ Set the version (below), then, on the commit to release:
      updated through a signed patch, a broken update rolled back with its
      data: `scripts/update-proof`);
    - **the Android gate**, required: `scripts/android-gate` (a throwaway
-     emulator on port 5600; a sample APK started, upgraded in place, its
-     data kept; [ci](docs/build/ci.md#the-android-gate));
+     emulator on port 5600; a sample APK started, upgraded in place, then
+     from its Play bundle, its data kept; [ci](docs/build/ci.md#the-android-gate));
    - a dry run of the release workflow (Actions → release → Run
      workflow): every archive built, smoked and installed by the one-line
      installer on its OS, the files as the artifact `aio-rs-release`
