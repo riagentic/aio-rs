@@ -11,4 +11,5 @@ macro_rules! pages {
 
 pages! {
     ExDesktopApp = "examples/desktop-app.md",
+    ExDisk = "examples/disk.md",
 }

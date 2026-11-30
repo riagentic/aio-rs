@@ -132,6 +132,10 @@ version may break things.
   **Breaking:** `aio::auth::client::Client::totp_enable` returns the
   codes (`Vec<String>`, was `()`).
 
+- An example page, [a folder scanner](docs/examples/disk.md): aio's
+  `examples/disk` (its reference for long-running work) ported, with a
+  spinner, cancel, a newer scan superseding, a bounded walk on a worker
+  thread and no stale write, each tested as aio-rs-shell's doctests.
 - `#[default(v)]` on a cell's field: its value in a new cell and in saved
   data that lacks it (aio's `state: { nextId: 1, filter: "all" }`; a
   string literal for a `String`), the other fields their type's default.

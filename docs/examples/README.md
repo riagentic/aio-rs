@@ -12,6 +12,7 @@ aio-rs's tests run. What you read is what works with this version.
 | [A checkout workflow](workflow.md) | a cart, a stock and a multi-step payment | a state machine, effects that call back, refusals as the error path, two cells working together |
 | [A CLI and a service](cli-service.md) | a job queue and the tool that drives it | a headless server, a scheduled worker, crash recovery, a `client`-mode CLI, `aio::cli`, pairing |
 | [A desktop app](desktop-app.md) | a local notes app | pages and Back, a menu, shortcuts, open and save dialogs, the tray, later launches, an update banner |
+| [A folder scanner](disk.md) | folder sizes, largest first, as aio's `examples/disk` | long-running work: a spinner, cancel, a newer run superseding, a bounded walk on a worker thread, no stale write |
 | [Integrations](integrations.md) | a shop hub | an outside HTTP API with backoff, a signed webhook, streamed uploads, OIDC sign-in, monitoring |
 | [A secret-holding relay](relay.md) | a partner API's calls made for an app's installs | a key kept off the app, an allow-list, limits per install, nothing logged (`ax create --template relay`) |
 
@@ -23,6 +24,8 @@ aio-rs's tests run. What you read is what works with this version.
   [dashboard](dashboard.md).
 - A flow with steps that can fail, or must not run twice: the
   [checkout workflow](workflow.md).
+- Work that takes minutes (a scan, an import, a sync): the
+  [folder scanner](disk.md).
 - No window at all: the [CLI and service](cli-service.md).
 - Anything that crosses the app's edge (HTTP in or out, sign-in,
   monitoring): [integrations](integrations.md).
