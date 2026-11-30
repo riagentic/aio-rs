@@ -860,6 +860,9 @@ What the port does with aio's handover, as an aio build does:
   `.app.noindex` and unregistered from LaunchServices), writes
   `update-failed.json`, and aio, started again, says it rolled back and
   doesn't offer that release again;
+- confirmed, it removes what aio's swap left beside the install (its
+  download, as big as the app, and its staged copy), as aio's confirm
+  does; the aio build stays in `old/`;
 - a folder install (Windows, macOS): the port claims aio's
   `update-first-boot.json` (aio's helper puts the aio app back if no
   build does within 120 s); on Windows a folder is put back by a hidden

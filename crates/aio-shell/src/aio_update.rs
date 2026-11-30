@@ -20,6 +20,7 @@ const PENDING: &str = "update-pending.json";
 const TOKEN: &str = "update-first-boot.json";
 const FAILED: &str = "update-failed.json";
 const TRUST: &str = "update-trust.json";
+const MADE: &str = "update-artifacts.json";
 
 /// aio's updater asking a staged release which Electron it starts from.
 pub const ASK_RUNTIME: &str = "--aio-electron-runtime";
@@ -448,11 +449,39 @@ pub fn confirm() {
         set.extend([("installedSha256", m["sha256"].clone()), ("installedReleasedAt", m["releasedAt"].clone())]);
     }
     trust(data, &set);
+    if let Some(install) = m["artifact"].as_str() {
+        sweep(data, Path::new(install));
+    }
     eprintln!(
         "INFO  [aio] aio update {} → {} confirmed: the port runs on the aio app's data",
         m["from"].as_str().unwrap_or("?"),
         m["to"].as_str().unwrap_or("?")
     );
+}
+
+/// What aio's update made beside the install for its swap (its download,
+/// the staged copy, its scratch: `update-artifacts.json`'s `temp` records)
+/// gone once the update is confirmed, as aio's `sweepLeftovers` does: a
+/// folder update's download is as big as the app. The kept-aside builds in
+/// `old/` stay: the way back.
+fn sweep(data: &Path, install: &Path) {
+    let p = data.join(MADE);
+    let Some(mut record) = read(&p) else { return };
+    let Some(made) = record["made"].as_array_mut() else { return };
+    made.retain(|r| {
+        let at = r["path"].as_str().map(Path::new);
+        let ours = r["role"] == "temp" && at.is_some_and(|a| a.parent() == install.parent() && a != install);
+        if let (true, Some(at)) = (ours, at) {
+            let gone = match std::fs::symlink_metadata(at) {
+                Ok(m) if m.is_dir() => std::fs::remove_dir_all(at),
+                Ok(_) => std::fs::remove_file(at),
+                Err(e) => Err(e),
+            };
+            return gone.is_err_and(|e| e.kind() != io::ErrorKind::NotFound);
+        }
+        true
+    });
+    _ = write(&p, &record);
 }
 
 #[cfg(test)]
@@ -545,8 +574,19 @@ mod tests {
         assert_eq!(on_start(&data, "notes", "1.3.0"), Next::Run);
         assert!(!data.join(TOKEN).exists(), "the token taken");
         assert_eq!(read(&data.join(PENDING)).unwrap()["attempts"], 1);
+        let left = install.with_file_name("notes-1.3.0.AppImage.zip-1.3.0");
+        std::fs::write(&left, "download").unwrap();
+        let made = json!({ "made": [
+            { "path": left.to_str().unwrap(), "role": "temp" },
+            { "path": install.to_str().unwrap(), "role": "temp" },
+            { "path": "/elsewhere/x", "role": "temp" },
+        ]});
+        write(&data.join(MADE), &made).unwrap();
         confirm();
         assert!(!data.join(PENDING).exists());
+        assert!(!left.exists(), "aio's download beside the install, swept");
+        let kept = read(&data.join(MADE)).unwrap()["made"].as_array().unwrap().len();
+        assert_eq!(kept, 2, "the install itself and what isn't beside it stay");
         let t = read(&data.join(TRUST)).unwrap();
         assert_eq!((t["installedSha256"].as_str(), &t["key"]), (Some("ab"), &json!({ "x": "k" })));
         assert_eq!(std::fs::read_to_string(&install).unwrap(), "port");

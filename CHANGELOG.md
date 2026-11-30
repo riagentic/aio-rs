@@ -167,7 +167,7 @@ version may break things.
   aio's sealed `.app.tar.gz`, released on a Mac), and a port (ax turns on
   the shell's new `port` feature) takes aio's handover as an aio build
   does: the relaunch wait, the boot count of `update-pending.json`, the
-  confirm, the rollback to the aio build
+  confirm and its sweep of aio's download, the rollback to the aio build
   after two boots that never came up (a `.app` set aside as aio does),
   Windows' first-boot token and one-click stamp, and the answer to
   `--aio-electron-runtime`. Proven with aio 1.0.28 on Linux (binary and
