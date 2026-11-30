@@ -52,7 +52,8 @@ mod transition;
 #[cfg(not(target_arch = "wasm32"))]
 #[doc(hidden)]
 pub mod travel;
-mod ucd;
+#[doc(hidden)]
+pub mod ucd;
 mod vlist;
 mod window;
 mod zoom;
@@ -86,6 +87,7 @@ pub use layout::*;
 pub use markdown::Markdown;
 pub use modal::*;
 pub use motion::{FRAME, Spring, SpringValue, spring_step, use_frame, use_interval, use_spring};
+pub use pattern::Unicode;
 pub use portal::{Portal, PortalHost};
 pub use qr::{QrScanner, QrState, decode_qr};
 pub use redux::ReduxDevTools;

@@ -8,7 +8,7 @@
 //! the field ([`Schema::before`], [`Schema::after`]) or on the whole value
 //! ([`Schema::check`], [`Schema::then`]).
 use super::forms::FieldOf;
-use super::pattern::Pattern;
+use super::pattern::{Pattern, Unicode};
 use super::schema::{Parse, ParseFn, Rule, Schema};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
@@ -228,7 +228,7 @@ fn list<'a>(v: &'a Value, at: &str) -> Result<&'a Vec<Value>, String> {
 }
 
 /// A schema's rules (`at`: where, for what is refused; `refs`: each `$ref` met).
-fn check(s: &Value, at: &str, refs: &mut Vec<(String, String)>) -> Result<Check, String> {
+fn check(s: &Value, at: &str, refs: &mut Vec<(String, String)>, u: Unicode) -> Result<Check, String> {
     let mut c = Check::default();
     let o = match s {
         Value::Bool(true) => return Ok(c),
@@ -238,7 +238,7 @@ fn check(s: &Value, at: &str, refs: &mut Vec<(String, String)>) -> Result<Check,
     for (k, v) in o {
         let k = k.as_str();
         let at = format!("{at}: {k}");
-        let mut sub = |v: &Value| check(v, &at, refs);
+        let mut sub = |v: &Value| check(v, &at, refs, u);
         match k {
             _ if NOTES.contains(&k) => {}
             "type" => {
@@ -256,7 +256,7 @@ fn check(s: &Value, at: &str, refs: &mut Vec<(String, String)>) -> Result<Check,
             "maxLength" => c.max_len = Some(count(v, &at)?),
             "pattern" => {
                 let src = v.as_str().ok_or_else(|| format!("{at}: a text"))?;
-                c.patterns.push((src.to_string(), Pattern::new(src).map_err(|e| format!("{at}: {e}"))?));
+                c.patterns.push((src.to_string(), Pattern::new(src, u).map_err(|e| format!("{at}: {e}"))?));
             }
             "format" => format = Some(v.as_str().ok_or_else(|| format!("{at}: a text"))?),
             "minimum" => c.min = Some(num(v, &at)?),
@@ -278,7 +278,7 @@ fn check(s: &Value, at: &str, refs: &mut Vec<(String, String)>) -> Result<Check,
                 let props = v.as_object().ok_or_else(|| format!("{at}: not an object"))?;
                 c.props = props
                     .iter()
-                    .map(|(n, s)| Ok((named(n), check(s, &format!("{at}.{n}"), refs)?)))
+                    .map(|(n, s)| Ok((named(n), check(s, &format!("{at}.{n}"), refs, u)?)))
                     .collect::<Result<_, String>>()?;
             }
             "required" => c.required = list(v, &at)?.iter().filter_map(Value::as_str).map(str::to_string).collect(),
@@ -327,7 +327,7 @@ fn same_value<'a>(c: &'a Check, out: &mut Vec<&'a str>) {
     c.all.iter().chain(&c.any).for_each(|a| same_value(a, out));
 }
 
-fn doc(text: &str) -> Result<Doc, String> {
+fn doc(text: &str, u: Unicode) -> Result<Doc, String> {
     let s: Value = serde_json::from_str(text).map_err(|e| format!("JSON Schema: {e}"))?;
     let mut top = s.as_object().ok_or("JSON Schema: not an object")?.clone();
     let mut refs = vec![];
@@ -335,10 +335,10 @@ fn doc(text: &str) -> Result<Doc, String> {
     for key in ["$defs", "definitions"] {
         for (n, d) in top.remove(key).as_ref().and_then(Value::as_object).into_iter().flatten() {
             let at = format!("#/{key}/{n}");
-            defs.insert(at.clone(), check(d, &format!("JSON Schema {at}"), &mut refs)?);
+            defs.insert(at.clone(), check(d, &format!("JSON Schema {at}"), &mut refs, u)?);
         }
     }
-    let root = check(&Value::Object(top), "JSON Schema", &mut refs)?;
+    let root = check(&Value::Object(top), "JSON Schema", &mut refs, u)?;
     defs.insert("#".into(), root);
     if let Some((to, at)) = refs.iter().find(|(to, _)| !defs.contains_key(to)) {
         return Err(format!("{at} {to}: not a `#`, `#/$defs/..` or `#/definitions/..` of this schema"));
@@ -816,7 +816,19 @@ impl<T: Clone + PartialEq + Serialize + 'static, O: DeserializeOwned + 'static> 
     /// plain English. A keyword it can't check is an error here, not a rule
     /// skipped.
     pub fn json(text: &str) -> Result<Self, String> {
-        let doc = Rc::new(doc(text)?);
+        Self::json_with(text, Unicode::libraries())
+    }
+
+    /// [`json`](Self::json) for patterns of the app's own that name a
+    /// Unicode property (`.regex(/^\p{Lu}/u)`, `\p{Script=Greek}`): their
+    /// tables are `unicode`, the ones [`aio::unicode!`](crate::unicode)
+    /// links in for that text and no other:
+    /// `Schema::json_with(JOIN, aio::unicode!(JOIN))`, `JOIN` an
+    /// `include_str!`. [`json`](Self::json) has what Rust's `char` answers
+    /// (`Alphabetic`, `White_Space`, `N`, ...) and the libraries' own (their
+    /// emoji checks), and refuses the others, naming this.
+    pub fn json_with(text: &str, unicode: Unicode) -> Result<Self, String> {
+        let doc = Rc::new(doc(text, unicode)?);
         let fields: Rc<[&'static str]> = doc.form().props.iter().map(|(n, _)| *n).collect();
         let build = Rc::new(move |before: &[Step], after: &[Step], says: Option<Says>| -> ParseFn<T, O> {
             let (doc, before, after) = (doc.clone(), before.to_vec(), after.to_vec());
@@ -938,7 +950,7 @@ mod tests {
     struct Fields(Doc);
 
     fn fields(text: &str) -> Result<Fields, String> {
-        doc(text).map(Fields)
+        doc(text, crate::unicode!(r"\p{L}")).map(Fields)
     }
 
     impl Fields {
@@ -1212,12 +1224,12 @@ mod tests {
     ];
 
     /// What each library said of each value, against what `Schema::json` says.
-    fn differs(lib: &str, fixture: &str) -> Vec<String> {
+    fn differs(lib: &str, fixture: &str, u: Unicode) -> Vec<String> {
         let probes: Vec<Value> = serde_json::from_str(fixture).unwrap();
         let mut out = vec![];
         for p in probes {
             let field = p["field"].as_str().unwrap();
-            let d = doc(&p["schema"].to_string()).unwrap_or_else(|e| panic!("{lib} {field}: {e}"));
+            let d = doc(&p["schema"].to_string(), u).unwrap_or_else(|e| panic!("{lib} {field}: {e}"));
             for case in p["cases"].as_array().unwrap() {
                 let (v, ok) = (&case[0], case[1].as_bool().unwrap());
                 let (_, bad) = object(&d, d.form(), json!({ field: v }).as_object().unwrap());
@@ -1232,9 +1244,12 @@ mod tests {
 
     #[test]
     fn each_library_and_schema_json_agree_on_every_value() {
-        let mut all = differs("zod", include_str!("../../tests/fixtures/forms/zod.json"));
-        all.extend(differs("valibot", include_str!("../../tests/fixtures/forms/valibot.json")));
-        all.extend(differs("arktype", include_str!("../../tests/fixtures/forms/arktype.json")));
+        const ZOD: &str = include_str!("../../tests/fixtures/forms/zod.json");
+        const VALIBOT: &str = include_str!("../../tests/fixtures/forms/valibot.json");
+        const ARKTYPE: &str = include_str!("../../tests/fixtures/forms/arktype.json");
+        let mut all = differs("zod", ZOD, crate::unicode!(ZOD));
+        all.extend(differs("valibot", VALIBOT, crate::unicode!(VALIBOT)));
+        all.extend(differs("arktype", ARKTYPE, crate::unicode!(ARKTYPE)));
         assert!(all.is_empty(), "{} differences:\n{}", all.len(), all.join("\n"));
     }
 

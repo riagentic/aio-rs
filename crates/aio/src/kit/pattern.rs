@@ -1,12 +1,15 @@
 //! A JSON Schema `pattern`: the ECMAScript regular expressions (`u` mode)
 //! Zod, Valibot and ArkType export: classes, groups (named too),
 //! alternation, greedy and lazy quantifiers, anchors, word boundaries,
-//! lookahead, lookbehind, backreferences and Unicode properties
-//! (`\p{L}`, `\p{N}`, `\p{Alphabetic}`, Zod's emoji ones, ...). Matched anywhere in
-//! the text, as JSON Schema says, by a backtracking machine whose stack is
-//! on the heap: a long text never runs out of stack, and a pattern that
-//! backtracks without end gives up (no match) instead of hanging. What it
-//! can't check is refused when the schema is read, never ignored.
+//! lookahead, lookbehind, backreferences and every Unicode property
+//! ECMAScript has (`\p{L}`, `\p{Script=Greek}`, `\p{Emoji}`; a table is
+//! linked into the app only when a schema names it: [`unicode!`](crate::unicode)).
+//! Matched anywhere in the text, as JSON Schema says, by a backtracking
+//! machine whose stack is on the heap: a long text never runs out of stack,
+//! and a pattern that backtracks without end gives up (no match) instead of
+//! hanging. What it can't check is refused when the schema is read, never
+//! ignored.
+use super::ucd::{self, Prop, TABLES};
 
 /// Steps one `found` may take: tens of milliseconds, then no match.
 const STEPS: u32 = 10_000_000;
@@ -20,6 +23,7 @@ enum Item {
     Word(bool),
     Space(bool),
     Prop(fn(char) -> bool, bool),
+    Table(&'static Prop, bool),
 }
 
 #[derive(Debug)]
@@ -86,38 +90,60 @@ fn space(c: char) -> bool {
     c.is_whitespace() || c == '\u{feff}'
 }
 
-fn listed(t: &[(u32, u32)], c: char) -> bool {
-    let c = c as u32;
-    t.binary_search_by(|(a, b)| {
-        if c < *a {
-            std::cmp::Ordering::Greater
-        } else if c > *b {
-            std::cmp::Ordering::Less
-        } else {
-            std::cmp::Ordering::Equal
-        }
-    })
-    .is_ok()
+/// The Unicode tables a schema's patterns may use: the ones
+/// [`aio::unicode!`](crate::unicode) linked in, by property.
+#[derive(Clone, Copy)]
+pub struct Unicode(&'static [Option<&'static Prop>; TABLES]);
+
+impl Unicode {
+    /// No table: the properties Rust's `char` answers (`Alphabetic`, `N`, ...).
+    #[cfg(test)]
+    pub(crate) const NONE: Self = Self(&[None; TABLES]);
+
+    /// The properties Zod's, Valibot's and ArkType's own patterns name (their emoji checks).
+    pub(crate) fn libraries() -> Self {
+        crate::unicode!(r"\p{Extended_Pictographic} \p{Emoji_Component} \p{Regional_Indicator}")
+    }
+
+    #[doc(hidden)]
+    pub const fn new(linked: &'static [Option<&'static Prop>; TABLES]) -> Self {
+        Self(linked)
+    }
 }
 
-/// A Unicode property: what Rust's `char` answers, and the tables of [`super::ucd`].
-fn property(name: &str) -> Option<fn(char) -> bool> {
-    let name = name.strip_prefix("General_Category=").or_else(|| name.strip_prefix("gc=")).unwrap_or(name);
-    Some(match name {
-        "Alphabetic" | "Alpha" => char::is_alphabetic,
-        "White_Space" | "space" => char::is_whitespace,
-        "Lowercase" | "Lower" => char::is_lowercase,
-        "Uppercase" | "Upper" => char::is_uppercase,
-        "N" | "Number" => char::is_numeric,
-        "Cc" | "Control" => char::is_control,
+/// The Unicode tables the patterns in `text` name (`\p{Script=Greek}`,
+/// `\p{Lu}`), and only those, linked into the app (a `const` text: a
+/// schema's `include_str!`, or the properties a schema read at run time
+/// uses, `r"\p{L} \p{Hex}"`): `Schema::json_with(TEXT, aio::unicode!(TEXT))`.
+#[macro_export]
+macro_rules! unicode {
+    ($text:expr) => {{
+        static LINKED: [::core::option::Option<&'static $crate::kit::ucd::Prop>; $crate::kit::ucd::TABLES] =
+            $crate::kit::ucd::linked($crate::kit::ucd::used($text));
+        $crate::kit::Unicode::new(&LINKED)
+    }};
+}
+
+/// Property `name` (`\p{name}`): what Rust's `char` answers, else its table in `u`.
+fn property(name: &str, u: Unicode) -> Result<Item, String> {
+    let i = ucd::index(name).ok_or("not a Unicode property ECMAScript has")?;
+    let std: fn(char) -> bool = match ucd::NAMES[i] {
+        "Alphabetic" => char::is_alphabetic,
+        "White_Space" => char::is_whitespace,
+        "Lowercase" => char::is_lowercase,
+        "Uppercase" => char::is_uppercase,
+        "N" => char::is_numeric,
+        "Cc" => char::is_control,
         "ASCII" => |c: char| c.is_ascii(),
         "Any" => |_| true,
-        "Regional_Indicator" | "RI" => |c| ('\u{1f1e6}'..='\u{1f1ff}').contains(&c),
-        "L" | "Letter" => |c| listed(super::ucd::LETTER, c),
-        "Extended_Pictographic" | "ExtPict" => |c| listed(super::ucd::EXTENDED_PICTOGRAPHIC, c),
-        "Emoji_Component" | "EComp" => |c| listed(super::ucd::EMOJI_COMPONENT, c),
-        _ => return None,
-    })
+        _ => {
+            let linked = u.0.get(i).copied().flatten();
+            return linked.map(|p| Item::Table(p, false)).ok_or_else(|| {
+                "its table isn't linked in: read the schema with Schema::json_with(text, aio::unicode!(text))".into()
+            });
+        }
+    };
+    Ok(Item::Prop(std, false))
 }
 
 impl Item {
@@ -128,6 +154,7 @@ impl Item {
             Item::Word(n) => word(c) != n,
             Item::Space(n) => space(c) != n,
             Item::Prop(f, n) => f(c) != n,
+            Item::Table(p, n) => p.has(c) != n,
         }
     }
 }
@@ -137,6 +164,7 @@ struct Parser<'a> {
     i: usize,
     groups: usize,
     names: Vec<(String, usize)>,
+    unicode: Unicode,
 }
 
 impl Parser<'_> {
@@ -260,9 +288,11 @@ impl Parser<'_> {
                     return Err(format!("\\{c} without a {{property}}"));
                 }
                 let name = self.until('}')?;
-                let f =
-                    property(&name).ok_or_else(|| format!("\\{c}{{{name}}}: a Unicode property aio-rs can't check"))?;
-                Err(Item::Prop(f, c == 'P'))
+                Err(match property(&name, self.unicode).map_err(|e| format!("\\{c}{{{name}}}: {e}"))? {
+                    Item::Prop(f, _) => Item::Prop(f, c == 'P'),
+                    Item::Table(t, _) => Item::Table(t, c == 'P'),
+                    i => i,
+                })
             }
             'n' => Ok('\n'),
             'r' => Ok('\r'),
@@ -463,9 +493,10 @@ enum Back {
 }
 
 impl Pattern {
-    pub fn new(src: &str) -> Result<Self, String> {
+    /// `src` compiled, its `\\p{..}` read from `unicode`.
+    pub fn new(src: &str, unicode: Unicode) -> Result<Self, String> {
         let s: Vec<char> = src.chars().collect();
-        let mut p = Parser { s: &s, i: 0, groups: 0, names: vec![] };
+        let mut p = Parser { s: &s, i: 0, groups: 0, names: vec![], unicode };
         let n = p.alt()?;
         if p.i < s.len() {
             return Err("an unmatched )".into());
@@ -618,8 +649,22 @@ impl Pattern {
 mod tests {
     use super::*;
 
+    /// The properties these tests name.
+    const PROPS: &str = r"\p{L} \p{ExtPict} \p{EComp} \p{RI} \p{Script=Greek} \p{scx=Grek} \p{Lu} \p{gc=Nd} \p{Hex} \p{ASCII_Hex_Digit}";
+
     fn m(p: &str, t: &str) -> bool {
-        Pattern::new(p).unwrap_or_else(|e| panic!("{p}: {e}")).found(t)
+        Pattern::new(p, crate::unicode!(PROPS)).unwrap_or_else(|e| panic!("{p}: {e}")).found(t)
+    }
+
+    /// A table not linked in is refused, naming how; what `char` answers needs none.
+    #[test]
+    fn a_property_needs_its_table_linked() {
+        let e = Pattern::new("\\p{L}", Unicode::NONE).unwrap_err();
+        assert!(e.contains("aio::unicode!"), "{e}");
+        assert!(Pattern::new("\\p{Script=Latin}", crate::unicode!(PROPS)).is_err(), "not named in PROPS");
+        assert!(Pattern::new("\\p{Alpha}\\p{N}\\p{Cc}\\p{space}", Unicode::NONE).is_ok());
+        let linked = crate::unicode!(r"\p{Script=Latin}");
+        assert_eq!(linked.0.iter().flatten().count(), 1, "one table, the one named");
     }
 
     #[test]
@@ -663,14 +708,27 @@ mod tests {
         assert!(m("^\\p{Alphabetic}+ \\p{N}$", "Zoë ٣") && !m("^\\P{Lowercase}$", "a"), "properties");
         assert!(m("^[\\p{L} '-]+$", "Zoë O'Brien-Łukasz 李") && !m("^\\p{L}+$", "a1") && !m("^\\p{L}$", "_"));
         assert!(m("^\\p{Extended_Pictographic}\\p{Emoji_Component}$", "😀\u{fe0f}") && !m("^\\p{ExtPict}$", "a"));
+        assert!(m("^\\p{Script=Greek}+$", "αβγ") && !m("^\\p{sc=Grek}$", "a") && m("^\\p{Script=Greek}$", "Ω"));
+        assert!(
+            m("^\\p{scx=Grek}$", "\u{342}") && !m("^\\p{sc=Grek}$", "\u{342}"),
+            "an extension: U+0342 is Inherited"
+        );
+        assert!(
+            m("^\\p{Lu}\\p{Uppercase_Letter}$", "ÁΩ")
+                && !m("^\\p{gc=Lu}$", "a")
+                && m("^\\p{General_Category=Decimal_Number}$", "٣")
+        );
+        assert!(m("^\\p{Hex}+$", "aF0") && !m("^\\p{ASCII_Hex_Digit}$", "g") && m("^\\P{Hex}$", "g"));
         assert!(m("^[\\p{RI}]{2}$", "🇨🇭") && m("^[^]$", "\n") && !m("^[]$", "a"));
         // Zod 4's email pattern.
         let zod =
             "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$";
         assert!(m(zod, "ada.l@x.io") && !m(zod, "ada..l@x.io") && !m(zod, "ada@x"));
-        for bad in ["(?i)a", "[b-a]", "(a", "a)", "*a", "a{2,1}", "\\p{Script=Greek}", "\\k<z>", "^*", "(?=a)+"] {
-            assert!(Pattern::new(bad).is_err(), "{bad}");
+        for bad in
+            ["(?i)a", "[b-a]", "(a", "a)", "*a", "a{2,1}", "\\p{Script=Nope}", "\\p{Foo}", "\\k<z>", "^*", "(?=a)+"]
+        {
+            assert!(Pattern::new(bad, crate::unicode!(PROPS)).is_err(), "{bad}");
         }
-        assert!(Pattern::new(&format!("a{{{}}}", OPS + 1)).is_err(), "too large");
+        assert!(Pattern::new(&format!("a{{{}}}", OPS + 1), Unicode::NONE).is_err(), "too large");
     }
 }

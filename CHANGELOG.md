@@ -174,10 +174,14 @@ version may break things.
   the app's language re-words the errors when it changes
   ([forms](docs/ui/forms.md#in-the-apps-words-or-language)).
 - A form's `pattern` (`Schema::json`) takes lookbehind, backreferences
-  (`\1`, `\k<name>`) and Unicode properties (`\p{L}`, `\p{N}`,
-  `\p{Alphabetic}`, `\p{Lowercase}`, Zod's emoji ones, ...), as
-  ECMAScript does; ArkType's ISO date and Zod's `z.emoji()` were refused
+  (`\1`, `\k<name>`) and Unicode properties, as ECMAScript does;
+  ArkType's ISO date and Zod's `z.emoji()` were refused
   ([forms](docs/ui/forms.md#one-schema-with-a-typescript-client-json-schema)).
+  Every property ECMAScript has (Unicode 17: `\p{Lu}`,
+  `\p{Script=Greek}`, `\p{scx=Deva}`, `\p{Hex_Digit}`, ..., each equal
+  to V8's set): `Schema::json_with(TEXT, aio::unicode!(TEXT))` links in
+  only the tables `TEXT` names
+  ([forms](docs/ui/forms.md#unicode-properties)).
 - `Schema::json` reads every keyword Zod 4, Valibot 1 and ArkType 2 write:
   nested objects and lists of them, unions (`anyOf`, `oneOf`), `allOf`
   (Zod's several `.regex`), `$ref` to `#` and `$defs` (a tree too),

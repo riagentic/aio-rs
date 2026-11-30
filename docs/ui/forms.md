@@ -361,10 +361,11 @@ assert_eq!(
   left out of what is parsed, as Zod does.
 - Checked: every keyword the three libraries write. `type`,
   `minLength`, `maxLength`, `pattern` (ECMAScript: classes, groups, lazy
-  and greedy repeats, lookahead, lookbehind, backreferences, `\p{L}`,
-  `\p{N}`, `\p{Alphabetic}`, Zod's emoji properties; a text of any
-  length, and a pattern that backtracks without end gives up as no match
-  instead of hanging the page), `format` (`email`, `uri`, `url`, `uuid`,
+  and greedy repeats, lookahead, lookbehind, backreferences, every
+  Unicode property ECMAScript has ([below](#unicode-properties)); a
+  text of any length, and a pattern that backtracks without end gives
+  up as no match instead of hanging the page), `format` (`email`,
+  `uri`, `url`, `uuid`,
   `date`, `date-time`, `time`, `ipv4`, `ipv6`; beside a `pattern`, the
   pattern is the check, as the library ran it, so Zod's `cuid2`, `ulid`,
   `e164`, `base64`, ... are checked too), `minimum`, `maximum`,
@@ -386,8 +387,8 @@ assert_eq!(
 - A union's problem is the one of the alternative that got furthest
   (Zod 4's rule): `email or ""` given `ada@` says `Not a valid email
   address`; when none got further, `Not an allowed value`.
-- Anything else (`not`, `if`, `patternProperties`, a `\p{Script=..}`, a
-  `$ref` loop) is an error from `Schema::json`, naming it: never a rule
+- Anything else (`not`, `if`, `patternProperties`, a `$ref` loop, a
+  `\p{..}` whose table isn't linked in) is an error from `Schema::json`, naming it: never a rule
   skipped. Read it once (`include_str!` builds it in; a test that calls
   `Schema::json` fails the build's tests on such a file).
 - Messages: the schema's own `errorMessage` (ajv-errors: one text, or
@@ -460,6 +461,36 @@ export function valibotMessages({ valibotSchema, valibotAction, jsonSchema }) {
 
 ArkType writes `.configure({ message: ".." })` into its export as
 `message`, which `Schema::json` reads as is.
+
+#### Unicode properties
+
+A `pattern` may name any Unicode property ECMAScript has (Unicode 17):
+general categories (`\p{Lu}`, `\p{Letter}`, `\p{gc=Nd}`), scripts
+(`\p{Script=Greek}`, `\p{sc=Cyrl}`), script extensions (`\p{scx=Deva}`)
+and the binary ones (`\p{Hex_Digit}`, `\p{Emoji}`, `\p{ID_Start}`, ...),
+`\P{..}` too; each proven equal to V8's set. `Schema::json` has those
+Rust's `char` answers (`Alphabetic`, `White_Space`, `Lowercase`,
+`Uppercase`, `N`, `Cc`, `ASCII`, `Any`) and the ones the libraries' own
+checks name (their emoji ones); a pattern of the app's own naming
+another reads with `json_with`, whose `aio::unicode!(TEXT)` links in the
+tables `TEXT` names, at build time, and no other (aio ships them all in
+the browser's engine; an aio-rs app carries what it uses):
+
+```rust
+use aio::kit::Schema;
+use std::collections::BTreeMap;
+
+type Values = BTreeMap<String, String>;
+
+const GREEK: &str = r#"{ "properties": { "word": { "type": "string", "pattern": "^\\p{Script=Greek}+$" } } }"#;
+
+# fn main() {
+let schema = Schema::<Values, Values>::json_with(GREEK, aio::unicode!(GREEK)).expect("a schema");
+let word = |w: &str| Values::from([("word".to_string(), w.to_string())]);
+assert!(schema.parse(&word("λόγος")).is_ok() && schema.parse(&word("logos")).is_err());
+assert!(Schema::<Values, Values>::json(GREEK).is_err(), "no table: an error naming json_with");
+# }
+```
 
 #### In the app's words or language
 
@@ -810,7 +841,7 @@ handlers (`oninput`, `onchange: f.touch(..)`) is touched on `change`
 ## API
 
 `cargo doc -p aio-rs --no-deps --all-features --open`: `aio::kit::use_form`,
-`use_form_schema`, `Schema` (`json`, `says`, `before`, `after`, `check`, `then`, `wait`), `Said`, `Rule`, `Parse`, `text`, `rule`, `optional`,
+`use_form_schema`, `Schema` (`json`, `json_with`, `says`, `before`, `after`, `check`, `then`, `wait`), `Said`, `Unicode` (`aio::unicode!`), `Rule`, `Parse`, `text`, `rule`, `optional`,
 `Form`, `Problems`, `use_async_rule`, `move_item`, `Field`, `Input`,
 `Textarea`, `Select`, `Opt`, `Checkbox`, `RadioGroup`, `Switch`, `Button`;
 `aio::Rejected`, `aio::Code`.

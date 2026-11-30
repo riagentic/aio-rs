@@ -1,0 +1,349 @@
+#!/usr/bin/env python3
+"""Writes crates/aio/src/kit/ucd.rs: the Unicode properties a form's
+`pattern` may name (`\\p{..}`, as ECMAScript has them), from the Unicode
+Character Database.
+
+  scripts/ucd <dir>   <dir> holds the UCD 17.0 files: UnicodeData.txt,
+                      Scripts.txt, ScriptExtensions.txt, PropList.txt,
+                      PropertyAliases.txt, PropertyValueAliases.txt,
+                      DerivedCoreProperties.txt, DerivedBinaryProperties.txt,
+                      DerivedNormalizationProps.txt, emoji-data.txt
+                      (https://www.unicode.org/Public/17.0.0/ucd/)
+
+Each property is a `const`, reached through `const fn prop`, so a table is
+linked into an app only when a schema names it (`aio::unicode!`): the
+general categories, scripts and script extensions, and ECMAScript's binary
+properties. The ones Rust's `char` answers exactly (`Alphabetic`,
+`White_Space`, `Lowercase`, `Uppercase`, `ASCII`, `Any`, `N`, `Cc`) have
+no table: pattern.rs asks `char`.
+"""
+import pathlib
+import subprocess
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+OUT = ROOT / "crates" / "aio" / "src" / "kit" / "ucd.rs"
+VERSION = "17.0"
+MAX = 0x10FFFF
+
+# ECMAScript's binary properties (ECMA-262 table-binary-unicode-properties)
+# with a table here, and the file each comes from.
+BINARY = {
+    "PropList.txt": [
+        "ASCII_Hex_Digit", "Bidi_Control", "Dash", "Deprecated", "Diacritic", "Extender", "Hex_Digit",
+        "IDS_Binary_Operator", "IDS_Trinary_Operator", "Ideographic", "Join_Control", "Logical_Order_Exception",
+        "Noncharacter_Code_Point", "Pattern_Syntax", "Pattern_White_Space", "Quotation_Mark", "Radical",
+        "Regional_Indicator", "Sentence_Terminal", "Soft_Dotted", "Terminal_Punctuation", "Unified_Ideograph",
+        "Variation_Selector",
+    ],
+    "DerivedCoreProperties.txt": [
+        "Case_Ignorable", "Cased", "Changes_When_Casefolded", "Changes_When_Casemapped", "Changes_When_Lowercased",
+        "Changes_When_Titlecased", "Changes_When_Uppercased", "Default_Ignorable_Code_Point", "Grapheme_Base",
+        "Grapheme_Extend", "ID_Continue", "ID_Start", "Math", "XID_Continue", "XID_Start",
+    ],
+    "DerivedBinaryProperties.txt": ["Bidi_Mirrored"],
+    "DerivedNormalizationProps.txt": ["Changes_When_NFKC_Casefolded"],
+    "emoji-data.txt": [
+        "Emoji", "Emoji_Component", "Emoji_Modifier", "Emoji_Modifier_Base", "Emoji_Presentation",
+        "Extended_Pictographic",
+    ],
+}
+# Answered by Rust's `char`: no table (pattern.rs has them).
+STD = ["Alphabetic", "White_Space", "Lowercase", "Uppercase", "ASCII", "Any"]
+STD_GC = ["N", "Cc"]
+
+
+def lines(path):
+    for line in open(path, encoding="utf-8"):
+        line = line.split("#")[0].strip()
+        if line:
+            yield [f.strip() for f in line.split(";")]
+
+
+def points(cps):
+    a, _, b = cps.partition("..")
+    return range(int(a, 16), int(b or a, 16) + 1)
+
+
+def merge(cps):
+    out = []
+    for p in sorted(cps):
+        if out and out[-1][1] + 1 == p:
+            out[-1][1] = p
+        else:
+            out.append([p, p])
+    return out
+
+
+def main(d):
+    d = pathlib.Path(d)
+    # General categories, Cn being what nothing names.
+    gc, first = {}, None
+    for f in lines(d / "UnicodeData.txt"):
+        cp, name, cat = int(f[0], 16), f[1], f[2]
+        if name.endswith(", First>"):
+            first = cp
+            continue
+        lo = first if name.endswith(", Last>") else cp
+        first = None
+        gc.setdefault(cat, set()).update(range(lo, cp + 1))
+    named = set().union(*gc.values())
+    gc["Cn"] = set(range(MAX + 1)) - named
+    # Value aliases: gc and sc lines of PropertyValueAliases.txt.
+    gc_alias, sc_alias, groups = {}, {}, {}
+    for raw in open(d / "PropertyValueAliases.txt", encoding="utf-8"):
+        body, _, comment = raw.partition("#")
+        f = [x.strip() for x in body.split(";")]
+        if f[0] == "gc":
+            gc_alias[f[1]] = f[1:]
+            if comment.strip() and "|" in comment:
+                groups[f[1]] = [x.strip() for x in comment.split("|")]
+        elif f[0] == "sc":
+            sc_alias[f[1]] = f[1:]
+    # Scripts (by long name in Scripts.txt), Unknown being the rest.
+    long_to_short = {v[1]: k for k, v in sc_alias.items()}
+    sc = {k: set() for k in sc_alias}
+    for f in lines(d / "Scripts.txt"):
+        sc[long_to_short[f[1]]].update(points(f[0]))
+    sc["Zzzz"] = set(range(MAX + 1)) - set().union(*(v for k, v in sc.items() if k != "Zzzz"))
+    listed, scx_more = set(), {}
+    for f in lines(d / "ScriptExtensions.txt"):
+        cps = set(points(f[0]))
+        listed |= cps
+        for s in f[1].split():
+            scx_more.setdefault(s, set()).update(cps)
+    # Binary properties and their short names.
+    binary = {}
+    for file, names in BINARY.items():
+        want = set(names)
+        for f in lines(d / file):
+            if len(f) >= 2 and f[1] in want:
+                binary.setdefault(f[1], set()).update(points(f[0]))
+    missing = [n for names in BINARY.values() for n in names if n not in binary]
+    if missing:
+        sys.exit(f"ucd: no data for {missing}")
+    prop_alias = {}
+    for f in lines(d / "PropertyAliases.txt"):
+        prop_alias[f[1]] = f
+
+    tables, consts, names = [], [], []
+
+    def table(cps):
+        name = f"T{len(tables)}"
+        body = ", ".join("0x%X, 0x%X" % (a, b) for a, b in merge(cps))
+        tables.append(f"const {name}: Ranges = &[{body}];")
+        return name
+
+    leaf = {k: table(v) for k, v in sorted(gc.items())}
+
+    def prop(canonical, any_, not_="&[]", also="&[]"):
+        names.append(canonical)
+        consts.append(f"const P{len(consts)}: Prop = Prop {{ any: &[{', '.join(any_)}], not: {not_}, also: {also} }};")
+
+    lone, gcv, scv = [], [], []
+    gc_values = sorted(set(gc_alias) - set(STD_GC))
+    for v in gc_values:
+        idx = len(names)
+        parts = groups.get(v, [v])
+        prop(f"gc={v}", [leaf[p] for p in parts])
+        for a in gc_alias[v]:
+            lone.append((a, idx))
+            gcv.append((a, idx))
+    # ECMAScript has no Katakana_Or_Hiragana (it names no code point).
+    sc_keys = sorted(k for k in sc_alias if k != "Hrkt")
+    sc_index = {}
+    for s in sc_keys:
+        sc_index[s] = len(names)
+        prop(f"sc={s}", [table(sc[s])])
+    listed_t = table(listed)
+    for s in sc_keys:
+        idx = len(names)
+        base = f"P{sc_index[s]}.any[0]"
+        also = table(scx_more[s]) if s in scx_more else "&[]"
+        prop(f"scx={s}", [base], listed_t, also)
+        for a in sc_alias[s]:
+            scv.append((a, sc_index[s]))
+    nsc = len(sc_keys)
+    for b in sorted(binary):
+        idx = len(names)
+        prop(b, [table(binary[b])])
+        for a in prop_alias.get(b, [b]):
+            lone.append((a, idx))
+    count = len(names)
+    # Assigned: not Cn.
+    names.append("Assigned")
+    consts.append(f"const P{len(consts)}: Prop = Prop {{ any: &[ALL], not: {leaf['Cn']}, also: &[] }};")
+    lone.append(("Assigned", count))
+    count += 1
+    # The ones `char` answers: an index, no table.
+    for s in STD + STD_GC:
+        idx = len(names)
+        names.append(s)
+        for a in prop_alias.get(s, []) + gc_alias.get(s, []) + [s]:
+            if (a, idx) not in lone:
+                lone.append((a, idx))
+            if s in STD_GC and (a, idx) not in gcv:
+                gcv.append((a, idx))
+
+    pairs = lambda xs: ", ".join(f'("{a}", {i})' for a, i in xs)  # noqa: E731
+    src = f'''//! Unicode {VERSION} properties a form's `pattern` may name (`\\p{{..}}`), as
+//! ECMAScript has them: the general categories, scripts and script
+//! extensions, and its binary properties. Written by `scripts/ucd` from the
+//! Unicode Character Database; don't edit. Each property is a `const`
+//! reached through `prop`, a `const fn` only [`aio::unicode!`](crate::unicode)
+//! runs: an app links the tables its schemas name, and no other.
+#![allow(clippy::unreadable_literal)]
+
+/// Code point ranges, sorted: first, last, first, last, ...
+pub(crate) type Ranges = &'static [u32];
+
+/// A property: in one of `any` but not in `not`, or in `also`.
+#[derive(Debug)]
+pub struct Prop {{
+    pub(crate) any: &'static [Ranges],
+    pub(crate) not: Ranges,
+    pub(crate) also: Ranges,
+}}
+
+impl Prop {{
+    pub(crate) fn has(&self, c: char) -> bool {{
+        let c = c as u32;
+        // Bounds up to `c`: an odd count ends on a range's first (in it), an
+        // even one on a last, in only if that last is `c`.
+        let has = |t: Ranges| {{
+            let n = t.partition_point(|&b| b <= c);
+            n % 2 == 1 || n > 0 && t[n - 1] == c
+        }};
+        self.any.iter().any(|t| has(t)) && !has(self.not) || has(self.also)
+    }}
+}}
+
+const ALL: Ranges = &[0, 0x10FFFF];
+
+/// Properties with a table: indexes below this.
+#[doc(hidden)]
+pub const TABLES: usize = {count};
+/// Every property: its canonical name by index (`gc=Lu`, `sc=Grek`, `scx=Grek`, `Hex_Digit`).
+pub(crate) const NAMES: [&str; {len(names)}] = [{", ".join(f'"{n}"' for n in names)}];
+/// A name alone (`Lu`, `Letter`, `Hex`): a general category or a binary property.
+const LONE: &[(&str, usize)] = &[{pairs(lone)}];
+/// `General_Category=` values.
+const GC: &[(&str, usize)] = &[{pairs(gcv)}];
+/// `Script=` values; `Script_Extensions=` is {nsc} further.
+const SC: &[(&str, usize)] = &[{pairs(scv)}];
+const SCX: usize = {nsc};
+
+const fn same(a: &[u8], b: &[u8]) -> bool {{
+    if a.len() != b.len() {{
+        return false;
+    }}
+    let mut i = 0;
+    while i < a.len() {{
+        if a[i] != b[i] {{
+            return false;
+        }}
+        i += 1;
+    }}
+    true
+}}
+
+const fn find(list: &[(&str, usize)], name: &[u8]) -> Option<usize> {{
+    let mut i = 0;
+    while i < list.len() {{
+        if same(list[i].0.as_bytes(), name) {{
+            return Some(list[i].1);
+        }}
+        i += 1;
+    }}
+    None
+}}
+
+/// The property `\\p{{name}}` names (`Lu`, `gc=Lu`, `Script=Greek`, `scx=Grek`, `Hex`), as ECMAScript reads it.
+pub(crate) const fn index(name: &str) -> Option<usize> {{
+    let b = name.as_bytes();
+    let mut eq = 0;
+    while eq < b.len() && b[eq] != b'=' {{
+        eq += 1;
+    }}
+    if eq == b.len() {{
+        return find(LONE, b);
+    }}
+    let (key, value) = b.split_at(eq);
+    let value = value.split_at(1).1;
+    if same(key, b"General_Category") || same(key, b"gc") {{
+        find(GC, value)
+    }} else if same(key, b"Script") || same(key, b"sc") {{
+        find(SC, value)
+    }} else if same(key, b"Script_Extensions") || same(key, b"scx") {{
+        match find(SC, value) {{
+            Some(i) => Some(i + SCX),
+            None => None,
+        }}
+    }} else {{
+        None
+    }}
+}}
+
+/// The properties `text`'s patterns name (`\\p{{..}}`, `\\P{{..}}`), by index.
+#[doc(hidden)]
+pub const fn used(text: &str) -> [bool; TABLES] {{
+    let b = text.as_bytes();
+    let mut out = [false; TABLES];
+    let mut i = 0;
+    while i + 2 < b.len() {{
+        if b[i] == b'\\\\' && (b[i + 1] == b'p' || b[i + 1] == b'P') && b[i + 2] == b'{{' {{
+            let mut j = i + 3;
+            while j < b.len() && b[j] != b'}}' {{
+                j += 1;
+            }}
+            let name = b.split_at(j).0.split_at(i + 3).1;
+            if let Ok(name) = std::str::from_utf8(name)
+                && let Some(k) = index(name)
+                && k < TABLES
+            {{
+                out[k] = true;
+            }}
+            i = j;
+        }}
+        i += 1;
+    }}
+    out
+}}
+
+/// The properties `used` names, their tables and no other (run at compile time).
+#[doc(hidden)]
+#[inline]
+pub const fn linked(used: [bool; TABLES]) -> [Option<&'static Prop>; TABLES] {{
+    let mut out = [None; TABLES];
+    let mut i = 0;
+    while i < TABLES {{
+        if used[i] {{
+            out[i] = Some(prop(i));
+        }}
+        i += 1;
+    }}
+    out
+}}
+
+#[inline]
+const fn prop(i: usize) -> &'static Prop {{
+    match i {{
+{chr(10).join(f"        {k} => &P{k}," for k in range(count - 1))}
+        _ => &P{count - 1},
+    }}
+}}
+
+{chr(10).join(consts)}
+
+{chr(10).join(tables)}
+'''
+    OUT.write_text(src)
+    subprocess.run(["rustfmt", "--edition", "2024", str(OUT)], check=True)
+    print(f"ucd: {count} properties with a table, {len(tables)} tables, {OUT.stat().st_size} bytes", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    main(sys.argv[1])

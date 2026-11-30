@@ -1534,6 +1534,7 @@ aio::kit::Schema::after: fn after<V, A: DeserializeOwned + 'static, B: Serialize
 aio::kit::Schema::before: fn before<V: DeserializeOwned + 'static, B: Serialize + 'static>(self, f: FieldOf<T, V>, r: Rule<V, B>) -> Self
 aio::kit::Schema::check: fn check(self, field: &'static str, ok: impl Fn(&O) -> bool + 'static, msg: impl Into<String>) -> Self
 aio::kit::Schema::json: fn json(text: &str) -> Result<Self, String>
+aio::kit::Schema::json_with: fn json_with(text: &str, unicode: Unicode) -> Result<Self, String>
 aio::kit::Schema::new: fn new(parse: impl Fn(&mut Parse<'_, T>) -> Option<O> + 'static) -> Self
 aio::kit::Schema::parse: fn parse(&self, values: &T) -> Result<O, Problems>
 aio::kit::Schema::says: fn says(self, says: impl Fn(&Said) -> Option<String> + 'static) -> Self
@@ -1659,6 +1660,7 @@ aio::kit::Trigger::Viewport
 aio::kit::UiStyles: fn UiStyles(_: UiStylesProps) -> crate::ui::prelude::View
 aio::kit::UiStylesProps.hue: u16
 aio::kit::UiStylesProps.scheme: Option<crate::ui::Scheme>
+aio::kit::Unicode(_)
 aio::kit::Variant::Danger
 aio::kit::Variant::Ghost
 aio::kit::Variant::Primary
@@ -3346,6 +3348,7 @@ impl Clone for Travel
 impl Clone for Trend
 impl Clone for Trigger
 impl Clone for UiStylesProps
+impl Clone for Unicode
 impl Clone for Unit
 impl Clone for Updates
 impl Clone for User
@@ -3411,6 +3414,7 @@ impl Copy for Transaction
 impl Copy for Travel
 impl Copy for Trend
 impl Copy for Trigger
+impl Copy for Unicode
 impl Copy for Unit
 impl Copy for Variant
 impl Copy for ZoomView
@@ -4423,6 +4427,7 @@ macro aio::theme!
 macro aio::trace!
 macro aio::ui::prelude::act!
 macro aio::ui::prelude::use_css!
+macro aio::unicode!
 macro aio::use_css!
 macro aio::warn!
 mod aio
@@ -4694,6 +4699,7 @@ struct aio::kit::Toast
 struct aio::kit::ToastHostProps
 struct aio::kit::TooltipProps
 struct aio::kit::UiStylesProps
+struct aio::kit::Unicode
 struct aio::kit::ZoomView
 struct aio::kit::markdown::MarkdownProps
 struct aio::lifecycle::Watch

@@ -727,6 +727,7 @@ aio::kit::UiStylesPropsBuilder::__val_scheme: fn __val_scheme<__V: air::__rt::Op
 aio::kit::UiStylesPropsBuilder::build: fn build(self) -> UiStylesProps
 aio::kit::UiStylesPropsBuilder::hue: fn hue<__X: ::core::convert::Into<u16>>(self, f: impl ::core::ops::FnOnce() -> __X) -> UiStylesPropsBuilder<air::__rt::Set>
 aio::kit::UiStylesPropsBuilder::scheme: fn scheme<__X: air::__rt::IntoOpt<crate::ui::Scheme, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio::kit::Unicode::new: const fn new(linked: &'static [Option<&'static Prop>; 433]) -> Self
 aio::kit::keycap_match: fn keycap_match(bind: &str, key: &str, code: &str, shift: bool, alt: bool) -> bool
 aio::kit::lazy_view: fn lazy_view(entry: fn() -> View) -> Load
 aio::kit::markdown::MarkdownPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
@@ -771,6 +772,8 @@ aio::kit::travel::Travel.cell: &'static str
 aio::kit::travel::Travel.timeline: fn() -> Memo<Option<crate::Timeline>>
 aio::kit::travel::register: fn register(t: Travel)
 aio::kit::travel::toggle: fn toggle()
+aio::kit::ucd::linked: const fn linked(used: [bool; 433]) -> [Option<&'static Prop>; 433]
+aio::kit::ucd::used: const fn used(text: &str) -> [bool; 433]
 aio::log::emit: fn emit(level: Level, module: &str, cat: Option<&str>, msg: std::fmt::Arguments<'_>, data: &[(&str, &dyn Display)])
 aio::log::hot_patched: fn hot_patched(n: u64, functions: usize) -> String
 aio::paths::real_tool_home: fn real_tool_home() -> std::path::PathBuf
@@ -873,6 +876,7 @@ const aio::ISLAND_SANDBOX: &str
 const aio::cost::KEPT: i64
 const aio::kit::theme::LOOK_BARE: &str
 const aio::testing::HEADLESS_SHELL: &str
+const aio::kit::ucd::TABLES: usize
 const aio::ui::DEV: bool
 const aio::ui::LIVE_SHEETS: bool
 enum aio::Step<S, R>
@@ -889,6 +893,7 @@ impl Copy for Hit
 impl Debug for Chord
 impl Debug for Hit
 impl Debug for Meter
+impl Debug for Prop
 impl Default for Chord
 impl Default for Meter
 impl Default for Nudge
@@ -975,6 +980,7 @@ impl TrivialClone for Transaction
 impl TrivialClone for Travel
 impl TrivialClone for Trend
 impl TrivialClone for Trigger
+impl TrivialClone for Unicode
 impl TrivialClone for Unit
 impl TrivialClone for Variant
 impl TrivialClone for ZoomView
@@ -1007,6 +1013,7 @@ mod aio::cost
 mod aio::gpu
 mod aio::kit::redux
 mod aio::kit::travel
+mod aio::kit::ucd
 mod aio::shrink
 mod aio::ui::audit
 mod aio::ui::chord
@@ -1051,6 +1058,7 @@ struct aio::kit::redux::Bridged
 struct aio::kit::travel::TimeTravelPanelProps
 struct aio::kit::travel::TimeTravelPanelPropsBuilder<__R0>
 struct aio::kit::travel::Travel
+struct aio::kit::ucd::Prop
 struct aio::route::HostBack
 struct aio::ui::Nudge
 struct aio::ui::Parts<T>
