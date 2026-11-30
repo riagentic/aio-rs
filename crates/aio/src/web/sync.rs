@@ -45,6 +45,10 @@ struct Copy<T> {
     merges: Vec<(String, crate::merge::Merge)>,
     /// The parts it holds ([`Remote::subscribe`]; empty: all of it).
     paths: Vec<String>,
+    /// Calls queued and taken off since its last write: what it writes
+    /// ([`Inner::write_calls`]), not the whole queue compared.
+    added: Vec<Queued>,
+    gone: Vec<String>,
 }
 
 /// The `[client] retention` `ax build` wrote into the page, if any.
@@ -140,8 +144,22 @@ impl<T: Cell> Copy<T> {
     /// before its reply): no longer replayed on top of it.
     fn ran(&mut self, op: &Value) {
         if let Some(op) = op.as_str() {
-            self.pending.retain(|q| q.op != op);
+            self.take_out(|q| q.op == op);
         }
+    }
+
+    /// The waiting calls `out` names taken off (noted for the write): how many.
+    fn take_out(&mut self, out: impl Fn(&Queued) -> bool) -> usize {
+        let (gone, kept) = std::mem::take(&mut self.pending).into_iter().partition::<Vec<_>, _>(|q| out(q));
+        self.pending = kept;
+        self.gone.extend(gone.iter().map(|q| q.op.clone()));
+        gone.len()
+    }
+
+    /// Call `q` queued (noted for the write).
+    fn put_in(&mut self, q: Queued) {
+        self.added.push(q.clone());
+        self.pending.push(q);
     }
 
     /// Before a server view comes: what to check it against for conflicts
@@ -153,14 +171,14 @@ impl<T: Cell> Copy<T> {
         Some((self.view.clone(), serde_json::to_value(&*self.shown).ok()?))
     }
 
-    fn doc(&self) -> Doc {
+    fn doc(&self, calls: bool) -> Doc {
         Doc {
             cell: T::ID.into(),
             v: T::VERSION,
             user: self.user.clone(),
             seq: self.seq,
             view: self.view.clone(),
-            pending: self.pending.clone(),
+            pending: if calls { self.pending.clone() } else { Vec::new() },
             sched: Vec::new(),
             paths: self.paths.clone(),
             done: Vec::new(),
@@ -195,8 +213,9 @@ struct Inner<T: Cell> {
     can: Mutex<Vec<String>>,
     /// How long a waiting call is kept once the queue is full ([`Remote::retain`]).
     keep: Mutex<Option<std::time::Duration>>,
-    /// This tab's last write of the document ([`storage::save_after`]).
-    wrote: Mutex<Option<storage::Wrote>>,
+    /// The document at `key` is this copy's (its last write went through):
+    /// a call queued or answered is then its own key alone.
+    meta: AtomicBool,
 }
 
 impl<T: Cell> Inner<T> {
@@ -207,11 +226,35 @@ impl<T: Cell> Inner<T> {
         }
     }
 
-    /// Write the document to the browser's storage.
+    /// Write the document to the browser's storage, with its calls while
+    /// it isn't this copy's yet (then each call is written as it comes).
     fn write(&self) {
-        let doc = lock(&self.copy).doc();
+        let mine = self.meta.load(Ordering::Relaxed);
+        let doc = lock(&self.copy).doc(!mine);
         let done: HashSet<String> = lock(&self.done).iter().rev().take(storage::DONE_KEPT).cloned().collect();
-        match storage::save_after(&Local, &self.key, doc, &done, say, &mut lock(&self.wrote)) {
+        self.kept(match mine {
+            true => storage::save_doc(&Local, &self.key, doc, &done, say),
+            false => storage::save(&Local, &self.key, doc, &done, say),
+        });
+    }
+
+    /// Calls `added` queued and `gone` taken off the copy: each its own key
+    /// (one write a call, however many wait), the answered ones' taken out;
+    /// one taken off unanswered (signed out) stays kept, as by [`Self::write`].
+    /// The whole document while it isn't this copy's yet.
+    fn write_calls(&self, user: &str, added: &[Queued], gone: &[String]) {
+        if !self.meta.load(Ordering::Relaxed) {
+            return self.write();
+        }
+        let done = lock(&self.done);
+        gone.iter().filter(|op| done.contains(*op)).for_each(|op| storage::drop_call(&Local, &self.key, op));
+        self.kept(added.iter().try_for_each(|q| storage::put_call(&Local, &self.key, user, q)));
+    }
+
+    /// What a write came to: said once when the browser refuses.
+    fn kept(&self, r: Result<(), String>) {
+        self.meta.store(r.is_ok(), Ordering::Relaxed);
+        match r {
             Ok(()) => self.unsaved.store(false, Ordering::Relaxed),
             Err(e) if !self.unsaved.swap(true, Ordering::Relaxed) => say(&format!(
                 "sync {}: the copy can't be kept in this browser ({e}): it goes on in this page, but its unsent \
@@ -587,8 +630,19 @@ impl<T: Cell> Remote<T> {
             (None, None) => unreachable!("offline without a saved copy returned above"),
         };
         let st: Arc<T> = Arc::new(crate::held(&paths, &view).map_err(std::io::Error::other)?);
-        let mut copy =
-            Copy { seq, view, confirmed: st.clone(), pending, shown: st, user, base: None, merges: Vec::new(), paths };
+        let mut copy = Copy {
+            seq,
+            view,
+            confirmed: st.clone(),
+            pending,
+            shown: st,
+            user,
+            base: None,
+            merges: Vec::new(),
+            paths,
+            added: Vec::new(),
+            gone: Vec::new(),
+        };
         copy.reshow();
         let connected = first.is_some();
         let inner = Arc::new(Inner {
@@ -609,7 +663,7 @@ impl<T: Cell> Remote<T> {
             screen: Mutex::default(),
             can: Mutex::new(first.as_ref().map(|(_, m)| can_of(m)).unwrap_or_default()),
             keep: Mutex::new(retention()),
-            wrote: Mutex::default(),
+            meta: AtomicBool::new(false),
         });
         let r = Self::of(inner);
         r.mirror_twins();
@@ -629,16 +683,30 @@ impl<T: Cell> Remote<T> {
     }
 
     /// A twin tab's write: the calls it queued that this tab lacks are
-    /// shown and sent here too; those it saw answered go. Read from the
-    /// document as it is now: an event comes when it comes, and one that
-    /// comes late names a call the server has applied since (this tab saw
-    /// the change, not the answer), which would show twice.
+    /// shown and sent here too; those it saw answered go. Read from storage
+    /// as it is now: an event comes when it comes, and one that comes late
+    /// names a call the server has applied since (this tab saw the change,
+    /// not the answer), which would show twice. A call's own key is that
+    /// call alone: one queued (kept by its user), or answered (taken out).
     fn mirror_twins(&self) {
         let (weak, key) = (Arc::downgrade(&self.inner), self.inner.key.clone());
+        let call = format!("{key}#");
         let heard = Closure::<dyn FnMut(web_sys::Event)>::new(move |e: web_sys::Event| {
             let Ok(e) = e.dyn_into::<web_sys::StorageEvent>() else { return };
-            let Some(inner) = weak.upgrade().filter(|_| e.key().as_deref() == Some(&key)) else { return };
-            let Some(theirs) = storage::load(&Local, &key, say) else { return };
+            let Some(at) = e.key() else { return };
+            let op = at.strip_prefix(&call).filter(|op| !op.ends_with(".corrupt"));
+            let Some(inner) = weak.upgrade().filter(|_| at == key || op.is_some()) else { return };
+            let theirs = match op {
+                None => storage::load(&Local, &key, say),
+                Some(op) => {
+                    let (user, now) = (lock(&inner.copy).user.clone(), storage::Kv::get(&Local, &at));
+                    let q = now.as_deref().and_then(storage::call_of).filter(|(u, _)| *u == user).map(|(_, q)| q);
+                    // Taken out: that tab saw it answered.
+                    let done = if now.is_none() { vec![op.to_string()] } else { Vec::new() };
+                    Some(Doc { user, pending: q.into_iter().collect(), done, ..Doc::default() })
+                }
+            };
+            let Some(theirs) = theirs else { return };
             let r = Remote::of(inner);
             let (new, gone) = {
                 let (c, done) = (lock(&r.inner.copy), lock(&r.inner.done));
@@ -650,8 +718,8 @@ impl<T: Cell> Remote<T> {
             }
             lock(&r.inner.done).extend(gone.iter().cloned());
             r.update(|c| {
-                c.pending.retain(|q| !gone.contains(&q.op));
-                c.pending.extend(new.iter().cloned());
+                c.take_out(|q| gone.contains(&q.op));
+                new.iter().for_each(|q| c.put_in(q.clone()));
                 crate::sort_by(&mut c.pending, |a, b| (a.at, &a.op).cmp(&(b.at, &b.op)));
             });
             new.iter().for_each(|q| r.send(q.msg()));
@@ -756,9 +824,7 @@ impl<T: Cell> Remote<T> {
                 self.applied(&m["op"]);
                 // Its change came first (and took it off): nothing to redo.
                 self.change(|c| {
-                    let n = c.pending.len();
-                    c.pending.retain(|q| q.op != op);
-                    if c.pending.len() != n {
+                    if c.take_out(|q| q.op == op) > 0 {
                         c.reshow();
                     }
                 });
@@ -818,7 +884,7 @@ impl<T: Cell> Remote<T> {
         say(&format!("sync {}: signed out: the server refused this page's credential; sign in again", T::ID));
         let gone: Vec<(String, String)> =
             lock(&self.inner.copy).pending.iter().map(|q| (q.op.clone(), q.method.clone())).collect();
-        self.update(|c| c.pending.clear());
+        self.update(|c| _ = c.take_out(|_| true));
         let why = Rejected::coded(crate::Code::AccessDenied, "signed out: not sent");
         let fs = lock(&self.inner.refusals).clone();
         for (op, method) in gone {
@@ -842,15 +908,14 @@ impl<T: Cell> Remote<T> {
     /// Change the copy (`f` keeps what's shown right), save it, tell the listeners.
     fn change(&self, f: impl FnOnce(&mut Copy<T>)) {
         // A call queued or answered is written at once: a twin tab reads it.
-        let calls = {
+        let (user, added, gone) = {
             let mut c = lock(&self.inner.copy);
-            let had: HashSet<String> = c.pending.iter().map(|q| q.op.clone()).collect();
             f(&mut c);
-            c.pending.len() != had.len() || c.pending.iter().any(|q| !had.contains(&q.op))
+            (c.user.clone(), std::mem::take(&mut c.added), std::mem::take(&mut c.gone))
         };
-        let save = lock(&self.inner.saves).changed(calls);
+        let save = lock(&self.inner.saves).changed(!added.is_empty() || !gone.is_empty());
         match save {
-            storage::Save::Now => self.inner.write(),
+            storage::Save::Now => self.inner.write_calls(&user, &added, &gone),
             storage::Save::Arm => {
                 let weak = Arc::downgrade(&self.inner);
                 wasm_bindgen_futures::spawn_local(async move {
@@ -1146,8 +1211,10 @@ impl<T: Cell> Remote<T> {
             self.applied(&Value::String(g.op.clone()));
         }
         self.change(|c| {
-            c.pending.retain(|w| gone.as_ref().is_none_or(|(g, _)| g.op != w.op));
-            c.pending.push(q.clone());
+            if let Some((g, _)) = &gone {
+                c.take_out(|w| w.op == g.op);
+            }
+            c.put_in(q.clone());
             // Shown at once: the call made on what was shown is what a
             // replay of every waiting call makes, at the cost of one call
             // however long the queue (a drop, a twin's calls since, held

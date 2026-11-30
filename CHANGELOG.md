@@ -580,6 +580,16 @@ version may break things.
   changes wait once past 80% of it, and when it is full, that new ones
   are refused.
 
+- A page keeps each waiting call under a `localStorage` key of its own
+  beside its copy's document (`<key>#<call id>`), as aio's IndexedDB
+  keeps one record per op: queueing or answering one writes that key
+  alone, however many wait (a call queued in a headless Chrome, 10 / 1000
+  / 5000 waiting: 0.21 / 0.04 / 0.15 ms, was 0.78 ms at 1000 and 7.9 ms
+  at 5000), where each wrote the whole queue. Twin tabs hear each
+  other's calls one key at a time. An older build's document, its calls
+  inside, has them moved out on first read (an older build reading the
+  new one sees no calls waiting).
+
 - The browser tests (`aio::testing::TestBrowser`: the web build, islands,
   the JS client) run in Chrome's headless shell 158.0.8127.88 (Chrome for
   Testing), which `ax setup` fetches and checks against its pinned

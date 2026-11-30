@@ -1955,10 +1955,11 @@ pub(crate) mod browser {
         let html = "[document.documentElement.lang, document.documentElement.dir]";
         assert_eq!(a.eval(html).await.unwrap(), json!(["cs", "auto"]));
         // Online: a call reaches the server, and both tabs show it.
-        let board = "'aio.web-test:board'";
+        // A waiting call is kept under a key of its own, beside the copy's.
+        let board = "'aio.web-test:board#'";
         let keep = format!(
             "window.writes = []; const set = Storage.prototype.setItem; \
-             Storage.prototype.setItem = function (k, v) {{ if (k === {board}) window.writes.push(v); return set.call(this, k, v); }}; true"
+             Storage.prototype.setItem = function (k, v) {{ if (k.startsWith({board})) window.writes.push([k, v]); return set.call(this, k, v); }}; true"
         );
         assert_eq!(a.eval(&keep).await.unwrap(), json!(true));
         // The twin hears no write of the maker's for now (they come late).
@@ -1971,10 +1972,10 @@ pub(crate) mod browser {
         // The twin hears the maker's first write late (a storage event
         // comes when it comes): long after the server applied the call.
         // It never takes the call again: never shown twice, never queued.
-        let first = a.eval("window.writes.find((w) => JSON.parse(w).pending.length)").await.unwrap();
-        assert!(first.as_str().is_some_and(|w| w.contains("\"add\"")), "{first}");
+        let first = a.eval("window.writes[0]").await.unwrap();
+        assert!(first[1].as_str().is_some_and(|w| w.contains("\"add\"")), "{first}");
         let late = format!(
-            "{APP}.then((m) => {{ dispatchEvent(new StorageEvent('storage', {{ key: {board}, newValue: {first} }})); \
+            "{APP}.then((m) => {{ const w = {first}; dispatchEvent(new StorageEvent('storage', {{ key: w[0], newValue: w[1] }})); \
              return JSON.parse(m.shown()); }})"
         );
         assert_eq!(b.eval(&late).await.unwrap(), json!({ "items": ["a"], "pending": 0, "online": true }));
@@ -1989,7 +1990,8 @@ pub(crate) mod browser {
         // and the twin tab shows it too.
         assert_eq!(a.eval("import('./app.js').then((m) => m.add('b'))").await.unwrap(), json!(true));
         until(&mut a, SHOWN, json!({ "items": ["a", "b"], "pending": 1, "online": false })).await;
-        let stored = "JSON.parse(localStorage.getItem('aio.web-test:board')).pending.map((c) => c.method)";
+        let stored = "Object.keys(localStorage).filter((k) => k.startsWith('aio.web-test:board#')) \
+                      .map((k) => JSON.parse(localStorage.getItem(k)).method)";
         until(&mut a, stored, json!(["add"])).await;
         until(&mut b, SHOWN, json!({ "items": ["a", "b"], "pending": 1, "online": false })).await;
         // The page's own cell: atomic calls, kept in the browser.
@@ -2167,16 +2169,12 @@ pub(crate) mod browser {
         up.abort();
         _ = up.await;
         until(&mut t, &format!("{SHOWN}.then((s) => s.online)"), json!(false)).await;
-        // In parts well inside a CDP answer's 10 s: each call writes the
-        // queue to the page's storage (near full, ~5 ms a call).
-        let part = aio::sync::PENDING_MAX / 20;
-        for from in (0..aio::sync::PENDING_MAX).step_by(part) {
-            let fill = format!(
-                "{APP}.then((m) => {{ let n = 0; for (let i = {from}; i < {}; i++) n += m.add('c' + i); return n; }})",
-                from + part
-            );
-            assert_eq!(t.eval(&fill).await.unwrap(), json!(part));
-        }
+        // At once: a call queued writes its own key alone, however many wait.
+        let fill = format!(
+            "{APP}.then((m) => {{ let n = 0; for (let i = 0; i < {}; i++) n += m.add('c' + i); return n; }})",
+            aio::sync::PENDING_MAX
+        );
+        assert_eq!(t.eval(&fill).await.unwrap(), json!(aio::sync::PENDING_MAX));
         let add = |what: &str| format!("{APP}.then((m) => m.add('{what}'))");
         tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
         assert_eq!(t.eval(&add("late")).await.unwrap(), json!(true), "the oldest call went instead");

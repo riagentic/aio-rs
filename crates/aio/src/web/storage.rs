@@ -1,13 +1,16 @@
 //! What a page keeps in the browser's storage (aio's `browser-storage`): per
-//! app and cell one document, the copy's last server view and the calls
-//! still waiting for the server, in the shape a native copy saves
-//! (`copy.json`). It survives a reload, so calls made offline are sent once
-//! the page is back. Pure over [`Kv`], so it is tested without a browser.
+//! app and cell one document, the copy's last server view, and beside it
+//! each call still waiting for the server under a key of its own
+//! (`<key>#<call id>`: queueing one writes one, however many wait, as aio's
+//! IndexedDB keeps one record per op). It survives a reload, so calls made
+//! offline are sent once the page is back. Pure over [`Kv`], so it is
+//! tested without a browser. A document of an older build, its calls
+//! inside, has them moved to their own keys once, as it is read.
 //!
-//! Twin tabs share one document. A write never takes out another tab's
-//! waiting calls: it adds its own to what is stored now, and leaves out
-//! only the calls this tab saw the server answer. A call kept by a stale
-//! write is merely sent again, and the server applies a call id once.
+//! Twin tabs share them. A tab never takes out another tab's waiting
+//! calls: it adds its own, and takes out only the calls it saw the server
+//! answer. A call kept by a stale write is merely sent again, and the
+//! server applies a call id once.
 use crate::Inputs;
 use serde_json::{Map, Value, json};
 use std::collections::HashSet;
@@ -304,7 +307,58 @@ fn free(kv: &impl Kv, base: String) -> String {
 /// of another shape) is kept at `<key>.corrupt` (then `-2`…) and said,
 /// then counts as none: what it held is lost, but never silently.
 pub fn load(kv: &impl Kv, key: &str, say: impl Fn(&str)) -> Option<Doc> {
-    read_at(kv, key, say, Doc::parse)
+    let mut d = read_at(kv, key, &say, Doc::parse)?;
+    // An older build's document holds its calls: each to its own key, once.
+    if !d.pending.is_empty() && d.pending.iter().all(|q| kv.set(&call_key(key, &q.op), &call_text(q, &d.user)).is_ok())
+    {
+        let pending = std::mem::take(&mut d.pending);
+        _ = kv.set(key, &d.text());
+        d.pending = pending;
+    }
+    let kept: Vec<Queued> = calls(kv, key, &say).into_iter().filter(|(u, _)| *u == d.user).map(|(_, q)| q).collect();
+    d.pending = merge(&d.pending, &kept, &HashSet::new());
+    Some(d)
+}
+
+/// Where call `op` waiting beside the document at `key` is kept.
+pub(crate) fn call_key(key: &str, op: &str) -> String {
+    format!("{key}#{op}")
+}
+
+/// Call `q` by `user` as kept at its [`call_key`].
+fn call_text(q: &Queued, user: &str) -> String {
+    let mut v = q.value();
+    v["user"] = user.into();
+    v.to_string()
+}
+
+/// A kept call and who made it, or `None` when `text` is none.
+pub(crate) fn call_of(text: &str) -> Option<(String, Queued)> {
+    let v: Value = serde_json::from_str(text).ok()?;
+    Some((str_of(v.get("user")?)?, Queued::of(&v)?))
+}
+
+/// The keys of the calls kept beside `key` (one set aside unread is none).
+fn call_keys(kv: &impl Kv, key: &str) -> Vec<String> {
+    let p = format!("{key}#");
+    kv.keys().into_iter().filter(|k| k.starts_with(&p) && !k.ends_with(".corrupt")).collect()
+}
+
+/// The calls kept beside `key`, each with who made it; one that can't be
+/// read is kept at `<its key>.corrupt` and said, never silently dropped.
+fn calls(kv: &impl Kv, key: &str, say: impl Fn(&str)) -> Vec<(String, Queued)> {
+    let read = |k: String| {
+        let raw = kv.get(&k)?;
+        let c = call_of(&raw);
+        if c.is_none() {
+            let aside = free(kv, format!("{k}.corrupt"));
+            _ = kv.set(&aside, &raw);
+            kv.remove(&k);
+            say(&format!("a call kept at \"{k}\" can't be read: it is not sent; the raw call is kept at \"{aside}\""));
+        }
+        c
+    };
+    call_keys(kv, key).into_iter().filter_map(read).collect()
 }
 
 /// [`load`] as a page cell reads its own document ([`Doc::own`]).
@@ -327,7 +381,7 @@ fn read_raw(
         Ok(d) => Some(d),
         Err(e) => {
             let aside = free(kv, format!("{key}.corrupt"));
-            let kept = match kv.set(&aside, &raw) {
+            let kept = match kv.set(&aside, raw) {
                 Ok(()) => format!("the raw document is kept at \"{aside}\""),
                 Err(e) => format!("the raw document could not be kept ({e})"),
             };
@@ -377,7 +431,11 @@ pub fn current(kv: &impl Kv, key: &str, d: Doc, cell: &str, v: u32, say: impl Fn
         // Never over an earlier one (the same version orphaned twice).
         let aside = free(kv, format!("{key}.orphan-v{}", d.v));
         let kept = match kv.set(&aside, &d.text()) {
-            Ok(()) => format!("kept at \"{aside}\""),
+            Ok(()) => {
+                // Out of the way of this version's calls.
+                d.pending.iter().for_each(|q| kv.remove(&call_key(key, &q.op)));
+                format!("kept at \"{aside}\"")
+            }
             Err(e) => format!("not kept: {e}"),
         };
         say(&format!(
@@ -420,61 +478,79 @@ pub fn settled(mine: &[Queued], theirs: &Doc, user: &str) -> Vec<String> {
     mine.iter().filter(|q| theirs.done.contains(&q.op)).map(|q| q.op.clone()).collect()
 }
 
-/// Write `doc` at `key`, keeping the calls another tab stored meanwhile
-/// (theirs, as by [`merge`]) and the newer server view of the two. Another
-/// user's document is replaced only once its calls are none. `Err` when the
-/// browser refused it: the copy goes on in memory.
+/// Write `doc` at `key` and its calls beside it, keeping the calls another
+/// tab stored meanwhile (theirs, as by [`merge`]) and the newer server view
+/// of the two; the calls this tab saw answered (`done`) go. Another user's
+/// document is replaced only once its calls are none. `Err` when the
+/// browser refused it: the copy goes on in memory. A call queued or
+/// answered alone writes or takes out its own key alone.
 pub fn save(kv: &impl Kv, key: &str, doc: Doc, done: &HashSet<String>, say: impl Fn(&str)) -> Result<(), String> {
-    save_after(kv, key, doc, done, say, &mut None)
+    write(kv, key, doc, done, say, true)
 }
 
-/// What a tab wrote last at a key ([`save_after`]): the text and its document.
-pub(crate) struct Wrote {
-    text: String,
+/// [`save`] of the document alone, by a copy whose calls are each written
+/// as they come ([`put_call`], [`drop_call`]): none of them read.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) fn save_doc(
+    kv: &impl Kv,
+    key: &str,
     doc: Doc,
+    done: &HashSet<String>,
+    say: impl Fn(&str),
+) -> Result<(), String> {
+    write(kv, key, doc, done, say, false)
 }
 
-/// [`save`] by a tab that wrote `wrote` last: while the key holds that very
-/// text no twin wrote since, and its document is known without reading it
-/// back (each queued call writes the queue: parsing thousands of calls per
-/// call was most of its cost).
-pub(crate) fn save_after(
+fn write(
     kv: &impl Kv,
     key: &str,
     mut doc: Doc,
     done: &HashSet<String>,
     say: impl Fn(&str),
-    wrote: &mut Option<Wrote>,
+    with_calls: bool,
 ) -> Result<(), String> {
-    let raw = kv.get(key);
-    let stored = match wrote.take().filter(|w| raw.as_deref() == Some(w.text.as_str())) {
-        Some(w) => Some(w.doc),
-        None => raw.as_deref().and_then(|raw| read_raw(kv, key, raw, &say, Doc::parse)),
-    };
-    let theirs = match stored {
-        Some(t) if t.user != doc.user && !t.pending.is_empty() => return Err(kept(key, &t, &doc.user)),
-        Some(t) if t.user == doc.user => Some(t),
-        _ => None,
-    };
+    let stored = read_at(kv, key, &say, Doc::parse);
+    let mut all = if with_calls { calls(kv, key, &say) } else { Vec::new() };
+    let kept: HashSet<String> = all.iter().map(|(_, q)| q.op.clone()).collect();
+    // An older build's calls, inside its document (a tab of it writes on):
+    // to their own keys too.
+    let old: HashSet<String> = stored.iter().flat_map(|t| t.pending.iter().map(|q| q.op.clone())).collect();
+    all.extend(stored.iter().flat_map(|t| t.pending.iter().map(|q| (t.user.clone(), q.clone()))));
+    if let Some((by, _)) = all.iter().find(|(u, _)| *u != doc.user) {
+        let n = all.iter().filter(|(u, _)| u == by).count();
+        return Err(kept_by(key, n, by, &doc.user));
+    }
+    let theirs = stored.filter(|t| t.user == doc.user);
     let known = theirs.as_ref().map(|t| t.done.clone()).unwrap_or_default();
     // What either tab saw answered is never kept again: theirs first, then
     // this tab's, the newest [`DONE_KEPT`] said on.
     let mut mine: Vec<&String> = done.iter().filter(|op| !known.contains(op)).collect();
     crate::sort_by(&mut mine, |a, b| a.cmp(b));
-    let all: Vec<String> = known.iter().chain(mine).cloned().collect();
-    doc.done = all[all.len().saturating_sub(DONE_KEPT)..].to_vec();
+    let names: Vec<String> = known.iter().chain(mine).cloned().collect();
+    doc.done = names[names.len().saturating_sub(DONE_KEPT)..].to_vec();
     let gone: HashSet<String> = known.into_iter().chain(done.iter().cloned()).collect();
-    if let Some(theirs) = theirs {
-        doc.pending = merge(&doc.pending, &theirs.pending, &gone);
-        if theirs.seq > doc.seq && theirs.v == doc.v {
-            (doc.seq, doc.view) = (theirs.seq, theirs.view);
-        }
-    }
+    let stored: Vec<Queued> = all.into_iter().map(|(_, q)| q).collect();
+    doc.pending = merge(&doc.pending, &stored, &gone);
     doc.pending.retain(|q| !gone.contains(&q.op));
-    let text = doc.text();
-    kv.set(key, &text)?;
-    *wrote = Some(Wrote { text, doc });
-    Ok(())
+    if let Some(t) = theirs.filter(|t| t.seq > doc.seq && t.v == doc.v) {
+        (doc.seq, doc.view) = (t.seq, t.view);
+    }
+    for q in doc.pending.iter().filter(|q| !kept.contains(&q.op) && (with_calls || old.contains(&q.op))) {
+        put_call(kv, key, &doc.user, q)?;
+    }
+    kept.iter().filter(|op| gone.contains(*op)).for_each(|op| drop_call(kv, key, op));
+    doc.pending.clear();
+    kv.set(key, &doc.text())
+}
+
+/// Keep call `q` by `user`, queued on the copy at `key`: its own key.
+pub(crate) fn put_call(kv: &impl Kv, key: &str, user: &str, q: &Queued) -> Result<(), String> {
+    kv.set(&call_key(key, &q.op), &call_text(q, user))
+}
+
+/// Take call `op`, answered, from beside the copy at `key`.
+pub(crate) fn drop_call(kv: &impl Kv, key: &str, op: &str) {
+    kv.remove(&call_key(key, op));
 }
 
 /// Write a page cell's own document `doc` at `key`: [`save`] for a
@@ -485,19 +561,19 @@ pub fn put(kv: &impl Kv, key: &str, doc: &Doc, say: impl Fn(&str)) -> Result<(),
         return Err(format!("\"{key}\": a page cell's document has no calls waiting"));
     }
     match load_own(kv, key, say) {
-        Some(t) if !t.pending.is_empty() => Err(kept(key, &t, &doc.user)),
+        Some(t) if !t.pending.is_empty() => Err(kept_by(key, t.pending.len(), &t.user, &doc.user)),
+        // A synced copy's (it has a user): its calls kept beside it.
+        Some(t) if !t.user.is_empty() && !call_keys(kv, key).is_empty() => {
+            Err(kept_by(key, call_keys(kv, key).len(), &t.user, &doc.user))
+        }
         // None to write: a page with no synced copy links none of their writing.
         _ => kv.set(key, &doc.write(|_| Value::Null)),
     }
 }
 
-/// Why a write is refused over `theirs`, another user's calls waiting at `key`.
-fn kept(key: &str, theirs: &Doc, user: &str) -> String {
-    format!(
-        "\"{key}\" holds {} unsent calls by {}: they are kept, and not sent as {user}",
-        theirs.pending.len(),
-        theirs.user
-    )
+/// Why a write is refused over `n` calls by `by` waiting at `key`.
+fn kept_by(key: &str, n: usize, by: &str, user: &str) -> String {
+    format!("\"{key}\" holds {n} unsent calls by {by}: they are kept, and not sent as {user}")
 }
 
 /// The cells of app `app` whose stored calls no copy here will ever send:
@@ -505,20 +581,19 @@ fn kept(key: &str, theirs: &Doc, user: &str) -> String {
 /// removed) with calls waiting, and how many (aio's `orphanSyncQueues`).
 pub fn orphans(kv: &impl Kv, app: &str, syncing: &[&str]) -> Vec<(String, usize)> {
     let p = format!("{}:", prefix(app));
-    let mut out: Vec<(String, usize)> = kv
-        .keys()
-        .into_iter()
-        .filter_map(|k| {
-            let cell = k.strip_prefix(&p)?;
-            if cell.ends_with(".corrupt") || syncing.contains(&cell) {
-                return None;
-            }
-            let n = Doc::own(&kv.get(&k)?).ok()?.pending.len();
-            (n > 0).then(|| (cell.to_string(), n))
-        })
-        .collect();
-    crate::sort_by(&mut out, Ord::cmp);
-    out
+    let mut n = std::collections::BTreeMap::<String, usize>::new();
+    for k in kv.keys() {
+        let Some(at) = k.strip_prefix(&p).filter(|at| !at.ends_with(".corrupt")) else { continue };
+        // A call's own key counts one; an older build's document its calls inside.
+        let (cell, calls) = match at.split_once('#') {
+            Some((cell, _)) => (cell, 1),
+            None => (at, kv.get(&k).and_then(|raw| Doc::own(&raw).ok()).map_or(0, |d| d.pending.len())),
+        };
+        if calls > 0 && !syncing.contains(&cell) {
+            *n.entry(cell.to_string()).or_default() += calls;
+        }
+    }
+    n.into_iter().collect()
 }
 
 /// How often a synced copy's document is written at most, for the
@@ -554,10 +629,13 @@ pub(crate) enum Save {
 impl Saves {
     /// A change; `calls`: its calls changed.
     pub(crate) fn changed(&mut self, calls: bool) -> Save {
-        match (calls, std::mem::replace(&mut self.due, !calls)) {
-            (true, _) => Save::Now,
-            (false, false) => Save::Arm,
-            (false, true) => Save::Armed,
+        // Its calls' keys alone: a patch due stays due.
+        if calls {
+            return Save::Now;
+        }
+        match std::mem::replace(&mut self.due, true) {
+            false => Save::Arm,
+            true => Save::Armed,
         }
     }
 
@@ -582,7 +660,7 @@ mod tests {
         assert!(!s.flush(), "once");
         assert_eq!(s.changed(false), Save::Arm);
         assert_eq!(s.changed(true), Save::Now);
-        assert!(!s.flush(), "the call's write took the patch too");
+        assert!(s.flush(), "a call's write is its own key: the patch is still due");
         assert_eq!(s.changed(false), Save::Arm);
         assert!(s.flush(), "hidden: written");
     }
@@ -678,22 +756,63 @@ mod tests {
         assert_eq!(prefix("evil:app/x"), "aio.evil_app_x", "no separator gets in");
     }
 
-    /// A tab's write after its own keeps what a read back would: the
-    /// document it wrote while the key still holds it, a twin's once it
-    /// wrote since.
+    /// A call taken off the copy unanswered (signed out) stays kept; a
+    /// twin's call stays beside the next write.
     #[test]
-    fn a_write_after_the_tabs_own_keeps_what_a_read_back_would() {
+    fn a_write_keeps_calls_taken_off_unanswered_and_a_twins() {
         let kv = Map::default();
-        let mut wrote = None;
-        let mut mine = |d: Doc, done: &HashSet<String>| save_after(&kv, K, d, done, |_| {}, &mut wrote).unwrap();
-        mine(doc("ann", 1, vec![q("a1", 10)]), &none());
-        // Taken off the copy, not answered (signed out): still kept, as by a read.
-        mine(doc("ann", 1, vec![q("a2", 12)]), &none());
+        let set = |d: Doc, done: &HashSet<String>| save(&kv, K, d, done, |_| {}).unwrap();
+        set(doc("ann", 1, vec![q("a1", 10)]), &none());
+        set(doc("ann", 1, vec![q("a2", 12)]), &none());
         assert_eq!(ops(&kv, K), ["a1", "a2"]);
-        // A twin wrote meanwhile: its call is kept beside the next.
-        save(&kv, K, doc("ann", 1, vec![q("b1", 11)]), &none(), |_| {}).unwrap();
-        mine(doc("ann", 2, vec![q("a3", 13)]), &["a1".to_string()].into());
+        set(doc("ann", 1, vec![q("b1", 11)]), &none());
+        set(doc("ann", 2, vec![q("a3", 13)]), &["a1".to_string()].into());
         assert_eq!(ops(&kv, K), ["b1", "a2", "a3"]);
+    }
+
+    /// Each waiting call has a key of its own: queueing one writes that
+    /// key alone, however many wait, and answering one takes it out; the
+    /// document is not written for either.
+    #[test]
+    fn a_queued_call_writes_its_own_key_alone_however_many_wait() {
+        let kv = Map::default();
+        save(&kv, K, doc("ann", 1, vec![]), &none(), |_| {}).unwrap();
+        let meta = kv.get(K).unwrap();
+        for i in 0..1000 {
+            put_call(&kv, K, "ann", &q(&format!("c{i:04}"), i)).unwrap();
+        }
+        assert_eq!(kv.get(K).unwrap(), meta, "the document as it was");
+        assert_eq!(kv.get(&call_key(K, "c0999")).unwrap(), call_text(&q("c0999", 999), "ann"));
+        assert!(call_text(&q("c0999", 999), "ann").len() < 120, "a call's own size, not the queue's");
+        drop_call(&kv, K, "c0000");
+        let d = load(&kv, K, |_| {}).unwrap();
+        assert_eq!((d.pending.len(), d.pending[0].op.as_str()), (999, "c0001"));
+    }
+
+    /// An older build kept the calls inside the document: read, they move
+    /// to their own keys once, none lost, and the document holds none.
+    #[test]
+    fn an_older_builds_queue_moves_to_a_key_per_call_once() {
+        let kv = Map::default();
+        let old = doc("ann", 3, vec![q("a1", 1), q("a2", 2)]);
+        kv.set(K, &old.text()).unwrap();
+        assert_eq!(ops(&kv, K), ["a1", "a2"]);
+        assert!(load_own(&kv, K, |_| {}).unwrap().pending.is_empty(), "the document holds none now");
+        assert_eq!(call_of(&kv.get(&call_key(K, "a2")).unwrap()), Some(("ann".to_string(), q("a2", 2))));
+        assert_eq!(load(&kv, K, |_| {}).unwrap().seq, 3, "the rest of it as it was");
+        // A browser that refuses the move keeps the document as it was.
+        let full = Map::default();
+        full.set(K, &old.text()).unwrap();
+        full.full.set(true);
+        assert_eq!(load(&full, K, |_| {}).unwrap().pending.len(), 2);
+        assert_eq!(full.get(K).unwrap(), old.text());
+        assert_eq!(orphans(&kv, "app", &[]), [("todos".to_string(), 2)]);
+        // A tab of the older build writes its document on: a write of the
+        // document alone moves its calls out too, none lost.
+        kv.set(K, &doc("ann", 4, vec![q("a3", 3)]).text()).unwrap();
+        save_doc(&kv, K, doc("ann", 5, vec![]), &none(), |_| {}).unwrap();
+        assert_eq!(ops(&kv, K), ["a1", "a2", "a3"]);
+        assert!(load_own(&kv, K, |_| {}).unwrap().pending.is_empty());
     }
 
     #[test]
@@ -760,9 +879,10 @@ mod tests {
         assert_eq!(load(&kv, K, |_| {}).unwrap().seq, 6, "none waiting: replaced");
         assert!(put(&kv, K, &doc("", 7, vec![q("b", 1)]), |_| {}).is_err(), "a page cell has no calls waiting");
         assert_eq!(load(&kv, K, |_| {}).unwrap().seq, 6);
-        // Its own read counts a synced copy's waiting calls, unread.
+        // A synced copy's calls, kept beside it, are counted unread.
         save(&kv, K, doc("ann", 8, vec![q("c", 1), q("d", 2)]), &none(), |_| {}).unwrap();
-        assert_eq!(load_own(&kv, K, |_| {}).unwrap().pending.len(), 2);
+        let e = put(&kv, K, &doc("", 9, vec![]), |_| {}).unwrap_err();
+        assert!(e.contains("holds 2 unsent calls by ann"), "{e}");
         assert_eq!(orphans(&kv, "app", &[]), [("todos".to_string(), 2)]);
     }
 
