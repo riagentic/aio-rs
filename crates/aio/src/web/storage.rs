@@ -239,6 +239,18 @@ pub fn rearm(have: &mut Vec<Due>, d: &Due, now: i64) {
     }
 }
 
+/// A page cell's schedules `have` (as stored) as it opens (pure): its
+/// declared ones armed ([`declare`]) when it runs schedules (`runs`); a cell
+/// whose build runs none (no method sets one) keeps them as stored, neither
+/// fired nor dropped, saved on with its state, so a later build that runs
+/// schedules fires them.
+pub fn opened(have: &mut Vec<Due>, declared: &[crate::Declared], runs: bool, now: i64) -> Result<(), String> {
+    if !runs {
+        return Ok(());
+    }
+    declare(have, declared, now)
+}
+
 /// `have` with a cell's declared schedules (`#[every]`, `#[cron]`) armed as
 /// `@<method>`, as the native store arms them (pure): one kept with the same
 /// timing keeps its next run, a changed one starts over from `now`, and an
@@ -847,6 +859,28 @@ mod tests {
             assert!(Doc::parse(bad).is_err(), "{bad}");
         }
         assert!(Doc::parse(r#"{"cell":"t","v":1,"seq":0,"pending":[]}"#).unwrap().view.is_null(), "no view: null");
+    }
+
+    /// A build whose cell runs no schedules keeps the stored ones untouched
+    /// (an `@` one too, which `declare` would drop as undeclared); the next
+    /// build that runs them has them.
+    #[test]
+    fn a_cell_that_runs_no_schedules_keeps_its_stored_ones_for_one_that_does() {
+        let stored = vec![due("@tick", 1000, Some(100), None), due("later", 5000, None, None)];
+        let mut have = stored.clone();
+        opened(&mut have, &[], false, 9000).unwrap();
+        assert_eq!(have, stored, "neither fired nor dropped");
+        let kv = Map::default();
+        let mut d = doc("", 0, vec![]);
+        d.sched = have;
+        put(&kv, K, &d, |_| {}).unwrap();
+        let mut back = load_own(&kv, K, |_| {}).unwrap().sched;
+        assert_eq!(back, stored, "saved on with its state");
+        let tick = crate::Declared { method: "tick", every: Some(100), cron: None, skip_if_running: false };
+        opened(&mut back, &[tick], true, 9000).unwrap();
+        assert_eq!(back, stored, "a build that runs them keeps both, its @tick as it was");
+        opened(&mut back, &[], true, 9000).unwrap();
+        assert_eq!(back, &stored[1..], "one that runs schedules but declares no @tick drops it, as natively");
     }
 
     #[test]

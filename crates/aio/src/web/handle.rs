@@ -85,12 +85,7 @@ const fn asks<T: Cell>() -> bool {
 
 impl<T: Cell> Handle<T> {
     fn new(st: T, key: Option<String>, mut sched: Vec<storage::Due>) -> Self {
-        if !asks::<T>() && !sched.is_empty() {
-            // Set by an earlier build: no method of this one runs on a schedule.
-            super::say(&format!("{}: {} saved schedules dropped: no method sets one now", T::ID, sched.len()));
-            sched.clear();
-        }
-        if let Err(e) = storage::declare(&mut sched, T::SCHEDULES, super::now_ms()) {
+        if let Err(e) = storage::opened(&mut sched, T::SCHEDULES, asks::<T>(), super::now_ms()) {
             super::say(&format!("{}.{e}", T::ID));
         }
         let inner = Inner {

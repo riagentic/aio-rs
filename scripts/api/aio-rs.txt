@@ -2906,6 +2906,7 @@ aio::web::storage::declare: fn declare(have: &mut Vec<Due>, declared: &[crate::D
 aio::web::storage::key: fn key(app: &str, cell: &str) -> String
 aio::web::storage::load: fn load(kv: &impl Kv, key: &str, say: impl Fn(&str)) -> Option<Doc>
 aio::web::storage::merge: fn merge(mine: &[Queued], theirs: &[Queued], done: &std::collections::HashSet<String>) -> Vec<Queued>
+aio::web::storage::opened: fn opened(have: &mut Vec<Due>, declared: &[crate::Declared], runs: bool, now: i64) -> Result<(), String>
 aio::web::storage::orphans: fn orphans(kv: &impl Kv, app: &str, syncing: &[&str]) -> Vec<(String, usize)>
 aio::web::storage::prefix: fn prefix(app: &str) -> String
 aio::web::storage::put: fn put(kv: &impl Kv, key: &str, doc: &Doc, say: impl Fn(&str)) -> Result<(), String>
