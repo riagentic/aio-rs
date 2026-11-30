@@ -138,13 +138,13 @@ pub fn rewrite(text: &str, breaks: &[(&'static Release, &'static Break)]) -> Res
         return Ok(Rewrite { text: text.into(), changes: vec![], diff: String::new() });
     }
     // A file syn can't read is left as it is: cargo check names what it breaks.
-    let (Ok(file), Ok(ts)) = (syn::parse_file(text), text.parse::<TokenStream>()) else {
+    let (Ok(_), Ok(ts)) = (syn::parse_file(text), text.parse::<TokenStream>()) else {
         return Ok(Rewrite { text: text.into(), changes: vec![], diff: String::new() });
     };
     let mut f = Scan::new(text);
     f.flatten(ts, false);
-    f.local = crate::pin::locals(&file);
     f.defs();
+    f.bindings();
     f.paths = f.find_paths();
     for l in &f.leaves {
         let names: Vec<String> = l.path.iter().map(|s| s.0.clone()).collect();
@@ -200,6 +200,9 @@ struct Leaf {
     /// In a group: what deleting it deletes (with a comma), the group's
     /// open brace, how many the group holds.
     elem: Option<(usize, usize, usize, usize)>,
+    /// Each group of one it is in (`{name}`, a path's own): the segment
+    /// it opens before, its close's end.
+    singles: Vec<(usize, usize)>,
     /// The item: where it starts (attributes, visibility), its `use`, its end (after `;`).
     item: (usize, usize, usize),
 }
@@ -224,6 +227,9 @@ struct Edit {
 /// Words a definition's name follows: that name is the file's own.
 const DEFS: [&str; 10] = ["let", "fn", "struct", "enum", "mod", "const", "static", "type", "trait", "union"];
 
+/// Words a binding pattern holds that bind nothing.
+const KEYWORDS: [&str; 8] = ["mut", "ref", "box", "in", "if", "true", "false", "_"];
+
 struct Scan<'a> {
     text: &'a str,
     lines: Vec<usize>,
@@ -233,7 +239,13 @@ struct Scan<'a> {
     leaves: Vec<Leaf>,
     aliases: HashMap<String, Vec<Vec<String>>>,
     globs: Vec<Vec<String>>,
+    /// The file's own items (they shadow a glob's names).
     local: HashSet<String>,
+    /// Each binding (a `let`, a parameter, a pattern): its name and the
+    /// tokens it is seen from, to.
+    binds: Vec<(String, usize, usize)>,
+    /// The tokens that name a binding where it is made: no path.
+    sites: HashSet<usize>,
     /// Every path outside a `use` item: its first token, each segment's.
     paths: Vec<(usize, Vec<usize>)>,
 }
@@ -258,6 +270,8 @@ impl<'a> Scan<'a> {
             aliases: HashMap::new(),
             globs: vec![],
             local: HashSet::new(),
+            binds: vec![],
+            sites: HashSet::new(),
             paths: vec![],
         }
     }
@@ -329,27 +343,29 @@ impl<'a> Scan<'a> {
             }
         }
         let at = (self.at(v[k].span().start()), self.at(v[i].span().start()), self.at(v[end].span().end()));
-        self.leaves_in(&item.tree, vec![], 0, None, at);
+        self.leaves_in(&item.tree, vec![], 0, None, vec![], at);
         Some(end)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn leaves_in(
         &mut self,
         t: &syn::UseTree,
         mut path: Vec<(String, usize, usize)>,
         own: usize,
         elem: Option<(usize, usize, usize, usize)>,
+        mut singles: Vec<(usize, usize)>,
         item: (usize, usize, usize),
     ) {
         let span = |s: &Self, sp: proc_macro2::Span| (s.at(sp.start()), s.at(sp.end()));
-        let leaf = |s: &mut Self, path: Vec<_>, glob, local: Option<String>, renamed| {
-            s.leaves.push(Leaf { path, own, glob, local, renamed, elem, item })
+        let leaf = |s: &mut Self, path: Vec<_>, glob, local: Option<String>, renamed, singles| {
+            s.leaves.push(Leaf { path, own, glob, local, renamed, elem, singles, item })
         };
         match t {
             syn::UseTree::Path(p) => {
                 let (a, b) = span(self, p.ident.span());
                 path.push((p.ident.to_string(), a, b));
-                self.leaves_in(&p.tree, path, own, elem, item)
+                self.leaves_in(&p.tree, path, own, elem, singles, item)
             }
             syn::UseTree::Name(n) => {
                 if n.ident != "self" {
@@ -357,14 +373,19 @@ impl<'a> Scan<'a> {
                     path.push((n.ident.to_string(), a, b));
                 }
                 let local = path.last().map(|s| s.0.clone());
-                leaf(self, path, false, local, false)
+                leaf(self, path, false, local, false, singles)
             }
             syn::UseTree::Rename(r) => {
                 let (a, b) = span(self, r.ident.span());
                 path.push((r.ident.to_string(), a, b));
-                leaf(self, path, false, Some(r.rename.to_string()), true)
+                leaf(self, path, false, Some(r.rename.to_string()), true, singles)
             }
-            syn::UseTree::Glob(_) => leaf(self, path, true, None, false),
+            syn::UseTree::Glob(_) => leaf(self, path, true, None, false, singles),
+            // A group of one is its path's own: `a::{b}` is `a::b`.
+            syn::UseTree::Group(g) if g.items.len() == 1 => {
+                singles.push((path.len(), span(self, g.brace_token.span.close()).1));
+                self.leaves_in(&g.items[0], path, own, elem, singles, item)
+            }
             syn::UseTree::Group(g) => {
                 let open = span(self, g.brace_token.span.open()).0;
                 let n = g.items.len();
@@ -384,7 +405,8 @@ impl<'a> Scan<'a> {
                         }
                         (None, None) => (first, last),
                     };
-                    self.leaves_in(p.value(), path.clone(), path.len(), Some((del.0, del.1, open, n)), item);
+                    let at = Some((del.0, del.1, open, n));
+                    self.leaves_in(p.value(), path.clone(), path.len(), at, singles.clone(), item);
                 }
             }
         }
@@ -427,13 +449,170 @@ impl<'a> Scan<'a> {
         matches!(self.toks.get(i).map(|t| &t.tok), Some(Tok::Punct(':', Spacing::Joint))) && self.punct(i + 1, ':')
     }
 
-    /// Names macros define (`let x` in a `rsx!`), beside syn's.
+    /// The file's own items, in macros (`native! {}`) too.
     fn defs(&mut self) {
         let names: Vec<String> = (1..self.toks.len())
-            .filter(|&i| self.ident(i - 1).is_some_and(|w| DEFS.contains(&w)))
+            .filter(|&i| self.ident(i - 1).is_some_and(|w| w != "let" && DEFS.contains(&w)))
             .filter_map(|i| self.ident(i).map(String::from))
             .collect();
         self.local.extend(names);
+    }
+
+    /// The depth of each token: how many groups hold it.
+    fn depths(&self) -> Vec<usize> {
+        let mut d = 0;
+        self.toks
+            .iter()
+            .map(|t| match t.tok {
+                Tok::Open(_) => (d, d += 1).0,
+                Tok::Close(_) => {
+                    d -= 1;
+                    d
+                }
+                _ => d,
+            })
+            .collect()
+    }
+
+    /// The first token from `i` at depth `d` that `stop` takes, before the
+    /// group that holds them closes.
+    fn next_at(&self, depth: &[usize], i: usize, d: usize, stop: impl Fn(usize) -> bool) -> Option<usize> {
+        (i..self.toks.len()).take_while(|&j| depth[j] >= d).find(|&j| depth[j] == d && stop(j))
+    }
+
+    /// The names a pattern in tokens `from..to` binds (their tokens): a
+    /// bare lower-case name, not a path, a call, a field's name nor a keyword.
+    fn bound(&self, from: usize, to: usize) -> Vec<usize> {
+        (from..to)
+            .filter(|&j| {
+                self.ident(j)
+                    .is_some_and(|n| n.starts_with(|c: char| c.is_lowercase() || c == '_') && !KEYWORDS.contains(&n))
+                    && !(j >= 2 && self.colons(j - 2))
+                    && !self.colons(j + 1)
+                    && !self.punct(j + 1, '!')
+                    && !matches!(
+                        self.toks.get(j + 1).map(|t| &t.tok),
+                        Some(Tok::Open(Delimiter::Parenthesis | Delimiter::Brace))
+                    )
+                    && !(j + 1 < to && self.punct(j + 1, ':') && !self.colons(j + 1))
+            })
+            .collect()
+    }
+
+    /// The names of comma-separated parameters in tokens `from..to` (each
+    /// part's pattern, before its `: Type`), at depth `d`.
+    fn params(&self, depth: &[usize], from: usize, to: usize, d: usize) -> Vec<usize> {
+        let mut out = vec![];
+        let mut at = from;
+        while at < to {
+            let end = (at..to).find(|&j| depth[j] == d && self.punct(j, ',')).unwrap_or(to);
+            let ty = (at..end)
+                .find(|&j| depth[j] == d && self.punct(j, ':') && !self.colons(j) && !(j > 0 && self.colons(j - 1)));
+            out.extend(self.bound(at, ty.unwrap_or(end)));
+            at = end + 1;
+        }
+        out
+    }
+
+    /// Where each `let`, parameter and pattern binds its names, by tokens:
+    /// a bare name inside one is the binding's, not a glob's item.
+    fn bindings(&mut self) {
+        let depth = self.depths();
+        let n = self.toks.len();
+        let mut binds: Vec<(usize, usize, usize)> = vec![];
+        // The tokens of the group that holds token `i`, to its close.
+        let group_end = |i: usize| (i..n).find(|&j| depth[j] < depth[i]).unwrap_or(n);
+        for i in 0..n {
+            let d = depth[i];
+            let brace_after = |from: usize| {
+                self.next_at(&depth, from, d, |j| matches!(self.toks[j].tok, Tok::Open(Delimiter::Brace)))
+                    .map(|o| (o, self.close[&o] + 1))
+            };
+            match self.ident(i) {
+                Some("let") => {
+                    let Some(eq) = self.next_at(&depth, i + 1, d, |j| {
+                        self.punct(j, ';')
+                            || (self.punct(j, ':') && !self.colons(j) && !self.colons(j - 1))
+                            || (matches!(self.toks[j].tok, Tok::Punct('=', Spacing::Alone)) && !self.punct(j - 1, '='))
+                    }) else {
+                        continue;
+                    };
+                    let names = self.bound(i + 1, eq);
+                    // `if let`, `while let`, `&& let`: the block after; else the rest of the block.
+                    let cond = i > 0
+                        && (self.ident(i - 1).is_some_and(|w| w == "if" || w == "while") || self.punct(i - 1, '&'));
+                    let scope = match cond {
+                        true => brace_after(eq),
+                        false => self.next_at(&depth, eq, d, |j| self.punct(j, ';')).map(|s| (s, group_end(i))),
+                    };
+                    binds.extend(scope.into_iter().flat_map(|(a, b)| names.iter().map(move |&n| (n, a, b))));
+                }
+                Some("for") => {
+                    let Some(at) = self.next_at(&depth, i + 1, d, |j| self.ident(j) == Some("in")) else { continue };
+                    let names = self.bound(i + 1, at);
+                    if let Some((a, b)) = brace_after(at) {
+                        binds.extend(names.into_iter().map(|n| (n, a, b)));
+                    }
+                }
+                Some("fn") => {
+                    let Some(open) = self.next_at(&depth, i + 1, d, |j| {
+                        matches!(self.toks[j].tok, Tok::Open(Delimiter::Parenthesis)) || self.punct(j, ';')
+                    }) else {
+                        continue;
+                    };
+                    let Some(&close) = self.close.get(&open) else { continue };
+                    let names = self.params(&depth, open + 1, close, d + 1);
+                    let body = self.next_at(&depth, close, d, |j| {
+                        matches!(self.toks[j].tok, Tok::Open(Delimiter::Brace)) || self.punct(j, ';')
+                    });
+                    if let Some(o) = body.filter(|&o| !self.punct(o, ';')) {
+                        binds.extend(names.into_iter().map(|n| (n, o, self.close[&o] + 1)));
+                    }
+                }
+                _ => {}
+            }
+            // A closure's `|params|` (not an `a | b`), its body: a block, else to the next `,` `;`.
+            let starts = self.punct(i, '|')
+                && !matches!(i.checked_sub(1).map(|b| &self.toks[b].tok), Some(Tok::Ident(w)) if w != "move" && w != "return")
+                && !matches!(i.checked_sub(1).map(|b| &self.toks[b].tok), Some(Tok::Lit | Tok::Close(_)))
+                && !(i > 0 && self.punct(i - 1, '|'));
+            if starts && let Some(end) = self.next_at(&depth, i + 1, d, |j| self.punct(j, '|')) {
+                let names = self.params(&depth, i + 1, end, d);
+                let body = match self.toks.get(end + 1).map(|t| &t.tok) {
+                    Some(Tok::Open(Delimiter::Brace)) => Some((end + 1, self.close[&(end + 1)] + 1)),
+                    _ if self.punct(end + 1, '-') => brace_after(end + 1),
+                    _ => Some((
+                        end + 1,
+                        self.next_at(&depth, end + 1, d, |j| self.punct(j, ',') || self.punct(j, ';'))
+                            .unwrap_or(group_end(i)),
+                    )),
+                };
+                binds.extend(body.into_iter().flat_map(|(a, b)| names.iter().map(move |&n| (n, a, b))));
+            }
+            // A match arm's `pattern =>`: its body, to the next `,`.
+            if self.punct(i, '>') && i > 0 && matches!(self.toks[i - 1].tok, Tok::Punct('=', Spacing::Joint)) {
+                let from = (0..i - 1)
+                    .rev()
+                    .take_while(|&j| depth[j] >= d)
+                    .find(|&j| {
+                        depth[j] == d
+                            && (self.punct(j, ',')
+                                || (matches!(self.toks[j].tok, Tok::Close(Delimiter::Brace)) && j + 1 < i - 1))
+                    })
+                    .map_or_else(|| (0..i).rev().find(|&j| depth[j] < d).map_or(0, |o| o + 1), |j| j + 1);
+                let guard = (from..i - 1).find(|&j| depth[j] == d && self.ident(j) == Some("if")).unwrap_or(i - 1);
+                let names = self.bound(from, guard);
+                let end = self.next_at(&depth, i + 1, d, |j| self.punct(j, ',')).unwrap_or(group_end(i));
+                binds.extend(names.into_iter().map(|n| (n, i + 1, end)));
+            }
+        }
+        self.sites = binds.iter().map(|b| b.0).collect();
+        self.binds = binds.into_iter().filter_map(|(t, a, b)| Some((self.ident(t)?.to_string(), a, b))).collect();
+    }
+
+    /// Does a binding hold the name at token `i`?
+    fn bound_at(&self, i: usize, name: &str) -> bool {
+        self.binds.iter().any(|(n, a, b)| n == name && *a <= i && i < *b)
     }
 
     /// The segments of the path that starts at token `i` (after a leading `::`).
@@ -550,9 +729,21 @@ impl<'a> Scan<'a> {
                 }
             };
             if l.own <= same && same < k {
-                // Its own segments hold every one that changes: rewritten in place.
-                let new_text = new[same..].join("::") + &name("");
-                out.edits.push(Edit { at: l.path[same].1, end: l.path[k - 1].2, new: new_text, first: false });
+                // Its own segments hold every one that changes: rewritten in
+                // place, through to the end of a group of one they open.
+                let (end, new_text) = match l.singles.iter().filter(|(g, _)| *g > same).map(|(_, e)| *e).max() {
+                    Some(end) => {
+                        let rest: String = names[k..].iter().map(|s| format!("::{s}")).collect();
+                        let rest = if l.glob { rest + "::*" } else { rest };
+                        let tail = match (&l.local, l.renamed) {
+                            (Some(r), true) => format!(" as {r}"),
+                            _ => name(&rest),
+                        };
+                        (end, new[same..].join("::") + &rest + &tail)
+                    }
+                    None => (l.path[k - 1].2, new[same..].join("::") + &name("")),
+                };
+                out.edits.push(Edit { at: l.path[same].1, end, new: new_text, first: false });
                 out.changes.push(Change { line, item: b.item, version: r.version, done: true });
                 continue;
             }
@@ -591,6 +782,9 @@ impl<'a> Scan<'a> {
                 continue;
             }
             let line = self.line(self.toks[seg[0]].at);
+            if seg.len() == 1 && seg[0] == start && (self.sites.contains(&start) || self.bound_at(start, &names[0])) {
+                continue;
+            }
             let found = match self.resolve(&names, seg[0] != start) {
                 Ok(c) => c.into_iter().find(|(full, ..)| starts(full, &item)),
                 Err(()) => {
@@ -954,14 +1148,9 @@ mod tests {
             fixed("fn f() {\n    println!(\"{}\", aio::patch::js_number(1.0));\n}\n"),
             format!("fn f() {{\n    println!(\"{{}}\", {to}(1.0));\n}}\n")
         );
-        // A group of one: by hand.
-        let one = fixed("use aio::patch::{js_number};\n");
-        assert_eq!(
-            one,
-            format!(
-                "// TODO(aio-rs 0.6.0): `aio::patch::js_number` is `aio::compat::js::number` (move this `use` by hand) ({TODO})\nuse aio::patch::{{js_number}};\n"
-            )
-        );
+        // A group of one is its path's own.
+        assert_eq!(fixed("use aio::patch::{js_number};\n"), format!("use {to} as js_number;\n"));
+        assert_eq!(fixed("use aio::{patch::{js_number as n}, kit};\n"), "use aio::{compat::js::number as n, kit};\n");
     }
 
     #[test]
@@ -983,6 +1172,34 @@ mod tests {
         let t = "fn f() {\n    aio::patch::js_number(1.0);\n}\n";
         assert_eq!(rewrite(t, &between("0.6.0", None)).unwrap().text, t);
         assert!(between("0.5.0", Some("0.5.9")).is_empty() && !between("v0.5.0", Some("v0.6.0")).is_empty());
+    }
+
+    /// A name a binding holds (a parameter, a `let`, a pattern), in a
+    /// macro too, is the binding's where it is seen, the item's elsewhere.
+    #[test]
+    fn a_binding_holds_its_name_where_it_is_seen() {
+        let todo =
+            |what: &str| format!("// TODO(aio-rs 0.6.0): `aio::kit::initials` is private: keep a copy ({TODO}){what}");
+        let unchanged = [
+            "use aio::kit::*;\nfn f() {\n    rsx! { button { onclick: move |initials| log(initials), \"x\" } };\n}\n",
+            "use aio::kit::*;\nfn f(initials: &str) -> &str {\n    initials\n}\n",
+            "use aio::kit::*;\nfn f(x: Option<u8>) -> u8 {\n    match x {\n        Some(initials) => initials,\n        None => 0,\n    }\n}\n",
+            "use aio::kit::*;\nfn f() {\n    rsx! { div { {let initials = 1; initials} } };\n}\n",
+            "use aio::kit::*;\nfn f(v: &[u8]) {\n    for initials in v {\n        g(initials);\n    }\n}\n",
+        ];
+        for t in unchanged {
+            let r = rewrite(t, &between("0.5.0", None)).unwrap();
+            assert_eq!((r.text.as_str(), r.changes.len()), (t, 0), "{t}");
+        }
+        // Past its scope the name is the item's again.
+        let t = "use aio::kit::*;\nfn f(x: Option<u8>) {\n    if let Some(initials) = x {\n        g(initials);\n    }\n    initials(\"Ada\");\n}\n";
+        let want = format!(
+            "use aio::kit::*;\nfn f(x: Option<u8>) {{\n    if let Some(initials) = x {{\n        g(initials);\n    }}\n    {}\n    initials(\"Ada\");\n}}\n",
+            todo("")
+        );
+        assert_eq!(fixed(t), want);
+        let t = "use aio::kit::*;\nfn f() {\n    let a = |initials: u8| initials;\n    initials(\"Ada\");\n}\n";
+        assert!(fixed(t).contains(&todo("\n    initials(\"Ada\");")), "{}", fixed(t));
     }
 
     #[test]

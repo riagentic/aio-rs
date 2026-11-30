@@ -817,13 +817,6 @@ pub fn uses_in(text: &str, removed: &Api) -> Result<(Lines, Lines), String> {
     Ok((lines(sure), lines(maybe)))
 }
 
-/// The names a parsed file gives its own items and bindings (they shadow a glob's).
-pub(crate) fn locals(file: &syn::File) -> std::collections::HashSet<String> {
-    let mut s = Scan::default();
-    syn::visit::Visit::visit_file(&mut s, file);
-    s.local
-}
-
 /// What a file names, as [`uses_in`] reads it.
 #[derive(Default)]
 struct Scan {
