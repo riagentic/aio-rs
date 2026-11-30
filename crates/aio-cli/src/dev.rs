@@ -98,6 +98,22 @@ pub const TARGET_DIR: &str = "AIORT_TARGET_DIR";
 /// names its own, by its own folder's toolchain).
 const SET_BY_AX: &str = "AIORT_TARGET_BY_AX";
 
+/// The `RUSTUP_TOOLCHAIN` an ax set for its children, by its own folder's
+/// pin: an ax among them (`ax create`'s and `ax setup`'s warm builds, in
+/// another folder) takes its own folder's, not this one.
+const TOOLCHAIN_BY_AX: &str = "AIORT_TOOLCHAIN_BY_AX";
+
+/// The `RUSTUP_TOOLCHAIN` the person asked for (pure): theirs, not one an
+/// ax set (`by_ax`).
+fn persons_toolchain(rustup: Option<String>, by_ax: Option<String>) -> Option<String> {
+    rustup.filter(|t| !t.is_empty() && by_ax.as_ref() != Some(t))
+}
+
+/// [`persons_toolchain`] of this process's environment.
+pub fn asked_toolchain() -> Option<String> {
+    persons_toolchain(std::env::var("RUSTUP_TOOLCHAIN").ok(), std::env::var(TOOLCHAIN_BY_AX).ok())
+}
+
 /// A `CARGO_TARGET_DIR` the person set (not one an ax set) is ax's folder
 /// (`AIORT_TARGET_DIR`, unless that is set too).
 ///
@@ -127,7 +143,7 @@ fn persons_target(
 /// As `std::env::set_var`: before any thread is started.
 pub unsafe fn set_shared_target() {
     let root = workspace_root(&std::env::current_dir().unwrap_or_default());
-    let asked = std::env::var("RUSTUP_TOOLCHAIN").ok().filter(|t| !t.is_empty());
+    let asked = asked_toolchain();
     let pinned = toolchain_at(&root, asked.as_deref(), &rustup_active);
     let t = shared_target_with(&root, pinned.as_deref());
     point_cargo(&root, &cargo_store(&root));
@@ -137,6 +153,7 @@ pub unsafe fn set_shared_target() {
         // with the toolchain the folder is named by.
         if let (None, Some(p)) = (&asked, &pinned) {
             std::env::set_var("RUSTUP_TOOLCHAIN", p);
+            std::env::set_var(TOOLCHAIN_BY_AX, p);
         }
         std::env::set_var("CARGO_TARGET_DIR", &t);
         std::env::set_var(SET_BY_AX, &t);
@@ -177,7 +194,13 @@ pub fn toolchain_at(root: &Path, asked: Option<&str>, active: &dyn Fn(&Path) -> 
 
 /// The toolchain rustup picks in `dir`, by name (`stable-x86_64-…`).
 fn rustup_active(dir: &Path) -> Option<String> {
-    let out = Command::new("rustup").args(["show", "active-toolchain"]).current_dir(dir).output().ok()?;
+    // What rustup picks there by itself, not by an outer ax's pin.
+    let out = Command::new("rustup")
+        .args(["show", "active-toolchain"])
+        .current_dir(dir)
+        .env_remove("RUSTUP_TOOLCHAIN")
+        .output()
+        .ok()?;
     let text = String::from_utf8_lossy(&out.stdout);
     out.status.success().then(|| text.split_whitespace().next().map(str::to_string)).flatten()
 }
@@ -2908,6 +2931,12 @@ mod tests {
     /// Run again as a child by [`the_warm_up_runs_with_no_console_of_its_own`]:
     /// its console window (0: none) to the file `AX_CONSOLE_PROBE` names.
     #[cfg(windows)]
+        // An outer ax's pin (ax create's, run beside the app) is not the person's ask.
+        let s = |v: &str| Some(v.to_string());
+        assert_eq!(persons_toolchain(s("stable"), None), s("stable"), "the person's");
+        assert_eq!(persons_toolchain(s("stable"), s("stable")), None, "an ax's, for its children");
+        assert_eq!(persons_toolchain(s("nightly"), s("stable")), s("nightly"), "set again by the person");
+        assert_eq!(persons_toolchain(s(""), None), None);
     #[test]
     fn console_probe() {
         #[link(name = "kernel32")]

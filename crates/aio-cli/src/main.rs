@@ -638,7 +638,7 @@ fn setup_warms(check: bool, terminal: bool, env: Option<&str>) -> bool {
 /// The build folder `ax setup --warm` builds into from `here`: the scratch
 /// app's toolchain is the template's pin.
 fn warm_target(here: &Path) -> PathBuf {
-    let rustup = std::env::var("RUSTUP_TOOLCHAIN").ok();
+    let rustup = dev::asked_toolchain();
     dev::shared_target_with(here, rustup.as_deref().or(Some(crate::setup::toolchain())))
 }
 
@@ -1223,7 +1223,7 @@ fn run(args: &[String]) -> Result<String, Fail> {
                 _ => usage(e),
             })?;
             // The folder the new app's builds go to: its toolchain is the template's pin.
-            let rustup = std::env::var("RUSTUP_TOOLCHAIN").ok();
+            let rustup = dev::asked_toolchain();
             let pin = rustup.as_deref().or(Some(crate::setup::toolchain()));
             let (target, installed) = (dev::shared_target_with(&here, pin), places().install);
             let mut made = create::run(&here, &new, (&target, &installed), has("--force"))?;

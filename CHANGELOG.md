@@ -1082,6 +1082,14 @@ version may break things.
 
 ### Fixed
 
+- `ax setup`'s and `ax create`'s builds ahead were made with the Rust of
+  the folder ax ran in (rustup's default) into that toolchain's build
+  folder, not with the app's pinned one into the folder its `cargo
+  check`, `ax dev` and `ax test` use: ax pinned `RUSTUP_TOOLCHAIN` for its
+  children, and the `ax dev --warm` it started in the app took that pin as
+  the person's. An agent's first notes app rebuilt aio-rs three times:
+  create to tests green 155 s, now 59 s. A pin an ax set is marked as its
+  own, and a child ax picks its folder's.
 - `ax help create` named five of the seven templates: `relay` and
   `server-app` too now, and a test holds it (and `ax agent new`) to the
   template list.
