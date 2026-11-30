@@ -282,7 +282,7 @@ ax test notes && ax dev notes
 ```text
 ax add <app> cell <name>
 ax add <app> server <name>
-ax add <app> page <name> [--yes]
+ax add <app> page <name> [--from src/ui/x.rs] [--yes]
 ```
 
 Writes a new part into an existing app and wires it in, so it builds and
@@ -354,7 +354,22 @@ ax add notes cell tally && ax test notes
 ax call notes tally add 1
 ax add notes server tools && ax call notes --fn tools.list
 ax add notes page settings --yes && ax dev notes
+ax add notes page cart --from src/ui/cart.rs
 ```
+
+`--from` makes an existing view module the page, to split a big crate
+(`ax lint` warns of one past 15 000 lines): the file (`src/ui/cart.rs`,
+or `src/ui/cart/mod.rs`) and the folder of its submodules move into
+`pages/<name>/src/`. In its text a path into the library (`crate::`,
+and `super::` of a module at the root) names the core crate, its own
+paths (`crate::ui::cart::…`) the page's, and `pub(crate)`, `pub(super)`
+become `pub`, now seen from another crate. Its `mod cart;` line becomes
+`use ::<name> as cart;` with the same visibility, so every path to it
+(`crate::ui::cart::Cart`) reads as before; the library's one-line
+dependencies come with it. The first page makes the core crate as above.
+It is tried on a copy and written only if that builds: a module that uses
+what only the library has (another view, a helper) changes nothing, and
+the compiler says what: move that to the core crate, or with it.
 
 ### `ax pin`
 

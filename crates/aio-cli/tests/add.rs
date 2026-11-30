@@ -88,6 +88,27 @@ fn an_added_cell_and_server_functions_build_and_pass_their_tests() {
     assert!(said.starts_with("created core/src/extra.rs\nchanged core/src/lib.rs\nchanged src/lib.rs\n"), "{said}");
     let said = ax(&app, &["add", "server", "lookup", "--text"]);
     assert!(said.starts_with("created core/src/lookup.rs\nchanged core/src/lib.rs\nchanged app/src/main.rs"), "{said}");
+    // A view module of the library becomes a page (--from): its paths into
+    // the library name the core crate, its mod line the page; one using what
+    // only the library has is refused whole.
+    let panel = "use crate::prelude::*;\n\n#[component]\npub fn Panel() -> View {\n    let count = part(|c| &c.count);\n    \
+                 rsx! { p { \"panel: {count}\" } }\n}\n";
+    std::fs::write(app.join("src/panel.rs"), format!("{panel}\npub fn uses() -> View {{ crate::App() }}\n")).unwrap();
+    let text = get("src/lib.rs");
+    std::fs::write(&lib, text.replacen("pub use added_core::*;\n", "pub use added_core::*;\npub mod panel;\n", 1))
+        .unwrap();
+    let out = run(&app, &["add", "page", "panel_page", "--from", "src/panel.rs", "--text"]);
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success() && said.contains("nothing changed") && said.contains("App"), "{said}");
+    assert!(app.join("src/panel.rs").exists() && !app.join("pages/panel_page").exists());
+    std::fs::write(app.join("src/panel.rs"), panel).unwrap();
+    let said = ax(&app, &["add", "page", "panel_page", "--from", "src/panel.rs", "--text"]);
+    assert!(
+        said.contains("moved src/panel.rs into pages/panel_page/") && said.contains("changed src/lib.rs"),
+        "{said}"
+    );
+    assert!(get("src/lib.rs").contains("\npub use ::panel_page as panel;\n") && !app.join("src/panel.rs").exists());
+    assert!(get("pages/panel_page/src/lib.rs").starts_with("use added_core::prelude::*;\n"));
     // A page's view runs the app's server functions (a client's copy runs them on its server).
     let more = get("pages/more/src/lib.rs");
     let run = "\n/// The server's tools, as a client's view asks for them; a local cell has no server.\n\

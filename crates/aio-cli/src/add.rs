@@ -498,7 +498,9 @@ const RUSTS: [&str; 5] = ["core", "std", "alloc", "proc_macro", "test"];
 /// crate, said. The first page of an app whose library holds its cells
 /// moves them there first ([`split`]): asked (`yes`: not; `json`: the plan
 /// said, nothing done), tried on a copy, then written; else nothing changes.
-pub fn page(root: &Path, name: &str, yes: bool, json: bool) -> Result<String, String> {
+/// `from`: an existing view module becomes the page ([`move_of`]), tried
+/// on a copy too.
+pub fn page(root: &Path, name: &str, from: Option<&str>, yes: bool, json: bool) -> Result<String, String> {
     let (snake, pascal) = names(name)?;
     let (snake, pascal) = (snake.as_str(), pascal.as_str());
     if RUSTS.contains(&snake) {
@@ -530,12 +532,40 @@ pub fn page(root: &Path, name: &str, yes: bool, json: bool) -> Result<String, St
     };
     let [app, own, source] = page_crate(&base, snake, pascal, core.as_deref().map(|c| (c, reading.as_ref())))?;
     let created = format!("{dir}/src/lib.rs");
-    let mut writes = vec![
-        (format!("{dir}/Cargo.toml"), own.into_bytes()),
-        (created.clone(), source.into_bytes()),
-        ("Cargo.toml".to_string(), app.into_bytes()),
-    ];
-    let show = format!("show it from the app's view: {snake}::{pascal} {{}}");
+    let moved = from
+        .map(|f| {
+            let read = |f: &str| match plan.as_ref().and_then(|p| p.writes.iter().find(|(w, _)| w == f)) {
+                Some((_, b)) => String::from_utf8(b.clone()).ok(),
+                None => std::fs::read_to_string(root.join(f)).ok(),
+            };
+            let files = |d: &str| {
+                let mut out = vec![];
+                rs_files(&root.join(d), &mut out);
+                out.iter().map(|f| rel(root, f)).collect()
+            };
+            move_of(f, snake, core.as_deref().map(|c| c.replace('-', "_")).as_deref(), &read, &files)
+        })
+        .transpose()?;
+    let (own, source) = match &moved {
+        // The library's own dependencies too: what the module used of them.
+        Some(_) => (own + &library_deps(&manifest), Vec::new()),
+        None => (own, source.into_bytes()),
+    };
+    let mut writes =
+        vec![(format!("{dir}/Cargo.toml"), own.into_bytes()), ("Cargo.toml".to_string(), app.into_bytes())];
+    if moved.is_none() {
+        writes.insert(1, (created.clone(), source));
+    }
+    let show = match &moved {
+        Some(_) => format!("{} now names the page: every path to it is as it was", from.unwrap_or_default()),
+        None => format!("show it from the app's view: {snake}::{pascal} {{}}"),
+    };
+    if let Some(m) = moved {
+        if let Some(said) = plan.as_ref().map(|p| ask(p, yes, json, name)).transpose()?.flatten() {
+            return Ok(said);
+        }
+        return page_moved(root, &dir, m, plan, (&manifest, writes), show, json);
+    }
     let Some(plan) = plan else {
         write(root, &writes, &[])?;
         if json {
@@ -551,18 +581,8 @@ pub fn page(root: &Path, name: &str, yes: bool, json: bool) -> Result<String, St
         writes.push((f.clone(), split::with_core_dep(&read(&f)?, &plan.package, 2).into_bytes()));
     }
     writes.extend(plan.writes.iter().cloned());
-    if !yes {
-        let said = plan.said(json);
-        if json {
-            let next = format!("ax add <app> page {name} --yes");
-            return Ok(serde_json::json!({ "done": false, "core": said, "next": next }).to_string());
-        }
-        eprintln!("{}", said.as_str().unwrap_or_default());
-        match crate::fetched::ask_terminal("Make it?") {
-            None => return Err("nothing changed: nobody here to ask; read the above, then again with --yes".into()),
-            Some(false) => return Err("nothing changed".into()),
-            Some(true) => {}
-        }
+    if let Some(said) = ask(&plan, yes, json, name)? {
+        return Ok(said);
     }
     let trial = split::Trial::of(root)?;
     write(&trial.0, &writes, &plan.removes)?;
@@ -597,6 +617,212 @@ pub fn page(root: &Path, name: &str, yes: bool, json: bool) -> Result<String, St
     }
     out.extend([show, "next: ax dev <app>".into()]);
     Ok(out.join("\n"))
+}
+
+/// What `--from` moves: the module's files as the page's (paths from the
+/// app's root), the library's files it removes, and the parent module's
+/// file with its `mod` line now naming the page.
+#[derive(Debug, PartialEq)]
+pub struct Move {
+    pub writes: Vec<(String, Vec<u8>)>,
+    pub removes: Vec<String>,
+}
+
+/// The module at `from` (a file under `src/`: `src/ui/settings.rs`, or
+/// `src/ui/settings/mod.rs`, and the folder of its submodules) moved into
+/// page `snake`'s crate (`pages/<snake>/src/`), read through `read` and
+/// `files` (a folder's `.rs` files, from the app's root, recursively)
+/// (pure). In its text, a path into the library (`crate::`, and `super::`
+/// of a module at the root) names the core crate `core`, which the library
+/// re-exports whole, and `pub(crate)`, `pub(super)` become `pub`, now
+/// seen from another crate. Its `mod` line in its parent becomes `use
+/// ::<snake> as <module>;`, the same visibility: every path to it stays.
+/// What it uses of the library and isn't in the core crate fails the
+/// check on a copy, and nothing changes.
+pub fn move_of(
+    from: &str,
+    snake: &str,
+    core: Option<&str>,
+    read: &dyn Fn(&str) -> Option<String>,
+    files: &dyn Fn(&str) -> Vec<String>,
+) -> Result<Move, String> {
+    let from = from.trim_start_matches("./").replace('\\', "/");
+    let rel = from
+        .strip_prefix("src/")
+        .filter(|r| r.ends_with(".rs"))
+        .ok_or(format!("--from {from}: a module's file under src/ (src/ui/settings.rs)"))?;
+    let parts: Vec<&str> = rel.trim_end_matches(".rs").split('/').collect();
+    let (module, dirs, folder) = match parts.as_slice() {
+        [.., m, "mod"] => (*m, &parts[..parts.len() - 2], format!("src/{}", parts[..parts.len() - 1].join("/"))),
+        [.., m] if !["lib", "main", "mod"].contains(m) => {
+            (*m, &parts[..parts.len() - 1], format!("src/{}", parts.join("/")))
+        }
+        _ => return Err(format!("--from {from}: the crate's root, not a module")),
+    };
+    let text = read(&from).ok_or(format!("--from {from}: no such file"))?;
+    let parent = match dirs {
+        [] => vec!["src/lib.rs".to_string()],
+        d => vec![format!("src/{}.rs", d.join("/")), format!("src/{}/mod.rs", d.join("/"))],
+    };
+    let (parent, ptext) = parent
+        .into_iter()
+        .find_map(|f| read(&f).map(|t| (f, t)))
+        .ok_or(format!("--from {from}: no parent module file of {module}"))?;
+    let line = format!("mod {module};");
+    let decl = |l: &str| -> Option<String> {
+        let vis = l.trim().strip_suffix(&line)?.trim();
+        (vis.is_empty() || vis.starts_with("pub")).then(|| vis.to_string())
+    };
+    let mut found = false;
+    let pnew: Vec<String> = ptext
+        .lines()
+        .map(|l| match decl(l) {
+            Some(vis) => {
+                found = true;
+                let indent = &l[..l.len() - l.trim_start().len()];
+                let vis = if vis.is_empty() { vis } else { format!("{vis} ") };
+                format!("{indent}{vis}use ::{snake} as {module};")
+            }
+            None => l.to_string(),
+        })
+        .collect();
+    if !found {
+        return Err(format!("{parent}: no `mod {module};` line to point at the page"));
+    }
+    let to_core = |t: &str, root: bool| {
+        let own = format!("crate::{}::", [dirs, &[module]].concat().join("::"));
+        // Its own paths name the page's crate: kept aside while the rest moves.
+        let mut t = t.replace(&own, "\u{0}").replace("pub(crate)", "pub").replace("pub(super)", "pub");
+        if let Some(c) = core {
+            t = t.replace("crate::", &format!("{c}::"));
+            if root && dirs.is_empty() {
+                t = t.replace("super::", &format!("{c}::"));
+            }
+        }
+        t.replace('\u{0}', "crate::")
+    };
+    let dir = format!("pages/{snake}/src");
+    let mut writes = vec![(format!("{dir}/lib.rs"), to_core(&text, true).into_bytes())];
+    let mut removes = vec![from.clone()];
+    for f in files(&folder).into_iter().filter(|f| *f != from) {
+        let sub = f.strip_prefix(&format!("{folder}/")).unwrap_or(&f).to_string();
+        writes.push((format!("{dir}/{sub}"), to_core(&read(&f).unwrap_or_default(), false).into_bytes()));
+        removes.push(f);
+    }
+    writes.push((parent, (pnew.join("\n") + "\n").into_bytes()));
+    Ok(Move { writes, removes })
+}
+
+/// The core crate's `plan` asked about first (`yes`: not): with `json`,
+/// the plan said and nothing done (Some, what to say).
+fn ask(plan: &split::Plan, yes: bool, json: bool, name: &str) -> Result<Option<String>, String> {
+    if yes {
+        return Ok(None);
+    }
+    let said = plan.said(json);
+    if json {
+        let next = format!("ax add <app> page {name} --yes");
+        return Ok(Some(serde_json::json!({ "done": false, "core": said, "next": next }).to_string()));
+    }
+    eprintln!("{}", said.as_str().unwrap_or_default());
+    match crate::fetched::ask_terminal("Make it?") {
+        None => Err("nothing changed: nobody here to ask; read the above, then again with --yes".into()),
+        Some(false) => Err("nothing changed".into()),
+        Some(true) => Ok(None),
+    }
+}
+
+/// The page made from a moved module (and the core crate, `plan`, when it
+/// is the first page): all of it tried on a copy (`cargo check`), then
+/// written; else nothing changes and the errors are said.
+fn page_moved(
+    root: &Path,
+    dir: &str,
+    m: Move,
+    plan: Option<split::Plan>,
+    (manifest, mut writes): (&str, Vec<(String, Vec<u8>)>),
+    show: String,
+    json: bool,
+) -> Result<String, String> {
+    let mut removes = m.removes.clone();
+    if let Some(p) = &plan {
+        for (_, path) in split::pages(manifest) {
+            let f = format!("{path}/Cargo.toml");
+            let text = std::fs::read_to_string(root.join(&f)).map_err(|e| format!("{f}: {e}"))?;
+            writes.push((f, split::with_core_dep(&text, &p.package, 2).into_bytes()));
+        }
+        // The core crate's plan, but for the files the move rewrites after it.
+        writes.extend(p.writes.iter().filter(|(f, _)| !m.writes.iter().any(|(w, _)| w == f)).cloned());
+        removes.extend(p.removes.iter().cloned());
+    }
+    // The parent's `use` where its `mod` was: rustfmt puts it in order.
+    let parent = m.writes.last().map(|(f, _)| f.clone()).unwrap_or_default();
+    writes.extend(m.writes);
+    let trial = split::Trial::of(root)?;
+    write(&trial.0, &writes, &removes)?;
+    let formatted =
+        std::process::Command::new("rustfmt").args(["--edition", "2024"]).arg(trial.0.join(&parent)).status();
+    if formatted.is_ok_and(|s| s.success())
+        && let (Ok(b), Some(w)) = (std::fs::read(trial.0.join(&parent)), writes.iter_mut().rfind(|(f, _)| *f == parent))
+    {
+        w.1 = b;
+    }
+    eprintln!("ax add: the module moved into {dir}/, checked on a copy (cargo check)");
+    split::check(&trial.0, "src/lib.rs").map_err(|e| {
+        format!(
+            "nothing changed: the app with the module in {dir}/ doesn't build:\n\n{e}\n\nwhat it uses of the \
+             library must be in the core crate ({}/) or move with it; then ax add again",
+            split::DIR
+        )
+    })?;
+    writes.extend(std::fs::read(trial.0.join("Cargo.lock")).ok().map(|l| ("Cargo.lock".to_string(), l)));
+    drop(trial);
+    write(root, &writes, &removes)?;
+    let changed: Vec<&str> = writes.iter().map(|(f, _)| f.as_str()).filter(|f| !f.starts_with(dir)).collect();
+    if json {
+        return Ok(serde_json::json!({ "created": format!("{dir}/src"), "changed": changed, "removed": removes,
+            "notes": [show] })
+        .to_string());
+    }
+    let mut out = vec![format!("created {dir}/")];
+    out.extend(changed.iter().map(|f| format!("changed {f}")));
+    out.extend(removes.iter().map(|f| format!("moved {f} into {dir}/")));
+    out.extend([show, "next: ax dev <app>".into()]);
+    Ok(out.join("\n"))
+}
+
+/// The `.rs` files under `d`, recursively.
+fn rs_files(d: &Path, out: &mut Vec<PathBuf>) {
+    for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+        let p = e.path();
+        match p.is_dir() {
+            true => rs_files(&p, out),
+            false if p.extension().is_some_and(|x| x == "rs") => out.push(p),
+            false => {}
+        }
+    }
+}
+
+/// The library's one-line `[dependencies]` but aio-rs, its pages and its
+/// core crate, each two folders deeper (pure): a moved module uses them as
+/// it did.
+fn library_deps(manifest: &str) -> String {
+    let mut section = "";
+    let mut out = String::new();
+    for l in manifest.lines() {
+        let t = l.trim();
+        if t.starts_with('[') {
+            section = t;
+            continue;
+        }
+        let ours = t.starts_with("aio ") || t.starts_with("aio=") || t.contains("path = \"pages/");
+        let core = t.contains(&format!("path = \"{}\"", split::DIR));
+        if section == "[dependencies]" && t.contains('=') && !t.starts_with('#') && !ours && !core {
+            out.push_str(&deeper(l, 2));
+            out.push('\n');
+        }
+    }
+    out
 }
 
 /// `writes` into the app at `root` (each file replaced whole, its folder
@@ -782,6 +1008,54 @@ mod tests {
     }
 
     #[test]
+    fn a_view_module_moves_into_its_page_and_every_path_to_it_stays() {
+        let files: std::collections::HashMap<&str, &str> = [
+            ("src/lib.rs", "pub use shop_core::*;\npub mod ui;\n"),
+            ("src/ui.rs", "pub mod cart;\n    pub(crate) mod other;\n"),
+            (
+                "src/ui/cart.rs",
+                "use crate::prelude::*;\nmod row;\npub(crate) fn Cart() -> View { crate::ui::cart::row::Row() }\n",
+            ),
+            ("src/ui/cart/row.rs", "pub(super) fn Row() -> View { super::helper() }\n"),
+        ]
+        .into();
+        let read = |f: &str| files.get(f).map(|t| t.to_string());
+        let list = |d: &str| files.keys().filter(|f| f.starts_with(&format!("{d}/"))).map(|f| f.to_string()).collect();
+        let m = move_of("src/ui/cart.rs", "cart", Some("shop_core"), &read, &list).unwrap();
+        let got: std::collections::HashMap<&str, String> =
+            m.writes.iter().map(|(f, b)| (f.as_str(), String::from_utf8_lossy(b).into_owned())).collect();
+        assert_eq!(
+            got["pages/cart/src/lib.rs"],
+            "use shop_core::prelude::*;\nmod row;\npub fn Cart() -> View { crate::row::Row() }\n",
+            "the library's paths name the core crate, its own the page's"
+        );
+        assert_eq!(got["pages/cart/src/row.rs"], "pub fn Row() -> View { super::helper() }\n");
+        assert_eq!(got["src/ui.rs"], "pub use ::cart as cart;\n    pub(crate) mod other;\n");
+        let mut removed = m.removes.clone();
+        removed.sort();
+        assert_eq!(removed, ["src/ui/cart.rs", "src/ui/cart/row.rs"]);
+        // A module at the root: its `super::` is the library too.
+        let root = [("src/lib.rs", "mod cart;\n"), ("src/cart.rs", "use super::prelude::*;\n")];
+        let root: std::collections::HashMap<&str, &str> = root.into();
+        let read = |f: &str| root.get(f).map(|t| t.to_string());
+        let m = move_of("src/cart.rs", "cart_page", Some("shop_core"), &read, &|_| vec![]).unwrap();
+        assert_eq!(m.writes[0].1, b"use shop_core::prelude::*;\n");
+        assert_eq!(m.writes[1], ("src/lib.rs".to_string(), b"use ::cart_page as cart;\n".to_vec()));
+        for (bad, why) in
+            [("src/lib.rs", "the crate's root"), ("app/x.rs", "under src/"), ("src/none.rs", "no such file")]
+        {
+            assert!(move_of(bad, "p", None, &read, &|_| vec![]).unwrap_err().contains(why), "{bad}");
+        }
+        let lone = |f: &str| (f == "src/lib.rs").then(|| "fn x() {}\n".to_string()).or_else(|| read(f));
+        assert!(move_of("src/cart.rs", "p", None, &lone, &|_| vec![]).unwrap_err().contains("no `mod cart;`"));
+        assert!(
+            library_deps(
+                "[dependencies]\naio = { git = \"x\" }\nserde = \"1\"\ncart = { path = \"pages/cart\" }\nshop-core = { path = \"core\" }\nlocal = { path = \"../lib\" }\n[dev-dependencies]\ntempfile = \"3\"\n"
+            ) == "serde = \"1\"\nlocal = { path = \"../../../lib\" }\n"
+        );
+    }
+
+    #[test]
     fn a_page_is_a_crate_of_its_own_on_the_apps_aio_rs() {
         let all = crate::create::files(&crate::create::New::of("notes")).unwrap();
         let manifest = &all.iter().find(|(f, _)| f == "Cargo.toml").unwrap().1;
@@ -833,7 +1107,7 @@ mod tests {
     fn a_page_may_not_take_a_name_of_rusts_own_crates() {
         let d = tempfile::tempdir().unwrap();
         for n in ["core", "std", "alloc"] {
-            assert!(page(d.path(), n, true, false).unwrap_err().contains("Rust's own crates"), "{n}");
+            assert!(page(d.path(), n, None, true, false).unwrap_err().contains("Rust's own crates"), "{n}");
         }
     }
 

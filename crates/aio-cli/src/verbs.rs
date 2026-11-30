@@ -38,7 +38,7 @@ first ax dev is a launch (--no-warm, AIORT_NO_WARM=1: not)",
     ),
     v(
         "add",
-        "add <app> <kind> <name> [--yes]",
+        "add <app> <kind> <name> [--from file] [--yes]",
         "write a new part into the app and wire it in (aio's am add): kind
 cell: src/<name>.rs (core/src/<name>.rs once the app has a core crate),
 a saved cell with a method and its test, its mod line, its source opened
@@ -51,8 +51,10 @@ first page moves there from the library, asked first, --yes: not;
 --json: the plan said, nothing done without --yes; checked on a copy,
 nothing changed unless it builds), a member of its workspace and a
 dependency of its library (ax dev recompiles that crate alone for an
-edit there); a name already there is refused, nothing written; <app>
-left out inside it",
+edit there); --from src/ui/x.rs: that view module (and its folder of
+submodules) becomes the page, its mod line `use ::<name> as x;` so every
+path stays, checked on a copy; a name already there is refused, nothing
+written; <app> left out inside it",
     ),
     v(
         "pin",

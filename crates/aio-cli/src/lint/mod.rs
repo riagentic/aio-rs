@@ -323,8 +323,8 @@ fn big_crates(texts: &HashMap<String, String>) -> Vec<Issue> {
         let at = texts[&manifest].lines().position(|l| l.trim() == "[package]").map_or(0, |i| i + 1);
         Issue::new(Severity::Warn, "perf", msg, &manifest, at).fix(
             "split its views by area into page crates, each recompiled alone for its own edits: `ax add <app> page \
-             <name>` makes one (the first moves the cells to core/), then move a view module's code into \
-             pages/<name>/src/lib.rs (its `crate::` paths to the core crate's name) and show it from the app",
+             <name> --from src/ui/<module>.rs` moves a view module into one (the first moves the cells to core/), \
+             every path to it kept",
         )
     })
     .collect()

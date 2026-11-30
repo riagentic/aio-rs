@@ -1422,7 +1422,7 @@ fn a_crate_too_big_to_edit_fast_is_a_perf_warning_at_its_manifest_saying_how_to_
         perf[0].message
     );
     let fix = perf[0].fix.as_deref().unwrap();
-    assert!(fix.contains("ax add <app> page <name>") && fix.contains("pages/<name>/src/lib.rs"), "{fix}");
+    assert!(fix.contains("ax add <app> page <name> --from src/ui/<module>.rs"), "{fix}");
     assert_eq!(perf[0].line, Some(1), "at [package]");
     // One crate on purpose: said once, above [package].
     std::fs::write(d.path().join("Cargo.toml"), "# aio-ok(perf): one crate on purpose\n[package]\nname = \"a\"\n")

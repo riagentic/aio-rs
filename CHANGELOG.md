@@ -289,6 +289,12 @@ version may break things.
   by its SHA-256) installed over the APK release, its data kept. Then
   it presses Back: the app's own `aio::kit::use_back_button` handler
   must take it ([ci](docs/build/ci.md#the-android-gate)).
+- `ax add <app> page <name> --from src/ui/x.rs`: an existing view module
+  (and its folder of submodules) becomes the page: its paths into the
+  library name the core crate, its `mod` line becomes `use ::<name> as x;`
+  so every path to it stays, the library's dependencies come along, and
+  it is tried on a copy (nothing changes unless it builds). `ax lint`'s
+  big-crate warning names it.
 - `AIORT_ELECTRON_ARGS` takes `--disable-gpu-vsync` and
   `--disable-frame-rate-limit`: a 3D page's frames as fast as the GPU
   draws them, to measure it (the limit is what paces
