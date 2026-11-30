@@ -25,9 +25,10 @@ fn lock<X>(m: &Mutex<X>) -> MutexGuard<'_, X> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-type Listener<T> = Arc<dyn Fn(&Arc<T>) + Send + Sync>;
+pub(super) type Listener<T> = Arc<dyn Fn(&Arc<T>) + Send + Sync>;
 type Refusal = Arc<dyn Fn(&str, &Rejected) + Send + Sync>;
 type OnConflict = Arc<dyn Fn(&[crate::merge::Conflict]) + Send + Sync>;
+type Owned = Option<Box<dyn std::any::Any + Send>>;
 
 struct Copy<T> {
     seq: u64,
@@ -259,12 +260,54 @@ fn can_of(first: &Value) -> Vec<String> {
 /// A synced copy of a server's cell in the page. Reads and calls are local
 /// at once; the server confirms. Reconnects on its own.
 pub struct Remote<T: Cell> {
-    inner: Arc<Inner<T>>,
+    /// Dropped through `via`: a page that opens no copy links not even that.
+    inner: std::mem::ManuallyDrop<Arc<Inner<T>>>,
+    pub(super) via: &'static Via<T>,
 }
 
 impl<T: Cell> Clone for Remote<T> {
     fn clone(&self) -> Self {
-        Self { inner: self.inner.clone() }
+        Self { inner: std::mem::ManuallyDrop::new(Arc::clone(&self.inner)), via: self.via }
+    }
+}
+
+impl<T: Cell> Drop for Remote<T> {
+    fn drop(&mut self) {
+        (self.via.drop)(self)
+    }
+}
+
+/// A copy as a [`super::Source`] reaches it: by this table, which only
+/// [`Remote::open_at`] names, so a page that opens no copy (a standalone
+/// app's) links none of sync (~30 KB of its wasm).
+pub(super) struct Via<T: Cell> {
+    pub state: fn(&Remote<T>) -> Arc<T>,
+    pub status: fn(&Remote<T>) -> Status,
+    pub pending: fn(&Remote<T>, Option<&str>) -> usize,
+    pub rendered: fn(&Remote<T>),
+    pub listen: fn(&Remote<T>, Listener<T>),
+    pub call: fn(&Remote<T>, &str, Value) -> Result<Value>,
+    pub ask: fn(&Remote<T>, &str, Value) -> Result<crate::Answer>,
+    pub own: fn(&Remote<T>, &str, Owned),
+    drop: fn(&mut Remote<T>),
+}
+
+impl<T: Cell> Remote<T> {
+    const VIA: &'static Via<T> = &Via {
+        state: Self::state,
+        status: Self::status,
+        pending: |r, m| m.map_or_else(|| r.pending(), |m| r.pending_of(m)),
+        rendered: Self::rendered,
+        listen: |r, f| r.listen(move |s| f(s)),
+        call: <Self as Door<T>>::call,
+        ask: <Self as Door<T>>::ask,
+        own: <Self as Door<T>>::own,
+        // SAFETY: called once, by `Remote`'s drop; `inner` is not used after.
+        drop: |r| unsafe { std::mem::ManuallyDrop::drop(&mut r.inner) },
+    };
+
+    fn of(inner: Arc<Inner<T>>) -> Self {
+        Self { inner: std::mem::ManuallyDrop::new(inner), via: Self::VIA }
     }
 }
 
@@ -565,7 +608,7 @@ impl<T: Cell> Remote<T> {
             can: Mutex::new(first.as_ref().map(|(_, m)| can_of(m)).unwrap_or_default()),
             keep: Mutex::new(retention()),
         });
-        let r = Self { inner };
+        let r = Self::of(inner);
         r.mirror_twins();
         r.flush_on_hide();
         wasm_bindgen_futures::spawn_local(report(Arc::downgrade(&r.inner)));
@@ -593,7 +636,7 @@ impl<T: Cell> Remote<T> {
             let Ok(e) = e.dyn_into::<web_sys::StorageEvent>() else { return };
             let Some(inner) = weak.upgrade().filter(|_| e.key().as_deref() == Some(&key)) else { return };
             let Some(theirs) = storage::load(&Local, &key, say) else { return };
-            let r = Remote { inner };
+            let r = Remote::of(inner);
             let (new, gone) = {
                 let (c, done) = (lock(&r.inner.copy), lock(&r.inner.done));
                 let new = storage::adopt(&c.pending, &theirs, &c.user, &done.iter().cloned().collect());
@@ -969,7 +1012,7 @@ async fn run<T: Cell>(weak: Weak<Inner<T>>, url: String, mut first: Option<Link>
                 Ok((l, m)) => {
                     let Some(inner) = weak.upgrade() else { return };
                     *lock(&inner.can) = can_of(&m);
-                    Remote { inner }.take(m);
+                    Remote::of(inner).take(m);
                     l
                 }
                 Err(Failed::Refused(e)) => return say(&format!("sync {}: {e}; not retrying", T::ID)),
@@ -977,7 +1020,7 @@ async fn run<T: Cell>(weak: Weak<Inner<T>>, url: String, mut first: Option<Link>
                 // whether this page's credential died (aio's "Signed out").
                 Err(Failed::Offline(_)) if dead(&url).await => {
                     let Some(inner) = weak.upgrade() else { return };
-                    return Remote { inner }.signed_out_now();
+                    return Remote::of(inner).signed_out_now();
                 }
                 Err(Failed::Skew(e) | Failed::Offline(e)) => {
                     if !told {
@@ -1014,7 +1057,7 @@ async fn report<T: Cell>(weak: Weak<Inner<T>>) {
             (s.2, std::mem::take(&mut s.1).max(now))
         };
         if lag.0 && lock(&inner.can).iter().any(|c| c == "seen") {
-            Remote { inner }.send(json!({ "t": "seen", "ms": lag.1.max(0) }));
+            Remote::of(inner).send(json!({ "t": "seen", "ms": lag.1.max(0) }));
         }
     }
 }
@@ -1030,12 +1073,12 @@ async fn pump<T: Cell>(weak: &Weak<Inner<T>>, mut link: Link) {
     }
     *lock(&inner.out) = Some(tx);
     inner.online.store(true, Ordering::SeqCst);
-    Remote { inner }.tell();
+    Remote::of(inner).tell();
     loop {
         tokio::select! {
             h = link.rx.recv() => match h {
                 Some(Heard::Text(t)) => match (serde_json::from_str::<Value>(&t), weak.upgrade()) {
-                    (Ok(m), Some(inner)) => Remote { inner }.take(m),
+                    (Ok(m), Some(inner)) => Remote::of(inner).take(m),
                     _ => break,
                 },
                 Some(Heard::Open) => {}
@@ -1048,7 +1091,7 @@ async fn pump<T: Cell>(weak: &Weak<Inner<T>>, mut link: Link) {
         }
     }
     let Some(inner) = weak.upgrade() else { return };
-    let r = Remote { inner };
+    let r = Remote::of(inner);
     r.inner.online.store(false, Ordering::SeqCst);
     *lock(&r.inner.out) = None;
     // Replied to, its end to come on this link: that end went with it.

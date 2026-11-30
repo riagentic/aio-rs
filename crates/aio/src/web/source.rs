@@ -28,14 +28,14 @@ impl<T: Cell> Source<T> {
     pub fn state(&self) -> Arc<T> {
         match self {
             Self::Local(h) => h.state(),
-            Self::Remote(r) => r.state(),
+            Self::Remote(r) => (r.via.state)(r),
         }
     }
 
     pub fn status(&self) -> Status {
         match self {
             Self::Local(_) => Status::LOCAL,
-            Self::Remote(r) => r.status(),
+            Self::Remote(r) => (r.via.status)(r),
         }
     }
 
@@ -49,21 +49,21 @@ impl<T: Cell> Source<T> {
     pub fn pending(&self, method: Option<&str>) -> usize {
         match self {
             Self::Local(h) => h.pending(method),
-            Self::Remote(r) => method.map_or_else(|| r.pending(), |m| r.pending_of(m)),
+            Self::Remote(r) => (r.via.pending)(r, method),
         }
     }
 
     /// The views showed the state as it is now ([`Remote::rendered`]).
     pub fn rendered(&self) {
         if let Self::Remote(r) = self {
-            r.rendered();
+            (r.via.rendered)(r);
         }
     }
 
     pub fn listen(&self, f: impl Fn(&Arc<T>) + Send + Sync + 'static) {
         match self {
             Self::Local(h) => h.listen(f),
-            Self::Remote(r) => r.listen(f),
+            Self::Remote(r) => (r.via.listen)(r, Arc::new(f)),
         }
     }
 
@@ -91,14 +91,14 @@ impl<T: Cell> Door<T> for Source<T> {
     fn call(&self, method: &str, args: Value) -> Result<Value> {
         match self {
             Self::Local(h) => h.call(method, args),
-            Self::Remote(r) => r.call(method, args),
+            Self::Remote(r) => (r.via.call)(r, method, args),
         }
     }
 
     fn ask(&self, method: &str, args: Value) -> Result<crate::Answer> {
         match self {
             Self::Local(h) => h.ask(method, args),
-            Self::Remote(r) => r.ask(method, args),
+            Self::Remote(r) => (r.via.ask)(r, method, args),
         }
     }
 
@@ -109,7 +109,7 @@ impl<T: Cell> Door<T> for Source<T> {
     fn own(&self, key: &str, res: Option<Box<dyn std::any::Any + Send>>) {
         match self {
             Self::Local(h) => h.own(key, res),
-            Self::Remote(r) => r.own(key, res),
+            Self::Remote(r) => (r.via.own)(r, key, res),
         }
     }
 }
