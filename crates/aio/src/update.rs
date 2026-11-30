@@ -25,7 +25,7 @@ pub use cell::{
 };
 mod error;
 pub use error::UpdateError;
-#[cfg(all(feature = "updates", feature = "server"))]
+#[cfg(all(feature = "updates", server))]
 pub(crate) use updates::beside;
 #[cfg(feature = "updates")]
 pub use updates::{Updates, UpdatesCalls, share};

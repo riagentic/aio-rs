@@ -221,7 +221,7 @@ pub fn window_http() -> Option<&'static str> {
     WINDOW_HTTP.get().map(String::as_str)
 }
 
-#[cfg_attr(not(feature = "server"), allow(dead_code))]
+#[cfg_attr(not(server), allow(dead_code))]
 pub(crate) fn set_window_http(addr: String) {
     _ = WINDOW_HTTP.set(addr);
 }

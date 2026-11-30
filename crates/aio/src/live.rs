@@ -4,7 +4,7 @@
 //! ([`crate::peer`]).
 // Public as `aio::sync::{Live, Link}`; without `server`, `aio::peer` uses
 // only part of it.
-#![cfg_attr(not(feature = "server"), allow(dead_code))]
+#![cfg_attr(not(server), allow(dead_code))]
 use crate::link::Msg;
 use crate::{Rejected, Result};
 use futures_util::{SinkExt, StreamExt};
@@ -63,9 +63,9 @@ pub(crate) fn first_state(first: Option<Value>) -> std::io::Result<Value> {
 /// `link`: its door's frames, or (feature `server`) its `/ws`, at most [`DIAL`].
 async fn dial(link: &Link) -> std::io::Result<Msgs> {
     if !crate::door::is_door(&link.addr) {
-        #[cfg(feature = "server")]
+        #[cfg(server)]
         return Ok(Box::new(crate::sync::msgs(crate::sync::dial(link, true).await?)));
-        #[cfg(not(feature = "server"))]
+        #[cfg(not(server))]
         return Err(crate::left_out("server", "a link over the network"));
     }
     let f = tokio::time::timeout(DIAL, crate::door::dial(&link.addr)).await.map_err(|_| {

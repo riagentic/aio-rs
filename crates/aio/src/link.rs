@@ -6,7 +6,7 @@
 use crate::handle::Raw;
 use crate::patch;
 use crate::{By, Rejected, Result};
-#[cfg(feature = "server")]
+#[cfg(server)]
 use crate::{Cell, Handle};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -37,10 +37,10 @@ pub(crate) enum Sock {
     /// ([`crate::kit::use_js_client`]), its frames by channel.
     #[cfg_attr(not(feature = "kit"), allow(dead_code))]
     Pipe(tokio::sync::mpsc::UnboundedReceiver<Msg>, tokio::sync::mpsc::UnboundedSender<Msg>),
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     Ws(axum::extract::ws::WebSocket),
     /// One link of a socket that carries several ([`crate::mux`]).
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     Chan(crate::mux::Chan),
 }
 
@@ -51,7 +51,7 @@ impl Sock {
         match self {
             Self::Door(f) => crate::door::recv(f).await,
             Self::Pipe(rx, _) => rx.recv().await,
-            #[cfg(feature = "server")]
+            #[cfg(server)]
             Self::Ws(w) => {
                 use axum::extract::ws::{CloseFrame, Message as M};
                 use tokio_tungstenite::tungstenite::error::{CapacityError, Error};
@@ -75,7 +75,7 @@ impl Sock {
                     M::Binary(_) | M::Close(_) => None,
                 }
             }
-            #[cfg(feature = "server")]
+            #[cfg(server)]
             Self::Chan(c) => c.recv().await,
         }
     }
@@ -84,7 +84,7 @@ impl Sock {
         match self {
             Self::Door(f) => crate::door::send(f, m).await,
             Self::Pipe(_, tx) => tx.send(m).map_err(|_| std::io::Error::other("the page's link is gone")),
-            #[cfg(feature = "server")]
+            #[cfg(server)]
             Self::Ws(w) => {
                 use axum::extract::ws::{CloseFrame, Message as M};
                 let m = match m {
@@ -95,7 +95,7 @@ impl Sock {
                 };
                 w.send(m).await.map_err(std::io::Error::other)
             }
-            #[cfg(feature = "server")]
+            #[cfg(server)]
             Self::Chan(c) => c.send(m).await,
         }
     }
@@ -134,7 +134,7 @@ pub(crate) struct Hooks {
 
 /// A cell served beside the app's own on `/ws` ([`crate::http::Http::cell`]):
 /// a link's hello names it.
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub(crate) trait Beside: Send + Sync {
     fn id(&self) -> &'static str;
     /// Its state's size (JSON bytes), and whether it is enabled (not tripped).
@@ -153,7 +153,7 @@ pub(crate) trait Beside: Send + Sync {
         hello: Value,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = std::result::Result<(), String>> + Send>>;
     /// With its copy as `seed`'s viewer sees it (a page's first paint).
-    #[cfg(all(feature = "kit", feature = "server"))]
+    #[cfg(all(feature = "kit", server))]
     fn seed(&self, seed: crate::ui::Seed) -> crate::ui::Seed;
     /// The handle itself (a `Handle<U>`), for the test kit.
     #[cfg(feature = "testing")]
@@ -182,7 +182,7 @@ pub(crate) trait Beside: Send + Sync {
     fn closing(&self) -> bool;
 }
 
-#[cfg(feature = "server")]
+#[cfg(server)]
 impl<U: Cell> Beside for Handle<U> {
     fn id(&self) -> &'static str {
         U::ID
@@ -206,7 +206,7 @@ impl<U: Cell> Beside for Handle<U> {
         Box::pin(session(self.raw.clone(), w, limits, from, gate, signed, calls, hooks, Some(hello)))
     }
 
-    #[cfg(all(feature = "kit", feature = "server"))]
+    #[cfg(all(feature = "kit", server))]
     fn seed(&self, seed: crate::ui::Seed) -> crate::ui::Seed {
         seed.cell(self)
     }
@@ -265,29 +265,29 @@ fn resolve(f: &Peers, app: &str) -> Option<crate::Caller> {
 
 /// What runs a link's server fns ([`crate::fns`]); a build without `net`
 /// has none.
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub(crate) type Calls = crate::fns::Served;
-#[cfg(not(feature = "server"))]
+#[cfg(not(server))]
 #[derive(Clone)]
 pub(crate) struct Calls;
 
 /// No server fns: a link that calls one is told so.
 pub(crate) fn no_calls() -> Calls {
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     return crate::fns::Served {
         fns: Default::default(),
         account: None,
         known: None,
         from: (None, Default::default()),
     };
-    #[cfg(not(feature = "server"))]
+    #[cfg(not(server))]
     Calls
 }
 
 /// Where a link's calls come from, as [`crate::before_call`] sees it: none
 /// on the local door.
 pub(crate) fn request_of(calls: &Calls) -> Option<Arc<crate::Request>> {
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     {
         let (ip, headers) = &calls.from;
         let text = |(k, v): (&axum::http::HeaderName, &axum::http::HeaderValue)| {
@@ -296,7 +296,7 @@ pub(crate) fn request_of(calls: &Calls) -> Option<Arc<crate::Request>> {
         let headers: Vec<(String, String)> = headers.iter().filter_map(text).collect();
         (ip.is_some() || !headers.is_empty()).then(|| Arc::new(crate::Request { ip: *ip, headers }))
     }
-    #[cfg(not(feature = "server"))]
+    #[cfg(not(server))]
     {
         _ = calls;
         None
@@ -419,7 +419,7 @@ pub(crate) async fn send_ax(w: &mut Sock, v: &Value) -> std::result::Result<(), 
 static BROADCAST: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
 
 /// What [`send_view`] has sent this run: (bytes, messages).
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub(crate) fn broadcast() -> (u64, u64) {
     let [b, m] = &BROADCAST;
     (b.load(std::sync::atomic::Ordering::Relaxed), m.load(std::sync::atomic::Ordering::Relaxed))
@@ -466,7 +466,7 @@ pub(crate) struct View {
 }
 
 impl View {
-    #[cfg(all(feature = "compat", feature = "server"))]
+    #[cfg(all(feature = "compat", server))]
     pub(crate) fn of(h: &dyn Linked, viewer: &crate::Caller) -> Self {
         Self::at(h, viewer, Arc::from([]))
     }
@@ -672,7 +672,7 @@ pub(crate) fn urgent(ev: &std::result::Result<(u64, crate::Event), RecvError>) -
 /// as their rules say, a session's role read again on each call (a changed
 /// role counts at once).
 #[derive(Clone)]
-#[cfg_attr(not(feature = "server"), allow(dead_code))]
+#[cfg_attr(not(server), allow(dead_code))]
 pub(crate) enum Gate {
     Door,
     /// A release build's door: any process of this user may open it, so it
@@ -698,7 +698,7 @@ impl Known {
     }
 
     /// The role, and how its re-check sets another.
-    #[cfg_attr(not(feature = "server"), allow(dead_code))]
+    #[cfg_attr(not(server), allow(dead_code))]
     pub(crate) fn live(role: String) -> (Self, Push) {
         let (tx, rx) = tokio::sync::watch::channel(0);
         let role = Arc::new(std::sync::Mutex::new(role));
@@ -711,13 +711,13 @@ impl Known {
 }
 
 /// Sets a [`Known`] role: its links see the new role's view at once.
-#[cfg_attr(not(feature = "server"), allow(dead_code))]
+#[cfg_attr(not(server), allow(dead_code))]
 pub(crate) struct Push {
     role: Arc<std::sync::Mutex<String>>,
     tx: tokio::sync::watch::Sender<u64>,
 }
 
-#[cfg_attr(not(feature = "server"), allow(dead_code))]
+#[cfg_attr(not(server), allow(dead_code))]
 impl Push {
     pub(crate) fn set(&self, role: String) {
         *self.role.lock().unwrap_or_else(|e| e.into_inner()) = role;
@@ -728,7 +728,7 @@ impl Push {
 impl Gate {
     /// A call by `viewer` through this link, `op` its synced id if any.
     /// Blocking: it may read the session.
-    #[cfg_attr(not(all(feature = "compat", feature = "server")), allow(dead_code))]
+    #[cfg_attr(not(all(feature = "compat", server)), allow(dead_code))]
     pub(crate) fn call(
         &self,
         h: &Raw,
@@ -953,7 +953,7 @@ pub(crate) fn listing(cell: &str) -> Value {
 }
 
 /// Every open link, for `/__aio/vitals`.
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub(crate) fn links() -> Vec<crate::vitals::Link> {
     let now = crate::store::now_ms();
     let mut all: Vec<_> = lock(clients())
@@ -975,7 +975,7 @@ pub(crate) fn limits_wire(l: &Limits) -> Value {
     json!({ "maxMessage": l.max_message, "callsPerSec": l.calls_per_sec })
 }
 
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub(crate) fn limits_from_wire(v: &Value) -> Option<Limits> {
     let max_message = usize::try_from(v["maxMessage"].as_u64()?).ok()?;
     let calls_per_sec = u32::try_from(v["callsPerSec"].as_u64()?).ok()?;
@@ -1197,7 +1197,7 @@ async fn linked(
     from: String,
     gate: Gate,
     signed: Option<By>,
-    #[cfg_attr(not(feature = "server"), allow(unused_mut, unused_variables))] mut calls: Calls,
+    #[cfg_attr(not(server), allow(unused_mut, unused_variables))] mut calls: Calls,
     hooks: Hooks,
     said: Option<Value>,
 ) -> std::result::Result<(), String> {
@@ -1234,7 +1234,7 @@ async fn linked(
             None => Gate::Key,
         };
         said = Some(c.as_ref().map_or_else(|| By::User("peer".into()), |c| c.by.clone()));
-        #[cfg(feature = "server")]
+        #[cfg(server)]
         {
             calls.known = c;
         }
@@ -1340,10 +1340,10 @@ async fn linked(
     let mut running = tokio::task::JoinSet::<Value>::new();
     let mut relayed = (0, 0);
     // Their parts, in order; a call's parts all go before its answer.
-    #[cfg_attr(not(feature = "server"), allow(unused_variables))]
+    #[cfg_attr(not(server), allow(unused_variables))]
     let (parts_tx, mut parts) = tokio::sync::mpsc::channel::<Value>(crate::answer::PARTS_WAITING);
     // What they say while running: a person is deciding (`deciding::start`).
-    #[cfg_attr(not(feature = "server"), allow(unused_variables))]
+    #[cfg_attr(not(server), allow(unused_variables))]
     let (held_tx, mut held) = tokio::sync::mpsc::unbounded_channel::<Value>();
     // Async methods' ends (`end {op, ok | err}`), each after its last change.
     let (ends_tx, mut ends) = tokio::sync::mpsc::unbounded_channel::<Value>();
@@ -1414,7 +1414,7 @@ async fn linked(
                     pace.take().await;
                 }
                 match msg["t"].as_str() {
-                    #[cfg(feature = "server")]
+                    #[cfg(server)]
                     Some("sfn") => {
                         let (id, name) = (msg["id"].clone(), msg["name"].as_str().unwrap_or_default().to_string());
                         let chunks = match msg["stream"] == true {
@@ -1428,7 +1428,7 @@ async fn linked(
                             Err(f) => json!({ "t": "sfnr", "id": id, "err": f.why, "code": f.code }),
                         });
                     }
-                    #[cfg(not(feature = "server"))]
+                    #[cfg(not(server))]
                     Some("sfn") => {
                         let why = format!("server fn {} is not served by this app", msg["name"]);
                         send_ax(&mut w, &json!({ "t": "sfnr", "id": msg["id"], "err": why, "code": null })).await?;

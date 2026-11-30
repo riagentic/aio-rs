@@ -45,7 +45,7 @@ mod qr;
 #[doc(hidden)]
 pub mod redux;
 mod schema;
-#[cfg(any(feature = "server", target_arch = "wasm32"))]
+#[cfg(any(server, target_arch = "wasm32"))]
 mod signin;
 pub mod theme;
 mod transition;
@@ -92,7 +92,7 @@ pub use portal::{Portal, PortalHost};
 pub use qr::{QrScanner, QrState, decode_qr};
 pub use redux::{ReduxDevTools, redux_devtools};
 pub use schema::{Parse, Rule, Schema, optional, rule, text, use_form_schema};
-#[cfg(any(feature = "server", target_arch = "wasm32"))]
+#[cfg(any(server, target_arch = "wasm32"))]
 pub use signin::SignIn;
 pub use transition::{Motion, Timing, Transition, TransitionGroup, merge_rows, moved};
 #[cfg(not(target_arch = "wasm32"))]

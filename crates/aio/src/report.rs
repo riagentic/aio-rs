@@ -131,7 +131,7 @@ pub(crate) fn tell(kind: &str, message: &str) {
 /// [`tell`] for a message that says where the person's kept work is
 /// (`kept as <path>`): held back only when the same message was said
 /// within [`QUIET_MS`], never for another of its kind.
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub(crate) fn tell_kept(kind: &str, message: &str) {
     notify_n(kind, &format!("{kind}\n{message}"), message, Severity::Warn, vec![]);
 }

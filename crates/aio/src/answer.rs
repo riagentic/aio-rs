@@ -137,7 +137,7 @@ impl Reply {
     }
 
     /// The method called (a lost link's error names it).
-    #[cfg(any(feature = "server", target_arch = "wasm32"))]
+    #[cfg(any(server, target_arch = "wasm32"))]
     pub(crate) fn method(&self) -> &str {
         &self.0.method
     }

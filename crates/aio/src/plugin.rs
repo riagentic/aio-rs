@@ -49,7 +49,7 @@ pub struct Plugin {
     on_start: Vec<crate::cells::Hook>,
     #[cfg(not(target_arch = "wasm32"))]
     stops: Vec<(bool, Box<dyn FnOnce() + Send>)>,
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     http: crate::http::Http,
     on_effect: Vec<crate::Started>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -65,7 +65,7 @@ impl Plugin {
             on_start: vec![],
             #[cfg(not(target_arch = "wasm32"))]
             stops: vec![],
-            #[cfg(feature = "server")]
+            #[cfg(server)]
             http: Default::default(),
             on_effect: vec![],
             #[cfg(not(target_arch = "wasm32"))]
@@ -80,14 +80,14 @@ impl Plugin {
     }
 
     /// A route it serves (under the app's: rule 2).
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     pub fn route(mut self, r: crate::http::Route) -> Self {
         self.http = self.http.route(r);
         self
     }
 
     /// A server function it serves ([`crate::http::Http::server_fn`]).
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     pub fn server_fn<A, R, F, Fut>(mut self, f: crate::fns::ServerFn<A, R>, access: crate::fns::Access, run: F) -> Self
     where
         A: serde::de::DeserializeOwned + Send + 'static,
@@ -100,7 +100,7 @@ impl Plugin {
     }
 
     /// Hear each client link open and close ([`crate::http::Http::on_link`]).
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     pub fn on_link(mut self, f: impl Fn(&crate::http::Presence) + Send + Sync + 'static) -> Self {
         self.http = self.http.on_link(f);
         self
@@ -123,7 +123,7 @@ impl Plugin {
     /// names (`app.example.com`) or origins (`https://app.example.com`),
     /// added to `[server] hosts`, never replacing them, for the Host gate,
     /// the socket's Origin check and who may frame the page.
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     pub fn allowed_origins(mut self, hosts: &[&str]) -> Self {
         let name = |h: &str| {
             let h = h.split_once("://").map_or(h, |(_, rest)| rest);
@@ -199,7 +199,7 @@ fn check(app: &[&'static str], plugins: &[Plugin]) -> crate::Result<(), crate::E
             }
         }
     }
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     {
         let mut routes: Vec<(&crate::http::Route, &str)> = vec![];
         let mut fns: Vec<(&str, &str)> = vec![];
@@ -229,7 +229,7 @@ fn check(app: &[&'static str], plugins: &[Plugin]) -> crate::Result<(), crate::E
 /// above): their cells beside the app's, their routes and server functions
 /// under the app's, their hooks beside it. A collision refuses the boot
 /// before anything is added.
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub fn compose(
     cells: Cells,
     http: crate::http::Http,
@@ -246,7 +246,7 @@ pub fn compose(
 }
 
 /// [`compose`] for an app without a server: cells and hooks.
-#[cfg(not(feature = "server"))]
+#[cfg(not(server))]
 pub fn compose(cells: Cells, plugins: Vec<Plugin>) -> crate::Result<Cells, crate::Error> {
     check(&cells.ids(), &plugins)?;
     let mut cells = cells;

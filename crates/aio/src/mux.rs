@@ -15,13 +15,13 @@
 //! protocol). A server that doesn't is an older aio-rs: a socket per cell.
 
 /// The header a client asks with and the server answers with.
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub(crate) const HEADER: &str = "x-aio-mux";
 /// The WebSocket protocol a page asks with (a browser sets no header).
-#[cfg(any(feature = "server", target_arch = "wasm32"))]
+#[cfg(any(server, target_arch = "wasm32"))]
 pub(crate) const PROTOCOL: &str = "aio-mux";
 /// Links one socket carries at most.
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub(crate) const MAX_CHANS: usize = 64;
 
 /// One frame of a channel.
@@ -74,10 +74,10 @@ pub(crate) fn decode(t: &str) -> Option<(u32, Frame<'_>)> {
     Some((chan, f))
 }
 
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub(crate) use net::*;
 
-#[cfg(feature = "server")]
+#[cfg(server)]
 mod net {
     use super::{Frame, MAX_CHANS, decode, encode};
     use crate::link::{Msg, Sock, lock};
@@ -566,7 +566,7 @@ mod tests {
 
     /// A socket dropped mid-flight (its session ended, `Doors::serve`'s
     /// select) gives back every slot its links took beyond its own.
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     #[tokio::test]
     async fn a_dropped_socket_gives_back_its_links_slots() {
         use super::net::{Run, Sends, Takes, serve};
@@ -588,7 +588,7 @@ mod tests {
 
     /// A client that stops reading (its socket's buffers full) holds the
     /// socket, and its slot, only as long as a link's send may take.
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     #[tokio::test(start_paused = true)]
     async fn a_socket_whose_client_reads_nothing_is_let_go() {
         use super::net::{Run, Sends, Takes, serve};

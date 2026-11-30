@@ -1927,7 +1927,7 @@ impl Core {
 
     /// The event the synced call `op` made, while its id is kept (see
     /// [`Self::call_from`]); `None`: never taken here.
-    #[cfg(all(feature = "compat", feature = "server"))]
+    #[cfg(all(feature = "compat", server))]
     pub(crate) fn op_seq(&self, op: &str) -> Option<u64> {
         let k = self.kind;
         self.db

@@ -17,9 +17,9 @@ pages! {
     Tutorial = "basics/tutorial.md",
     Concepts = "basics/concepts.md",
     Project = "basics/project.md",
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     Architecture = "basics/architecture.md",
-    #[cfg(all(feature = "kit", feature = "server"))]
+    #[cfg(all(feature = "kit", server))]
     Cookbook = "basics/cookbook.md",
     Versioning = "basics/versioning.md",
     Faq = "basics/faq.md",
@@ -30,17 +30,17 @@ pages! {
     Lifecycle = "state/lifecycle.md",
     Composition = "state/composition.md",
     Scheduling = "state/scheduling.md",
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     Visibility = "state/visibility.md",
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     Plugins = "state/plugins.md",
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     Sync = "state/sync.md",
     Persistence = "persistence/README.md",
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     PersistenceSql = "persistence/sql.md",
     PersistenceFiles = "persistence/files.md",
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     Offline = "persistence/offline.md",
     #[cfg(feature = "kit")]
     Views = "ui/views.md",
@@ -65,14 +65,14 @@ pages! {
     Dev = "build/dev.md",
     Ci = "build/ci.md",
     Scaling = "build/scaling.md",
-    #[cfg(all(feature = "kit", feature = "server"))]
+    #[cfg(all(feature = "kit", server))]
     Testing = "testing/README.md",
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     TestingCells = "testing/cells.md",
-    #[cfg(all(feature = "kit", feature = "server"))]
+    #[cfg(all(feature = "kit", server))]
     TestingUi = "testing/ui.md",
     TestingCassettes = "testing/cassettes.md",
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     TestingMultiApp = "testing/multi-app.md",
     TestingLint = "testing/lint.md",
     Debugging = "debugging/README.md",
@@ -86,11 +86,11 @@ pages! {
     Desktop = "clients/desktop.md",
     #[cfg(feature = "kit")]
     Web = "clients/web.md",
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     Transports = "clients/transports.md",
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     Auth = "auth/README.md",
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     Secrets = "auth/secrets.md",
     #[cfg(feature = "secrets")]
     Keychain = "auth/keychain.md",
@@ -101,13 +101,13 @@ pages! {
     #[cfg(feature = "kit")]
     Migration = "migration/README.md",
     MigrationData = "migration/data.md",
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     MigrationWire = "migration/wire.md",
     #[cfg(feature = "kit")]
     ExWorkflow = "examples/workflow.md",
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     ExCliService = "examples/cli-service.md",
-    #[cfg(all(feature = "kit", feature = "server"))]
+    #[cfg(all(feature = "kit", server))]
     ExDashboard = "examples/dashboard.md",
     #[cfg(feature = "oidc")]
     ExIntegrations = "examples/integrations.md",

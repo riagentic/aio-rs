@@ -2,22 +2,22 @@
 //! `server` feature).
 use crate::handle::Raw;
 use crate::kind::KindOf;
-#[cfg(feature = "server")]
+#[cfg(server)]
 use crate::sync::Remote;
 use crate::{By, Cell, Door, Handle, Result, Status};
 use serde_json::Value;
 use std::sync::Arc;
 
 /// What client-server and server modes serve besides sync.
-#[cfg(feature = "server")]
+#[cfg(server)]
 type Http = crate::http::Http;
-#[cfg(not(feature = "server"))]
+#[cfg(not(server))]
 #[derive(Clone, Default)]
 struct Http(());
 
 pub enum Source<T: Cell> {
     Local(Handle<T>),
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     Remote(Remote<T>),
 }
 
@@ -25,7 +25,7 @@ impl<T: Cell> Clone for Source<T> {
     fn clone(&self) -> Self {
         match self {
             Self::Local(h) => Self::Local(h.clone()),
-            #[cfg(feature = "server")]
+            #[cfg(server)]
             Self::Remote(r) => Self::Remote(r.clone()),
         }
     }
@@ -50,13 +50,13 @@ impl<T: Cell> Source<T> {
             memory: || Handle::<T>::memory().raw,
             open: |path| Handle::<T>::open(path).map(|h| h.raw),
             open_aio: |path, app| Handle::<T>::open_aio(path, app).map(|h| h.raw),
-            #[cfg(feature = "server")]
+            #[cfg(server)]
             serve: |h, l, opts| Box::pin(crate::sync::serve_with(Handle::<T>::of(h), l, opts)),
         }
     }
 
     /// A synced copy of the cell `addr` serves, as `user`.
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     pub fn connect(addr: &str, token: &str, user: &str) -> std::io::Result<Self> {
         crate::rt().block_on(Remote::connect(addr, token, user)).map(Self::Remote)
     }
@@ -65,7 +65,7 @@ impl<T: Cell> Source<T> {
     pub fn state(&self) -> Arc<T> {
         match self {
             Self::Local(h) => h.state(),
-            #[cfg(feature = "server")]
+            #[cfg(server)]
             Self::Remote(r) => r.state(),
         }
     }
@@ -74,7 +74,7 @@ impl<T: Cell> Source<T> {
     pub fn status(&self) -> Status {
         match self {
             Self::Local(_) => Status::LOCAL,
-            #[cfg(feature = "server")]
+            #[cfg(server)]
             Self::Remote(r) => r.status(),
         }
     }
@@ -107,7 +107,7 @@ impl<T: Cell> Source<T> {
         let first = l.clone();
         match self {
             Self::Local(h) => h.listen_while(move |st| l(st)),
-            #[cfg(feature = "server")]
+            #[cfg(server)]
             Self::Remote(r) => r.listen_while(move |st| l(st)),
         }
         // A commit between the first look and listening isn't missed.
@@ -119,7 +119,7 @@ impl<T: Cell> Source<T> {
     pub fn on_pending(&self, f: impl Fn() + Send + Sync + 'static) {
         match self {
             Self::Local(h) => h.on_pending(f),
-            #[cfg(feature = "server")]
+            #[cfg(server)]
             Self::Remote(_) => {}
         }
     }
@@ -130,7 +130,7 @@ impl<T: Cell> Source<T> {
     pub fn pending(&self, method: Option<&str>) -> usize {
         match self {
             Self::Local(h) => h.pending(method),
-            #[cfg(feature = "server")]
+            #[cfg(server)]
             Self::Remote(r) => method.map_or_else(|| r.pending(), |m| r.pending_of(m)),
         }
     }
@@ -140,7 +140,7 @@ impl<T: Cell> Source<T> {
     pub fn travel(&self, ask: Option<crate::TimeAsk>) -> Result<crate::Timeline> {
         match self {
             Self::Local(h) => h.travel(ask),
-            #[cfg(feature = "server")]
+            #[cfg(server)]
             Self::Remote(_) => crate::reject!("{}: a synced copy travels on its server (ax timetravel)", T::ID),
         }
     }
@@ -148,7 +148,7 @@ impl<T: Cell> Source<T> {
     /// The views showed the state as it is now: a synced copy tells its
     /// server how far its screen lags ([`Remote::rendered`]).
     pub fn rendered(&self) {
-        #[cfg(feature = "server")]
+        #[cfg(server)]
         if let Self::Remote(r) = self {
             r.rendered();
         }
@@ -157,14 +157,14 @@ impl<T: Cell> Source<T> {
     pub fn listen(&self, f: impl Fn(&Arc<T>) + Send + Sync + 'static) {
         match self {
             Self::Local(h) => h.listen(f),
-            #[cfg(feature = "server")]
+            #[cfg(server)]
             Self::Remote(r) => r.listen(f),
         }
     }
 
     /// Serve this (local) cell to synced clients on `listen`, in the
     /// background; the port it got. A taken port is an error now, not later.
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     pub fn serve(&self, listen: &str, opts: crate::sync::Options) -> std::io::Result<u16> {
         let Self::Local(h) = self else {
             return Err(std::io::Error::other("a synced copy can't serve"));
@@ -192,7 +192,7 @@ impl<T: Cell> Source<T> {
     }
 
     /// [`Self::for_app`], serving the app's own routes and files too.
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     pub fn for_app_with(
         cfg: &crate::config::Config,
         dirs: &crate::paths::AppDirs,
@@ -202,7 +202,7 @@ impl<T: Cell> Source<T> {
     }
 
     /// [`Self::for_server`], serving the app's own routes and files too.
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     pub fn for_server_with(
         cfg: &crate::config::Config,
         dirs: &crate::paths::AppDirs,
@@ -233,7 +233,7 @@ impl<T: Cell> Source<T> {
     /// Client mode: the launch's `--server-url`, else a kept link (`ax
     /// pair`, the connect page), else `[client] server` + the token; its pin
     /// checked. `window`: a client that draws views, so shows the connect page.
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     fn client(cfg: &crate::config::Config, dirs: &crate::paths::AppDirs, window: bool) -> std::io::Result<Self> {
         let user = std::env::var("USER").or_else(|_| std::env::var("USERNAME")).unwrap_or_else(|_| "user".into());
         let args: Vec<String> = std::env::args().skip(1).collect();
@@ -328,7 +328,7 @@ impl<T: Cell> Source<T> {
     }
 
     /// The copy as `[client]` tunes it.
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     fn linked(cfg: &crate::config::Config, r: Remote<T>) -> std::io::Result<Self> {
         r.retain(cfg.client.retention);
         let mine = cfg.client.timeouts.iter().filter_map(|(k, w)| Some((k.strip_prefix(T::ID)?.strip_prefix('.')?, w)));
@@ -336,7 +336,7 @@ impl<T: Cell> Source<T> {
         Ok(Self::Remote(r))
     }
 
-    #[cfg(not(feature = "server"))]
+    #[cfg(not(server))]
     fn client(_: &crate::config::Config, _: &crate::paths::AppDirs, _: bool) -> std::io::Result<Self> {
         Err(crate::left_out("server", "client mode"))
     }
@@ -345,7 +345,7 @@ impl<T: Cell> Source<T> {
     pub fn by(&self, by: By) -> Self {
         match self {
             Self::Local(h) => Self::Local(h.by(by)),
-            #[cfg(feature = "server")]
+            #[cfg(server)]
             Self::Remote(r) => Self::Remote(r.clone()),
         }
     }
@@ -358,12 +358,12 @@ struct Opener {
     memory: fn() -> Raw,
     open: fn(&std::path::Path) -> Result<Raw, crate::Error>,
     open_aio: fn(&std::path::Path, &str) -> Result<Raw, crate::Error>,
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     serve: Serve,
 }
 
 /// [`crate::sync::serve_with`] of the cell's typed handle.
-#[cfg(feature = "server")]
+#[cfg(server)]
 type Serve = fn(
     Raw,
     tokio::net::TcpListener,
@@ -393,7 +393,7 @@ fn run(h: Raw) -> Raw {
 
 /// Serve `h` to synced clients on `listen`, in the background; the port it
 /// got ([`Source::serve`]).
-#[cfg(feature = "server")]
+#[cfg(server)]
 fn serve(h: Raw, serve: Serve, listen: &str, opts: crate::sync::Options) -> std::io::Result<u16> {
     let l = crate::rt()
         .block_on(tokio::net::TcpListener::bind(listen))
@@ -492,7 +492,7 @@ fn boot(
 }
 
 /// Client-server and server modes: serve the store as `[server]` says.
-#[cfg(feature = "server")]
+#[cfg(server)]
 fn serve_app(
     h: &Raw,
     op: &Opener,
@@ -647,12 +647,12 @@ fn serve_door(h: &Raw, dirs: &crate::paths::AppDirs, http: &Http) {
     if let (Ok(a), Ok(_)) = (&addr, &l) {
         crate::compat::local::serve(&dirs.id, &dirs.data, dirs.profile.as_deref(), id, a.clone());
     }
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     let (calls, hooks) = (
         crate::fns::Served { fns: std::sync::Arc::new(http.fns.clone()), ..crate::link::no_calls() },
         http.door_hooks(),
     );
-    #[cfg(not(feature = "server"))]
+    #[cfg(not(server))]
     let (calls, hooks, _) = (crate::link::no_calls(), crate::link::Hooks::default(), http);
     match l {
         Ok(l) => drop(crate::rt().spawn(async move {
@@ -669,7 +669,7 @@ fn serve_door(h: &Raw, dirs: &crate::paths::AppDirs, http: &Http) {
 /// (`aio://app/<path>`, [`crate::http::serve_window`]): no TCP port, and
 /// only the window aio-shell spawns is answered. An app that serves no
 /// path opens none; a door that can't open is said, never fatal.
-#[cfg(feature = "server")]
+#[cfg(server)]
 fn serve_window(h: &Raw, cfg: &crate::config::Config, dirs: &crate::paths::AppDirs, http: &Http) {
     let id = h.kind().id;
     let http = http.clone().configured(&cfg.server, &dirs.files());
@@ -699,10 +699,10 @@ fn serve_window(h: &Raw, cfg: &crate::config::Config, dirs: &crate::paths::AppDi
     }
 }
 
-#[cfg(not(feature = "server"))]
+#[cfg(not(server))]
 fn serve_window(_: &Raw, _: &crate::config::Config, _: &crate::paths::AppDirs, _: &Http) {}
 
-#[cfg(not(feature = "server"))]
+#[cfg(not(server))]
 fn serve_app(
     _: &Raw,
     _: &Opener,
@@ -717,7 +717,7 @@ impl<T: Cell> Door<T> for Source<T> {
     fn call(&self, method: &str, args: Value) -> Result<Value> {
         match self {
             Self::Local(h) => h.call(method, args),
-            #[cfg(feature = "server")]
+            #[cfg(server)]
             Self::Remote(r) => r.call(method, args),
         }
     }
@@ -725,7 +725,7 @@ impl<T: Cell> Door<T> for Source<T> {
     fn ask(&self, method: &str, args: Value) -> Result<crate::Answer> {
         match self {
             Self::Local(h) => h.ask(method, args),
-            #[cfg(feature = "server")]
+            #[cfg(server)]
             Self::Remote(r) => r.ask(method, args),
         }
     }
@@ -737,13 +737,13 @@ impl<T: Cell> Door<T> for Source<T> {
     fn own(&self, key: &str, res: Option<Box<dyn std::any::Any + Send>>) {
         match self {
             Self::Local(h) => h.own(key, res),
-            #[cfg(feature = "server")]
+            #[cfg(server)]
             Self::Remote(r) => r.own(key, res),
         }
     }
 }
 
-#[cfg(all(test, feature = "server"))]
+#[cfg(all(test, server))]
 mod tests {
     use crate::prelude::*;
 

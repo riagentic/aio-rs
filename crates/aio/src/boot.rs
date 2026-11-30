@@ -109,7 +109,7 @@ pub fn rows(
 static SERVED: std::sync::Mutex<Option<(usize, Vec<String>)>> = std::sync::Mutex::new(None);
 
 /// A server serves `routes` HTTP routes and the server functions `fns`.
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub(crate) fn serving(routes: usize, fns: Vec<String>) {
     *SERVED.lock().unwrap_or_else(|e| e.into_inner()) = Some((routes, fns));
 }

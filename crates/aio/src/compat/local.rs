@@ -311,7 +311,7 @@ fn open(id: &str, data: &Path, profile: Option<&str>) -> std::io::Result<PathBuf
 /// This app as an aio app on this machine: its id and control key, its
 /// lock record written (without a socket, if it serves none) so an aio app
 /// can check a proof made with the key ([`super::AioPeer`]).
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub(crate) fn identity() -> std::io::Result<(String, String)> {
     let dirs = crate::paths::app_dirs()?;
     let mut slot = lock(&ME);

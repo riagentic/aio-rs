@@ -39,19 +39,19 @@ native! {
     #[cfg(feature = "tls")]
     pub mod discovery;
     pub mod door;
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     mod doorstep;
     pub mod feedback;
     #[doc(hidden)]
     pub mod gpu;
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     pub mod fns;
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     pub mod gate;
     mod handle;
     mod kind;
     pub mod health;
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     pub mod http;
     pub mod ipc;
     pub mod lifecycle;
@@ -66,14 +66,14 @@ native! {
     pub mod peer;
     pub mod perf;
     pub mod plugin;
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     mod poll;
     pub mod process;
     pub mod report;
     pub mod security;
     mod source;
     mod store;
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     pub mod sync;
     #[cfg(feature = "tls")]
     pub mod tls;
@@ -102,7 +102,7 @@ pub mod compat;
 #[cfg(any(not(target_arch = "wasm32"), feature = "web"))]
 pub mod held;
 mod hidden;
-#[cfg(any(feature = "server", feature = "kit", all(feature = "web", target_arch = "wasm32")))]
+#[cfg(any(server, feature = "kit", all(feature = "web", target_arch = "wasm32")))]
 mod mux;
 pub use hidden::Hidden;
 pub mod cron;
@@ -1422,7 +1422,7 @@ pub fn shutdown(budget: std::time::Duration) -> Vec<String> {
     cut.extend(drained.into_iter().flat_map(|d| d.aborted));
     cut.extend(run_hooks("on_stop", stop, left()));
     // Every synced copy's last save (a call made offline just now) on disk.
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     cut.extend(sync::flush_saves(left()).into_iter().map(|f| format!("the saved copy {}", f.display())));
     // Its doors: nothing is served past here.
     ipc::unlink_all();
@@ -1608,7 +1608,7 @@ pub fn allowed(method: &str, rule: &str, f: impl FnOnce() -> bool) -> Result {
 }
 
 /// A synced copy's state from the view the server sent: its `#[server]` fields absent.
-#[cfg(any(feature = "server", target_arch = "wasm32"))]
+#[cfg(any(server, target_arch = "wasm32"))]
 pub(crate) fn copy_of<T: CellData>(view: Value) -> serde_json::Result<T> {
     let mut t: T = serde_json::from_value(view)?;
     t.conceal();

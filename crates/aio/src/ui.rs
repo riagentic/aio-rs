@@ -23,13 +23,13 @@ mod css;
 pub use css::{collect_css, css};
 #[cfg(feature = "kit")]
 mod on_air;
-#[cfg(all(feature = "kit", feature = "server", not(target_arch = "wasm32")))]
+#[cfg(all(feature = "kit", server, not(target_arch = "wasm32")))]
 mod paint;
 #[cfg(feature = "kit")]
 pub use on_air::*;
-#[cfg(all(feature = "kit", feature = "server", not(target_arch = "wasm32")))]
+#[cfg(all(feature = "kit", server, not(target_arch = "wasm32")))]
 pub(crate) use paint::paint_streaming;
-#[cfg(all(feature = "kit", feature = "server", not(target_arch = "wasm32")))]
+#[cfg(all(feature = "kit", server, not(target_arch = "wasm32")))]
 pub use paint::{SEED_ID, Seed, paint};
 
 /// `ax dev`'s hot reload, as sent (the desktop door's `Aio.hot`, the web

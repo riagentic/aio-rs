@@ -230,7 +230,7 @@ struct Inner {
     inflight: crate::answer::Inflight,
     /// aio pages' CRDT sync of this cell (`compat::crdt`): its clock, the ops
     /// it passes on.
-    #[cfg(all(feature = "compat", feature = "server", not(target_arch = "wasm32")))]
+    #[cfg(all(feature = "compat", server, not(target_arch = "wasm32")))]
     aio_sync: crate::compat::crdt::Shared,
 }
 
@@ -322,7 +322,7 @@ impl<T: Cell> Handle<T> {
     }
 
     /// Is `other` a handle of this same store?
-    #[cfg(all(feature = "kit", feature = "server"))]
+    #[cfg(all(feature = "kit", server))]
     pub(crate) fn same(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.raw.inner, &other.raw.inner)
     }
@@ -605,7 +605,7 @@ impl Raw {
             counting: Mutex::default(),
             answered: Mutex::default(),
             inflight: Default::default(),
-            #[cfg(all(feature = "compat", feature = "server", not(target_arch = "wasm32")))]
+            #[cfg(all(feature = "compat", server, not(target_arch = "wasm32")))]
             aio_sync: Default::default(),
         };
         for m in crate::perf::unknown(kind.id, kind.methods) {
@@ -624,7 +624,7 @@ impl Raw {
     }
 
     /// Its state's size as JSON, and whether it is enabled ([`crate::vitals`]).
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     pub(crate) fn vitals(&self) -> (usize, bool) {
         (self.state().json_len(), self.enabled())
     }
@@ -1411,13 +1411,13 @@ impl Raw {
     }
 
     /// The event the synced call `op` made (see `Store::op_seq`).
-    #[cfg(all(feature = "compat", feature = "server", not(target_arch = "wasm32")))]
+    #[cfg(all(feature = "compat", server, not(target_arch = "wasm32")))]
     pub(crate) fn op_seq(&self, op: &str) -> Option<u64> {
         let _hold = self.inner.file.call();
         lock(&self.inner.store).op_seq(op)
     }
 
-    #[cfg(all(feature = "compat", feature = "server", not(target_arch = "wasm32")))]
+    #[cfg(all(feature = "compat", server, not(target_arch = "wasm32")))]
     pub(crate) fn aio_sync(&self) -> &crate::compat::crdt::Shared {
         &self.inner.aio_sync
     }
@@ -1429,7 +1429,7 @@ impl Raw {
     /// A call from the network by `who`, with the synced client's `op` if
     /// any: refused unless the method's `#[client]` rule lets `who` in, asked
     /// on the very state the call then runs on. `from`: where it came from.
-    #[cfg_attr(not(feature = "server"), allow(dead_code))]
+    #[cfg_attr(not(server), allow(dead_code))]
     pub(crate) fn call_by(
         &self,
         who: &crate::Caller,

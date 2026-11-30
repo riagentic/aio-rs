@@ -10,7 +10,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::LazyLock;
-#[cfg(feature = "server")]
+#[cfg(server)]
 use std::sync::Mutex;
 
 /// A server this client reached (`servers.json` in its data, 0600: a
@@ -83,38 +83,38 @@ pub fn ask(why: impl Into<String>) {
 }
 
 /// A server answered: the app shows.
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub(crate) fn reached() {
     PAGE.send_replace(None);
 }
 
 /// Where this process's window client goes next (`Remote::relink`).
-#[cfg(feature = "server")]
+#[cfg(server)]
 type Relink = std::sync::Arc<dyn Fn(crate::sync::Link) + Send + Sync>;
-#[cfg(feature = "server")]
+#[cfg(server)]
 static RELINK: Mutex<Option<Relink>> = Mutex::new(None);
 
 /// This process has a window's client: its window gates the app on the
 /// connect page ([`page`]).
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub fn active() -> bool {
     RELINK.lock().unwrap_or_else(|e| e.into_inner()).is_some()
 }
 
 /// This process has a window's client: never without `server` (no client
 /// mode), so a local app's binary carries no connect page.
-#[cfg(not(feature = "server"))]
+#[cfg(not(server))]
 pub fn active() -> bool {
     false
 }
 
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub(crate) fn wire(relink: impl Fn(crate::sync::Link) + Send + Sync + 'static) {
     *RELINK.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::sync::Arc::new(relink));
 }
 
 /// The link this client keeps (`paired.json`, 0600: it holds the key).
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub(crate) fn saved(data: &Path) -> Option<crate::sync::Link> {
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(data.join("paired.json")).ok()?).ok()?;
     Some(crate::sync::Link {
@@ -126,7 +126,7 @@ pub(crate) fn saved(data: &Path) -> Option<crate::sync::Link> {
 
 /// Keep `link` as this client's, and point its copy there: the person's
 /// pick, so reached whatever `[capabilities] network` says.
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub(crate) fn keep(data: &Path, link: crate::sync::Link) -> std::io::Result<()> {
     crate::capabilities::grant(&link.addr);
     crate::paths::private_dir(data)?;
@@ -143,7 +143,7 @@ pub(crate) fn keep(data: &Path, link: crate::sync::Link) -> std::io::Result<()> 
 /// plain sockets. This app's own key never goes to a server nothing
 /// verified; one with a key is paired with ([`pair`]).
 pub fn open_at(data: &Path, addr: &str) -> std::io::Result<()> {
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     {
         let addr = addr.trim();
         crate::capabilities::host_port(addr).1.ok_or_else(|| {
@@ -154,7 +154,7 @@ pub fn open_at(data: &Path, addr: &str) -> std::io::Result<()> {
         keep(data, link)?;
         remember(data, Server { addr: addr.into(), ..Server::default() })
     }
-    #[cfg(not(feature = "server"))]
+    #[cfg(not(server))]
     {
         _ = (data, addr);
         Err(crate::left_out("server", "a client's server"))
@@ -164,7 +164,7 @@ pub fn open_at(data: &Path, addr: &str) -> std::io::Result<()> {
 /// Connect to recent server `s` again: with its kept key and pin when it
 /// was paired, else as [`open_at`].
 pub fn again(data: &Path, s: &Server) -> std::io::Result<()> {
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     if let Some(token) = &s.token {
         keep(data, crate::sync::Link { addr: s.addr.clone(), token: token.clone(), root: s.root.clone() })?;
         return remember(data, s.clone());
@@ -233,7 +233,7 @@ pub async fn lan(app: &str, wait: std::time::Duration) -> std::io::Result<Vec<Ne
 /// `http(s)://` / `ws(s)://` URL whose `?token=` is the key. The key, else
 /// the pairing's when it is that server, else `own` (this client's); a
 /// TLS server only with the root its pairing pinned.
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub(crate) fn url_link(url: &str, paired: Option<&crate::sync::Link>, own: &str) -> Result<crate::sync::Link, String> {
     let (tls, rest) = match url.split_once("://") {
         Some(("https" | "wss", r)) => (true, r),
@@ -263,7 +263,7 @@ pub(crate) fn url_link(url: &str, paired: Option<&crate::sync::Link>, own: &str)
 
 /// What a launch says when its `--server-url` holds the key (`?token=`)
 /// (pure): a command line is seen by every user of the machine (`ps`).
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub(crate) fn key_in_argv(url: &str) -> Option<&'static str> {
     url.split_once('?').is_some_and(|(_, q)| q.split('&').any(|kv| kv.starts_with("token="))).then_some(
         "[aio] security: --server-url holds the app key (?token=), which every user of this machine sees in its \
@@ -322,7 +322,7 @@ mod tests {
         assert!(recent(d.path()).iter().all(|o| o.addr != "192.0.2.5:8100"));
     }
 
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     #[test]
     fn a_server_url_names_the_server_its_key_and_its_pin() {
         use crate::sync::Link;

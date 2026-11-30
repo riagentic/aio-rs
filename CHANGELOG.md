@@ -550,6 +550,9 @@ version may break things.
   passed. A `uri` with `//` needs a host (`http://` passed); a
   `date-time` needs its seconds, a `time` may leave them out (Valibot's
   `isoTime()`).
+- aio-rs's `server` feature is nothing in a browser build (wasm32): an
+  app's library, which the page is built from too, takes it for its
+  native build alone; its web build is the same without it.
 - **Breaking:** `aio::page::KEYS` is gone: the page script that copied a
   key pressed on `<body>` to the app root (air routes it now, above).
 - A dev build's problems badge shrinks to a dot 5 s after the last new

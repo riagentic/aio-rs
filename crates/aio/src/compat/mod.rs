@@ -11,22 +11,22 @@
 //! `#[on_aio]`. Without the feature a `/ws`
 //! client must say `x-aio-wire: 2` (or `?wire=2`) and `#[on_aio]` is a
 //! build error.
-#[cfg(all(feature = "compat", feature = "server", not(target_arch = "wasm32")))]
+#[cfg(all(feature = "compat", server, not(target_arch = "wasm32")))]
 pub(crate) mod crdt;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod data;
 pub mod js;
-#[cfg(all(feature = "compat", feature = "server", not(target_arch = "wasm32")))]
+#[cfg(all(feature = "compat", server, not(target_arch = "wasm32")))]
 mod peer;
-#[cfg(all(feature = "compat", feature = "server", not(target_arch = "wasm32")))]
+#[cfg(all(feature = "compat", server, not(target_arch = "wasm32")))]
 pub use peer::AioPeer;
 #[cfg(all(feature = "compat", not(target_arch = "wasm32")))]
 pub mod local;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod scatter;
-#[cfg(all(feature = "compat", feature = "server", not(target_arch = "wasm32")))]
+#[cfg(all(feature = "compat", server, not(target_arch = "wasm32")))]
 pub(crate) mod wire;
-#[cfg(all(feature = "compat", feature = "server", not(target_arch = "wasm32")))]
+#[cfg(all(feature = "compat", server, not(target_arch = "wasm32")))]
 pub use wire::AioLink;
 
 /// `#[on_aio] fn m` names `m` here, so the hook builds only with the feature.

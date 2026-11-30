@@ -106,7 +106,7 @@ pub fn share(h: Handle<Updates>) {
 }
 
 /// `http` serving the shared `updates` cell too, unless it serves one.
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub(crate) fn beside(http: crate::http::Http) -> crate::http::Http {
     let h = SHARED.read().unwrap_or_else(|e| e.into_inner()).clone();
     match h {
@@ -634,7 +634,7 @@ mod tests {
         assert_eq!((s.dismissed.as_deref(), s.on, s.checked_at), (Some("1.1.0"), false, None));
     }
 
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     #[test]
     fn a_shared_cell_is_served_beside_the_apps_once() {
         assert!(!beside(crate::http::Http::default()).serves_cell("updates"), "none shared: none served");

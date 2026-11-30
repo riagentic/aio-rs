@@ -22,11 +22,6 @@ aio-config = { workspace = true }
 # `aio::config!()`: aio.toml parsed as the app builds (the parser runs on the build's host only).
 aio-config-macro = { workspace = true }
 tokio = { version = "1", features = ["rt", "time", "sync", "macros", "io-util"] }
-axum = { version = "0.8", default-features = false, features = ["ws", "tokio", "http1"], optional = true }
-# The server's connections, as axum's `serve` makes them but with a header timeout (axum's own crates).
-hyper = { version = "1", default-features = false, features = ["http1", "server"], optional = true }
-hyper-util = { version = "0.1", default-features = false, features = ["tokio", "service"], optional = true }
-tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake"], optional = true }
 futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
 socket2 = { version = "0.6", optional = true }
 percent-encoding = { version = "2", optional = true }
@@ -38,8 +33,6 @@ curve25519-dalek = { version = "4", default-features = false, optional = true }
 base64 = "0.23"
 # Account ids are one key however they are typed (NFC).
 unicode-normalization = { version = "0.1", default-features = false }
-# A cookie's `Expires` (IMF-fixdate), as axum's hyper writes its `Date`.
-httpdate = { version = "1", optional = true }
 # HTTP answers compressed as the client asks (`aio::http::encoding`).
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"], optional = true }
 brotli = { version = "8", optional = true }
@@ -66,7 +59,7 @@ outbound = ["dep:ureq"]
 # doors), plain HTTP and WebSocket.
 server = ["dep:axum", "dep:hyper", "dep:hyper-util", "dep:httpdate", "dep:tokio-tungstenite", "dep:percent-encoding", "dep:flate2", "aio-config/png"]
 # The server over TLS, pairing (PIN, CPace) and LAN discovery.
-tls = ["server", "dep:rustls", "dep:tokio-rustls", "dep:time", "dep:curve25519-dalek", "dep:rcgen", "dep:socket2", "tokio-tungstenite/__rustls-tls"]
+tls = ["server", "dep:rustls", "dep:tokio-rustls", "dep:time", "dep:curve25519-dalek", "dep:rcgen", "dep:socket2", "tokio-tungstenite?/__rustls-tls"]
 # Sign-in with an identity provider (`aio::auth::oidc`).
 oidc = ["server", "outbound"]
 # Brotli answers beside gzip (`aio::http::encoding`): about 1 MB of encoder and
@@ -239,6 +232,14 @@ bytes = "1"
 # USB stack (usbfs, WinUSB, IOKit; Android's from the fd the OS hands out).
 nusb = { version = "0.2", optional = true }
 tokio-util = { version = "0.7", default-features = false, features = ["codec"] }
+# The server (`server`): none in a browser build, which takes the feature as nothing.
+axum = { version = "0.8", default-features = false, features = ["ws", "tokio", "http1"], optional = true }
+# The server's connections, as axum's `serve` makes them but with a header timeout (axum's own crates).
+hyper = { version = "1", default-features = false, features = ["http1", "server"], optional = true }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio", "service"], optional = true }
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake"], optional = true }
+# A cookie's `Expires` (IMF-fixdate), as axum's hyper writes its `Date`.
+httpdate = { version = "1", optional = true }
 
 # The browser build: the page's clock, randomness, socket and storage.
 [target.'cfg(target_arch = "wasm32")'.dependencies]

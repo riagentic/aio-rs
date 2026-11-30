@@ -9,7 +9,7 @@
 mod browser;
 #[cfg(feature = "kit")]
 mod electron;
-#[cfg(feature = "server")]
+#[cfg(server)]
 mod sim;
 #[cfg(feature = "kit")]
 mod ui;
@@ -21,7 +21,7 @@ mod video;
 pub use browser::{HEADLESS_SHELL, TestBrowser, headless_shell_at, headless_shell_platform};
 #[cfg(feature = "kit")]
 pub use electron::{Answered, Asked};
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub use sim::Sim;
 #[cfg(feature = "kit")]
 pub(crate) use ui::saved_source;
@@ -715,13 +715,13 @@ pub fn quarantine(on: bool) {
 /// call is asked of its `#[client]` rule first, on the state it then runs
 /// on, as the app's server does; the method's `cx.by()` is `who.by`. The
 /// typed `<Cell>Calls` methods work on it like on a `Handle`.
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub struct AsClient<T: Cell> {
     h: Handle<T>,
     who: crate::Caller,
 }
 
-#[cfg(feature = "server")]
+#[cfg(server)]
 impl<T: Cell> Door<T> for AsClient<T> {
     fn call(&self, method: &str, args: Value) -> crate::Result<Value> {
         self.h.raw.call_by(&self.who, None, method, args, None).map(Option::unwrap_or_default)
@@ -740,7 +740,7 @@ impl<T: Cell> Door<T> for AsClient<T> {
     }
 }
 
-#[cfg(feature = "server")]
+#[cfg(server)]
 impl TestCells {
     /// `h` called from the network by `who` (`Caller { by: By::User("ana"),
     /// role: Some("admin") }`); `Caller::default()` is someone with the key only.
@@ -754,7 +754,7 @@ impl TestCells {
 /// with a fresh key, in a sandbox. A whole app is its cell and the cells
 /// `Http::cell` serves beside it, all on its one `/ws`, key and port
 /// ([`Self::cell`], [`Self::client_of`]). Dropped, it stops.
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub struct TestServer<T: Cell> {
     /// `127.0.0.1:<port>`.
     pub addr: String,
@@ -769,7 +769,7 @@ pub struct TestServer<T: Cell> {
 }
 
 /// An HTTP answer: its status, its headers (names lowercase) and body.
-#[cfg(feature = "server")]
+#[cfg(server)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fetched {
     pub status: u16,
@@ -777,7 +777,7 @@ pub struct Fetched {
     pub body: String,
 }
 
-#[cfg(feature = "server")]
+#[cfg(server)]
 impl Fetched {
     /// The first header called `name` (any case).
     pub fn header(&self, name: &str) -> Option<&str> {
@@ -785,7 +785,7 @@ impl Fetched {
     }
 }
 
-#[cfg(feature = "server")]
+#[cfg(server)]
 impl<T: Cell> TestServer<T> {
     /// Serve `h` with `http` (`Http::default()` for none). Needs a tokio runtime.
     pub async fn start(h: Handle<T>, http: crate::http::Http) -> std::io::Result<Self> {
@@ -944,11 +944,11 @@ impl<T: Cell> TestServer<T> {
 
 /// Every update one synced client received, in order (aio's `patches`),
 /// from [`patches`] on: each `patch` delta and each whole `state`.
-#[cfg(feature = "server")]
+#[cfg(server)]
 #[derive(Clone, Default)]
 pub struct Patches(std::sync::Arc<std::sync::Mutex<Vec<Value>>>);
 
-#[cfg(feature = "server")]
+#[cfg(server)]
 impl Patches {
     /// What came so far.
     pub fn all(&self) -> Vec<Value> {
@@ -975,7 +975,7 @@ impl Patches {
 /// Record what `client` receives from now on (aio's `patches`, `onPatch`):
 /// a test can see that a field was left out of a delta, or that the whole
 /// state was sent again.
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub fn patches<T: Cell>(client: &crate::sync::Remote<T>) -> Patches {
     let p = Patches::default();
     let to = p.0.clone();
@@ -986,7 +986,7 @@ pub fn patches<T: Cell>(client: &crate::sync::Remote<T>) -> Patches {
 /// The same call from every client at once (aio's `dispatchAll`): the race
 /// nobody can reason about from outside. Each predicted at once and sent;
 /// the answers, in client order. Wait with [`TestServer::converged`].
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub fn call_all<T: Cell>(clients: &[&crate::sync::Remote<T>], method: &str, args: Value) -> Vec<crate::Result<Value>> {
     clients.iter().map(|c| Door::call(*c, method, args.clone())).collect()
 }
@@ -995,20 +995,20 @@ pub fn call_all<T: Cell>(clients: &[&crate::sync::Remote<T>], method: &str, args
 /// that are its clients, each with its own dirs (data, logs, cache), lock,
 /// store file, port and key, all in the test world. Dropped, they stop,
 /// the last booted first.
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub struct TestApps {
     apps: Vec<(String, Box<dyn std::any::Any + Send>, crate::paths::AppDirs)>,
     world: crate::paths::Sandbox,
 }
 
-#[cfg(feature = "server")]
+#[cfg(server)]
 impl Default for TestApps {
     fn default() -> Self {
         Self::new()
     }
 }
 
-#[cfg(feature = "server")]
+#[cfg(server)]
 impl TestApps {
     pub fn new() -> Self {
         Self { apps: vec![], world: crate::paths::sandbox().expect("a test sandbox") }
@@ -1056,7 +1056,7 @@ impl TestApps {
     }
 }
 
-#[cfg(feature = "server")]
+#[cfg(server)]
 impl Drop for TestApps {
     fn drop(&mut self) {
         while self.apps.pop().is_some() {}
@@ -1066,14 +1066,14 @@ impl Drop for TestApps {
 /// A browser page of a [`TestServer`] ([`TestServer::page`]). The cookies
 /// are the server's alone: a page reaches nobody else. A new page is a new
 /// browser; the same page after a reload keeps them.
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub struct TestPage<'a, T: Cell> {
     server: &'a TestServer<T>,
     /// The cookies the server has set and not cleared, by name (as sent).
     pub cookies: std::collections::BTreeMap<String, String>,
 }
 
-#[cfg(feature = "server")]
+#[cfg(server)]
 impl<T: Cell> TestPage<'_, T> {
     /// [`TestServer::fetch`] from this page.
     pub async fn fetch(&mut self, method: &str, path: &str, body: &str) -> std::io::Result<Fetched> {
@@ -1107,7 +1107,7 @@ impl<T: Cell> TestPage<'_, T> {
 
 /// A `Set-Cookie` into `jar` as a browser takes it (pure): cleared by no
 /// value or no time left to live (`Max-Age` ≤ 0).
-#[cfg(feature = "server")]
+#[cfg(server)]
 fn keep(jar: &mut std::collections::BTreeMap<String, String>, line: &str) {
     let mut parts = line.split(';');
     let Some((name, value)) = parts.next().and_then(|p| p.split_once('=')) else { return };
@@ -1123,7 +1123,7 @@ fn keep(jar: &mut std::collections::BTreeMap<String, String>, line: &str) {
 }
 
 /// One HTTP/1.1 answer as read off the socket (pure); a chunked body joined.
-#[cfg(feature = "server")]
+#[cfg(server)]
 fn parse(raw: &[u8]) -> Option<Fetched> {
     let line = |b: &[u8]| b.windows(2).position(|w| w == b"\r\n");
     let at = raw.windows(4).position(|w| w == b"\r\n\r\n")?;
@@ -1153,7 +1153,7 @@ fn parse(raw: &[u8]) -> Option<Fetched> {
 
 /// A local relay to `to` that holds every chunk `latency` before passing
 /// it on, in order, both ways; its address, and its listener's task.
-#[cfg(feature = "server")]
+#[cfg(server)]
 async fn slow_relay(to: &str, latency: Duration) -> std::io::Result<(String, tokio::task::AbortHandle)> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     async fn late(mut r: tokio::net::tcp::OwnedReadHalf, mut w: tokio::net::tcp::OwnedWriteHalf, d: Duration) {
@@ -1178,7 +1178,7 @@ async fn slow_relay(to: &str, latency: Duration) -> std::io::Result<(String, tok
     Ok((addr, listening.abort_handle()))
 }
 
-#[cfg(feature = "server")]
+#[cfg(server)]
 impl<T: Cell> Drop for TestServer<T> {
     fn drop(&mut self) {
         self.task.abort();
@@ -1433,11 +1433,11 @@ pub(crate) fn unseen(what: String) {
     UNSEEN.with_borrow_mut(|u| u.as_mut().map(|u| u.push(what)));
 }
 
-#[cfg(any(feature = "kit", feature = "server"))]
+#[cfg(any(feature = "kit", server))]
 type Said = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
 
 // What the servers of the UI sources made on this thread (`ui_source`) refused.
-#[cfg(any(feature = "kit", feature = "server"))]
+#[cfg(any(feature = "kit", server))]
 thread_local!(static WIRED: std::cell::RefCell<Vec<Said>> = const { std::cell::RefCell::new(Vec::new()) });
 
 /// Take the wire's refusals so far.
@@ -1663,7 +1663,7 @@ mod tests {
         other.join().unwrap();
     }
 
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     #[test]
     fn a_fetch_of_a_route_that_never_ends_times_out() {
         use crate::http::{Http, Reply, Route};
@@ -1685,7 +1685,7 @@ mod tests {
 
     /// What a server's lines and relays run goes with it: nothing of a test
     /// stays on a runtime the next test shares (`aio::rt()`).
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     #[test]
     fn a_dropped_server_leaves_no_relay_or_line_running() {
         #[crate::cell(shared)]
@@ -1723,7 +1723,7 @@ mod tests {
         _ = WIRED.take();
     }
 
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     #[test]
     fn an_answer_is_read_plain_or_chunked() {
         let f = parse(b"HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nX-A: 1\r\n\r\nno such page").unwrap();
@@ -1735,7 +1735,7 @@ mod tests {
         assert_eq!(parse(b"garbage"), None);
     }
 
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     #[test]
     fn a_page_keeps_cookies_as_a_browser_does() {
         let mut jar = Default::default();

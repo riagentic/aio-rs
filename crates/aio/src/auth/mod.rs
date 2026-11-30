@@ -21,20 +21,20 @@
 //!
 //! The HTTP doors (`/__aio/auth/*`, with per-address budgets) are served by
 //! `aio::sync` when `Options::auth` is set.
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub(crate) mod budget;
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub mod client;
 #[cfg(feature = "oidc")]
 pub mod oidc;
 /// Without `oidc` no identity provider can be set, so none is served.
-#[cfg(all(feature = "server", not(feature = "oidc")))]
+#[cfg(all(server, not(feature = "oidc")))]
 pub(crate) mod oidc {
     pub(crate) enum Provider {}
     pub(crate) type Page = (u16, Vec<(String, String)>, String);
 }
 pub mod password;
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub(crate) mod routes;
 pub mod totp;
 
@@ -114,7 +114,7 @@ pub struct Mail {
     pub text: String,
 }
 
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub(crate) type Mailer = Arc<dyn Fn(&Mail) -> std::result::Result<(), String> + Send + Sync>;
 
 /// A user as the app sees it: never the password hash or the TOTP secret.
@@ -166,7 +166,7 @@ pub struct Known {
 pub struct Users {
     resolve: Arc<Resolve>,
     /// Ticks when a token may have died (a revoked session): sockets re-check at once.
-    #[cfg_attr(not(feature = "server"), allow(dead_code))]
+    #[cfg_attr(not(server), allow(dead_code))]
     changes: Option<tokio::sync::watch::Receiver<u64>>,
 }
 
@@ -252,7 +252,7 @@ impl Users {
     }
 
     /// Ticks when a token may have died; `None`: only the timer re-checks.
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     pub(crate) fn changes(&self) -> Option<tokio::sync::watch::Receiver<u64>> {
         self.changes.clone()
     }
@@ -286,7 +286,7 @@ pub fn serving() -> Option<Arc<Auth>> {
     SERVING.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(std::sync::Weak::upgrade)
 }
 
-#[cfg(feature = "server")]
+#[cfg(server)]
 pub(crate) fn serve(auth: &Arc<Auth>) {
     *SERVING.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::downgrade(auth));
 }
@@ -650,7 +650,7 @@ impl Auth {
     /// A mailed token proves the mailbox it went to: verified only while
     /// that is still the account's email (`None`: a token minted before
     /// tokens named it).
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     pub(crate) fn mark_verified_at(&self, id: &str, mailed: Option<&str>) -> Result<bool> {
         match mailed {
             Some(to) => self.update("UPDATE users SET verified = 1 WHERE id = ?2 AND email IS ?1", Some(to), id),
@@ -830,7 +830,7 @@ impl Auth {
 
     /// The account [`Self::sso_code`] handed over, if `verifier` is its
     /// app's. A wrong verifier spends the code too.
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     pub(crate) fn sso_redeem(&self, code: &str, verifier: &str) -> Result<Option<User>> {
         match self.consume_with("oidc-app", code)? {
             Some((id, Some(claim))) if claim == hashed(verifier) => self.user(&id),

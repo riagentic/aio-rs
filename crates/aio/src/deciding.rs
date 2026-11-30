@@ -19,7 +19,7 @@ fn holdable() -> std::sync::MutexGuard<'static, BTreeMap<u64, (Tell, usize)>> {
 /// A call in flight, holdable until it ends (or is cancelled).
 pub(crate) struct InFlight(u64);
 
-#[cfg_attr(not(feature = "server"), allow(dead_code))]
+#[cfg_attr(not(server), allow(dead_code))]
 impl InFlight {
     pub(crate) fn new(tell: Tell) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);

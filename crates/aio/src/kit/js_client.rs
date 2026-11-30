@@ -49,7 +49,7 @@ impl<T: Cell> From<Source<T>> for JsCell {
                     }
                 })
             }),
-            #[cfg(feature = "server")]
+            #[cfg(server)]
             Source::Remote(r) => Arc::new(move |sock, hello| {
                 let link = r.raw.link_now();
                 Box::pin(async move {

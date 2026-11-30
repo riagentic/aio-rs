@@ -20,7 +20,7 @@ pub(crate) trait AnyCell: Any + Send + Sync {
     fn same(&self, other: &dyn AnyCell) -> bool;
     fn to_json(&self) -> serde_json::Result<Value>;
     /// Its size as JSON, in bytes (0: it doesn't serialize).
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     fn json_len(&self) -> usize;
     fn apply(&mut self, cx: &Cx, method: &str, args: Value) -> Result<Value>;
     fn advance(&mut self, method: &str) -> Result;
@@ -57,7 +57,7 @@ pub(crate) struct Kind {
     pub id: &'static str,
     pub version: u32,
     pub persist: bool,
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     pub shared: bool,
     pub diagnostics: bool,
     pub saved: bool,
@@ -77,7 +77,7 @@ pub(crate) struct Kind {
     pub methods: &'static [&'static str],
     pub signatures: &'static [&'static str],
     pub client: &'static [&'static str],
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     pub unpredicted: &'static [&'static str],
     pub redacted: &'static [&'static str],
     pub coalesced: &'static [&'static str],
@@ -91,11 +91,11 @@ pub(crate) struct Kind {
     pub default: fn() -> St,
     pub from_json: fn(Value) -> serde_json::Result<St>,
     /// A synced copy's state of a server's view ([`crate::copy_of`]).
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     pub copy_of: fn(Value) -> serde_json::Result<St>,
     /// A synced copy's waiting calls replayed on a state ([`crate::sync`]):
     /// typed, as it runs for every call made.
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     pub replayed: fn(&dyn AnyCell, &[Arc<crate::sync::Pending>], &crate::By) -> St,
     pub migrate: fn(Value, u32) -> std::result::Result<St, String>,
     pub machine_errors: fn(&[&str]) -> Vec<String>,
@@ -155,7 +155,7 @@ impl<T: Cell> KindOf for T {
         id: T::ID,
         version: T::VERSION,
         persist: T::PERSIST,
-        #[cfg(feature = "server")]
+        #[cfg(server)]
         shared: T::SHARED,
         diagnostics: T::DIAGNOSTICS,
         saved: T::SAVED,
@@ -181,7 +181,7 @@ impl<T: Cell> KindOf for T {
         methods: T::METHODS,
         signatures: T::SIGNATURES,
         client: T::CLIENT,
-        #[cfg(feature = "server")]
+        #[cfg(server)]
         unpredicted: T::UNPREDICTED,
         redacted: T::REDACTED,
         coalesced: T::COALESCED,
@@ -194,9 +194,9 @@ impl<T: Cell> KindOf for T {
         schedules: T::SCHEDULES,
         default: || Arc::new(T::default()),
         from_json: |v| serde_json::from_value::<T>(v).map(|t| Arc::new(t) as St),
-        #[cfg(feature = "server")]
+        #[cfg(server)]
         copy_of: |v| crate::copy_of::<T>(v).map(|t| Arc::new(t) as St),
-        #[cfg(feature = "server")]
+        #[cfg(server)]
         replayed: crate::sync::replayed::<T>,
         migrate: |v, from| T::migrate(v, from).map(|t| Arc::new(t) as St),
         machine_errors: T::machine_errors,
@@ -227,7 +227,7 @@ impl<T: Cell> AnyCell for T {
         serde_json::to_value(self)
     }
 
-    #[cfg(feature = "server")]
+    #[cfg(server)]
     fn json_len(&self) -> usize {
         serde_json::to_vec(self).map_or(0, |v| v.len())
     }
