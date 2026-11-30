@@ -58,6 +58,23 @@ dropped `?`), and name the test that must catch it. `scripts/mutants
 --only <id>` before committing; `fast = true` only for a break whose test
 builds quickly (CI runs those on every push).
 
+## The soak
+
+A leak that only shows over hours passes every other test. `soak`
+(aio's `soak.ts`) serves an app with a saved cell and keeps it under
+steady load: about 20 calls a second from 4 synced copies, a scheduled
+tick each second, a copy dropped and connected again every 5 s, every
+call committed. It samples the process's memory each second and fails
+when its least-squares slope, after the first third, is over 0.5 MB a
+minute; the store's size and bytes per call are printed beside it (the
+history grows with the calls by design). It runs only when
+`AIO_SOAK_MINUTES` says how long: its own lane, never a plain test run.
+
+```sh
+AIO_SOAK_MINUTES=10 cargo test -p aio-rs --all-features --release --test soak -- --nocapture   # GitHub CI's soak job
+AIO_SOAK_MINUTES=4320 cargo test -p aio-rs --all-features --release --test soak -- --nocapture # 72 h, the proof row
+```
+
 ## In an app
 
 The ledger is aio-rs's own. For an app's code, `ax test <app> --mutants`

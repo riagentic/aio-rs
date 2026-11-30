@@ -249,6 +249,22 @@ jobs:
         run: python3 scripts/update-proof
       - if: runner.os == 'Windows'
         run: python scripts/update-proof
+  # The soak (crates/aio/tests/soak.rs, aio's soak.ts): a served app under
+  # steady load for 10 minutes, its memory and its store on disk held to
+  # aio's growth limit. AIO_SOAK_MINUTES=4320 by hand is the 72 h one.
+  soak:
+    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: soak
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo test -p aio-rs --all-features --release --locked --test soak -- --nocapture
+        env:
+          AIO_SOAK_MINUTES: 10
   audit:
     runs-on: ubuntu-24.04
     steps:

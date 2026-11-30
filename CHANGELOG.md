@@ -121,6 +121,17 @@ version may break things.
   `History` has the field (a literal naming every field adds it, or ends
   in `..Default::default()`).
 
+- A soak (aio's `soak.ts`): a served app with a saved cell under steady
+  load (4 synced copies, about 20 calls a second, a scheduled tick, a
+  copy reconnecting every 5 s) fails when its memory grows over 0.5 MB a
+  minute: 10 minutes in GitHub CI's new `soak` job,
+  `AIO_SOAK_MINUTES=4320` for 72 h ([proving](docs/testing/proving.md#the-soak)).
+- The proof matrix: `proof-matrix.json` says where each target (Linux,
+  Windows, macOS, a real Windows, updates on each OS, the web build,
+  Android, aio interop) was last proven, at which commit, and the CI job
+  or log that shows it; `python3 -I scripts/proof` marks a row BEHIND
+  once its target's files changed after it, and names the targets never
+  proven ([when to use aio-rs](docs/basics/when.md#how-proven-each-part-is)).
 - `AIORT_ELECTRON_ARGS` takes `--disable-gpu-vsync` and
   `--disable-frame-rate-limit`: a 3D page's frames as fast as the GPU
   draws them, to measure it (the limit is what paces
