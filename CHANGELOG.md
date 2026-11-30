@@ -1028,6 +1028,10 @@ version may break things.
   CPU, over the whole ones of the same name: a bundle uploaded after it
   reached that CPU's phones only. The bundle and the universal APK are
   made by a build of every CPU type alone.
+- A synced copy's `on_conflict` could miss a server change that came
+  while a call was being made: the call was sent before the copy showed
+  it, and a change taken in between was met against the copy without
+  it. The call is now shown (and kept) before it is sent.
 - `ax wait <app> --idle` after an `ax trigger` that said "delivered; the
   page is still busy" judged the page with a read the protocol doesn't
   order after input still queued. `ax trigger` now keeps where it last

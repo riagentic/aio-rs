@@ -3598,12 +3598,18 @@ impl RawRemote {
                 lock(&self.inner.streams).insert(p.op.clone(), parts);
             }
             c.pending.push(p.clone());
-            // Shown at once: the call made on what was shown is what a
-            // replay of every waiting call makes, at the cost of one call
-            // however long the queue (a drop, held parts or merges replay).
+            // Shown (and kept) before it is sent: a server change its answer
+            // races is met against the copy with this call in it, or a
+            // conflict is missed. Shown at once: the call made on what was
+            // shown is what a replay of every waiting call makes, at the cost
+            // of one call however long the queue (a drop, held parts or
+            // merges replay).
             match dropped.is_none() && c.paths.is_empty() && c.merges.is_empty() {
                 true => c.shown = next.unwrap_or_else(|| c.shown.clone()),
                 false => c.reshow(),
+            }
+            if let Some((s, owner)) = &self.inner.save {
+                s.put(*owner, c.saved());
             }
             // Sent with the queue's lock held: calls go out in the order they
             // were queued (and predicted), whichever thread made them.
@@ -3625,7 +3631,7 @@ impl RawRemote {
             let fs = lock(&self.inner.refusals).clone();
             fs.iter().for_each(|f| f(&gone.method, &why));
         }
-        self.change(|_| {});
+        self.tell();
         Ok((op, out))
     }
 
