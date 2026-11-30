@@ -160,7 +160,9 @@ pub const ID_AUDIT: &str = "(() => {
 /// at a time, timed from the oldest update it paints (the slowest).
 /// Under software rendering (no GPU: SwiftShader, llvmpipe, as on a nested
 /// display) a paint waits on the CPU's GL, not the app: a slow one is said
-/// once at info, labelled so, and never graded.
+/// once at info, labelled so, and never graded. A dev build also says any
+/// frame held past the warning tier, whatever held it (an island's own
+/// frames, which no update times), naming the script.
 pub const RENDER: &str = "window.__aioPainted = (() => {
   let worst = 0, shown = 0, asked = false, soft, softSaid = false;
   const names = ['healthy', 'degraded', 'warning', 'frozen'];
@@ -176,6 +178,24 @@ pub const RENDER: &str = "window.__aioPainted = (() => {
   })();
   const grade = (ms) => ms >= T.frozen ? 3 : ms >= T.warning ? 2 : ms >= T.degraded ? 1 : 0;
   document.addEventListener('visibilitychange', () => { if (!document.hidden) shown = performance.now(); });
+  // A dev build: any frame the page held past the warning tier, whatever
+  // held it (an island's own frame loop too), as the browser times it
+  // (long-animation-frame), with the script that held it most; said at
+  // most every 10 s, with how many more came meanwhile.
+  if (FRAMES) try {
+    let said = -Infinity, more = 0;
+    new PerformanceObserver((l) => {
+      for (const f of l.getEntries()) {
+        if (f.duration < T.warning || document.hidden || software()) continue;
+        if (f.startTime - said < 10000) { more++; continue; }
+        said = f.startTime;
+        const s = [...f.scripts].sort((a, b) => b.duration - a.duration)[0];
+        const by = s ? ', most by ' + (s.sourceFunctionName || s.invoker) + ' (' + (s.sourceURL || s.invokerType) + ' at char ' + s.sourceCharPosition + ', ' + Math.round(s.duration) + ' ms)' : '';
+        console.warn('[vitals] frame: the page held a frame ' + Math.round(f.duration) + ' ms' + by + (more ? ' (' + more + ' more since)' : ''));
+        more = 0;
+      }
+    }).observe({ type: 'long-animation-frame' });
+  } catch {}
   return (t) => document.hidden || asked || (asked = true, requestAnimationFrame((began) => {
     asked = false;
     const ms = Math.round(performance.now() - Math.max(t, began)), g = grade(ms);
@@ -193,7 +213,8 @@ pub const RENDER: &str = "window.__aioPainted = (() => {
   }));
 })();";
 
-/// The render probe's settings: the `[vitals] render` tier, and its hint.
+/// The render probe's settings: the `[vitals] render` tier, its hint, and
+/// whether it watches every frame (a dev build).
 pub fn render_probe(v: &crate::vitals::Vitals) -> String {
     let hint = if v.hints {
         " · likely: a large DOM update or a script in the page held it (DevTools: Performance)"
@@ -202,9 +223,10 @@ pub fn render_probe(v: &crate::vitals::Vitals) -> String {
     };
     let (t, ms) = (v.render, |d: std::time::Duration| d.as_millis() as u64);
     format!(
-        "const T = {}, HINT = {};",
+        "const T = {}, HINT = {}, FRAMES = {};",
         serde_json::json!({ "degraded": ms(t.degraded), "warning": ms(t.warning), "frozen": ms(t.frozen) }),
-        serde_json::json!(hint)
+        serde_json::json!(hint),
+        cfg!(feature = "dev")
     )
 }
 

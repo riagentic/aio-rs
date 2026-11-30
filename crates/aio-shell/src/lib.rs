@@ -1894,6 +1894,52 @@ mod tests {
         assert!(js.contains("`:${e.lineNumber}`"));
     }
 
+    /// A dev build's frame watch: a frame held past the warning tier, by
+    /// anything (an island's own frame loop), said with the script that held
+    /// it most (long-animation-frame), at most every 10 s with how many more
+    /// came; a release watches nothing.
+    #[test]
+    fn a_dev_build_says_a_long_frame_with_the_script_that_held_it() {
+        let probe = |dev: bool| {
+            let p = render_probe(&aio::vitals::Vitals::default());
+            p.replace("FRAMES = false", "FRAMES = X")
+                .replace("FRAMES = true", "FRAMES = X")
+                .replace("X", &dev.to_string())
+        };
+        let run = |dev: bool| {
+            let js = format!(
+                "let watch, said = [];
+                 globalThis.performance = {{ now: () => 0 }};
+                 globalThis.PerformanceObserver = class {{ constructor(f) {{ watch = f; }} observe(o) {{ said.push('observes ' + o.type); }} }};
+                 console.warn = (m) => said.push(m);
+                 globalThis.document = {{ hidden: false, addEventListener() {{}}, createElement: () => ({{ getContext: () => ({{
+                   RENDERER: 1, getExtension: () => null, getParameter: () => 'ANGLE (NVIDIA GeForce)' }}) }}) }};
+                 globalThis.window = {{}};
+                 {}{RENDER}
+                 const f = (startTime, duration, scripts = []) => ({{ startTime, duration, scripts }});
+                 const tick = {{ sourceFunctionName: 'tick', invoker: 'FrameRequestCallback', invokerType: 'user-callback',
+                   sourceURL: 'aio-island/src/game.rs-L12.js', sourceCharPosition: 58, duration: 290 }};
+                 if (watch) watch({{ getEntries: () => [f(0, 120), f(1000, 300, [{{ ...tick, duration: 5 }}, tick]), f(2000, 250), f(3000, 400)] }});
+                 if (watch) watch({{ getEntries: () => [f(12000, 210)] }});
+                 console.log(JSON.stringify(said));",
+                probe(dev)
+            );
+            let out = std::process::Command::new("node").args(["-e", &js]).output().ok()?;
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            Some(aio::serde_json::from_slice::<Vec<String>>(&out.stdout).unwrap())
+        };
+        let Some(said) = run(true) else { return eprintln!("skipped: no node") };
+        assert_eq!(
+            said,
+            [
+                "observes long-animation-frame",
+                "[vitals] frame: the page held a frame 300 ms, most by tick (aio-island/src/game.rs-L12.js at char 58, 290 ms)",
+                "[vitals] frame: the page held a frame 210 ms (2 more since)",
+            ]
+        );
+        assert_eq!(run(false).unwrap(), Vec::<String>::new(), "a release watches no frame");
+    }
+
     #[tokio::test]
     async fn a_later_launch_hands_over_its_file_and_brings_the_window_forward() {
         use tokio::io::AsyncReadExt;

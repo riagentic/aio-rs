@@ -263,6 +263,15 @@ not the app: a slow one is said once at info (`[vitals] render under
 software rendering (no GPU): ...; not counted`), never graded, never a
 problem in the dev overlay.
 
+The render probe times the app's updates only. A dev build also watches
+every frame the browser times (`long-animation-frame`): one held past
+`render`'s warning tier, whatever held it (an island's own frame loop,
+which no update times), is said as a warning with the script that held
+it most, at most every 10 s, with how many more came meanwhile:
+`[vitals] frame: the page held a frame 480 ms, most by drawMinimap
+(aio-island/src/game.rs-L12.js at char 91204, 455 ms)`. Not under
+software rendering; a release watches nothing.
+
 Every layer feeds one snapshot, so a hint sees them all at once: the
 loop each second, the worst link's round trip at each pong (and whether
 that link is on loopback), the window's paint at each step its probe

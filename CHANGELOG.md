@@ -255,6 +255,14 @@ version may break things.
   name the island and the bundle's line, where they said a revoked
   `blob:` URL two lines off ([islands](docs/ui/islands.md#the-script)).
 
+- A dev build says any frame the page held past `[vitals] render`'s
+  warning tier, whatever held it (an island's own frame loop, which the
+  render probe never timed), with the script that held it most, from the
+  browser's `long-animation-frame` timing: `[vitals] frame: the page held
+  a frame 480 ms, most by drawMinimap (aio-island/src/game.rs-L12.js at
+  char 91204, 455 ms)`, at most every 10 s with how many more came. A
+  release watches nothing ([vitals](docs/debugging/production.md#vitals)).
+
 ### Changed
 
 - `aio::peer` is in every native build: an app that only calls other apps
