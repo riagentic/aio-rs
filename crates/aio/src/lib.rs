@@ -73,7 +73,7 @@ native! {
     pub mod security;
     mod source;
     mod store;
-    #[cfg(server)]
+    #[cfg(peer)]
     pub mod sync;
     #[cfg(feature = "tls")]
     pub mod tls;
@@ -1453,7 +1453,7 @@ pub fn shutdown(budget: std::time::Duration) -> Vec<String> {
     cut.extend(drained.into_iter().flat_map(|d| d.aborted));
     cut.extend(run_hooks("on_stop", stop, left()));
     // Every synced copy's last save (a call made offline just now) on disk.
-    #[cfg(server)]
+    #[cfg(peer)]
     cut.extend(sync::flush_saves(left()).into_iter().map(|f| format!("the saved copy {}", f.display())));
     // Its doors: nothing is served past here.
     ipc::unlink_all();
@@ -1639,7 +1639,7 @@ pub fn allowed(method: &str, rule: &str, f: impl FnOnce() -> bool) -> Result {
 }
 
 /// A synced copy's state from the view the server sent: its `#[server]` fields absent.
-#[cfg(any(server, target_arch = "wasm32"))]
+#[cfg(any(peer, target_arch = "wasm32"))]
 pub(crate) fn copy_of<T: CellData>(view: Value) -> serde_json::Result<T> {
     let mut t: T = serde_json::from_value(view)?;
     t.conceal();

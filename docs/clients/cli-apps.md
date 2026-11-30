@@ -353,8 +353,9 @@ and call it. In aio-rs the launcher picks the role from the command:
 until Ctrl-C, SIGTERM or `ax stop`); any other command finds the running
 server with `aio::peer::Peer::find`, through its local doors (no port,
 no key, no pairing), and calls it. The methods the commands call are
-`#[client]`, and the library takes aio-rs's feature `server` for
-`Peer::cell` (a typed copy, live for `--watch`).
+`#[client]`, and the library takes aio-rs's feature `peer` for
+`Peer::cell` (a typed copy, live for `--watch`): the local door alone,
+no HTTP or WebSocket stack.
 
 ```rust,no_run
 use aio::cli::{ERROR, Style, fail};
@@ -377,7 +378,7 @@ impl Todos {
 }
 
 /// Every command but `serve`: the running server's cell, called.
-#[cfg(feature = "server")]
+#[cfg(feature = "peer")]
 pub fn command(id: &str, a: &aio::cli::Args) -> std::io::Result<()> {
     let Some(peer) = aio::peer::Peer::find(id, "cli")? else {
         fail(&format!("no {id} server running: start one with `{id} serve`"), ERROR, a.json)

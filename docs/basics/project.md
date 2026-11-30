@@ -190,7 +190,8 @@ of aio-rs.
 | `kit` | the UI kit, `client!`, `router!` |
 | `draw` | `kit` + the kit's `Chart`, `Heatmap` and `Canvas` ([drawing](../ui/drawing.md)) |
 | `net` | `tls` + `oidc`: everything networked |
-| `server` | sync and its server, HTTP routes, server functions, accounts' doors; a typed peer copy (`Peer::cell`). Nothing in a browser build: a library the page is built from takes it too |
+| `server` | `peer` + sync and its server, HTTP routes, server functions, accounts' doors. Nothing in a browser build: a library the page is built from takes it too |
+| `peer` | a typed copy of another running app's cell on this machine, over its local door (`Peer::cell`, `aio::sync::Remote`): a command line for a running server, with no HTTP or WebSocket stack (1.9 MB less than `server`) |
 | `tls` | the server over TLS, pairing, LAN discovery |
 | `oidc` | sign-in with an identity provider |
 | `outbound` | aio's HTTPS client, held to `[capabilities] network` |

@@ -76,7 +76,7 @@ RUSTDOCFLAGS='-D warnings' cargo doc --no-deps -p aio-rs -p aio-rs-shell -p aio-
 if cargo hack --version >/dev/null 2>&1; then
   cargo hack clippy -p aio-rs --lib --each-feature --locked -- -D warnings
 else
-  for f in "" outbound server tls oidc br net kit air draw imbl updates web dev testing video compat secrets usb; do
+  for f in "" outbound peer server tls oidc br net kit air draw imbl updates web dev testing video compat secrets usb; do
     cargo clippy -p aio-rs --lib --no-default-features --features "$f" --locked -- -D warnings
   done
 fi
@@ -113,6 +113,8 @@ fi
 if on test; then
 # Without `compat` a socket that doesn't say wire 2 is refused (the rest runs with every feature, below).
 cargo test -p aio-rs --no-default-features --features net --test sync --test http --test compat_data --locked
+# A command line's typed peer copy with no server stack built (feature `peer` alone).
+cargo test -p aio-rs --no-default-features --features peer --test peer_light --locked
 # air's gates (no leaks, misuse failing, planted faults failing a test) in a
 # release build too.
 cargo test -p aio-rs-air --release --all-features --locked

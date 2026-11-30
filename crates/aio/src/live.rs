@@ -2,8 +2,8 @@
 //! every native build, over the network with feature `server`. What
 //! `ax state` and `ax call` use, and another app on this machine
 //! ([`crate::peer`]).
-// Public as `aio::sync::{Live, Link}`; without `server`, `aio::peer` uses
-// only part of it.
+// Public as `aio::sync::{Live, Link}` (features `server`, `peer`); without
+// `server`, only its local-door part is used.
 #![cfg_attr(not(server), allow(dead_code))]
 use crate::link::Msg;
 use crate::{Rejected, Result};
@@ -34,12 +34,12 @@ impl<D> Duplex for D where
 {
 }
 
-fn frame(v: &Value) -> Msg {
+pub(crate) fn frame(v: &Value) -> Msg {
     Msg::Text(v.to_string())
 }
 
 /// The next JSON message (pings and pongs skipped).
-async fn next(w: &mut Msgs) -> Option<Value> {
+pub(crate) async fn next(w: &mut Msgs) -> Option<Value> {
     loop {
         match w.next().await?.ok()? {
             Msg::Text(t) => return serde_json::from_str(&t).ok(),
@@ -64,7 +64,7 @@ pub(crate) fn first_state(first: Option<Value>) -> std::io::Result<Value> {
 async fn dial(link: &Link) -> std::io::Result<Msgs> {
     if !crate::door::is_door(&link.addr) {
         #[cfg(server)]
-        return Ok(Box::new(crate::sync::msgs(crate::sync::dial(link, true).await?)));
+        return crate::sync::dial(link, true).await;
         #[cfg(not(server))]
         return Err(crate::left_out("server", "a link over the network"));
     }
@@ -74,11 +74,16 @@ async fn dial(link: &Link) -> std::io::Result<Msgs> {
             format!("{} didn't answer in {} s", link.addr, DIAL.as_secs()),
         )
     })??;
+    Ok(door_msgs(f))
+}
+
+/// The door's frames as a link's messages.
+pub(crate) fn door_msgs(f: crate::door::Frames) -> Msgs {
     let w = f.with(|m: Msg| futures_util::future::ready(Ok::<_, std::io::Error>(crate::door::encode(m)))).map(|r| {
         let not = || std::io::Error::new(std::io::ErrorKind::InvalidData, "not a door frame");
         r.and_then(|b| crate::door::decode(&b).ok_or_else(not))
     });
-    Ok(Box::new(w))
+    Box::new(w)
 }
 
 /// Connect and send `hello`; the link and the server's first message (its

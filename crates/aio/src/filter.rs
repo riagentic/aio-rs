@@ -221,14 +221,14 @@ fn picked(v: &Value, paths: &[&[&str]]) -> Option<Value> {
 
 /// `base` with the parts `paths` name taken from `kept`: a whole state
 /// again, its other parts `base`'s.
-#[cfg(any(server, target_arch = "wasm32", test))]
+#[cfg(any(peer, target_arch = "wasm32", test))]
 pub(crate) fn fill(kept: &Value, base: &Value, paths: &[String]) -> Value {
     let paths: Vec<Vec<&str>> = paths.iter().map(|p| segs(p)).collect();
     let paths: Vec<&[&str]> = paths.iter().map(Vec::as_slice).collect();
     filled(Some(kept), base, &paths)
 }
 
-#[cfg(any(server, target_arch = "wasm32", test))]
+#[cfg(any(peer, target_arch = "wasm32", test))]
 fn filled(kept: Option<&Value>, base: &Value, paths: &[&[&str]]) -> Value {
     match (kept, base) {
         (None, b) => b.clone(),

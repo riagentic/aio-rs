@@ -21,7 +21,7 @@
 //! calls it, and [`blob`] fetches its blob bytes over HTTP, with its key.
 use crate::Rejected;
 use crate::live::{Link, Live};
-#[cfg(server)]
+#[cfg(peer)]
 use crate::{Cell, sync::Remote};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -107,9 +107,10 @@ impl Peer {
     }
 
     /// A typed copy of its cell `T` (a crate both apps use): its state as
-    /// this caller may see it, live; its methods, typed; its server
-    /// functions and their streamed parts (`run`, `run_streamed`).
-    #[cfg(server)]
+    /// this caller may see it, live; its methods, typed; with `server`, its
+    /// server functions and their streamed parts (`run`, `run_streamed`).
+    /// Feature `peer` is enough: no HTTP or WebSocket stack.
+    #[cfg(peer)]
     pub async fn cell<T: Cell>(&self) -> std::io::Result<Remote<T>> {
         Remote::peer(self.door(T::ID), &self.user).await
     }

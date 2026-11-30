@@ -322,7 +322,7 @@ mod net {
 
     /// A client's socket that carries its links to one server.
     struct Shared {
-        sink: tokio::sync::Mutex<SplitSink<crate::sync::Wire, TMsg>>,
+        sink: tokio::sync::Mutex<SplitSink<crate::sync::Ws, TMsg>>,
         chans: Mutex<HashMap<u32, Inbox<TMsg>>>,
         next: AtomicU32,
         alive: AtomicBool,
@@ -350,7 +350,7 @@ mod net {
     const CLIENT_CAP: usize = crate::link::MAX_MESSAGE;
 
     impl Conn {
-        fn start(w: crate::sync::Wire) -> Arc<Self> {
+        fn start(w: crate::sync::Ws) -> Arc<Self> {
             let (sink, stream) = w.split();
             let shared = Arc::new(Shared {
                 sink: tokio::sync::Mutex::new(sink),
@@ -362,7 +362,7 @@ mod net {
             Arc::new(Self { shared, reader })
         }
 
-        fn open(self: &Arc<Self>) -> crate::sync::Wire {
+        fn open(self: &Arc<Self>) -> crate::sync::Ws {
             let id = self.shared.next.fetch_add(1, Ordering::SeqCst);
             let (inbox, rx) = inbox(CLIENT_CAP);
             lock(&self.shared.chans).insert(id, inbox);
@@ -387,7 +387,7 @@ mod net {
     }
 
     /// The client's socket's frames to its links, until it closes.
-    async fn read(shared: Arc<Shared>, mut stream: SplitStream<crate::sync::Wire>) {
+    async fn read(shared: Arc<Shared>, mut stream: SplitStream<crate::sync::Ws>) {
         while let Some(Ok(m)) = stream.next().await {
             let t = match m {
                 TMsg::Text(t) => t,
@@ -499,8 +499,8 @@ mod net {
     /// link's own, as an older server serves).
     pub(crate) async fn link(
         link: &crate::sync::Link,
-        dial: impl Future<Output = std::io::Result<(crate::sync::Wire, bool)>>,
-    ) -> std::io::Result<crate::sync::Wire> {
+        dial: impl Future<Output = std::io::Result<(crate::sync::Ws, bool)>>,
+    ) -> std::io::Result<crate::sync::Ws> {
         let slot = {
             let mut p = lock(pool());
             p.retain(|_, s| Arc::strong_count(s) > 1 || s.try_lock().map_or(true, |w| w.strong_count() > 0));

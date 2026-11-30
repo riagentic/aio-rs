@@ -181,22 +181,22 @@ fn target(app: &str) -> io::Result<Option<Target>> {
 
 /// aio's local socket at `at` (a JSON message per line) as a link's frames.
 async fn socket_wire(at: &str) -> io::Result<crate::sync::Wire> {
+    use crate::link::Msg;
     use futures_util::{SinkExt, StreamExt};
-    use tokio_tungstenite::tungstenite::{Error, Message};
     use tokio_util::codec::{Framed, LinesCodec, LinesCodecError};
     let err = |e: LinesCodecError| match e {
-        LinesCodecError::Io(e) => Error::Io(e),
-        e => Error::Io(io::Error::other(e)),
+        LinesCodecError::Io(e) => e,
+        e => io::Error::other(e),
     };
     let lines = Framed::new(crate::ipc::connect(at).await?, LinesCodec::new_with_max_length(MAX_LINE));
     let w = SinkExt::<String>::sink_map_err(lines, err)
-        .with(|m: Message| -> futures_util::future::Ready<Result<String, Error>> {
+        .with(|m: Msg| {
             futures_util::future::ready(match m {
-                Message::Text(t) => Ok(t.as_str().to_owned()),
-                _ => Err(Error::Io(io::Error::other("aio's socket carries JSON text only"))),
+                Msg::Text(t) => Ok(t),
+                _ => Err(io::Error::other("aio's socket carries JSON text only")),
             })
         })
-        .map(move |r| r.map(Message::text).map_err(err));
+        .map(move |r| r.map(Msg::Text).map_err(err));
     Ok(Box::new(w))
 }
 

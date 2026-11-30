@@ -55,7 +55,11 @@ default = []
 outbound = ["dep:ureq"]
 # Sync and its server (`aio::sync`, `aio::http`, server fns, accounts'
 # doors), plain HTTP and WebSocket.
-server = ["dep:axum", "dep:hyper", "dep:hyper-util", "dep:httpdate", "dep:tokio-tungstenite", "dep:percent-encoding", "dep:flate2", "aio-config/png"]
+# A typed copy of another app's cell on this machine, over its local door
+# (`aio::peer::Peer::cell`, `aio::sync::Remote`): no HTTP or WebSocket
+# stack, for a command line that calls a running server.
+peer = []
+server = ["peer", "dep:axum", "dep:hyper", "dep:hyper-util", "dep:httpdate", "dep:tokio-tungstenite", "dep:percent-encoding", "dep:flate2", "aio-config/png"]
 # The server over TLS, pairing (PIN, CPace) and LAN discovery.
 tls = ["server", "dep:rustls", "dep:tokio-rustls", "dep:time", "dep:curve25519-dalek", "dep:rcgen", "dep:socket2", "tokio-tungstenite?/__rustls-tls"]
 # Sign-in with an identity provider (`aio::auth::oidc`).
@@ -283,6 +287,10 @@ required-features = ["net"]
 [[test]]
 name = "peer"
 required-features = ["net"]
+
+[[test]]
+name = "peer_light"
+required-features = ["peer"]
 
 [[test]]
 name = "sim"

@@ -132,6 +132,12 @@ version may break things.
   **Breaking:** `aio::auth::client::Client::totp_enable` returns the
   codes (`Vec<String>`, was `()`).
 
+- Feature `peer`: a typed copy of another running app's cell on this
+  machine (`Peer::cell`, `aio::sync::Remote` on its local door) without
+  the `server` stack (axum, hyper, tungstenite, the HTTP server). A
+  command line that calls a running server took `server` for it: aio's
+  `cli-tool`, ported, is 5.0 MB with `peer`, 6.9 MB with `server`.
+  `server` has `peer`.
 - An example page, [a folder scanner](docs/examples/disk.md): aio's
   `examples/disk` (its reference for long-running work) ported, with a
   spinner, cancel, a newer scan superseding, a bounded walk on a worker
@@ -1139,7 +1145,7 @@ version may break things.
   `persist: "none"` is `#[cell(persist = false)]`; an aio method with no
   `access` is open to every client, so its port is `#[client]`;
   `openExternal`'s `aio_shell::os` needs `aio-shell` in the library;
-  `Peer::cell` needs the feature `server`; `cancelOn`, `$signal`, `long`
+  `Peer::cell` needs a feature (`peer`, below); `cancelOn`, `$signal`, `long`
   and the `$commit()` spinner have their async-method forms (no
   `transaction` needed). Command-line apps gained aio's
   `cli-tool` shape: one binary that is the server (`serve`) and the

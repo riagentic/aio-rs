@@ -359,7 +359,7 @@ assert_eq!(h.state().people[0].note, None);
 | `parseCookies`, `serializeCookie` | `aio::http::parse_cookies(&headers)`, `aio::http::set_cookie(name, value, &CookieOpts)` |
 | `emitChunk` | `cx.part(piece)` in a method (the caller's `Remote::stream`); `aio::fns::Chunks::send` in a server function |
 | `peerHello` | `remote.hello()` (`aio::sync::Hello`: the server's app id and version, its aio-rs, the user it calls as); a server sees each client's in `ax clients <app>` |
-| `connectCli`, `connectCliUDS` | `aio::Source::connect` / `aio::sync::Remote::connect(addr, token, user)`, or `mode = "client"`; on this machine `aio::peer::Peer::find(app, user)` (no port, no key; `.cell::<T>()`, a typed copy, needs aio-rs's feature `server`): aio's one binary that is the server and its commands is [one binary, two roles](../clients/cli-apps.md#one-binary-two-roles) |
+| `connectCli`, `connectCliUDS` | `aio::Source::connect` / `aio::sync::Remote::connect(addr, token, user)`, or `mode = "client"`; on this machine `aio::peer::Peer::find(app, user)` (no port, no key; `.cell::<T>()`, a typed copy, needs aio-rs's feature `peer`, which `server` has): aio's one binary that is the server and its commands is [one binary, two roles](../clients/cli-apps.md#one-binary-two-roles) |
 | `openBlobStore` | `aio::blobs::Blobs::of(&dirs)` |
 | `appDirs`, `resolveHome`, `homeWasRequested` | `aio::paths::app_dirs()`, `aio::paths::plan(..)`, `aio::paths::Ask::parse(&args)` (`home`, `profile`, `instance`) |
 | `initSchema`, `loadTables`, `syncTables`, `DEFAULT_PRAGMAS` | built in: `#[table]` fields are made, loaded and written by the boot and each commit; `aio::db::PRAGMAS`, `[data] pragmas` |

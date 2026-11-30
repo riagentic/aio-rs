@@ -975,7 +975,7 @@ pub(crate) fn limits_wire(l: &Limits) -> Value {
     json!({ "maxMessage": l.max_message, "callsPerSec": l.calls_per_sec })
 }
 
-#[cfg(server)]
+#[cfg(peer)]
 pub(crate) fn limits_from_wire(v: &Value) -> Option<Limits> {
     let max_message = usize::try_from(v["maxMessage"].as_u64()?).ok()?;
     let calls_per_sec = u32::try_from(v["callsPerSec"].as_u64()?).ok()?;

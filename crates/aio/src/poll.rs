@@ -217,7 +217,7 @@ fn open(polls: &Polls) -> (String, Arc<Polled>, (crate::mux::Sends, crate::mux::
 /// The client's side: a socket to `link`'s server over polled HTTP, as a
 /// WebSocket would be one (its frames mux's). Refused as `/ws` would be:
 /// a wrong key is `PermissionDenied`.
-pub(crate) async fn dial(link: &crate::sync::Link) -> std::io::Result<crate::sync::Wire> {
+pub(crate) async fn dial(link: &crate::sync::Link) -> std::io::Result<crate::sync::Ws> {
     let mut c = Http::to(link).await?;
     let (code, body) = c.ask("POST", "/__aio/poll", "{}").await?;
     let reply: Value = serde_json::from_slice(&body).unwrap_or_default();
@@ -324,7 +324,7 @@ async fn sends(link: crate::sync::Link, id: String, mut from: tokio::sync::mpsc:
     }
 }
 
-/// A polled socket, as a client's [`crate::sync::Wire`].
+/// A polled socket, as a client's [`crate::sync::Ws`].
 struct Polling {
     rx: tokio::sync::mpsc::UnboundedReceiver<std::result::Result<crate::sync::TMsg, crate::sync::WsError>>,
     sink: std::pin::Pin<Box<dyn futures_util::Sink<crate::sync::TMsg, Error = crate::sync::WsError> + Send>>,

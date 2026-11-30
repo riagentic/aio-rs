@@ -139,11 +139,11 @@ In `aio`: `aio::boot` (the boot report), `aio::paths` (where files are),
 
 | Item | Feature | What it is |
 |---|---|---|
-| `aio::sync` (`serve`, `Remote`, `Options`, `Link`, `Live`) | `server` | serving cells on `/ws`; a synced copy |
+| `aio::sync` (`serve`, `Remote`, `Options`, `Link`, `Live`) | `server`; `peer`: `Remote`, `Link`, `Live` on a local door | serving cells on `/ws`; a synced copy |
 | `aio::http` (`Route`, `Req`, `Reply`, `serve_file`, cookies) | `server` | HTTP routes beside sync |
 | `aio::fns` (`ServerFn`) | `server` | typed server functions |
 | `aio::gate`, `aio::security` | `server` / none | the request gate (Host, Origin, limits); security headers |
-| `aio::peer` | none (`Peer::cell`, typed: `server`) | calling another aio-rs app on this machine |
+| `aio::peer` | none (`Peer::cell`, typed: `peer`) | calling another aio-rs app on this machine |
 | `aio::door`, `aio::ipc` | none | the local door (`ax state`, `ax call`) over a private socket |
 | `aio::tls`, `aio::pairing`, `aio::cpace`, `aio::discovery` | `tls` | TLS, PIN pairing, LAN discovery |
 | `aio::auth` | none (`oidc` for `auth::oidc`) | accounts, roles, passwords, TOTP, sessions |

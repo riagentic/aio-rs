@@ -1,5 +1,5 @@
 //! How a copy stands with its server: the same for a native UI and a page.
-#[cfg(any(server, target_arch = "wasm32"))]
+#[cfg(any(peer, target_arch = "wasm32"))]
 use std::time::Duration;
 /// How a UI's copy stands, for 'offline' and 'syncing…' indicators (aio
 /// `useConnected`, `isConnectionDegraded`, `SyncStatus`). A cell in this
@@ -48,7 +48,7 @@ impl Conn {
     }
 }
 
-#[cfg(any(server, target_arch = "wasm32"))]
+#[cfg(any(peer, target_arch = "wasm32"))]
 /// Calls that may wait for the server, at most (a native copy's and a
 /// page's alike); then a new call makes room (past `[client] retention`)
 /// or is refused. Each holds about 0.5 KB of memory and 100-200 bytes on
@@ -56,7 +56,7 @@ impl Conn {
 /// replay of the others: a day offline fits many times over.
 pub const PENDING_MAX: usize = 5_000;
 
-#[cfg(any(server, target_arch = "wasm32"))]
+#[cfg(any(peer, target_arch = "wasm32"))]
 impl Status {
     /// A copy's status: linked or not, `pending` calls waiting, the oldest
     /// made at `oldest` (ms), `keep` its `[client] retention` (pure).
@@ -71,7 +71,7 @@ impl Status {
     }
 }
 
-#[cfg(any(server, target_arch = "wasm32"))]
+#[cfg(any(peer, target_arch = "wasm32"))]
 /// Room for one more call in a queue of `pending` calls, the oldest made at
 /// `oldest` (ms): `Ok(None)` there is; `Ok(Some(waited))` the oldest goes
 /// to make it, having waited past `keep` (`[client] retention`, aio's
@@ -95,7 +95,7 @@ pub(crate) fn room(
     }
 }
 
-#[cfg(any(server, target_arch = "wasm32"))]
+#[cfg(any(peer, target_arch = "wasm32"))]
 /// Why a waiting call that made room went (aio's drop report: what is
 /// known, and only that).
 pub(crate) fn dropped(waited: Duration) -> crate::Rejected {
@@ -106,7 +106,7 @@ pub(crate) fn dropped(waited: Duration) -> crate::Rejected {
     ))
 }
 
-#[cfg(all(test, any(server, target_arch = "wasm32")))]
+#[cfg(all(test, any(peer, target_arch = "wasm32")))]
 mod tests {
     use super::*;
 
