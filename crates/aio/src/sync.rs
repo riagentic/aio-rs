@@ -2284,6 +2284,8 @@ struct Inner {
     /// What this link's server understands of what a copy may say (`paths`,
     /// `seen`): an older one ends a link on a message it doesn't know.
     can: Mutex<Vec<String>>,
+    /// What the server said of itself on the last link ([`Remote::hello`]).
+    hello: Mutex<Option<Hello>>,
 }
 
 /// A copy's screen, once something renders it ([`Remote::rendered`]):
@@ -2625,6 +2627,32 @@ fn door_wire(f: crate::door::Frames) -> impl Duplex {
     })
 }
 
+/// What a copy's server said of itself as its link opened (aio's
+/// `peerHello`): which build it is, for a client to show or to tell apart.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Hello {
+    /// Its app's `[app] id` and version (what it gave `aio_shell::start`);
+    /// `None`: a server not booted as an app (a test's, a tool's).
+    pub app: Option<(String, String)>,
+    /// Its aio-rs version; `None`: a server older than this field.
+    pub aio: Option<String>,
+    /// The cell's version there.
+    pub v: u64,
+    /// Who this copy calls as there (its session's user, or `peer`).
+    pub user: String,
+}
+
+/// A server's first state as a [`Hello`] (pure).
+fn hello_of(first: &Value) -> Hello {
+    let s = |v: &Value| v.as_str().map(String::from);
+    Hello {
+        app: s(&first["app"]["id"]).zip(s(&first["app"]["version"])),
+        aio: s(&first["aio"]),
+        v: first["v"].as_u64().unwrap_or(0),
+        user: s(&first["user"]).unwrap_or_default(),
+    }
+}
+
 /// What a server's first state says it understands of a copy.
 fn can_of(first: &Value) -> Vec<String> {
     first["can"].as_array().map(|l| l.iter().filter_map(|c| c.as_str().map(String::from)).collect()).unwrap_or_default()
@@ -2709,6 +2737,7 @@ impl RawRemote {
         let pending = saved.as_ref().map(|s| s.pending.clone()).unwrap_or_default();
         let limits = first.as_ref().map(|(_, m)| m["limits"].clone());
         let can = first.as_ref().map(|(_, m)| can_of(m)).unwrap_or_default();
+        let hello = first.as_ref().map(|(_, m)| hello_of(m));
         let (w, seq, view) = match (first, saved) {
             (Some((w, m)), _) => (Some(w), m["seq"].as_u64().unwrap_or(0), m["state"].clone()),
             (None, Some(s)) => (None, s.seq, s.view),
@@ -2762,6 +2791,7 @@ impl RawRemote {
             signed_out: AtomicBool::new(false),
             screen: Mutex::default(),
             can: Mutex::new(can),
+            hello: Mutex::new(hello),
         });
         let weak = Arc::downgrade(&inner);
         let slot = inner.slot.clone();
@@ -2794,6 +2824,7 @@ impl RawRemote {
                                 let Some(inner) = weak.upgrade() else { return };
                                 *lock(&inner.asked) = Some(asked);
                                 *lock(&inner.can) = can_of(&first);
+                                *lock(&inner.hello) = Some(hello_of(&first));
                                 inner.signed_out.store(false, Ordering::SeqCst);
                                 let r = RawRemote { inner, _handles: None };
                                 r.seen_as(&first);
@@ -3916,6 +3947,13 @@ impl<T: Cell> Remote<T> {
         self.raw.status()
     }
 
+    /// What its server said of itself on the last link (aio's
+    /// `peerHello`): its app and version, its aio-rs; `None` before a link
+    /// opened (started offline from a saved copy).
+    pub fn hello(&self) -> Option<Hello> {
+        lock(&self.raw.inner.hello).clone()
+    }
+
     /// Once `PENDING_MAX` calls wait, a new call makes room by dropping the
     /// oldest one that has waited longer than `keep` (aio's `offline.retention`,
     /// e.g. `[client] retention = "7d"`); the drop is told to `on_refused`.
@@ -4123,4 +4161,17 @@ fn a_saved_copy_is_read_again_while_it_fails_a_moment() {
     let gone = dir.path().join("none.json");
     assert_eq!(read_retried(&gone, &held).unwrap_err().kind(), std::io::ErrorKind::NotFound);
     assert!(paused.lock().unwrap().is_empty(), "not there: no wait");
+}
+
+/// A booted app's server names itself; an older server's first state reads
+/// as no app and no aio-rs version.
+#[cfg(test)]
+#[test]
+fn a_server_s_first_state_is_its_hello() {
+    let first =
+        json!({ "state": {}, "v": 3, "user": "ana", "aio": "0.5.0", "app": { "id": "notes", "version": "1.2.7" } });
+    let hi = hello_of(&first);
+    assert_eq!(hi.app, Some(("notes".into(), "1.2.7".into())));
+    assert_eq!((hi.aio.as_deref(), hi.v, hi.user.as_str()), (Some("0.5.0"), 3, "ana"));
+    assert_eq!(hello_of(&json!({ "state": {}, "v": 1 })), Hello { v: 1, ..Hello::default() });
 }

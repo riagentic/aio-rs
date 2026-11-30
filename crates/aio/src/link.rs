@@ -1326,6 +1326,11 @@ async fn linked(
         _ => "peer",
     }
     .into();
+    // Which build this is (aio's hello: `ver`, `app`), for the copy's `Remote::hello`.
+    first["aio"] = crate::VERSION.into();
+    if let Some(a) = crate::report::about() {
+        first["app"] = json!({ "id": a.id, "version": a.version });
+    }
     let mut pushes = crate::budgets::Pushes::default();
     let mut paced = Paced::new(limits.sync_interval);
     pushes.push(&first, crate::store::now_ms());

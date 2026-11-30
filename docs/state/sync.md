@@ -229,7 +229,9 @@ A copy's link, from start to end:
    version is said once in the log and tried again (it may be updated).
 4. On each reconnect, and whenever a patch doesn't follow the last one,
    the copy takes the whole view again; `on_sync(|s: &Synced| ..)` hears
-   each catch-up (events it brought, how long it took).
+   each catch-up (events it brought, how long it took). `hello()` says
+   what the server said of itself on the last link (aio's `peerHello`):
+   its app's id and version, its aio-rs version, the user this copy is.
 
 While offline:
 

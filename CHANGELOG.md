@@ -216,6 +216,10 @@ version may break things.
   ([forms](docs/ui/forms.md#code-rules-refine-and-transform)).
 - `Form::changed(field!(name))`: the field differs from where it started
   (aio's `field.dirty`); `edited` says it was edited at all.
+- `Remote::hello()` (`aio::sync::Hello`): what a copy's server said of
+  itself as the link opened, aio's `peerHello`: its app's id and version,
+  its aio-rs version, the user the copy calls as. A server's first state
+  now carries them ([sync](docs/state/sync.md#offline-and-reconnects)).
 - A TestUi name (or an `ax trigger`'s) that matches nothing says the one
   it most likely meant: `no element with data-t="Toggel" (did you mean
   toggle?); the handles there are: …`, case aside and up to two letters

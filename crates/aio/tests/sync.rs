@@ -83,6 +83,17 @@ async fn copies_follow_the_server_bit_for_bit() {
     assert_eq!(by, By::User("ana".into()));
 }
 
+/// aio's `peerHello`: a copy knows which build its server is.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_copy_knows_its_server_s_hello() {
+    let (_h, addr) = server().await;
+    let a = Remote::<Board>::connect(&addr, "secret", "ana").await.unwrap();
+    let hi = a.hello().expect("said as the link opened");
+    assert_eq!(hi.aio.as_deref(), Some(aio::VERSION));
+    assert_eq!((hi.v, hi.user.as_str()), (Board::VERSION as u64, "ana"));
+    assert_eq!(hi.app, None, "no app booted in this test");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_copy_knows_its_links_round_trip() {
     // aio vitals' RTT probe: the pings that watch the link measure it too.

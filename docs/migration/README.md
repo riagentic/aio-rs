@@ -354,7 +354,7 @@ assert_eq!(h.state().people[0].note, None);
 | `serveFile` | `aio::http::serve_file(&req, path, content_type)` (ranges, etags); a folder: `Http::dir(prefix, dir)` |
 | `parseCookies`, `serializeCookie` | `aio::http::parse_cookies(&headers)`, `aio::http::set_cookie(name, value, &CookieOpts)` |
 | `emitChunk` | `cx.part(piece)` in a method (the caller's `Remote::stream`); `aio::fns::Chunks::send` in a server function |
-| `peerHello` | the server's version and parts: `/__aio/health`, `ax clients <app>`; the wire's version is checked as a link opens (another is refused, named) |
+| `peerHello` | `remote.hello()` (`aio::sync::Hello`: the server's app id and version, its aio-rs, the user it calls as); a server sees each client's in `ax clients <app>` |
 | `connectCli`, `connectCliUDS` | `aio::Source::connect` / `aio::sync::Remote::connect(addr, token, user)`, or `mode = "client"`; on this machine `aio::peer::Peer::find(app, user)` |
 | `openBlobStore` | `aio::blobs::Blobs::of(&dirs)` |
 | `appDirs`, `resolveHome`, `homeWasRequested` | `aio::paths::app_dirs()`, `aio::paths::plan(..)`, `aio::paths::Ask::parse(&args)` (`home`, `profile`, `instance`) |

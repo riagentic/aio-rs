@@ -2277,6 +2277,10 @@ aio::sha256::Sha256::update: fn update(&mut self, b: impl AsRef<[u8]>)
 aio::sha256::hex: fn hex(b: &[u8]) -> String
 aio::shape_of: fn shape_of(v: &serde_json::Value) -> serde_json::Value
 aio::shutdown: fn shutdown(budget: std::time::Duration) -> Vec<String>
+aio::sync::Hello.aio: Option<String>
+aio::sync::Hello.app: Option<(String, String)>
+aio::sync::Hello.user: String
+aio::sync::Hello.v: u64
 aio::sync::Link.addr: String
 aio::sync::Link.root: Option<String>
 aio::sync::Link.token: String
@@ -2312,6 +2316,7 @@ aio::sync::Remote::connect_later: async fn connect_later(link: Option<Link>, use
 aio::sync::Remote::connect_paths: async fn connect_paths(link: Link, user: &str, paths: &[&str]) -> std::io::Result<Self>
 aio::sync::Remote::connect_saved: async fn connect_saved(link: Link, user: &str, file: &std::path::Path) -> std::io::Result<Self>
 aio::sync::Remote::connect_to: async fn connect_to(link: Link, user: &str) -> std::io::Result<Self>
+aio::sync::Remote::hello: fn hello(&self) -> Option<Hello>
 aio::sync::Remote::listen: fn listen(&self, f: impl Fn(&Arc<T>) + Send + Sync + 'static)
 aio::sync::Remote::merge: fn merge(&self, field: &str, how: crate::merge::Merge)
 aio::sync::Remote::on_conflict: fn on_conflict(&self, f: impl Fn(&[crate::merge::Conflict]) + Send + Sync + 'static)
@@ -3202,6 +3207,7 @@ impl Clone for GuestInput
 impl Clone for Head
 impl Clone for Heads
 impl Clone for HeldEffect
+impl Clone for Hello
 impl Clone for Hint
 impl Clone for History
 impl Clone for Home
@@ -3488,6 +3494,7 @@ impl Debug for GuestInput
 impl Debug for Head
 impl Debug for Heads
 impl Debug for HeldEffect
+impl Debug for Hello
 impl Debug for Hint
 impl Debug for History
 impl Debug for Home
@@ -3650,6 +3657,7 @@ impl Default for Feedback
 impl Default for Filter
 impl Default for Head
 impl Default for Heads
+impl Default for Hello
 impl Default for HostKey
 impl Default for Http
 impl Default for Inputs
@@ -3762,6 +3770,7 @@ impl Eq for Frame
 impl Eq for Gate
 impl Eq for Guest
 impl Eq for HeldEffect
+impl Eq for Hello
 impl Eq for Hint
 impl Eq for HostKey
 impl Eq for Id
@@ -3925,6 +3934,7 @@ impl PartialEq for GuestEvent
 impl PartialEq for GuestInput
 impl PartialEq for Head
 impl PartialEq for HeldEffect
+impl PartialEq for Hello
 impl PartialEq for Hint
 impl PartialEq for History
 impl PartialEq for HostKey
@@ -4176,6 +4186,7 @@ impl StructuralPartialEq for GuestEvent
 impl StructuralPartialEq for GuestInput
 impl StructuralPartialEq for Head
 impl StructuralPartialEq for HeldEffect
+impl StructuralPartialEq for Hello
 impl StructuralPartialEq for Hint
 impl StructuralPartialEq for History
 impl StructuralPartialEq for HostKey
@@ -4745,6 +4756,7 @@ struct aio::route::StartAt
 struct aio::secrets::Secret
 struct aio::security::Page
 struct aio::sha256::Sha256
+struct aio::sync::Hello
 struct aio::sync::Link
 struct aio::sync::Live
 struct aio::sync::Options
