@@ -84,6 +84,44 @@ pub mod prelude {
     pub use ::air;
 }
 
+/// A wake-up that coalesces (`client!`'s live views): any number of
+/// [`Nudge::send`]s, from any thread, before the waiting task runs are one.
+/// Not a channel: nothing is queued, so a page links no channel's code.
+#[doc(hidden)]
+#[derive(Default)]
+pub struct Nudge {
+    sent: std::sync::atomic::AtomicBool,
+    waker: std::sync::Mutex<Option<std::task::Waker>>,
+}
+
+impl Nudge {
+    /// Wake the waiting task, or the next [`Nudge::wait`].
+    pub fn send(&self) {
+        self.sent.store(true, std::sync::atomic::Ordering::Release);
+        let w = self.waker.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Some(w) = w {
+            w.wake();
+        }
+    }
+
+    /// Forget the sends so far; whether there were any.
+    pub fn take(&self) -> bool {
+        self.sent.swap(false, std::sync::atomic::Ordering::AcqRel)
+    }
+
+    /// Until a send since the last [`Nudge::take`] (this takes it).
+    pub fn wait(&self) -> impl std::future::Future<Output = ()> + '_ {
+        std::future::poll_fn(|cx| {
+            if self.take() {
+                return std::task::Poll::Ready(());
+            }
+            *self.waker.lock().unwrap_or_else(|e| e.into_inner()) = Some(cx.waker().clone());
+            // A send between the take and the waker's store found no waker.
+            if self.take() { std::task::Poll::Ready(()) } else { std::task::Poll::Pending }
+        })
+    }
+}
+
 /// The views' clock: a moment and a wait, on the page's timer in a
 /// browser, else on tokio's. A view's timer (a countdown, a debounce)
 /// reads and waits on it, never on `std::time::Instant`, so a UI test's
@@ -1160,15 +1198,16 @@ macro_rules! client {
             }
             let tx = $crate::ui::once(|| {
                 let _ = PARTS.read_untracked();
-                let (tx, mut rx) = $crate::__tokio::sync::mpsc::unbounded_channel::<()>();
+                let tx = ::std::sync::Arc::new($crate::ui::Nudge::default());
                 let (first, busy) = (tx.clone(), tx.clone());
-                HANDLE.read_untracked().listen(move |_| _ = first.send(()));
-                HANDLE.read_untracked().on_pending(move || _ = busy.send(()));
+                HANDLE.read_untracked().listen(move |_| first.send());
+                HANDLE.read_untracked().on_pending(move || busy.send());
                 // Off the UI thread's commits: at most one render per
                 // BACKGROUND (a call from the views tells them at once).
+                let rx = tx.clone();
                 $crate::ui::spawn(async move {
-                    while rx.recv().await.is_some() {
-                        while rx.try_recv().is_ok() {}
+                    loop {
+                        rx.wait().await;
                         // The views' own calls were told at once; calls in
                         // flight (no new state) are told now.
                         if PARTS.read_untracked().behind(&HANDLE.read_untracked().state()) {
@@ -1176,7 +1215,7 @@ macro_rules! client {
                             if !wait.is_zero() {
                                 $crate::ui::sleep(wait).await;
                             }
-                            while rx.try_recv().is_ok() {}
+                            rx.take();
                         }
                         tell(false);
                         HANDLE.read_untracked().rendered();
@@ -1191,8 +1230,8 @@ macro_rules! client {
                 let h = HANDLE.get();
                 if seen.replace(true) {
                     let (first, busy) = (tx.clone(), tx.clone());
-                    h.listen(move |_| _ = first.send(()));
-                    h.on_pending(move || _ = busy.send(()));
+                    h.listen(move |_| first.send());
+                    h.on_pending(move || busy.send());
                     tell(true);
                 }
             });
@@ -1300,6 +1339,34 @@ macro_rules! act {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Sends before the wait are one wake; a send while it waits wakes it
+    /// (from another thread too); `take` forgets them.
+    #[test]
+    fn a_nudge_wakes_once_for_every_send_before_its_wait() {
+        use std::task::{Context, Poll, Wake, Waker};
+        struct Count(std::sync::atomic::AtomicUsize);
+        impl Wake for Count {
+            fn wake(self: std::sync::Arc<Self>) {
+                self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+        let woke = std::sync::Arc::new(Count(0.into()));
+        let waker = Waker::from(woke.clone());
+        let mut cx = Context::from_waker(&waker);
+        let n = std::sync::Arc::new(Nudge::default());
+        let poll = |cx: &mut Context| std::pin::pin!(n.wait()).poll(cx);
+        n.send();
+        n.send();
+        assert_eq!(poll(&mut cx), Poll::Ready(()), "two sends, one wake");
+        assert_eq!(poll(&mut cx), Poll::Pending, "and no second");
+        let m = n.clone();
+        std::thread::spawn(move || m.send()).join().unwrap();
+        assert_eq!(woke.0.load(std::sync::atomic::Ordering::SeqCst), 1, "the waiting task woken");
+        n.send();
+        assert!(n.take() && !n.take(), "taken, forgotten");
+        assert_eq!(poll(&mut cx), Poll::Pending);
+    }
 
     #[test]
     fn back_asks_the_last_handler_first_until_one_takes_it() {

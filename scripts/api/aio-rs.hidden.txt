@@ -829,6 +829,9 @@ aio::testing::patience_for_this_test: fn patience_for_this_test(d: std::time::Du
 aio::ttl_key: fn ttl_key(cx: &crate::Cx, method: &str, ms: i64) -> Option<(String, i64)>
 aio::typed: fn typed<R: DeserializeOwned>(r: Result<serde_json::Value>) -> Result<R>
 aio::ui::Client::Cell: type: crate::Typed
+aio::ui::Nudge::send: fn send(&self)
+aio::ui::Nudge::take: fn take(&self) -> bool
+aio::ui::Nudge::wait: fn wait(&self) -> impl std::future::Future<Output = ()> + '_
 aio::ui::Part::new: fn new(f: F, parts: &'static Global<Parts<T>>, whole: &'static Global<u64>, cell: &'static str, at: &'static std::panic::Location<'static>) -> Self
 aio::ui::Parts::behind: fn behind(&self, now: &std::sync::Arc<T>) -> bool
 aio::ui::Parts::find: fn find<R: ?Sized>(&self, at: &R) -> (std::sync::Arc<T>, Option<Signal<u64>>)
@@ -887,6 +890,7 @@ impl Debug for Hit
 impl Debug for Meter
 impl Default for Chord
 impl Default for Meter
+impl Default for Nudge
 impl Drop for Reply
 impl Eq for Chord
 impl Eq for Hit
@@ -1045,6 +1049,7 @@ struct aio::kit::travel::TimeTravelPanelProps
 struct aio::kit::travel::TimeTravelPanelPropsBuilder<__R0>
 struct aio::kit::travel::Travel
 struct aio::route::HostBack
+struct aio::ui::Nudge
 struct aio::ui::Parts<T>
 struct aio::ui::chord::Chord
 trait aio::Typed: Cell
