@@ -183,6 +183,13 @@ version may break things.
   `message` is read as the field's message, and the page has the Zod and
   Valibot exports that carry their own messages
   ([forms](docs/ui/forms.md#the-librarys-own-messages)).
+- A `Schema::json` keeps a library's code rules as typed Rust steps:
+  `.before(field, rule)` (Zod's `.trim()`, `z.preprocess`) on a field's
+  input, `.after(field, rule)` (a field's `.refine`, `.transform`) once
+  its own checks pass, and on any `Schema`, `.check(field, ok, msg)`
+  (the object's `.refine` with a `path`) and `.then(f)` (`.superRefine`,
+  the object's `.transform`) on the parsed value: a port keeps every rule
+  ([forms](docs/ui/forms.md#code-rules-refine-and-transform)).
 - `AIORT_ELECTRON_ARGS` takes `--disable-gpu-vsync` and
   `--disable-frame-rate-limit`: a 3D page's frames as fast as the GPU
   draws them, to measure it (the limit is what paces

@@ -270,7 +270,8 @@ assert_eq!(h.state().people[0].note, None);
 | `memo(Component)` | nothing: a body runs once; a prop that follows is a `Prop<T>` |
 | `batch(..)` | nothing: a handler's writes reach the page in one flush |
 | `useVirtualList` | `aio::kit::VirtualList`, `aio::kit::window` |
-| `useForm`, `useFieldArray` | `aio::kit::use_form`, `move_item`; a form with a `schema`: `use_form_schema` and a `Schema` ([forms](../ui/forms.md#a-schema)) |
+| `useForm`, `useFieldArray` | `aio::kit::use_form`, `use_field_array`, `move_item`; a form with a `schema`: `use_form_schema` and a `Schema` ([forms](../ui/forms.md#a-schema)) |
+| `useForm(.., { schema })` with a Zod, Valibot or ArkType object | export it (`z.toJSONSchema`, `toJsonSchema`, `t.toJsonSchema()`, with the [message exports](../ui/forms.md#the-librarys-own-messages)) and read it unchanged: `Schema::<T, O>::json(include_str!(..))`; each `.refine` / `.transform` a typed step: `.before`, `.after`, `.check`, `.then` ([code rules](../ui/forms.md#code-rules-refine-and-transform)) |
 | `useRoute`, `navigate`, `<Route>`, `<Outlet>`, `<Link>` | `aio::routes!`, `aio::router!()`: `here()`, `go`, `Route`, `Outlet`, `Link` ([routing](../ui/routing.md)) |
 | `useHead`, `collectHead` | `aio::head::use_head` (`aio_shell::page::use_head` re-exports it) |
 | `useUser`, `<SignIn>` | `aio::kit::use_user()`, `aio::kit::SignIn` |

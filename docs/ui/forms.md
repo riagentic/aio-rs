@@ -299,7 +299,9 @@ aio's `useForm` took the Zod, Valibot or ArkType object as it is. Each
 of them exports it as JSON Schema (`z.toJSONSchema(s)`,
 `toJsonSchema(s)` of `@valibot/to-json-schema`, ArkType's
 `t.toJsonSchema()`), and `Schema::json` reads that file unchanged: the
-same rules check the TypeScript client and the Rust form.
+same rules check the TypeScript client and the Rust form. What the
+library ran as code (`.refine`, `.transform`) becomes a typed Rust step
+([below](#code-rules-refine-and-transform)), so a port keeps every rule.
 
 ```rust
 use aio::kit::Schema;
@@ -455,6 +457,85 @@ export function valibotMessages({ valibotSchema, valibotAction, jsonSchema }) {
 
 ArkType writes `.configure({ message: ".." })` into its export as
 `message`, which `Schema::json` reads as is.
+
+#### Code rules: `.refine` and `.transform`
+
+JSON Schema can't carry code, so each rule the library ran as code is a
+typed step on the `Schema::json`, in Rust, beside the JSON part that
+runs unchanged. Each kind, before (aio, Zod) and after (aio-rs):
+
+| aio (Zod) | aio-rs, on `Schema::<T, O>::json(..)?` | Runs |
+|---|---|---|
+| `z.string().trim()`, `.toLowerCase()`, `z.preprocess(f, s)` | `.before(field!(name), text().trim())`, `text().map(f)` | on the field's input, before the JSON Schema checks it |
+| `s.refine(ok, "msg")` on a field | `.after(field!(age), rule::<u8>().check(ok, "msg"))` | on the field's value once its own checks pass, whatever the other fields hold; its problem is said with theirs |
+| `s.transform(f)` on a field | `.after(field!(tags), rule::<String>().map(f))` (any `Rule`: `.then` may refuse) | there too; `O`'s field has the new type |
+| `.refine(ok, { path: ["pw2"], message })` on the object | `.check("pw2", \|o: &O\| ok, "msg")` | on the parsed value, once every field passed (Zod's default) |
+| `.superRefine((v, ctx) => ctx.addIssue(..))` | `.then(\|o\| Err(vec![("field", msg)]))` (several problems, any message) | there too |
+| `.transform(f)` on the object | `.then(\|o\| Ok(f(o)))`; into another type: `O`'s `#[serde(try_from = "Raw")]` | there too |
+| `.refine(async ..)` | `.wait(field!(name), debounce, check)` ([below](#rules-that-wait)) | after an edit, debounced; aio refuses an async schema in a form |
+
+```rust
+use aio::kit::{Schema, rule, text};
+
+#[derive(Clone, Default, PartialEq, aio::serde::Serialize)]
+#[serde(crate = "aio::serde")]
+pub struct Join {
+    pub name: String,
+    pub age: String,
+    pub tags: String,
+    pub pw: String,
+    pub pw2: String,
+}
+
+#[derive(Debug, PartialEq, aio::serde::Deserialize)]
+#[serde(crate = "aio::serde")]
+pub struct Member {
+    pub name: String,
+    pub age: u8,
+    pub tags: Vec<String>,
+    pub pw: String,
+    pub pw2: String,
+}
+
+/// `z.object({ name: z.string().trim().min(1),
+///   age: z.coerce.number().int().refine((a) => a % 2 === 0, "An even number"),
+///   tags: z.string().transform((s) => s.split(",")),
+///   pw: z.string().min(8), pw2: z.string() })
+///   .refine((v) => v.pw === v.pw2, { path: ["pw2"], message: "The passwords differ" })`,
+/// exported by `z.toJSONSchema`; its code rules in Rust.
+fn schema() -> Schema<Join, Member> {
+    let json = r#"{ "type": "object",
+      "properties": { "name": { "type": "string", "minLength": 1 }, "age": { "type": "integer" },
+        "tags": { "type": "string" }, "pw": { "type": "string", "minLength": 8 }, "pw2": { "type": "string" } },
+      "required": ["name", "age", "tags", "pw", "pw2"], "additionalProperties": false }"#;
+    Schema::<Join, Member>::json(json)
+        .expect("a schema aio-rs can check")
+        .before(aio::field!(name), text().trim())
+        .after(aio::field!(age), rule::<u8>().check(|a| a % 2 == 0, "An even number"))
+        .after(aio::field!(tags), rule::<String>().map(|s| s.split(',').map(str::to_string).collect::<Vec<_>>()))
+        .check("pw2", |m: &Member| m.pw == m.pw2, "The passwords differ")
+}
+
+# fn main() {
+let pw = "12345678".to_string();
+let v = Join { name: " Ada ".into(), age: "36".into(), tags: "a,b".into(), pw: pw.clone(), pw2: pw.clone() };
+let tags = vec!["a".to_string(), "b".into()];
+assert_eq!(schema().parse(&v), Ok(Member { name: "Ada".into(), age: 36, tags, pw: pw.clone(), pw2: pw }));
+let bad = Join { name: "  ".into(), age: "35".into(), ..v.clone() };
+assert_eq!(
+    schema().parse(&bad).unwrap_err(),
+    [("name", "At least 1 character".to_string()), ("age", "An even number".into())]
+);
+let differ = Join { pw2: "x".into(), ..v };
+assert_eq!(schema().parse(&differ).unwrap_err(), [("pw2", "The passwords differ".to_string())]);
+# }
+```
+
+`.check` and `.then` work on any `Schema` (one written in Rust too);
+`.before` and `.after` on one read by `Schema::json` (another, or a
+field the JSON Schema hasn't, panics as the schema is built: the first
+test that builds it says so). Name the types (`Schema::<T, O>::json`) so
+`field!` knows the struct.
 
 ## Rules that wait
 
@@ -690,17 +771,10 @@ handlers (`oninput`, `onchange: f.touch(..)`) is touched on `change`
   as you want. A raw `button {}` inside a `form` submits it (`ax lint`
   warns).
 
-## Gaps
-
-- aio's `useForm` ran the Zod, Valibot or ArkType object itself, so a
-  `.refine` or `.transform` written in TypeScript ran too; JSON Schema
-  can't carry code, so aio-rs reads what they export (`Schema::json`)
-  and a rule written as code is written again in Rust (above).
-
 ## API
 
 `cargo doc -p aio-rs --no-deps --all-features --open`: `aio::kit::use_form`,
-`use_form_schema`, `Schema`, `Schema::json`, `Rule`, `Parse`, `text`, `rule`, `optional`,
+`use_form_schema`, `Schema` (`json`, `before`, `after`, `check`, `then`, `wait`), `Rule`, `Parse`, `text`, `rule`, `optional`,
 `Form`, `Problems`, `use_async_rule`, `move_item`, `Field`, `Input`,
 `Textarea`, `Select`, `Opt`, `Checkbox`, `RadioGroup`, `Switch`, `Button`;
 `aio::Rejected`, `aio::Code`.

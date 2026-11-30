@@ -1524,9 +1524,13 @@ aio::kit::Rule::then: fn then<P: 'static>(self, f: impl Fn(O) -> Result<P, Strin
 aio::kit::Rule::trim: fn trim(self) -> Self
 aio::kit::Scale::Linear
 aio::kit::Scale::Log
+aio::kit::Schema::after: fn after<V, A: DeserializeOwned + 'static, B: Serialize + 'static>(self, f: FieldOf<T, V>, r: Rule<A, B>) -> Self
+aio::kit::Schema::before: fn before<V: DeserializeOwned + 'static, B: Serialize + 'static>(self, f: FieldOf<T, V>, r: Rule<V, B>) -> Self
+aio::kit::Schema::check: fn check(self, field: &'static str, ok: impl Fn(&O) -> bool + 'static, msg: impl Into<String>) -> Self
 aio::kit::Schema::json: fn json(text: &str) -> Result<Self, String>
 aio::kit::Schema::new: fn new(parse: impl Fn(&mut Parse<'_, T>) -> Option<O> + 'static) -> Self
 aio::kit::Schema::parse: fn parse(&self, values: &T) -> Result<O, Problems>
+aio::kit::Schema::then: fn then(self, f: impl Fn(O) -> Result<O, Problems> + 'static) -> Self
 aio::kit::Schema::wait: fn wait<V, F>(self, f: FieldOf<T, V>, debounce: Duration, check: impl Fn(V) -> F + 'static) -> Self where V: Clone + PartialEq + 'static, F: Future<Output = Option<String>> + 'static
 aio::kit::Select: fn Select(_: SelectProps) -> View
 aio::kit::SelectProps.attributes: Vec<Attribute>

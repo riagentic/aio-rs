@@ -3,9 +3,12 @@
 //! `text().parse::<u8>("A number").range(18..=130, "18 or more")`), the
 //! form's values parsed into the type the app wants (`Form::parsed`), each
 //! problem on its field, cross-field rules on the field they name, and
-//! checks that wait (a lookup) with [`Schema::wait`]. Pure but for `wait`:
-//! [`Schema::parse`] runs without a page.
+//! checks that wait (a lookup) with [`Schema::wait`], and rules about the
+//! parsed value ([`Schema::check`], [`Schema::then`]: Zod's `.refine` and
+//! `.transform` on the object). Pure but for `wait`: [`Schema::parse`]
+//! runs without a page.
 use super::forms::{FieldOf, Form, Problems, use_async_rule};
+use super::json_schema::Json;
 use std::future::Future;
 use std::ops::RangeInclusive;
 use std::rc::Rc;
@@ -140,13 +143,17 @@ impl<T> Parse<'_, T> {
 }
 
 type Waits<T, O> = Vec<Rc<dyn Fn(Form<T, O>)>>;
-type ParseFn<T, O> = Rc<dyn Fn(&mut Parse<T>) -> Option<O>>;
+pub(super) type ParseFn<T, O> = Rc<dyn Fn(&mut Parse<T>) -> Option<O>>;
+type Step<O> = Rc<dyn Fn(O) -> Result<O, Problems>>;
 
 /// A form's schema: its values (`T`, what the inputs hold) parsed into
 /// `O`, what the app wants ([`use_form_schema`]).
 pub struct Schema<T: 'static, O: 'static> {
-    parse: ParseFn<T, O>,
+    pub(super) parse: ParseFn<T, O>,
+    steps: Vec<Step<O>>,
     waits: Waits<T, O>,
+    /// Read from JSON Schema: how to add a field's step.
+    pub(super) json: Option<Json<T, O>>,
 }
 
 impl<T: Clone + PartialEq + 'static, O: 'static> Schema<T, O> {
@@ -154,7 +161,29 @@ impl<T: Clone + PartialEq + 'static, O: 'static> Schema<T, O> {
     /// and builds `O` from what passed: all fields first, then `Some(O { age: age?, .. })`,
     /// so every field's problem is said at once.
     pub fn new(parse: impl Fn(&mut Parse<T>) -> Option<O> + 'static) -> Self {
-        Self { parse: Rc::new(parse), waits: vec![] }
+        Self { parse: Rc::new(parse), steps: vec![], waits: vec![], json: None }
+    }
+
+    pub(super) fn read(json: Json<T, O>) -> Self {
+        Self { parse: json.parse(), steps: vec![], waits: vec![], json: Some(json) }
+    }
+
+    /// Refused on `field` (`""`: the form) with `msg` unless the parsed
+    /// value is `ok` (Zod's `.refine(ok, { path, message })` on the object):
+    /// `.check("pw2", |s| s.pw == s.pw2, "The passwords differ")`. Runs once
+    /// every field passed.
+    pub fn check(self, field: &'static str, ok: impl Fn(&O) -> bool + 'static, msg: impl Into<String>) -> Self {
+        let msg = msg.into();
+        self.then(move |o| if ok(&o) { Ok(o) } else { Err(vec![(field, msg.clone())]) })
+    }
+
+    /// The parsed value through `f`: changed, or refused with problems by
+    /// field (Zod's `.superRefine` and `.transform` on the object; to
+    /// another type: `O`'s `#[serde(try_from = "..")]`). Runs once every
+    /// field passed.
+    pub fn then(mut self, f: impl Fn(O) -> Result<O, Problems> + 'static) -> Self {
+        self.steps.push(Rc::new(f));
+        self
     }
 
     /// A check that waits (a uniqueness lookup) on field `f`: run `debounce`
@@ -175,14 +204,14 @@ impl<T: Clone + PartialEq + 'static, O: 'static> Schema<T, O> {
 
     /// `values` parsed: `O`, or every problem found (pure).
     pub fn parse(&self, values: &T) -> Result<O, Problems> {
-        parse_with(&*self.parse, values)
+        parse_with(&*self.parse, &self.steps, values)
     }
 }
 
-fn parse_with<T, O>(parse: &dyn Fn(&mut Parse<T>) -> Option<O>, values: &T) -> Result<O, Problems> {
+fn parse_with<T, O>(parse: &dyn Fn(&mut Parse<T>) -> Option<O>, steps: &[Step<O>], values: &T) -> Result<O, Problems> {
     let mut p = Parse { values, problems: vec![] };
     match parse(&mut p) {
-        Some(o) if p.problems.is_empty() => Ok(o),
+        Some(o) if p.problems.is_empty() => steps.iter().try_fold(o, |o, s| s(o)),
         _ => Err(p.problems),
     }
 }
@@ -193,8 +222,8 @@ pub fn use_form_schema<T: Clone + PartialEq + 'static, O: 'static>(
     initial: impl FnOnce() -> T,
     schema: Schema<T, O>,
 ) -> Form<T, O> {
-    let Schema { parse, waits } = schema;
-    let form = Form::made(initial, Rc::new(move |v: &T| parse_with(&*parse, v)));
+    let Schema { parse, steps, waits, .. } = schema;
+    let form = Form::made(initial, Rc::new(move |v: &T| parse_with(&*parse, &steps, v)));
     waits.iter().for_each(|w| w(form));
     form
 }

@@ -353,7 +353,6 @@ reload on the same-size app by 3x.
 
 | Area | aio | aio-rs | Workaround | Page |
 |---|---|---|---|---|
-| Forms | a Zod, Valibot or ArkType object run as it is (its `.refine`, `.transform` code too) | its JSON Schema export read by `Schema::json`; a rule written as code is written again in Rust | the rule as a `.check` on the field | [forms](ui/forms.md#gaps) |
 | `am` | `publish --no-data` (an update with no data check) | a release always carries its data contract, so an update never installs over data it can't read | `--data file` | [ax](clients/ax.md#what-am-has-that-ax-hasnt) |
 
 What aio-rs does without by design, each with its reason on its page:
@@ -581,7 +580,7 @@ row is missing; what aio still has is [above](#what-aio-has-that-aio-rs-doesnt).
 | Side tooltips | no (`top`, `bottom`) | `Placement::Left`, `Right` | ➕ |
 | Keys | `onGlobalKey`, `REPEATABLE_KEYS` | `use_global_key`, `Chord::repeating` | ✅ |
 | Long lists | `useVirtualList` | `kit::VirtualList` | ✅ |
-| Forms | `useForm` + Standard Schema, `parsed()`, touched on blur | `use_form` + a Rust check, or `use_form_schema` + a `Schema` (`parsed()` typed, checks that wait, where aio refuses an async schema), or one read from a Zod, Valibot or ArkType JSON Schema export (`Schema::json`); `bind`, touched on blur, `reset_field`, `use_field_array`, `use_on_change` | ✅ |
+| Forms | `useForm` + Standard Schema (`.refine`, `.transform`), `parsed()`, touched on blur | `use_form` + a Rust check, or `use_form_schema` + a `Schema` (`parsed()` typed, checks that wait, where aio refuses an async schema), or the Zod, Valibot or ArkType schema's JSON Schema export run unchanged (`Schema::json`: every keyword they write, proven against each library), its code rules as typed steps (`before`, `after`, `check`, `then`); `bind`, touched on blur, `reset_field`, `use_field_array`, `use_on_change` | ✅ |
 | Routing | History API, address bar; typed `useRoute(pattern)` (param names) | history in the app; in a browser the address bar, Back and a reload follow it; typed `routes!`: param names checked as it builds, values parsed (`id: u32`) | ✅ |
 | Head | `useHead` | `aio::head::use_head` | ✅ |
 | Theme, hue, CSS variables | `ui.theme`, `hue`, `neutral`, dark follows the OS | `theme_css(hue)`, `--aio-*`, `[ui] neutral`, `[ui] scheme` (the OS's by default) | ✅ |

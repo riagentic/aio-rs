@@ -3,13 +3,17 @@
 //! (`z.toJSONSchema`, `@valibot/to-json-schema`, ArkType's
 //! `toJsonSchema()`), so one file serves the TypeScript client and the Rust
 //! form. Read once (`include_str!` at build time, or a file at run time);
-//! a keyword it can't check is refused there, never skipped.
-use super::forms::Problems;
+//! a keyword it can't check is refused there, never skipped. What the
+//! library ran as code (`.refine`, `.transform`) is a typed Rust step on
+//! the field ([`Schema::before`], [`Schema::after`]) or on the whole value
+//! ([`Schema::check`], [`Schema::then`]).
+use super::forms::{FieldOf, Problems};
 use super::pattern::Pattern;
-use super::schema::{Parse, Schema};
+use super::schema::{Parse, ParseFn, Rule, Schema};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::Mutex;
 
 /// What only describes (no rule to check).
@@ -663,6 +667,35 @@ impl Doc {
     }
 }
 
+/// One field's step before or after the JSON Schema's checks: its JSON name, and the step.
+pub(super) type Step = (&'static str, Rc<dyn Fn(Value) -> Result<Value, String>>);
+
+type Build<T, O> = Rc<dyn Fn(&[Step], &[Step]) -> ParseFn<T, O>>;
+
+/// What [`Schema::json`] keeps so a field's step can be added later.
+pub(super) struct Json<T: 'static, O: 'static> {
+    build: Build<T, O>,
+    fields: Rc<[&'static str]>,
+    before: Vec<Step>,
+    after: Vec<Step>,
+}
+
+impl<T, O> Json<T, O> {
+    pub(super) fn parse(&self) -> ParseFn<T, O> {
+        (self.build)(&self.before, &self.after)
+    }
+}
+
+/// `r` as a step on JSON: its value read as `A`, the result written back.
+fn step<A: DeserializeOwned + 'static, B: Serialize + 'static>(
+    r: Rule<A, B>,
+) -> Rc<dyn Fn(Value) -> Result<Value, String>> {
+    Rc::new(move |v| {
+        let a = serde_json::from_value(v).map_err(|e| e.to_string())?;
+        r.run(a).and_then(|b| serde_json::to_value(b).map_err(|e| e.to_string()))
+    })
+}
+
 impl<T: Clone + PartialEq + Serialize + 'static, O: DeserializeOwned + 'static> Schema<T, O> {
     /// The schema a JSON Schema says (Zod's `z.toJSONSchema(s)`,
     /// Valibot's `toJsonSchema(s)`, ArkType's `t.toJsonSchema()`): an
@@ -675,15 +708,83 @@ impl<T: Clone + PartialEq + Serialize + 'static, O: DeserializeOwned + 'static> 
     /// `errorMessage` (ajv-errors), else plain English. A keyword it can't
     /// check is an error here, not a rule skipped.
     pub fn json(text: &str) -> Result<Self, String> {
-        let doc = doc(text)?;
-        Ok(Self::new(move |p: &mut Parse<T>| {
-            let (out, bad) = doc.parse(&serde_json::to_value(p.values()).unwrap_or_default());
-            if !bad.is_empty() {
-                bad.into_iter().for_each(|(n, m)| p.problem(n, m));
-                return None;
-            }
-            serde_json::from_value(Value::Object(out)).map_err(|e| p.problem("", e.to_string())).ok()
-        }))
+        let doc = Rc::new(doc(text)?);
+        let fields: Rc<[&'static str]> = doc.form().props.iter().map(|(n, _)| *n).collect();
+        let build = Rc::new(move |before: &[Step], after: &[Step]| -> ParseFn<T, O> {
+            let (doc, before, after) = (doc.clone(), before.to_vec(), after.to_vec());
+            Rc::new(move |p: &mut Parse<T>| {
+                let mut values = serde_json::to_value(p.values()).unwrap_or_default();
+                let mut bad: Problems = vec![];
+                let run = |steps: &[Step], at: &mut Value, bad: &mut Problems| {
+                    for (name, step) in steps {
+                        let field = rust_name(name);
+                        let Some(slot) = at.get_mut(*name).filter(|_| bad.iter().all(|b| b.0 != field)) else {
+                            continue;
+                        };
+                        match step(slot.take()) {
+                            Ok(v) => *slot = v,
+                            Err(m) => bad.push((field, m)),
+                        }
+                    }
+                };
+                run(&before, &mut values, &mut bad);
+                let (out, found) = doc.parse(&values);
+                let found: Problems = found.into_iter().filter(|f| bad.iter().all(|b| b.0 != f.0)).collect();
+                bad.extend(found);
+                let mut out = Value::Object(out);
+                run(&after, &mut out, &mut bad);
+                if !bad.is_empty() {
+                    bad.into_iter().for_each(|(n, m)| p.problem(n, m));
+                    return None;
+                }
+                serde_json::from_value(out).map_err(|e| p.problem("", e.to_string())).ok()
+            })
+        });
+        Ok(Self::read(Json { build, fields, before: vec![], after: vec![] }))
+    }
+
+    fn with_step(mut self, f: &'static str, s: Rc<dyn Fn(Value) -> Result<Value, String>>, after: bool) -> Self {
+        let j = self.json.as_mut().expect("a field's step is for a schema read by Schema::json");
+        let name = *j
+            .fields
+            .iter()
+            .find(|n| rust_name(n) == f)
+            .unwrap_or_else(|| panic!("`{f}`: no such field in the JSON Schema"));
+        match after {
+            false => j.before.push((name, s)),
+            true => j.after.push((name, s)),
+        }
+        self.parse = j.parse();
+        self
+    }
+
+    /// Field `f`'s input through `r` before the JSON Schema checks it (Zod's
+    /// `.trim()`, `.toLowerCase()`, `z.preprocess`): `.before(field!(name),
+    /// text().trim())`. A refusal is the field's problem.
+    ///
+    /// # Panics
+    /// On a schema not read by [`Schema::json`], or a field it hasn't.
+    pub fn before<V: DeserializeOwned + 'static, B: Serialize + 'static>(
+        self,
+        f: FieldOf<T, V>,
+        r: Rule<V, B>,
+    ) -> Self {
+        self.with_step(f.name, step(r), false)
+    }
+
+    /// Field `f`'s value, once the JSON Schema passed it, through `r`, read
+    /// as `A` (Zod's `.refine` and `.transform` on a field):
+    /// `.after(field!(age), rule::<u8>().check(|a| a % 2 == 0, "Even"))`. A
+    /// refusal is the field's problem, said with the others.
+    ///
+    /// # Panics
+    /// On a schema not read by [`Schema::json`], or a field it hasn't.
+    pub fn after<V, A: DeserializeOwned + 'static, B: Serialize + 'static>(
+        self,
+        f: FieldOf<T, V>,
+        r: Rule<A, B>,
+    ) -> Self {
+        self.with_step(f.name, step(r), true)
     }
 }
 
@@ -1026,6 +1127,90 @@ mod tests {
                 ("name", "Your name, five at most".into())
             ]
         );
+    }
+
+    #[derive(Clone, PartialEq, Default, Serialize)]
+    struct Join {
+        name: String,
+        age: String,
+        tags: String,
+        pw: String,
+        pw2: String,
+        note: String,
+    }
+
+    #[derive(Debug, PartialEq, serde::Deserialize)]
+    struct Member {
+        name: String,
+        age: u8,
+        tags: Vec<String>,
+        pw: String,
+        pw2: String,
+    }
+
+    /// Zod's `z.object({ name: z.string().trim().min(1), age:
+    /// z.coerce.number().int().refine(even), tags: z.string().transform(split),
+    /// pw: z.string().min(8), pw2: z.string() }).refine(same, { path: ["pw2"] })
+    /// .transform(upper)`: its JSON Schema, and each code rule as a Rust step.
+    fn join() -> Schema<Join, Member> {
+        use super::super::schema::{rule, text};
+        let json = r#"{ "type": "object",
+          "properties": { "name": { "type": "string", "minLength": 1 }, "age": { "type": "integer" },
+            "tags": { "type": "string" }, "pw": { "type": "string", "minLength": 8 }, "pw2": { "type": "string" } },
+          "required": ["name", "age", "tags", "pw", "pw2"], "additionalProperties": false }"#;
+        Schema::<Join, Member>::json(json)
+            .unwrap()
+            .before(crate::field!(name), text().trim())
+            .after(crate::field!(age), rule::<u8>().check(|a| a % 2 == 0, "An even number"))
+            .after(crate::field!(tags), rule::<String>().map(|s| s.split(',').map(str::to_string).collect::<Vec<_>>()))
+            .check("pw2", |m: &Member| m.pw == m.pw2, "The passwords differ")
+            .then(|m| Ok(Member { name: m.name.to_uppercase(), ..m }))
+    }
+
+    #[test]
+    fn a_libraries_code_rules_are_rust_steps_around_its_json_schema() {
+        let v = Join {
+            name: "  ada ".into(),
+            age: "36".into(),
+            tags: "a,b".into(),
+            pw: "12345678".into(),
+            pw2: "12345678".into(),
+            ..Default::default()
+        };
+        let m = Member {
+            name: "ADA".into(),
+            age: 36,
+            tags: vec!["a".into(), "b".into()],
+            pw: v.pw.clone(),
+            pw2: v.pw.clone(),
+        };
+        assert_eq!(join().parse(&v), Ok(m));
+        let bad = Join { name: "   ".into(), age: "35".into(), ..v.clone() };
+        assert_eq!(
+            join().parse(&bad).unwrap_err(),
+            vec![("name", "At least 1 character".to_string()), ("age", "An even number".into())],
+            "trimmed before its check; refined after, said with the others"
+        );
+        let differ = Join { pw2: "x".into(), ..v.clone() };
+        assert_eq!(join().parse(&differ).unwrap_err(), vec![("pw2", "The passwords differ".to_string())]);
+        let both = Join { age: "x".into(), ..differ };
+        assert_eq!(
+            join().parse(&both).unwrap_err(),
+            vec![("age", "A number".to_string())],
+            "the object's rule once the fields pass"
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "`note`: no such field in the JSON Schema")]
+    fn a_step_on_a_field_the_schema_hasnt_is_refused() {
+        _ = join().before(crate::field!(note), super::super::schema::text());
+    }
+
+    #[test]
+    #[should_panic(expected = "a schema read by Schema::json")]
+    fn a_fields_step_is_for_a_json_schema() {
+        _ = Schema::<Join, Member>::new(|_| None).before(crate::field!(name), super::super::schema::text());
     }
 
     #[test]
