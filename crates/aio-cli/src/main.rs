@@ -1401,8 +1401,13 @@ fn run(args: &[String]) -> Result<String, Fail> {
                 (false, true) => smoke::Smoke::On,
                 _ => smoke::Smoke::Off,
             };
+            let started = std::time::Instant::now();
             let select = Some(select.as_str()).filter(|s| !s.is_empty());
             let built = build::run(app, select, value("--platforms"), smoke, has("--aab"));
+            if let Some(h) = built.is_ok().then(|| freeze::quick_hint(started.elapsed(), freeze::is_quick())).flatten()
+            {
+                eprintln!("{h}");
+            }
             match (json, build::manifest_of(app, since)) {
                 (true, Some(m)) => {
                     let v = |text: &str, ok: bool| {

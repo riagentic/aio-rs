@@ -596,6 +596,12 @@ version may break things.
   made before is kept (the installs need it), and each release build
   says what it costs, with the fix while the app has no users yet
   ([signing](docs/build/targets.md#identity-and-signing)).
+- An `ax build` that takes 15 s or more (the template's fat-LTO release
+  after a one-line edit: 30 s) names `ax build --quick`, a release to try
+  in ~2 s after an edit; `ax agent` says it too. The release profile
+  stays fat LTO, measured against thin LTO: thin is 14-24 % bigger and
+  still 13-18 s after an edit, so neither ships nor tries better
+  ([release build time](docs/build/README.md#release-build-time)).
 - ax's build folder has a cap by default (20 GB; `ax setup --build-cap
   <size|off>` sets another or none): it grew without end, to tens of GB.
   Once a day, before an `ax dev`, `start`, `test`, `build` or `release`,

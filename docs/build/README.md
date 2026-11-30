@@ -187,23 +187,24 @@ text = "{title}"
 ### Release build time
 
 The template's `[profile.release]` (fat LTO, `opt-level = "z"`, one
-codegen unit, stripped) makes the smallest binary, so `ax build` keeps
-it. Its cost is the link: the whole program is optimised as one unit,
-on one core, at each build. Measured on the template (4 build jobs, a
-loaded machine, `cargo rustc --release` with ax's link flags):
+codegen unit, stripped) makes the smallest binary, so `ax build` and `ax
+release` keep it: what they make is what people get. Its cost is the
+link: the whole program is optimised as one unit, on one core, at each
+build. Measured on the template (`ax build`, 3 jobs on a loaded machine,
+the one-line edit best of 3, the boot `ax smoke`'s best of 7):
 
-| `lto`, `codegen-units` | Clean build | One line changed | Binary |
-|---|---|---|---|
-| `true` (fat), 1: the template's | 56 s | 27 s | **5.42 MB** |
-| `"thin"`, 1 | 46 s | 10 s | 6.23 MB (+15%) |
-| `"thin"`, 16 | 40 s | 12 s | 6.83 MB (+26%) |
-| `false` (within each crate), 16 | **35 s** | **2.1 s** | 7.43 MB (+37%) |
-| `true` (fat), 16 | 60 s | 31 s | 5.70 MB |
+| `lto`, `codegen-units` | Clean build | One line changed | Binary | Boot |
+|---|---|---|---|---|
+| `true` (fat), 1: `ax build`, `ax release` | 72 s | 30 s | **5.11 MB** | 0.4 s |
+| `"thin"`, 1 | (disturbed) | 13 s | 5.80 MB (+14%) | 0.4 s |
+| `"thin"`, 16 | 69 s | 18 s | 6.34 MB (+24%) | 0.4 s |
+| `false` (within each crate), 16: `ax build --quick` | **62 s** | **1.7 s** | 6.94 MB (+36%) | 0.4 s |
 
-`opt-level = "s"` was bigger and slower to build than `"z"`. To try a
-release build quickly, not to ship it, `ax build --quick` builds every
-target (desktop, Android, web) without LTO, in 16 codegen units: the
-template's `ax build` after a one-line change takes 2.2 s, from 27 s.
+Thin LTO is neither: bigger than what ships, and slower to try than
+`--quick`, so no ax build uses it. `opt-level = "s"` was bigger and
+slower to build than `"z"`. To try a release build quickly, not to ship
+it, `ax build --quick` builds every target (desktop, Android, web)
+without LTO, in 16 codegen units; an `ax build` over 15 s names it.
 Cargo keeps both builds apart, so going back and forth rebuilds nothing.
 `--sizes` and a Mac over ssh refuse it; `ax release` never builds so.
 

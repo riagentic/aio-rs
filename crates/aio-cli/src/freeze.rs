@@ -89,8 +89,8 @@ pub fn cargo(step: &str, args: &[&str]) -> Result<Command, String> {
 static QUICK: AtomicBool = AtomicBool::new(false);
 
 /// `ax build --quick`: every cargo this process runs builds its release
-/// without LTO, in 16 codegen units (the template's: 27 → 2 s for a
-/// one-line change, the binary ~37% bigger). For trying, never shipping.
+/// without LTO, in 16 codegen units (the template's: 30 → 1.7 s for a
+/// one-line change, the binary 36% bigger). For trying, never shipping.
 pub fn quick() {
     QUICK.store(true, Ordering::Relaxed);
 }
@@ -99,6 +99,22 @@ pub fn quick() {
 pub fn is_quick() -> bool {
     QUICK.load(Ordering::Relaxed)
 }
+
+/// After an `ax build` that took `took` (pure): past [`SLOW`] (aio's
+/// release build after an edit) and not quick, `--quick` named, the way
+/// to try a release in seconds.
+pub fn quick_hint(took: std::time::Duration, quick: bool) -> Option<String> {
+    (!quick && took >= SLOW).then(|| {
+        format!(
+            "ax build: {} s, most of it the link-time optimization that makes the smallest binary; to try a \
+             release, `ax build --quick` rebuilds one in ~2 s after an edit (bigger, never to ship)",
+            took.as_secs()
+        )
+    })
+}
+
+/// A release build this long names `--quick` ([`quick_hint`]).
+const SLOW: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// The release profile's overrides, quick or not (pure). Cargo keeps
 /// both builds apart, so going back and forth rebuilds nothing.
@@ -120,6 +136,17 @@ mod tests {
             profile(true),
             [("CARGO_PROFILE_RELEASE_LTO", "false"), ("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "16")]
         );
+    }
+
+    #[test]
+    fn a_slow_release_build_names_quick_and_a_quick_one_does_not() {
+        let s = std::time::Duration::from_secs;
+        assert!(
+            quick_hint(s(31), false).unwrap().starts_with("ax build: 31 s")
+                && quick_hint(s(31), false).unwrap().contains("--quick")
+        );
+        assert_eq!(quick_hint(s(31), true), None);
+        assert_eq!(quick_hint(s(3), false), None, "a fast one: nothing to say");
     }
 
     const GB: u64 = 1 << 30;

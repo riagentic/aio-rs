@@ -120,7 +120,8 @@ ax lint before every commit",
 - ax build <app>: the app's [build] targets, else an installable app for this
   OS in dist/. --smoke starts it headless and checks its log. --sizes: the
   binary against its budget, as shipped (a plain cargo build --release is
-  bigger: no ax link flags), and its crates.
+  bigger: no ax link flags), and its crates. --quick: a release to try,
+  ~2 s after an edit (no LTO, bigger), never to ship.
 - A generated file the app embeds (a JS island's bundle, Tailwind's CSS):
   aio.toml's [build] css or [build.islands.<name>] (run, out, watch); every
   build ax makes (start, restart, watch, dev, build, test) runs it first,
