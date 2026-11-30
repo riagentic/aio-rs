@@ -635,9 +635,341 @@ fn adopt_console() -> io::Result<()> {
     attached
 }
 
+/// A program started apart from this one by [`spawn_detached`].
+#[doc(hidden)]
+pub struct Detached {
+    #[cfg(unix)]
+    child: std::process::Child,
+    #[cfg(windows)]
+    handle: windows_sys::Win32::Foundation::HANDLE,
+    #[cfg(windows)]
+    pid: u32,
+}
+
+// SAFETY: a kernel process handle, usable from any thread.
+#[cfg(windows)]
+unsafe impl Send for Detached {}
+
+#[cfg(windows)]
+impl Drop for Detached {
+    fn drop(&mut self) {
+        // SAFETY: closed once, here.
+        unsafe { windows_sys::Win32::Foundation::CloseHandle(self.handle) };
+    }
+}
+
+impl Detached {
+    /// Its process id.
+    pub fn id(&self) -> u32 {
+        #[cfg(unix)]
+        return self.child.id();
+        #[cfg(windows)]
+        self.pid
+    }
+
+    /// How it ended, if it has.
+    pub fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
+        #[cfg(unix)]
+        return self.child.try_wait();
+        #[cfg(windows)]
+        self.ended(0)
+    }
+
+    /// Wait for it to end.
+    pub fn wait(&mut self) -> io::Result<ExitStatus> {
+        #[cfg(unix)]
+        return self.child.wait();
+        #[cfg(windows)]
+        self.ended(windows_sys::Win32::System::Threading::INFINITE).map(|s| s.expect("waited"))
+    }
+
+    /// End it.
+    pub fn kill(&mut self) -> io::Result<()> {
+        #[cfg(unix)]
+        return self.child.kill();
+        // SAFETY: this live handle.
+        #[cfg(windows)]
+        match unsafe { windows_sys::Win32::System::Threading::TerminateProcess(self.handle, 1) } {
+            0 => Err(io::Error::last_os_error()),
+            _ => Ok(()),
+        }
+    }
+
+    #[cfg(windows)]
+    fn ended(&self, ms: u32) -> io::Result<Option<ExitStatus>> {
+        use std::os::windows::process::ExitStatusExt;
+        use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
+        // SAFETY: this live handle.
+        if unsafe { WaitForSingleObject(self.handle, ms) } != windows_sys::Win32::Foundation::WAIT_OBJECT_0 {
+            return Ok(None);
+        }
+        let mut code = 0;
+        // SAFETY: this live handle, and a u32 to write.
+        match unsafe { GetExitCodeProcess(self.handle, &mut code) } {
+            0 => Err(io::Error::last_os_error()),
+            _ => Ok(Some(ExitStatus::from_raw(code))),
+        }
+    }
+}
+
+/// Start `cmd` to outlive this process: no stdin, its stdout and stderr
+/// into `out` and `err` (else nowhere), its own session (Unix) or its own
+/// process group with no console, out of this process's job where the job
+/// lets it (Windows), and none of this process's other handles or
+/// descriptors (on Windows any `std` start passes every inheritable one:
+/// a pipe this process was given, cargo's to a test, would be held until
+/// it ends, and its reader would wait that long). Its program, arguments,
+/// folder and environment changes are `cmd`'s (on Windows not an
+/// `env_clear`, which `Command` does not tell).
+#[doc(hidden)]
+pub fn spawn_detached(
+    cmd: &mut std::process::Command,
+    out: Option<&std::fs::File>,
+    err: Option<&std::fs::File>,
+) -> io::Result<Detached> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        let to = |f: Option<&std::fs::File>| f.map_or(Ok(Stdio::null()), |f| f.try_clone().map(Stdio::from));
+        cmd.stdin(Stdio::null()).stdout(to(out)?).stderr(to(err)?);
+        // The descriptors a process may have: read here, not in the child.
+        // SAFETY: a struct to fill.
+        let top = unsafe {
+            let mut l: libc::rlimit = std::mem::zeroed();
+            match libc::getrlimit(libc::RLIMIT_NOFILE, &mut l) {
+                0 => l.rlim_cur.clamp(3, 65_536) as libc::c_int,
+                _ => 1024,
+            }
+        };
+        // SAFETY: async-signal-safe calls in the child before exec. Close on
+        // exec, not now: std's own exec-error pipe stays open until then.
+        unsafe {
+            cmd.pre_exec(move || {
+                if libc::setsid() < 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                #[cfg(target_os = "linux")]
+                let done = libc::syscall(libc::SYS_close_range, 3u32, u32::MAX, libc::CLOSE_RANGE_CLOEXEC) == 0;
+                #[cfg(not(target_os = "linux"))]
+                let done = false;
+                if !done {
+                    for fd in 3..top {
+                        libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC);
+                    }
+                }
+                Ok(())
+            });
+        }
+        cmd.spawn().map(|child| Detached { child })
+    }
+    #[cfg(windows)]
+    {
+        const BREAKAWAY: u32 = windows_sys::Win32::System::Threading::CREATE_BREAKAWAY_FROM_JOB;
+        apart::spawn(cmd, out, err, BREAKAWAY).or_else(|_| apart::spawn(cmd, out, err, 0))
+    }
+}
+
+#[cfg(windows)]
+mod apart {
+    use super::Detached;
+    use std::ffi::OsStr;
+    use std::io;
+    use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Foundation::{CloseHandle, DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE};
+    use windows_sys::Win32::System::Threading::*;
+
+    /// One argument as the C runtime reads it back (pure).
+    pub(super) fn quote(a: &OsStr) -> Vec<u16> {
+        let a: Vec<u16> = a.encode_wide().collect();
+        let (q, bs) = (u16::from(b'"'), u16::from(b'\\'));
+        if !a.is_empty() && !a.iter().any(|&c| c == q || c == u16::from(b' ') || c == u16::from(b'\t')) {
+            return a;
+        }
+        let (mut out, mut run) = (vec![q], 0);
+        for &c in &a {
+            if c == bs {
+                run += 1;
+            } else {
+                // Backslashes before a quote are doubled, and the quote escaped.
+                out.extend(std::iter::repeat_n(bs, if c == q { run * 2 + 1 } else { run }));
+                out.push(c);
+                run = 0;
+            }
+        }
+        out.extend(std::iter::repeat_n(bs, run * 2));
+        out.push(q);
+        out
+    }
+
+    /// `cmd`'s environment block: this process's, with `cmd`'s changes (pure
+    /// but for reading the environment).
+    fn environment(cmd: &std::process::Command) -> Vec<u16> {
+        let mut vars: std::collections::BTreeMap<String, (std::ffi::OsString, std::ffi::OsString)> =
+            std::env::vars_os().map(|(k, v)| (k.to_string_lossy().to_uppercase(), (k, v))).collect();
+        for (k, v) in cmd.get_envs() {
+            let key = k.to_string_lossy().to_uppercase();
+            match v {
+                Some(v) => vars.insert(key, (k.to_owned(), v.to_owned())),
+                None => vars.remove(&key),
+            };
+        }
+        let mut block: Vec<u16> = vars
+            .values()
+            .flat_map(|(k, v)| k.encode_wide().chain([u16::from(b'=')]).chain(v.encode_wide()).chain([0]))
+            .collect();
+        block.push(0);
+        block
+    }
+
+    /// Handles made inheritable for one start, closed after it.
+    struct Given(Vec<HANDLE>);
+
+    impl Drop for Given {
+        fn drop(&mut self) {
+            for h in &self.0 {
+                // SAFETY: duplicates made for this start, closed once.
+                unsafe { CloseHandle(*h) };
+            }
+        }
+    }
+
+    pub(super) fn spawn(
+        cmd: &std::process::Command,
+        out: Option<&std::fs::File>,
+        err: Option<&std::fs::File>,
+        more: u32,
+    ) -> io::Result<Detached> {
+        let mut line = quote(cmd.get_program());
+        for a in cmd.get_args() {
+            line.push(u16::from(b' '));
+            line.extend(quote(a));
+        }
+        line.push(0);
+        let env = environment(cmd);
+        let dir: Option<Vec<u16>> = cmd.get_current_dir().map(|d| d.as_os_str().encode_wide().chain([0]).collect());
+        // The only handles it gets: inheritable copies of `out` and `err`, named in its list.
+        let mut given = Given(vec![]);
+        let mut give = |f: Option<&std::fs::File>| -> io::Result<HANDLE> {
+            let Some(f) = f else { return Ok(std::ptr::null_mut()) };
+            let mut h: HANDLE = std::ptr::null_mut();
+            // SAFETY: the file's live handle, copied into this process, inheritable.
+            let made = unsafe {
+                let me = GetCurrentProcess();
+                DuplicateHandle(me, f.as_raw_handle(), me, &mut h, 0, 1, DUPLICATE_SAME_ACCESS)
+            };
+            if made == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            given.0.push(h);
+            Ok(h)
+        };
+        let (o, e) = (give(out)?, give(err)?);
+        // SAFETY: zeroed is a valid empty STARTUPINFOEXW and PROCESS_INFORMATION.
+        let (mut si, mut pi): (STARTUPINFOEXW, PROCESS_INFORMATION) =
+            unsafe { (std::mem::zeroed(), std::mem::zeroed()) };
+        si.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
+        si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+        (si.StartupInfo.hStdOutput, si.StartupInfo.hStdError) = (o, e);
+        let mut list = vec![0u8; 0];
+        let flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_UNICODE_ENVIRONMENT | more;
+        if !given.0.is_empty() {
+            let mut size = 0;
+            // SAFETY: asks the size only.
+            unsafe { InitializeProcThreadAttributeList(std::ptr::null_mut(), 1, 0, &mut size) };
+            list = vec![0u8; size];
+            si.lpAttributeList = list.as_mut_ptr().cast();
+            // SAFETY: a buffer of the size asked; the handle list outlives the start.
+            let set = unsafe {
+                InitializeProcThreadAttributeList(si.lpAttributeList, 1, 0, &mut size) != 0
+                    && UpdateProcThreadAttribute(
+                        si.lpAttributeList,
+                        0,
+                        PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
+                        given.0.as_ptr().cast(),
+                        std::mem::size_of_val(given.0.as_slice()),
+                        std::ptr::null_mut(),
+                        std::ptr::null(),
+                    ) != 0
+            };
+            if !set {
+                return Err(io::Error::last_os_error());
+            }
+        }
+        let extended = if list.is_empty() { 0 } else { EXTENDED_STARTUPINFO_PRESENT };
+        // SAFETY: NUL-ended line, block and folder that outlive the call; only
+        // the listed handles are inherited (none when there is no list).
+        let ok = unsafe {
+            CreateProcessW(
+                std::ptr::null(),
+                line.as_mut_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                i32::from(!given.0.is_empty()),
+                flags | extended,
+                env.as_ptr().cast(),
+                dir.as_ref().map_or(std::ptr::null(), |d| d.as_ptr()),
+                &si.StartupInfo,
+                &mut pi,
+            )
+        };
+        let said = io::Error::last_os_error();
+        if !list.is_empty() {
+            // SAFETY: initialized above.
+            unsafe { DeleteProcThreadAttributeList(si.lpAttributeList) };
+        }
+        if ok == 0 {
+            return Err(said);
+        }
+        // SAFETY: the new thread's handle, not used.
+        unsafe { CloseHandle(pi.hThread) };
+        Ok(Detached { handle: pi.hProcess, pid: pi.dwProcessId })
+    }
+
+    #[test]
+    fn an_argument_reads_back_as_it_was() {
+        let q = |a: &str| String::from_utf16(&quote(OsStr::new(a))).unwrap();
+        assert_eq!(q(r"C:\a\b.exe"), r"C:\a\b.exe");
+        assert_eq!(q(""), r#""""#);
+        assert_eq!(q(r"C:\a b\"), r#""C:\a b\\""#);
+        assert_eq!(q(r#"say "hi"\"#), r#""say \"hi\"\\""#);
+        assert_eq!(q(r#"a\"b"#), r#""a\\\"b""#);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A pipe this process was given inheritable (cargo's stdout, in a
+    /// test) ends for its reader although a detached child still runs.
+    #[test]
+    fn a_detached_child_holds_none_of_this_processs_handles() {
+        let (mut r, w) = std::io::pipe().unwrap();
+        #[cfg(unix)]
+        // SAFETY: this pipe's live descriptor; only its close-on-exec flag changes.
+        unsafe {
+            libc::fcntl(std::os::fd::AsRawFd::as_raw_fd(&w), libc::F_SETFD, 0)
+        };
+        #[cfg(windows)]
+        // SAFETY: this pipe's live handle; only its inherit flag changes.
+        unsafe {
+            use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
+            SetHandleInformation(std::os::windows::io::AsRawHandle::as_raw_handle(&w), HANDLE_FLAG_INHERIT, 1)
+        };
+        let mut cmd = std::process::Command::new(if cfg!(windows) { "ping" } else { "sleep" });
+        cmd.args(if cfg!(windows) { &["-n", "30", "127.0.0.1"][..] } else { &["30"][..] });
+        let log = tempfile::tempfile().unwrap();
+        let mut child = spawn_detached(&mut cmd, Some(&log), Some(&log)).unwrap();
+        drop(w);
+        let (to, read) = std::sync::mpsc::channel();
+        std::thread::spawn(move || to.send(std::io::Read::read_to_end(&mut r, &mut vec![]).is_ok()));
+        let ended = read.recv_timeout(Duration::from_secs(10));
+        assert_eq!(child.try_wait().unwrap(), None, "it still runs");
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert_eq!(ended, Ok(true), "the reader saw the pipe end while the child ran");
+    }
 
     fn split(chunks: &[&[u8]]) -> Vec<String> {
         let (mut s, mut got) = (Splitter::default(), vec![]);

@@ -1030,6 +1030,17 @@ version may break things.
   resource file itself (`rc`'s `.res`), which MSVC's linker takes as it
   is. A cross build from Linux, or a MinGW toolchain, still uses
   `windres`.
+- A program aio-rs starts to outlive it (`ax start`, `ax ui`, `ax dev
+  --detach`, `ax dev --warm`, the update helper and relaunch, the warm
+  test browser, an armed on-exit command) is started apart by one
+  helper: its own session or, on Windows, its own group with no
+  console and out of the job where the job lets it, and none of the
+  starter's handles but its log. On Windows `std` passes every
+  inheritable handle: a browser or app holding the pipe a parent reads
+  (cargo's to a test, as `ax test` reads cargo) kept that reader waiting
+  until it quit (`ax test` hung ~5 minutes). A test checks a pipe given
+  inheritable still ends for its reader while such a child runs.
+
 - A page's synced copy (`aio::sync::Remote` in the web build) ignored
   `[client] retention`: its full queue always refused. It keeps the same
   rule as a native copy now (one function decides for both), with the

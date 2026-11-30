@@ -794,11 +794,9 @@ fn swap_helper(
     };
     let err = std::fs::OpenOptions::new().create(true).append(true).open(log)?;
     let mut cmd = crate::swap::command(&helper, &plan)?;
-    cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(err);
-    detach(&mut cmd);
     let ready = dir.join(crate::swap::READY);
     _ = std::fs::remove_file(&ready);
-    helper_up(cmd.spawn()?, &ready, HELPER_UP)
+    helper_up(detach(&mut cmd, Some(&err))?, &ready, HELPER_UP)
 }
 
 /// How long the new version's binary has to start as the swap helper.
@@ -807,7 +805,7 @@ const HELPER_UP: Duration = Duration::from_secs(20);
 /// The helper `child` said it is up (`ready`) within `wait`. The helper is
 /// the new version's binary: one that dies before (a crash at its start,
 /// a library missing) can't swap, so the old app must not exit for it.
-fn helper_up(mut child: std::process::Child, ready: &Path, wait: Duration) -> io::Result<()> {
+fn helper_up(mut child: aio::process::Detached, ready: &Path, wait: Duration) -> io::Result<()> {
     let end = std::time::Instant::now() + wait;
     while !ready.exists() {
         if let Some(st) = child.try_wait()? {
@@ -860,12 +858,8 @@ fn spawn_helper(
         .arg(&parent)
         .arg(dir)
         .args([to, from, bin, &ticks, &running.map_or(String::new(), |p| p.to_string())])
-        .args(args)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(err);
-    detach(&mut cmd);
-    cmd.spawn().map(drop)
+        .args(args);
+    detach(&mut cmd, Some(&err)).map(drop)
 }
 
 /// `current` → `versions/<version>`, in one rename.
@@ -916,39 +910,21 @@ fn second_start(dir: &Path, version: &str) -> io::Result<Option<String>> {
     Ok(Some(from))
 }
 
-/// A child that outlives this app: its own session (Unix), no console
-/// (Windows), none of its descriptors (`swap::inherit_none`), and no wait
-/// for this process ([`RELAUNCH`]).
-fn detach(cmd: &mut Command) {
+/// A child that outlives this app ([`aio::process::spawn_detached`]: its
+/// own session, no console, none of this app's handles, its errors into
+/// `err`), and no wait for this process ([`RELAUNCH`]).
+fn detach(cmd: &mut Command, err: Option<&std::fs::File>) -> io::Result<aio::process::Detached> {
     cmd.env_remove(RELAUNCH);
-    crate::swap::inherit_none(cmd);
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        // SAFETY: setsid in the child before exec.
-        unsafe {
-            cmd.pre_exec(|| if libc::setsid() < 0 { Err(io::Error::last_os_error()) } else { Ok(()) });
-        }
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const DETACHED_PROCESS: u32 = 0x8;
-        const CREATE_NEW_PROCESS_GROUP: u32 = 0x200;
-        cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
-    }
+    aio::process::spawn_detached(cmd, None, err)
 }
 
 /// Start this app again once this process is gone: same binary, arguments
 /// and folder. That start installs what is staged.
 fn relaunch() -> io::Result<()> {
     let mut cmd = Command::new(appimage().map_or_else(std::env::current_exe, Ok)?);
-    cmd.args(std::env::args_os().skip(1))
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
-    detach(&mut cmd);
-    cmd.env(RELAUNCH, std::process::id().to_string()).spawn().map(drop)
+    // Apart, as [`detach`], but told to wait for this process.
+    cmd.args(std::env::args_os().skip(1)).env(RELAUNCH, std::process::id().to_string());
+    aio::process::spawn_detached(&mut cmd, None, None).map(drop)
 }
 
 /// The window opened: a new version claims its first boot, then the
@@ -2303,7 +2279,9 @@ mod tests {
     fn the_old_app_exits_only_once_the_new_versions_helper_is_up() {
         let d = tempfile::tempdir().unwrap();
         let ready = d.path().join(crate::swap::READY);
-        let sh = |script: &str| Command::new("/bin/sh").args(["-c", script]).spawn().unwrap();
+        let sh = |script: &str| {
+            aio::process::spawn_detached(Command::new("/bin/sh").args(["-c", script]), None, None).unwrap()
+        };
         let up = sh(&format!("sleep 0.2; touch '{}'; sleep 1", ready.display()));
         assert!(helper_up(up, &ready, Duration::from_secs(5)).is_ok());
         std::fs::remove_file(&ready).unwrap();

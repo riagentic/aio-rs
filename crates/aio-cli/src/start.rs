@@ -8,7 +8,7 @@
 use crate::display::Choice;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 type Out = Result<String, String>;
@@ -107,21 +107,21 @@ pub fn record(logs: &Path) -> Option<Value> {
     serde_json::from_slice(&std::fs::read(logs.join(RECORD)).ok()?).ok()
 }
 
-/// What starts `bin` detached: nothing of the caller's terminal, its own
-/// process group (a Ctrl-C there doesn't reach it), output into `log`.
-pub(crate) fn command(bin: &Path, args: &[String], log: &Path, display: Option<&str>) -> Result<Command, String> {
+/// What starts `bin`, and `log`, made new for its output: started by
+/// [`aio::process::spawn_detached`], nothing of the caller's terminal
+/// reaches it (a Ctrl-C there, a pipe it was given).
+pub(crate) fn command(
+    bin: &Path,
+    args: &[String],
+    log: &Path,
+    display: Option<&str>,
+) -> Result<(Command, std::fs::File), String> {
     let out = std::fs::File::create(log).map_err(|e| format!("{}: {e}", log.display()))?;
-    let err = out.try_clone().map_err(|e| e.to_string())?;
     let mut cmd = Command::new(bin);
-    cmd.args(args).stdin(Stdio::null()).stdout(out).stderr(err);
+    cmd.args(args);
     crate::display::onto(&mut cmd, display);
     aio::lifecycle::scrub(&mut cmd, true);
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
-    #[cfg(windows)]
-    // DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP.
-    std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0000_0008 | 0x0000_0200);
-    Ok(cmd)
+    Ok((cmd, out))
 }
 
 /// Put `cmd`'s window where `place` decided: a nested display brings its own
@@ -217,7 +217,7 @@ pub fn run(t: &crate::target::Target, bin: &Path, args: &[String], asked: Option
     let since = now_ms();
     // `--cdp` is aio's: the app gets its port, not the flag (the record keeps it for a restart).
     let (app_args, cdp) = crate::cdp::take_flag(args)?;
-    let mut cmd = command(bin, &app_args, &log, display)?;
+    let (mut cmd, out) = command(bin, &app_args, &log, display)?;
     if let Some(n) = nested.as_mut() {
         // No private bus: handed to the app, it would outlive it.
         n.bus = None;
@@ -228,7 +228,8 @@ pub fn run(t: &crate::target::Target, bin: &Path, args: &[String], asked: Option
     if let Some(p) = cdp {
         cmd.env("AIORT_CDP", p.to_string());
     }
-    let mut child = cmd.spawn().map_err(|e| format!("can't start {}: {e}", bin.display()))?;
+    let mut child = aio::process::spawn_detached(&mut cmd, Some(&out), Some(&out))
+        .map_err(|e| format!("can't start {}: {e}", bin.display()))?;
     let pid = child.id();
     use std::io::IsTerminal;
     let user = ["USER", "USERNAME"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()));
@@ -293,7 +294,7 @@ pub fn run(t: &crate::target::Target, bin: &Path, args: &[String], asked: Option
 
 /// Wait for `child` in the background once it is the app's own: a
 /// long-lived ax (`ax watch`, `ax control`) leaves no zombie per restart.
-fn reap(mut child: std::process::Child) {
+fn reap(mut child: aio::process::Detached) {
     std::thread::spawn(move || child.wait());
 }
 
@@ -414,7 +415,7 @@ mod tests {
     fn a_start_on_a_display_it_did_not_make_is_still_contained() {
         let dir = tempfile::tempdir().unwrap();
         let log = dir.path().join("start.log");
-        let mut cmd = command(Path::new("/bin/true"), &[], &log, Some(":9")).unwrap();
+        let (mut cmd, _) = command(Path::new("/bin/true"), &[], &log, Some(":9")).unwrap();
         drop(std::fs::File::open(&log));
         put_display(&mut cmd, &Choice::Named(":9".into()), None, None);
         assert!(

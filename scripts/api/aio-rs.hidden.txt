@@ -821,6 +821,11 @@ aio::prelude::Cx::reply: fn reply(&self) -> Option<crate::answer::Reply>
 aio::prelude::Cx::then: fn then<T: crate::Cell>(&self, effect: crate::Effect<T>)
 aio::prelude::Hidden::conceal: fn conceal(&mut self, name: &'static str)
 aio::prelude::Hidden::name: fn name(&mut self, name: &'static str)
+aio::process::Detached::id: fn id(&self) -> u32
+aio::process::Detached::kill: fn kill(&mut self) -> io::Result<()>
+aio::process::Detached::try_wait: fn try_wait(&mut self) -> io::Result<Option<ExitStatus>>
+aio::process::Detached::wait: fn wait(&mut self) -> io::Result<ExitStatus>
+aio::process::spawn_detached: fn spawn_detached(cmd: &mut std::process::Command, out: Option<&std::fs::File>, err: Option<&std::fs::File>) -> io::Result<Detached>
 aio::refused: fn refused(method: &str, e: &Rejected)
 aio::ret: fn ret<R: Serialize>(r: Result<R>) -> Result<serde_json::Value>
 aio::route::fields_are_params: const fn fields_are_params(pattern: &str, fields: &[&str]) -> bool
@@ -1061,6 +1066,7 @@ struct aio::kit::travel::TimeTravelPanelProps
 struct aio::kit::travel::TimeTravelPanelPropsBuilder<__R0>
 struct aio::kit::travel::Travel
 struct aio::kit::ucd::Prop
+struct aio::process::Detached
 struct aio::route::HostBack
 struct aio::ui::Nudge
 struct aio::ui::Parts<T>

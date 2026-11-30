@@ -122,8 +122,8 @@ pub fn open(window: bool, browser: bool) -> Result<String, String> {
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let log = std::env::temp_dir().join(format!("aio-ui-{}.log", std::process::id()));
-    let mut cmd = crate::start::command(&exe, &["ui".into(), "--window".into()], &log, None)?;
-    let child = cmd.spawn().map_err(|e| format!("ax ui: {e}"))?;
+    let (mut cmd, out) = crate::start::command(&exe, &["ui".into(), "--window".into()], &log, None)?;
+    let child = aio::process::spawn_detached(&mut cmd, Some(&out), Some(&out)).map_err(|e| format!("ax ui: {e}"))?;
     Ok(format!("ax ui opened (pid {}); its log: {}", child.id(), log.display()))
 }
 

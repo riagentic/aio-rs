@@ -248,12 +248,10 @@ fn start_on_exit() {
 fn start_on_exit() {
     let Some(p) = ON_EXIT.get().filter(|_| ARMED.load(Relaxed)) else { return };
     let Ok(out) = std::fs::File::create(&p.run.log) else { return };
-    let Ok(err) = out.try_clone() else { return };
     let mut cmd = Command::new(&p.run.program);
-    cmd.args(&p.run.args).current_dir(&p.run.cwd).stdin(Stdio::null()).stdout(out).stderr(err);
-    // CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS: the console closing leaves it.
-    std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x200 | 0x8);
-    _ = cmd.spawn();
+    cmd.args(&p.run.args).current_dir(&p.run.cwd);
+    // Apart: the console closing leaves it.
+    _ = aio::process::spawn_detached(&mut cmd, Some(&out), Some(&out));
 }
 
 /// Windows: a console's Ctrl-C, Ctrl-Break or closing: the armed

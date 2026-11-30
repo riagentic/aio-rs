@@ -463,19 +463,10 @@ mod warm {
             .envs(home)
             .env("AIO_TEST_SERVE", &at)
             .env("AIO_TEST_IDLE", IDLE.to_string())
-            .env_remove("ELECTRON_RUN_AS_NODE")
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null());
-        // Its own group: a Ctrl-C at the test's terminal is the test's, not its.
-        #[cfg(unix)]
-        std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
-        // No console, its own group, and out of the job cargo kills its
-        // tests with, if it may.
-        #[cfg(windows)]
-        let spawned = detached::spawn(&cmd, 0x8 | 0x200 | 0x0100_0000).or_else(|_| detached::spawn(&cmd, 0x8 | 0x200));
-        #[cfg(unix)]
-        let spawned = cmd.spawn();
+            .env_remove("ELECTRON_RUN_AS_NODE");
+        // Apart from the test: a Ctrl-C at its terminal is the test's, and
+        // no pipe the test was given (cargo's) waits for the browser to quit.
+        let spawned = crate::process::spawn_detached(&mut cmd, None, None);
         let mut child = spawned.map_err(|e| format!("{} did not start: {e}", exe.display()))?;
         let until = std::time::Instant::now() + super::wait();
         loop {
@@ -491,132 +482,6 @@ mod warm {
                 return Err("it did not come up".into());
             }
             std::thread::sleep(Duration::from_millis(10));
-        }
-    }
-
-    /// Windows: a browser started with no handle of this test's. `std`
-    /// would pass it every inheritable one, among them the pipe `ax test`
-    /// reads cargo through (cargo's own stdout, inherited down to the test),
-    /// and `ax test` would wait for the browser to quit.
-    #[cfg(windows)]
-    mod detached {
-        use std::ffi::OsStr;
-        use std::io;
-        use std::os::windows::ffi::OsStrExt;
-        use std::process::Command;
-        use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
-        use windows_sys::Win32::System::Threading::{
-            CREATE_UNICODE_ENVIRONMENT, CreateProcessW, INFINITE, PROCESS_INFORMATION, STARTUPINFOW, TerminateProcess,
-            WaitForSingleObject,
-        };
-
-        pub struct Proc(HANDLE);
-        // SAFETY: a kernel process handle, usable from any thread.
-        unsafe impl Send for Proc {}
-
-        impl Proc {
-            pub fn try_wait(&mut self) -> io::Result<Option<()>> {
-                // SAFETY: this live handle.
-                Ok((unsafe { WaitForSingleObject(self.0, 0) } == WAIT_OBJECT_0).then_some(()))
-            }
-            pub fn kill(&mut self) -> io::Result<()> {
-                // SAFETY: this live handle.
-                unsafe { TerminateProcess(self.0, 1) };
-                Ok(())
-            }
-            pub fn wait(&mut self) -> io::Result<()> {
-                // SAFETY: this live handle.
-                unsafe { WaitForSingleObject(self.0, INFINITE) };
-                Ok(())
-            }
-        }
-
-        impl Drop for Proc {
-            fn drop(&mut self) {
-                // SAFETY: closed once, here.
-                unsafe { CloseHandle(self.0) };
-            }
-        }
-
-        /// One argument as the C runtime reads it back (pure).
-        pub(super) fn quote(a: &OsStr) -> Vec<u16> {
-            let a: Vec<u16> = a.encode_wide().collect();
-            let (q, bs) = (u16::from(b'"'), u16::from(b'\\'));
-            if !a.is_empty() && !a.iter().any(|&c| c == q || c == u16::from(b' ') || c == u16::from(b'\t')) {
-                return a;
-            }
-            let (mut out, mut run) = (vec![q], 0);
-            for &c in &a {
-                if c == bs {
-                    run += 1;
-                } else {
-                    // Backslashes before a quote are doubled, and the quote escaped.
-                    out.extend(std::iter::repeat_n(bs, if c == q { run * 2 + 1 } else { run }));
-                    out.push(c);
-                    run = 0;
-                }
-            }
-            out.extend(std::iter::repeat_n(bs, run * 2));
-            out.push(q);
-            out
-        }
-
-        pub fn spawn(cmd: &Command, flags: u32) -> io::Result<Proc> {
-            let mut line = quote(cmd.get_program());
-            for a in cmd.get_args() {
-                line.push(u16::from(b' '));
-                line.extend(quote(a));
-            }
-            line.push(0);
-            let mut vars: std::collections::BTreeMap<String, (std::ffi::OsString, std::ffi::OsString)> =
-                std::env::vars_os().map(|(k, v)| (k.to_string_lossy().to_uppercase(), (k, v))).collect();
-            for (k, v) in cmd.get_envs() {
-                let key = k.to_string_lossy().to_uppercase();
-                match v {
-                    Some(v) => vars.insert(key, (k.to_owned(), v.to_owned())),
-                    None => vars.remove(&key),
-                };
-            }
-            let mut block: Vec<u16> = vec![];
-            for (k, v) in vars.values() {
-                block.extend(k.encode_wide().chain([u16::from(b'=')]).chain(v.encode_wide()).chain([0]));
-            }
-            block.push(0);
-            // SAFETY: zeroed is a valid empty STARTUPINFOW and PROCESS_INFORMATION.
-            let (mut si, mut pi): (STARTUPINFOW, PROCESS_INFORMATION) =
-                unsafe { (std::mem::zeroed(), std::mem::zeroed()) };
-            si.cb = std::mem::size_of::<STARTUPINFOW>() as u32;
-            // SAFETY: NUL-ended line and block that outlive the call; no handle inherited.
-            let ok = unsafe {
-                CreateProcessW(
-                    std::ptr::null(),
-                    line.as_mut_ptr(),
-                    std::ptr::null(),
-                    std::ptr::null(),
-                    0,
-                    flags | CREATE_UNICODE_ENVIRONMENT,
-                    block.as_ptr().cast(),
-                    std::ptr::null(),
-                    &si,
-                    &mut pi,
-                )
-            };
-            if ok == 0 {
-                return Err(io::Error::last_os_error());
-            }
-            // SAFETY: the new thread's handle, not used.
-            unsafe { CloseHandle(pi.hThread) };
-            Ok(Proc(pi.hProcess))
-        }
-
-        #[test]
-        fn an_argument_reads_back_as_it_was() {
-            let q = |a: &str| String::from_utf16(&quote(OsStr::new(a))).unwrap();
-            assert_eq!(q(r"C:\a\b.exe"), r"C:\a\b.exe");
-            assert_eq!(q(""), r#""""#);
-            assert_eq!(q(r"C:\a b\"), r#""C:\a b\\""#);
-            assert_eq!(q(r#"say "hi"\"#), r#""say \"hi\"\\""#);
-            assert_eq!(q(r#"a\"b"#), r#""a\\\"b""#);
         }
     }
 

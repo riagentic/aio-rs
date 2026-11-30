@@ -1923,22 +1923,11 @@ pub fn warm_in_background(dir: &Path, name: &str, log: &Path) -> Result<(), Stri
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
     let out = std::fs::File::create(log).map_err(|e| format!("{}: {e}", log.display()))?;
-    let err = out.try_clone().map_err(|e| e.to_string())?;
     let mut cmd = Command::new(std::env::current_exe().map_err(|e| e.to_string())?);
-    cmd.args(args).current_dir(dir).stdin(std::process::Stdio::null()).stdout(out).stderr(err);
-    detached(&mut cmd);
-    cmd.spawn().map(|_| ()).map_err(|e| format!("can't start ax {}: {e}", args.join(" ")))
-}
-
-/// `cmd` apart from this terminal: its own process group (Unix); on
-/// Windows its own group and no console (DETACHED_PROCESS), so neither a
-/// Ctrl-C nor the console closing reaches it.
-fn detached(cmd: &mut Command) {
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(cmd, 0);
-    // CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS.
-    #[cfg(windows)]
-    std::os::windows::process::CommandExt::creation_flags(cmd, 0x200 | 0x8);
+    cmd.args(args).current_dir(dir);
+    aio::process::spawn_detached(&mut cmd, Some(&out), Some(&out))
+        .map(drop)
+        .map_err(|e| format!("can't start ax {}: {e}", args.join(" ")))
 }
 
 /// The watcher's saves, passed on; a save of code (a `.rs` file or a
@@ -2236,9 +2225,8 @@ fn detach(name: &str, args: &[String], plan: Option<&aio::paths::Plan>) -> Resul
     let file = aio::paths::private_dir(logs)
         .and_then(|()| std::fs::File::create(&out))
         .map_err(|e| format!("{}: {e}", out.display()))?;
-    let err = file.try_clone().map_err(|e| e.to_string())?;
     let mut cmd = Command::new(std::env::current_exe().map_err(|e| e.to_string())?);
-    cmd.args(["dev", name]).args(args).stdin(std::process::Stdio::null()).stdout(file).stderr(err);
+    cmd.args(["dev", name]).args(args);
     if !args.iter().any(|a| a == "--display") {
         let asked = std::env::var("AIORT_DISPLAY").ok();
         let choice = crate::display::pick(asked.as_deref())?;
@@ -2249,19 +2237,11 @@ fn detach(name: &str, args: &[String], plan: Option<&aio::paths::Plan>) -> Resul
         };
         cmd.args(["--display", &word]);
     }
-    // Out of this terminal's process group: its Ctrl-C is not the session's.
-    #[cfg(unix)]
-    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const DETACHED_PROCESS: u32 = 0x8;
-        const CREATE_NEW_PROCESS_GROUP: u32 = 0x200;
-        cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
-    }
     // A failed build of an earlier session is not this one's.
     _ = std::fs::remove_file(logs.join(BUILD_LOG));
-    let mut child = cmd.spawn().map_err(|e| format!("can't start ax dev: {e}"))?;
+    // Apart from this terminal: its Ctrl-C is not the session's.
+    let mut child = aio::process::spawn_detached(&mut cmd, Some(&file), Some(&file))
+        .map_err(|e| format!("can't start ax dev: {e}"))?;
     // A first build may take minutes.
     let end = std::time::Instant::now() + Duration::from_secs(600);
     let up = || session(logs) && (aio::paths::running(&plan.data) || logs.join(BUILD_LOG).exists());
@@ -2739,12 +2719,15 @@ mod tests {
         let probe = |detach: bool| {
             let mut cmd = Command::new(std::env::current_exe().unwrap());
             cmd.args(["--exact", "dev::tests::console_probe"]).env("AX_CONSOLE_PROBE", &said);
-            match detach {
-                true => detached(&mut cmd),
+            let ok = match detach {
+                true => aio::process::spawn_detached(&mut cmd, None, None).unwrap().wait().unwrap().success(),
                 // A console of its own: this test's may have none (a CI runner).
-                false => _ = std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x10),
-            }
-            assert!(cmd.output().unwrap().status.success());
+                false => {
+                    std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x10);
+                    cmd.output().unwrap().status.success()
+                }
+            };
+            assert!(ok);
             std::fs::read_to_string(&said).unwrap()
         };
         assert_eq!(probe(true), "0", "detached: no console");
@@ -2754,13 +2737,15 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_warm_up_is_its_own_process_group() {
+        let d = tempfile::tempdir().unwrap();
+        let log = std::fs::File::create(d.path().join("out")).unwrap();
         let mut cmd = Command::new("sh");
-        cmd.args(["-c", "ps -o pgid= -p $$"]).stdout(std::process::Stdio::piped());
-        detached(&mut cmd);
-        let child = cmd.spawn().unwrap();
+        cmd.args(["-c", "ps -o pgid= -p $$"]);
+        let mut child = aio::process::spawn_detached(&mut cmd, Some(&log), None).unwrap();
         let pid = child.id().to_string();
-        let out = child.wait_with_output().unwrap();
-        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), pid, "the leader of its own group");
+        assert!(child.wait().unwrap().success());
+        let out = std::fs::read_to_string(d.path().join("out")).unwrap();
+        assert_eq!(out.trim(), pid, "the leader of its own group");
     }
 
     #[test]
