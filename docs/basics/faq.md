@@ -145,7 +145,7 @@ bug in this page: `ax feedback` says where to send it.
 | `ax lint` refuses a method | I/O, a clock, randomness or a thread in a method | `cx.now()`, `cx.id()`, `cx.rand()`; I/O in an effect |
 | state differs between runs, replay diverges | a `HashMap` in state (its order differs) | `BTreeMap`, or `aio::imbl::OrdMap` |
 | the app starts with no data | `[app] id` or a cell `id` was changed | ids are the data's identity: change them back |
-| `h.start()` on a `Handle` doesn't call the cell's `start` method | a `Handle`'s own methods (`start`, `state`, `call`, `listen`, `watch`…) come first | name the method apart (`begin`), or call it by name: `h.call("start", json!([]))` |
+| a method named `start` (or `pause`, `state`…) doesn't compile: "is also `aio::Handle::start`" | a `Handle`'s own methods take those names | name it apart and keep the name: `#[name("start")] pub fn start_game(..)` |
 | the state is back to its default after a restart | the cell has no `persist` | `#[cell(persist)]` |
 | the boot refuses: "the saved data has fields this build doesn't declare" | a field was removed or renamed, and the saved data still has it | removed: bump the cell's `version` ([dropping a field](../persistence/README.md#dropping-a-field)); renamed: bump `version` and give `migrate` ([persistence](../persistence/README.md#changing-the-shape)) |
 | an older build refuses to boot on the data | the data is from a newer build and doesn't fit this one (a newer build's data that fits boots, its extra fields kept) | run the newer build, or give this one a version past it with a `migrate` that converts it down |
