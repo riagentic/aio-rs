@@ -5,8 +5,10 @@
 #   sh install.sh                    (beside the release's files: offline)
 #   curl -fsSL <url>/install.sh | sh (AIO_DOWNLOAD=<url> for another url,
 #                                     or a folder holding the release's files)
-# ax goes where cargo puts what it installs ($CARGO_HOME/bin), then
-# `ax setup` checks and fetches what making apps needs.
+# ax goes where cargo puts what it installs ($CARGO_HOME/bin), with Rust
+# installed there first when it isn't (rustup, as https://rustup.rs does:
+# in the home, no sudo), then `ax setup` checks and fetches what making
+# apps needs, naming the system's C toolchain if it is missing.
 # All of it is in main(), called on the last line: a download cut short
 # is a syntax error, never the half of the script that came.
 set -eu
@@ -34,18 +36,33 @@ main() {
       ;;
   esac
   bin="${CARGO_HOME:-$HOME/.cargo}/bin"
+  tmp=$(mktemp -d)
+  new="$bin/.ax-new.$$"
+  trap 'rm -rf "$tmp" "$new"' EXIT
+  rustup_fix="install Rust (https://rustup.rs), then run this again"
   if [ ! -d "$bin" ]; then
-    echo "ax: no $bin: install Rust first (ax builds apps with cargo): curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh" >&2
-    exit 1
+    echo "ax: installing Rust, which every app builds with (rustup, into your home; no sudo)..." >&2
+    curl --proto '=https' --tlsv1.2 -sSf -o "$tmp/rustup-init.sh" https://sh.rustup.rs || {
+      echo "ax: could not get Rust's installer; $rustup_fix" >&2
+      exit 1
+    }
+    sh "$tmp/rustup-init.sh" -y --profile minimal || {
+      echo "ax: Rust's installer failed; $rustup_fix" >&2
+      exit 1
+    }
+    [ -d "$bin" ] || {
+      echo "ax: Rust's installer made no $bin; $rustup_fix" >&2
+      exit 1
+    }
   fi
+  # This run finds what it installed (a new terminal does: rustup's PATH line).
+  PATH="$bin:$PATH"
+  export PATH
   file="aio-rs-$version-$triple.tar.gz"
   # Run beside the release's files, it takes them (the pinned url is for curl | sh).
   if [ -z "${AIO_DOWNLOAD:-}" ] && [ -f "$here/$file" ]; then
     base=$here
   fi
-  tmp=$(mktemp -d)
-  new="$bin/.ax-new.$$"
-  trap 'rm -rf "$tmp" "$new"' EXIT
   case "$base" in
     http://* | https://* | file://*) curl -fsSL -o "$tmp/$file" "$base/$file" ;;
     *) cp "$base/$file" "$tmp/$file" ;;

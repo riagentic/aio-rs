@@ -4,8 +4,10 @@
 #   powershell -ExecutionPolicy Bypass -File install.ps1   (beside the release's files: offline)
 #   irm <url>/install.ps1 | iex                            (aio's one line)
 #   $env:AIO_DOWNLOAD = '<url>' first for another url, or a folder holding the release's files
-# ax goes where cargo puts what it installs ($env:CARGO_HOME\bin), then
-# `ax setup` checks and fetches what making apps needs. A failure throws:
+# ax goes where cargo puts what it installs ($env:CARGO_HOME\bin), with Rust
+# installed there first when it isn't (rustup-init, as https://rustup.rs
+# does: for this user, no administrator), then `ax setup` checks and fetches
+# what making apps needs, naming the C++ build tools if they are missing. A failure throws:
 # under iex the window stays open, under -File the exit code is 1.
 function Install-Ax {
   $ErrorActionPreference = 'Stop'
@@ -21,7 +23,23 @@ function Install-Ax {
   if (-not $want) { throw "ax: no prebuilt aio-rs $version for Windows $triple; $sourceBuild" }
   $cargo = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
   $bin = Join-Path $cargo 'bin'
-  if (-not (Test-Path $bin)) { throw "ax: no ${bin}: install Rust first (ax builds apps with cargo): winget install Rustlang.Rustup" }
+  $rustupFix = 'install Rust (winget install Rustlang.Rustup), then run this again'
+  if (-not (Test-Path $bin)) {
+    Write-Host 'ax: installing Rust, which every app builds with (rustup, for this user; no administrator)...'
+    $init = Join-Path ([IO.Path]::GetTempPath()) ("rustup-init-" + [Guid]::NewGuid() + ".exe")
+    try {
+      Invoke-WebRequest -UseBasicParsing -Uri 'https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe' -OutFile $init
+      & $init -y --profile minimal
+      if ($LASTEXITCODE -ne 0) { throw "it exited with $LASTEXITCODE" }
+    } catch {
+      throw "ax: Rust's installer failed ($($_.Exception.Message)); $rustupFix"
+    } finally {
+      Remove-Item -Force $init -ErrorAction SilentlyContinue
+    }
+    if (-not (Test-Path $bin)) { throw "ax: Rust's installer made no ${bin}; $rustupFix" }
+  }
+  # This run finds what it installed (a new terminal does: rustup sets the user's PATH).
+  $env:PATH = "$bin;$env:PATH"
   $file = "aio-rs-$version-$triple.zip"
   # Run beside the release's files, it takes them (the pinned url is for a download).
   if (-not $env:AIO_DOWNLOAD -and $here -and (Test-Path (Join-Path $here $file))) { $base = $here }

@@ -6,7 +6,9 @@ ax build`), how to install `ax`, and how to take it away again.
 ## 1. Rust and a C toolchain
 
 `ax` builds every app with cargo, and SQLite and ring compile from C, so
-both come first:
+both are needed. The prebuilt install below installs Rust itself when it
+isn't there (rustup, into the home, no sudo or administrator); the C
+toolchain is the system's, so `ax setup` names its install line:
 
 | | Linux | macOS | Windows |
 |---|---|---|---|
@@ -44,7 +46,12 @@ Each archive's SHA-256 is pinned in the installer and checked before
 anything is unpacked or run: a wrong checksum installs nothing and says
 so. A platform with no prebuilt `ax` or a failed download installs nothing
 and prints the source build instead. The script runs only once all of it
-has come: a download cut short runs nothing. Then it runs `ax setup`.
+has come: a download cut short runs nothing. With no `$CARGO_HOME/bin`
+it first installs Rust as https://rustup.rs does (`rustup-init -y
+--profile minimal`: for this user, rustup's `PATH` line for new
+terminals), so one line sets a machine up. Then it runs `ax setup`, which
+names the C toolchain's install line if it is missing (a system package:
+never installed by ax).
 
 **Offline, or air-gapped:** copy the release's files (the archives,
 `install.sh`, `install.ps1`) to a folder on the machine and run the

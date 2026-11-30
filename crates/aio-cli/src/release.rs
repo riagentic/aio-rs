@@ -2208,9 +2208,34 @@ mod tests {
         let cut = sh.find("tar -xzf").unwrap();
         let (ok, installed, said) = piped(&sh.as_bytes()[..cut], &rel);
         assert!(!ok && !installed, "a download cut short runs nothing: {said}");
+        // No Rust: rustup's installer (a fake curl hands one over) runs first,
+        // into the home; one that makes no cargo folder stops the install.
         std::fs::remove_dir_all(home.join(".cargo")).unwrap();
-        let (ok, said) = install(&sha);
-        assert!(!ok && said.contains("install Rust first"), "{said}");
+        let tools = d.path().join("tools");
+        std::fs::create_dir_all(&tools).unwrap();
+        let curl = tools.join("curl");
+        let rustup = |makes: &str| {
+            let init = format!("mkdir -p \"$HOME/.cargo/{makes}\"; echo \"$*\" > \"$HOME/rustup-said\"");
+            let fake = format!("#!/bin/sh\nwhile [ \"$1\" != -o ]; do shift; done\nprintf '%s\\n' '{init}' > \"$2\"\n");
+            std::fs::write(&curl, fake).unwrap();
+            std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o700)).unwrap();
+            let path = format!("{}:{}", tools.display(), std::env::var("PATH").unwrap_or_default());
+            let o = std::process::Command::new("sh")
+                .arg(rel.join("install.sh"))
+                .env("HOME", &home)
+                .env("PATH", path)
+                .env_remove("CARGO_HOME")
+                .env_remove("AIO_DOWNLOAD")
+                .output()
+                .unwrap();
+            (o.status.success(), String::from_utf8_lossy(&o.stderr).into_owned())
+        };
+        let (ok, said) = rustup("elsewhere");
+        assert!(!ok && said.contains("made no") && !bin.join("ax").exists(), "{said}");
+        std::fs::remove_dir_all(home.join(".cargo")).unwrap();
+        let (ok, said) = rustup("bin");
+        assert!(ok && said.contains("installing Rust") && bin.join("ax").exists(), "{said}");
+        assert_eq!(std::fs::read_to_string(home.join("rustup-said")).unwrap(), "-y --profile minimal\n");
     }
 
     #[test]

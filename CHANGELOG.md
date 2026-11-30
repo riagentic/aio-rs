@@ -596,6 +596,11 @@ version may break things.
   made before is kept (the installs need it), and each release build
   says what it costs, with the fix while the app has no users yet
   ([signing](docs/build/targets.md#identity-and-signing)).
+- The prebuilt installers (`install.sh`, `install.ps1`) install Rust when
+  there is none (rustup, as https://rustup.rs does: into the home, no sudo
+  or administrator), where they stopped with "install Rust first": one
+  line sets a machine up, as aio's installs Deno. The C toolchain stays
+  the system's: `ax setup` names its install line.
 - `ax dev <app> --warm` (what `ax setup` and `ax create` run, and a
   session that ends behind) builds what `ax test` runs too: aio-rs with
   its test kit is another build of it, so a new app's first `ax test`
