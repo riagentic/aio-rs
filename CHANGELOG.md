@@ -641,7 +641,9 @@ version may break things.
   takes a `u64`. Past 2^32 scripts the `u32` counter wrapped to 0, the id
   of a script that keeps no reply. They go to the page as LEB128 and come
   back as an `f64`, as node ids do; the web build is 155 bytes smaller.
-- **Breaking:** `aio::patch::js_number` is `aio::compat::js::number`.
+- `aio::patch::js_number` is `aio::compat::js::number`. The old path
+  still builds through 0.6, deprecated (its warning names the new one;
+  `ax pin` and `ax lint --from 0.5.0 --fix` rewrite it), and goes in 0.7.0.
 - **Breaking:** public types grew. `aio_shell::guest::PERMISSIONS` is a
   `[&str; 15]` (`"camera"` and `"microphone"` added): code that names its
   length writes `&[&str]`. A struct literal naming every field of

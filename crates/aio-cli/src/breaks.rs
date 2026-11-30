@@ -1065,7 +1065,7 @@ mod tests {
     const TODO: &str = "https://github.com/riagentic/aio-rs/blob/main/docs/migration/0.5-to-0.6.md";
 
     /// The newest release's rows name this aio-rs's API as it is: a moved
-    /// item is gone and its new path there, a changed one still there.
+    /// item's new path is there, a changed one still is.
     #[test]
     fn the_rows_name_the_api_as_it_is() {
         // Built in, so the test runs where the checkout isn't (a Windows machine).
@@ -1096,7 +1096,8 @@ mod tests {
         assert!(pages.iter().any(|(p, text)| *p == last.page && !text.is_empty()), "{}: no page", last.page);
         for b in last.breaks {
             match b.fix {
-                Fix::Path(to) => assert!(!api.contains(b.item) && api.contains(to), "{}", b.item),
+                // The old path may stay a minor, deprecated.
+                Fix::Path(to) => assert!(api.contains(to), "{}", b.item),
                 Fix::Todo => {}
                 _ => assert!(api.contains(b.item), "{}", b.item),
             }

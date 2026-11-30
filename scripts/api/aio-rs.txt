@@ -1875,6 +1875,7 @@ aio::patch::apply: fn apply(v: &mut serde_json::Value, ops: &[Op]) -> Result<(),
 aio::patch::diff: fn diff(old: &serde_json::Value, new: &serde_json::Value) -> Vec<Op>
 aio::patch::digest: fn digest(v: &serde_json::Value) -> String
 aio::patch::js_digest: fn js_digest(v: &serde_json::Value) -> String
+aio::patch::js_number: fn js_number(x: f64) -> String
 aio::patch::said: fn said(old: &serde_json::Value, ops: &[Op]) -> String
 aio::paths::AppDirs.cache: std::path::PathBuf
 aio::paths::AppDirs.data: std::path::PathBuf

@@ -11,6 +11,16 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+/// `x` as JavaScript's `String(x)` writes it: [`crate::compat::js::number`],
+/// by its 0.5 path.
+#[deprecated(
+    since = "0.6.0",
+    note = "it is aio::compat::js::number (`ax lint --from 0.5.0 --fix` rewrites it); this path goes in 0.7.0"
+)]
+pub fn js_number(x: f64) -> String {
+    crate::compat::js::number(x)
+}
+
 /// One step of a path: an object key or an array index.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
