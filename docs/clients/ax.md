@@ -1492,11 +1492,14 @@ ax shot notes after-import.png
 ### `ax testgen`
 
 ```text
-ax testgen <app> [--out file] [--cdp port] [--window n] [--wait-client ms]
+ax testgen <app> [--out file] [--root Component] [--cdp port] [--window n] [--wait-client ms]
 ```
 
 A typed name table of what the window shows, for the app's UI tests (aio's
-`am testgen`): a `&str` const per `data-t` handle and auto name, and a
+`am testgen`). With the app running it reads its window as it is now (the
+screen you drove it to); with none running it mounts `--root` (default
+`App`) alone in TestUi on fresh cells, by a test of the app's written for
+the run, as aio renders it headlessly. A `&str` const per `data-t` handle and auto name, and a
 module per handle with the names inside it (`ui_names::row_1::DeleteButton`
 is `"row-1/DeleteButton"`). A test takes it with `mod ui_names;` and
 writes `ui.click(ui_names::SaveButton)`; after a UI change run it again,

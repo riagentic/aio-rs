@@ -751,7 +751,7 @@ the process: drive its page over the DevTools protocol.
 |---|---|
 | happy-dom, no layout | a real engine: `rect`, `style`, `shot` and scrolling measure for real |
 | `ui.App.SaveButton.click()` (a proxy) | `ui.click("SaveButton")`: names are strings, checked when the test runs |
-| `am testgen` typed clients | `ax testgen <app>`: a Rust name table, a renamed element a compile error ([ax](../clients/ax.md#ax-testgen)) |
+| `am testgen` typed clients | `ax testgen <app>`: a Rust name table, a renamed element a compile error; the running window, or with none running the root view in a test (aio's headless render) ([ax](../clients/ax.md#ax-testgen)) |
 | `testUI(App, { user })` | `TestServer::ui_source(user, latency)`: a real signed-in copy |
 | `testPageFetch` (the page's HTTP and cookies) | `TestServer::page()`: the HTTP side, cookies kept |
 | `wire: { strict: true }`, the JSON-loss table | none needed: arguments are Rust types the wire encodes; `ui_source` crosses the real wire |

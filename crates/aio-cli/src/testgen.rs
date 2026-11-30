@@ -1,10 +1,12 @@
 //! `ax testgen <app>` (aio's `am testgen`): a typed name table of what the
-//! running app's window shows, for its UI tests. Each `data-t` handle and
-//! each auto name (TestUi's: `SaveButton`, `EmailInput`) is a `&str` const,
-//! and each handle a module of the names inside it (`row_1::DeleteButton`
-//! is `"row-1/DeleteButton"`), so a test says `ui.click(ui_names::SaveButton)`
-//! and an element renamed in the app is a compile error at the next
-//! `ax testgen`, not a runtime miss.
+//! app shows, for its UI tests: the running app's window, or with none
+//! running its root view mounted alone in TestUi on fresh cells (aio's
+//! headless render), by a test of the app's written for the run. Each
+//! `data-t` handle and each auto name (TestUi's: `SaveButton`,
+//! `EmailInput`) is a `&str` const, and each handle a module of the names
+//! inside it (`row_1::DeleteButton` is `"row-1/DeleteButton"`), so a test
+//! says `ui.click(ui_names::SaveButton)` and an element renamed in the app
+//! is a compile error at the next `ax testgen`, not a runtime miss.
 use crate::cdp::Session;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -86,10 +88,60 @@ pub async fn run(s: &mut Session, app: &str, out: &Path) -> Result<String, Strin
     if names.is_empty() && handles.is_empty() {
         return Err(format!("{app}'s window shows nothing to name (is it on its first screen yet? --wait-client)"));
     }
+    write(app, &names, &handles, out)
+}
+
+/// The test of the app's that mounts `root` (a component of crate
+/// `krate`) as its tests do and prints its names and handles (pure).
+pub fn written(krate: &str, root: &str) -> String {
+    format!(
+        "//! Written by `ax testgen` for one run, then removed.\n\
+         #[test]\n\
+         fn aio_testgen() {{\n    \
+         let mut ui = aio::testing::TestUi::new({krate}::{root});\n    \
+         let names = ui.names();\n    \
+         let mut handles = std::collections::BTreeMap::new();\n    \
+         for h in ui.handles() {{\n        \
+         let inner = ui.eval(&format!(\"__aioTest('names', {{}})\", aio::serde_json::json!({{ \"path\": h }})));\n        \
+         handles.insert(h, inner[\"ok\"].clone());\n    \
+         }}\n    \
+         println!(\"\\n{BEGIN}\\n{{}}\\n{END}\", aio::serde_json::json!({{ \"names\": names, \"handles\": handles }}));\n\
+         }}\n"
+    )
+}
+
+const BEGIN: &str = "--- ax testgen ---";
+const END: &str = "--- ax testgen end ---";
+
+/// With no app running: `root` of the app's library `pkg` (in `dir`)
+/// mounted alone in TestUi on fresh cells, its table written to `out`.
+pub fn headless(pkg: &str, dir: &Path, app: &str, root: &str, out: &Path) -> Result<String, String> {
+    if root.is_empty() || !root.split("::").all(|p| !p.is_empty() && p.chars().all(|c| c.is_alphanumeric() || c == '_'))
+    {
+        return Err(format!("--root {root}: a component's path in the app's crate (App, ui::Shell)"));
+    }
+    let said = crate::preview::run_written(pkg, dir, "aio_testgen", &written(&pkg.replace('-', "_"), root), &[])
+        .map_err(|e| format!("{root} didn't render in a test:\n{e}"))?;
+    let seen = crate::preview::between(&said, BEGIN, END).ok_or_else(|| format!("{root} didn't render:\n{said}"))?;
+    let v: aio::serde_json::Value = aio::serde_json::from_str(&seen).map_err(|e| format!("{e}: {seen}"))?;
+    let list = |v: &aio::serde_json::Value| -> Vec<String> {
+        v.as_array().into_iter().flatten().filter_map(|n| n.as_str().map(String::from)).collect()
+    };
+    let handles: BTreeMap<String, Vec<String>> =
+        v["handles"].as_object().into_iter().flatten().map(|(h, inner)| (h.clone(), list(inner))).collect();
+    let names = list(&v["names"]);
+    if names.is_empty() && handles.is_empty() {
+        return Err(format!("{root} shows nothing to name on fresh cells: run the app to its screen, then ax testgen"));
+    }
+    write(app, &names, &handles, out)
+}
+
+/// Write the table of `names` and `handles` of app `app` to `out`, saying how to use it.
+fn write(app: &str, names: &[String], handles: &BTreeMap<String, Vec<String>>, out: &Path) -> Result<String, String> {
     if let Some(dir) = out.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
-    std::fs::write(out, table(app, &names, &handles)).map_err(|e| format!("{}: {e}", out.display()))?;
+    std::fs::write(out, table(app, names, handles)).map_err(|e| format!("{}: {e}", out.display()))?;
     let use_it = match out.strip_prefix("tests").ok().and_then(|p| p.iter().next()) {
         Some(m) => format!("`mod {};` in a test of tests/", Path::new(m).with_extension("").display()),
         None => "include it in a test".into(),
@@ -102,9 +154,31 @@ pub async fn run(s: &mut Session, app: &str, out: &Path) -> Result<String, Strin
     ))
 }
 
+/// The test `tests::the_written_test_mounts_the_root_and_prints_its_names`
+/// makes, as a test of ours: it compiles, and it renders.
 #[cfg(test)]
-mod tests {
+#[path = "testgen_fixture.rs"]
+#[rustfmt::skip]
+mod written_test;
+
+#[cfg(test)]
+pub(crate) mod tests {
     use super::*;
+    use aio::ui::prelude::*;
+
+    #[component]
+    pub fn Shown() -> View {
+        rsx! { button { "Save" } ul { li { "data-t": "row-1", "One " button { "Delete" } } } }
+    }
+
+    #[test]
+    fn the_written_test_mounts_the_root_and_prints_its_names() {
+        assert_eq!(written("crate", "testgen::tests::Shown"), include_str!("testgen_fixture.rs"));
+        let d = tempfile::tempdir().unwrap();
+        let out = d.path().join("t.rs");
+        assert!(headless("x", d.path(), "x", "ui::App; drop", &out).unwrap_err().contains("a component's path"));
+        assert!(!out.exists());
+    }
 
     #[test]
     fn a_name_is_an_identifier() {

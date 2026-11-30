@@ -216,6 +216,11 @@ version may break things.
   ([forms](docs/ui/forms.md#code-rules-refine-and-transform)).
 - `Form::changed(field!(name))`: the field differs from where it started
   (aio's `field.dirty`); `edited` says it was edited at all.
+- `ax testgen <app>` with the app not running: its root view (`--root`,
+  default `App`) is mounted alone in TestUi on fresh cells, by a test of
+  the app's written for the run, and its names make the table, as aio's
+  `am testgen` renders headlessly. It needed the app running before
+  ([ax](docs/clients/ax.md#ax-testgen)).
 - aio's `server-app` target: a `client-server` app built as `cli` gets
   the supervisor files a server gets (systemd, launchd, Windows' service
   manager; the user's and the system's), and started by one

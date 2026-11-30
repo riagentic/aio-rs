@@ -421,9 +421,10 @@ cargo as its tests are",
     ),
     v(
         "testgen",
-        "testgen <app> [--out file] [--cdp port] [--window n] [--wait-client ms]",
-        "a typed name table of what the running app's window shows, for its
-UI tests: a const per handle and auto name (ui::SaveButton,
+        "testgen <app> [--out file] [--root Component] [--cdp port] [--window n] [--wait-client ms]",
+        "a typed name table of what the running app's window shows (none
+running: --root, default App, mounted alone in a test on fresh cells), for
+its UI tests: a const per handle and auto name (ui::SaveButton,
 ui::row_2), so a renamed element fails to compile, not to run; written
 to --out (default tests/ui_names/mod.rs; `mod ui_names;` in a test);
 run it again after a UI change",

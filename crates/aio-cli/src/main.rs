@@ -1825,12 +1825,19 @@ fn run(args: &[String]) -> Result<String, Fail> {
                 Some(f) => PathBuf::from(f),
                 None => app_lib(app).map_or_else(|_| PathBuf::from(testgen::OUT), |(_, dir)| dir.join(testgen::OUT)),
             };
-            let at = reach(&t(app)?)?;
-            let (n, patience) = (window()?, wait_client()?);
-            aio::rt().block_on(async {
-                let mut s = cdp::window_within(&at, n, patience).await?;
-                testgen::run(&mut s, app, &out).await
-            })
+            let t = t(app)?;
+            // None running: its root view in a test, as `am testgen` renders it.
+            if value("--cdp").is_none() && !aio::paths::running(&t.plan.data) {
+                let (lib, dir) = app_lib(app)?;
+                testgen::headless(&lib, &dir, app, value("--root").unwrap_or("App"), &out)
+            } else {
+                let at = reach(&t)?;
+                let (n, patience) = (window()?, wait_client()?);
+                aio::rt().block_on(async {
+                    let mut s = cdp::window_within(&at, n, patience).await?;
+                    testgen::run(&mut s, app, &out).await
+                })
+            }
         }
         ("where", [app]) => runs::run(app, None, json),
         ("where", [app, item]) => runs::run(app, Some(item), json),

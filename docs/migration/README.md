@@ -397,7 +397,7 @@ byte-identical with `aio::compat::js`, where Rust's `{:.1}` would differ
 | `testBrowser`, `findChromium` | `aio::testing::TestBrowser` |
 | `testPageFetch` | `TestServer::page()` |
 | `totpCode` | `aio::testing::totp_code` |
-| `uiNames`, `uiRects`, `generateUITypes`, `testGen` | `ax surface <app> --names`, `--rects`; names are checked when a test runs (no generated types) |
+| `uiNames`, `uiRects`, `generateUITypes`, `testGen` | `ui.names()`, `ui.handles()`, `ui.rect(t)`; `ax surface <app> --names`, `--rects`; `ax testgen <app>` writes the typed table (the running window, or the root view in a test); a name that matches nothing fails at once, listing what is there |
 | `smoke`, `testApps` | `aio::testing::smoke(bundle)`, `ax smoke`; `aio::testing::TestApps` |
 | `crashWorker` | a method or `off_thread` `fn` that panics (`panic!` under a test flag): the call is refused and the cell serves the next ([performance](../performance.md#6-keep-methods-short-heavy-work-off-the-thread)) |
 | `freePort` | bind `127.0.0.1:0` |
@@ -432,7 +432,7 @@ byte-identical with `aio::compat::js`, where Rust's `{:.1}` would differ
 | `surface`, `trigger`, `shot`, `eval`, `preview`, `peer`, `feedback` | the same |
 | `where`, `check` | none: `cargo build` checks every build; which code runs where is `#[cfg]` ([dev](../build/dev.md)) |
 | `migrate`, `fix`, `link` | `ax lint --from <version>`, `--tests`, `ax lint --fix` (aio-rs's own layout upgrades), `ax doctor --harden`; no `dep/aio` symlink |
-| `testgen` | `ax testgen <app>`: a Rust name table, a renamed element a compile error |
+| `testgen` | `ax testgen <app>`: a Rust name table, a renamed element a compile error; with the app not running, its root view rendered in a test, as `am testgen` renders headlessly |
 | `sql`, `tables`, `schedules`, `logs`, `errors`, `metrics`, `heap`, `cost`, `health`, `doctor` | the same |
 | `top` | `ax top <app> [secs]` |
 | `discover`, `profile`, `pair`, `pin`, `auth`, `trust` | the same (`ax pair <app>`: aio's fresh PIN; `ax pin`: aio's framework version) |
