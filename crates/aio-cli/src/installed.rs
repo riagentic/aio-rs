@@ -88,8 +88,8 @@ pub fn list(p: &Places, json: bool) -> String {
     if lines.is_empty() { "no apps installed from a bundle".into() } else { lines.join("\n") }
 }
 
-/// Take app `id` away: what `uninstall.sh` takes, and with `data` its data
-/// home and cache too. Never while it runs, never an app not installed.
+/// Take app `id` away: what `uninstall.sh` takes (its cache too), and with
+/// `data` its data home. Never while it runs, never an app not installed.
 pub fn remove(p: &Places, id: &str, data: bool) -> Result<String, String> {
     // A path is no id: joined, it would name a folder outside aio's.
     aio_config::paths::id_ok(id).map_err(|e| e.to_string())?;
@@ -125,6 +125,7 @@ pub fn remove(p: &Places, id: &str, data: bool) -> Result<String, String> {
     }
     tree(&installed)?;
     tree(&image)?;
+    tree(&p.cache.join(id))?;
     if !data {
         return Ok(format!(
             "{id} is removed. Its data is kept in {} (ax remove {id} --data removes it)",
@@ -132,7 +133,6 @@ pub fn remove(p: &Places, id: &str, data: bool) -> Result<String, String> {
         ));
     }
     tree(&home)?;
-    tree(&p.cache.join(id))?;
     Ok(format!("{id} and its data are removed"))
 }
 
@@ -447,8 +447,10 @@ mod tests {
             assert!(remove(&p, "notes", true).unwrap_err().contains("is running"));
             assert!(p.install.join("notes").exists());
         }
+        std::fs::create_dir_all(p.cache.join("notes")).unwrap();
         let said = remove(&p, "notes", false).unwrap();
         assert!(said.contains("Its data is kept"), "{said}");
+        assert!(!p.cache.join("notes").exists(), "its cache is made again: it goes");
         assert!(!p.install.join("notes").exists() && !p.share.join("applications/notes.desktop").exists());
         assert!(std::fs::symlink_metadata(p.bin.join("notes")).is_err());
         assert!(p.apps.join("notes/data").exists(), "the data stays");

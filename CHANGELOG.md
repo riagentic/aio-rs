@@ -1192,6 +1192,11 @@ version may break things.
   (`CARGO_TRIM_PATHS_*` is set to none for every build script) and a
   `CFLAGS` prefix map would rerun every C build on another machine;
   MSVC has none.
+- An uninstall (`uninstall.sh`, Windows' `--uninstall` from Settings ›
+  Apps, `ax remove`) takes the app's cache too (aio-rt's `cache/<id>`,
+  what the app makes again): only its data stays, as said. On Windows a
+  folder already gone no longer prints "The system cannot find the file
+  specified." from a scripted `--uninstall`.
 - Windows: an app no longer refuses to start, silently, once any aio-rs
   app was run as administrator (or from an elevated terminal): what that
   run made in the user's temp folder is owned by the Administrators

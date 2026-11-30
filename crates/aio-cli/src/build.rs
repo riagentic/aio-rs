@@ -180,9 +180,9 @@ pub fn install_sh(app: &App, bundle: &str, menu: bool) -> String {
     )
 }
 
-/// `uninstall.sh`: the app, its versions, menu entry and icon go; its data
-/// (`AIORT_APPS_DIR`, else aio-rt's `apps/`) and cache stay unless `--data`
-/// is given.
+/// `uninstall.sh`: the app, its versions, menu entry, icon and cache (what
+/// it makes again) go; its data (`AIORT_APPS_DIR`, else aio-rt's `apps/`)
+/// stays unless `--data` is given.
 pub fn uninstall_sh(app: &App) -> String {
     let id = &app.id;
     format!(
@@ -194,9 +194,9 @@ pub fn uninstall_sh(app: &App) -> String {
          ours='^x-scheme-handler/[^=]*={id_re}\\.desktop;\\{{0,1\\}}$'\n\
          if [ -f \"$list\" ] && grep -q \"$ours\" \"$list\"; then grep -v \"$ours\" \"$list\" > \"$list.aio-rt\" || true; cat \"$list.aio-rt\" > \"$list\"; rm -f \"$list.aio-rt\"; fi\n\
          if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database \"$data/applications\" || true; fi\n\
-         rm -rf \"${{AIORT_INSTALL_ROOT:-$aio/install}}/{id}\"\n\
+         rm -rf \"${{AIORT_INSTALL_ROOT:-$aio/install}}/{id}\" \"$cache/{id}\"\n\
          if [ \"${{1:-}}\" = \"--data\" ]; then\n\
-         \x20 rm -rf \"$apps/{id}\" \"$cache/{id}\"\n\
+         \x20 rm -rf \"$apps/{id}\"\n\
          \x20 printf '%s\\n' {name}\" and its data are removed.\"\n\
          else\n\
          \x20 printf '%s\\n' {name}\" is removed. Its data is still in $apps/{id} (uninstall.sh --data removes it).\"\n\
@@ -1778,6 +1778,7 @@ mod tests {
         assert!(!bin.exists() && !install.exists() && !data.join("applications/notes.desktop").exists());
         assert!(!data.join("icons/hicolor/256x256/apps/notes.png").exists());
         assert!(kept.exists());
+        assert!(!cache.join("notes").exists(), "its cache is made again: it goes");
         // …unless they ask: `--data`.
         sh("install.sh", &[]);
         sh("uninstall.sh", &["--data"]);

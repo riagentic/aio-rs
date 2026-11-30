@@ -1875,8 +1875,8 @@ ax remove <app> [--data]
 
 `ax installed`: the apps installed from a bundle on this machine (id,
 version, when, from which bundle, running or not). `ax remove`: takes one
-away (the program, its versions, menu entry and icon), never while it
-runs; its data stays unless `--data`.
+away (the program, its versions, menu entry, icon and cache), never
+while it runs; its data stays unless `--data`.
 
 ### `ax backup`, `ax restore`
 

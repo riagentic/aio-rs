@@ -306,6 +306,13 @@ fn installed_version(exe: &Path, id: &str) -> String {
     out.ok().and_then(|o| crate::oneclick::version_of(&String::from_utf8_lossy(&o.stdout), id)).unwrap_or_default()
 }
 
+/// The detached shell's command line: wait for this exe to exit, then
+/// remove each of `dirs` (quietly: one not there says nothing). Pure.
+fn rmdirs_after_exit(dirs: &[PathBuf]) -> String {
+    let rm: Vec<String> = dirs.iter().map(|d| format!("rmdir /S /Q \"{}\" 2>nul", d.display())).collect();
+    format!("ping -n 3 127.0.0.1 >nul & {}", rm.join(" & "))
+}
+
 fn message_box(title: &str, text: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
     let w = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
@@ -328,19 +335,12 @@ pub fn uninstall(cfg: &aio::config::Config) -> io::Result<()> {
         }
     }
     // This .exe is running: a detached shell removes it once it has exited,
-    // and its versions (the updater's), as uninstall.sh does on Linux.
-    let (dir, versions) = (crate::instance::programs(id), crate::update::dir(id));
+    // its versions (the updater's) and its cache (made again), as
+    // uninstall.sh does on Linux; one not there is no error.
+    let dirs = [crate::instance::programs(id), crate::update::dir(id), aio::paths::cache_home().join(id)];
     use std::os::windows::process::CommandExt;
     const DETACHED_PROCESS: u32 = 0x8;
-    Command::new("cmd")
-        .arg("/C")
-        .raw_arg(format!(
-            "ping -n 3 127.0.0.1 >nul & rmdir /S /Q \"{}\" & rmdir /S /Q \"{}\"",
-            dir.display(),
-            versions.display()
-        ))
-        .creation_flags(DETACHED_PROCESS)
-        .spawn()?;
+    Command::new("cmd").arg("/C").raw_arg(rmdirs_after_exit(&dirs)).creation_flags(DETACHED_PROCESS).spawn()?;
     eprintln!(
         "INFO  [aio] {name} is removed; its data stays in {}",
         aio::paths::tool_home().join("apps").join(id).display()
@@ -377,6 +377,22 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(200));
             std::fs::write(rt.join("mark"), mark)
         }
+    }
+
+    /// The uninstall's shell, run for real: each folder goes, its cache's
+    /// too; one not there says nothing.
+    #[test]
+    fn an_uninstall_removes_the_program_its_versions_and_cache_quietly() {
+        let t = tempfile::tempdir().unwrap();
+        let dirs = ["program", "versions", "cache"].map(|d| t.path().join(d));
+        for d in &dirs[..2] {
+            std::fs::create_dir_all(d.join("in")).unwrap();
+        }
+        let line = rmdirs_after_exit(&dirs).replace("ping -n 3 127.0.0.1 >nul & ", "");
+        use std::os::windows::process::CommandExt;
+        let out = Command::new("cmd").arg("/C").raw_arg(&line).output().unwrap();
+        assert!(dirs.iter().all(|d| !d.exists()), "{line}");
+        assert_eq!(String::from_utf8_lossy(&out.stderr), "", "a folder not there is no error");
     }
 
     #[test]

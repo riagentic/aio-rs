@@ -365,7 +365,7 @@ Support/aio/electron/`, `%LOCALAPPDATA%\aio\electron\`).
 
 | File | Install | Remove |
 |---|---|---|
-| `notes-1.4.7-linux-x64.tar.gz` | `tar -xzf`, then `./install.sh`: for this user, no root | `uninstall.sh` (keeps the data; `--data` removes it too) |
+| `notes-1.4.7-linux-x64.tar.gz` | `tar -xzf`, then `./install.sh`: for this user, no root | `uninstall.sh` (keeps the data, not the cache; `--data` removes it too) |
 | `notes_1.4.7_amd64.deb` (`--deb`) | `sudo apt install ./notes_1.4.7_amd64.deb` | `sudo apt remove notes` |
 | `notes-1.4.7-x86_64.AppImage` (`--appimage`) | run it as is, or `ax install notes --appimage` | delete it, or `ax remove notes` |
 
@@ -413,7 +413,7 @@ Support/aio/electron/`, `%LOCALAPPDATA%\aio\electron\`).
 - The exe installs for this user, no admin rights: into
   `%LOCALAPPDATA%\Programs\<id>`, a Start menu entry, and an entry in
   Settings › Apps whose Uninstall runs `notes.exe --uninstall` (the data
-  stays). `notes.exe --install` does the same from a script.
+  stays, the cache goes). `notes.exe --install` does the same from a script.
 - Opened again, or once the installed app has updated past it, the
   download only starts the installed copy: an old download never puts its
   version over a newer install. A browser's ` (1)` in the name is fine.
