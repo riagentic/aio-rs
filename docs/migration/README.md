@@ -133,6 +133,7 @@ aio app did.
 | aio | aio-rs |
 |---|---|
 | `cell("todo", { state: {..}, methods: {..} })` | `#[aio::cell(id = "todo")] pub struct Todo {..}` + `#[aio::methods] impl Todo {..}` |
+| a start value, `state: { nextId: 1, filter: "all" }` | `#[default(1)] pub next_id: u64`, `#[default("all")] pub filter: String` (a field without one starts at its type's default: `0`, `""`) |
 | a method `add(s, title)` mutating `s` | `pub fn add(&mut self, title: String)` mutating `self` |
 | `throw new Error("why")` in a method | `reject!("why")`, `ensure!(cond, "why")`; return `aio::Result` |
 | a method's return value | `-> aio::Result<T>` |
@@ -593,7 +594,7 @@ steps were written at most ten times a second.
 ### aio-rs
 
 The cell. Field names stay aio's on disk (`camelCase`), the id and version
-stay aio's, `moveDown` stays a method, and the cursor methods are
+stay aio's, `nextId` starts at 1 (`#[default(1)]`), `moveDown` stays a method, and the cursor methods are
 `#[coalesce]` (aio's debounced writes). `createSelector` over `people` and
 `filter` becomes `#[derived(reads = [people, filter])]`.
 
@@ -615,6 +616,7 @@ pub struct Contacts {
     pub people: Vec<Person>,
     pub filter: String,
     pub active_index: usize,
+    #[default(1)]
     pub next_id: u32,
 }
 
@@ -661,6 +663,7 @@ let h = Handle::<Contacts>::memory();
 h.add("Ada".into(), "ada@example.org".into()).unwrap();
 h.add("Alan".into(), "alan@example.org".into()).unwrap();
 assert_eq!(h.add(" ".into(), "".into()).unwrap_err().why, "a name, please");
+assert_eq!(h.state().people[0].id, 1, "aio's nextId: 1");
 let rows = h.state().shown();
 h.move_down(rows.len()).unwrap();
 assert_eq!(h.state().active_index, 1);

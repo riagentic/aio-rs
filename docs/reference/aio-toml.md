@@ -906,7 +906,7 @@ see [views](../ui/views.md) and the tables in
 
 | aio `cell(...)` | aio-rs |
 |---|---|
-| `state` | the struct's fields; `#[cell(custom_default)]` when it implements `Default` itself |
+| `state` | the struct's fields; a start value: `#[default(v)]` on the field, or `#[cell(custom_default)]` when the struct implements `Default` itself |
 | `methods` | `#[methods] impl Cell { pub fn m(&mut self, …) -> Result }`; types in arguments are `#[aio::data]` |
 | `scope: "client"` | a cell neither `persist` nor `shared`, in the view's module, or an `aio::ui::Global` |
 | `cancelOn` | `cx.abort("key")` from the method that should cancel ([effects](../state/effects.md)) |

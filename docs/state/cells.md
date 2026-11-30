@@ -226,10 +226,11 @@ Arguments, results, refusals and `cx` in full: [methods](methods.md).
 | `machine = field` | the field is a state machine that guards methods (below) |
 | `diagnostics = false` | keeps its calls out of the live timeline and problem reports |
 | `retire = ["old"]` | deletes cells no build reads any more from the file at boot |
-| `custom_default` | the struct implements `Default` itself |
+| `custom_default` | the struct implements `Default` itself (instead of `#[default(..)]` on its fields) |
 
 | On a field | What it does |
 |---|---|
+| `#[default(v)]` | its value in a new cell, and in saved data that lacks it (aio's `state: { nextId: 1 }`); a string literal for a `String`; the others take their type's default |
 | `#[transient]` | never saved; back to its default on every boot |
 | `#[server]` | saved, never sent to a client, kept out of reports |
 | `#[table("name")]` | the field is the rows of SQL table `name` ([data](../migration/data.md)) |

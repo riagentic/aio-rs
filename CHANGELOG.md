@@ -132,6 +132,12 @@ version may break things.
   **Breaking:** `aio::auth::client::Client::totp_enable` returns the
   codes (`Vec<String>`, was `()`).
 
+- `#[default(v)]` on a cell's field: its value in a new cell and in saved
+  data that lacks it (aio's `state: { nextId: 1, filter: "all" }`; a
+  string literal for a `String`), the other fields their type's default.
+  A start value took `#[cell(custom_default)]` and an `impl Default`
+  naming every field, and the migration guide's own worked example lost
+  aio's `nextId: 1` (its port numbered from 0).
 - `[history] max_events` (default 10 000 000): the store keeps at most
   its newest events, all cells together, and folds older ones as past
   `keep`. History was bounded by time alone: an app making a million

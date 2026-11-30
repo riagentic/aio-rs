@@ -37,7 +37,9 @@ struct Flags {
 }
 
 /// `#[cell(persist, shared, version = 2, id = "todo", migrate = up)]`;
-/// `custom_default` when the struct implements `Default` itself;
+/// `custom_default` when the struct implements `Default` itself, or
+/// `#[default(v)]` on a field for its value in a new cell (aio's
+/// `state: { nextId: 1 }`; the others their type's default);
 /// `diagnostics = false` keeps its calls out of the timeline and reports;
 /// `coalesce` makes every plain method `#[coalesce]` (aio's debounced writes);
 /// `redact` makes every method `#[redact]` (aio's `redactActions: ["cell:*"]`);
@@ -313,6 +315,26 @@ pub fn cell(attr: TokenStream, item: TokenStream) -> TokenStream {
         slices.push(quote!(::aio::compat::data::Slice::of::<<#ty as ::aio::compat::data::SliceType>::Cell>(#name)));
         slice_fields.push((name, i.clone()));
     }
+    // `#[default(v)]` on a field (aio's `state: { nextId: 1 }`): its value in
+    // a new cell and in saved data that lacks it; the rest, their type's default.
+    let mut starts = Vec::new();
+    for (i, field) in s.fields.iter_mut().enumerate() {
+        let Some(a) = take(&mut field.attrs, "default") else { continue };
+        if f.custom_default {
+            let msg = "custom_default: the struct's own `impl Default` gives every value; drop #[default(..)]";
+            return syn::Error::new(a.span(), msg).to_compile_error().into();
+        }
+        let v = match a.parse_args::<Expr>() {
+            // A string literal for a `String` (or any type made from a `&str`).
+            Ok(Expr::Lit(l)) if matches!(l.lit, syn::Lit::Str(_)) => quote!(::core::convert::Into::into(#l)),
+            Ok(v) => v.to_token_stream(),
+            Err(_) => {
+                let msg = "#[default(value)]: the field's value in a new cell, e.g. #[default(1)]";
+                return syn::Error::new(a.span(), msg).to_compile_error().into();
+            }
+        };
+        starts.push((i, v));
+    }
     if !slices.is_empty() && (!f.persist || !tables.is_empty()) {
         let msg = "#[aio_cell] fields need #[cell(persist)], and their #[table]s go on the field's cell type";
         return syn::Error::new(s.ident.span(), msg).to_compile_error().into();
@@ -387,7 +409,26 @@ pub fn cell(attr: TokenStream, item: TokenStream) -> TokenStream {
     let transaction = f.transaction.map(|(serialize, warn)| {
         quote!(const TRANSACTION: ::std::option::Option<::aio::Transaction> = ::std::option::Option::Some(::aio::Transaction { serialize: #serialize, warn: #warn });)
     });
-    let default = (!f.custom_default).then(|| quote!(Default,));
+    let default = (!f.custom_default && starts.is_empty()).then(|| quote!(Default,));
+    let starts = (!starts.is_empty()).then(|| {
+        let values = s.fields.iter().enumerate().map(|(i, x)| {
+            let m = match &x.ident {
+                Some(id) => quote!(#id),
+                None => syn::Index::from(i).to_token_stream(),
+            };
+            match starts.iter().find(|(at, _)| *at == i) {
+                Some((_, v)) => quote!(#m: #v),
+                None => quote!(#m: ::core::default::Default::default()),
+            }
+        });
+        quote! {
+            impl ::core::default::Default for #name {
+                fn default() -> Self {
+                    Self { #(#values),* }
+                }
+            }
+        }
+    });
     let coalesce = f.coalesce.then(|| {
         quote!(
             const COALESCE: bool = true;
@@ -495,6 +536,7 @@ pub fn cell(attr: TokenStream, item: TokenStream) -> TokenStream {
         #[serde(crate = "::aio::serde", default)]
         #s
         #(#warned)*
+        #starts
 
         impl ::aio::CellData for #name {
             const ID: &'static str = #id;

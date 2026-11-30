@@ -456,3 +456,35 @@ async fn app_hooks_run_around_the_start_and_see_every_cell() {
     let e = refusing().fatal_on_start().start().err().unwrap();
     assert!(e.0.contains("on_start refused at start: no seed data"), "{}", e.0);
 }
+
+/// aio's `state: { nextId: 1, filter: "all" }`: each field's start value.
+#[cell(id = "starts")]
+pub struct Starts {
+    pub items: Vec<String>,
+    #[default(1)]
+    pub next_id: u64,
+    #[default("all")]
+    pub filter: String,
+    #[default(vec![2, 3])]
+    pub sizes: Vec<u8>,
+}
+
+#[methods]
+impl Starts {
+    pub fn add(&mut self, text: String) {
+        self.items.push(format!("{}:{text}", self.next_id));
+        self.next_id += 1;
+    }
+}
+
+#[test]
+fn a_fields_default_is_its_start_and_fills_saved_data_without_it() {
+    let new = Starts::default();
+    assert_eq!((new.next_id, new.filter.as_str(), new.sizes.as_slice()), (1, "all", &[2, 3][..]));
+    assert!(new.items.is_empty(), "a field without one: its type's default");
+    let h = Handle::<Starts>::memory();
+    h.add("milk".into()).unwrap();
+    assert_eq!(h.state().items, ["1:milk"]);
+    let old: Starts = serde_json::from_str(r#"{"items":["a"],"filter":"done"}"#).unwrap();
+    assert_eq!((old.next_id, old.filter.as_str()), (1, "done"), "a field the data lacks starts as declared");
+}
