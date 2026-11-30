@@ -574,6 +574,10 @@ version may break things.
 - `ax migrations` said a cell stored by a newer build "refuses it" while
   the app ran on it: a newer build's data that fits boots (a rollback). It
   now says the app boots on what it declares and keeps the rest.
+- Each prop change of a `WebIsland` hashed its whole script again (an
+  11 MB bundle: 1.4 ms in a release, ~19 ms in a debug build, per
+  change); its key is worked out once per script now.
+
 - A keydown with no key (a plain `Event`, as some scripts and autofill send)
   threw in the page's typing script (`e.key is not iterable`).
 

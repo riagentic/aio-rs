@@ -131,7 +131,12 @@ pub fn WebIsland<P: Serialize + Clone + PartialEq + 'static, E: DeserializeOwned
     let shown = once(|| Rc::new(RefCell::new(None::<Shown>)));
     let ready = signal(|| false);
     let now = memo(move || serde_json::to_string(&props.get()).unwrap_or_else(|_| "null".into()));
-    let script = memo(move || island.get());
+    // The script and its key, worked out once per script: a prop change
+    // reads the key, and hashing a big bundle each time took milliseconds.
+    let script = memo(move || {
+        let island = island.get();
+        (island.key(), island)
+    });
     let start = {
         let (id, sent) = (id.clone(), sent.clone());
         callback(move |()| mount(&sent, script.get_untracked(), &id, now.get_untracked(), ready, onevent))
@@ -139,10 +144,10 @@ pub fn WebIsland<P: Serialize + Clone + PartialEq + 'static, E: DeserializeOwned
     {
         let (id, shown) = (id.clone(), shown.clone());
         effect(move || {
-            let (island, now) = (script.get(), now.get());
+            let ((key, _), now) = (script.get(), now.get());
             let mut s = shown.borrow_mut();
             match s.as_mut() {
-                Some(s) if s.key != island.key() => {
+                Some(s) if s.key != key => {
                     s.task.cancel();
                     ::air::exec(&unmount_js(&id));
                     ready.set(false);
@@ -180,17 +185,17 @@ pub fn WebIsland<P: Serialize + Clone + PartialEq + 'static, E: DeserializeOwned
     }
 }
 
-/// Mount box `id` in the page, sending `island`'s script first if this page
-/// has none of it yet, and hear it: mounted, its events, its failures.
+/// Mount box `id` in the page, sending `island`'s script (by its `key`)
+/// first if this page has none of it yet, and hear it: mounted, its
+/// events, its failures.
 fn mount<E: DeserializeOwned + 'static>(
     sent: &Sent,
-    island: Island,
+    (key, island): (String, Island),
     id: &str,
     props: String,
     ready: Signal<bool>,
     onevent: EventHandler<E>,
 ) -> Shown {
-    let key = island.key();
     let js = match island.sandbox {
         true => sandbox_js(&island.module(), id, &props),
         false => {
