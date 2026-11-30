@@ -24,20 +24,19 @@ const TRUST: &str = "update-trust.json";
 /// aio's updater asking a staged release which Electron it starts from.
 pub const ASK_RUNTIME: &str = "--aio-electron-runtime";
 
-/// The answer to [`ASK_RUNTIME`] (aio's `parseElectronRuntimeAnswer`): a
-/// window's shared runtime, so aio fetches it into the store both share
-/// before the swap and the port's first start waits on no download; its
-/// own bundled one; or none (a server, a CLI).
+/// The answer to [`ASK_RUNTIME`] (aio's `parseElectronRuntimeAnswer`): its
+/// own bundled runtime, else the shared one it pins, so aio fetches it into
+/// the store both share before the swap. aio fetches it for a window
+/// (`client` electron), and for a server or CLI only into a Windows folder
+/// marked shared (aio's one-click `.exe` reads an install whole by it).
 pub fn runtime_answer(window: bool) -> String {
+    let client = if window { "electron" } else { "server" };
     let (version, sha) = (crate::runtime::VERSION, crate::runtime::pinned_sha(crate::runtime::VERSION));
-    match (window, crate::runtime::bundled(), sha) {
-        (false, ..) => json!({ "runtime": "none" }),
-        (true, Some(_), _) => json!({ "runtime": "bundled" }),
-        (true, None, Some(sha)) => {
-            json!({ "runtime": "shared", "version": version, "sha256": sha, "client": "electron" })
-        }
+    match (crate::runtime::bundled(), sha) {
+        (Some(_), _) => json!({ "runtime": "bundled" }),
+        (None, Some(sha)) => json!({ "runtime": "shared", "version": version, "sha256": sha, "client": client }),
         // No pin for this machine: fetched at its first start, as aio's own.
-        (true, None, None) => json!({ "runtime": "shared", "client": "browser" }),
+        (None, None) => json!({ "runtime": "shared", "client": client }),
     }
     .to_string()
 }
@@ -210,11 +209,16 @@ fn carry_stamp(m: Option<&Value>) {
 }
 
 /// `old/<version>/<name>` beside `install` (aio's `oldCopyPath`), or
-/// `old/<version>-failed/<name>` when that is taken.
+/// `old/<version>-failed/<name>` when that is taken; a macOS `.app` as
+/// `<name>.noindex` (aio's `oldCopyName`: Finder shows a folder, Spotlight
+/// skips it).
 fn old_copy(install: &Path, version: &str) -> PathBuf {
     let dir = install.parent().unwrap_or(Path::new(".")).join("old");
-    let name = install.file_name().unwrap_or_default();
-    let at = dir.join(version).join(name);
+    let mut name = install.file_name().unwrap_or_default().to_os_string();
+    if cfg!(target_os = "macos") && install.extension().is_some_and(|e| e == "app") {
+        name.push(".noindex");
+    }
+    let at = dir.join(version).join(&name);
     match at.exists() {
         true => dir.join(format!("{version}-failed")).join(name),
         false => at,
@@ -258,17 +262,22 @@ fn roll_back(data: &Path, app: &str, m: &Value) -> io::Result<(PathBuf, bool)> {
             std::fs::rename(&link, &current)?;
             current
         }
+        // A Unix folder (a `.app`) renames in place, below.
+        #[cfg(windows)]
         (None, false) if current.is_dir() => {
             folder_back(&current, &previous, &old_copy(&current, to))?;
             keep_failed(data, m)?;
             return Ok((current, true));
         }
         (None, false) => {
-            mv(&current, &old_copy(&current, to))?;
+            let failed = old_copy(&current, to);
+            mv(&current, &failed)?;
             if let Err(e) = mv(&previous, &current) {
-                _ = mv(&old_copy(&current, to), &current);
+                _ = mv(&failed, &current);
                 return Err(e);
             }
+            #[cfg(target_os = "macos")]
+            launch_services(&failed, &current);
             current
         }
     };
@@ -276,6 +285,25 @@ fn roll_back(data: &Path, app: &str, m: &Value) -> io::Result<(PathBuf, bool)> {
     _ = previous.parent().map(std::fs::remove_dir);
     keep_failed(data, m)?;
     Ok((back, false))
+}
+
+/// aio's `launchServices`: the `.app` set aside forgotten by LaunchServices
+/// and Spotlight (macOS would open it for the app's links), the one put
+/// back registered. Best effort: never what stops a rollback.
+#[cfg(target_os = "macos")]
+fn launch_services(aside: &Path, back: &Path) {
+    const LSREGISTER: &str =
+        "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
+    let run = |tool: &str, args: &[&std::ffi::OsStr]| {
+        _ = std::process::Command::new(tool)
+            .args(args)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    };
+    run(LSREGISTER, &["-u".as_ref(), aside.as_os_str()]);
+    run("/usr/bin/mdimport", &[aside.as_os_str()]);
+    run(LSREGISTER, &["-f".as_ref(), back.as_os_str()]);
 }
 
 #[cfg(unix)]
@@ -328,6 +356,9 @@ Start-Process -FilePath (Join-Path $cur 'run.bat') -WorkingDirectory $cur -Windo
             .env("AIO_BACK_FAILED", failed)
             .env("AIO_BACK_PID", std::process::id().to_string())
             .creation_flags(flags)
+            // aio's `neutralCwd`: a helper started in the install (aio's
+            // one-click `.exe` starts the app there) holds it, unmovable.
+            .current_dir(std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()))
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
@@ -335,11 +366,6 @@ Start-Process -FilePath (Join-Path $cur 'run.bat') -WorkingDirectory $cur -Windo
             .map(drop)
     };
     spawn(NO_WINDOW_OWN_GROUP | BREAKAWAY).or_else(|_| spawn(NO_WINDOW_OWN_GROUP))
-}
-
-#[cfg(not(windows))]
-fn folder_back(_: &Path, _: &Path, _: &Path) -> io::Result<()> {
-    Err(io::Error::other("aio installs a folder only on Windows and macOS: put it back by hand"))
 }
 
 /// A one-click install's folder (`%LOCALAPPDATA%\aio-sfx\<name>\win-<arch>`)

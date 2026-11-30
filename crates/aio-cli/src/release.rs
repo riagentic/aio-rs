@@ -239,6 +239,9 @@ pub struct Ask<'a> {
     pub unsigned: bool,
     /// A port's aio release too, signed by this aio key file (`--aio-key`).
     pub aio_key: Option<&'a Path>,
+    /// aio's name for the app's binary (`--aio-binary`); none: aio's rule
+    /// over `[app] name`.
+    pub aio_binary: Option<&'a str>,
 }
 
 /// Build, sign and lay out a release of `name` for each platform asked.
@@ -340,20 +343,36 @@ fn one(
     )?;
     if let Some(k) = aio {
         let port_of = b.cfg.app.port_of.as_deref().unwrap_or_default();
-        let folder = b.dist.join(format!("{port_of}-{}-win-x64.zip", b.app.version));
+        // aio's binary name: what its one-click `.exe` looks for in its folder.
+        let bin = match ask.aio_binary {
+            Some(n) => n.to_string(),
+            None => crate::aio_release::binary_name(&b.cfg.app.name)?,
+        };
+        let made = b.dist.join(format!(".{}-aio", b.app.id));
+        _ = std::fs::remove_dir_all(&made);
+        std::fs::create_dir_all(&made).map_err(|e| e.to_string())?;
+        let folder = made.join(format!("{bin}-{}-win-x64.zip", b.app.version));
+        let arch = if b.platform.arch == "aarch64" { "arm64" } else { "x64" };
+        let sealed = made.join(format!("{bin}-{}-mac-{arch}.app.tar.gz", b.app.version));
         let artifact = match (b.platform.os, ask.appimage) {
             ("linux", true) => (bundle.as_path(), "appimage"),
             ("linux", false) => (b.binary.as_path(), "binary"),
             ("windows", _) => {
-                crate::bundle::aio_windows_zip(port_of, &b.binary, b.runtime.as_deref(), &folder)?;
+                crate::bundle::aio_windows_zip(&bin, &b.binary, b.runtime.as_deref(), &folder)?;
                 (folder.as_path(), "electron-zip")
             }
-            (os, _) => return Err(format!("--aio-key: aio's {os} update takes a sealed .app.tar.gz, not made yet")),
+            ("macos", _) if cfg!(target_os = "macos") => {
+                let app =
+                    crate::bundle::mac_app(&b.app, &b.cfg.mac_bundle_id(), &b.binary, b.runtime.as_deref(), &made)?;
+                crate::bundle::aio_mac_tarball(&app, &sealed)?;
+                (sealed.as_path(), "electron-app")
+            }
+            (os, _) => return Err(format!("--aio-key: aio's {os} update is sealed by a Mac: release it on one")),
         };
         let at = ask.dir.unwrap_or(&b.dist).join("aio").join(channel);
-        let laid = crate::aio_release::lay_out(&manifest.release, port_of, artifact, &at, k)?;
-        _ = std::fs::remove_file(&folder);
-        all.extend(laid.iter().map(|p| p.display().to_string()));
+        let laid = crate::aio_release::lay_out(&manifest.release, port_of, artifact, &at, k);
+        _ = std::fs::remove_dir_all(&made);
+        all.extend(laid?.iter().map(|p| p.display().to_string()));
     }
     // Built for this release: it lives in the channel dir now.
     if !ask.no_build {

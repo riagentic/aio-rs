@@ -162,13 +162,17 @@ version may break things.
 - aio's own updater installs an aio app's port: `ax release <app>
   --aio-key <aio key file>` also lays the port out as the aio app's
   release (`aio/<channel>/`: aio's signed format-3 manifest, the data its
-  cells read, a Windows port as aio's folder), and a port (ax turns on
+  cells read; a Windows port as aio's folder, its binary named as aio
+  names it, `--aio-binary` where that isn't `[app] name`; a macOS port as
+  aio's sealed `.app.tar.gz`, released on a Mac), and a port (ax turns on
   the shell's new `port` feature) takes aio's handover as an aio build
   does: the relaunch wait, the boot count of `update-pending.json`, the
-  confirm, the rollback to the aio build after two boots that never came
-  up, Windows' first-boot token and one-click stamp, and the answer to
-  `--aio-electron-runtime`. Proven with aio 1.0.28 on Linux and Windows,
-  a rollback included; a macOS `.app` install still moves by a reinstall.
+  confirm, the rollback to the aio build
+  after two boots that never came up (a `.app` set aside as aio does),
+  Windows' first-boot token and one-click stamp, and the answer to
+  `--aio-electron-runtime`. Proven with aio 1.0.28 on Linux (binary and
+  AppImage), Windows (the one-click `.exe`'s install) and macOS, a
+  rollback included.
 - docs/aio-vs-aio-rs.md names where aio is still ahead, with numbers and
   the plan that closes each: build times, the web page's size, setup,
   build files and API stability; `scripts/numbers` measures aio-rs's side

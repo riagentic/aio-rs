@@ -137,6 +137,18 @@ pub fn manifest(r: &Release, key: &Key) -> Result<aio::serde_json::Value, String
     Ok(m)
 }
 
+/// aio's binary name for a title (its `slugify`, aio's `binaryName`):
+/// lowercase, each run of other characters one dash. aio spells a
+/// non-ASCII title with a hash: that one is given (`--aio-binary`).
+pub fn binary_name(title: &str) -> Result<String, String> {
+    if !title.is_ascii() {
+        return Err(format!("--aio-key: \"{title}\" isn't ASCII: give aio's binary name, --aio-binary <name>"));
+    }
+    let lower = title.to_ascii_lowercase();
+    let words: Vec<&str> = lower.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    Ok(if words.is_empty() { "myapp".into() } else { words.join("-") })
+}
+
 /// aio's words for a platform: its `Deno.build.os` and `.arch`.
 pub fn platform(os: &str, arch: &str) -> (&'static str, &'static str) {
     let os = match os {
@@ -308,6 +320,15 @@ console.log(JSON.stringify({ verified: v, versions, decided: d.kind }));
         // `ex-notes 1.3.0`, what the port prints, is the version (aio 1.0.28+).
         assert!(v["versions"].is_null() || v["versions"] == aio::serde_json::json!(["1.3.0"]), "{v}");
         assert_eq!(v["decided"], "offer", "{v}");
+    }
+
+    /// aio's `slugify`: "ex-updates", "My  Notes!" → "my-notes", "" → "myapp".
+    #[test]
+    fn the_binary_is_named_as_aio_names_it() {
+        assert_eq!(binary_name("ex-updates").unwrap(), "ex-updates");
+        assert_eq!(binary_name("My  Notes!").unwrap(), "my-notes");
+        assert_eq!(binary_name("--").unwrap(), "myapp");
+        assert!(binary_name("Über").unwrap_err().contains("--aio-binary"));
     }
 
     #[test]

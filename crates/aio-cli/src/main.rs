@@ -1265,6 +1265,7 @@ fn run(args: &[String]) -> Result<String, Fail> {
                 unsigned: has("--unsigned"),
                 key: value("--key").map(Path::new),
                 aio_key: value("--aio-key").map(Path::new),
+                aio_binary: value("--aio-binary"),
             };
             match has("--android") {
                 true => release::run_android(name, &ask),
