@@ -79,14 +79,16 @@ fails the build, naming the fix.
   the first key a server shows: whoever controls the download host but
   not the key can't make an app take a release.
 - **Rotate before you must.** `ax keygen <app> --rotate` makes a new key
-  and keeps the old one as `<id>.previous.key`. Put both public keys in
-  `[updates] keys` and release. Each release carries a **roster**:
-  `aio.toml`'s keys, signed by every key on the releasing machine. An
-  installed app that trusts any key that signed the roster trusts the
-  roster's keys from then on (kept in its data as `update-keys.json`,
-  and said: `release keys updated by 1.5.0's signed roster`). Copies that
-  never ran the rotating release still trust the old key, so keep it until
-  they have.
+  and keeps the old one as `<id>.previous.key` (a second rotation's as
+  `<id>.previous.2.key`, and so on: none is overwritten). Put the new
+  public keys in `[updates] keys` and release. Each release carries a
+  **roster**: `aio.toml`'s keys, signed by the key and every key it
+  replaced. An installed app that trusts any key that signed the roster
+  trusts the roster's keys from then on (kept in its data as
+  `update-keys.json`, and said: `release keys updated by 1.5.0's signed
+  roster`), so a copy that last updated three rotations ago still moves
+  on. Keep the retired key files until no copy trusts only them; deleting
+  one stops it signing.
 - **Losing the key strands every installed copy**: no release they will
   take can be made again. Back the key file up somewhere safe; rotate
   while you still have it.

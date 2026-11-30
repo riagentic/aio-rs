@@ -1731,7 +1731,8 @@ ax keygen --aio [--rotate]
 The app's release signing key (in `$XDG_CONFIG_HOME/aio-rt/keys`, else
 `~/.config/aio-rt/keys`) and the `aio.toml` lines that trust it. Kept
 outside the repo; back it up, an app trusts only its key. `--rotate`: a new
-one. `--aio`: aio-rs's own update key, which signs the `SHA256SUMS` of
+one; the old one is kept (`<id>.previous.key`, then `<id>.previous.2.key`, …,
+never overwritten) and signs each release's key roster. `--aio`: aio-rs's own update key, which signs the `SHA256SUMS` of
 `ax release --aio` (maintainers).
 
 ### `ax release`
@@ -1749,7 +1750,7 @@ Builds, signs and lays out a release in `dist/<channel>/` for the app's
 | `--channel c` | its channel |
 | `--notes t` | its release notes |
 | `--out dir` | the build's folder, as `ax build --out`; the channel goes in `<dir>/<channel>/` unless `--dir` |
-| `--key file` | signed by that key file, not `<keys>/<id>.key`; a `<name>.previous.key` beside it signs the key roster too (aio's `--key`) |
+| `--key file` | signed by that key file, not `<keys>/<id>.key`; the keys it replaced beside it (`<name>.previous.key`, `<name>.previous.2.key`, …) sign the key roster too (aio's `--key`) |
 | `--app-version v` | released as that version (`1.2.3`), over `[app] version` and git (aio's `--version`; `--version` stays `ax`'s own) |
 | `--platforms a,b` | one for each, as `ax build`; `--windows`: Windows |
 | `--android` | its signed APKs, offered to open on the device |

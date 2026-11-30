@@ -22,9 +22,11 @@
 //! check it before anything runs and fall back to a source build by name.
 //!
 //! Rotating a key: `ax keygen <app> --rotate` keeps the old key as
-//! `<id>.previous.key`; put both public keys in `aio.toml` and release. Each
-//! release carries a roster of `aio.toml`'s keys signed by every key here, so
-//! apps that trust either key move on to the new set.
+//! `<id>.previous.key` (the next rotation's as `<id>.previous.2.key`, and so
+//! on: none is ever overwritten); put the new public keys in `aio.toml` and
+//! release. Each release carries a roster of `aio.toml`'s keys signed by the
+//! key and every key it replaced, so apps that trust any of them move on to
+//! the new set.
 use aio::update as up;
 use std::path::{Path, PathBuf};
 
@@ -51,11 +53,43 @@ fn write_key(p: &Path, pkcs8: &[u8]) -> Result<(), String> {
     aio::paths::write_atomic(p, text.as_bytes(), true).map_err(|e| e.to_string())
 }
 
-/// Make the signing key `id` in `dir` (`--rotate`: the old one kept as
-/// `<id>.previous.key`): its file, and the public keys to trust.
+/// The file name of the `n`th key (from 1) that key `stem` replaced (pure).
+fn retired_name(stem: &str, n: usize) -> String {
+    match n {
+        1 => format!("{stem}.previous.key"),
+        n => format!("{stem}.previous.{n}.key"),
+    }
+}
+
+/// Is file `name` a key that key `stem` replaced (pure)?
+fn is_retired(stem: &str, name: &str) -> bool {
+    let Some(n) = name.strip_prefix(stem).and_then(|r| r.strip_prefix(".previous.")?.strip_suffix("key")) else {
+        return false;
+    };
+    n.is_empty() || n.strip_suffix('.').is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Every key the key in `file` replaced, kept beside it, by file name: a
+/// copy that still trusts only one of them follows the roster they sign.
+fn retired(file: &Path) -> Result<Vec<Vec<u8>>, String> {
+    let stem = file.file_stem().map_or_else(Default::default, |s| s.to_string_lossy().into_owned());
+    let dir = file.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let Ok(entries) = std::fs::read_dir(dir) else { return Ok(vec![]) };
+    let mut files: Vec<PathBuf> = entries
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| is_retired(&stem, n))
+        .map(|n| dir.join(n))
+        .collect();
+    files.sort();
+    files.iter().map(|f| read_key(f)).collect()
+}
+
+/// Make the signing key `id` in `dir` (`--rotate`: the old one kept as the
+/// first free of `<id>.previous.key`, `<id>.previous.2.key`, …): its file,
+/// and the public keys to trust.
 fn new_key(dir: &Path, id: &str, rotate: bool) -> Result<(PathBuf, Vec<String>), String> {
     aio::paths::private_dir(dir).map_err(|e| e.to_string())?;
-    let (key, previous) = (dir.join(format!("{id}.key")), dir.join(format!("{id}.previous.key")));
+    let key = dir.join(format!("{id}.key"));
     let mut keys = vec![];
     if key.exists() {
         if !rotate {
@@ -63,6 +97,7 @@ fn new_key(dir: &Path, id: &str, rotate: bool) -> Result<(PathBuf, Vec<String>),
         }
         let old = read_key(&key)?;
         keys.push(up::public_key(&old).map_err(|e| e.to_string())?);
+        let previous = (1..).map(|n| dir.join(retired_name(id, n))).find(|p| !p.exists()).expect("a free name");
         write_key(&previous, &old)?;
     }
     let (pkcs8, public) = up::keygen().map_err(|e| e.to_string())?;
@@ -456,8 +491,6 @@ fn signed_commit(asked: bool, dist: &Path, id: &str) -> Result<Option<String>, S
     }
 }
 
-/// App `id`'s signing key (it must be one `u` trusts), and every key that
-/// signs its roster: it and the one it replaced, if kept.
 /// How a release is signed, as said after it (pure).
 fn signed(unsigned: bool) -> &'static str {
     match unsigned {
@@ -466,15 +499,15 @@ fn signed(unsigned: bool) -> &'static str {
     }
 }
 
-/// The key that signs `id`'s release, and every key that signs it (the
-/// previous one too, through a rotation). `unsigned`: a key made for this
+/// The key that signs `id`'s release, and every key that signs its roster
+/// (each one it replaced too, through rotations). `unsigned`: a key made for this
 /// release alone, which no app trusts (a local look at a release).
 fn signing_keys(id: &str, name: &str, u: &aio::config::Updates, ask: &Ask) -> Result<(Vec<u8>, Vec<Vec<u8>>), String> {
     if ask.unsigned {
         let (key, _) = up::keygen().map_err(|e| e.to_string())?;
         return Ok((key.clone(), vec![key]));
     }
-    // `--key <file>`: that key, its previous one beside it (`<name>.previous.key`).
+    // `--key <file>`: that key, the ones it replaced beside it (`<name>.previous[.n].key`).
     let file = ask.key.map_or_else(|| keys_dir().join(format!("{id}.key")), Path::to_path_buf);
     let key = read_key(&file).map_err(|e| match ask.key {
         Some(_) => e,
@@ -490,10 +523,7 @@ fn signing_keys(id: &str, name: &str, u: &aio::config::Updates, ask: &Ask) -> Re
         ));
     }
     let mut signers = vec![key.clone()];
-    let stem = file.file_stem().map_or_else(Default::default, |s| s.to_string_lossy().into_owned());
-    if let Ok(prev) = read_key(&file.with_file_name(format!("{stem}.previous.key"))) {
-        signers.push(prev);
-    }
+    signers.extend(retired(&file)?);
     Ok((key, signers))
 }
 
@@ -1419,6 +1449,40 @@ mod tests {
         let none = d.path().join("none.key");
         let e = signing_keys("notes", "notes", &u, &Ask { key: Some(&none), ..Default::default() }).unwrap_err();
         assert!(e.contains("none.key") && !e.contains("ax keygen"), "{e}");
+    }
+
+    /// A second rotation keeps the first key: a copy that trusts only it
+    /// (it never ran the first rotating release) still follows the roster.
+    #[test]
+    fn every_retired_key_signs_the_roster() {
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("notes.key");
+        let public = || up::public_key(&read_key(&file).unwrap()).unwrap();
+        keygen(d.path(), "notes", false).unwrap();
+        let first = public();
+        keygen(d.path(), "notes", true).unwrap();
+        let second = public();
+        keygen(d.path(), "notes", true).unwrap();
+        let third = public();
+        let kept = |f: &str| up::public_key(&read_key(&d.path().join(f)).unwrap()).unwrap();
+        assert_eq!((kept("notes.previous.key"), kept("notes.previous.2.key")), (first.clone(), second.clone()));
+        let keys = vec![second, third.clone()];
+        let u = aio::config::Updates { keys: keys.clone(), ..Default::default() };
+        let (_, signers) = signing_keys("notes", "notes", &u, &Ask { key: Some(&file), ..Default::default() }).unwrap();
+        assert_eq!(signers.len(), 3, "the key and both it replaced");
+        let roster = up::roster(&keys, &signers).unwrap();
+        assert_eq!(up::follow(&[first], &roster).unwrap(), keys, "a copy of the first release moves on");
+        assert!(up::follow(&[third], &roster).is_ok());
+        for (name, is) in [
+            ("notes.previous.key", true),
+            ("notes.previous.12.key", true),
+            ("notes.previous..key", false),
+            ("notes.previous.x.key", false),
+            ("notes.key", false),
+            ("notesx.previous.key", false),
+        ] {
+            assert_eq!(is_retired("notes", name), is, "{name}");
+        }
     }
 
     /// No key, or one aio.toml doesn't trust, is said before the release

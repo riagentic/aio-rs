@@ -9,6 +9,11 @@ version may break things.
 
 ### Security
 
+- `ax keygen <app> --rotate` run a second time overwrote
+  `<id>.previous.key`: the first key was gone, and a copy that trusted
+  only it (it never ran a release of the second) could not follow any
+  later roster. Each retired key is kept now (`<id>.previous.2.key`, …)
+  and `ax release` signs the roster with every one of them.
 - Windows: a folder made private before (`data/` and `logs/` of an older
   version, under `C:\ProgramData`) got its DACL, but what was in it kept
   the parent's: every local user could read `sync.token`, the app's full
