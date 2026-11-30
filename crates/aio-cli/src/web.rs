@@ -80,6 +80,12 @@ pub fn head(title: &str, hue: u16, icon: &str, touch: &str) -> String {
     .join("\n")
 }
 
+/// `[client] retention` for the page's synced copies (`aio::sync::Remote`
+/// reads it: a page reads no aio.toml), as a `<head>` line; none when off.
+pub fn retention_meta(keep: Option<std::time::Duration>) -> String {
+    keep.map(|k| format!("\n<meta id=\"aio-retention\" content=\"{}\">", k.as_millis())).unwrap_or_default()
+}
+
 /// What starts the page (`start.js`, a module): where the site's files
 /// are (lazy views' chunks, the worker), the offline cache once the app
 /// has drawn its view (its download then takes nothing from the page's),
@@ -428,6 +434,7 @@ pub fn pack(
     let made: Vec<Icon> = icons.iter().filter(|(_, n)| *n != 180).cloned().collect();
     std::fs::write(out.join("manifest.webmanifest"), manifest(&app.name, hue, &made)).map_err(|e| e.to_string())?;
     let mut head = head(&app.name, hue, "icon-192.png", "icon-180.png");
+    head.push_str(&retention_meta(cfg.client.retention));
     // The page's own files are named by their content: a browser keeps
     // them, never asking again (a 304 per file and page load), and the
     // streamed parts after `page.js` show without waiting on it.
@@ -1416,6 +1423,10 @@ mod tests {
             aio::page::web("").contains("script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-"),
             "and the sandboxed islands' boot"
         );
+        // `[client] retention` for the page's copies, in ms; none when off.
+        assert_eq!(retention_meta(None), "");
+        let week = retention_meta(Some(std::time::Duration::from_secs(7 * 86_400)));
+        assert_eq!(week, "\n<meta id=\"aio-retention\" content=\"604800000\">");
         // aio htmlOpen: en unless set; a direction only when asked, never from the language.
         let names = ("page.js", "start.js");
         assert!(index_html("t", (&app(""), &[]), "", "", names).contains("<html lang=\"en\">\n"));
@@ -1724,11 +1735,13 @@ pub(crate) mod browser {
         let cfg = aio::config::Config::parse(
             "[app]\nid = \"web-test\"\nname = \"Web test\"\nlang = \"cs\"\ndir = \"auto\"\n\
              [build]\nassets = { \"/media\" = \"media\" }\n\
-             [build.splash]\nimage = \"splash.png\"\ntext = \"Starting {title}\"\nmin_ms = 300",
+             [build.splash]\nimage = \"splash.png\"\ntext = \"Starting {title}\"\nmin_ms = 300\n\
+             [client]\nretention = \"1s\"",
         )
         .unwrap();
         assert_eq!(pack(&app, &cfg, &page, &out, "", false).unwrap(), Vec::<String>::new());
         let index = std::fs::read_to_string(out.join("index.html")).unwrap();
+        assert!(index.contains("\n<meta id=\"aio-retention\" content=\"1000\">\n"), "{index}");
         assert!(index.contains("<body>\n<style>#aio-splash{") && index.contains("<p>Starting Web test</p>"));
         // The page's own files by their content, as the page names them.
         let splash = aio::http::content_name("splash.png", include_bytes!("../../aio/tests/fixtures/splash.png"));
@@ -2102,7 +2115,8 @@ pub(crate) mod browser {
     }
 
     /// A page's full queue keeps to `[client] retention` as a native copy
-    /// does: refused by default; with it, the oldest call past it goes.
+    /// does, the app's from its aio.toml (the site's: 1 s): the oldest call
+    /// past it goes; `retain(None)` overrides it: a full queue refuses.
     #[tokio::test(flavor = "multi_thread")]
     async fn a_pages_full_queue_drops_its_oldest_call_past_retention() {
         let dir = tempfile::tempdir().unwrap();
@@ -2140,12 +2154,13 @@ pub(crate) mod browser {
             aio::sync::PENDING_MAX
         );
         assert_eq!(t.eval(&fill).await.unwrap(), json!(aio::sync::PENDING_MAX));
-        let add = format!("{APP}.then((m) => m.add('late'))");
-        assert_eq!(t.eval(&add).await.unwrap(), json!(false), "full, and no retention: refused");
-        t.eval(&format!("{APP}.then((m) => m.retain(0))")).await.unwrap();
-        assert_eq!(t.eval(&add).await.unwrap(), json!(true), "the oldest call went instead");
+        let add = |what: &str| format!("{APP}.then((m) => m.add('{what}'))");
+        tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+        assert_eq!(t.eval(&add("late")).await.unwrap(), json!(true), "the oldest call went instead");
         let shown = t.eval(&format!("{SHOWN}.then((s) => [s.pending, s.items[0], s.items.at(-1)])")).await.unwrap();
         assert_eq!(shown, json!([aio::sync::PENDING_MAX, "c1", "late"]));
+        t.eval(&format!("{APP}.then((m) => m.retain(undefined))")).await.unwrap();
+        assert_eq!(t.eval(&add("later")).await.unwrap(), json!(false), "full, and no retention: refused");
     }
 
     #[tokio::test(flavor = "multi_thread")]

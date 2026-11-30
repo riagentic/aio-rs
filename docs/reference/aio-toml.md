@@ -448,7 +448,7 @@ For `mode = "client"`, and the synced copy of a `client-server` app.
 | Key | Type | Default | What it is |
 |---|---|---|---|
 | `server` | `host:port` | none | The app's server. A link the device keeps (`ax pair`, `ax import`, the connect page) wins over it, and the launch's `--server-url` over both. Reached without a `[capabilities] network` entry: naming it is the consent. |
-| `retention` | span or off | `"off"` | How long a call made offline is kept once the queue is full: then a new call drops the oldest past it, and says so. `"off"`: nothing is dropped; a full queue refuses new calls. A page (web build) takes it with `remote.retain(aio::config!().client.retention)`; aio's default was `"4h"`. |
+| `retention` | span or off | `"off"` | How long a call made offline is kept once the queue is full: then a new call drops the oldest past it, and says so. `"off"`: nothing is dropped; a full queue refuses new calls. A page (web build) takes it too (`ax build` writes it into the page; `remote.retain(..)` overrides it); aio's default was `"4h"`. |
 | `strict_pin` | bool | `false` | A paired server whose certificate its pinned root no longer covers is refused until paired again (aio's `strictPin`; `--strict-pin` for one launch). Unset, one that proves it holds the app's key is pinned again ([desktop](../clients/desktop.md#a-certificate-that-changed)). |
 | `transport` | `"auto"`, `"ws"`, `"poll"` | `"auto"` | How the copy reaches its server (aio's `transport`; `--transport=` for one launch): a WebSocket, plain HTTP requests when one doesn't get through, or only one of them ([transports](../clients/transports.md#when-websockets-dont-get-through)). |
 

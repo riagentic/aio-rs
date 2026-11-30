@@ -46,6 +46,12 @@ struct Copy<T> {
     paths: Vec<String>,
 }
 
+/// The `[client] retention` `ax build` wrote into the page, if any.
+fn retention() -> Option<std::time::Duration> {
+    let meta = web_sys::window()?.document()?.get_element_by_id("aio-retention")?;
+    Some(std::time::Duration::from_millis(meta.get_attribute("content")?.parse().ok()?))
+}
+
 /// A copy's hello, holding `paths` of the cell (empty: all of it).
 fn hello_of<T: Cell>(paths: &[String]) -> Value {
     let mut hello = json!({ "t": "hello", "cell": T::ID, "v": T::VERSION });
@@ -536,7 +542,7 @@ impl<T: Cell> Remote<T> {
             signed_out: AtomicBool::new(false),
             screen: Mutex::default(),
             can: Mutex::new(first.as_ref().map(|(_, m)| can_of(m)).unwrap_or_default()),
-            keep: Mutex::default(),
+            keep: Mutex::new(retention()),
         });
         let r = Self { inner };
         r.mirror_twins();
@@ -826,11 +832,11 @@ impl<T: Cell> Remote<T> {
         }
     }
 
-    /// As a native copy's `[client] retention`, which a page doesn't read
-    /// itself: once `PENDING_MAX` calls wait, a new call makes room by
-    /// dropping the oldest one that has waited longer than `keep`, told to
-    /// `on_refused`. `None` (the default): a full queue refuses new calls.
-    /// `r.retain(aio::config!().client.retention)` takes the app's.
+    /// As a native copy's `[client] retention`: once `PENDING_MAX` calls
+    /// wait, a new call makes room by dropping the oldest one that has
+    /// waited longer than `keep`, told to `on_refused`; `None`: a full queue
+    /// refuses new calls. The page's own (`ax build` writes the app's
+    /// `[client] retention` into it) unless this overrides it.
     pub fn retain(&self, keep: Option<std::time::Duration>) {
         *lock(&self.inner.keep) = keep;
         self.tell();

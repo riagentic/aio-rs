@@ -636,9 +636,9 @@ version may break things.
 
 - A page's synced copy (`aio::sync::Remote` in the web build) ignored
   `[client] retention`: its full queue always refused. It keeps the same
-  rule as a native copy now (one function decides for both), set with
-  `Remote::retain` (`remote.retain(aio::config!().client.retention)`), as
-  a native copy's.
+  rule as a native copy now (one function decides for both), with the
+  app's `[client] retention`, which `ax build` writes into the page;
+  `Remote::retain` overrides it, as a native copy's.
 
 - A store's WAL grew by every call under calls without a pause (40 000
   one-number calls: 40-345 MB, varying with the disk) and stayed at its
