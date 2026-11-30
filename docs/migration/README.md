@@ -138,6 +138,7 @@ aio app did.
 | `throw new Error("why")` in a method | `reject!("why")`, `ensure!(cond, "why")`; return `aio::Result` |
 | a method's return value | `-> aio::Result<T>` |
 | `persist: true` | `#[cell(persist)]` |
+| `persist: "none"` | `#[cell(persist = false)]`: never saved, also opened on a file |
 | `persist: { exclude: [..] }` | `#[transient]` on those fields |
 | `version: N`, `onMigrate` | `#[cell(version = N, migrate = f)]` |
 | `selectors: { f(s) {..} }` | `#[derived] fn f(&self) -> R` |
@@ -157,7 +158,7 @@ aio app did.
 | `validate: s => .. \|\| "why"` | `#[invariant] fn f(&self) -> aio::Result` (checked after every call; a failing one refuses it) |
 | `args: { m: [z.number()..] }` | typed arguments: serde refuses the wrong type; ranges with `ensure!` |
 | `listensTo` | `h.listens_to(&other, "method", f)` |
-| `long: ["m"]` | an effect without `.timeout(..)`: it runs as long as it needs |
+| `long: ["m"]` | `#[long]` on the async method `m`; an effect without `.timeout(..)`: it runs as long as it needs |
 | `sync: true`, merge strategies | `#[cell(shared)]`; methods merge by replay (see the sync table) |
 | `onPersist`, `onRestore` | `#[cell(save = f, restore = f)]` |
 | the dev shape check (`<appId>:__shapes` stamps: a stored field the declaration dropped or retyped refuses a dev boot and is dropped with a warning in production; a field a method wrote off its type restored as the default) | built in, stricter: saved data with a field the cell no longer declares, or one its type can't read, refuses the boot in every build, naming the cell and field, the file kept; bump `version` (with `migrate`) to change the shape; a method can't write a field off its type (Rust's types); `ax migrations <app>` lists each cell's stored version and its drift ([persistence](../persistence/README.md#changing-the-shape)) |
@@ -226,13 +227,13 @@ assert_eq!(h.state().people[0].note, None);
 | `concurrency: "newest" / "first" / "queue"` on a method | `#[mode(newest)]` / `#[mode(first)]` (the second caller shares the first's answer) / the default |
 | `concurrency` of an effect | `.mode(Mode::Newest / First / Queue)` |
 | `effectTimeoutMs` | `[perf] call_ceiling` (ms); `#[long]` lifts it |
-| `cancelOn`, an abort signal | `cx.abort("key")` |
+| `cancelOn: { m: ["self", "cell:stop"] }`, `s.$signal` | `#[mode(newest)]` on `m` (`"self"`); `cx.abort("m")` in `stop` (each other method named); the walk or loop under the await: `aio::effect::blocking(key, \|cancel\| ..)`, checking `cancel.cancelled()` as aio checked `$signal.aborted` |
 | `ttl` | `#[ttl("1m")]` (a span, or ms) |
 | `Date.now()`, `crypto.randomUUID()`, `Math.random()` in a method | `cx.now()`, `cx.id()`, `cx.rand()` |
 | `schedules: { every: "5m" }`, `schedule.every` | `#[every("5m")]`, `cx.every(..)` |
 | `schedule.cron` | `#[cron("0 9 * * 1")]`, `cx.cron(..)`: UTC as in aio (`[app] tz = "local"` reads local time) |
 | `schedule.after`, a debounce | `cx.after(key, ms, method, args)` (the same key replaces); another cell's: `cx.on::<Other>().after(..)` |
-| `transaction: true` / `{ serialize: true }`, `s.$commit()`, `s.$live` | `#[cell(transaction)]` / `transaction(serialize)`, `cx.commit()`, `cx.live_state::<Self>()` |
+| `transaction: true` / `{ serialize: true }`, `s.$commit()`, `s.$live` | `#[cell(transaction)]` / `transaction(serialize)`, `cx.commit()`, `cx.live_state::<Self>()`. aio's spinner idiom (`s.scanning = true; s.$commit()` before a long await, under `transaction` so a cancelled call writes nothing) needs none of them: an async method's part before its first await commits at once, and an aborted or superseded call's later steps are refused |
 | `schedule.backoff` / `poll` | `cx.backoff(key, attempt, aio::Backoff::from(ms), ..)` |
 | `notify()`, `appIcon()` | `cx.tell(aio::tell::Tell::notify(..))`, `cx.tell(Tell::Icon { window, tray, tooltip, fps })` |
 | `onChange`, `useResource` | `h.on_change(..)`, `aio::kit::use_held` |
@@ -245,6 +246,7 @@ assert_eq!(h.state().people[0].note, None);
 | `visible` / `visible.forUser` | `#[cell(visible = f)]`, `fn(&Self, &By)` or `fn(&Self, &Caller)` |
 | server-only fields (a read on the client throws) | `#[server] pub f: Hidden<T>` on a shared cell (a read on a copy panics) |
 | `access` per method | `#[client]`, `#[client(role = "admin", allow = f)]` |
+| no `access` (aio: every client may call it) | `#[client]` on each method a synced copy, a peer, an aio page or `am dispatch` calls: without it the server refuses them (`not a #[client] method`); the app's own window and `ax call` need none |
 | optimistic calls, `useOptimistic` | built in: copies predict; `#[client(predict = false)]` to wait; `use_optimistic(base, apply)` for any other value |
 | CRDT strategies (`counter`, `set-add`, `text`) | methods merge by replay; `aio::merge::text3` for prose; `remote.merge(field, Merge::..)` shows a field merged while a call waits |
 | `serverFns`, `serverFn("pay").charge(..)` | `aio::fns::ServerFn` + `Http::server_fn`, `remote.run(F, args)` |
@@ -351,13 +353,13 @@ assert_eq!(h.state().people[0].note, None);
 | `generateTotpSecret`, `totpUri`, `verifyTotp` | `aio::auth::totp::secret()`, `aio::auth::totp::uri(..)`, `aio::auth::totp::accept(..)` |
 | `UserStore` (`app.auth` headless) | `aio::auth::Auth` (`create`, `verify`, `set_password`, `unlock`, TOTP; `Auth::memory(policy)` in tests) |
 | `JSX` | not needed: `rsx!` checks elements and attributes as it builds |
-| `openExternal` (`aio/server`) | `aio_shell::os::open_url(url)`, `aio_shell::os::open_path(path)` |
+| `openExternal` (`aio/server`) | `aio_shell::os::open_url(url)`, `aio_shell::os::open_path(path)`, `reveal(path)`; a cell or view calling them needs `aio-shell` in the library's `[dependencies]` too ([a desktop app](../examples/desktop-app.md)) |
 | `pickFile`, `pickDirectory`, `pickSave` | `aio_shell::page::pick(&Pick)` (`pick_many`; `Pick { folder: true, .. }`), `aio_shell::page::save(&Save)` |
 | `serveFile` | `aio::http::serve_file(&req, path, content_type)` (ranges, etags); a folder: `Http::dir(prefix, dir)` |
 | `parseCookies`, `serializeCookie` | `aio::http::parse_cookies(&headers)`, `aio::http::set_cookie(name, value, &CookieOpts)` |
 | `emitChunk` | `cx.part(piece)` in a method (the caller's `Remote::stream`); `aio::fns::Chunks::send` in a server function |
 | `peerHello` | `remote.hello()` (`aio::sync::Hello`: the server's app id and version, its aio-rs, the user it calls as); a server sees each client's in `ax clients <app>` |
-| `connectCli`, `connectCliUDS` | `aio::Source::connect` / `aio::sync::Remote::connect(addr, token, user)`, or `mode = "client"`; on this machine `aio::peer::Peer::find(app, user)` |
+| `connectCli`, `connectCliUDS` | `aio::Source::connect` / `aio::sync::Remote::connect(addr, token, user)`, or `mode = "client"`; on this machine `aio::peer::Peer::find(app, user)` (no port, no key; `.cell::<T>()`, a typed copy, needs aio-rs's feature `server`): aio's one binary that is the server and its commands is [one binary, two roles](../clients/cli-apps.md#one-binary-two-roles) |
 | `openBlobStore` | `aio::blobs::Blobs::of(&dirs)` |
 | `appDirs`, `resolveHome`, `homeWasRequested` | `aio::paths::app_dirs()`, `aio::paths::plan(..)`, `aio::paths::Ask::parse(&args)` (`home`, `profile`, `instance`) |
 | `initSchema`, `loadTables`, `syncTables`, `DEFAULT_PRAGMAS` | built in: `#[table]` fields are made, loaded and written by the boot and each commit; `aio::db::PRAGMAS`, `[data] pragmas` |
@@ -474,7 +476,7 @@ byte-identical with `aio::compat::js`, where Rust's `{:.1}` would differ
 | `create`, `build`, `dev`, `lab`, `theme`, `prune`, `remove`, `installed`, `version`, `agent`, `help` | the same |
 | `compile` | `ax build <app>` |
 | `publish` | `ax keygen <app>`, `ax release <app>` |
-| `add cell`, `add server` | none: add a module by hand |
+| `add cell`, `add server` | `ax add <app> cell <name>`, `ax add <app> server <name>` (and `page <name>`): written and wired in |
 | `upgrade <app>` | `ax install <app>`; `ax update <app>` for a signed release |
 | `upgrade` (am itself), `uninstall` | rebuild or remove `ax` the way it was installed ([setup](../basics/setup.md)) |
 

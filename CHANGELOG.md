@@ -1130,6 +1130,17 @@ version may break things.
 - `ax help create` named five of the seven templates: `relay` and
   `server-app` too now, and a test holds it (and `ax agent new`) to the
   template list.
+- The migration guide, as a port of aio's examples met it: `am add
+  cell` / `add server` are `ax add` (it said "by hand"); aio's
+  `persist: "none"` is `#[cell(persist = false)]`; an aio method with no
+  `access` is open to every client, so its port is `#[client]`;
+  `openExternal`'s `aio_shell::os` needs `aio-shell` in the library;
+  `Peer::cell` needs the feature `server`; `cancelOn`, `$signal`, `long`
+  and the `$commit()` spinner have their async-method forms (no
+  `transaction` needed). Command-line apps gained aio's
+  `cli-tool` shape: one binary that is the server (`serve`) and the
+  commands that find it on the machine (`Peer::find`, no port or key).
+
 - A method named like one of `Handle`'s (`done`, `start`, `state`…) is
   the build's one error: `#[methods]` still makes the cell, so the
   refusal (with its `#[name("done")]` fix) no longer comes with an

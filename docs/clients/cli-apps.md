@@ -338,8 +338,74 @@ does the same for an app that parses its arguments some other way.
   `aio::Source::for_app` gives a synced copy when `[app] mode = "client"`,
   so `notes list` reads the server's cell and `notes add` calls it; with
   `watch` that is a live dashboard (`notes list --watch`).
+- **A server and its commands in one binary** (aio's `cli-tool`):
+  [one binary, two roles](#one-binary-two-roles).
 - **A script's tool**: every prompt has a flag behind it, `--json` on the
   answer and on refusals, exit codes 0, 1, 2.
+
+## One binary, two roles
+
+aio's `examples/cli-tool`: `todo serve` runs the server that owns the
+list, and `todo add milk`, `todo list --watch` find it on this machine
+and call it. In aio-rs the launcher picks the role from the command:
+`serve` is the service template's launcher (`aio_shell::start`,
+`aio::Source::for_server`, `aio_shell::serve`: the cell opened and served
+until Ctrl-C, SIGTERM or `ax stop`); any other command finds the running
+server with `aio::peer::Peer::find`, through its local doors (no port,
+no key, no pairing), and calls it. The methods the commands call are
+`#[client]`, and the library takes aio-rs's feature `server` for
+`Peer::cell` (a typed copy, live for `--watch`).
+
+```rust,no_run
+use aio::cli::{ERROR, Style, fail};
+use aio::prelude::*;
+use aio::serde_json::json;
+
+#[cell(persist, id = "todos")]
+pub struct Todos {
+    pub items: Vec<String>,
+}
+
+#[methods]
+impl Todos {
+    #[client]
+    pub fn add(&mut self, text: String) -> Result {
+        ensure!(!text.trim().is_empty(), "a todo needs some text");
+        self.items.push(text);
+        Ok(())
+    }
+}
+
+/// Every command but `serve`: the running server's cell, called.
+#[cfg(feature = "server")]
+pub fn command(id: &str, a: &aio::cli::Args) -> std::io::Result<()> {
+    let Some(peer) = aio::peer::Peer::find(id, "cli")? else {
+        fail(&format!("no {id} server running: start one with `{id} serve`"), ERROR, a.json)
+    };
+    let todos = aio::rt().block_on(peer.cell::<Todos>())?;
+    if a.command.as_deref() == Some("add")
+        && let Err(e) = todos.call_confirmed("add", json!([a.rest.join(" ")]))
+    {
+        fail(&e.why, ERROR, a.json); // the server's refusal: exit 1
+    }
+    let render = |s: &Todos| s.items.join("\n");
+    if a.on("watch") {
+        aio::cli::watch(&*todos.state(), |f| todos.listen(f), render);
+        loop {
+            std::thread::park();
+        }
+    }
+    let style = Style::stdout();
+    println!("{}", style.bold(&render(&todos.state())));
+    Ok(())
+}
+# fn main() {}
+```
+
+A command answers in milliseconds: the binary starts, calls and exits
+in about 10 ms and 7 MB on Linux, where aio's took 250 ms and 110 MB.
+`serve` is an app like any other: `ax state`, `ax events` and `ax stop`
+reach it.
 
 ## Gaps against aio
 
