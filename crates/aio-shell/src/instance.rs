@@ -235,6 +235,13 @@ pub fn start(cfg: &aio::config::Config, version: &str) -> io::Result<Start> {
         println!("{id} {version}");
         return Ok(Start::Done);
     }
+    // aio's updater asks a release it staged which Electron it needs.
+    #[cfg(feature = "port")]
+    if args == [crate::aio_update::ASK_RUNTIME] {
+        let window = !matches!(cfg.app.mode, aio::config::Mode::Server | aio::config::Mode::Cli);
+        println!("{}", crate::aio_update::runtime_answer(window));
+        return Ok(Start::Done);
+    }
     #[cfg(windows)]
     if let [a] = &args[..]
         && (a == "--install" || a == "--uninstall")
@@ -256,6 +263,12 @@ pub fn start(cfg: &aio::config::Config, version: &str) -> io::Result<Start> {
     // Restarting to install an update: the old process holds the lock until it is gone.
     if let Some(pid) = std::env::var(crate::update::RELAUNCH).ok().and_then(|p| p.parse().ok()) {
         aio::lifecycle::wait_gone(pid, std::time::Duration::from_secs(60));
+    }
+    // A port that aio's updater installed: the aio build it replaced holds
+    // the home until it is gone (aio's wait: 30 s).
+    #[cfg(feature = "port")]
+    if let Some(pid) = crate::aio_update::relaunched_after(&args) {
+        aio::lifecycle::wait_gone(pid, std::time::Duration::from_secs(30));
     }
     // A supervised new version that died before it booted: the old one runs.
     #[cfg(target_os = "linux")]
@@ -301,6 +314,16 @@ pub fn start(cfg: &aio::config::Config, version: &str) -> io::Result<Start> {
     _ = LOOK.set((cfg.hue(), cfg.build.splash.clone()));
     _ = ASSETS.set(cfg.build.asset_files);
     _ = crate::firstrun::WORDS.set(crate::firstrun::words_of(cfg, version));
+    #[cfg(all(feature = "port", windows))]
+    crate::aio_update::stamp_sfx(version);
+    #[cfg(feature = "port")]
+    if let Some(app) = &cfg.app.port_of
+        && let crate::aio_update::Next::Exit(code) = crate::aio_update::on_start(&d.data, app, version)
+    {
+        aio::health::stop();
+        aio::log::finish();
+        std::process::exit(code);
+    }
     #[cfg(feature = "updates")]
     if let crate::update::Next::Exit = crate::update::on_start(cfg, version, &d)? {
         aio::health::stop();
@@ -319,6 +342,11 @@ pub fn start(cfg: &aio::config::Config, version: &str) -> io::Result<Start> {
     // No window to wait for (a server, a CLI): booted is started.
     if matches!(cfg.app.mode, aio::config::Mode::Server | aio::config::Mode::Cli) {
         crate::update::confirm(id, version);
+    }
+    // A CLI has no later moment (a server's: `serve`, its cells open).
+    #[cfg(feature = "port")]
+    if cfg.app.mode == aio::config::Mode::Cli {
+        crate::aio_update::confirm();
     }
     if cfg.app.mode != aio::config::Mode::Cli {
         open_door(id, &d.data);

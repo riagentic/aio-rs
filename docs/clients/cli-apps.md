@@ -319,7 +319,8 @@ printed.
 A tool's binary takes aio's launch flags too: `--home`, `--profile`,
 `--instance` (where its data lives), `--takeover`, `--port`, `--host`,
 `--expose`, `--no-persist`, `--no-tls`, `--tls-cert`, `--tls-key`, `--channel`, `--width`, `--height`,
-`--cdp`, `--server-url`, `--connect`, `--strict-pin`, `--client`, `--transport` (`aio::paths::FLAGS`). `aio::cli::args` removes those (and
+`--cdp`, `--server-url`, `--connect`, `--strict-pin`, `--client`, `--transport`, and aio's updater's
+`--__aio-relaunch-after` (`aio::paths::FLAGS`). `aio::cli::args` removes those (and
 their values) before parsing, so the spec never lists them and a typo in
 either is refused with a did-you-mean. `aio::paths::Ask::app_args(&argv)`
 does the same for an app that parses its arguments some other way.

@@ -214,9 +214,11 @@ aio = { package = "aio-rs", git = "https://github.com/riagentic/aio-rs", tag = "
 `aio-rs-shell` has two features an app names: `dev` (what `ax dev` builds
 with: live `rsx!` reloads, Rust hot-patched) and `web` (`aio_shell::web`:
 the app's views served to browser tabs, `ax ui --browser`'s way).
-ax turns on two more from `aio.toml`: `updates` (the updater and the
+ax turns on three more from `aio.toml`: `updates` (the updater and the
 `updates` cell, ~0.5 MB) in every build of an app with an `[updates] url`,
-and `native-splash` in `ax build` for an app with a `[build.splash]`.
+`native-splash` in `ax build` for an app with a `[build.splash]`, and
+`port` for an `[app] port_of` (aio's updater's handover:
+[installed users](../migration/README.md#installed-users)).
 `ax create` writes the shell with `default-features = false`, so an app
 without a feed carries no updater. `updates` is on by default for an app
 that keeps the shell's defaults; one that brings its own update runtime

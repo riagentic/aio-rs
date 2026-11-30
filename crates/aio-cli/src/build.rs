@@ -610,9 +610,10 @@ pub fn release_binary(
 
 /// The shell features a build of `pkg` takes from the app's aio.toml,
 /// by the name `pkg` gives the shell (pure): `updates` for an `[updates]
-/// url` (the updater, which `ax create`'s templates leave off), and in a
+/// url` (the updater, which `ax create`'s templates leave off), in a
 /// `desktop` release build `native-splash` for a `[build.splash]` (ax
-/// dev's window and Android draw theirs). None without the shell.
+/// dev's window and Android draw theirs), and `port` for a port (aio's
+/// updater's handover). None without the shell.
 pub fn shell_features(meta: &serde_json::Value, pkg: &str, cfg: &aio::config::Config, desktop: bool) -> Vec<String> {
     let shell = meta["packages"].as_array().and_then(|ps| ps.iter().find(|p| p["name"] == pkg)).and_then(|p| {
         let deps = p["dependencies"].as_array()?;
@@ -624,7 +625,11 @@ pub fn shell_features(meta: &serde_json::Value, pkg: &str, cfg: &aio::config::Co
 
 /// [`shell_features`], by the name the package gives the shell (pure).
 pub fn features_of(shell: Option<&str>, cfg: &aio::config::Config, desktop: bool) -> Vec<String> {
-    let wanted = [("updates", cfg.updates.url.is_some()), ("native-splash", desktop && cfg.build.splash.is_some())];
+    let wanted = [
+        ("updates", cfg.updates.url.is_some()),
+        ("native-splash", desktop && cfg.build.splash.is_some()),
+        ("port", cfg.app.port_of.is_some()),
+    ];
     shell.map_or_else(Vec::new, |s| wanted.iter().filter(|w| w.1).map(|(f, _)| format!("{s}/{f}")).collect())
 }
 
@@ -1442,8 +1447,9 @@ mod tests {
         assert_eq!(out_in(root, Some(Path::new("/tmp/o")), Some("x")), Path::new("/tmp/o"), "--out wins");
     }
 
-    /// An app with a `[build.splash]` gets the shell's `native-splash`, by
-    /// whatever name it gave the shell; one without the shell, nothing.
+    /// An app with a `[build.splash]` gets the shell's `native-splash`, a
+    /// port its `port`, by whatever name it gave the shell; one without the
+    /// shell, nothing.
     #[test]
     fn the_apps_aio_toml_turns_on_the_shells_updater_and_splash() {
         let meta = serde_json::json!({ "packages": [
@@ -1462,6 +1468,8 @@ mod tests {
         let splash = cfg("[build.splash]\nimage = \"assets/splash.png\"");
         assert_eq!(shell_features(&meta, "notes-app", &splash, true), ["aio-shell/native-splash"]);
         assert!(shell_features(&meta, "notes-app", &splash, false).is_empty(), "the OS's splash: a desktop release's");
+        let port = cfg("port_of = \"ex-notes\"");
+        assert_eq!(shell_features(&meta, "notes-app", &port, false), ["aio-shell/port"], "a port takes aio's handover");
         assert!(shell_features(&meta, "cli", &fed, true).is_empty(), "no shell, nothing to turn on");
     }
 

@@ -131,6 +131,8 @@ impl Window {
 /// Which way the page's text runs (`[app] dir`).
 pub use aio::config::Dir;
 
+#[cfg(feature = "port")]
+mod aio_update;
 #[cfg(target_os = "android")]
 pub mod android;
 mod connect;
@@ -1020,6 +1022,9 @@ pub fn serve(dirs: &aio::paths::AppDirs) -> std::io::Result<()> {
     if let Some(said) = said_contract() {
         return said;
     }
+    // Its cells are open: an aio update that installed this port stays.
+    #[cfg(feature = "port")]
+    aio_update::confirm();
     // Inside the runtime: its signal handlers need it.
     wait(aio::rt(), async {
         let asked = aio::lifecycle::stop_asked()?;
@@ -1166,6 +1171,8 @@ fn window_event(m: &aio::serde_json::Value) {
                 if let Some((id, version)) = instance::APP.get() {
                     update::confirm(id, version);
                 }
+                #[cfg(feature = "port")]
+                aio_update::confirm();
             }
             aio::health::ok("window")
         }

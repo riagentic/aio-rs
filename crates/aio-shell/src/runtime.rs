@@ -139,7 +139,7 @@ pub(crate) fn given() -> Option<PathBuf> {
 pub const BUNDLED: &str = "electron";
 
 /// The runtime bundled with this binary, if it has one.
-fn bundled() -> Option<PathBuf> {
+pub(crate) fn bundled() -> Option<PathBuf> {
     let dir = std::env::current_exe().ok()?.parent()?.join(BUNDLED);
     exe(&dir).exists().then_some(dir)
 }

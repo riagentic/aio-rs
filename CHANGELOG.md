@@ -432,6 +432,9 @@ version may break things.
   todo();` where no `Arc` is asked for), and so does an argument of type
   `Arc<Todo>`; `todo().clone()` is the handle now. `&todo()` still passes
   as `&Arc<Todo>` and as `&Todo`, and a `#[derived]` value stays cached.
+- **Breaking:** `aio::paths::FLAGS` is `[&str; 22]`: aio's updater's
+  `--__aio-relaunch-after=` is a launch flag a port takes (an app's own
+  parser never sees it). `&aio::paths::FLAGS[..]` fits either.
 - **Breaking:** `aio::page::KEYS` is gone: the page script that copied a
   key pressed on `<body>` to the app root (air routes it now, above).
 - A dev build's problems badge shrinks to a dot 5 s after the last new

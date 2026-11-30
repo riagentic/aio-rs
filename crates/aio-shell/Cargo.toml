@@ -44,6 +44,9 @@ default = ["updates"]
 # carries none of it (~0.5 MB, and as much again of a debug build's aio-rs:
 # its `updates`); a new version still confirms its first boot.
 updates = ["aio/updates"]
+# A port (`[app] port_of`) its aio app's own updater installs: it takes
+# aio's handover (`aio_update`). ax's builds turn it on for a port.
+port = []
 # Nothing more: the views are always air's (the feature an app on air named
 # before 0.2.0, `default-features = false, features = ["air"]`, still builds).
 air = []

@@ -934,7 +934,7 @@ pub struct Ask {
 
 /// The flags aio takes from a launch for itself, spelled once: a flag
 /// with `=` takes a value (`--home=<dir>` or `--home <dir>`).
-pub const FLAGS: [&str; 21] = [
+pub const FLAGS: [&str; 22] = [
     "--home=",
     "--profile=",
     "--instance=",
@@ -956,6 +956,8 @@ pub const FLAGS: [&str; 21] = [
     "--strict-pin",
     "--client=",
     "--transport=",
+    // aio's updater starting the build it installed: the old one's pid.
+    "--__aio-relaunch-after=",
 ];
 
 /// What the window host and the router read from a launch beside [`FLAGS`].

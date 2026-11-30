@@ -2994,7 +2994,7 @@ const aio::pairing::TOTAL: u32
 const aio::patch::APPEND_MIN: usize
 const aio::paths::BACKOFF_MS: [u64; 10]
 const aio::paths::ELECTRON: &str
-const aio::paths::FLAGS: [&str; 21]
+const aio::paths::FLAGS: [&str; 22]
 const aio::paths::HELD_COOLDOWN: std::time::Duration
 const aio::paths::HOST_FLAGS: [&str; 5]
 const aio::perf::QUIET: std::time::Duration
