@@ -913,6 +913,17 @@ pub fn shape(usage: &'static str) -> Shape {
     s
 }
 
+/// `cell.method` or `cell:method` as its two names (pure): both a name
+/// (a letter or `_` first; `1.5` is a number, `./x` a path).
+fn dotted(w: &str) -> Option<(String, String)> {
+    let (cell, method) = w.split_once(['.', ':'])?;
+    let name = |s: &str| {
+        s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+            && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    };
+    (name(cell) && name(method)).then(|| (cell.to_string(), method.to_string()))
+}
+
 fn global(name: &str) -> Option<bool> {
     GLOBAL.iter().find(|g| g.split(' ').next() == Some(name)).map(|g| g.contains(' '))
 }
@@ -1128,6 +1139,14 @@ fn read_one(args: &[String], here: &dyn Fn() -> Result<String, String>) -> Resul
         _ => (after, &[][..]),
     };
     words.extend(rest.iter().cloned());
+    // aio's `cell.method` (`notes.add()`, `am dispatch notes:add`): the cell
+    // and the method, where the cell goes (first, or after the app).
+    if verb.usage.contains("<cell> <method>") && !out.iter().any(|o| o == "--fn") {
+        let at = (0..words.len().min(2)).find(|&i| dotted(&words[i]).is_some());
+        if let Some((i, (cell, method))) = at.and_then(|i| Some((i, dotted(&words[i])?))) {
+            words.splice(i..=i, [cell, method]);
+        }
+    }
     if left_out {
         words.insert(0, here()?);
     }
@@ -1137,7 +1156,9 @@ fn read_one(args: &[String], here: &dyn Fn() -> Result<String, String>) -> Resul
     if s.app && !alone {
         match app {
             Some(a) => words.insert(0, a),
-            None if words.len() < need => words.insert(0, here()?),
+            None if words.len() < need => {
+                words.insert(0, here().map_err(|e| format!("{}: which app? {e}{see}", verb.name))?)
+            }
             None => {}
         }
     }
@@ -1293,6 +1314,24 @@ mod tests {
         assert!(r("test app a b").unwrap_err().contains("one word too many: b"), "still one filter");
     }
 
+    /// aio's habit, `cell.method`: the same call as `cell method`, with the
+    /// app given, from the folder or by --app; numbers and paths stay words.
+    #[test]
+    fn a_call_takes_cell_dot_method_as_aio_writes_it() {
+        assert_eq!(run("call app counter.add 2"), ["call", "--", "app", "counter", "add", "2"]);
+        assert_eq!(run("call counter.add"), ["call", "--", "here-app", "counter", "add"]);
+        assert_eq!(run("call --app app notes:add milk"), ["call", "--", "app", "notes", "add", "milk"]);
+        assert_eq!(run("call app counter set 1.5"), ["call", "--", "app", "counter", "set", "1.5"]);
+        assert_eq!(run("call ./app counter add"), ["call", "--", "./app", "counter", "add"]);
+        assert_eq!(run("call app --fn files.list x.y"), ["call", "--fn", "files.list", "--", "app", "x.y"]);
+        // No app here: which one, and the verb's form, not a bare "no app here".
+        let e = read(&["call", "counter.add"].map(String::from), &|| Err("no app here (no Cargo workspace)".into()));
+        assert!(
+            e.unwrap_err()
+                .starts_with("call: which app? no app here (no Cargo workspace)\n  ax call <app> <cell> <method>")
+        );
+    }
+
     #[test]
     fn values_words_and_the_end_of_flags() {
         assert_eq!(run("events app --last=5"), ["events", "--last", "5", "--", "app"]);
@@ -1319,7 +1358,7 @@ mod tests {
             Ok(Ask::Run(vec!["health".into(), "--".into(), "mine".into()]))
         );
         let none = read(&["logs".to_string()], &|| Err("no app here: give one".into()));
-        assert_eq!(none, Err("no app here: give one".into()));
+        assert!(none.unwrap_err().starts_with("logs: which app? no app here: give one\n  ax logs <app>"));
         assert!(r("apps --app x").unwrap_err().contains("--app does nothing"));
         // --all: every app of the workspace, no folder asked.
         assert_eq!(run("start --all"), ["start", "--all", "--"]);

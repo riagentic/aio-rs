@@ -1235,6 +1235,9 @@ Calls a method of the running app and prints its answer (JSON), or its
 refusal (exit 1). On `ax start`'s build the door answers as a client's: a
 method that isn't `#[client]` is refused, and the refusal names the way in
 (`ax dev <app>` or `ax restart <app> --cdp`, whose door calls any method).
+`<cell>.<method>` (or aio's `<cell>:<method>`) is the same as `<cell>
+<method>`: `ax call notes todo.add milk`. With no app given outside an
+app's folder, it says so with the verb's form.
 
 | Arg, flag | Does |
 |---|---|

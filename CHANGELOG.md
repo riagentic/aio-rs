@@ -612,6 +612,12 @@ version may break things.
   (was `_ = act!(add(1))`, which still builds); the templates and the
   guide write it so.
 
+- `ax call <app> todo.add milk` (aio's `todo.add()`, `am dispatch
+  todo:add`) is `ax call <app> todo add milk`; it read `todo.add` as the
+  cell and looked for the app in the folder ("no app here (no Cargo
+  workspace)"). A verb missing its app outside an app's folder now asks
+  which one, with its form (`call: which app? … ax call <app> <cell>
+  <method> …`).
 - The templates' aio-rs features include `outbound` (`aio::fetch`): their
   launcher's aio-rs-shell turned it on already, so the release binary is
   byte for byte the same size (the window template, stripped: 5 096 664
