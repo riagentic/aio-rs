@@ -211,9 +211,8 @@ pub fn launch(root: fn() -> crate::ui::View) {
     // A `notify` tell is the page's notification, unless the app shows its own.
     crate::tell::show_unless_set(notify::show);
     std::panic::set_hook(Box::new(panicked));
-    let open = SYNCING.with_borrow(Clone::clone);
-    for (app, cells) in &open {
-        warn_orphans(app, &cells.iter().map(String::as_str).collect::<Vec<_>>());
+    if let Some(warn) = WARN_ORPHANS.get() {
+        warn();
     }
     let Some(w) = web_sys::window() else { return };
     // The wire the interpreter talks to: its frames to the root, here.
@@ -445,12 +444,26 @@ fn mounted() {
 thread_local! {
     /// The cells this page's copies sync, by app.
     static SYNCING: std::cell::RefCell<std::collections::BTreeMap<String, Vec<String>>> = Default::default();
+    /// What `launch` warns of them ([`warn_syncing`]): set by [`syncing`], so
+    /// a page that opens no copy links none of it.
+    static WARN_ORPHANS: std::cell::Cell<Option<fn()>> = const { std::cell::Cell::new(None) };
 }
 
 /// A copy of app `app`'s cell `cell` opened in this page.
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn syncing(app: &str, cell: &str) {
     SYNCING.with_borrow_mut(|s| s.entry(app.into()).or_default().push(cell.into()));
+    WARN_ORPHANS.set(Some(warn_syncing));
+}
+
+/// [`warn_orphans`] for each app whose copies this page opened.
+#[cfg(target_arch = "wasm32")]
+fn warn_syncing() {
+    SYNCING.with_borrow(|open| {
+        for (app, cells) in open {
+            warn_orphans(app, &cells.iter().map(String::as_str).collect::<Vec<_>>());
+        }
+    });
 }
 
 /// Warn about the calls stored for app `app`'s cells that no copy in this
