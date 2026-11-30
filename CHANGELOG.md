@@ -1192,6 +1192,12 @@ version may break things.
   (`CARGO_TRIM_PATHS_*` is set to none for every build script) and a
   `CFLAGS` prefix map would rerun every C build on another machine;
   MSVC has none.
+- Windows: an app no longer refuses to start, silently, once any aio-rs
+  app was run as administrator (or from an elevated terminal): what that
+  run made in the user's temp folder is owned by the Administrators
+  group, and the private-folder check took only the running process's
+  own owner. A folder this user owns, made elevated or not, is used
+  either way; another user's is still refused.
 - Linux: the first start's "Getting ready" window and its Retry / Quit
   question are drawn by the app itself over GTK 3, as aio draws them: a
   bold heading, the app's colours on the bar and the buttons, Cancel its

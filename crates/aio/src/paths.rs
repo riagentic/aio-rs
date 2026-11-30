@@ -293,7 +293,7 @@ pub fn private_dir(d: &std::path::Path) -> io::Result<()> {
 
 /// [`private_dir`] on Windows. A new folder is made with the DACL, so no one
 /// else sees it even for a moment; one there before must be a real folder
-/// (no link) this process's owner owns, and is given it, as `chmod 0700`,
+/// (no link) this user owns ([`ours`]), and is given it, as `chmod 0700`,
 /// with what is in it (once: a folder that has it already is left alone).
 #[cfg(windows)]
 fn private_folder(d: &std::path::Path) -> io::Result<()> {
@@ -345,7 +345,7 @@ fn private_folder(d: &std::path::Path) -> io::Result<()> {
         LocalFree(psd);
         (read.0?, read.1?)
     };
-    if owner != crate::ipc::win::owner_sid()? {
+    if !ours(&owner, &crate::ipc::win::user_sid()?, &crate::ipc::win::owner_sid()?) {
         return Err(refused());
     }
     // SAFETY: the descriptor `sd` holds.
@@ -366,6 +366,17 @@ fn private_folder(d: &std::path::Path) -> io::Result<()> {
         return Err(io::Error::from_raw_os_error(got as i32));
     }
     Ok(())
+}
+
+/// Is a folder whose owner is `owner` this user's (pure)? Owned by this
+/// user (`user`), by what this process makes (`token`), or by the
+/// Administrators group: what this user made from an elevated process (Run
+/// as administrator, an elevated terminal) is the group's, and the app run
+/// plainly afterwards (or elevated, after plain runs) uses it all the same.
+/// No one but an administrator can give a folder that owner.
+#[cfg(windows)]
+fn ours(owner: &str, user: &str, token: &str) -> bool {
+    owner == user || owner == token || owner == "S-1-5-32-544"
 }
 
 /// Is a folder's DACL `dacl` (SDDL) the one wanted, `want`, protected
@@ -1407,6 +1418,19 @@ mod tests {
         for p in [&file, &junction] {
             assert_eq!(private_dir(p).unwrap_err().kind(), io::ErrorKind::PermissionDenied, "{}", p.display());
         }
+    }
+
+    /// A folder this user made elevated (owned by the Administrators group)
+    /// or plainly is used either way; another user's never.
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_made_elevated_or_not_is_this_user_s() {
+        let (me, admins) = ("S-1-5-21-1-2-3-1001", "S-1-5-32-544");
+        assert!(super::ours(me, me, me), "made plainly, run plainly");
+        assert!(super::ours(admins, me, me), "made elevated, run plainly");
+        assert!(super::ours(me, me, admins), "made plainly, run elevated");
+        assert!(!super::ours("S-1-5-21-1-2-3-1002", me, me), "another user's");
+        assert!(!super::ours("S-1-1-0", me, admins), "Everyone's");
     }
 
     /// A folder already private is left alone (nothing in it is set again);
