@@ -299,8 +299,12 @@ async fn an_island_mounts_updates_emits_and_unmounts_in_the_real_page() {
     until(&format!("{tip} === 'n is 2' && {} === '2'", text("inside"))).await;
     until("document.getElementById('swap').dataset.mark === 'b' && document.getElementById('swap').title === ''").await;
     until("window.__tip.on === 3 && window.__tip.off === 2").await;
+    // New props are a message to the mounted script: no script runs per change.
+    until("(window.__runs = 0, window.__run = window.__aioRun, window.__aioRun = (c) => (__runs++, __run(c)), true)")
+        .await;
     until("document.getElementById('react').click() || true").await;
     until(&format!("{} === 'n=12' && window.__tip.on === 4 && window.__tip.off === 3", text("counter"))).await;
+    until(&format!("{probe} === '{{\"n\":12}}' && window.__runs === 0")).await;
     until(&format!("{probe} === '{{\"n\":12}}'")).await;
     // The placeholder went once mounted; a mount that threw keeps its own.
     until(&format!("!document.querySelector('#counter i') && {} === 'still'", text("broken"))).await;

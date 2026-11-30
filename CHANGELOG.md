@@ -523,6 +523,13 @@ version may break things.
   ends there. A boundary shows its first error, not what ending its views
   throws after it.
 
+- An island's new props reach its running script as a message (its
+  `update` gets them parsed from the wire), no longer as a fresh `blob:`
+  script per change: an island fed live by a cell (a ticker, a cursor, a
+  game's state) no longer compiles a script for each update. 1000 updates
+  of a 64-number prop, in the page: 1001 scripts → 1, task time 744 → 261
+  ms, script time 74 → 2.5 ms, heap churn 5.3 → 2.2 MB.
+
 ### Fixed
 
 - `ax start` (and `restart`, `watch`) built the app without its build

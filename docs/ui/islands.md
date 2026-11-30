@@ -94,8 +94,11 @@ mount(el, props, emit) -> { update(props), unmount() }   (both optional)
 - The script runs once per page and is shared by every box of that island;
   `mount` runs once per box.
 - A prop change calls `update(props)` in place: no remount, the library
-  keeps its state. With no `update`, the box is unmounted and mounted
-  again with the new props. A new `island` value remounts.
+  keeps its state. The new props reach the running script as a message
+  (JSON parsed in the page, no script compiled), so an island fed live
+  by a cell (a ticker, a cursor, a game's state) costs a JSON parse per
+  change. With no `update`, the box is unmounted and mounted again with
+  the new props. A new `island` value remounts.
 - The box leaving the view calls `unmount`.
 - `loading` shows until `mount` returned. A script that throws on load, or
   a `mount` that throws, leaves `loading` in place and says which one

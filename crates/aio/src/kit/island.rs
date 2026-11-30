@@ -90,11 +90,12 @@ impl Island {
 #[derive(Clone, Default)]
 struct Sent(Rc<RefCell<HashSet<String>>>);
 
-/// What the page has of a box: the script and props it mounted with, and
-/// the task hearing it.
+/// What the page has of a box: the script and props (JSON) it has, the
+/// script mounting it (props go to it as messages), and the task hearing it.
 struct Shown {
     key: String,
-    props: Value,
+    props: String,
+    ev: Eval,
     task: Task,
 }
 
@@ -119,7 +120,7 @@ pub fn WebIsland<P: Serialize + Clone + PartialEq + 'static, E: DeserializeOwned
     // `None` until the box is in the page.
     let shown = once(|| Rc::new(RefCell::new(None::<Shown>)));
     let ready = signal(|| false);
-    let now = memo(move || serde_json::to_value(props.get()).unwrap_or(Value::Null));
+    let now = memo(move || serde_json::to_string(&props.get()).unwrap_or_else(|_| "null".into()));
     let script = memo(move || island.get());
     let start = {
         let (id, sent) = (id.clone(), sent.clone());
@@ -138,7 +139,8 @@ pub fn WebIsland<P: Serialize + Clone + PartialEq + 'static, E: DeserializeOwned
                     *s = start.call(());
                 }
                 Some(s) if s.props != now => {
-                    ::air::exec(&update_js(&id, &now));
+                    // A message to the mounted script: no script per change.
+                    _ = s.ev.send_json(&now);
                     s.props = now;
                 }
                 _ => {}
@@ -174,7 +176,7 @@ fn mount<E: DeserializeOwned + 'static>(
     sent: &Sent,
     island: Island,
     id: &str,
-    props: Value,
+    props: String,
     ready: Signal<bool>,
     onevent: EventHandler<E>,
 ) -> Shown {
@@ -185,9 +187,10 @@ fn mount<E: DeserializeOwned + 'static>(
             mount_js(&key, sent.0.borrow_mut().insert(key.clone()).then(|| island.module()).as_deref(), id, &props)
         }
     };
-    let mut ev = eval(&js);
+    let ev = eval(&js);
+    let mut heard = ev.clone();
     let task = spawn(async move {
-        while let Ok(m) = ev.recv::<Value>().await {
+        while let Ok(m) = heard.recv::<Value>().await {
             match m["t"].as_str() {
                 Some("mounted") => ready.set(true),
                 Some("event") => match serde_json::from_value::<E>(m["v"].clone()) {
@@ -203,20 +206,27 @@ fn mount<E: DeserializeOwned + 'static>(
             }
         }
     });
-    Shown { key, props, task }
+    Shown { key, props, ev, task }
 }
 
 /// The page's islands: `mods` by key; by box id, `live` handles and `out`,
-/// the channel back to the box's view.
+/// the channel back to the box's view (`TestUi::emit` sends on it too).
 const REG: &str = "const I = window.__aioIslands || (window.__aioIslands = { mods: {}, live: {}, out: {} });";
 
 /// A script's error as text.
 const WHY: &str = "(e && e.stack || e)";
 
+/// Box `id`'s new props, each a message to the script that mounted it,
+/// to its `update`; with none, it is mounted again with them (aio actions:
+/// the cleanup, then the action anew). Ends with the box.
+const UPDATES: &str = "for (;;) { const p = await aio.recv(), h = I.live[ID]; if (!h) return;
+         try { if (h.update) h.update(p); else { if (h.unmount) h.unmount(); I.live[ID] = h.go(p); } }
+         catch (e) { aio.send({ t: 'error', why: 'update() threw: ' + (e && e.stack || e) }); } }";
+
 /// Mount box `id` with `key`'s `mount` (loading it from `src` first when
 /// given), then say so, or which half failed. Its events go out on this
-/// script's channel, which stays open.
-fn mount_js(key: &str, src: Option<&str>, id: &str, props: &Value) -> String {
+/// script's channel, which stays open, and its new props come in on it.
+fn mount_js(key: &str, src: Option<&str>, id: &str, props: &str) -> String {
     let (key, id) = (json!(key), json!(id));
     let load = match src {
         Some(m) => format!(
@@ -237,7 +247,7 @@ fn mount_js(key: &str, src: Option<&str>, id: &str, props: &Value) -> String {
          try {{ I.live[ID] = go({props}); }}
          catch (e) {{ return aio.send({{ t: 'error', why: 'its script loaded but mount() threw: ' + {WHY} }}); }}
          aio.send({{ t: 'mounted' }});
-         await new Promise(() => {{}});"
+         {UPDATES}"
     )
 }
 
@@ -245,7 +255,7 @@ fn mount_js(key: &str, src: Option<&str>, id: &str, props: &Value) -> String {
 /// inside), handing it `src` (the island's `mount` expression) and `props`
 /// once it loaded; only that frame's messages are heard, and passed on as
 /// a page island's are.
-fn sandbox_js(src: &str, id: &str, props: &Value) -> String {
+fn sandbox_js(src: &str, id: &str, props: &str) -> String {
     let (id, doc, src) = (json!(id), json!(sandbox_doc()), json!(src));
     format!(
         "{REG} const ID = {id};
@@ -270,7 +280,7 @@ fn sandbox_js(src: &str, id: &str, props: &Value) -> String {
          I.live[ID] = {{ update: (p) => to({{ t: 'update', props: p }}),
            unmount: () => {{ to({{ t: 'unmount' }}); window.removeEventListener('message', hear); f.remove(); }} }};
          el.appendChild(f);
-         await new Promise(() => {{}});"
+         {UPDATES}"
     )
 }
 
@@ -279,17 +289,6 @@ fn sandbox_doc() -> String {
     format!(
         "<!doctype html><meta charset=\"utf-8\"><style>html,body{{margin:0;height:100%}}</style><script>{}</script>",
         crate::ISLAND_SANDBOX
-    )
-}
-
-/// Box `id`'s new props, to its `update`; with none, it is mounted again
-/// with them (aio actions: the cleanup, then the action anew).
-fn update_js(id: &str, props: &Value) -> String {
-    format!(
-        "{REG} const ID = {}, h = I.live[ID]; if (h) try {{ if (h.update) h.update({props}); \
-         else {{ if (h.unmount) h.unmount(); I.live[ID] = h.go({props}); }} }} \
-         catch (e) {{ I.out[ID]({{ t: 'error', why: 'update() threw: ' + {WHY} }}); }}",
-        json!(id)
     )
 }
 
