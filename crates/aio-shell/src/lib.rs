@@ -794,9 +794,18 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
             target,
         )?;
         let sandbox = runtime::sandbox_for(&rt, win.require_sandbox)?;
-        // a GPU that failed here once is never asked again (AIORT_GPU=hardware is).
+        // a GPU that failed here once is never asked again (AIORT_GPU=hardware is):
+        // said as a warning at every start while it holds.
         let gpu_failed = data.join("gpu-failed");
-        let (gpu, _) = gpu_choice(gpu_failed.exists(), &|k| std::env::var(k).ok());
+        let (gpu, from) = gpu_choice(gpu_failed.exists(), &|k| std::env::var(k).ok());
+        if from.starts_with("detected") {
+            aio::warn!(
+                cat: "gpu",
+                "the window draws in software (WebGL slow): its GPU failed to start here once ({}); \
+                 AIORT_GPU=hardware tries it again, and a run that goes well on it makes it the default again",
+                gpu_failed.display()
+            );
+        }
         let env = |k: &str| std::env::var(k).ok();
         aio::boot::say(&runtime_rows(&rt, &sandbox, win.require_sandbox, gpu_failed.exists(), &env));
         // macOS: the app's own window bundle, its name in the Dock.
@@ -915,7 +924,7 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
                         None => None,
                     };
                     let tail = tail.unwrap_or_default();
-                    let gpu = if stderr::gpu_failed(&tail) && gpu != "software" {
+                    let gpu = if gpu_mark(&gpu, Some(stderr::gpu_failed(&tail))) == Some(true) {
                         _ = std::fs::write(&gpu_failed, "");
                         "; the GPU failed: the next start draws in software"
                     } else {
@@ -944,6 +953,10 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
         };
         ENDING.store(true, std::sync::atomic::Ordering::SeqCst);
         pid.into_iter().for_each(|p| only.disarm(p));
+        // A run that went well on the GPU (AIORT_GPU=hardware) ends the fallback.
+        if r.is_ok() && gpu_mark(&gpu, None) == Some(false) {
+            _ = std::fs::remove_file(&gpu_failed);
+        }
         r
     });
     // aio's keepServer: the window is gone (closed, or crashed: said), the
@@ -1077,6 +1090,20 @@ fn gpu_choice(failed: bool, env: &dyn Fn(&str) -> Option<String>) -> (String, &'
         Some(g) => (g, "AIORT_GPU"),
         None if failed => ("software".into(), "detected: the GPU failed here before (AIORT_GPU=hardware tries it)"),
         None => ("hardware".into(), "default"),
+    }
+}
+
+/// What a run drawing with `gpu` does to the GPU's failure mark
+/// (`gpu-failed`), given how it ended: `Some(failed)` the runtime exited
+/// badly, `failed` its GPU; `None` it ran well. `Some(true)`: mark it, the
+/// next start draws in software; `Some(false)`: unmark it, the GPU works
+/// here; `None`: leave it (pure).
+fn gpu_mark(gpu: &str, ended: Option<bool>) -> Option<bool> {
+    match (gpu, ended) {
+        ("software", _) => None,
+        (_, Some(true)) => Some(true),
+        (_, None) => Some(false),
+        (_, Some(false)) => None,
     }
 }
 
@@ -1871,6 +1898,14 @@ mod tests {
         assert_eq!(gpu_choice(true, &none).0, "software");
         let hw = |k: &str| (k == "AIORT_GPU").then(|| "hardware".to_string());
         assert_eq!(gpu_choice(true, &hw), ("hardware".into(), "AIORT_GPU"));
+        assert!(gpu_choice(true, &none).1.starts_with("detected"), "said as a warning at each start");
+        // Marked when the GPU failed the runtime; unmarked by a run that went
+        // well on it (AIORT_GPU=hardware asked again), so the next start uses it.
+        assert_eq!(gpu_mark("hardware", Some(true)), Some(true));
+        assert_eq!(gpu_mark("hardware", None), Some(false));
+        assert_eq!(gpu_mark("hardware", Some(false)), None, "another failure says nothing of the GPU");
+        assert_eq!(gpu_mark("software", None), None);
+        assert_eq!(gpu_mark("software", Some(true)), None);
         let rows = runtime_rows(Path::new("/rt"), &[], false, true, &none);
         assert!(rows.iter().any(|r| r.key == "gpu" && r.value == "software" && r.from.contains("failed here")));
         // A nested display's WebGL: said as it is drawn, not as plain hardware.

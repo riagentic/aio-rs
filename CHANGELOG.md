@@ -634,6 +634,12 @@ version may break things.
   whose page is still busy now answers `delivered; the page is still busy
   after 10s` (exit 0) and names `ax wait <app> --idle`; input left to send
   goes on without waiting, in order.
+- A window whose GPU failed to start once drew in software at every later
+  start, even after `AIORT_GPU=hardware` had run well on it: the mark
+  (`<data>/gpu-failed`) was never taken away, so the way back held for one
+  run. A run that goes well on the GPU now takes it away, and while it
+  holds each start says so as a `gpu` warning, with the way back (it was
+  an info line of the boot report only).
 - A desktop window whose GPU process crashed once (a driver reset, the
   GPU process killed) lost WebGL in its own page until the app restarted,
   and nothing said so: Chromium refused 3D to the page's site as one that
