@@ -564,10 +564,11 @@ fn build_or_stale(pkg: &Pkg, logs: Option<&Path>, dev: bool, stop: &Stop) -> Bui
             (None, format!("can't run cargo: {e}"))
         }
     };
-    if let Some(h) = hints(&text) {
+    let methods = || declared(&pkg.dirs);
+    if let Some(h) = hints(&text, &methods) {
         eprintln!("{h}");
     }
-    let text = with_hints(&text);
+    let text = with_hints(&text, &methods);
     if let Some(dir) = logs {
         let file = dir.join(BUILD_LOG);
         let kept = match bin {
@@ -618,31 +619,8 @@ const HINTS: &[(&[&[&str]], &str)] = &[
          values of their own (let t = title.clone(); or .to_string()), not borrows of its locals",
     ),
     (
-        &[&["E0425", "cannot find function", "move |"]],
-        "ax: a view calls its cell's methods with act!: onclick: move |_| act!(add(1))",
-    ),
-    (
         &[&["cannot assign to data in an `Arc`"], &["cannot borrow data in an `Arc` as mutable"]],
         "ax: a cell's state changes only through its methods: act!(add(1)) in a view, handle.add(1) elsewhere",
-    ),
-    (
-        &[
-            &["E0308", "Signal<"],
-            &["E0308", "Part<"],
-            &["E0308", "Memo<"],
-            &["E0369", "Signal<"],
-            &["E0369", "Part<"],
-            &["E0369", "Memo<"],
-            &["E0599", "Signal<"],
-            &["E0599", "Part<"],
-            &["E0599", "Memo<"],
-            &["is not an iterator", "Signal<"],
-            &["is not an iterator", "Part<"],
-            &["is not an iterator", "Memo<"],
-        ],
-        "ax: a part (a signal, a memo) is a handle on a value, not the value: read it with .get() or \
-         .with(|v| ..) (for t in tasks.get(), n.get() > 0), set a signal with .set(v); \
-         a cell's methods go through act!(add(1))",
     ),
     (
         &[&["E0599", "aio::Handle<"]],
@@ -650,8 +628,57 @@ const HINTS: &[(&[&[&str]], &str)] = &[
     ),
 ];
 
-/// aio's fixes for the errors in `text` it knows, each once (pure).
-fn known(text: &str) -> Vec<&'static str> {
+/// The handles a view reads state through, as rustc names them: by their
+/// path, or by name alone when the name is unique in the build.
+const HANDLES: [(&str, &str); 3] =
+    [("aio::ui::Part<", "Part"), ("aio::ui::Signal<", "Signal"), ("aio::ui::Memo<", "Memo")];
+
+/// A handle used as its value: a mismatch, an operator, a method or a
+/// trait it hasn't.
+const HANDLE_ERRORS: [&str; 4] = ["error[E0308]", "error[E0369]", "error[E0599]", "error[E0277]"];
+
+const HANDLE_HINT: &str = "ax: a part (a signal, a memo) is a handle on a value, not the value: read it with .get() or \
+                           .with(|v| ..) (for t in tasks.get(), n.get() > 0), set a signal with .set(v); \
+                           a cell's methods go through act!(add(1))";
+
+/// What an app declares that a hint turns on: its cells' methods (each fn
+/// of an `#[aio::methods]` impl) and its own types' names.
+#[derive(Clone, Default)]
+pub struct Declared {
+    pub methods: Vec<String>,
+    pub types: Vec<String>,
+}
+
+/// What the app in `dirs` declares, read from the Rust under their `src`.
+pub fn declared(dirs: &[PathBuf]) -> Declared {
+    let mut out = Declared::default();
+    for (_, text) in dirs.iter().filter_map(|d| crate::tsgen::sources(d).ok()).flatten() {
+        let Ok(file) = syn::parse_file(&text) else { continue };
+        let mut items = vec![];
+        crate::tsgen::walk(&file.items, &mut items);
+        for i in items {
+            match i {
+                syn::Item::Impl(i)
+                    if i.attrs.iter().any(|a| a.path().segments.last().is_some_and(|s| s.ident == "methods")) =>
+                {
+                    out.methods.extend(i.items.iter().filter_map(|x| match x {
+                        syn::ImplItem::Fn(f) => Some(f.sig.ident.to_string()),
+                        _ => None,
+                    }));
+                }
+                syn::Item::Struct(s) => out.types.push(s.ident.to_string()),
+                syn::Item::Enum(e) => out.types.push(e.ident.to_string()),
+                syn::Item::Type(t) => out.types.push(t.ident.to_string()),
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// aio's fixes for the errors in `text` it knows, each once; `app` (asked
+/// only when an error needs it): what the app declares (pure but for it).
+fn known(text: &str, app: &dyn Fn() -> Declared) -> Vec<String> {
     // One error: its first line to the next error's or warning's.
     let mut errors = vec![];
     let mut at = 0;
@@ -664,25 +691,46 @@ fn known(text: &str) -> Vec<&'static str> {
     }
     errors.push(&text[at..]);
     let says = |alts: &[&[&str]]| errors.iter().any(|e| alts.iter().any(|parts| parts.iter().all(|p| e.contains(p))));
-    HINTS.iter().filter(|(alts, _)| says(alts)).map(|(_, h)| *h).collect()
+    let mut out: Vec<String> = HINTS.iter().filter(|(alts, _)| says(alts)).map(|(_, h)| h.to_string()).collect();
+    let unknown = errors.iter().filter_map(|e| e.strip_prefix("error[E0425]: cannot find function `")?.split_once('`'));
+    let unknown: Vec<&str> = unknown.map(|(name, _)| name).collect();
+    let coded: Vec<&&str> = errors.iter().filter(|e| HANDLE_ERRORS.iter().any(|c| e.starts_with(c))).collect();
+    if unknown.is_empty() && coded.is_empty() {
+        return out;
+    }
+    let app = app();
+    // A cell's method called as a plain fn: only a name a cell declares.
+    if let Some(m) = unknown.iter().find(|n| app.methods.iter().any(|m| m == *n)) {
+        out.push(format!("ax: `{m}` is a cell's method: a view calls it with act!({m}(..)), other code on its handle"));
+    }
+    // aio's handle by its path, or by its name when the app has no type of that name.
+    let handle = |e: &&&str| {
+        HANDLES.iter().any(|(path, name)| {
+            e.contains(path) || (!app.types.iter().any(|t| t == name) && e.contains(&format!("`{name}<")))
+        })
+    };
+    if coded.iter().any(handle) {
+        out.push(HANDLE_HINT.into());
+    }
+    out
 }
 
-/// aio's fix for the first error in `text` it knows (pure).
-pub fn hint(text: &str) -> Option<&'static str> {
-    known(text).first().copied()
+/// aio's fix for the first error in `text` it knows; `app` as [`known`].
+pub fn hint(text: &str, app: &dyn Fn() -> Declared) -> Option<String> {
+    known(text, app).into_iter().next()
 }
 
-/// Compiler output `text` with aio's hint after it for each error it knows (pure).
-pub fn with_hints(text: &str) -> String {
-    match hints(text) {
+/// Compiler output `text` with aio's hint after it for each error it knows.
+pub fn with_hints(text: &str, app: &dyn Fn() -> Declared) -> String {
+    match hints(text, app) {
         None => text.to_string(),
         Some(h) => format!("{}\n{h}\n", text.trim_end()),
     }
 }
 
-/// aio's hints for the errors in `text` it knows, one `  = ` line each (pure).
-pub fn hints(text: &str) -> Option<String> {
-    let hints = known(text);
+/// aio's hints for the errors in `text` it knows, one `  = ` line each.
+pub fn hints(text: &str, app: &dyn Fn() -> Declared) -> Option<String> {
+    let hints = known(text, app);
     (!hints.is_empty()).then(|| format!("  = {}", hints.join("\n  = ")))
 }
 
@@ -1490,7 +1538,7 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
                 landed();
             }
             Err(crate::hotpatch::Refused::Code(errors)) => {
-                eprint!("{}", with_hints(&errors));
+                eprint!("{}", with_hints(&errors, &|| declared(&pkg.dirs)));
                 eprintln!("ax dev: {said}: doesn't compile; its last build runs (save a fix)");
                 red = true;
                 keep_failed(logs.as_deref(), &errors);
@@ -1631,7 +1679,7 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
                             continue;
                         }
                         Err(crate::hotpatch::Refused::Code(errors)) => {
-                            eprint!("{}", with_hints(&errors));
+                            eprint!("{}", with_hints(&errors, &|| declared(&pkg.dirs)));
                             eprintln!("ax dev: {said}: doesn't compile; the app runs on as it was (save a fix)");
                             red = true;
                             keep_failed(logs.as_deref(), &errors);
@@ -1894,10 +1942,11 @@ fn dev_build(
         // The code doesn't compile: said once, as cargo said it. Another build
         // (without hot-patching) would only fail the same way, slower.
         Err(crate::hotpatch::Refused::Code(errors)) => {
-            if let Some(h) = hints(&errors) {
+            let methods = || declared(&pkg.dirs);
+            if let Some(h) = hints(&errors, &methods) {
                 eprintln!("{h}");
             }
-            keep_failed(logs, &with_hints(&errors));
+            keep_failed(logs, &with_hints(&errors, &methods));
             Built::Failed
         }
         Err(e) => {
@@ -2483,13 +2532,27 @@ mod tests {
     #[test]
     fn an_error_whose_fix_is_aios_says_it() {
         let e = "error[E0277]: the trait bound `Note: aio::serde::Serialize` is not satisfied\n  --> src/lib.rs:9:5\n";
-        let said = with_hints(e);
+        let none = || -> Declared { panic!("the app read when no error needs it") };
+        let said = with_hints(e, &Declared::default);
         assert!(said.starts_with(e.trim_end()) && said.contains("= ax: ") && said.contains("#[aio::data]"), "{said}");
-        assert_eq!(with_hints("error[E0425]: cannot find value `x`\n"), "error[E0425]: cannot find value `x`\n");
+        let e = "error[E0425]: cannot find value `x`\n";
+        assert_eq!(with_hints(e, &none), e);
+        // An unknown fn is a cell's method only when a cell declares it.
+        let e = "error[E0425]: cannot find function `add` in this scope\n --> src/lib.rs:5:13\n";
+        let methods = |m: &str| Declared { methods: vec![m.into()], ..Default::default() };
+        assert!(with_hints(e, &|| methods("add")).contains("= ax: `add` is a cell's method"));
+        assert_eq!(with_hints(e, &|| methods("toggle")), e);
+        // aio's Part named alone (unique in the build) or by its path; an app's own named alone.
+        let e = "error[E0369]: binary operation `>` cannot be applied to type `Part<Todo, i64>`\n";
+        assert!(with_hints(e, &Declared::default).contains("is a handle on a value"));
+        let own = || Declared { types: vec!["Part".into()], ..Default::default() };
+        assert_eq!(with_hints(e, &own), e);
+        let e = "error[E0369]: binary operation `>` cannot be applied to type `aio::ui::Part<Todo, i64>`\n";
+        assert!(with_hints(e, &own).contains("is a handle on a value"));
         // A page module without the client's names: where they are.
         let e = "error[E0425]: cannot find function `part` in this scope\n --> src/page.rs:5:13\n\
                  error[E0412]: cannot find type `Ui` in this scope\n --> src/page.rs:9:40\n";
-        let said = with_hints(e);
+        let said = with_hints(e, &Declared::default);
         assert_eq!(said.matches("= ax: client! makes part").count(), 1, "{said}");
         assert!(said.contains("use crate::prelude::*;"), "{said}");
     }
@@ -2546,10 +2609,21 @@ mod tests {
         assert!(!errors.is_empty(), "nothing built: {}", String::from_utf8_lossy(&out.stderr));
         let part = "= ax: a part (a signal, a memo) is a handle on a value, not the value";
         let owned = "= ax: a view's holes and handlers (and a spawned task) outlive the code that made them";
+        // No hint where aio has nothing to say: a fn of the app's own that
+        // isn't there, a type of its own named `Part`.
+        for example in ["unknown_fn", "own_part"] {
+            let said = errors.remove(example).unwrap_or_default();
+            assert!(!said.is_empty(), "{example} builds");
+            let hinted = with_hints(&said, &|| declared(&[d.path().to_path_buf()]));
+            assert_eq!(hinted, said, "{example}: a hint where aio has nothing to say");
+        }
         let told: [(&str, &[&str]); 19] = [
             ("borrow_local", &["E0597", owned]),
             ("temporary", &["E0716", owned]),
-            ("no_act", &["cannot find function `add`", "= ax: a view calls its cell's methods with act!"]),
+            (
+                "no_act",
+                &["cannot find function `add`", "= ax: `add` is a cell's method: a view calls it with act!(add(..))"],
+            ),
             ("method_on_part", &["no method named `add`", part]),
             ("assign_state", &["E0594", "= ax: a cell's state changes only through its methods"]),
             ("no_data", &["`Vec<Tag>` can't be a cell's field: a type of yours in it needs `#[aio::data]`"]),
@@ -2569,7 +2643,7 @@ mod tests {
         ];
         for (example, says) in told {
             let said = errors.remove(example).unwrap_or_default();
-            let said = with_hints(&said);
+            let said = with_hints(&said, &|| declared(&[d.path().to_path_buf()]));
             for s in says {
                 assert!(said.contains(s), "{example}: not told {s:?}:\n{said}");
             }

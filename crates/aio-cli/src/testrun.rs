@@ -244,7 +244,7 @@ pub fn build(
     if built.status.success() {
         return Ok((all, aio));
     }
-    if let Some(h) = crate::dev::hints(&built.said) {
+    if let Some(h) = crate::dev::hints(&built.said, &|| crate::dev::declared(&pkg.dirs)) {
         eprintln!("{h}");
     }
     Err(format!("{}: the tests don't build", pkg.name))

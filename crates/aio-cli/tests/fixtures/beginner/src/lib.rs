@@ -32,3 +32,6 @@ aio::client!(Todo, todo);
 pub fn Hello(name: String) -> View {
     rsx! { p { "{name}" } }
 }
+
+/// A type of the app's own named as aio's handle is: its errors get no aio hint.
+pub struct Part<T>(pub T);

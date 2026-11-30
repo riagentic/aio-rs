@@ -287,7 +287,7 @@ fn cell_flags(name: &str, attrs: &[Attribute]) -> Option<(String, u64, bool)> {
 }
 
 /// Every item of `items`, inline modules' too.
-fn walk<'a>(items: &'a [Item], out: &mut Vec<&'a Item>) {
+pub fn walk<'a>(items: &'a [Item], out: &mut Vec<&'a Item>) {
     for i in items {
         if let Item::Mod(m) = i
             && let Some((_, inner)) = &m.content
