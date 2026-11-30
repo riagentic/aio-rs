@@ -684,6 +684,10 @@ version may break things.
 - The app's log folds a page line said again and again (an island that
   throws every frame): said once, then `(×n more)` at most every 5 s,
   where it took a line each time.
+- A web build's page preloads the app's module and its wasm from its
+  head: the wasm's download starts with the page scripts', not three
+  round trips later. The template's first visit to its first paint, at
+  150 ms and 1.6 Mbit/s: 1.63 → 1.22 s.
 
 - **Breaking:** a `TestUi` test fails on an exception its page didn't
   catch, as on a refusal nobody took: `page threw: Uncaught

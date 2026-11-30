@@ -187,7 +187,8 @@ pub fn page_js(dev: bool, logged: bool) -> String {
 /// from `[capabilities] network`) and head,
 /// `body` (the first paint, if rendered), then the page scripts and what
 /// starts the app, by their file names (`aio::http::content_name`'s in a
-/// build) (pure).
+/// build) (pure). The app's module and wasm are preloaded from the head: their
+/// downloads start with the page scripts', not after the start script runs.
 pub fn index_html(
     title: &str,
     (app, network): (&aio::config::App, &[String]),
@@ -199,6 +200,8 @@ pub fn index_html(
         "<!doctype html>\n{}\n<head>\n<meta charset=\"utf-8\">\n\
          <meta http-equiv=\"Content-Security-Policy\" content=\"{}\">\n\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">\n\
+         <link rel=\"modulepreload\" href=\"./{BUNDLE}.js\">\n\
+         <link rel=\"preload\" href=\"./{BUNDLE}_bg.wasm\" as=\"fetch\" type=\"application/wasm\" crossorigin>\n\
          <title>{}</title>\n{head}\n</head>\n<body>\n<div id=\"main\">{body}</div>\n\
          <script src=\"./{page}\"></script>\n<script type=\"module\" src=\"./{start}\"></script>\n</body>\n</html>\n",
         aio_shell::html_open(app.lang.as_deref(), app.dir),
@@ -1414,6 +1417,11 @@ mod tests {
         // The policy before anything runs; the page scripts after the root they watch, before the app.
         let at = |t: &str| p.find(t).unwrap();
         assert!(at("Content-Security-Policy") < at("<title>"));
+        assert!(at("rel=\"modulepreload\" href=\"./app.js\"") < at("<title>"));
+        // As the glue fetches it (cors, same-origin credentials), or the wasm downloads twice.
+        assert!(
+            p.contains(r#"<link rel="preload" href="./app_bg.wasm" as="fetch" type="application/wasm" crossorigin>"#)
+        );
         assert!(at("id=\"main\"") < at("./page.js") && at("./page.js") < at("./start.js"));
         assert_eq!(p.matches("<script").count(), p.matches("<script src=").count() + 1, "no inline script: {p}");
         assert!(
