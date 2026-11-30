@@ -368,6 +368,20 @@ version may break things.
   157 headless never answers on its DevTools port. `$CHROMIUM_BIN` still
   wins; where no shell is built (Arm Linux and Windows), an installed
   Chrome, Chromium or Edge is used, as before.
+- A web build is about 30% smaller where it doesn't use what it left
+  out: the template app's first visit (the page, its scripts, the glue
+  and the wasm, gzip -9) is 123.6 KB, from 174.4 KB, under aio's own
+  template (127.1 KB). A page links the sync client only when it opens
+  a synced copy; a page cell's effects, schedules and async answers only
+  when one of its methods can ask for them (takes `cx`, is async,
+  `#[ttl]` or scheduled); `aio::theme!()` makes its colour tokens as the
+  app builds, not in every page at start; a page's stored documents are
+  read and written over `serde_json::Value`, not by a serde parser per
+  field type. `scripts/dx-metrics` gates the first visit (`web_visit_gz`)
+  at 124,000 B on any machine, under aio's 127,093 B.
+- **Breaking:** `aio::web::storage::{Doc, Queued, Due}` no longer
+  implement serde's `Serialize`/`Deserialize`: `Doc::parse` and
+  `Doc::text` read and write the same JSON.
 - **Breaking:** `aio::page::KEYS` is gone: the page script that copied a
   key pressed on `<body>` to the app root (air routes it now, above).
 - A dev build's problems badge shrinks to a dot 5 s after the last new
@@ -715,6 +729,9 @@ version may break things.
 - A download's progress said a file under 1 MB was "0 MB": `ax build`
   fetching the AppImage runtime printed `runtime-x86_64: 10% of 0 MB`.
   It says `923 KB` now, and tenths of a MB below 10 MB.
+- A refused call in a browser said nothing: `call!`'s and `act!`'s
+  refusals went to stderr, which a page drops. They show on the page's
+  console now.
 - `ax start` (and `restart`, `watch`) built the app without its build
   steps, so it started a stale page bundle: an edit under an island's
   sources never showed. `ax test` ran only the `[build.islands]` steps.

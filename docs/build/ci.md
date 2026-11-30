@@ -235,7 +235,12 @@ and no other renderer, and its packages and edit loop are measured, in
   release binary, `.tar.gz`, AppImage and web build. Its sizes
   (`binary_b`, `targz_b`, `appimage_b`, `air_web_b`) are held 5% over the
   base measured on the same runner (`--base`; 10 KB slack for the web
-  build, 50 KB for the rest), or over this machine's best. Build CPU
+  build, 50 KB for the rest), or over this machine's best. The web
+  build's first visit (`web_visit_gz`: the page, its scripts, the glue
+  and the wasm, each gzip -9) is held so too, and on any machine under
+  its `CAP` (124,000 B; the build is the same bytes everywhere), set
+  under aio's own template's 127,093 B and never to be raised past it.
+  Build CPU
   seconds and `live_css_s`, `live_rsx_s`, `live_logic_s` (`ax dev`'s own
   reload and hot-patch, headless) are gated against this machine's rows
   only, 50% over their median: on a runner with none they are printed,

@@ -40,6 +40,9 @@ create`), recorded in scripts/dx-trend.csv, one row per run:
                    edit on the page (the last build started, the edit
                    patched in as it comes up: no build, no link)
   air_web_b        `ax build --web`'s folder (bytes)
+  web_visit_gz     its first visit: what a browser fetches before the app
+                   shows (the page, its scripts, the glue, the wasm), each
+                   gzip -9 (bytes); held under aio's own template's (`CAP`)
   air_apk_b        the arm64 APK (`--apk`, `ax build --android`)
   air_*            the rest: before 0.2.0, the template on air beside the one
                    on the renderer before it (the trend's history; no longer
@@ -92,6 +95,7 @@ was on the renderer before air, is measured with its template on air
 import contextlib
 import csv
 import datetime
+import gzip
 import hashlib
 import importlib.machinery
 import importlib.util
@@ -120,7 +124,7 @@ COLUMNS = ["date", "commit", "machine", "crates", "clean_debug_s", "clean_debug_
            "core_crates", "kit_crates", "debug_target_mb", "live_css_s", "live_rsx_s", "live_logic_s", "window_dirty_mb",
            "air_rebuild_s", "air_rebuild_cpu", "air_binary_b", "air_targz_b", "air_appimage_b", "air_web_b", "air_apk_b",
            "air_live_css_s", "air_live_rsx_s", "air_live_logic_s", "live_tempsave_s", "live_error_s", "live_fixed_s",
-           "live_shape_s", "dev_restart_s", "live_back_s", "dev_changed_s"]
+           "live_shape_s", "dev_restart_s", "live_back_s", "dev_changed_s", "web_visit_gz"]
 # Over the rolling best or median, by this much.
 MEDIAN = lambda v: sorted(v)[len(v) // 2]  # noqa: E731
 STEADY, MEMORY, NOISY = (min, 1.05), (MEDIAN, 1.15), (MEDIAN, 1.5)
@@ -155,10 +159,18 @@ GATED = {
     "live_shape_s": (NOISY, 2, LIVE),
     "dev_restart_s": (NOISY, 0.5, LIVE),
     "air_web_b": (STEADY, 10_000, "`ax build <app> --web`: du -b dist/<app>-web/*"),
+    "web_visit_gz": (STEADY, 1_000, "`ax build <app> --web` (its wasm line); the wasm's functions by size: its name "
+                                    "section in a build with `CARGO_PROFILE_RELEASE_STRIP=false`"),
     "air_apk_b": (STEADY, 50_000, "`ax build <app> --android`: unzip -lv dist/<app>-*-arm64-v8a.apk"),
 }
 # A crate count is held to its deps.toml `[ceilings]` set too.
 CEILING = {"crates": "app kit", "core_crates": "aio-rs core", "kit_crates": "aio-rs kit"}
+# A limit on every machine (the web build is the same bytes on each: its
+# paths remapped, the lock copied): the first visit as it is now, under
+# aio's own template's 127,093 B (its app.js and index.html, gzip -9: aio
+# 1.0.28, `am build --targets=web`), which it must never pass. Raised only
+# on purpose, never past aio's.
+CAP = {"web_visit_gz": 124_000}
 WINDOW = 10
 # `--trend`'s columns: the gated ones, short.
 SHORT = {"crates": "app", "core_crates": "core", "kit_crates": "kit", "clean_debug_cpu": "clean", "rebuild_cpu": "rebuild",
@@ -166,7 +178,7 @@ SHORT = {"crates": "app", "core_crates": "core", "kit_crates": "kit", "clean_deb
          "appimage_b": "AppImage", "boot_s": "boot", "window_dirty_mb": "window", "live_css_s": "css", "live_rsx_s": "rsx",
          "live_logic_s": "logic", "air_web_b": "web", "air_apk_b": "apk", "live_tempsave_s": "tmpsave",
          "live_error_s": "error", "live_fixed_s": "fixed", "live_shape_s": "shape", "dev_restart_s": "restart",
-         "live_back_s": "back", "dev_changed_s": "changed"}
+         "live_back_s": "back", "dev_changed_s": "changed", "web_visit_gz": "visit"}
 NAME = "dxapp"
 # The live edits: (file, text before, after, the page once it shows). None: appended.
 COUNT = "document.querySelector('[data-t=count]')"
@@ -627,11 +639,20 @@ def measure(tmp, root=ROOT, full=True, part=None):
     sizes(row, tmp, app)
     web = dist / f"{NAME}-web"
     row["air_web_b"] = sum(f.stat().st_size for f in web.rglob("*") if f.is_file())
+    row["web_visit_gz"] = first_visit(web)
     if root == ROOT:
         made = [tmp / "target" / "release" / NAME, web]
         made += [f for f in dist.iterdir() if f.name.endswith((".tar.gz", ".AppImage"))]
         ship_check(app, made)
     return rounded(row)
+
+
+def first_visit(web):
+    """The bytes a browser fetches from site `web` before its app shows,
+    each file gzip -9: the page, the scripts it names, the glue and the wasm."""
+    page = (web / "index.html").read_text()
+    files = ["index.html", *re.findall(r'<script[^>]* src="\./([^"]+)"', page), "app.js", "app_bg.wasm"]
+    return sum(len(gzip.compress((web / f).read_bytes(), 9, mtime=0)) for f in files)
 
 
 def debug_build():
@@ -734,6 +755,8 @@ def limits(machine_key, rows, ceilings, base=None, added=()):
         cap = ceilings.get(CEILING.get(col))
         if cap is not None and (col not in out or cap < out[col][0]):
             out[col] = (cap, f"deps.toml [ceilings] \"{CEILING[col]}\"", out.get(col, (0, 0, None))[2])
+        if col in CAP and (col not in out or CAP[col] < out[col][0]):
+            out[col] = (CAP[col], "dx-metrics' CAP, under aio's 127093", out.get(col, (0, 0, None))[2])
     return out
 
 
@@ -816,6 +839,14 @@ def self_test():
     assert sized({"air_web_b": "431000"}).startswith("air_web_b"), "+7.8% web build fails"
     assert sized({"air_apk_b": "2700000"}).startswith("air_apk_b"), "+6% APK fails"
     assert head({"air_web_b": "9000000"}) == "", "a base without a web build: not gated"
+    # The first visit: never over its CAP, on any machine; and 5% over its best.
+    assert first({"web_visit_gz": str(CAP["web_visit_gz"])}) == "", "the cap passes"
+    said = first({"web_visit_gz": "124001"})
+    assert said.startswith("web_visit_gz 124001 is over its limit 124000 (dx-metrics' CAP, under aio's 127093)"), said
+    assert first({"machine": "other", "web_visit_gz": "125000"}).startswith("web_visit_gz"), "any machine"
+    assert CAP["web_visit_gz"] <= 127_093, "never past aio's own"
+    visits = rows + [base | {"commit": "v1", "web_visit_gz": "100000"}]
+    assert (regressions(base | {"web_visit_gz": "106000"}, visits) or [""])[0].startswith("web_visit_gz"), "+6% fails"
     assert first({"air_live_rsx_s": "9", "air_binary_b": "9"}) == "", "the history's air_* columns: no longer gated"
     mine = rows + [base | {"commit": f"a{i}", "live_rsx_s": "0.005", "rebuild_cpu": "1.2"} for i in range(3)]
     timed = lambda over: (regressions(base | over, mine) or [""])[0]  # noqa: E731

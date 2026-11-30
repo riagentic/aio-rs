@@ -624,7 +624,7 @@ row is missing; what aio still has is [above](#what-aio-has-that-aio-rs-doesnt).
 | Feature | aio | aio-rs | Status |
 |---|---|---|---|
 | Desktop | electron | Linux, Windows, macOS on a shared runtime | ✅ |
-| Web, PWA | `web` | `ax build --web` | ✅ |
+| Web, PWA | `web` | `ax build --web`; the template's first visit 123.6 KB gzipped, aio's 127.1 KB (`scripts/dx-metrics` holds it under aio's) | ✅ |
 | Android | `android` | APKs (3 CPUs, universal optional, debug), built on Linux, macOS, Windows; a port installs over aio's APK, its state with it | ✅ |
 | Service, CLI | `server`, `cli` | `mode = "server"`, `cli` | ✅ |
 | Thin clients | electron-, android-, cli-client, with a connect page | `mode = "client"`, its connect page on desktop and Android (an address, the LAN's servers, a pairing code, recent servers; no code: no key sent), `--server-url`, `--connect`; the server picked needs no `[capabilities] network` entry; a CLI's client says the notifications it gets | ✅ |
