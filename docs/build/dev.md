@@ -187,9 +187,14 @@ objects, and the patch's stub and link take ~0.4 s where they took
   unpack to under 1 GB a file and 8 GB in all within 5 minutes; else ax
   says why in one line (once per key) and builds them here. The sources
   are fetched first, the zip unpacked apart, then each unit moved in
-  under cargo's lock; a unit already here stays. cargo stays the judge:
-  a unit whose fingerprint differs here (another feature of a shared
-  dependency, an edited profile) is rebuilt, so a pack never changes
+  under cargo's lock; a unit already here stays. A unit's fingerprint
+  holds the hash of its source's path in cargo's home, so each is made
+  this machine's as it is unpacked: its source in this cargo home, its
+  hash computed again after its dependencies' (only when ax gets cargo's
+  own hash out of each as packed; else they stay as they are, and are
+  rebuilt). A pack thus serves any user and any cargo home. cargo stays
+  the judge: a unit whose fingerprint differs here (another feature of
+  a shared dependency, an edited profile) is rebuilt, so a pack never changes
   what is built, only how soon. cargo does not check a registry or git
   unit against its sources (it trusts its fingerprint), so the signature
   is what vouches for the files. The app's own packages and an aio-rs
@@ -198,8 +203,9 @@ objects, and the patch's stub and link take ~0.4 s where they took
   and its key. `ax dev <app> --warm --pack <dir>` writes the packs from
   builds in a folder of their own, with no path of the machine that made
   them: a file still holding its home, cargo's or rustup's refuses the
-  pack (`SHA256SUMS` signed with the key file `AIORT_PREBUILT_SIGN`
-  names); aio-rs's release workflow runs it on each platform.
+  pack, as does a fingerprint ax can't move to another machine
+  (`SHA256SUMS` signed with the key file `AIORT_PREBUILT_SIGN` names);
+  aio-rs's release workflow runs it on each platform.
 
 ### Its data
 

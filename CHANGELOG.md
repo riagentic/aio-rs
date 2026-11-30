@@ -1156,6 +1156,19 @@ version may break things.
   refusal (with its `#[name("done")]` fix) no longer comes with an
   error at every use of the cell (`Todos: aio::Cell` is not satisfied).
 
+- A prebuilt pack only spared the build of a machine whose cargo home
+  sat at the packer's path: cargo hashes a crates.io or git unit's
+  source path into its fingerprint, so under any other home (another
+  user, the release's packs made on CI) every unit was stale and
+  compiled again. A pack now names each unit's source relative to
+  cargo's home, and as it is unpacked ax computes each fingerprint again
+  for this machine's cargo home, after its dependencies', only when it
+  gets cargo's own hash out of every packed unit (else they stay as
+  they are); packing refuses a unit it couldn't move. Another home and
+  user, first `ax test`: 2 crates compiled (the app's), was 88 (Linux);
+  2 on macOS and Windows too, `ax release` 2, `ax build --web` 1. Any
+  other difference still rebuilds: an app asking another feature of
+  serde got serde and the 5 packed crates built on it compiled again.
 - A prebuilt pack carried its build machine's paths where no flag
   remaps them, and its check let them through: cargo's source folders,
   what a C compiler made (a build script's `out`, the C objects rustc

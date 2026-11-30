@@ -40,10 +40,12 @@
 //! then each unit moved into the build folder under cargo's own lock; a unit
 //! already there stays. The sources are fetched first and every file gets
 //! one modification time after them, so cargo finds no source newer than
-//! what was built from it. Any failure (offline, no pack for this machine,
-//! a wrong sum, a bad signature, over [`WITHIN`]) is said in one line, once
-//! per key, and the build goes on locally; cargo stays the judge: a unit
-//! whose fingerprint doesn't match this machine's is rebuilt here.
+//! what was built from it. Each unit's fingerprint is made this machine's
+//! (its source in this cargo home: [`crate::fingerprint`]). Any failure
+//! (offline, no pack for this machine, a wrong sum, a bad signature, over
+//! [`WITHIN`]) is said in one line, once per key, and the build goes on
+//! locally; cargo stays the judge: a unit whose fingerprint doesn't match
+//! this machine's is rebuilt here.
 //! On by default for an app on an aio-rs release; `AIORT_PREBUILT=0` turns
 //! it off, `AIORT_PREBUILT_URL` names another server, and `ax dev <app>
 //! --warm --pack <dir>` writes the packs.
@@ -384,7 +386,12 @@ fn staged(get: &Get, k: &str, trusted: &str, stage: &Path, target: &Path, profil
     if got != want {
         return Err(format!("{zip_name}: its SHA-256 is {got}, SHA256SUMS says {want}"));
     }
-    unpack(&zip, &stage.join("units"), target, profiles, (MAX_FILE, MAX_TOTAL))
+    let n = unpack(&zip, &stage.join("units"), target, profiles, (MAX_FILE, MAX_TOTAL))?;
+    // Each unit's source in this machine's cargo home, as cargo will look for it.
+    if let Some(home) = crate::build::cargo_home() {
+        crate::fingerprint::rehome(&stage.join("units"), profiles, &home);
+    }
+    Ok(n)
 }
 
 /// Every entry of `zip` into `into`, all checked first ([`allowed`], no
@@ -602,7 +609,7 @@ pub fn pack(pkg: &crate::dev::Pkg, name: &str, meta: &serde_json::Value, out: &P
     // command line); it is in the home but where `RUSTUP_HOME` says else.
     let rustup =
         std::env::var_os("RUSTUP_HOME").map(PathBuf::from).or_else(|| home.as_ref().map(|h| h.join(".rustup")));
-    let needles: Vec<(String, &str)> = [(home, "~"), (cargo_home, "/cargo"), (rustup, "/rustup")]
+    let needles: Vec<(String, &str)> = [(home, "~"), (cargo_home.clone(), "/cargo"), (rustup, "/rustup")]
         .into_iter()
         .filter_map(|(p, to)| Some((p?.display().to_string(), to)))
         .collect();
@@ -620,7 +627,19 @@ pub fn pack(pkg: &crate::dev::Pkg, name: &str, meta: &serde_json::Value, out: &P
         }
         let k = key_here(what, &workspace, &workspace)?;
         let file = format!("prebuilt-{k}{floor}.zip");
-        let n = write_zip(built, profiles, &local, &needles, &out.join(&file))?;
+        // Where each unit's source is in cargo's home, from rustc's own lists
+        // of what it read: a unit's fingerprint names it, for the machine it
+        // moves to ([`crate::fingerprint`]).
+        let lists: Vec<String> = walk(built)
+            .iter()
+            .filter(|f| f.extension().is_some_and(|x| x == "d"))
+            .filter_map(|f| std::fs::read_to_string(f).ok())
+            .collect();
+        let sources = cargo_home
+            .as_deref()
+            .map(|c| crate::fingerprint::sources(lists.iter().map(String::as_str), c))
+            .unwrap_or_default();
+        let n = write_zip(built, profiles, &local, &needles, &sources, &out.join(&file))?;
         let mb = std::fs::metadata(out.join(&file)).map_or(0, |m| m.len() >> 20);
         said.push(format!("  {what}: {file} ({n} files, {mb} MB)"));
     }
@@ -661,12 +680,15 @@ pub fn local_names(meta: &serde_json::Value) -> HashSet<String> {
 /// codegen units) is remapped as it is built ([`crate::build::remaps`]),
 /// never scrubbed. Then any file still holding one of `needles` (the home,
 /// cargo's, rustup's; in UTF-8 or Windows' UTF-16, case-blind on Windows)
-/// refuses the pack, each one named.
+/// refuses the pack, each one named, as does a fingerprint that can't move
+/// to another machine ([`crate::fingerprint::packed`], its source from
+/// `sources`).
 fn write_zip(
     fresh: &Path,
     profiles: &[&str],
     local: &HashSet<String>,
     needles: &[(String, &str)],
+    sources: &std::collections::HashMap<u64, String>,
     to: &Path,
 ) -> Result<usize, String> {
     let file = std::fs::File::create(to).map_err(|e| e.to_string())?;
@@ -703,6 +725,16 @@ fn write_zip(
                 } else if f.extension().is_some_and(|x| x == "rlib") {
                     bytes = swapped_bundled(bytes, needles);
                 }
+                if kind == ".fingerprint" && f.extension().is_some_and(|x| x == "json") {
+                    let said = std::fs::read_to_string(f.with_extension("")).unwrap_or_default();
+                    match crate::fingerprint::packed(&bytes, &said, sources) {
+                        Ok(moved) => bytes = moved,
+                        Err(e) => {
+                            held.push(format!("{rel} (a fingerprint: {e})"));
+                            continue;
+                        }
+                    }
+                }
                 if let Some(found) = holds(&bytes, needles) {
                     held.push(format!("{rel} ({found})"));
                     continue;
@@ -719,7 +751,7 @@ fn write_zip(
         let more = held.len().saturating_sub(20);
         let tail = if more > 0 { format!("\n  and {more} more") } else { String::new() };
         return Err(format!(
-            "these hold this machine's paths, not packed:\n  {}{tail}",
+            "these hold this machine's paths or can't move to another, not packed:\n  {}{tail}",
             held[..held.len() - more].join("\n  ")
         ));
     }
@@ -1140,11 +1172,12 @@ dependencies = ["syn 2.0.1"]
         let local: HashSet<String> = ["notes".to_string()].into();
         let needles = [("/h0me/someone".to_string(), "~"), ("/h0me/someone/.cargo".to_string(), "/cargo")];
         let both = &needles[..];
+        let none = std::collections::HashMap::new();
         // A build script's output names cargo's sources: as a mark.
         let said = "cargo:include=/h0me/someone/.cargo/registry/src/s/inc\n";
         std::fs::write(build.join(format!("serde-{H}/output")), said).unwrap();
         let zip = d.path().join("p.zip");
-        assert_eq!(write_zip(&fresh, &["desktop-dev"], &local, both, &zip).unwrap(), 4);
+        assert_eq!(write_zip(&fresh, &["desktop-dev"], &local, both, &none, &zip).unwrap(), 4);
         let mut a = zip::ZipArchive::new(std::fs::File::open(&zip).unwrap()).unwrap();
         let names: Vec<String> = a.file_names().map(|n| n.unwrap().to_string()).collect();
         assert!(names.iter().all(|n| !n.contains("notes") && !n.ends_with(".d") && !n.ends_with(".pdb")), "{names:?}");
@@ -1159,14 +1192,23 @@ dependencies = ["syn 2.0.1"]
         let mut output = String::new();
         a.by_name(&format!("desktop-dev/build/serde-{H}/output")).unwrap().read_to_string(&mut output).unwrap();
         assert_eq!(output, format!("cargo:include={CARGO_MARK}/registry/src/s/inc\n"), "cargo's home as a mark");
-        assert!(write_zip(&fresh, &["release"], &local, both, &zip).is_ok_and(|n| n == 0), "another pack's folder");
+        assert!(
+            write_zip(&fresh, &["release"], &local, both, &none, &zip).is_ok_and(|n| n == 0),
+            "another pack's folder"
+        );
         // Rust's own output naming the home refuses the pack, each file named,
         // in UTF-16 too; a C library's build and a program the build runs are scrubbed.
         std::fs::write(deps.join(format!("libsyn-{H}.rlib")), b"rlib /h0me/someone/.cargo/registry/src/x/a.c").unwrap();
         std::fs::write(out.join("libsqlite3.a"), utf16("/h0me/someone/x.c")).unwrap();
         std::fs::write(build.join(format!("serde-{H}/build-script-build")), b"/h0me/someone/.cargo/x").unwrap();
-        let e = write_zip(&fresh, &["desktop-dev"], &local, both, &zip).unwrap_err();
+        // A fingerprint ax can't move to another machine refuses it too.
+        let fp = fresh.join(format!("desktop-dev/.fingerprint/syn-{H}"));
+        std::fs::create_dir_all(&fp).unwrap();
+        std::fs::write(fp.join("lib-syn.json"), b"{}").unwrap();
+        std::fs::write(fp.join("lib-syn"), b"00").unwrap();
+        let e = write_zip(&fresh, &["desktop-dev"], &local, both, &none, &zip).unwrap_err();
         assert!(e.contains("libsyn-") && !e.contains("libsqlite3.a") && !e.contains("build-script-build"), "{e}");
+        assert!(e.contains("lib-syn.json (a fingerprint: cargo hashes it"), "{e}");
         assert!(!zip.exists(), "no pack is left");
         let sep = if cfg!(windows) { "\\" } else { "/" };
         let swept = swapped(b"<</h0me/someone/.cargo/x and /h0me/someone/y>>".to_vec(), both);
@@ -1215,6 +1257,6 @@ dependencies = ["syn 2.0.1"]
         assert_eq!(directives("warning: a log\n"), "");
         // A library that still names the home: the pack is refused.
         std::fs::write(deps.join(format!("libsyn-{H}.rlib")), b"rlib /h0me/someone/.cargo").unwrap();
-        assert!(write_zip(&fresh, &["desktop-dev"], &local, both, &zip).unwrap_err().contains("/h0me/someone"));
+        assert!(write_zip(&fresh, &["desktop-dev"], &local, both, &none, &zip).unwrap_err().contains("/h0me/someone"));
     }
 }

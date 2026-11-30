@@ -24,6 +24,7 @@ mod display;
 mod doctor;
 mod eval;
 mod fetched;
+mod fingerprint;
 mod fleet;
 mod freeze;
 mod headless;
