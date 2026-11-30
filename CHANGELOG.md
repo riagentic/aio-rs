@@ -292,6 +292,36 @@ version may break things.
 - A warm `ax test`: the UI tests' browser is kept warm between runs on
   Linux and macOS (one per user, runtime, flags and aio-rs version, on a
   socket in a folder only that user may enter; each test's pages closed
+- Prebuilt aio-rs: a new machine's first `ax test`, `ax dev`, `ax
+  build`, `ax build --web` and `ax release` (and `ax setup`'s warm build)
+  download aio-rs and its dependencies built, C libraries included,
+  instead of compiling them. Each release publishes four packs per
+  platform (`dev`: the folder `ax dev` and `ax test` share; `release`:
+  `ax build`'s thin LTO; `ship`: `ax release`'s and `ax build --ship`'s
+  fat LTO; `web`: `ax build --web`'s wasm32 units), listed in its signed
+  `SHA256SUMS` and checked against the key `ax upgrade` pins; a pack is
+  found by the toolchain, the build's setup and the locked versions
+  aio-rs is built from, and `ax create` seeds a new app's `Cargo.lock`
+  with aio-rs's own, so they match. Any mismatch (another toolchain, an
+  aio-rs checkout, offline, a bad signature, an older glibc) builds
+  locally, said once; cargo still rebuilds any unit whose fingerprint
+  differs. On by default; `AIORT_PREBUILT=0` turns it off. Measured end
+  to end with packs from this tree, the template, an empty build folder:
+  Linux (12 of a loaded machine's cores, loopback): first `ax test`
+  4.4 s (28.9 s compiling; aio: 7.7 s), `ax dev`'s build 2.5 s (18.2 s),
+  `ax build` 19.3 s (73.3 s), `ax release` 26.7 s (73.5 s), `ax build
+  --web` 27.9 s (75.1 s); packs 131, 104, 104 and 74 MB. macOS arm64
+  (6 cores): first `ax test` 4.1 s served on loopback, 15.1 s over a
+  ~100 Mbit/s LAN (22.7 s compiling); Windows x64 (an 8-thread VM, over an
+  SSH tunnel): 16.1 s (64.7 s); packs 128/103/103 and 162 MB. A pack doesn't
+  shrink an edit's rebuild: the web build's one-line edit stays ~5 s
+  either way (and thin or fat LTO alike: its link is not the cost).
+  Release builds now pass `--remap-path-prefix` only through ax as
+  rustc's wrapper, so their cargo hashes name no machine's paths.
+- A warm `ax test`: the UI tests' browser is kept warm between runs (one
+  per user, runtime, flags and aio-rs version, on a socket in a folder
+  only that user may enter, on Windows a named pipe whose DACL admits
+  only that user, checked before use; each test's pages closed
   when it ends; it quits after 5 minutes with no test; `AIO_TEST_WARM=0`
   starts one per test binary). The template's two tests after an edit:
   0.68 s, was 1.65 s (median of 7); on Windows the whole `ax test`

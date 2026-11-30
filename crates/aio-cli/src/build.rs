@@ -511,12 +511,15 @@ pub fn remap(cargo: &mut Command, root: &Path) {
         .or_else(|| home.as_ref().map(|h| h.join(".cargo")));
     let ours = remaps(home.as_deref(), cargo_home.as_deref(), root);
     // Only ax answers as the wrapper (a test's binary would run its tests).
+    // Then the flags are the wrapper's alone: cargo never sees this
+    // machine's paths, so its libraries are any machine's (`crate::prebuilt`).
     if let Some(ax) = std::env::current_exe().ok().filter(|e| e.file_stem().is_some_and(|s| s == "ax")) {
         let theirs = std::env::var_os("RUSTC_WRAPPER").filter(|w| !w.is_empty() && *w != ax.as_os_str());
         cargo.env("RUSTC_WRAPPER", &ax).env(crate::prebuilt::REMAP_ENV, ours.join("\x1f"));
         if let Some(w) = theirs {
             cargo.env(crate::prebuilt::WRAPPED_ENV, w);
         }
+        return;
     }
     let set = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
     let had: Option<Vec<String>> = match (set("CARGO_ENCODED_RUSTFLAGS"), set("RUSTFLAGS")) {
@@ -800,6 +803,18 @@ fn compile(
     eprintln!("ax build: {} {} for {} (release)…", app.name, app.version, p.name);
     crate::css::before(&pkg, "build")?;
     let features = shell_features(&meta, &pkg.name, &cfg, true);
+    // aio-rs prebuilt for the release this makes (`crate::prebuilt`): `ax
+    // build`'s thin LTO, or what ships (`ax release`, `--ship`).
+    let pack = match crate::freeze::mode() {
+        crate::freeze::Mode::Try => Some("release"),
+        crate::freeze::Mode::Ship => Some("ship"),
+        crate::freeze::Mode::Quick => None,
+    };
+    if let (None, Some(pack)) = (cross, pack)
+        && let Some(said) = crate::prebuilt::fetch(pack, &meta)
+    {
+        eprintln!("{said}");
+    }
     // A served page: the app's web build, in its binary (aio's server-app: one file).
     let web = match page_built_in(cfg.app.mode, look.ui.unwrap_or(cfg.app.ui)) {
         true if crate::web::web_lib(&meta, &pkg.dirs).is_some() => Some(crate::web::build(name, false)?.1),

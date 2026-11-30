@@ -88,8 +88,8 @@ reload, patch and rebuild on changes there only (dirs of the app);
 --detach: the session in the background (logs/dev.out; ax stop ends it);
 --warm: only the builds ax dev starts from and ax test runs (ax create runs it
 in the background);
---warm --pack <dir>: instead, the prebuilt files of its libraries into
-<dir>, from a build of their own (AIORT_PREBUILT_URL);
+--warm --pack <dir>: instead, aio-rs prebuilt (the dev and release packs
+a first build downloads, SHA256SUMS) into <dir>, from builds of their own;
 --verbose: the app's log at debug; --title <t>: the window's title this run;
 --cdp[=port]: its window opens the DevTools protocol on loopback (a free
 port, for other tools; ax shot, eval, surface and trigger need none);

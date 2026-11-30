@@ -223,12 +223,25 @@ pub fn mutants_said(name: &str, code: Option<i32>) -> Result<String, String> {
 
 /// The build app `pkg`'s tests run from (`cargo test --no-run`, `video`:
 /// with aio's painter): its packages and its name for aio-rs.
-pub fn build(meta: &serde_json::Value, pkg: &crate::dev::Pkg, video: bool) -> Result<(Vec<String>, String), String> {
+pub fn build(
+    meta: &serde_json::Value,
+    pkg: &crate::dev::Pkg,
+    video: bool,
+    envs: &[(String, String)],
+) -> Result<(Vec<String>, String), String> {
     let found = meta["packages"].as_array().into_iter().flatten().find(|p| p["name"] == pkg.name.as_str());
     let aio = found.and_then(aio_dep).ok_or(format!("{} doesn't depend on aio-rs", pkg.name))?;
     let all = packages(meta, &pkg.dirs);
-    let built =
-        Command::new("cargo").args(args(&all, &aio, None, video)).arg("--no-run").args(crate::dev::layout()).status();
+    // aio-rs prebuilt, on a new machine's first test (`crate::prebuilt`).
+    if let Some(said) = envs.is_empty().then(|| crate::prebuilt::fetch("dev", meta)).flatten() {
+        eprintln!("{said}");
+    }
+    let built = Command::new("cargo")
+        .args(args(&all, &aio, None, video))
+        .arg("--no-run")
+        .args(crate::dev::layout())
+        .envs(envs.iter().cloned())
+        .status();
     match built.map_err(|e| format!("can't run cargo: {e}"))?.success() {
         true => Ok((all, aio)),
         false => Err(format!("{}: the tests don't build", pkg.name)),
@@ -258,7 +271,7 @@ pub fn run(
     let meta = crate::dev::metadata()?;
     let pkg = crate::dev::locate(&meta, name)?;
     crate::css::before(&pkg, "test")?;
-    let (all, aio) = build(&meta, &pkg, video.is_some())?;
+    let (all, aio) = build(&meta, &pkg, video.is_some(), &[])?;
     let jobs = jobs(jobs_flag)?;
     let mut env: Vec<(&str, String)> = jobs.iter().map(|(n, _)| ("AIO_TEST_JOBS", n.to_string())).collect();
     if let Some(v) = video {

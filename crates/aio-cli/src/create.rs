@@ -946,13 +946,24 @@ pub fn run(dir: &Path, n: &New, (target, installed): (&Path, &Path), force: bool
     })
 }
 
+/// aio-rs's own `Cargo.lock` (its build script's copy; empty when none).
+const SEED: &str = include_str!(concat!(env!("OUT_DIR"), "/seed.lock"));
+
 /// Write the new app's `Cargo.lock` now, so its first commit holds it and
 /// that commit's build is a release, not a dirty tree; None when written,
-/// else what to do (the first build writes it then).
+/// else what to do (the first build writes it then). Seeded with aio-rs's
+/// own: its libraries at the versions aio-rs was released with, those its
+/// prebuilt libraries are (`crate::prebuilt`), and newer only by `cargo update`.
 /// Cargo's own words stay in: its last line, the cause (offline, a release
 /// not there yet), not its whole chain.
 pub fn lock(app: &Path) -> Option<String> {
-    let o = std::process::Command::new("cargo").args(["generate-lockfile", "--quiet"]).current_dir(app).output();
+    let file = app.join("Cargo.lock");
+    let seeded = !SEED.is_empty() && !file.exists() && std::fs::write(&file, SEED).is_ok();
+    let args: &[&str] = if seeded { &["update", "--workspace", "--quiet"] } else { &["generate-lockfile", "--quiet"] };
+    let o = std::process::Command::new("cargo").args(args).current_dir(app).output();
+    if seeded && !o.as_ref().is_ok_and(|o| o.status.success()) {
+        _ = std::fs::remove_file(&file);
+    }
     let why = match o {
         Ok(o) if o.status.success() => return None,
         Ok(o) => last_line(&String::from_utf8_lossy(&o.stderr)).map(|l| format!(" (cargo: {l})")),

@@ -72,8 +72,9 @@ Read by `ax` (the `aio-rs-cli` binary) and the install scripts.
 | `AIORT_UI_ROOTS` | `ax ui` | More folders to find projects in (stopped apps), `:`-separated (`;` on Windows), beside `~/aio-apps`, the home folder, the current folder and the running apps' folders. [`ax ui`](../clients/ax.md#ax-ui-the-visual-app-manager) |
 | `AIORT_NO_SPLASH` | `ax dev` | `1`: no splash window while the first build runs (its progress and errors are on the terminal either way); `0` or empty: as unset |
 | `AIORT_NO_WARM` | `ax create`, `ax setup` | `1`: no build ahead (of the new app in the background, as `--no-warm`; of aio-rs by `ax setup` before it returns); `0` or empty: as unset |
-| `AIORT_PREBUILT_URL` | `ax dev` | where the first build fetches prebuilt registry and git libraries (`<url>/<key>/SHA256SUMS`, `<key>.zip`); `https://` only; unset: none (a prototype) |
-| `AIORT_PREBUILT_KEY` | `ax dev` | the `ed25519:` public key `SHA256SUMS.sig` must verify against. Required: without it nothing is fetched |
+| `AIORT_PREBUILT` | `ax dev`, `ax test`, `ax build` | `0`: no prebuilt aio-rs; a first build compiles it here ([prebuilt aio-rs](../build/dev.md#the-session)) |
+| `AIORT_PREBUILT_URL` | `ax dev`, `ax test`, `ax build` | where a first build fetches prebuilt aio-rs (`<url>/SHA256SUMS`, its `.sig`, `prebuilt-<key>.zip`); `https://`, or this machine's `http://127.0.0.1:<port>`; unset: the app's aio-rs release's downloads |
+| `AIORT_PREBUILT_KEY` | `ax dev`, `ax test`, `ax build` | the `ed25519:` public key `SHA256SUMS.sig` must verify against; unset: the key `ax upgrade` pins |
 | `AIORT_PREBUILT_SIGN` | `ax dev --warm --pack` | the key file (`ax keygen --aio`) `SHA256SUMS` is signed with |
 | `AIORT_TARGET_DIR` | every `ax` verb that runs cargo | ax's build folder, instead of the shared one per toolchain (`<cache home>/target/<toolchain>`, the toolchain of the workspace's root, which ax then sets as `RUSTUP_TOOLCHAIN` for its cargo); wins over `CARGO_TARGET_DIR` |
 | `AIORT_OUTPUT` | every `ax` verb | `text`: answers as text even into a pipe (as `--text`); `json`: as JSON even at a terminal (as `--json`); unset: JSON into a pipe, text at a terminal (aio's `am`) |

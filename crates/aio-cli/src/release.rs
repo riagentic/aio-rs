@@ -1280,7 +1280,7 @@ fn built_elsewhere(names: &[String], version: &str, built: &[String]) -> Vec<(St
 
 /// Every file under `dir` but the sums and their signature, as (path from
 /// `dir`, sha), sorted: what `SHA256SUMS` lists.
-fn every_file(dir: &Path) -> Result<Vec<(String, String)>, String> {
+pub fn every_file(dir: &Path) -> Result<Vec<(String, String)>, String> {
     fn walk(root: &Path, d: &Path, into: &mut Vec<(String, String)>) -> Result<(), String> {
         for e in std::fs::read_dir(d).map_err(|e| format!("{}: {e}", d.display()))? {
             let p = e.map_err(|e| e.to_string())?.path();

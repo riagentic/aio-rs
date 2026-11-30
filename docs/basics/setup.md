@@ -129,10 +129,13 @@ ax setup --json     # the same, for scripts and agents
 Each missing piece is one line with the command that gets it; the exit
 code is 1 until every needed one is there.
 
-At a terminal (the installers end with `ax setup`), it then builds
+At a terminal (the installers end with `ax setup`), it then gets
 aio-rs and its dependencies for `ax dev` and `ax test` before it returns
-(`ax setup --warm`, cargo's progress on the terminal; about 25 s for each
-on a fresh machine, once per machine and toolchain), so an app's first
+(`ax setup --warm`): downloaded prebuilt from the release (a 131 MB pack
+on Linux, checked against the key `ax upgrade` pins;
+[prebuilt aio-rs](../build/dev.md#the-session)), else built, cargo's
+progress on the terminal (about 25 s for each on a fresh machine, once
+per machine and toolchain), so an app's first
 `ax dev` compiles only the app's own crates: ~1.7 s, under aio's 2.6 s;
 and its first `ax test` 4.4 s (the template's, 3 cores), under aio's
 7.7 s. Ctrl-C leaves the

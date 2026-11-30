@@ -668,6 +668,8 @@ fn setup_warm(aio: Option<&Path>) -> Result<String, String> {
     if !scratch_current(&at, &stamp) {
         _ = std::fs::remove_dir_all(&at);
         create::run(&home, &new, (&target, &places().install), true)?;
+        // Seeded as a new app's: its key is the release's prebuilt aio-rs (a download).
+        _ = create::lock(&at);
         std::fs::write(at.join(WARM_STAMP), &stamp).map_err(|e| format!("{}: {e}", at.display()))?;
     }
     let ax = std::env::current_exe().map_err(|e| e.to_string())?;

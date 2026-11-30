@@ -12,6 +12,7 @@ on:
     paths:
       - .github/workflows/release.yml
       - crates/aio-cli/src/release.rs
+      - crates/aio-cli/src/prebuilt.rs
       - crates/aio-cli/src/aio-install.sh
       - crates/aio-cli/src/aio-install.ps1
 permissions:
@@ -48,10 +49,42 @@ jobs:
           name: ax-${{ matrix.triple }}
           path: dist/aio-rs-*-${{ matrix.triple }}.tar.gz
           if-no-files-found: error
+  # aio-rs prebuilt on each platform (crates/aio-cli/src/prebuilt.rs): a
+  # template app on this release built for ax dev, ax test and ax build, all
+  # but the app's own units packed. Signed with the rest (SHA256SUMS), so a
+  # new machine's first build is a download. Linux on the oldest runner: a
+  # pack runs on its glibc and newer. A dry run packs this checkout's.
+  packs:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-15, macos-15-intel, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked -p aio-rs-cli
+      - name: pack
+        shell: bash
+        env:
+          TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          ax="$GITHUB_WORKSPACE/target/debug/ax"
+          if [ "$TAG" = true ]; then aio=(--aio-version "$GITHUB_REF_NAME"); else aio=(--aio "$GITHUB_WORKSPACE"); fi
+          cd "$RUNNER_TEMP" && "$ax" create packs "${aio[@]}" --no-warm && cd packs
+          rustup toolchain install
+          "$ax" dev packs --warm --pack "$GITHUB_WORKSPACE/packs"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packs-${{ matrix.os }}
+          path: packs/prebuilt-*.zip
+          if-no-files-found: error
   # Linux, last: builds Linux and Windows, pins every archive (the Macs' too)
-  # in the installers, writes SHA256SUMS and signs it (never unsigned).
+  # in the installers, writes SHA256SUMS over them and the packs and signs
+  # it (never unsigned).
   assemble:
-    needs: macos
+    needs: [macos, packs]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -61,6 +94,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: ax-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packs-*
           path: dist
           merge-multiple: true
       # Never an unsigned release: ax upgrade checks SHA256SUMS.sig against

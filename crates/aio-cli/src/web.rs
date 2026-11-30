@@ -544,6 +544,13 @@ pub fn bind(
             .map_err(|found| format!("the web build needs wasm-bindgen {want} ({found}): ax setup fetches it"))?,
     };
     let tooling = format!("{aio}/dev");
+    // aio-rs prebuilt for the release `ax build --web` makes (`crate::prebuilt`).
+    if !dev && crate::freeze::mode() == crate::freeze::Mode::Try {
+        let meta = serde_json::json!({ "workspace_root": root, "target_directory": target });
+        if let Some(said) = crate::prebuilt::fetch("web", &meta) {
+            eprintln!("{said}");
+        }
+    }
     let args = cargo_args(pkg, dev.then_some(tooling.as_str()));
     let mut cargo = crate::freeze::cargo_as("the web build", &args, crate::freeze::web(crate::freeze::mode()))?;
     if !dev {

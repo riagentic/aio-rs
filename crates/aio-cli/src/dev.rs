@@ -1157,8 +1157,6 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
     // it in the background, so a new app's first start is a launch).
     let workspace = PathBuf::from(meta["workspace_root"].as_str().unwrap_or_default());
     let target = PathBuf::from(meta["target_directory"].as_str().unwrap_or_default());
-    let app_dir = pkg.dirs.first().cloned().unwrap_or_default();
-    let feature = pkg.features_with(true).unwrap_or_default();
     if mine.iter().any(|a| a == "--warm") {
         // `--pack <dir>`: then the prebuilt libraries of this build into it.
         let pack = mine.iter().position(|a| a == "--pack").map(|i| mine.get(i + 1).cloned());
@@ -1169,9 +1167,9 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
         };
         // Packed from a build of its own (no other app's units, nothing of this machine's).
         if let Some(out) = pack {
-            return crate::prebuilt::pack(&pkg.name, &app_dir, &workspace, &feature, &out);
+            return crate::prebuilt::pack(&pkg, name, &meta, &out);
         }
-        if let Some(said) = crate::prebuilt::fetch(&app_dir, &workspace, &target, &feature) {
+        if let Some(said) = crate::prebuilt::fetch("dev", &meta) {
             eprintln!("{said}");
         }
         return warm(&pkg, name, plan.as_ref().map(|p| p.logs.as_path()));
@@ -1328,7 +1326,7 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
             crate::splash::open(&splash_title, &put, &shared_target().join("aio").join("dev-splash"));
         }
         // aio-rs's libraries prebuilt for this toolchain, when a server has them.
-        if let Some(said) = crate::prebuilt::fetch(&app_dir, &workspace, &target, &feature) {
+        if let Some(said) = crate::prebuilt::fetch("dev", &meta) {
             eprintln!("{said}");
         }
     }
@@ -1890,7 +1888,7 @@ fn warm(pkg: &Pkg, name: &str, logs: Option<&Path>) -> Result<String, String> {
     let (mut fat, mut patching) = (None, true);
     match dev_build(pkg, name, logs, &mut fat, &mut patching, &Stop::default()) {
         Built::Bin(_) => {
-            let tests = match crate::testrun::build(&metadata()?, pkg, false) {
+            let tests = match crate::testrun::build(&metadata()?, pkg, false, &[]) {
                 Ok(_) => "ax dev and ax test".to_string(),
                 Err(e) => format!("ax dev ({e})"),
             };

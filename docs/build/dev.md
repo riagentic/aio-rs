@@ -168,29 +168,38 @@ objects, and the patch's stub and link take ~0.4 s where they took
   there), and ax runs every cargo on it: a member's own toolchain file
   never builds into another toolchain's folder. Builds at once wait for each other on cargo's lock. Two apps with the same binary name in that folder: the first
   claims it, the second is refused until it is renamed.
-- Prebuilt libraries (a prototype): with `AIORT_PREBUILT_URL` (an
-  `https://` server) and `AIORT_PREBUILT_KEY` (an `ed25519:` public key)
-  set, the first build into an empty folder first fetches
-  `<url>/<key>/SHA256SUMS`, its signature and `<key>.zip`. The key names
-  the toolchain (`rustc -vV`), the host and its C library, the build's
-  features, its rustflags, cargo config files and profiles, and every
-  registry and git package in `Cargo.lock`. Without both variables
-  nothing is fetched. The signature must verify, the zip's sum match, its
-  entries stay in the build's folders, and it must unpack to under 1 GB a
-  file and 8 GB in all within 5 minutes; else ax says why in one line and
-  builds them here. The zip is unpacked apart, then each unit moved in
-  under cargo's lock; a unit already here stays. cargo does not check a
-  registry or git unit against its sources (it trusts its fingerprint), so
-  the signature is what vouches for the files: fetch only from a server
-  whose key you trust. Only registry and git packages come prebuilt, and
-  none with native build output (`links`, a C library a build script
-  builds or finds) nor any built on one: an aio-rs checkout (a path), the
-  app and those always compile on the machine. The files are the same
-  `desktop-dev` units a local build makes (the release-equal profile), so
-  the app behaves the same either way. `ax dev <app> --warm --pack <dir>`
-  writes them from a build in a folder of its own (signed with the key
-  file named by `AIORT_PREBUILT_SIGN`), with no path of the machine that
-  made them; a server of that folder is all it needs.
+- Prebuilt aio-rs: on a machine whose build folder doesn't have it yet,
+  the first `ax dev`, `ax test`, `ax build`, `ax build --web` or `ax
+  release` of an app on an aio-rs release downloads aio-rs and its
+  dependencies built (C libraries included) instead of compiling them:
+  four packs per
+  platform, `dev` (the `desktop-dev` folder `ax dev` and `ax test`
+  share), `release` (`ax build`'s thin LTO), `ship` (`ax release`'s and
+  `ax build --ship`'s fat LTO) and `web` (`ax build --web`'s wasm32
+  units), published with the release. A pack is found by its
+  key: the toolchain (`rustc -vV`, the host with it), the pack, ax's
+  layout, the rustflags, cargo config files and profiles, and the locked
+  packages aio-rs is built from (not the app's other dependencies; `ax
+  create` seeds a new app's `Cargo.lock` with aio-rs's own, so they are
+  the release's). On Linux a pack names the oldest glibc it runs on. The
+  release's `SHA256SUMS` must verify against the key `ax upgrade` pins,
+  the zip's sum match, its entries stay in the pack's folder, and it must
+  unpack to under 1 GB a file and 8 GB in all within 5 minutes; else ax
+  says why in one line (once per key) and builds them here. The sources
+  are fetched first, the zip unpacked apart, then each unit moved in
+  under cargo's lock; a unit already here stays. cargo stays the judge:
+  a unit whose fingerprint differs here (another feature of a shared
+  dependency, an edited profile) is rebuilt, so a pack never changes
+  what is built, only how soon. cargo does not check a registry or git
+  unit against its sources (it trusts its fingerprint), so the signature
+  is what vouches for the files. The app's own packages and an aio-rs
+  checkout (a path) always compile here. `AIORT_PREBUILT=0` turns it
+  off; `AIORT_PREBUILT_URL` and `AIORT_PREBUILT_KEY` name another server
+  and its key. `ax dev <app> --warm --pack <dir>` writes the packs from
+  builds in a folder of their own, with no path of the machine that made
+  them but that folder's and cargo's source folders, which a C compiler
+  records (`SHA256SUMS` signed with the key file `AIORT_PREBUILT_SIGN`
+  names); aio-rs's release workflow runs it on each platform.
 
 ### Its data
 

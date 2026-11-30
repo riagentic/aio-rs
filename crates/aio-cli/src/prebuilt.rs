@@ -1,51 +1,68 @@
-//! Prebuilt framework artifacts for `ax dev`'s first build (a prototype).
+//! Prebuilt framework libraries: a new machine's first build a download.
 //!
-//! A first `ax dev` on an empty build folder compiles aio-rs's dependencies
-//! (and aio-rs itself, when it is a registry or git dependency) before the
-//! app: ~20 s. What it compiles depends only on the toolchain, the host, ax
-//! dev's profile and features, the build's flags and the locked versions,
-//! never on the app. The same files can then be built once, published, and
-//! fetched:
+//! A first `ax dev`, `ax test` or `ax build` on an empty build folder
+//! compiles aio-rs and its dependencies before the app: ~40 s to minutes.
+//! What it compiles depends only on the toolchain, the host, ax's profile
+//! and the locked versions of aio-rs's own dependencies, never on the app.
+//! Each aio-rs release builds them on each platform and publishes them
+//! with its other files, and ax fetches them:
 //!
-//! - the key ([`key`]): SHA-256 of `rustc -vV`, ax's layout and feature, the
-//!   build's setup ([`setup`]: rustflags and profile variables, cargo config
-//!   files, the workspace's profiles, the host's C library) and the lock's
-//!   registry and git packages (name, version, source, checksum);
-//! - `<url>/<key>/SHA256SUMS` lists `<key>.zip`; `SHA256SUMS.sig` signs it
-//!   (ed25519, aio's update keys). Fail closed: only an `https://` server,
-//!   and only with `AIORT_PREBUILT_KEY` to check the signature against
-//!   (a release of ax will pin aio-rs's own);
-//! - the zip holds the units of the registry and git packages of one
-//!   build, made in a build folder of its own (`deps`, `build`,
-//!   `.fingerprint` of `<host>/desktop-dev`, and of `desktop-dev`, where the
-//!   build's own tools are: proc macros, build scripts). A package with
-//!   native build output (`links`, a library a build script links: cc,
-//!   pkg-config) and every package built on it are left out: built here.
-//!   No machine's paths: rustc remaps them, rustc's `.d` lists are left
-//!   out, the build folder in a build script's output is a mark, and a file
-//!   that still holds the home or the build folder refuses the pack.
+//! - four packs ([`WHAT`]): `dev` (the `desktop-dev` folder `ax dev` and
+//!   `ax test` share: aio-rs with its `dev` and `testing` features),
+//!   `release` (`ax build`'s thin LTO units), `ship` (`ax release`'s and
+//!   `ax build --ship`'s, the profile as written: fat LTO) and `web` (`ax
+//!   build --web`'s wasm32 units, with the host's build scripts and macros
+//!   it runs);
+//! - the key ([`key`]): SHA-256 of `rustc -vV`, the pack, ax's layout, the
+//!   build's setup ([`setup`]: rustflags and profile variables, cargo
+//!   config files, the workspace's profiles) and the locked packages that
+//!   aio-rs is built from ([`closure`]: name, version, source, checksum):
+//!   not the app's other dependencies. `ax create` seeds the lock with the
+//!   release's, so a new app's key is the release's;
+//! - the release's `SHA256SUMS` lists `prebuilt-<key>.zip` (on Linux
+//!   `prebuilt-<key>-glibc<x.y>.zip`, the oldest glibc it runs on), and
+//!   `SHA256SUMS.sig` signs it with the key `ax upgrade` pins. Fail
+//!   closed: an `https://` server only (or this machine's, `http://127.0.0.1`),
+//!   and only signed by that key (`AIORT_PREBUILT_KEY` names another);
+//! - the zip holds every unit of the build but the app's own packages
+//!   (path packages): aio-rs from git, C libraries a build script compiles
+//!   (SQLite, zstd). No machine's paths: rustc remaps them (ax as rustc's
+//!   wrapper, unseen by cargo), rustc's `.d` lists are left out, the build
+//!   folder in a build script's output is a mark, and a file that still
+//!   holds the home refuses the pack (but in the paths a C compiler
+//!   records: the pack's build folder, cargo's sources; and in programs
+//!   only the build runs).
 //!
 //! A fetch is checked whole before anything reaches the build folder: an
-//! entry outside those folders, with `..`, a link, a file over
+//! entry outside the pack's folders, with `..`, a link, a file over
 //! [`MAX_FILE`], or more than [`MAX_TOTAL`] in all refuses the archive.
 //! It is unpacked into a folder of its own (gone after, whatever happened),
 //! then each unit moved into the build folder under cargo's own lock; a unit
-//! already there stays. Every file gets one modification time, so cargo
-//! finds no library newer than what was built on it. Any failure (no
-//! server, a wrong sum, a bad signature, over [`WITHIN`]) is said in one
-//! line, and the build goes on locally. cargo stays the judge: a unit whose
-//! fingerprint doesn't match this machine's is rebuilt here.
-//! `AIORT_PREBUILT_URL` turns fetching on; `ax dev <app> --pack <dir>`
-//! writes the files.
+//! already there stays. The sources are fetched first and every file gets
+//! one modification time after them, so cargo finds no source newer than
+//! what was built from it. Any failure (offline, no pack for this machine,
+//! a wrong sum, a bad signature, over [`WITHIN`]) is said in one line, once
+//! per key, and the build goes on locally; cargo stays the judge: a unit
+//! whose fingerprint doesn't match this machine's is rebuilt here.
+//! On by default for an app on an aio-rs release; `AIORT_PREBUILT=0` turns
+//! it off, `AIORT_PREBUILT_URL` names another server, and `ax dev <app>
+//! --warm --pack <dir>` writes the packs.
 use std::collections::HashSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// What a fetched archive may write into, under `<host>/desktop-dev`.
+/// The packs, each with the profile folders it fills.
+pub const WHAT: [(&str, &[&str]); 4] = [
+    ("dev", &[crate::dev::PROFILE]),
+    ("release", &["release"]),
+    ("ship", &["release"]),
+    ("web", &["wasm32-unknown-unknown/release", "release"]),
+];
+/// What a fetched archive may write into, under its profile's folder.
 const KINDS: [&str; 3] = ["deps", "build", ".fingerprint"];
 /// A fetched `SHA256SUMS` or its signature: at most this.
-const MAX_LIST: u64 = 64 << 10;
+const MAX_LIST: u64 = 1 << 20;
 /// The archive, as downloaded: at most this.
 const MAX_ZIP: u64 = 4 << 30;
 /// One unpacked file: at most this.
@@ -67,32 +84,55 @@ pub(crate) const REMAP_ENV: &str = "AX_PREBUILT_REMAP";
 /// The `RUSTC_WRAPPER` the person had (sccache): ax runs rustc through it.
 pub(crate) const WRAPPED_ENV: &str = "AX_REMAP_WRAPPER";
 
-/// The lock's packages that come from a registry or git (pure): one line
-/// each, sorted. Path packages (the app, a checkout's aio-rs) are built here.
-pub fn locked_sources(lock: &str) -> String {
-    let mut out = vec![];
-    for block in lock.split("[[package]]").skip(1) {
-        let field = |k: &str| {
-            block.lines().find_map(|l| l.strip_prefix(&format!("{k} = \"")).and_then(|v| v.strip_suffix('"')))
-        };
-        if let (Some(name), Some(version), Some(source)) = (field("name"), field("version"), field("source")) {
-            out.push(format!("{name} {version} {source} {}", field("checksum").unwrap_or("-")));
+/// The locked packages aio-rs is built from (pure): `aio-rs`, `aio-rs-shell`
+/// and every package they depend on, one line each (name, version, source
+/// or `path`, checksum), sorted. The app's other dependencies are not in it.
+pub fn closure(lock: &str) -> String {
+    let t = toml::from_str::<toml::Table>(lock).unwrap_or_default();
+    let pkgs: Vec<&toml::Table> =
+        t.get("package").and_then(|p| p.as_array()).into_iter().flatten().filter_map(|p| p.as_table()).collect();
+    let field = |p: &toml::Table, k: &str| p.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    // A dependency as the lock names it: `name`, `name version` or `name version (source)`.
+    let named = |dep: &str, p: &toml::Table| {
+        let mut w = dep.split(' ');
+        let (name, version) = (w.next().unwrap_or(""), w.next());
+        field(p, "name") == name && version.is_none_or(|v| field(p, "version") == v)
+    };
+    let mut seen: HashSet<usize> = HashSet::new();
+    let mut todo: Vec<usize> =
+        (0..pkgs.len()).filter(|&i| ["aio-rs", "aio-rs-shell"].contains(&field(pkgs[i], "name").as_str())).collect();
+    while let Some(i) = todo.pop() {
+        if !seen.insert(i) {
+            continue;
+        }
+        for dep in pkgs[i].get("dependencies").and_then(|d| d.as_array()).into_iter().flatten() {
+            let dep = dep.as_str().unwrap_or("");
+            todo.extend((0..pkgs.len()).filter(|&j| named(dep, pkgs[j])));
         }
     }
+    let mut out: Vec<String> = seen
+        .into_iter()
+        .map(|i| {
+            let p = pkgs[i];
+            let source = Some(field(p, "source")).filter(|s| !s.is_empty()).unwrap_or("path".into());
+            let sum = Some(field(p, "checksum")).filter(|s| !s.is_empty()).unwrap_or("-".into());
+            format!("{} {} {source} {sum}", field(p, "name"), field(p, "version"))
+        })
+        .collect();
     out.sort();
+    out.dedup();
     out.join("\n")
 }
 
-/// The archive's key (pure): everything the fetched units depend on.
-pub fn key(rustc: &str, layout: &[String], feature: &str, setup: &str, lock: &str) -> String {
-    let text =
-        format!("aio-prebuilt 2\n{}\n{}\n{feature}\n{setup}\n{}", rustc.trim(), layout.join(" "), locked_sources(lock));
+/// The pack's key (pure): everything its units depend on.
+pub fn key(rustc: &str, what: &str, layout: &[String], setup: &str, lock: &str) -> String {
+    let text = format!("aio-prebuilt 3\n{}\n{what}\n{}\n{setup}\n{}", rustc.trim(), layout.join(" "), closure(lock));
     aio::sha256::hex(&aio::sha256::Sha256::digest(text.as_bytes()))[..32].to_string()
 }
 
 /// What else a unit's bytes depend on here, as text: the rustflags and
 /// profile variables, the cargo config files that apply in `dir`, the
-/// profiles of the workspace at `workspace`, the host's C library.
+/// profiles of the workspace at `workspace`.
 fn setup(dir: &Path, workspace: &Path) -> String {
     let flagged = |k: &str| {
         ["RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "RUSTC_BOOTSTRAP"].contains(&k)
@@ -110,9 +150,7 @@ fn setup(dir: &Path, workspace: &Path) -> String {
     let profiles = toml::from_str::<toml::Table>(&manifest)
         .ok()
         .and_then(|t| t.get("profile").and_then(|p| serde_json::to_string(p).ok()));
-    let libc = std::process::Command::new("getconf").arg("GNU_LIBC_VERSION").output().ok();
-    let libc = libc.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
-    format!("{}\n{}\n{}\n{libc}", vars.join("\n"), configs.join("\n"), profiles.unwrap_or_default())
+    format!("{}\n{}\n{}", vars.join("\n"), configs.join("\n"), profiles.unwrap_or_default())
 }
 
 /// A unit's file or folder name, `<name>-<16 hex>[.ext]` (`lib` dropped),
@@ -126,30 +164,55 @@ pub fn unit_key(file: &str) -> Option<String> {
         .then(|| format!("{}-{hash}", name.replace('-', "_")))
 }
 
-/// An archive entry's path, if it is one a fetch may write (pure):
-/// `[<host>/]desktop-dev/<deps|build|.fingerprint>/…`.
-pub fn allowed(entry: &str) -> bool {
-    let parts: Vec<&str> = entry.split('/').collect();
-    let at = usize::from(parts.first() == Some(&crate::dev::host_triple()));
-    parts.len() >= at + 3
-        && parts[at] == crate::dev::PROFILE
-        && KINDS.contains(&parts[at + 1])
+/// An archive entry's path, if it is one a fetch of a pack filling
+/// `profiles` may write (pure): `<profile>/<deps|build|.fingerprint>/…`.
+pub fn allowed(entry: &str, profiles: &[&str]) -> bool {
+    let rest = profiles.iter().find_map(|p| entry.strip_prefix(p).and_then(|r| r.strip_prefix('/')));
+    let parts: Vec<&str> = rest.map_or(vec![], |r| r.split('/').collect());
+    parts.len() >= 2
+        && KINDS.contains(&parts[0])
         && parts.iter().all(|p| !p.is_empty() && *p != ".." && *p != "." && !p.contains('\\') && !p.contains(':'))
 }
 
-/// This build's key: rustc's (in `dir`, its toolchain), ax's layout and
-/// `feature`, the build's setup, the workspace's lock.
-fn key_here(dir: &Path, workspace: &Path, feature: &str) -> Result<String, String> {
+/// This build's key for pack `what`: rustc's (in `dir`, its toolchain),
+/// ax's layout, the build's setup, the workspace's lock.
+fn key_here(what: &str, dir: &Path, workspace: &Path) -> Result<String, String> {
     let out = std::process::Command::new("rustc").arg("-vV").current_dir(dir).output().map_err(|e| e.to_string())?;
     let rustc = String::from_utf8_lossy(&out.stdout);
     let lock = std::fs::read_to_string(workspace.join("Cargo.lock")).map_err(|e| format!("Cargo.lock: {e}"))?;
-    Ok(key(&rustc, &crate::dev::layout(), feature, &setup(dir, workspace), &lock))
+    Ok(key(&rustc, what, &crate::dev::layout(), &setup(dir, workspace), &lock))
 }
 
-/// The folders the units are in: `<target>/<host>/desktop-dev` (the app's
-/// libraries) and `<target>/desktop-dev` (the build's own tools).
-fn units(target: &Path) -> [PathBuf; 2] {
-    [target.join(crate::dev::host_triple()).join(crate::dev::PROFILE), target.join(crate::dev::PROFILE)]
+/// The glibc this machine has (`getconf GNU_LIBC_VERSION`): None elsewhere.
+fn glibc() -> Option<(u32, u32)> {
+    let o = std::process::Command::new("getconf").arg("GNU_LIBC_VERSION").output().ok()?;
+    let v = String::from_utf8_lossy(&o.stdout);
+    let (a, b) = v.trim().strip_prefix("glibc ")?.split_once('.')?;
+    Some((a.parse().ok()?, b.split('.').next()?.parse().ok()?))
+}
+
+/// The pack for key `k` that `sums` (a release's `SHA256SUMS`) lists and
+/// this machine's glibc (`have`) runs, with its SHA-256 (pure).
+pub fn listed(sums: &str, k: &str, have: Option<(u32, u32)>) -> Result<(String, String), String> {
+    let prefix = format!("prebuilt-{k}");
+    let mut needs = None;
+    for line in sums.lines() {
+        let Some((sha, name)) = line.split_once(char::is_whitespace) else { continue };
+        let name = name.trim().trim_start_matches('*');
+        let Some(rest) = name.strip_prefix(&prefix).and_then(|r| r.strip_suffix(".zip")) else { continue };
+        let floor = rest.strip_prefix("-glibc").and_then(|v| v.split_once('.'));
+        let floor = floor.and_then(|(a, b)| Some((a.parse::<u32>().ok()?, b.parse::<u32>().ok()?)));
+        match (rest.is_empty(), floor) {
+            (true, _) => return Ok((name.to_string(), sha.to_lowercase())),
+            (false, Some(f)) if have.is_some_and(|h| h >= f) => return Ok((name.to_string(), sha.to_lowercase())),
+            (false, Some(f)) => needs = Some(f),
+            _ => {}
+        }
+    }
+    Err(match needs {
+        Some((a, b)) => format!("its pack needs glibc {a}.{b}"),
+        None => format!("the release has no pack for this machine ({k})"),
+    })
 }
 
 /// A folder of ax's own, removed with everything in it when dropped.
@@ -170,49 +233,86 @@ impl Drop for Scratch {
     }
 }
 
-/// Where to fetch from and the key to check with (pure): `None` when
-/// fetching is off (no URL); refused unless the URL is `https://` and a
-/// key is given.
-pub fn source(url: Option<&str>, key: Option<&str>) -> Option<Result<(String, String), String>> {
-    let url = url.filter(|u| !u.is_empty())?;
+/// The release of aio-rs `lock` builds from: its tag, when it is one from
+/// aio-rs's repository (pure).
+pub fn release_of(lock: &str) -> Option<String> {
+    let t = toml::from_str::<toml::Table>(lock).ok()?;
+    let pkgs = t.get("package")?.as_array()?;
+    let aio = pkgs.iter().find(|p| p.get("name").and_then(|n| n.as_str()) == Some("aio-rs"))?;
+    let src = aio.get("source")?.as_str()?;
+    let tag = src.strip_prefix(&format!("git+{}?tag=", crate::create::REPO))?.split('#').next()?;
+    Some(tag.to_string()).filter(|t| !t.is_empty())
+}
+
+/// Where to fetch from and the key to check with (pure): `None` when off
+/// (`off`, or no server: an aio-rs that is no release, none named; or no
+/// key pinned); refused unless the server is `https://` (or this
+/// machine's) and a key is given.
+pub fn source(
+    off: bool,
+    url: Option<&str>,
+    tag: Option<&str>,
+    key: Option<&str>,
+) -> Option<Result<(String, String), String>> {
+    let url = match url.filter(|u| !u.is_empty()) {
+        Some(u) => u.to_string(),
+        None => format!("{}/releases/download/{}", crate::create::REPO, tag?),
+    };
+    if off {
+        return None;
+    }
+    let local = ["http://127.0.0.1:", "http://localhost:", "http://[::1]:"].iter().any(|l| url.starts_with(l));
     Some(match key.map(str::trim).filter(|k| !k.is_empty()) {
-        _ if !url.starts_with("https://") => Err(format!("AIORT_PREBUILT_URL {url} isn't https://")),
-        None => Err("no AIORT_PREBUILT_KEY to check their signature against".into()),
+        _ if !url.starts_with("https://") && !local => Err(format!("AIORT_PREBUILT_URL {url} isn't https://")),
+        None => Err("no key to check their signature against (AIORT_PREBUILT_KEY)".into()),
         Some(k) => Ok((url.trim_end_matches('/').to_string(), k.to_string())),
     })
 }
 
-/// Fetch the prebuilt units for this build into `target`, once per key:
-/// what to say (nothing when fetching is off or done).
-pub fn fetch(dir: &Path, workspace: &Path, target: &Path, feature: &str) -> Option<String> {
-    let env = |k: &str| std::env::var(k).ok();
-    let said = |e: String| Some(format!("ax dev: no prebuilt libraries ({e}): building them here"));
-    let (url, trusted) = match source(env("AIORT_PREBUILT_URL").as_deref(), env("AIORT_PREBUILT_KEY").as_deref())? {
+/// Fetch pack `what` for the workspace `meta` describes into its build
+/// folder, once per key and server: what to say (nothing when off or done).
+pub fn fetch(what: &str, meta: &serde_json::Value) -> Option<String> {
+    let workspace = PathBuf::from(meta["workspace_root"].as_str()?);
+    let target = PathBuf::from(meta["target_directory"].as_str()?);
+    let profiles = WHAT.iter().find(|(w, _)| *w == what)?.1;
+    let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let lock = std::fs::read_to_string(workspace.join("Cargo.lock")).unwrap_or_default();
+    let tag = release_of(&lock);
+    let pinned = env("AIORT_PREBUILT_KEY").or(crate::upgrade::pinned().map(String::from));
+    let off = env("AIORT_PREBUILT").is_some_and(|v| v == "0");
+    let said = |e: String| Some(format!("ax: no prebuilt aio-rs ({e}): building it here"));
+    let (url, trusted) = match source(off, env("AIORT_PREBUILT_URL").as_deref(), tag.as_deref(), pinned.as_deref())? {
         Ok(s) => s,
         Err(e) => return said(e),
     };
-    let k = match key_here(dir, workspace, feature) {
+    let k = match key_here(what, &workspace, &workspace) {
         Ok(k) => k,
         Err(e) => return said(e),
     };
     let mine = target.join("aio").join("prebuilt");
-    let done = mine.join(format!("{k}.done"));
-    if done.exists() {
+    let at = aio::sha256::hex(&aio::sha256::Sha256::digest(url.as_bytes()));
+    let tried = mine.join(format!("{k}-{}.tried", &at[..8]));
+    if tried.exists() {
         return None;
     }
+    _ = std::fs::create_dir_all(&mine);
+    _ = std::fs::write(&tried, url.as_bytes());
     // A download to wait for: the splash shows.
     crate::splash::busy();
     let started = std::time::Instant::now();
-    let base = format!("{url}/{k}");
-    let get = move |name: &str, to: &Path, cap: u64| download(&format!("{base}/{name}"), to, cap);
-    match fetch_within(get, &k, &trusted, target, WITHIN) {
-        Ok(n) => {
-            _ = std::fs::write(&done, url.as_bytes());
-            Some(format!(
-                "ax dev: {n} prebuilt files for {k} fetched and checked in {:.1} s",
-                started.elapsed().as_secs_f64()
-            ))
-        }
+    // The sources too, alongside: they are older than what is moved in.
+    let sources = std::process::Command::new("cargo")
+        .args(["fetch", "--quiet"])
+        .current_dir(&workspace)
+        .stdout(std::process::Stdio::null())
+        .spawn();
+    let get = move |name: &str, to: &Path, cap: u64| download(&format!("{url}/{name}"), to, cap);
+    let before = move || _ = sources.map(|mut c| c.wait());
+    match fetch_within(get, before, &k, &trusted, &target, profiles, WITHIN) {
+        Ok(n) => Some(format!(
+            "ax: prebuilt aio-rs for {what} ({n} files) fetched and checked in {:.1} s",
+            started.elapsed().as_secs_f64()
+        )),
         Err(e) => said(e),
     }
 }
@@ -233,13 +333,17 @@ fn download(url: &str, to: &Path, cap: u64) -> Result<String, String> {
 /// A downloader: (file name, where to, at most bytes) → its SHA-256.
 type Get = dyn Fn(&str, &Path, u64) -> Result<String, String> + Send;
 
-/// [`fetch_key`] given `within`: past it, the build goes on here (the
-/// download, left behind, cleans up after itself when it ends).
+/// The pack for key `k` ([`staged`]), then `before` (the sources
+/// fetched), then moved into `target`, within `within`: past it, the build
+/// goes on here (the download, left behind, cleans up after itself when it
+/// ends).
 fn fetch_within(
     get: impl Fn(&str, &Path, u64) -> Result<String, String> + Send + 'static,
+    before: impl FnOnce() + Send + 'static,
     k: &str,
     trusted: &str,
     target: &Path,
+    profiles: &'static [&'static str],
     within: Duration,
 ) -> Result<usize, String> {
     let mine = target.join("aio").join("prebuilt");
@@ -247,19 +351,20 @@ fn fetch_within(
     let (tx, rx) = std::sync::mpsc::channel();
     let (k2, trusted, at, into) = (k.to_string(), trusted.to_string(), stage.0.clone(), target.to_path_buf());
     std::thread::spawn(move || {
-        let staged = staged(&get, &k2, &trusted, &at, &into);
+        let staged = staged(&get, &k2, &trusted, &at, &into, profiles);
+        before();
         // Past `within` nobody listens: the stage goes with the thread.
         _ = tx.send((staged, stage));
     });
     match rx.recv_timeout(within) {
-        Ok((staged, stage)) => staged.and_then(|_| install(&stage.0, target)),
+        Ok((staged, stage)) => staged.and_then(|_| install(&stage.0, target, profiles)),
         Err(_) => Err(format!("not fetched within {} s", within.as_secs())),
     }
 }
 
-/// The lists, checked, then the archive, checked, unpacked into `stage`
-/// for build folder `target`: how many files.
-fn staged(get: &Get, k: &str, trusted: &str, stage: &Path, target: &Path) -> Result<usize, String> {
+/// The release's lists, checked, then its pack for key `k`, checked,
+/// unpacked into `stage` for build folder `target`: how many files.
+fn staged(get: &Get, k: &str, trusted: &str, stage: &Path, target: &Path, profiles: &[&str]) -> Result<usize, String> {
     let list = |name: &str| -> Result<String, String> {
         let to = stage.join(name);
         get(name, &to, MAX_LIST)?;
@@ -268,22 +373,21 @@ fn staged(get: &Get, k: &str, trusted: &str, stage: &Path, target: &Path) -> Res
     let sums = list("SHA256SUMS")?;
     let sig = list("SHA256SUMS.sig").map_err(|e| format!("no signature: {e}"))?;
     if !aio::update::verify(trusted, sums.as_bytes(), sig.trim()) {
-        return Err("SHA256SUMS isn't signed by AIORT_PREBUILT_KEY".into());
+        return Err("SHA256SUMS isn't signed by aio-rs's release key".into());
     }
-    let zip_name = format!("{k}.zip");
-    let want = aio_shell::runtime::listed_sha(&sums, &zip_name).ok_or(format!("SHA256SUMS lists no {zip_name}"))?;
+    let (zip_name, want) = listed(&sums, k, glibc())?;
     let zip = stage.join(&zip_name);
     let got = get(&zip_name, &zip, MAX_ZIP)?;
     if got != want {
         return Err(format!("{zip_name}: its SHA-256 is {got}, SHA256SUMS says {want}"));
     }
-    unpack(&zip, &stage.join("units"), target, (MAX_FILE, MAX_TOTAL))
+    unpack(&zip, &stage.join("units"), target, profiles, (MAX_FILE, MAX_TOTAL))
 }
 
 /// Every entry of `zip` into `into`, all checked first ([`allowed`], no
 /// link), each held to `caps` (one file's, all files') as it is written;
 /// the build folder's mark read as `target`.
-fn unpack(zip: &Path, into: &Path, target: &Path, caps: (u64, u64)) -> Result<usize, String> {
+fn unpack(zip: &Path, into: &Path, target: &Path, profiles: &[&str], caps: (u64, u64)) -> Result<usize, String> {
     let f = std::fs::File::open(zip).map_err(|e| e.to_string())?;
     let mut a = zip::ZipArchive::new(f).map_err(|e| e.to_string())?;
     if a.len() > MAX_ENTRIES {
@@ -292,50 +396,64 @@ fn unpack(zip: &Path, into: &Path, target: &Path, caps: (u64, u64)) -> Result<us
     for i in 0..a.len() {
         let e = a.by_index(i).map_err(|e| e.to_string())?;
         let name = e.name().map_err(|e| e.to_string())?;
-        if !allowed(name.trim_end_matches('/')) || e.is_symlink() {
+        if !allowed(name.trim_end_matches('/'), profiles) || e.is_symlink() {
             return Err(format!("the archive names {name}: refused whole"));
         }
     }
-    let (mut n, mut total, at) = (0, 0u64, std::time::SystemTime::now() - Duration::from_secs(1));
-    for i in 0..a.len() {
-        let mut e = a.by_index(i).map_err(|e| e.to_string())?;
-        let name = e.name().map_err(|e| e.to_string())?.to_string();
-        let to = into.join(&name);
-        if e.is_dir() {
-            std::fs::create_dir_all(&to).map_err(|e| e.to_string())?;
-            continue;
+    // Side by side, a share of the entries each (its own reader of the zip).
+    let total = std::sync::atomic::AtomicU64::new(0);
+    let ways = std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, 8);
+    let len = a.len();
+    let share = |w: usize| -> Result<usize, String> {
+        let f = std::fs::File::open(zip).map_err(|e| e.to_string())?;
+        let mut a = zip::ZipArchive::new(f).map_err(|e| e.to_string())?;
+        let mut n = 0;
+        for i in (w..len).step_by(ways) {
+            let mut e = a.by_index(i).map_err(|e| e.to_string())?;
+            let name = e.name().map_err(|e| e.to_string())?.to_string();
+            let to = into.join(&name);
+            if e.is_dir() {
+                std::fs::create_dir_all(&to).map_err(|e| e.to_string())?;
+                continue;
+            }
+            if let Some(p) = to.parent() {
+                std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
+            }
+            // Counted as it is, never as its header says: one byte over refuses it.
+            let mut out = std::fs::File::create(&to).map_err(|e| format!("{}: {e}", to.display()))?;
+            let got = std::io::copy(&mut (&mut e).take(caps.0 + 1), &mut out).map_err(|e| format!("{name}: {e}"))?;
+            let all = total.fetch_add(got, std::sync::atomic::Ordering::Relaxed) + got;
+            if got > caps.0 || all > caps.1 {
+                return Err(format!("the archive unpacks to more than its cap at {name}: refused whole"));
+            }
+            if name.contains("/build/") && to.file_name().is_some_and(|f| NAMES_TARGET.iter().any(|t| f == *t)) {
+                let text = std::fs::read_to_string(&to).map_err(|e| format!("{name}: {e}"))?;
+                let text = text.replace(TARGET_MARK, &target.display().to_string());
+                std::fs::write(&to, text).map_err(|e| e.to_string())?;
+            }
+            #[cfg(unix)]
+            if let Some(mode) = e.unix_mode() {
+                use std::os::unix::fs::PermissionsExt;
+                _ = std::fs::set_permissions(&to, std::fs::Permissions::from_mode(mode & 0o755));
+            }
+            n += 1;
         }
-        if let Some(p) = to.parent() {
-            std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
-        }
-        // Counted as it is, never as its header says: one byte over refuses it.
-        let mut out = std::fs::File::create(&to).map_err(|e| format!("{}: {e}", to.display()))?;
-        let got = std::io::copy(&mut (&mut e).take(caps.0 + 1), &mut out).map_err(|e| format!("{name}: {e}"))?;
-        total += got;
-        if got > caps.0 || total > caps.1 {
-            return Err(format!("the archive unpacks to more than its cap at {name}: refused whole"));
-        }
-        if name.contains("/build/") && to.file_name().is_some_and(|f| NAMES_TARGET.iter().any(|t| f == *t)) {
-            let text = std::fs::read_to_string(&to).map_err(|e| format!("{name}: {e}"))?;
-            std::fs::write(&to, text.replace(TARGET_MARK, &target.display().to_string())).map_err(|e| e.to_string())?;
-        }
-        _ = out.set_modified(at);
-        #[cfg(unix)]
-        if let Some(mode) = e.unix_mode() {
-            use std::os::unix::fs::PermissionsExt;
-            _ = std::fs::set_permissions(&to, std::fs::Permissions::from_mode(mode & 0o755));
-        }
-        n += 1;
-    }
+        Ok(n)
+    };
+    let done: Vec<Result<usize, String>> = std::thread::scope(|s| {
+        let ways: Vec<_> = (0..ways).map(|w| s.spawn(move || share(w))).collect();
+        ways.into_iter().map(|h| h.join().unwrap_or_else(|_| Err("an unpack thread panicked".into()))).collect()
+    });
+    let n = done.into_iter().sum::<Result<usize, String>>()?;
     Ok(n)
 }
 
 /// The staged units (`stage/units`) moved into `target`, each whole, under
 /// cargo's lock of each folder (no build runs meanwhile); a unit already
 /// there is this machine's and stays: how many files moved.
-fn install(stage: &Path, target: &Path) -> Result<usize, String> {
-    let mut n = 0;
-    for (from, to) in units(&stage.join("units")).iter().zip(units(target)) {
+fn install(stage: &Path, target: &Path, profiles: &[&str]) -> Result<usize, String> {
+    let (mut n, at) = (0, std::time::SystemTime::now());
+    for (from, to) in profiles.iter().map(|p| (stage.join("units").join(p), target.join(p))) {
         if !from.is_dir() {
             continue;
         }
@@ -352,9 +470,14 @@ fn install(stage: &Path, target: &Path) -> Result<usize, String> {
                 if dest.exists() {
                     continue;
                 }
-                let files = walk(&e.path()).len();
+                let files = walk(&e.path());
+                // One time for all, after the sources' (fetched first): cargo
+                // finds nothing newer than what was built from it.
+                for f in &files {
+                    _ = std::fs::File::options().write(true).open(f).and_then(|f| f.set_modified(at));
+                }
                 std::fs::rename(e.path(), &dest).map_err(|e| format!("{}: {e}", dest.display()))?;
-                n += files;
+                n += files.len();
             }
         }
     }
@@ -369,6 +492,10 @@ pub fn hook() -> Option<std::process::ExitCode> {
     let flags = std::env::var(REMAP_ENV).ok()?;
     let mut args = std::env::args_os().skip(1);
     let rustc = args.next()?;
+    // Called as rustc's wrapper (`<ax> <rustc> …`), not as ax by a build it runs.
+    if !Path::new(&rustc).file_stem().is_some_and(|s| s.to_string_lossy().starts_with("rustc")) {
+        return None;
+    }
     let args: Vec<std::ffi::OsString> = args.collect();
     let mut cmd = match std::env::var_os(WRAPPED_ENV) {
         Some(w) => {
@@ -389,124 +516,144 @@ pub fn hook() -> Option<std::process::ExitCode> {
     Some(std::process::ExitCode::FAILURE)
 }
 
-/// `ax dev <app> --pack <out>`: package `pkg` built in a build folder of
-/// its own, and the units of its registry and git packages from it into
-/// `<out>/<key>/<key>.zip`, `SHA256SUMS` (and `SHA256SUMS.sig` with
-/// `AIORT_PREBUILT_SIGN` naming a PKCS#8 key file).
-pub fn pack(pkg: &str, dir: &Path, workspace: &Path, feature: &str, out: &Path) -> Result<String, String> {
-    let k = key_here(dir, workspace, feature)?;
-    let full = std::process::Command::new("cargo")
-        .args(["metadata", "--format-version", "1", "--locked"])
-        .current_dir(dir)
-        .output()
-        .map_err(|e| format!("cargo metadata: {e}"))?;
-    let meta: serde_json::Value = serde_json::from_slice(&full.stdout).map_err(|e| format!("cargo metadata: {e}"))?;
+/// `ax dev <app> --warm --pack <out>`: the app's builds for `ax dev`, `ax
+/// test` and `ax build` made in a build folder of their own, and each
+/// pack's units of every package but the app's from it into
+/// `<out>/prebuilt-<key>[-glibc<x.y>].zip`; then `<out>/SHA256SUMS` (every
+/// file there), signed as `SHA256SUMS.sig` when `AIORT_PREBUILT_SIGN` names
+/// a key file (aio-rs's release signs its own `SHA256SUMS` instead).
+pub fn pack(pkg: &crate::dev::Pkg, name: &str, meta: &serde_json::Value, out: &Path) -> Result<String, String> {
+    let workspace = PathBuf::from(meta["workspace_root"].as_str().ok_or("cargo metadata: no workspace_root")?);
+    let dir = pkg.dirs.first().cloned().unwrap_or_else(|| workspace.clone());
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
-    let fresh = Scratch::new(&std::path::absolute(out).map_err(|e| e.to_string())?, ".target")?;
+    let out = std::path::absolute(out).map_err(|e| e.to_string())?;
+    // In the workspace (its ignored `target`): rustc's remap of it (`/build`)
+    // covers the build folder too, and the tree stays clean.
+    let fresh = Scratch::new(&workspace.join("target"), "ax-pack")?;
+    let target = fresh.0.join("target");
     let home = std::env::home_dir().filter(|h| h.components().count() > 1);
     let cargo_home =
         std::env::var_os("CARGO_HOME").map(PathBuf::from).or_else(|| home.as_ref().map(|h| h.join(".cargo")));
-    let remaps = crate::build::remaps(home.as_deref(), cargo_home.as_deref(), &fresh.0);
-    let mut cmd = std::process::Command::new("cargo");
-    cmd.args(["build", "-p", pkg, "--message-format=json-render-diagnostics", "--locked"])
+    let remaps = crate::build::remaps(home.as_deref(), cargo_home.as_deref(), &workspace).join("\x1f");
+    let ax = std::env::current_exe().map_err(|e| e.to_string())?;
+    let envs: Vec<(String, String)> = vec![
+        ("CARGO_TARGET_DIR".into(), target.display().to_string()),
+        ("AIORT_PREBUILT".into(), "0".into()),
+        ("RUSTC_WRAPPER".into(), ax.display().to_string()),
+        (REMAP_ENV.into(), remaps),
+    ];
+    let feature = pkg.features_with(true).unwrap_or_default();
+    // `ax dev`'s build (as its first one's libraries), `ax test`'s, and `ax build`'s.
+    let dev = std::process::Command::new("cargo")
+        .args(["build", "-p", &pkg.name])
         .args(crate::dev::layout())
-        .args(["--features", feature])
-        .current_dir(dir)
-        .env("CARGO_TARGET_DIR", &fresh.0)
-        .env("RUSTC_WRAPPER", std::env::current_exe().map_err(|e| e.to_string())?)
-        .env(REMAP_ENV, remaps.join("\x1f"));
-    let ran = crate::hotpatch::cargo_out::run(&mut cmd, true, &Default::default()).map_err(|e| e.to_string())?;
-    if !ran.status.success() {
-        return Err(format!("the build to pack failed:\n{}", ran.said.trim_end()));
+        .args(["--features", &feature])
+        .current_dir(&dir)
+        .envs(envs.iter().cloned())
+        .status();
+    if !dev.map_err(|e| format!("can't run cargo: {e}"))?.success() {
+        return Err(format!("{name}: ax dev's build to pack failed"));
     }
-    let keep = packed_units(&meta, &ran.stdout);
-    let mut needles: Vec<String> = [home, cargo_home].into_iter().flatten().map(|p| p.display().to_string()).collect();
-    needles.push(fresh.0.display().to_string());
-    let at = out.join(&k);
-    std::fs::create_dir_all(&at).map_err(|e| e.to_string())?;
-    let zip_path = at.join(format!("{k}.zip"));
-    let n = write_zip(&fresh.0, &keep, &needles, &zip_path)?;
-    let bytes = std::fs::read(&zip_path).map_err(|e| e.to_string())?;
-    let sha = aio::sha256::hex(&aio::sha256::Sha256::digest(&bytes));
-    let sums = format!("{sha}  {k}.zip\n");
-    std::fs::write(at.join("SHA256SUMS"), &sums).map_err(|e| e.to_string())?;
+    crate::testrun::build(meta, pkg, false, &envs)?;
+    // `ax build`'s (beside ax dev's), what ships (fat LTO) and the web
+    // build's, the latter two each in a folder of their own (a pack has only
+    // its own build's units). One this machine can't make is left out, said.
+    let (ship_target, web_target) = (fresh.0.join("ship"), fresh.0.join("web"));
+    let build = |flag: Option<&str>, at: &Path| {
+        let ran = std::process::Command::new(&ax)
+            .args(["build", name])
+            .args(flag)
+            .arg("--out")
+            .arg(fresh.0.join("dist"))
+            .current_dir(&dir)
+            .env("CARGO_TARGET_DIR", at)
+            .env("AIORT_PREBUILT", "0")
+            .status();
+        ran.is_ok_and(|s| s.success())
+    };
+    let made = [
+        ("release", build(None, &target)),
+        ("ship", build(Some("--ship"), &ship_target)),
+        ("web", build(Some("--web"), &web_target)),
+    ];
+    let local = local_names(meta);
+    // Where cargo keeps the public sources, and this pack's own build
+    // folder: a C compiler records them (no remap reaches it), in a crate's
+    // bundled C library too. Anywhere else, the home refuses the pack.
+    let public: Vec<String> = cargo_home
+        .iter()
+        .flat_map(|c| [c.join("registry").join("src"), c.join("git").join("checkouts")])
+        .chain([fresh.0.clone()])
+        .map(|p| p.display().to_string())
+        .collect();
+    let needles: Vec<String> = [home, cargo_home].into_iter().flatten().map(|p| p.display().to_string()).collect();
+    let floor = glibc().map_or(String::new(), |(a, b)| format!("-glibc{a}.{b}"));
+    let mut said = vec![];
+    for (what, profiles) in WHAT {
+        let built = match what {
+            "web" => &web_target,
+            "ship" => &ship_target,
+            _ => &target,
+        };
+        if made.iter().any(|(w, ok)| *w == what && !ok) {
+            said.push(format!("  {what}: not packed (its build failed here, said above)"));
+            continue;
+        }
+        let k = key_here(what, &workspace, &workspace)?;
+        let file = format!("prebuilt-{k}{floor}.zip");
+        let n = write_zip(built, profiles, &local, (&needles, &public), &out.join(&file))?;
+        let mb = std::fs::metadata(out.join(&file)).map_or(0, |m| m.len() >> 20);
+        said.push(format!("  {what}: {file} ({n} files, {mb} MB)"));
+    }
+    let sums = crate::release::sums(&crate::release::every_file(&out)?);
+    std::fs::write(out.join("SHA256SUMS"), &sums).map_err(|e| format!("SHA256SUMS: {e}"))?;
     if let Some(keyfile) = std::env::var_os("AIORT_PREBUILT_SIGN") {
         // A key file as `ax keygen --aio` writes it.
         let pkcs8 = crate::release::read_key(Path::new(&keyfile)).map_err(|e| format!("AIORT_PREBUILT_SIGN: {e}"))?;
-        std::fs::write(
-            at.join("SHA256SUMS.sig"),
-            aio::update::sign_with(&pkcs8, sums.as_bytes()).map_err(|e| e.to_string())? + "\n",
-        )
-        .map_err(|e| e.to_string())?;
+        let sig = aio::update::sign_with(&pkcs8, sums.as_bytes()).map_err(|e| e.to_string())?;
+        std::fs::write(out.join("SHA256SUMS.sig"), sig + "\n").map_err(|e| e.to_string())?;
     }
-    Ok(format!("prebuilt {k}: {n} files, {} MB, in {}", bytes.len() >> 20, at.display()))
+    Ok(format!("prebuilt aio-rs in {}:\n{}", out.display(), said.join("\n")))
 }
 
-/// The units to pack (pure): those the build's messages name (its
-/// libraries, proc macros, build scripts and their runs) of registry and
-/// git packages, but for a package with native build output (its
-/// `links`, a library its build script links) and every package built on it.
-pub fn packed_units(meta: &serde_json::Value, messages: &str) -> HashSet<String> {
-    let msgs: Vec<serde_json::Value> = messages.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
-    let pkgs = meta["packages"].as_array().into_iter().flatten();
-    let mut out: HashSet<&str> =
-        pkgs.filter(|p| p["source"].is_null() || p["links"].is_string()).filter_map(|p| p["id"].as_str()).collect();
-    let linked = |m: &serde_json::Value| {
-        ["linked_libs", "linked_paths"].iter().any(|k| m[k].as_array().is_some_and(|a| !a.is_empty()))
-    };
-    out.extend(
-        msgs.iter()
-            .filter(|m| m["reason"] == "build-script-executed" && linked(m))
-            .filter_map(|m| m["package_id"].as_str()),
-    );
-    // And every package built on one of them, until none is added.
-    let nodes: Vec<&serde_json::Value> = meta["resolve"]["nodes"].as_array().into_iter().flatten().collect();
-    loop {
-        let more: Vec<&str> = nodes
-            .iter()
-            .filter(|n| n["id"].as_str().is_some_and(|id| !out.contains(id)))
-            .filter(|n| {
-                n["dependencies"].as_array().into_iter().flatten().any(|d| d.as_str().is_some_and(|d| out.contains(d)))
-            })
-            .filter_map(|n| n["id"].as_str())
-            .collect();
-        if more.is_empty() {
-            break;
-        }
-        out.extend(more);
-    }
-    let mut keep = HashSet::new();
-    for m in msgs.iter().filter(|m| m["package_id"].as_str().is_some_and(|id| !out.contains(id))) {
-        let files = m["filenames"].as_array().into_iter().flatten().filter_map(|f| f.as_str());
-        let dirs = m["out_dir"].as_str().into_iter();
-        for f in files.chain(dirs).map(Path::new) {
-            // A build script's files are named by their unit's folder.
-            let unit = match f.parent().and_then(Path::parent).and_then(Path::file_name) {
-                Some(kind) if kind == "build" => f.parent().and_then(Path::file_name),
-                _ => f.file_name(),
-            };
-            keep.extend(unit.and_then(|u| unit_key(&u.to_string_lossy())));
-        }
-    }
-    keep
+/// The names the app's own units go by (pure): each path package's and
+/// its targets', `-` as `_`. A pack holds every other unit.
+pub fn local_names(meta: &serde_json::Value) -> HashSet<String> {
+    let pkgs = meta["packages"].as_array().into_iter().flatten().filter(|p| p["source"].is_null());
+    let names = pkgs.flat_map(|p| {
+        let targets = p["targets"].as_array().into_iter().flatten().filter_map(|t| t["name"].as_str());
+        p["name"].as_str().into_iter().chain(targets).map(|n| n.replace('-', "_")).collect::<Vec<_>>()
+    });
+    names.collect()
 }
 
-/// The files of units `keep` in build folder `fresh` into the zip at `to`:
-/// how many. No `.d` file (rustc's list of sources, by their paths here);
-/// the build folder in a build script's output as [`TARGET_MARK`]; a file
-/// still holding one of `needles` (the home, the build folder) refuses it.
-fn write_zip(fresh: &Path, keep: &HashSet<String>, needles: &[String], to: &Path) -> Result<usize, String> {
+/// The files of `profiles`' units in build folder `fresh` but those of
+/// the app's own packages (`local`) into the zip at `to`: how many. No
+/// `.d` file (rustc's list of sources, by their paths here); the build
+/// folder in a build script's output as [`TARGET_MARK`]; a file still
+/// holding one of `needles` (the home, cargo's) refuses it, but as part of
+/// a `public` path (where cargo keeps the sources a C library was compiled
+/// from, the build folder it was compiled in), in what a C library's build left in its build
+/// script's `out`, or in a [`host_program`].
+fn write_zip(
+    fresh: &Path,
+    profiles: &[&str],
+    local: &HashSet<String>,
+    (needles, public): (&[String], &[String]),
+    to: &Path,
+) -> Result<usize, String> {
     let file = std::fs::File::create(to).map_err(|e| e.to_string())?;
     let mut z = zip::ZipWriter::new(file);
     let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     let mut n = 0;
-    for (root, kind) in units(fresh).iter().flat_map(|r| KINDS.map(|k| (r.clone(), k))) {
-        let Ok(entries) = std::fs::read_dir(root.join(kind)) else { continue };
+    for (profile, kind) in profiles.iter().flat_map(|p| KINDS.map(|k| (*p, k))) {
+        let Ok(entries) = std::fs::read_dir(fresh.join(profile).join(kind)) else { continue };
         let mut entries: Vec<_> = entries.flatten().map(|e| e.path()).collect();
         entries.sort();
         for p in entries {
             let name = p.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
-            if !unit_key(&name).is_some_and(|u| keep.contains(&u)) {
+            let unit = unit_key(&name);
+            if unit.as_ref().is_none_or(|u| u.rsplit_once('-').is_some_and(|(n, _)| local.contains(n))) {
                 continue;
             }
             for f in walk(&p).into_iter().filter(|f| f.extension().is_none_or(|x| x != "d")) {
@@ -514,10 +661,17 @@ fn write_zip(fresh: &Path, keep: &HashSet<String>, needles: &[String], to: &Path
                 let mut bytes = std::fs::read(&f).map_err(|e| format!("{}: {e}", f.display()))?;
                 if kind == "build" && f.file_name().is_some_and(|x| NAMES_TARGET.iter().any(|t| x == *t)) {
                     let text = String::from_utf8_lossy(&bytes).replace(&fresh.display().to_string(), TARGET_MARK);
-                    bytes = text.into_bytes();
+                    let root = f.file_name().is_some_and(|x| x == "root-output");
+                    bytes = if root { text } else { directives(&text) }.into_bytes();
                 }
-                if let Some(found) = needles.iter().find(|s| bytes.windows(s.len()).any(|w| w == s.as_bytes())) {
-                    return Err(format!("{rel} holds this machine's path {found}: not packed"));
+                let in_unit = rel.strip_prefix(profile).unwrap_or(&rel);
+                let c_out = kind == "build" && in_unit.split('/').nth(3) == Some("out");
+                if !c_out && !host_program(&f) {
+                    let seen = public.iter().fold(bytes.clone(), |b, p| without(&b, p.as_bytes()));
+                    let found = needles.iter().find(|s| seen.windows(s.len()).any(|w| w == s.as_bytes()));
+                    if let Some(found) = found {
+                        return Err(format!("{rel} holds this machine's path {found}: not packed"));
+                    }
                 }
                 z.start_file(rel, opts.unix_permissions(file_mode(&f))).map_err(|e| e.to_string())?;
                 std::io::Write::write_all(&mut z, &bytes).map_err(|e| e.to_string())?;
@@ -527,6 +681,37 @@ fn write_zip(fresh: &Path, keep: &HashSet<String>, needles: &[String], to: &Path
     }
     z.finish().map_err(|e| e.to_string())?;
     Ok(n)
+}
+
+/// A build script's `output` as cargo reads it again (pure): its
+/// `cargo:` lines; what else it said (a C build's log of the machine's
+/// `PATH`) is no one's, and its `stderr` none.
+fn directives(text: &str) -> String {
+    text.lines().filter(|l| l.starts_with("cargo:")).map(|l| format!("{l}\n")).collect()
+}
+
+/// A program the build runs and never links into the app (pure): a proc
+/// macro, a build script, their debug info and a DLL's import files. A
+/// linker may name the objects it was made from (macOS' debug map, a PDB,
+/// an export file): the build folder.
+fn host_program(f: &Path) -> bool {
+    let ext = f.extension().and_then(|e| e.to_str()).unwrap_or_default();
+    let name = f.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    ["so", "dylib", "dll", "exe", "pdb"].contains(&ext) || name.contains(".dll.") || name.starts_with("build-script-")
+}
+
+/// `bytes` with every `pat` taken out (pure).
+fn without(bytes: &[u8], pat: &[u8]) -> Vec<u8> {
+    let (mut out, mut i) = (Vec::with_capacity(bytes.len()), 0);
+    while i < bytes.len() {
+        if !pat.is_empty() && bytes[i..].starts_with(pat) {
+            i += pat.len();
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    out
 }
 
 fn file_mode(f: &Path) -> u32 {
@@ -561,23 +746,50 @@ fn walk(p: &Path) -> Vec<PathBuf> {
 mod tests {
     use super::*;
 
-    const LOCK: &str = "version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.1.0\"\n\n[[package]]\nname = \"syn\"\nversion = \"2.0.1\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"ab\"\n\n[[package]]\nname = \"aio-rs\"\nversion = \"0.3.0\"\nsource = \"git+https://example/aio-rs?tag=v0.3.0#123\"\n";
+    const LOCK: &str = r#"version = 4
+
+[[package]]
+name = "app"
+version = "0.1.0"
+dependencies = ["aio-rs", "rand"]
+
+[[package]]
+name = "rand"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cd"
+
+[[package]]
+name = "syn"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ab"
+
+[[package]]
+name = "aio-rs"
+version = "0.3.0"
+source = "git+https://github.com/riagentic/aio-rs?tag=v0.3.0#123"
+dependencies = ["syn 2.0.1"]
+"#;
 
     #[test]
-    fn the_key_is_the_toolchain_the_layout_the_setup_and_the_locked_sources_not_the_app() {
+    fn the_key_is_the_toolchain_the_pack_the_setup_and_aio_rs_s_locked_closure_not_the_app() {
         assert_eq!(
-            locked_sources(LOCK),
-            "aio-rs 0.3.0 git+https://example/aio-rs?tag=v0.3.0#123 -\nsyn 2.0.1 registry+https://github.com/rust-lang/crates.io-index ab"
+            closure(LOCK),
+            "aio-rs 0.3.0 git+https://github.com/riagentic/aio-rs?tag=v0.3.0#123 -\nsyn 2.0.1 registry+https://github.com/rust-lang/crates.io-index ab"
         );
         let l = vec!["--profile".to_string(), "desktop-dev".into()];
-        let k = key("rustc 1.98.0", &l, "aio-shell/dev", "", LOCK);
+        let k = key("rustc 1.98.0", "dev", &l, "", LOCK);
         assert_eq!(k.len(), 32);
-        let other_app = LOCK.replace("name = \"app\"", "name = \"notes\"");
-        assert_eq!(key("rustc 1.98.0", &l, "aio-shell/dev", "", &other_app), k, "another app, the same libraries");
-        assert_ne!(key("rustc 1.99.0", &l, "aio-shell/dev", "", LOCK), k);
-        assert_ne!(key("rustc 1.98.0", &l, "aio-shell/dev", "", &LOCK.replace("2.0.1", "2.0.2")), k);
-        assert_ne!(key("rustc 1.98.0", &l, "aio-shell/dev", "RUSTFLAGS=-Ctarget-cpu=native", LOCK), k, "flags");
-        assert_ne!(key("rustc 1.98.0", &l, "aio-shell/dev", "glibc 2.31", LOCK), k, "another C library");
+        let other_app = LOCK.replace("name = \"app\"", "name = \"notes\"").replace("0.9.0", "0.9.1");
+        assert_eq!(key("rustc 1.98.0", "dev", &l, "", &other_app), k, "another app, its own libraries: the same");
+        assert_ne!(key("rustc 1.98.0", "release", &l, "", LOCK), k, "another pack");
+        assert_ne!(key("rustc 1.99.0", "dev", &l, "", LOCK), k);
+        assert_ne!(key("rustc 1.98.0", "dev", &l, "", &LOCK.replace("2.0.1", "2.0.2")), k, "aio-rs's own moved");
+        assert_ne!(key("rustc 1.98.0", "dev", &l, "RUSTFLAGS=-Ctarget-cpu=native", LOCK), k, "flags");
+        assert_eq!(release_of(LOCK).as_deref(), Some("v0.3.0"));
+        assert_eq!(release_of(&LOCK.replace("riagentic/aio-rs?tag", "fork/aio-rs?tag")), None, "a fork's");
+        assert_eq!(release_of("[[package]]\nname = \"aio-rs\"\nversion = \"0.3.0\"\n"), None, "a checkout");
     }
 
     #[test]
@@ -598,50 +810,80 @@ mod tests {
         assert_eq!(unit_key("aio-rs-shell-0123456789abcdef").as_deref(), Some("aio_rs_shell-0123456789abcdef"));
         assert_eq!(unit_key("libc-0123456789abcdef").as_deref(), Some("libc-0123456789abcdef"), "a folder");
         assert_eq!(unit_key("notes"), None);
-        let host = crate::dev::host_triple();
-        assert!(allowed(&format!("{host}/desktop-dev/deps/libsyn-0123456789abcdef.rlib")));
-        assert!(allowed("desktop-dev/.fingerprint/syn-0123456789abcdef/lib-syn"), "the build's tools");
-        let up = format!("{host}/desktop-dev/deps/../../x");
+        assert!(allowed("desktop-dev/deps/libsyn-0123456789abcdef.rlib", &["desktop-dev"]));
+        assert!(allowed("release/.fingerprint/syn-0123456789abcdef/lib-syn", &["release"]));
+        let web = WHAT[3].1;
+        assert!(allowed("wasm32-unknown-unknown/release/deps/libsyn-0123456789abcdef.rlib", web));
+        assert!(allowed("release/build/syn-0123456789abcdef/out/x", web), "the host's build scripts it ran");
         for bad in [
             "../x",
-            &up,
+            "desktop-dev/deps/../../x",
             "/etc/passwd",
             "desktop-dev/bin/x",
             "desktop-dev/deps",
             "desktop-dev/deps//x",
-            "other/deps/x",
+            "release/deps/x",
             "deps/x",
         ] {
-            assert!(!allowed(bad), "{bad}");
+            assert!(!allowed(bad, &["desktop-dev"]), "{bad}");
+            assert!(!allowed(bad, WHAT[3].1) || bad.starts_with("release/"), "{bad}");
         }
     }
 
     #[test]
-    fn only_https_with_a_key_is_fetched() {
-        assert_eq!(source(None, Some("ed25519:x")), None, "off");
-        assert_eq!(source(Some(""), None), None, "off");
-        assert!(source(Some("http://example.com"), Some("ed25519:x")).unwrap().unwrap_err().contains("https"));
-        assert!(source(Some("https://example.com"), None).unwrap().unwrap_err().contains("AIORT_PREBUILT_KEY"));
-        assert!(source(Some("https://example.com"), Some(" ")).unwrap().is_err(), "an empty key is none");
+    fn a_release_s_server_or_this_machine_s_with_a_key_is_fetched() {
+        let gh = "https://github.com/riagentic/aio-rs/releases/download/v0.3.0";
+        assert_eq!(source(false, None, Some("v0.3.0"), Some("ed25519:x")), Some(Ok((gh.into(), "ed25519:x".into()))));
+        assert_eq!(source(true, None, Some("v0.3.0"), Some("ed25519:x")), None, "AIORT_PREBUILT=0");
+        assert_eq!(source(false, None, None, Some("ed25519:x")), None, "no release, no server named");
+        assert_eq!(source(false, Some(""), None, None), None);
+        assert!(source(false, None, Some("v0.3.0"), None).unwrap().unwrap_err().contains("AIORT_PREBUILT_KEY"));
+        let http = source(false, Some("http://example.com"), None, Some("ed25519:x"));
+        assert!(http.unwrap().unwrap_err().contains("https"));
+        assert!(source(false, Some("https://example.com"), None, Some(" ")).unwrap().is_err(), "an empty key is none");
         assert_eq!(
-            source(Some("https://example.com/p/"), Some("ed25519:x")),
-            Some(Ok(("https://example.com/p".into(), "ed25519:x".into())))
+            source(false, Some("http://127.0.0.1:8000/p/"), Some("v0.3.0"), Some("ed25519:x")),
+            Some(Ok(("http://127.0.0.1:8000/p".into(), "ed25519:x".into()))),
+            "this machine's, named"
         );
+    }
+
+    #[test]
+    fn the_pack_listed_is_this_key_s_for_a_glibc_this_machine_has() {
+        let sums = "aa  ax.tar.gz\nbb  prebuilt-k1-glibc2.35.zip\ncc  prebuilt-k2.zip\ndd  prebuilt-k1x.zip\n";
+        assert_eq!(listed(sums, "k1", Some((2, 39))), Ok(("prebuilt-k1-glibc2.35.zip".into(), "bb".into())));
+        assert_eq!(listed(sums, "k1", Some((2, 35))).unwrap().1, "bb");
+        assert_eq!(listed(sums, "k1", Some((2, 31))), Err("its pack needs glibc 2.35".into()));
+        assert!(listed(sums, "k1", None).is_err(), "no glibc here");
+        assert_eq!(listed(sums, "k2", None), Ok(("prebuilt-k2.zip".into(), "cc".into())));
+        assert!(listed(sums, "k3", Some((2, 39))).unwrap_err().contains("no pack"));
+    }
+
+    #[test]
+    fn the_app_s_own_units_are_named_by_its_path_packages_and_their_targets() {
+        let meta = serde_json::json!({ "packages": [
+            { "name": "notes-app", "source": null, "targets": [{ "name": "notes" }, { "name": "notes_app" }] },
+            { "name": "syn", "source": "registry+x", "targets": [{ "name": "syn" }] },
+        ]});
+        let names = local_names(&meta);
+        assert_eq!(names, ["notes_app", "notes"].map(String::from).into_iter().collect::<HashSet<_>>());
     }
 
     const H: &str = "0123456789abcdef";
 
-    /// A server's folder for key `k`: the zip of `entries`, its sums, signed by `pkcs8`.
+    /// A release's folder with key `k`'s pack: the zip of `entries`, the
+    /// release's sums, signed by `pkcs8`.
     fn served(dir: &Path, k: &str, entries: &[(&str, &[u8])], pkcs8: &[u8]) {
         std::fs::create_dir_all(dir).unwrap();
-        let mut z = zip::ZipWriter::new(std::fs::File::create(dir.join(format!("{k}.zip"))).unwrap());
+        let zip = dir.join(format!("prebuilt-{k}.zip"));
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&zip).unwrap());
         for (name, bytes) in entries {
             z.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
             std::io::Write::write_all(&mut z, bytes).unwrap();
         }
         z.finish().unwrap();
-        let sha = aio::sha256::hex(&aio::sha256::Sha256::digest(std::fs::read(dir.join(format!("{k}.zip"))).unwrap()));
-        let sums = format!("{sha}  {k}.zip\n");
+        let sha = aio::sha256::hex(&aio::sha256::Sha256::digest(std::fs::read(&zip).unwrap()));
+        let sums = format!("{}  aio-rs.tar.gz\n{sha}  prebuilt-{k}.zip\n", "0".repeat(64));
         std::fs::write(dir.join("SHA256SUMS"), &sums).unwrap();
         std::fs::write(dir.join("SHA256SUMS.sig"), aio::update::sign_with(pkcs8, sums.as_bytes()).unwrap()).unwrap();
     }
@@ -670,13 +912,12 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let (server, target) = (d.path().join("server"), d.path().join("target"));
         let (pkcs8, public) = aio::update::keygen().unwrap();
-        let host = crate::dev::host_triple();
-        let lib = format!("{host}/desktop-dev/deps/libsyn-{H}.rlib");
-        let fp = format!("{host}/desktop-dev/.fingerprint/syn-{H}/lib-syn");
+        let lib = format!("desktop-dev/deps/libsyn-{H}.rlib");
+        let fp = format!("desktop-dev/.fingerprint/syn-{H}/lib-syn");
         let out = format!("desktop-dev/build/serde-{H}/root-output");
         let mark = format!("{TARGET_MARK}/desktop-dev/build/serde-{H}/out");
         let good: [(&str, &[u8]); 3] = [(&lib, b"rlib"), (&fp, b"fp"), (&out, mark.as_bytes())];
-        let fetch = |dir: &Path, key: &str| fetch_within(from(dir), "k", key, &target, WITHIN);
+        let fetch = |dir: &Path, key: &str| fetch_within(from(dir), || {}, "k", key, &target, &["desktop-dev"], WITHIN);
         // Refused: an entry outside the build's folders, a list not signed by the key, a wrong sum.
         served(&server.join("bad"), "k", &[(&lib, b"rlib"), ("desktop-dev/bin/evil", b"x")], &pkcs8);
         assert!(fetch(&server.join("bad"), &public).unwrap_err().contains("refused whole"));
@@ -686,7 +927,7 @@ mod tests {
         std::fs::write(server.join("good/SHA256SUMS.sig"), "AAAA").unwrap();
         assert!(fetch(&server.join("good"), &public).unwrap_err().contains("isn't signed"), "a bad signature");
         served(&server.join("sum"), "k", &good, &pkcs8);
-        std::fs::write(server.join("sum/k.zip"), b"not the zip it lists").unwrap();
+        std::fs::write(server.join("sum/prebuilt-k.zip"), b"not the zip it lists").unwrap();
         assert!(fetch(&server.join("sum"), &public).unwrap_err().contains("SHA256SUMS says"));
         assert!(!target.join(&lib).exists(), "nothing of a refused fetch reached the build folder");
         assert!(left(&target).is_empty(), "no stage left: {:?}", left(&target));
@@ -711,47 +952,54 @@ mod tests {
             std::thread::sleep(Duration::from_millis(500));
             Err("late".into())
         };
-        let late = fetch_within(slow, "k", "ed25519:x", &target, Duration::from_millis(50));
+        let late = fetch_within(slow, || {}, "k", "ed25519:x", &target, &["desktop-dev"], Duration::from_millis(50));
         assert!(late.unwrap_err().contains("within"));
         std::thread::sleep(Duration::from_millis(700));
         assert!(left(&target).is_empty(), "its stage went with it: {:?}", left(&target));
         // A zip bomb: a file that unpacks past the cap, whatever its header says.
         let zip = d.path().join("bomb.zip");
         let mut z = zip::ZipWriter::new(std::fs::File::create(&zip).unwrap());
-        let host = crate::dev::host_triple();
-        z.start_file(format!("{host}/desktop-dev/deps/libx-{H}.rlib"), zip::write::SimpleFileOptions::default())
-            .unwrap();
+        z.start_file(format!("desktop-dev/deps/libx-{H}.rlib"), zip::write::SimpleFileOptions::default()).unwrap();
         std::io::Write::write_all(&mut z, &vec![0u8; 3 << 20]).unwrap();
         z.finish().unwrap();
         assert!(std::fs::metadata(&zip).unwrap().len() < 64 << 10, "small as it comes");
         let units = d.path().join("units");
-        assert!(unpack(&zip, &units, &target, (2 << 20, 8 << 20)).unwrap_err().contains("refused whole"), "one file");
-        assert!(unpack(&zip, &units, &target, (8 << 20, 2 << 20)).unwrap_err().contains("refused whole"), "in all");
-        assert_eq!(unpack(&zip, &units, &target, (8 << 20, 8 << 20)).unwrap(), 1, "under both caps");
+        assert!(
+            unpack(&zip, &units, &target, &["desktop-dev"], (2 << 20, 8 << 20)).unwrap_err().contains("refused whole"),
+            "one file"
+        );
+        assert!(
+            unpack(&zip, &units, &target, &["desktop-dev"], (8 << 20, 2 << 20)).unwrap_err().contains("refused whole"),
+            "in all"
+        );
+        assert_eq!(unpack(&zip, &units, &target, &["desktop-dev"], (8 << 20, 8 << 20)).unwrap(), 1, "under both caps");
     }
 
     #[test]
-    fn a_pack_has_this_builds_units_alone_and_no_machines_paths() {
+    fn a_pack_has_every_unit_but_the_app_s_and_no_machines_paths() {
         let d = tempfile::tempdir().unwrap();
         let fresh = d.path().join("fresh");
-        let host = crate::dev::host_triple();
-        let deps = fresh.join(host).join("desktop-dev/deps");
+        let deps = fresh.join("desktop-dev/deps");
         let build = fresh.join("desktop-dev/build");
         std::fs::create_dir_all(&deps).unwrap();
-        std::fs::create_dir_all(build.join(format!("serde-{H}"))).unwrap();
+        std::fs::create_dir_all(build.join(format!("serde-{H}/out"))).unwrap();
         std::fs::write(deps.join(format!("libsyn-{H}.rlib")), b"rlib").unwrap();
         std::fs::write(deps.join(format!("syn-{H}.d")), b"/h0me/someone/.cargo/registry/src/syn/lib.rs").unwrap();
-        // A unit of another app, in the same folder: not this build's.
-        std::fs::write(deps.join("libforeign-fedcba9876543210.rlib"), b"other").unwrap();
+        // The app's own unit: built on each machine.
+        std::fs::write(deps.join("libnotes-fedcba9876543210.rlib"), b"app").unwrap();
         let out = fresh.join(format!("desktop-dev/build/serde-{H}/out"));
         std::fs::write(build.join(format!("serde-{H}/root-output")), out.display().to_string()).unwrap();
-        let keep: HashSet<String> = [format!("syn-{H}"), format!("serde-{H}")].into();
+        // A C library's build output may name where it was built.
+        std::fs::write(out.join("libsqlite3.a"), b"/h0me/someone/x.c").unwrap();
+        let local: HashSet<String> = ["notes".to_string()].into();
         let needles = ["/h0me/someone".to_string(), fresh.display().to_string()];
+        let public = ["/h0me/someone/.cargo/registry/src".to_string()];
+        let both = (&needles[..], &public[..]);
         let zip = d.path().join("p.zip");
-        assert_eq!(write_zip(&fresh, &keep, &needles, &zip).unwrap(), 2);
+        assert_eq!(write_zip(&fresh, &["desktop-dev"], &local, both, &zip).unwrap(), 3);
         let mut a = zip::ZipArchive::new(std::fs::File::open(&zip).unwrap()).unwrap();
         let names: Vec<String> = a.file_names().map(|n| n.unwrap().to_string()).collect();
-        assert!(names.iter().all(|n| !n.contains("foreign") && !n.ends_with(".d")), "{names:?}");
+        assert!(names.iter().all(|n| !n.contains("notes") && !n.ends_with(".d")), "{names:?}");
         let mut root = String::new();
         a.by_name(&format!("desktop-dev/build/serde-{H}/root-output")).unwrap().read_to_string(&mut root).unwrap();
         let rest = out.strip_prefix(&fresh).unwrap();
@@ -760,44 +1008,27 @@ mod tests {
             format!("{TARGET_MARK}{}{}", std::path::MAIN_SEPARATOR, rest.display()),
             "the folder as a mark"
         );
+        assert!(write_zip(&fresh, &["release"], &local, both, &zip).is_ok_and(|n| n == 0), "another pack's folder");
+        // A library with C in it names where its sources are: public.
+        std::fs::write(deps.join(format!("libsyn-{H}.rlib")), b"rlib /h0me/someone/.cargo/registry/src/x/a.c").unwrap();
+        assert!(write_zip(&fresh, &["desktop-dev"], &local, both, &zip).is_ok());
+        assert_eq!(without(b"a/pp/b/pp", b"/pp"), b"a/b");
+        let said = format!("cargo:include={TARGET_MARK}/x\nPATH = Some(C:\\Users\\someone)\ncargo::rustc-link-lib=z\n");
+        assert_eq!(directives(&said), format!("cargo:include={TARGET_MARK}/x\ncargo::rustc-link-lib=z\n"));
+        assert_eq!(directives("warning: a log\n"), "");
+        for (f, host) in [
+            ("libm-0.dylib", true),
+            ("m.dll", true),
+            ("m.dll.exp", true),
+            ("m.dll.lib", true),
+            ("build-script-build", true),
+            ("libm.rlib", false),
+            ("m.lib", false),
+        ] {
+            assert_eq!(host_program(Path::new(f)), host, "{f}");
+        }
         // A library that still names the home: the pack is refused.
         std::fs::write(deps.join(format!("libsyn-{H}.rlib")), b"rlib /h0me/someone/.cargo").unwrap();
-        assert!(write_zip(&fresh, &keep, &needles, &zip).unwrap_err().contains("/h0me/someone"));
-    }
-
-    #[test]
-    fn a_pack_leaves_out_path_and_native_packages_and_all_built_on_them() {
-        let meta = serde_json::json!({
-            "packages": [
-                { "id": "app", "source": null },
-                { "id": "syn", "source": "registry" },
-                { "id": "cc-lib", "source": "registry" },
-                { "id": "sys", "source": "registry", "links": "z" },
-                { "id": "on-sys", "source": "registry" },
-                { "id": "on-cc", "source": "registry" },
-            ],
-            "resolve": { "nodes": [
-                { "id": "on-sys", "dependencies": ["sys"] },
-                { "id": "on-cc", "dependencies": ["cc-lib", "syn"] },
-                { "id": "syn", "dependencies": [] },
-            ]},
-        });
-        let unit = |id: &str, f: String| {
-            serde_json::json!({ "reason": "compiler-artifact", "package_id": id, "filenames": [f] }).to_string()
-        };
-        let messages = [
-            unit("syn", format!("/t/deps/libsyn-{H}.rlib")),
-            unit("app", format!("/t/deps/libapp-{H}.rlib")),
-            unit("sys", format!("/t/deps/libsys-{H}.rlib")),
-            unit("on-sys", format!("/t/deps/libon_sys-{H}.rlib")),
-            unit("on-cc", format!("/t/deps/libon_cc-{H}.rlib")),
-            unit("syn", format!("/t/build/syn-{H}/build-script-build")),
-            serde_json::json!({ "reason": "build-script-executed", "package_id": "cc-lib",
-                "linked_libs": ["static=x"], "linked_paths": [], "out_dir": format!("/t/build/cc-lib-{H}/out") })
-            .to_string(),
-        ]
-        .join("\n");
-        let keep = packed_units(&meta, &messages);
-        assert_eq!(keep, [format!("syn-{H}")].into_iter().collect::<HashSet<_>>());
+        assert!(write_zip(&fresh, &["desktop-dev"], &local, both, &zip).unwrap_err().contains("/h0me/someone"));
     }
 }

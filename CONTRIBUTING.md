@@ -141,9 +141,10 @@ Set the version (below), then, on the commit to release:
 3. **Tag**: `git tag -a v<version> -m "aio-rs <version>"`,
    `git push origin v<version>`. The release workflow
    (`.github/workflows/release.yml`) builds `ax` on macOS (arm64 and
-   x86_64, each on its own runner), then on Linux the Linux and Windows
-   archives, pins every archive in `install.sh` / `install.ps1`, writes
-   `SHA256SUMS` and signs it with the repository secret `AIO_RELEASE_KEY`
+   x86_64, each on its own runner) and aio-rs's prebuilt packs on each
+   platform (`ax dev <app> --warm --pack`, Linux on the oldest runner),
+   then on Linux the Linux and Windows archives, pins every archive in `install.sh` / `install.ps1`, writes
+   `SHA256SUMS` (the packs too) and signs it with the repository secret `AIO_RELEASE_KEY`
    (the update key file; without it, or with no key pinned in
    `crates/aio-cli/release.pub`, the release stops), installs it on each OS and makes a
    **draft** release with every file. A tag that isn't the version
