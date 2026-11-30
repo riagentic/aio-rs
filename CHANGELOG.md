@@ -771,6 +771,12 @@ version may break things.
   (`aio-display-*.auth`) in the temp folder until a later run swept them:
   the handler that already passes the signal on to cargo removes them
   first now. A SIGKILL's are still swept by the next run.
+- Windows: a running app's `instance.lock` (and a port's
+  `.aio-instance.lock`) could be deleted under it, std's open sharing
+  delete, and its data folder with it: the app ran on, `ax status` said
+  stopped, and a second start took a new lock beside it, two apps on one
+  folder (the orphan `ax kill --stale` finds on Linux and macOS). A held
+  lock can't be deleted now, nor its folder.
 - `ax test -- --nocapture` took `--nocapture` for the app ("no binary
   `--nocapture`"), and `ax test <app> -- x` took `x` for a filter: what
   follows `--` goes to each test binary now, as after `cargo test`'s (`--list`

@@ -209,7 +209,7 @@ impl Home {
         o.read(true).write(true).create(true).truncate(false);
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
-        let claim = o.open(home.join(".aio-instance.lock"))?;
+        let claim = crate::paths::in_place(&mut o).open(home.join(".aio-instance.lock"))?;
         let info = home.join(".aio-instance.json");
         claim.try_lock().map_err(|e| match e {
             std::fs::TryLockError::WouldBlock => {

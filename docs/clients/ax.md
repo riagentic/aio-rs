@@ -688,7 +688,8 @@ gone, so `ax status` says stopped, and a new start beside it would run two
 apps on one data folder. Each is found by the open files the OS lists
 (Linux `/proc`, macOS `lsof`), never by a claim over a socket, is sent
 SIGTERM, then SIGKILL, and is named with its folder. None: said, exit 0.
-Windows is not searched. It needs no port: an orphan is found by its lock
+Windows needs no search: there a running app's lock can't be deleted,
+nor its folder, so none loses it. It needs no port: an orphan is found by its lock
 whatever it serves (aio probed the ports it knew, and one it didn't had to
 be named with `--port`).
 

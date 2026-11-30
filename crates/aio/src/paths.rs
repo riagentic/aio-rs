@@ -1168,6 +1168,17 @@ pub fn plan_in(
     Ok(Plan { store: data.join("state.db"), data, logs: home.join("logs"), cache, profile: name, port_of, from, asked })
 }
 
+/// A lock file the OS won't delete while it is open (Windows: no
+/// `FILE_SHARE_DELETE`, which std's open shares): its app's folder can't be
+/// deleted or made again under a running app, which would leave one no
+/// verb reaches (an orphan: Linux and macOS have `ax kill --stale` for it).
+pub(crate) fn in_place(o: &mut std::fs::OpenOptions) -> &mut std::fs::OpenOptions {
+    // FILE_SHARE_READ | FILE_SHARE_WRITE.
+    #[cfg(windows)]
+    std::os::windows::fs::OpenOptionsExt::share_mode(o, 1 | 2);
+    o
+}
+
 /// Is an instance running on the app data dir `data`? It holds the
 /// instance lock, or aio's home claim beside it (on every OS, and no reused
 /// pid can fool it).
@@ -1288,8 +1299,8 @@ impl AppDirs {
         private_dir(&data)?;
         private_dir(&logs)?;
         std::fs::create_dir_all(&cache)?;
-        let lock =
-            std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(data.join("instance.lock"))?;
+        let lock = in_place(std::fs::OpenOptions::new().create(true).truncate(false).write(true))
+            .open(data.join("instance.lock"))?;
         lock.try_lock().map_err(|e| match e {
             std::fs::TryLockError::WouldBlock => io::Error::new(
                 io::ErrorKind::WouldBlock,
@@ -1468,6 +1479,28 @@ mod tests {
         assert!(!old.exists(), "a write's temp file a crash left is swept at start");
         assert!(new.exists(), "one under a minute old may be mid-write: kept");
         drop(dirs);
+    }
+
+    /// Windows: a running app's lock file (std's open shares delete) could be
+    /// deleted under it, and its data folder with it once nothing else held
+    /// one open: the app ran on, `running` said no, and a second start took
+    /// a new lock beside it. Held, the lock stays where it is.
+    #[cfg(windows)]
+    #[test]
+    fn a_held_instance_lock_cannot_be_deleted_under_its_app() {
+        let root = tempfile::tempdir().unwrap();
+        // What it was: std's open, locked, and deleted all the same.
+        let plain = root.path().join("plain.lock");
+        let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&plain).unwrap();
+        f.try_lock().unwrap();
+        assert!(std::fs::remove_file(&plain).is_ok() && !plain.exists(), "std shares delete");
+        let dirs = AppDirs::at(root.path(), "notes").unwrap();
+        let lock = dirs.data.join("instance.lock");
+        assert!(std::fs::remove_file(&lock).is_err(), "held: not deleted");
+        assert!(std::fs::remove_dir_all(&dirs.data).is_err() && lock.exists());
+        assert!(running(&dirs.data), "still running, as it is");
+        drop(dirs);
+        std::fs::remove_file(&lock).unwrap();
     }
 
     #[test]

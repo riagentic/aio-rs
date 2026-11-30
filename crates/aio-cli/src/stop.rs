@@ -261,7 +261,8 @@ fn lsof_stale(text: &str) -> Vec<Stale> {
 }
 
 /// This user's processes holding a stale instance lock (Linux: `/proc`;
-/// macOS: `lsof`, deleted folders only; Windows: not looked for).
+/// macOS: `lsof`, deleted folders only; Windows: none can, a held lock
+/// can't be deleted there: `paths::in_place`).
 pub fn stale() -> Vec<Stale> {
     #[cfg(target_os = "macos")]
     {
