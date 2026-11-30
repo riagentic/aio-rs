@@ -144,6 +144,7 @@ aio_config::config::Feedback.url: Option<String>
 aio_config::config::Fit::Contain
 aio_config::config::Fit::Cover
 aio_config::config::History.keep: std::time::Duration
+aio_config::config::History.max_events: u64
 aio_config::config::History.travel: bool
 aio_config::config::Home.dev: Option<String>
 aio_config::config::Home.dir: Option<String>

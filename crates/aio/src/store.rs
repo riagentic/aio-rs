@@ -211,6 +211,9 @@ pub(crate) struct Core {
     spare: spare::Spare,
     /// `[history] keep` in ms: events older are folded (`keep_history`).
     keep: Option<i64>,
+    /// `[history] max_events`: the file's events older than its newest
+    /// this many are folded (`keep_events`).
+    max_events: Option<u64>,
     /// How long a run of `#[coalesce]` calls is held (`[data] coalesce`).
     coalesce: std::time::Duration,
     /// aio's journal watermark the next commit writes (an aio journal's
@@ -1591,6 +1594,14 @@ impl<T: Cell> Store<T> {
         self.core.keep_history(keep)
     }
 
+    /// Keep at most the file's newest `max` events (`[history]
+    /// max_events`, all its cells together): this cell's older ones are
+    /// folded now, then every `SNAP_EVERY` commits. Returns how many were
+    /// folded now.
+    pub fn keep_events(&mut self, max: u64) -> Result<usize, Error> {
+        self.core.keep_events(max)
+    }
+
     /// Fold the events older than `before` (ms since the epoch) into a
     /// snapshot: time travel then reaches back to that snapshot only.
     /// Returns how many events were folded.
@@ -1636,6 +1647,7 @@ impl Core {
             saved: None,
             spare: Default::default(),
             keep: None,
+            max_events: None,
             coalesce: PERSIST_DEBOUNCE,
             journal_wm: None,
             ahead: None,
@@ -1740,6 +1752,7 @@ impl Core {
             saved: None,
             spare: Default::default(),
             keep: None,
+            max_events: None,
             coalesce: PERSIST_DEBOUNCE,
             journal_wm: None,
             ahead,
@@ -2842,9 +2855,14 @@ impl Core {
         self.fold_kept()
     }
 
-    /// Fold what `[history] keep` lets go and, in memory, all but the
-    /// newest [`MEMORY_KEEP`] calls (at the snapshot before them): a long
-    /// run's history there costs no more memory than a short one's.
+    pub(crate) fn keep_events(&mut self, max: u64) -> Result<usize, Error> {
+        self.max_events = Some(max);
+        self.fold_kept()
+    }
+
+    /// Fold what `[history] keep` and `max_events` let go and, in memory,
+    /// all but the newest [`MEMORY_KEEP`] calls (at the snapshot before
+    /// them): a long run's history there costs no more memory than a short one's.
     fn fold_kept(&mut self) -> Result<usize, Error> {
         if self.quarantined.is_some() {
             return Ok(0);
@@ -2853,8 +2871,21 @@ impl Core {
             Some(keep) => self.fold_before(self.now().saturating_sub(keep))?,
             None => 0,
         };
+        // One sequence numbers every cell's events: the newest's, less `max`.
+        let by_count = match self.max_events {
+            Some(max) => {
+                let k = self.kind;
+                let cut: Option<i64> = self.db.conn().query_row(
+                    "SELECT MAX(seq) FROM log WHERE cell = ?1 AND seq <= (SELECT MAX(seq) FROM log) - ?2",
+                    params![k.id, i64::try_from(max).unwrap_or(i64::MAX)],
+                    |r| r.get(0),
+                )?;
+                self.fold_at(cut)?
+            }
+            None => 0,
+        };
         if !self.db.in_memory() {
-            return Ok(by_time);
+            return Ok(by_time + by_count);
         }
         let k = self.kind;
         let cut: Option<i64> = self.db.conn().query_row(
@@ -2862,7 +2893,7 @@ impl Core {
             params![k.id, MEMORY_KEEP as i64],
             |r| r.get(0),
         )?;
-        Ok(by_time + self.fold_at(cut)?)
+        Ok(by_time + by_count + self.fold_at(cut)?)
     }
 
     pub(crate) fn fold_before(&mut self, before: i64) -> Result<usize, Error> {

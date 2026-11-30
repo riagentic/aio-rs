@@ -35,7 +35,11 @@ pub fn rows(
         row("mode", mode(cfg.app.mode), "aio.toml"),
         row("data", dirs.data.display().to_string(), dirs.from),
         row("logs", dirs.logs.display().to_string(), dirs.from),
-        row("history", format!("{} days", cfg.history.keep.as_secs() / 86_400), "aio.toml"),
+        row(
+            "history",
+            format!("{} days, at most {} events", cfg.history.keep.as_secs() / 86_400, cfg.history.max_events),
+            "aio.toml",
+        ),
         {
             let (level, from) = log_level(cfg.log.level, set("AIORT_LOG").as_deref());
             row(

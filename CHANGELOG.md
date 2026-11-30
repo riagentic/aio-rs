@@ -99,6 +99,14 @@ version may break things.
 
 ### Added
 
+- `[history] max_events` (default 10 000 000): the store keeps at most
+  its newest events, all cells together, and folds older ones as past
+  `keep`. History was bounded by time alone: an app making a million
+  calls a day kept 90 days of them, gigabytes. `Store::keep_events` sets
+  it on a store opened by hand; the boot report shows it. aio-config's
+  `History` has the field (a literal naming every field adds it, or ends
+  in `..Default::default()`).
+
 - `AIORT_ELECTRON_ARGS` takes `--disable-gpu-vsync` and
   `--disable-frame-rate-limit`: a 3D page's frames as fast as the GPU
   draws them, to measure it (the limit is what paces

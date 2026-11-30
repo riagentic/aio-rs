@@ -198,11 +198,19 @@ pub struct History {
     /// history is kept all the same.
     #[serde(default = "History::default_travel")]
     pub travel: bool,
+    /// The store's newest events kept at most, all its cells together:
+    /// older ones fold as past `keep`, so a chatty app's disk stays bounded.
+    #[serde(default = "History::default_max_events")]
+    pub max_events: u64,
 }
 
 impl History {
     fn default_keep() -> Duration {
         Duration::from_secs(90 * 86_400)
+    }
+
+    fn default_max_events() -> u64 {
+        10_000_000
     }
 
     fn default_travel() -> bool {
@@ -212,7 +220,7 @@ impl History {
 
 impl Default for History {
     fn default() -> Self {
-        Self { keep: Self::default_keep(), travel: true }
+        Self { keep: Self::default_keep(), travel: true, max_events: Self::default_max_events() }
     }
 }
 
@@ -2194,6 +2202,9 @@ impl Config {
             second.into_iter().chain(channels).find(|(_, d)| d.is_some_and(|d| d < Duration::from_secs(1)))
         {
             return Err(format!("aio.toml: {key} must be at least 1s"));
+        }
+        if c.history.max_events == 0 {
+            return Err("aio.toml: [history] max_events must be at least 1".into());
         }
         if c.updates.keep < 2 {
             return Err("aio.toml: [updates] keep must be at least 2 (the running version and the one before)".into());

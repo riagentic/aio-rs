@@ -250,6 +250,7 @@ aio::Store::fire_due: fn fire_due(&mut self, now: i64) -> Result<usize, Error>
 aio::Store::flush: fn flush(&mut self) -> Result
 aio::Store::fold_before: fn fold_before(&mut self, before: i64) -> Result<usize, Error>
 aio::Store::holds: fn holds(&self) -> bool
+aio::Store::keep_events: fn keep_events(&mut self, max: u64) -> Result<usize, Error>
 aio::Store::keep_history: fn keep_history(&mut self, keep: std::time::Duration) -> Result<usize, Error>
 aio::Store::load: fn load(&mut self, by: &By, state: Value) -> Result
 aio::Store::memory: fn memory() -> Self
@@ -2092,6 +2093,7 @@ aio::prelude::Store::fire_due: fn fire_due(&mut self, now: i64) -> Result<usize,
 aio::prelude::Store::flush: fn flush(&mut self) -> Result
 aio::prelude::Store::fold_before: fn fold_before(&mut self, before: i64) -> Result<usize, Error>
 aio::prelude::Store::holds: fn holds(&self) -> bool
+aio::prelude::Store::keep_events: fn keep_events(&mut self, max: u64) -> Result<usize, Error>
 aio::prelude::Store::keep_history: fn keep_history(&mut self, keep: std::time::Duration) -> Result<usize, Error>
 aio::prelude::Store::load: fn load(&mut self, by: &By, state: Value) -> Result
 aio::prelude::Store::memory: fn memory() -> Self

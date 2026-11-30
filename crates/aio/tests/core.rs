@@ -339,6 +339,30 @@ fn history_keep_folds_on_open_and_as_commits_go_on() {
     assert_eq!(h.state().items.len(), 311, "the state stays");
 }
 
+/// `[history] max_events`: the file's newest events, whatever their age,
+/// and at most a snapshot's 256 more as commits go on.
+#[test]
+fn history_max_events_keeps_the_newest_as_commits_go_on() {
+    let (_d, p) = tmp();
+    let h = Handle::<Tally>::open(&p).unwrap();
+    for _ in 0..1_000 {
+        h.bump().unwrap();
+    }
+    assert_eq!(h.store(|s| s.keep_events(300).unwrap()), 700, "folded at once");
+    assert_eq!(h.store(|s| s.events().unwrap().len()), 300);
+    for _ in 0..1_000 {
+        h.bump().unwrap();
+    }
+    h.store(|s| {
+        let kept = s.events().unwrap();
+        assert!((300..300 + 256).contains(&kept.len()), "{} events kept", kept.len());
+        assert_eq!(s.state_at(kept[0].seq).unwrap().n, kept[0].seq, "time travel back to the oldest kept");
+        assert!(s.state_at(kept[0].seq - 2).unwrap_err().0.contains("folded"));
+    });
+    drop(h);
+    assert_eq!(Handle::<Tally>::open(&p).unwrap().state().n, 2_000);
+}
+
 #[test]
 fn provenance_and_listeners() {
     let h = Handle::<Todo>::memory();
