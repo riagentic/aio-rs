@@ -9,8 +9,7 @@
 //! only the calls this tab saw the server answer. A call kept by a stale
 //! write is merely sent again, and the server applies a call id once.
 use crate::Inputs;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 use std::collections::HashSet;
 
 /// Where a page keeps things: `localStorage`, or a map in a test.
@@ -23,47 +22,153 @@ pub trait Kv {
 }
 
 /// A call made on the copy, waiting for the server (the wire's `call`).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Queued {
     pub op: String,
     pub method: String,
     pub args: Value,
-    #[serde(default)]
     pub inputs: Inputs,
     pub at: i64,
     /// `#[client(predict = false)]`: not shown before the server ran it.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub waits: bool,
 }
 
-impl Queued {
-    /// Its message to the server.
-    pub fn msg(&self) -> Value {
-        serde_json::json!({ "t": "call", "op": self.op, "method": self.method, "args": self.args })
-    }
-}
-
 /// One cell's document.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Doc {
     pub cell: String,
     pub v: u32,
     /// Who the waiting calls are by: another user's are never sent as this one.
-    #[serde(default)]
     pub user: String,
     pub seq: u64,
     pub view: Value,
     pub pending: Vec<Queued>,
     /// A page cell's schedules (a synced copy has none: its server runs them).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sched: Vec<Due>,
     /// The parts a synced copy held (its view is of them; empty: all).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub paths: Vec<String>,
     /// Calls a tab saw answered lately, newest last (at most [`DONE_KEPT`]):
     /// a twin tab never takes them again, nor keeps them.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub done: Vec<String>,
+}
+
+/// The document's JSON, read and written by hand over [`Value`] (which
+/// the page has anyway), not by serde's derives: those are a copy of
+/// serde_json's parser per field type, ~16 KB of every page's wasm. An
+/// empty or default optional field is left out; a missing one, or `null`,
+/// reads as its default; any other wrong type makes it no document.
+impl Doc {
+    /// The document as stored.
+    pub fn text(&self) -> String {
+        let mut m = Map::new();
+        m.insert("cell".into(), self.cell.as_str().into());
+        m.insert("v".into(), self.v.into());
+        m.insert("user".into(), self.user.as_str().into());
+        m.insert("seq".into(), self.seq.into());
+        m.insert("view".into(), self.view.clone());
+        m.insert("pending".into(), self.pending.iter().map(Queued::value).collect());
+        let strs = |l: &[String]| l.iter().map(|s| Value::from(s.as_str())).collect::<Value>();
+        for (k, v, empty) in [
+            ("sched", self.sched.iter().map(Due::value).collect(), self.sched.is_empty()),
+            ("paths", strs(&self.paths), self.paths.is_empty()),
+            ("done", strs(&self.done), self.done.is_empty()),
+        ] {
+            if !empty {
+                m.insert(k.into(), v);
+            }
+        }
+        Value::Object(m).to_string()
+    }
+
+    /// A stored document, or why `text` is none.
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let mut v: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        if !v.is_object() {
+            return Err("not an object".into());
+        }
+        Ok(Self {
+            cell: field(&v, "cell", str_of)?,
+            v: field(&v, "v", |x| u32::try_from(x.as_u64()?).ok())?,
+            user: field(&v, "user", |x| or_default(x, str_of))?,
+            seq: field(&v, "seq", Value::as_u64)?,
+            pending: field(&v, "pending", |x| x.as_array()?.iter().map(Queued::of).collect())?,
+            sched: field(&v, "sched", |x| or_default(x, |x| x.as_array()?.iter().map(Due::of).collect()))?,
+            paths: field(&v, "paths", |x| or_default(x, strs_of))?,
+            done: field(&v, "done", |x| or_default(x, strs_of))?,
+            view: v["view"].take(),
+        })
+    }
+}
+
+/// Field `k` of `v` read by `read` (a missing one read as `null`), or why not.
+fn field<T>(v: &Value, k: &str, read: impl FnOnce(&Value) -> Option<T>) -> Result<T, String> {
+    read(v.get(k).unwrap_or(&Value::Null)).ok_or_else(|| format!("`{k}` is missing or of another type"))
+}
+
+/// `read` of `x`, or the default when `x` is `null` (or missing).
+fn or_default<T: Default>(x: &Value, read: impl FnOnce(&Value) -> Option<T>) -> Option<T> {
+    if x.is_null() { Some(T::default()) } else { read(x) }
+}
+
+fn str_of(x: &Value) -> Option<String> {
+    x.as_str().map(String::from)
+}
+
+fn strs_of(x: &Value) -> Option<Vec<String>> {
+    x.as_array()?.iter().map(str_of).collect()
+}
+
+/// An optional number: `None` for `null` (or missing).
+fn opt_i64(x: &Value) -> Option<Option<i64>> {
+    or_default(x, |x| x.as_i64().map(Some))
+}
+
+impl Queued {
+    /// Its message to the server.
+    pub fn msg(&self) -> Value {
+        json!({ "t": "call", "op": self.op, "method": self.method, "args": self.args })
+    }
+
+    fn value(&self) -> Value {
+        let i = &self.inputs;
+        let mut inputs = Map::new();
+        if !i.ids.is_empty() {
+            inputs.insert("ids".into(), i.ids.iter().map(|u| Value::from(u.to_string())).collect());
+        }
+        if !i.rands.is_empty() {
+            inputs.insert("rands".into(), i.rands.iter().copied().collect());
+        }
+        if let Some(r) = &i.role {
+            inputs.insert("role".into(), r.as_str().into());
+        }
+        if let Some(m) = i.made {
+            inputs.insert("made".into(), m.into());
+        }
+        let mut v = json!({ "op": self.op, "method": self.method, "args": self.args, "inputs": inputs, "at": self.at });
+        if self.waits {
+            v["waits"] = true.into();
+        }
+        v
+    }
+
+    fn of(v: &Value) -> Option<Self> {
+        let i = v.get("inputs").unwrap_or(&Value::Null);
+        let list = |k: &str| or_default(i.get(k).unwrap_or(&Value::Null), |x| x.as_array().cloned());
+        let inputs = Inputs {
+            ids: list("ids")?.iter().map(|x| x.as_str()?.parse().ok()).collect::<Option<_>>()?,
+            rands: list("rands")?.iter().map(Value::as_u64).collect::<Option<_>>()?,
+            role: or_default(i.get("role").unwrap_or(&Value::Null), |x| str_of(x).map(Some))?,
+            made: opt_i64(i.get("made").unwrap_or(&Value::Null))?,
+        };
+        Some(Self {
+            op: str_of(v.get("op")?)?,
+            method: str_of(v.get("method")?)?,
+            args: v.get("args").cloned().unwrap_or_default(),
+            inputs,
+            at: v.get("at")?.as_i64()?,
+            waits: or_default(v.get("waits").unwrap_or(&Value::Null), Value::as_bool)?,
+        })
+    }
 }
 
 /// The answered calls a document names, at most.
@@ -72,17 +177,39 @@ pub const DONE_KEPT: usize = 64;
 /// A schedule a page's cell set (`cx.after`, `every`, `at`, `cron`, and its
 /// declared ones as `@<method>`), kept in its document: the native store's
 /// `sched` row.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Due {
     pub key: String,
     /// When it runs next (ms since the epoch).
     pub due: i64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub every: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cron: Option<String>,
     pub method: String,
     pub args: Value,
+}
+
+impl Due {
+    fn value(&self) -> Value {
+        let mut v = json!({ "key": self.key, "due": self.due, "method": self.method, "args": self.args });
+        if let Some(e) = self.every {
+            v["every"] = e.into();
+        }
+        if let Some(c) = &self.cron {
+            v["cron"] = c.as_str().into();
+        }
+        v
+    }
+
+    fn of(v: &Value) -> Option<Self> {
+        Some(Self {
+            key: str_of(v.get("key")?)?,
+            due: v.get("due")?.as_i64()?,
+            every: opt_i64(v.get("every").unwrap_or(&Value::Null))?,
+            cron: or_default(v.get("cron").unwrap_or(&Value::Null), |x| str_of(x).map(Some))?,
+            method: str_of(v.get("method")?)?,
+            args: v.get("args").cloned().unwrap_or_default(),
+        })
+    }
 }
 
 /// `have` once `d` fired at `now`, as the native store re-arms (pure): a
@@ -151,7 +278,7 @@ fn free(kv: &impl Kv, base: String) -> String {
 /// then counts as none: what it held is lost, but never silently.
 pub fn load(kv: &impl Kv, key: &str, say: impl Fn(&str)) -> Option<Doc> {
     let raw = kv.get(key)?;
-    match serde_json::from_str::<Doc>(&raw) {
+    match Doc::parse(&raw) {
         Ok(d) => Some(d),
         Err(e) => {
             let aside = free(kv, format!("{key}.corrupt"));
@@ -204,7 +331,7 @@ pub fn current(kv: &impl Kv, key: &str, d: Doc, cell: &str, v: u32, say: impl Fn
     if !d.pending.is_empty() {
         // Never over an earlier one (the same version orphaned twice).
         let aside = free(kv, format!("{key}.orphan-v{}", d.v));
-        let kept = match kv.set(&aside, &serde_json::to_string(&d).unwrap_or_default()) {
+        let kept = match kv.set(&aside, &d.text()) {
             Ok(()) => format!("kept at \"{aside}\""),
             Err(e) => format!("not kept: {e}"),
         };
@@ -280,8 +407,7 @@ pub fn save(kv: &impl Kv, key: &str, mut doc: Doc, done: &HashSet<String>, say: 
         }
     }
     doc.pending.retain(|q| !gone.contains(&q.op));
-    let text = serde_json::to_string(&doc).map_err(|e| e.to_string())?;
-    kv.set(key, &text)
+    kv.set(key, &doc.text())
 }
 
 /// The cells of app `app` whose stored calls no copy here will ever send:
@@ -297,7 +423,7 @@ pub fn orphans(kv: &impl Kv, app: &str, syncing: &[&str]) -> Vec<(String, usize)
             if cell.ends_with(".corrupt") || syncing.contains(&cell) {
                 return None;
             }
-            let n = serde_json::from_str::<Doc>(&kv.get(&k)?).ok()?.pending.len();
+            let n = Doc::parse(&kv.get(&k)?).ok()?.pending.len();
             (n > 0).then(|| (cell.to_string(), n))
         })
         .collect();
@@ -515,7 +641,7 @@ mod tests {
     fn a_saved_state_the_cell_cant_read_is_kept_aside_before_it_starts_fresh() {
         let kv = Map::default();
         let doc = |view| Doc { cell: "todos".into(), v: 3, view, ..Doc::default() };
-        let raw = serde_json::to_string(&doc(serde_json::json!({ "n": "x" }))).unwrap();
+        let raw = doc(serde_json::json!({ "n": "x" })).text();
         kv.set("aio.app:todos", &raw).unwrap();
         let said = RefCell::new(vec![]);
         let say = |s: &str| said.borrow_mut().push(s.to_string());
@@ -628,6 +754,40 @@ mod tests {
         assert!(declare(&mut have, &[d("bad", None, Some("nope"))], 0).unwrap_err().contains("bad: #[cron]"));
     }
 
+    /// Every field as serde's derives wrote it (pages saved before the
+    /// hand-made codec) reads, and writes back to the same document.
+    #[test]
+    fn every_field_reads_as_the_derives_wrote_it_and_round_trips() {
+        let id = "0190a7b8-1c2d-7e3f-8a4b-5c6d7e8f9a0b";
+        let old = format!(
+            r#"{{"cell":"todos","v":2,"user":"ann","seq":9,"view":{{"n":1}},"pending":[{{"op":"a","method":"add","args":[1],"inputs":{{"ids":["{id}"],"rands":[5],"role":"admin","made":7}},"at":3,"waits":true}},{{"op":"b","method":"add","args":null,"inputs":{{}},"at":4}}],"sched":[{{"key":"@tick","due":4,"every":5,"cron":"* * * * *","method":"tick","args":null}}],"paths":["items"],"done":["z"]}}"#
+        );
+        let d = Doc::parse(&old).unwrap();
+        let inputs =
+            Inputs { ids: vec![id.parse().unwrap()], rands: vec![5], role: Some("admin".into()), made: Some(7) };
+        let a = Queued { args: serde_json::json!([1]), inputs, waits: true, ..q("a", 3) };
+        let want = Doc {
+            cell: "todos".into(),
+            v: 2,
+            user: "ann".into(),
+            seq: 9,
+            view: serde_json::json!({ "n": 1 }),
+            pending: vec![a, q("b", 4)],
+            sched: vec![due("@tick", 4, Some(5), Some("* * * * *"))],
+            paths: vec!["items".into()],
+            done: vec!["z".into()],
+        };
+        assert_eq!(d, want);
+        assert_eq!(Doc::parse(&d.text()).unwrap(), want);
+        let as_json = |t: &str| serde_json::from_str::<Value>(t).unwrap();
+        assert_eq!(as_json(&d.text()), as_json(&old), "the same JSON as before");
+        for bad in [r#"{"cell":"t","v":-1,"seq":0,"pending":[]}"#, r#"{"cell":"t","v":1,"seq":0,"pending":[{"op":1}]}"#]
+        {
+            assert!(Doc::parse(bad).is_err(), "{bad}");
+        }
+        assert!(Doc::parse(r#"{"cell":"t","v":1,"seq":0,"pending":[]}"#).unwrap().view.is_null(), "no view: null");
+    }
+
     #[test]
     fn a_document_keeps_its_schedules_and_one_saved_before_them_reads() {
         let kv = Map::default();
@@ -637,6 +797,6 @@ mod tests {
         assert_eq!(load(&kv, K, |_| {}).unwrap().sched, d.sched);
         kv.set(K, r#"{"cell":"todos","v":1,"seq":0,"view":null,"pending":[]}"#).unwrap();
         assert!(load(&kv, K, |_| panic!("read")).unwrap().sched.is_empty());
-        assert!(!serde_json::to_string(&doc("", 0, vec![])).unwrap().contains("sched"), "a copy's stays as it was");
+        assert!(!doc("", 0, vec![]).text().contains("sched"), "a copy's stays as it was");
     }
 }

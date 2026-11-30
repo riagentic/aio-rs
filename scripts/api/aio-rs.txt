@@ -2881,6 +2881,8 @@ aio::web::storage::Doc.seq: u64
 aio::web::storage::Doc.user: String
 aio::web::storage::Doc.v: u32
 aio::web::storage::Doc.view: serde_json::Value
+aio::web::storage::Doc::parse: fn parse(text: &str) -> Result<Self, String>
+aio::web::storage::Doc::text: fn text(&self) -> String
 aio::web::storage::Due.args: serde_json::Value
 aio::web::storage::Due.cron: Option<String>
 aio::web::storage::Due.due: i64
@@ -4061,9 +4063,7 @@ impl Serialize for Blocked
 impl Serialize for By
 impl Serialize for Code
 impl Serialize for Contract
-impl Serialize for Doc
 impl Serialize for Draw
-impl Serialize for Due
 impl Serialize for Event
 impl Serialize for Feedback
 impl Serialize for Found
@@ -4079,7 +4079,6 @@ impl Serialize for PatchList
 impl Serialize for Patches
 impl Serialize for Phase
 impl Serialize for ProgressOf
-impl Serialize for Queued
 impl Serialize for Reading
 impl Serialize for Ready
 impl Serialize for Release
@@ -4291,8 +4290,6 @@ impl<'de> Deserialize<'de> for Blocked
 impl<'de> Deserialize<'de> for By
 impl<'de> Deserialize<'de> for Code
 impl<'de> Deserialize<'de> for Contract
-impl<'de> Deserialize<'de> for Doc
-impl<'de> Deserialize<'de> for Due
 impl<'de> Deserialize<'de> for Event
 impl<'de> Deserialize<'de> for Feedback where Feedback: _serde::__private229::Default
 impl<'de> Deserialize<'de> for Found
@@ -4310,7 +4307,6 @@ impl<'de> Deserialize<'de> for Phase
 impl<'de> Deserialize<'de> for PointerKind
 impl<'de> Deserialize<'de> for Profile
 impl<'de> Deserialize<'de> for ProgressOf
-impl<'de> Deserialize<'de> for Queued
 impl<'de> Deserialize<'de> for Ready
 impl<'de> Deserialize<'de> for Release
 impl<'de> Deserialize<'de> for Roster
