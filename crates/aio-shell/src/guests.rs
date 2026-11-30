@@ -738,14 +738,12 @@ async fn a_browser_shows_another_site_in_its_own_session_and_the_shell_guards_it
     assert!(st.success(), "{st}");
 }
 
-/// A cell for the dev window's time-travel panel.
-#[cfg(feature = "dev")]
+/// A cell for the window tests (a dev window's time-travel panel, a reload).
 #[aio::cell]
 pub struct Tally {
     pub n: u32,
 }
 
-#[cfg(feature = "dev")]
 #[aio::methods]
 impl Tally {
     pub fn inc(&mut self) {
@@ -753,7 +751,6 @@ impl Tally {
     }
 }
 
-#[cfg(feature = "dev")]
 mod tally {
     use aio::ui::prelude::*;
     aio::client!(super::Tally, tally);
