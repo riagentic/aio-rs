@@ -401,6 +401,15 @@ version may break things.
   folder (`--aio ../aio-rs` meant beside the app), and `ax create` prints
   the checkout it found: the `Cargo.toml` path, named from the app, has
   another count of `../` than the one typed.
+- **Breaking:** `client!`'s reader (`todo()`) gives the state with the
+  views' door (`aio::ui::Current`), not an `Arc`: it derefs to the state's
+  `Arc`, and a method of the cell called on it is a call through `Ui`, as
+  aio's `cell.add(x)`: `todo().add(x)` gives the method's `Result` (it was
+  E0596, "cannot borrow data in an `Arc` as mutable"). Fix: `let s:
+  Arc<Todo> = todo();` becomes `let s = Arc::clone(&todo());` (or `let s =
+  todo();` where no `Arc` is asked for), and so does an argument of type
+  `Arc<Todo>`; `todo().clone()` is the handle now. `&todo()` still passes
+  as `&Arc<Todo>` and as `&Todo`, and a `#[derived]` value stays cached.
 - **Breaking:** `aio::page::KEYS` is gone: the page script that copied a
   key pressed on `<body>` to the app root (air routes it now, above).
 - A dev build's problems badge shrinks to a dot 5 s after the last new

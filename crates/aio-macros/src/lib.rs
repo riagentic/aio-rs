@@ -1013,7 +1013,7 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
         said.push(format!("{prefix}{mname}({}) -> {}", ps.join(", "), text(quote!(#r))));
         if is_async {
             typed_fns.push(quote! {
-                pub fn #m(&self, #(#params),*) -> ::aio::Result<::aio::Answer<#r>> { #calls::#m(self.0, #(#vars),*) }
+                pub fn #m(&self, #(#params),*) -> ::aio::Result<::aio::Answer<#r>> { #calls::#m(&self.0, #(#vars),*) }
             });
             sigs.push(quote!(fn #m(&self, #(#params),*) -> ::aio::Result<::aio::Answer<#r>>;));
             bodies.push(quote! {
@@ -1023,7 +1023,7 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
             });
         } else {
             typed_fns.push(quote! {
-                pub fn #m(&self, #(#params),*) -> ::aio::Result<#r> { #calls::#m(self.0, #(#vars),*) }
+                pub fn #m(&self, #(#params),*) -> ::aio::Result<#r> { #calls::#m(&self.0, #(#vars),*) }
             });
             sigs.push(quote!(fn #m(&self, #(#params),*) -> ::aio::Result<#r>;));
             bodies.push(quote! {
@@ -1138,17 +1138,26 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
             #(#bodies)*
         }
 
-        /// The typed calls as a value's own methods: what `act!` calls.
+        /// The typed calls as a value's own methods: what `act!` calls, and
+        /// `client!`'s state (`todo().add(x)`), which it derefs to.
         #[doc(hidden)]
-        pub struct #typed<'a, D: ?Sized>(&'a D);
+        #[derive(Clone)]
+        pub struct #typed<P>(P);
 
-        impl<D: ::aio::Door<#ty> + ?Sized> #typed<'_, D> {
+        impl<P: ::aio::Door<#ty>> #typed<P> {
             #(#typed_fns)*
         }
 
+        impl<P: ::std::ops::Deref> ::std::ops::Deref for #typed<P> {
+            type Target = P::Target;
+            fn deref(&self) -> &P::Target {
+                &self.0
+            }
+        }
+
         impl ::aio::Typed for #ty {
-            type Calls<'a, D: ::aio::Door<Self> + ?Sized + 'a> = #typed<'a, D>;
-            fn calls<D: ::aio::Door<Self> + ?Sized>(door: &D) -> #typed<'_, D> {
+            type Calls<P: ::aio::Door<Self>> = #typed<P>;
+            fn calls<P: ::aio::Door<Self>>(door: P) -> #typed<P> {
                 #typed(door)
             }
         }

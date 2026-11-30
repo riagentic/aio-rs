@@ -211,6 +211,33 @@ fn title() -> String {
 # fn main() {}
 ```
 
+A method called on the state is a call through the views' door, as aio's
+`cell.add(x)`: its `Result` is the caller's (`act!(add(title))` logs a
+refusal instead).
+
+```rust
+#[aio::cell(id = "todo")]
+pub struct Todo {
+    pub items: Vec<String>,
+}
+
+#[aio::methods]
+impl Todo {
+    pub fn add(&mut self, title: String) -> aio::Result {
+        aio::ensure!(!title.is_empty(), "a title");
+        self.items.push(title);
+        Ok(())
+    }
+}
+
+aio::client!(Todo, todo);
+
+fn add(title: String) -> Option<String> {
+    todo().add(title).err().map(|e| e.why)
+}
+# fn main() {}
+```
+
 ## The brief's test example
 
 Each example `ax agent test` shows in backticks is in this block, a

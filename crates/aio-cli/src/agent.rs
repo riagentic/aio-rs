@@ -254,8 +254,10 @@ once at the root · another module: use crate::prelude::*; · data-t on what tes
 - aio::client!(Todo, todo) makes SOURCE/HANDLE, part(|t| &t.items) (a handle:
   .get()/.with(|v| ..); a hole reading it runs again only when that top-level
   field changes: aio's signal per cell; pick the field, then index it), todo()
-  (the whole state, an Arc: a hole reading it runs on every commit, so
-  handlers only; a field that isn't Copy is cloned out: `todo().title.clone()`),
+  (the whole state, an Arc's: a hole reading it runs on every commit, so
+  handlers only; a field that isn't Copy is cloned out: `todo().title.clone()`;
+  its methods are calls through the door, as aio's: `todo().add(title)`
+  gives the method's Result),
   use_status(), use_pending(Some(\"add\")), and the Ui door: `act!(add(title))`
   calls a method from a handler (a refusal is logged and gives None); a view's
   call shows at once, commits from effects and schedules at most once per

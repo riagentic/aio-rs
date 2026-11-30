@@ -74,7 +74,7 @@ pub fn App() -> View {
         e.prevent_default();
         // Every error shows; the values only when they pass.
         let Some(c) = f.submit() else { return };
-        match Ui.add(c.name, c.email) {
+        match contacts().add(c.name, c.email) {
             Ok(()) => {
                 refused.set(None);
                 f.reset();
@@ -536,9 +536,9 @@ assert_eq!(ui.attr("shown", "src").as_deref(), Some("data:image/png;base64,iVBOR
 ## Errors from the cell
 
 `act!(add(..))` logs a refusal and gives `None`: right for calls a person
-can't get wrong. A form calls the door the client made instead,
-`Ui.add(..)` (with the cell's calls trait in scope, as in the module that
-holds `client!`), and gets `Result<_, aio::Rejected>`. Show `e.why`
+can't get wrong. A form calls the method on the state instead,
+`contacts().add(..)` (a call through the views' door, as `Ui.add(..)` is
+with the cell's calls trait in scope), and gets `Result<_, aio::Rejected>`. Show `e.why`
 beside the button, as the first example does; `e.code` is `None` for the
 method's own `ensure!`, or an `aio::Code` for aio's own refusals
 (`AccessDenied`, `ActionRefused`, `ConnectionLost`).

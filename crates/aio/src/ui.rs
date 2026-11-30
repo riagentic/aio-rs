@@ -1003,14 +1003,64 @@ pub fn test_source<T: crate::Cell>() -> Option<crate::Source<T>> {
     None
 }
 
+/// `client!`'s whole state (`todo()`): the state the views know of, an
+/// `Arc` it derefs to, and the views' door `D`, through which the cell's
+/// methods called on it go (`todo().add(x)` is `Ui.add(x)`, as aio's
+/// `cell.add(x)`). `Arc::clone(&todo())` keeps the state alone.
+#[cfg(feature = "kit")]
+pub struct Current<T, D> {
+    state: std::sync::Arc<T>,
+    door: D,
+}
+
+#[cfg(feature = "kit")]
+impl<T, D> Current<T, D> {
+    #[doc(hidden)]
+    pub fn new(state: std::sync::Arc<T>, door: D) -> Self {
+        Current { state, door }
+    }
+}
+
+// Not derived: that would ask `T: Clone`, and only the `Arc` is cloned.
+#[cfg(feature = "kit")]
+impl<T, D: Clone> Clone for Current<T, D> {
+    fn clone(&self) -> Self {
+        Current { state: self.state.clone(), door: self.door.clone() }
+    }
+}
+
+#[cfg(feature = "kit")]
+impl<T, D> std::ops::Deref for Current<T, D> {
+    type Target = std::sync::Arc<T>;
+    fn deref(&self) -> &std::sync::Arc<T> {
+        &self.state
+    }
+}
+
+#[cfg(feature = "kit")]
+impl<T: crate::Cell, D: crate::Door<T>> crate::Door<T> for Current<T, D> {
+    fn call(&self, method: &str, args: serde_json::Value) -> crate::Result<serde_json::Value> {
+        self.door.call(method, args)
+    }
+    fn ask(&self, method: &str, args: serde_json::Value) -> crate::Result<crate::Answer> {
+        self.door.ask(method, args)
+    }
+    fn read<R>(&self, f: impl FnOnce(&T) -> R) -> R {
+        self.door.read(f)
+    }
+    fn own(&self, key: &str, res: Option<Box<dyn std::any::Any + Send>>) {
+        self.door.own(key, res)
+    }
+}
+
 /// The client side of a cell for views (feature `kit`): `client!(Todo, todo,
 /// todo_at)` makes `SOURCE` (set by `main`:
 /// `SOURCE.set(aio::Source::for_app(&cfg, &dirs)?)`; unset = memory, for
 /// tests; `DB`, a store's path instead, is the older way), the
 /// global `HANDLE`, `part(|p| &p.field)` (a hole reads a field and runs
 /// again only when it changes: aio's signal per cell, the way to read in a
-/// view), a `todo()` reader (the whole state: a hole reading it follows
-/// every commit), a `todo_at(|p| …)` hook (a value made of the
+/// view), a `todo()` reader (the whole state, a [`Current`]: a hole
+/// reading it follows every commit; `todo().add(x)` calls through `Ui`), a `todo_at(|p| …)` hook (a value made of the
 /// state, compared after each commit), `use_status()` (online, syncing) and
 /// `use_pending(method)` hooks, `use_time_travel()` with `time_travel(ask)`
 /// (the cell's history, for dev tools), and the `Ui` door that `act!` calls
@@ -1104,16 +1154,18 @@ macro_rules! client {
             $crate::ui::Part::new(f, &PARTS, &VERSION, stringify!($cell), ::std::panic::Location::caller())
         }
 
-        /// The current state (handlers call methods on it). Read in a hole it
+        /// The current state ([`Current`](crate::ui::Current)): it derefs to
+        /// the state's `Arc`, and the cell's methods called on it go through
+        /// the views' door (`todo().add(x)` is `Ui.add(x)`). Read in a hole it
         /// follows every commit; read in a view's body it is read once and
         /// never follows: a dev build says so once per place (`hint`).
         #[track_caller]
-        pub fn $read() -> ::std::sync::Arc<$cell> {
+        pub fn $read() -> <$cell as $crate::Typed>::Calls<$crate::ui::Current<$cell, Ui>> {
             if $crate::ui::DEV {
                 $crate::ui::whole_read(stringify!($cell), ::std::panic::Location::caller(), false);
             }
             let _ = (VERSION.get(), PARTS.read_untracked());
-            HANDLE.read_untracked().state()
+            <$cell as $crate::Typed>::calls($crate::ui::Current::new(HANDLE.read_untracked().state(), Ui))
         }
 
         $(
@@ -1332,7 +1384,7 @@ pub trait Client {
 #[macro_export]
 macro_rules! act {
     ($($call:tt)*) => {
-        $crate::call!(<<Ui as $crate::ui::Client>::Cell as $crate::Typed>::calls(&Ui), $($call)*)
+        $crate::call!(<<Ui as $crate::ui::Client>::Cell as $crate::Typed>::calls(Ui), $($call)*)
     };
 }
 

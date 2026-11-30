@@ -968,6 +968,9 @@ Routes are [routing](routing.md); styles and dark mode are
   commit of the cell. Read `part(..)` per field.
 - `name().field` of a `String` or a `Vec` in a handler: E0507, cannot
   move out of an `Arc`. Clone it: `name().field.clone()`.
+- `name().add(x)` in a handler, its `Result` dropped: rustc warns (an
+  unused `Result`), and a refusal goes unseen. Take it (`if let Err(e) =
+  name().add(x)`) or call `act!(add(x))`, which logs it.
 - `cannot find function part` / `cannot find type Ui` in a module other
   than the one that calls `client!`: add `use crate::prelude::*;`.
 - `part(|c| &c.rows[i])`: a reference into a list can't name its field, so

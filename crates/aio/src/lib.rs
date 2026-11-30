@@ -1093,8 +1093,8 @@ pub trait Door<T: Cell> {
 /// `<Cell>Calls` import.
 #[doc(hidden)]
 pub trait Typed: Cell {
-    type Calls<'a, D: Door<Self> + ?Sized + 'a>;
-    fn calls<D: Door<Self> + ?Sized>(door: &D) -> Self::Calls<'_, D>;
+    type Calls<P: Door<Self>>;
+    fn calls<P: Door<Self>>(door: P) -> Self::Calls<P>;
 }
 
 /// Call a method through a door, logging a refusal: `call!(d, toggle(id))`

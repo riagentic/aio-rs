@@ -44,7 +44,7 @@ aio::Step::Done(R)
 aio::Step::Goto(Box<dyn FnOnce(&mut S, &crate::Cx) -> crate::Result<Step<S, R>>>)
 aio::Step::Wait
 aio::Typed::Calls: type
-aio::Typed::calls: fn calls<D: Door<Self> + ?Sized>(door: &D) -> <Self as >::Calls
+aio::Typed::calls: fn calls<P: Door<Self>>(door: P) -> <Self as >::Calls
 aio::Visible::show: fn show(&self, s: &S, who: &Caller) -> S
 aio::allowed: fn allowed(method: &str, rule: &str, f: impl FnOnce() -> bool) -> Result
 aio::args: fn args<A: DeserializeOwned>(v: serde_json::Value) -> Result<A>
@@ -832,6 +832,7 @@ aio::ui::Client::Cell: type: crate::Typed
 aio::ui::Nudge::send: fn send(&self)
 aio::ui::Nudge::take: fn take(&self) -> bool
 aio::ui::Nudge::wait: fn wait(&self) -> impl std::future::Future<Output = ()> + '_
+aio::ui::Current::new: fn new(state: std::sync::Arc<T>, door: D) -> Self
 aio::ui::Part::new: fn new(f: F, parts: &'static Global<Parts<T>>, whole: &'static Global<u64>, cell: &'static str, at: &'static std::panic::Location<'static>) -> Self
 aio::ui::Parts::behind: fn behind(&self, now: &std::sync::Arc<T>) -> bool
 aio::ui::Parts::find: fn find<R: ?Sized>(&self, at: &R) -> (std::sync::Arc<T>, Option<Signal<u64>>)
@@ -981,6 +982,8 @@ impl Typed for Feedback
 impl Typed for Updates
 impl<'a> TrivialClone for Column<'a>
 impl<C: crate::CellData> SliceType for crate::Big<C>
+impl<P: $crate::clone::Clone> Clone for FeedbackTyped<P>
+impl<P: ::std::ops::Deref> Deref for FeedbackTyped<P>
 impl<R: Clone + PartialEq + 'static, __R0, __R1> GlobalAttributes for TablePropsBuilder<R, __R0, __R1>
 impl<S, F: Fn(&S, &By) -> S> Visible<S, By> for F
 impl<S, F: Fn(&S, &Caller) -> S> Visible<S, Caller> for F
@@ -1010,7 +1013,7 @@ mod aio::ui::chord
 static aio::sync::LINKING: std::sync::Mutex<Option<fn(&str)>>
 struct aio::Reply
 struct aio::cost::Meter
-struct aio::feedback::FeedbackTyped<'a, D: ?Sized>
+struct aio::feedback::FeedbackTyped<P>
 struct aio::kit::AlertPropsBuilder
 struct aio::kit::AvatarPropsBuilder<__R0>
 struct aio::kit::BreadcrumbPropsBuilder<__R0>

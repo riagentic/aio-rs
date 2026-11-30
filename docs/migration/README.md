@@ -202,7 +202,7 @@ cad.start`; Rust calls it `h.start_cad(..)` (`act!(start_cad(..))`).
 | `{cond && <X />}`, `cond ? <A/> : <B/>` | `if cond.get() { X {} }`, `if cond.get() { A {} } else { B {} }` |
 | `onClick={() => ..}` | `onclick: move \|_\| ..` |
 | reading `todo.items` in a render | `part(\|t\| &t.items)`, a handle read in a hole of `rsx!`: `.get()`, `.with(\|v\| ..)`, `"{p}"` (after `aio::client!(Todo, todo)`); unlike AIR, the body runs once |
-| calling `todo.add(x)` from a handler | `act!(add(x))` |
+| calling `todo.add(x)` from a handler | `todo().add(x)`, a call through the views' door that gives the method's `Result` (aio's rejected promise); `act!(add(x))` logs a refusal and gives `None` |
 | reading the whole cell | `todo()`: in handlers only |
 | `signal(v)` at module level | `static S: Global<T> = Global::new(\|\| v);` |
 | `useLocal(v)` | `signal(\|\| v)` |

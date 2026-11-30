@@ -4337,6 +4337,8 @@ impl<R: DeserializeOwned> Future for Answer<R>
 impl<R> Debug for Answer<R>
 impl<S: Into<String>> From<S> for Opt
 impl<S: PartialEq, K: Eq + std::hash::Hash, R: Clone> Default for Cache<S, K, R>
+impl<T, D: Clone> Clone for Current<T, D>
+impl<T, D> Deref for Current<T, D>
 impl<T, O> Clone for Form<T, O>
 impl<T, O> Copy for Form<T, O>
 impl<T, R: ?Sized, F: Clone> Clone for Part<T, R, F>
@@ -4366,6 +4368,7 @@ impl<T: Eq> Eq for Big<T>
 impl<T: PartialEq> PartialEq for Big<T>
 impl<T: Serialize> Serialize for Big<T>
 impl<T: Serialize> Serialize for Hidden<T>
+impl<T: crate::Cell, D: crate::Door<T>> Door<T> for Current<T, D>
 impl<T: crate::CellData, R: ?Sized + std::fmt::Debug, F: Fn(&T) -> &R> Debug for Part<T, R, F>
 impl<T: crate::CellData, R: ?Sized + std::fmt::Display, F: Fn(&T) -> &R> Display for Part<T, R, F>
 impl<T: std::fmt::Debug> Debug for Big<T>
@@ -4750,6 +4753,7 @@ struct aio::testing::usb::Io
 struct aio::testing::usb::Plugged
 struct aio::tls::Tls
 struct aio::ui::BrowserTab
+struct aio::ui::Current<T, D>
 struct aio::ui::Part<T: 'static, R: ?Sized, F>
 struct aio::ui::Seed
 struct aio::update::Blocked

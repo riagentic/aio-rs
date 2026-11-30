@@ -471,6 +471,33 @@ fn a_refusal_taken_is_looked_at() {
     assert!(ui.failures().is_empty(), "taken");
 }
 
+/// aio's `cell.bumpLeft()`: a method called on the whole state goes through
+/// the views' door (it was E0596: the state was an `Arc`), and its result,
+/// a refusal too, is the caller's.
+fn on_the_state() -> View {
+    use_live();
+    let said = signal(String::new);
+    rsx! {
+        button { "data-t": "bump", onclick: move |_| _ = pair().bump_left(), "Bump" }
+        button { "data-t": "full", onclick: move |_| said.set(pair().full().unwrap_err().why), "Full" }
+        span { "data-t": "left", {pair().left.to_string()} }
+        span { "data-t": "said", "{said}" }
+    }
+}
+
+#[test]
+fn a_method_called_on_the_state_is_a_call_through_the_door() {
+    let mut ui = TestUi::new(on_the_state);
+    ui.click("bump");
+    ui.click("bump");
+    assert_eq!(ui.text("left"), "2", "shown at once, as act!'s");
+    ui.click("full");
+    assert_eq!(ui.text("said"), "no room left");
+    assert!(ui.failures().is_empty(), "the caller took it: no refusal left unread");
+    let p = std::sync::Arc::clone(&ui.run(pair));
+    assert_eq!((p.left, ui.run(|| pair().clone().left)), (2, 2), "the state alone, and a clone of the handle");
+}
+
 fn duplicated() -> View {
     let rows = signal(|| vec![1, 2]);
     rsx! {
