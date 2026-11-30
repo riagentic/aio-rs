@@ -354,7 +354,7 @@ pub fn auto(root: &Path, running: &str, now: SystemTime) -> Vec<PathBuf> {
     let plan = match std::fs::write(&stamp, format!("{}\n", iso(now))).and_then(|()| plan(root, now)) {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("[aio] runtime: the shared store's clean-up failed ({e}); `ax prune` shows it");
+            eprintln!("WARN  [aio] runtime: the shared store's clean-up failed ({e}); `ax prune` shows it");
             return vec![];
         }
     };
@@ -370,7 +370,7 @@ pub fn auto(root: &Path, running: &str, now: SystemTime) -> Vec<PathBuf> {
         match remove_runtime(d, &still) {
             Ok(true) => {
                 eprintln!(
-                    "[aio] runtime: removed Electron {} from the shared store ({} MB): no installed app names it, and \
+                    "INFO  [aio] runtime: removed Electron {} from the shared store ({} MB): no installed app names it, and \
                      nothing started from it in {} days",
                     d.name,
                     d.bytes >> 20,
@@ -380,7 +380,7 @@ pub fn auto(root: &Path, running: &str, now: SystemTime) -> Vec<PathBuf> {
             }
             Ok(false) => {}
             Err(e) => eprintln!(
-                "[aio] runtime: could not remove the unused Electron {} ({e}); the next day's start tries again",
+                "WARN  [aio] runtime: could not remove the unused Electron {} ({e}); the next day's start tries again",
                 d.path.display()
             ),
         }

@@ -260,7 +260,7 @@ pub(crate) fn reregister(id: &str, name: &str, schemes: &[String]) {
         if crate::oneclick::rehandle(said.as_deref(), &exe, id)
             && let Err(e) = register(s, name, &exe)
         {
-            eprintln!("[aio] {e}");
+            eprintln!("ERROR [aio] {e}");
         }
     }
 }
@@ -269,7 +269,7 @@ pub fn install(cfg: &aio::config::Config, version: &str) -> io::Result<()> {
     place(cfg, version, true)?;
     let exe = installed_exe(&cfg.app.id);
     let menu = if cfg.build.windows.shortcut { " and the Start menu" } else { "" };
-    eprintln!("[aio] {} {version} is installed: {}{menu}", cfg.app.name, exe.display());
+    eprintln!("INFO  [aio] {} {version} is installed: {}{menu}", cfg.app.name, exe.display());
     Command::new(&exe).spawn().map(drop)
 }
 
@@ -341,7 +341,10 @@ pub fn uninstall(cfg: &aio::config::Config) -> io::Result<()> {
         ))
         .creation_flags(DETACHED_PROCESS)
         .spawn()?;
-    eprintln!("[aio] {name} is removed; its data stays in {}", aio::paths::tool_home().join("apps").join(id).display());
+    eprintln!(
+        "INFO  [aio] {name} is removed; its data stays in {}",
+        aio::paths::tool_home().join("apps").join(id).display()
+    );
     Ok(())
 }
 

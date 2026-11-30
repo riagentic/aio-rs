@@ -261,7 +261,7 @@ pub fn run(plan: &Plan) -> io::Result<()> {
             child = match start() {
                 Ok(c) => c,
                 Err(e) => {
-                    eprintln!("ax update: the new version could not be started: {e}");
+                    eprintln!("ERROR ax update: the new version could not be started: {e}");
                     break;
                 }
             };
@@ -270,17 +270,17 @@ pub fn run(plan: &Plan) -> io::Result<()> {
             std::thread::sleep(Duration::from_millis(200));
         }
         if plan.first_boot.with_file_name(BACK).exists() {
-            eprintln!("ax update: the new version asked for the version before it");
+            eprintln!("INFO  ax update: the new version asked for the version before it");
             break;
         }
         if boot == BOOTS || !plan.first_boot.exists() || Instant::now() >= end || !exited(&mut child, watched)? {
             break;
         }
-        eprintln!("ax update: the new version exited before its first boot; starting it once more");
+        eprintln!("WARN  ax update: the new version exited before its first boot; starting it once more");
     }
     // Claiming `first-boot` first decides it: the new version, or this.
     if std::fs::rename(&plan.first_boot, &plan.failed).is_ok() {
-        eprintln!("ax update: the new version did not start; back to the old one");
+        eprintln!("ERROR ax update: the new version did not start; back to the old one");
         _ = crate::instance::quit(&plan.id);
         let stop = Instant::now() + Duration::from_secs(10);
         if let Some(child) = child.as_mut() {

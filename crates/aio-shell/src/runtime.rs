@@ -456,7 +456,7 @@ impl Fetch {
             if idle >= TRIES {
                 return Err(io::Error::new(e.kind(), format!("{e} ({TRIES} tries in a row brought nothing)")));
             }
-            eprintln!("[aio] {e}; asking again from {} MB", got >> 20);
+            eprintln!("WARN  [aio] {e}; asking again from {} MB", got >> 20);
             // A host that brought nothing is given a little longer each time.
             std::thread::sleep(pause * idle);
         }
@@ -706,7 +706,9 @@ fn fetch(
     let open = || {
         ui.and_then(|b| {
             b.progress(title, &crate::firstrun::heading(crate::firstrun::words(), title, version), look)
-                .inspect_err(|e| eprintln!("[aio] runtime: no progress window ({e}): the log carries the progress"))
+                .inspect_err(|e| {
+                    eprintln!("WARN  [aio] runtime: no progress window ({e}): the log carries the progress")
+                })
                 .ok()
         })
     };
@@ -730,7 +732,7 @@ fn fetch(
             Some(Shown::Cancelled) => false,
             Some(Shown::Lost(why)) => {
                 eprintln!(
-                    "[aio] runtime: the progress window could not be shown ({why}): the log carries the progress"
+                    "WARN  [aio] runtime: the progress window could not be shown ({why}): the log carries the progress"
                 );
                 win = None;
                 true
@@ -852,7 +854,7 @@ pub(crate) fn no_sandbox(missing: Option<String>, require: bool, by_env: bool) -
         )),
         None => {
             eprintln!(
-                "[aio] runtime: {why}: starting it with --no-sandbox (the page is this app's own UI; set \
+                "WARN  [aio] runtime: {why}: starting it with --no-sandbox (the page is this app's own UI; set \
                  AIORT_SANDBOX=1 or Window {{ require_sandbox: true }} to refuse instead, or make chrome-sandbox \
                  root-owned 4755)"
             );
@@ -1059,7 +1061,7 @@ pub fn migrate() {
 pub fn migrate_from(old: &Path, root: &Path, busy: &dyn Fn(&Path) -> bool) {
     let say = |what: &str, e: &dyn std::fmt::Display| {
         eprintln!(
-            "[aio] runtime: could not move {what} from {} into {} ({e}); the next start tries again",
+            "WARN  [aio] runtime: could not move {what} from {} into {} ({e}); the next start tries again",
             old.display(),
             root.display()
         );

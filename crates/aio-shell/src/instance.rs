@@ -172,7 +172,7 @@ pub(crate) fn open_door(id: &str, data: &Path) {
             _ = aio::rt().spawn(crate::take_launches(l, crate::ctl(), aio::lifecycle::ask_stop, ending));
         }
         Ok(None) => {}
-        Err(e) => eprintln!("[aio] {id}: no door for later launches or `ax stop` ({e})"),
+        Err(e) => eprintln!("WARN  [aio] {id}: no door for later launches or `ax stop` ({e})"),
     }
 }
 
@@ -183,7 +183,7 @@ fn handed_to_server(id: &str, serving: Option<String>) -> String {
     let port = serving.and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()?["port"].as_u64());
     let at = port.map_or(String::new(), |p| format!(" on port {p}"));
     format!(
-        "[aio] {id} is already running, serving{at} with no window: it took this launch's arguments \
+        "INFO  [aio] {id} is already running, serving{at} with no window: it took this launch's arguments \
          (ax stop {id} stops it; --instance <name> runs another copy)"
     )
 }
@@ -226,7 +226,7 @@ pub fn start(cfg: &aio::config::Config, version: &str) -> io::Result<Start> {
     {
         let done = aio::serde_json::from_str(plan).map_err(io::Error::other).and_then(|p| crate::swap::run(&p));
         if let Err(e) = done {
-            eprintln!("ax update: {e}");
+            eprintln!("ERROR ax update: {e}");
         }
         return Ok(Start::Done);
     }
@@ -310,7 +310,7 @@ pub fn start(cfg: &aio::config::Config, version: &str) -> io::Result<Start> {
     // Updates are never a reason not to start.
     #[cfg(feature = "updates")]
     if let Err(e) = crate::update::open(cfg, version, &d) {
-        eprintln!("[aio] no updates cell: {e}");
+        eprintln!("WARN  [aio] no updates cell: {e}");
     }
     #[cfg(not(feature = "updates"))]
     if let Some(w) = crate::update::left_out(cfg.updates.url.is_some(), aio::update::installed()) {
@@ -369,7 +369,7 @@ fn claim(id: &str, plan: &aio::paths::Plan, takeover: bool) -> io::Result<aio::p
     let first = aio::paths::AppDirs::planned(id, plan.clone());
     match &first {
         Err(e) if takeover && e.kind() == io::ErrorKind::WouldBlock => {
-            eprintln!("[aio] {id}: {e}; asking it to stop (--takeover)");
+            eprintln!("INFO  [aio] {id}: {e}; asking it to stop (--takeover)");
             exchange(&hand_addr(id, &plan.data)?, QUIT.into())
                 .map_err(|q| io::Error::new(q.kind(), format!("{e}; --takeover: {q}")))?;
         }
@@ -491,10 +491,12 @@ mod tests {
         let said = handed_to_server("relay", Some(r#"{"port":8100,"host":"0.0.0.0"}"#.into()));
         assert_eq!(
             said,
-            "[aio] relay is already running, serving on port 8100 with no window: it took this launch's arguments \
+            "INFO  [aio] relay is already running, serving on port 8100 with no window: it took this launch's arguments \
              (ax stop relay stops it; --instance <name> runs another copy)"
         );
-        assert!(handed_to_server("relay", None).starts_with("[aio] relay is already running, serving with no window"));
+        assert!(
+            handed_to_server("relay", None).starts_with("INFO  [aio] relay is already running, serving with no window")
+        );
     }
 
     #[test]

@@ -273,13 +273,13 @@ pub(crate) fn retrying(
         if e.kind() == io::ErrorKind::Interrupted {
             return Err(e);
         }
-        eprintln!("[aio] runtime: could not get Electron {version}: {e}");
+        eprintln!("WARN  [aio] runtime: could not get Electron {version}: {e}");
         match ask(&failure_message(words(), title, version, &e.to_string(), download)) {
-            Answer::Retry => eprintln!("[aio] runtime: retrying"),
+            Answer::Retry => eprintln!("INFO  [aio] runtime: retrying"),
             Answer::Quit => return Err(e),
             Answer::Previous => {
                 back()?;
-                eprintln!("[aio] runtime: the previous version starts in this one's place");
+                eprintln!("WARN  [aio] runtime: the previous version starts in this one's place");
                 return Err(io::Error::other(format!("{e}; the previous version starts instead")));
             }
         }
@@ -665,7 +665,7 @@ impl Backend {
                 .map(|p| p.ask(title, message, previous, crate::firstpage::OPEN_WITHIN)),
         };
         asked.unwrap_or_else(|e| {
-            eprintln!("[aio] runtime: the Retry / Quit question could not be asked ({e}): quitting");
+            eprintln!("ERROR [aio] runtime: the Retry / Quit question could not be asked ({e}): quitting");
             Answer::Quit
         })
     }

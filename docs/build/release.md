@@ -406,14 +406,14 @@ before it is staged.
 ### What the app says
 
 ```text
-[aio] updates: 1.5.0 is ready: it installs the next time the app starts
-[aio] data backed up before the update: …/data/backups/pre-1.5.0-2026-11-01T09-00-00-000Z.db
-[aio] installing 1.5.0 (from 1.4.11)
-[aio] first start of 1.5.0 after an update: it is kept once the window opens
-[aio] update to 1.5.0 is in place
+INFO  [aio] updates: 1.5.0 is ready: it installs the next time the app starts
+INFO  [aio] data backed up before the update: …/data/backups/pre-1.5.0-2026-11-01T09-00-00-000Z.db
+INFO  [aio] installing 1.5.0 (from 1.4.11)
+INFO  [aio] first start of 1.5.0 after an update: it is kept once the window opens
+INFO  [aio] update to 1.5.0 is in place
 ```
 
-and when it goes wrong: `[aio] update failed: 1.5.0 did not start, so
+and when it goes wrong: `WARN  [aio] update failed: 1.5.0 did not start, so
 1.4.11 runs again; the data from before it is back`. The helper's own
 lines are in `logs/update.log`. `ax update <app>` shows the versions
 installed and the update state.

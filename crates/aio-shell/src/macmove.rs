@@ -217,23 +217,26 @@ fn ask_to(d: &Deps, o: Offer) -> Outcome {
             let f = d.data.join(DECLINED);
             _ = std::fs::write(&f, "");
             eprintln!(
-                "[aio] not moved to Applications (\"Not Now\"): not asked again; delete {} to be asked",
+                "INFO  [aio] not moved to Applications (\"Not Now\"): not asked again; delete {} to be asked",
                 f.display()
             );
             Outcome::Later
         }
         Answer::Move => match copy(&o, d) {
             Err(e) => {
-                eprintln!("[aio] could not move the app to Applications ({e}): it runs on from where it is");
+                eprintln!("WARN  [aio] could not move the app to Applications ({e}): it runs on from where it is");
                 Outcome::Failed
             }
             Ok(()) => match (d.hand_over)("/usr/bin/open", &open_args(&o.dest, d.args, d.pid)) {
                 Ok(()) => {
-                    eprintln!("[aio] copied {} to {}: this copy closes, that one opens", o.app, o.dest);
+                    eprintln!("INFO  [aio] copied {} to {}: this copy closes, that one opens", o.app, o.dest);
                     Outcome::Moved
                 }
                 Err(e) => {
-                    eprintln!("[aio] the app is in {}, but it could not be opened ({e}): open it from there", o.dest);
+                    eprintln!(
+                        "WARN  [aio] the app is in {}, but it could not be opened ({e}): open it from there",
+                        o.dest
+                    );
                     Outcome::Failed
                 }
             },
@@ -257,7 +260,7 @@ fn copy(o: &Offer, d: &Deps) -> io::Result<()> {
             (d.run)("/usr/bin/xattr", &["-dr".into(), "com.apple.quarantine".into(), staged.clone()])
             && code != Some(0)
         {
-            eprintln!("[aio] the quarantine mark stays on {staged} ({}): it may not update itself", err.trim());
+            eprintln!("WARN  [aio] the quarantine mark stays on {staged} ({}): it may not update itself", err.trim());
         }
         std::fs::rename(&staged, &o.dest)
     })();

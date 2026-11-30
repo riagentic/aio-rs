@@ -341,8 +341,12 @@ pub fn on_start(cfg: &aio::config::Config, version: &str, dirs: &aio::paths::App
             let args: Vec<String> = std::env::args().skip(1).collect();
             let (log, how) = (dirs.logs.join("update.log"), (supervised(cfg), Some(std::process::id())));
             match spawn_helper(&d, id, &from, version, &args, &log, how) {
-                Ok(()) => eprintln!("[aio] no helper watches this first start of {version}: one watches it again"),
-                Err(e) => eprintln!("[aio] no helper watches this first start of {version}, and none could start: {e}"),
+                Ok(()) => {
+                    eprintln!("INFO  [aio] no helper watches this first start of {version}: one watches it again")
+                }
+                Err(e) => {
+                    eprintln!("WARN  [aio] no helper watches this first start of {version}, and none could start: {e}")
+                }
             }
         }
         return Ok(Next::Boot);
@@ -352,7 +356,7 @@ pub fn on_start(cfg: &aio::config::Config, version: &str, dirs: &aio::paths::App
     }
     // Held through the swap's start: no staging replaces the release meanwhile.
     let Some(_staging) = staging(&d, false)? else {
-        eprintln!("[aio] updates: a release is being staged (ax update?): it installs at a later start");
+        eprintln!("INFO  [aio] updates: a release is being staged (ax update?): it installs at a later start");
         return Ok(Next::Boot);
     };
     let Some(m) = to_install(cfg, &d, &dirs.data, version) else { return Ok(Next::Boot) };
@@ -361,11 +365,11 @@ pub fn on_start(cfg: &aio::config::Config, version: &str, dirs: &aio::paths::App
     // now" keeps the release staged for a later start.
     match asked() {
         Some(Err(why)) => {
-            eprintln!("[aio] update {to} waits: the app says not now: {why}; it installs at a later start");
+            eprintln!("INFO  [aio] update {to} waits: the app says not now: {why}; it installs at a later start");
             return Ok(Next::Boot);
         }
         None => eprintln!(
-            "[aio] update {to} installs now with no veto: aio::update::can_apply lets the app say not now (mid-recording, a sync not done)"
+            "INFO  [aio] update {to} installs now with no veto: aio::update::can_apply lets the app say not now (mid-recording, a sync not done)"
         ),
         Some(Ok(())) => {}
     }
@@ -375,21 +379,24 @@ pub fn on_start(cfg: &aio::config::Config, version: &str, dirs: &aio::paths::App
     let how = std::fs::read_to_string(d.join("versions").join(&to).join(DATA_MARK)).unwrap_or_default();
     match (blocked.is_empty(), how.as_str()) {
         (false, "accept") => eprintln!(
-            "[aio] update {to} is installed OVER the data gate, as asked: {}; the data is backed up first",
+            "WARN  [aio] update {to} is installed OVER the data gate, as asked: {}; the data is backed up first",
             blocked.join("; ")
         ),
         (false, "retire") => {
-            eprintln!("[aio] update {to} can't read the data here ({}): it starts fresh, as asked", blocked.join("; "))
+            eprintln!(
+                "WARN  [aio] update {to} can't read the data here ({}): it starts fresh, as asked",
+                blocked.join("; ")
+            )
         }
         (false, _) => {
-            eprintln!("[aio] update {to} can't read the data here: {}; not installed", blocked.join("; "));
+            eprintln!("WARN  [aio] update {to} can't read the data here: {}; not installed", blocked.join("; "));
             dismiss(&d, &to)?;
             _ = std::fs::remove_dir_all(d.join("versions").join(&to));
             return Ok(Next::Boot);
         }
         _ => {}
     }
-    eprintln!("[aio] installing {to} (from {version})");
+    eprintln!("INFO  [aio] installing {to} (from {version})");
     // The new version starts as this one was: same arguments.
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (log, by_supervisor) = (dirs.logs.join("update.log"), supervised(cfg));
@@ -433,7 +440,7 @@ fn settle(d: &Path, id: &str, version: &str, dirs: &aio::paths::AppDirs) -> io::
             (None, None) => String::new(),
         };
         let why = format!("{to} did not start, so {version} runs again{restored}");
-        eprintln!("[aio] update failed: {why}");
+        eprintln!("WARN  [aio] update failed: {why}");
         aio::report::problem("update:failed", &why);
         if up::parse_version(&to).is_some() && to != version {
             _ = ROLLED_BACK.set(to.clone());
@@ -462,7 +469,7 @@ fn settle(d: &Path, id: &str, version: &str, dirs: &aio::paths::AppDirs) -> io::
             if let Some(a) = p["retired"].as_str() {
                 _ = RETIRED.set(a.into());
             }
-            eprintln!("[aio] first start of {version} after an update: it is kept once the window opens");
+            eprintln!("INFO  [aio] first start of {version} after an update: it is kept once the window opens");
             return Ok(true);
         }
         // Confirmed, the journal left by a stop before it went.
@@ -472,7 +479,7 @@ fn settle(d: &Path, id: &str, version: &str, dirs: &aio::paths::AppDirs) -> io::
     // The swap was not made (`swap-failed`), or the install stopped before
     // it (killed, a power cut): undone, tried again at a later start.
     let why = swap_unmade(d, Some(&p), &dirs.data, version)?;
-    eprintln!("[aio] update failed: {why}");
+    eprintln!("WARN  [aio] update failed: {why}");
     aio::report::problem("update:failed", &why);
     Ok(true)
 }
@@ -522,7 +529,9 @@ fn install(
     let journal =
         aio::serde_json::json!({ "from": version, "to": to, "backup": backup, "retired": retired, "keep": at.keep });
     if let Err(e) = write_json(&d.join("pending.json"), &journal) {
-        eprintln!("[aio] update {to} waits: its journal could not be written ({e}); it installs at a later start");
+        eprintln!(
+            "WARN  [aio] update {to} waits: its journal could not be written ({e}); it installs at a later start"
+        );
         return Ok(Next::Boot);
     }
     reached("journal");
@@ -530,13 +539,13 @@ fn install(
         if let Some(a) = &retired {
             retire(&dirs.data, a, &kept(dirs))?;
             reached("retired");
-            eprintln!("[aio] the data is set aside for {to}'s fresh start: {}", a.display());
+            eprintln!("INFO  [aio] the data is set aside for {to}'s fresh start: {}", a.display());
         } else if let Some(b) = &backup {
             aio::paths::private_dir(&dirs.data.join("backups"))?;
             aio::backup::backup(id, &dirs.store, b)?;
             prune_backups(&dirs.data.join("backups"));
             reached("backed-up");
-            eprintln!("[aio] data backed up before the update: {}", b.display());
+            eprintln!("INFO  [aio] data backed up before the update: {}", b.display());
         }
         aio::paths::write_atomic(&d.join("first-boot"), to.as_bytes(), false)
     })();
@@ -544,7 +553,7 @@ fn install(
     if let Err(e) = made {
         let why = swap_unmade(d, Some(&journal), &dirs.data, version)?;
         let why = format!("{to} could not be made ready ({e}): {why}");
-        eprintln!("[aio] update failed: {why}");
+        eprintln!("WARN  [aio] update failed: {why}");
         aio::report::problem("update:failed", &why);
         return Ok(Next::Boot);
     }
@@ -552,7 +561,7 @@ fn install(
         // Nothing was swapped: this version runs on its own data, and that release is never offered again.
         unstage(d, Some(&journal), &dirs.data)?;
         let why = format!("{to} could not be installed ({e}), so {version} runs on");
-        eprintln!("[aio] update failed: {why}");
+        eprintln!("WARN  [aio] update failed: {why}");
         aio::report::problem("update:failed", &why);
         _ = ROLLED_BACK.set(to.to_string());
         dismiss(d, to)?;
@@ -871,7 +880,7 @@ pub fn supervised_start(cfg: &aio::config::Config, version: &str) -> io::Result<
     }
     let back = second_start(&dir(&cfg.app.id), version)?;
     if let Some(from) = &back {
-        eprintln!("[aio] update: {version} stopped before it booted; back to {from}");
+        eprintln!("ERROR [aio] update: {version} stopped before it booted; back to {from}");
     }
     Ok(back.is_some())
 }
@@ -953,10 +962,10 @@ pub fn confirm(id: &str, version: &str) {
             _ = write_json(&d.join("installed.json"), &rec);
             let keep = p["keep"].as_u64().map_or(KEEP, |k| k as usize);
             prune(&d, version, p["from"].as_str().unwrap_or(""), keep);
-            eprintln!("[aio] update to {version} is in place");
+            eprintln!("INFO  [aio] update to {version} is in place");
         }
         // The helper gave up first: it stops this version now.
-        Err(_) => eprintln!("[aio] update to {version} came too late: the helper is going back"),
+        Err(_) => eprintln!("WARN  [aio] update to {version} came too late: the helper is going back"),
     }
 }
 
@@ -1234,7 +1243,7 @@ fn look(cfg: &aio::config::Config, version: &str, data: &Path, d: &Path) -> io::
     // key a later roster dropped (a leaked one).
     if next_keys != trusted {
         aio::paths::write_atomic(&keys_file, aio::serde_json::to_string(&next_keys)?.as_bytes(), true)?;
-        eprintln!("[aio] release keys updated by {}'s signed roster", r.version);
+        eprintln!("INFO  [aio] release keys updated by {}'s signed roster", r.version);
     }
     if dismissed(d).contains(&r.version) {
         return Ok((current(format!("{} failed here before: not offered", r.version)), None));
@@ -1370,7 +1379,7 @@ fn build_git(
     std::fs::create_dir_all(&work)?;
     let made = (|| {
         let src = work.join("src");
-        eprintln!("[aio] updates: cloning {remote} @ {r} ({})", &sha[..12]);
+        eprintln!("INFO  [aio] updates: cloning {remote} @ {r} ({})", &sha[..12]);
         git(&["clone", "--quiet", "--single-branch", "--branch", r, "--", remote, &src.to_string_lossy()], None)?;
         let head = git(&["rev-parse", "HEAD"], Some(&src))?;
         let key = match trusted {
@@ -1381,7 +1390,7 @@ fn build_git(
                     io::Error::new(io::ErrorKind::PermissionDenied, format!("{remote} @ {r} ({}): {why}", &head[..12]))
                 })?;
                 let key = trusted.iter().find(|k| up::ssh_fingerprint(k).is_ok_and(|f| f == by)).cloned().unwrap_or(by);
-                eprintln!("[aio] updates: {} is signed by {key}: building it", &head[..12]);
+                eprintln!("INFO  [aio] updates: {} is signed by {key}: building it", &head[..12]);
                 key
             }
             None => UNSIGNED.to_string(),
@@ -1461,7 +1470,7 @@ pub fn from_git(
 ) -> io::Result<String> {
     let id = &cfg.app.id;
     eprintln!(
-        "[aio] WARNING: UNSIGNED CODE. {remote} @ {r} is built and installed into {id} with no signature check: \
+        "WARN  [aio] WARNING: UNSIGNED CODE. {remote} @ {r} is built and installed into {id} with no signature check: \
          it runs as you, with {id}'s data. Use it only on a source you control; releases go through `ax release`."
     );
     let listed = git(&["ls-remote", "--", remote, r, &format!("{r}^{{}}")], None)?;
@@ -1669,10 +1678,10 @@ fn download(cfg: &aio::config::Config, (m, raw): &Got, d: &Path, version: &str, 
     let at = up::release_dir(src, &r.channel);
     let app = |p| step(Step::Downloaded(p));
     match by_patch(&at, (m, raw), d, version, &cfg.app.id, &app) {
-        Some(Ok(())) => eprintln!("[aio] update {}: made from {version} and a patch", r.version),
+        Some(Ok(())) => eprintln!("INFO  [aio] update {}: made from {version} and a patch", r.version),
         found => {
             if let Some(Err(why)) = found {
-                eprintln!("[aio] update {}: no patch used ({why}): downloading the whole release", r.version);
+                eprintln!("INFO  [aio] update {}: no patch used ({why}): downloading the whole release", r.version);
             }
             // On disk, beside where it is staged: a release is never held in memory.
             let file = d.join("versions").join(format!(".{}.download", r.version));
@@ -1836,7 +1845,7 @@ pub fn apply_now(
     if !supervised(cfg) {
         relaunch()?;
     }
-    eprintln!("[aio] updates: installing {want} now: the app restarts");
+    eprintln!("INFO  [aio] updates: installing {want} now: the app restarts");
     aio::lifecycle::ask_restart();
     Ok(())
 }
@@ -1935,11 +1944,11 @@ static OWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(f
 pub(crate) fn left_out(url: bool, own: bool) -> Option<&'static str> {
     match (url, own) {
         (true, _) => Some(
-            "[aio] updates: [updates] url is set, but this build has no updater: ax build and ax dev turn \
+            "WARN  [aio] updates: [updates] url is set, but this build has no updater: ax build and ax dev turn \
              it on; a plain cargo build needs --features aio-shell/updates",
         ),
         (false, true) => Some(
-            "[aio] updates: aio::update::install is not used: this build has no updates cell (name \
+            "WARN  [aio] updates: aio::update::install is not used: this build has no updates cell (name \
              aio-rs-shell's `updates` feature in app/Cargo.toml)",
         ),
         (false, false) => None,
@@ -1960,7 +1969,7 @@ pub(crate) fn open(cfg: &aio::config::Config, version: &str, dirs: &aio::paths::
             OWN.store(true, std::sync::atomic::Ordering::Relaxed);
             if cfg.updates.url.is_some() {
                 eprintln!(
-                    "[aio] updates: the app brings its own runtime (aio::update::install): [updates] url is not used"
+                    "WARN  [aio] updates: the app brings its own runtime (aio::update::install): [updates] url is not used"
                 );
             }
         }
@@ -2187,11 +2196,11 @@ pub fn watch(cfg: &aio::config::Config, version: &str, data: &Path) {
             match &found {
                 Ok(f) => {
                     aio::health::ok("updates");
-                    eprintln!("[aio] updates: {}", said(f));
+                    eprintln!("INFO  [aio] updates: {}", said(f));
                 }
                 Err(e) => {
                     aio::health::fail("updates", &e.to_string());
-                    eprintln!("[aio] updates: {e}");
+                    eprintln!("WARN  [aio] updates: {e}");
                 }
             }
             let act = found.as_ref().map_or(Act::None, |f| headless(&cfg, f, std::io::stdin().is_terminal()));
@@ -2200,7 +2209,7 @@ pub fn watch(cfg: &aio::config::Config, version: &str, data: &Path) {
                 match act {
                     Act::None => {}
                     Act::Apply(v) => {
-                        eprintln!("[aio] updates: installing {v} now (auto, no window)");
+                        eprintln!("INFO  [aio] updates: installing {v} now (auto, no window)");
                         _ = c.apply();
                     }
                     Act::Ask(v) => match ask(&format!("Update to {v}? The app will restart. [y/N] ")) {
@@ -2212,12 +2221,12 @@ pub fn watch(cfg: &aio::config::Config, version: &str, data: &Path) {
             // The channel may have changed meanwhile, and its interval with it.
             match cfg.updates.every_on(&channel(&cfg)) {
                 Some(every) => std::thread::sleep(backoff(every, failures)),
-                None => return eprintln!("[aio] updates: no more checks on channel {}", channel(&cfg)),
+                None => return eprintln!("INFO  [aio] updates: no more checks on channel {}", channel(&cfg)),
             }
         }
     });
     if let Err(e) = spawned {
-        eprintln!("[aio] no update checks: {e}");
+        eprintln!("WARN  [aio] no update checks: {e}");
     }
 }
 
