@@ -249,6 +249,12 @@ version may break things.
   permissions) is refused everywhere
   ([desktop](docs/clients/desktop.md#inspecting-a-running-window)).
 
+- An island's script is named in the page by where its `Island` was made
+  (`//# sourceURL=aio-island/src/chart.rs-L12.js`), and its lines are the
+  bundle's own: a stack, a CPU profile, DevTools and `ax logs` (`src=`)
+  name the island and the bundle's line, where they said a revoked
+  `blob:` URL two lines off ([islands](docs/ui/islands.md#the-script)).
+
 ### Changed
 
 - `aio::peer` is in every native build: an app that only calls other apps

@@ -146,8 +146,9 @@
       if (id && !evals.has(id)) return
       ok ? reply(id, 1, JSON.stringify(v === undefined ? null : v)) : reply(id, 2, String((v && v.message) || v))
     }])
-    // A script of the page's own making where the page's policy allows no eval (aio::page RUN).
-    const code = `(() => { const [aio, done] = window.__airEval.get(${JSON.stringify(slot)}); (async () => {\n${js}\n})().then((v) => done(true, v), (e) => done(false, e)); })();`
+    // A script of the page's own making where the page's policy allows no eval (aio::page RUN);
+    // `js` starts on its first line, so its lines are the script's (an island's stacks).
+    const code = `(() => { const [aio, done] = window.__airEval.get(${JSON.stringify(slot)}); (async () => {${js}\n})().then((v) => done(true, v), (e) => done(false, e)); })();`
     if (window.__aioRun) return window.__aioRun(code)
     const u = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), el = document.createElement('script')
     el.src = u, el.onload = () => (URL.revokeObjectURL(u), el.remove())

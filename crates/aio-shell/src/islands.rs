@@ -82,8 +82,8 @@ const SANDBOXED: Island = Island::js(
 )
 .sandboxed();
 
-/// Its `mount` throws: the box keeps its placeholder.
-const BROKEN: Island = Island::js("return () => { throw new Error('no canvas'); };");
+/// Its `mount` throws, on its script's second line: the box keeps its placeholder.
+const BROKEN: Island = Island::js("return () => {\n  throw new Error('no canvas'); };");
 
 /// Its script throws: nothing mounts.
 const UNLOADED: Island = Island::js("throw new Error('bad bundle');");
@@ -329,6 +329,10 @@ async fn an_island_mounts_updates_emits_and_unmounts_in_the_real_page() {
     let said = said.lock().unwrap().join("\n");
     assert!(said.contains("[island] its script loaded but mount() threw: Error: no canvas"), "{said}");
     assert!(said.contains("[island] the script failed to load: Error: bad bundle"), "{said}");
+    // A stack names the island's script by where it was made, at the script's own line.
+    let named = format!("aio-island/{}-L", file!());
+    let at = said.split(&named).nth(1).unwrap_or_else(|| panic!("no {named} in {said}"));
+    assert!(at.trim_start_matches(|c: char| c.is_ascii_digit()).starts_with(".js:2:"), "{said}");
 }
 
 /// Android's bridge takes the wire's port from the activity only (a post

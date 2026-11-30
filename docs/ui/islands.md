@@ -106,6 +106,14 @@ mount(el, props, emit) -> { update(props), unmount() }   (both optional)
 - `children` of the `WebIsland` are the view's, inside the box: a script
   that only acts on its box (a tooltip, a drag handle; aio's `use=`
   actions) leaves them be.
+- The page names the script by where its `Island` was made
+  (`aio-island/src/chart.rs-L12.js`), with the script's own line numbers
+  (the bundle's line 5145 is line 5145): stacks, `ax logs`
+  (`src=aio-island/…:5145`), DevTools' sources and CPU profiles show that
+  name. A bundle's own
+  `//# sourceMappingURL` (esbuild `--sourcemap=inline`) stays in it, so
+  DevTools shows its sources; aio's wrapper shifts the columns of the
+  bundle's first line only.
 
 ### React components
 

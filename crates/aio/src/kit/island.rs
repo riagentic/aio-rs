@@ -32,6 +32,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::collections::HashSet;
+use std::panic::Location;
 use std::rc::Rc;
 
 /// An island's script, and how it mounts.
@@ -40,20 +41,26 @@ pub struct Island {
     src: &'static str,
     react: bool,
     sandbox: bool,
+    /// Where it was made: its script's name in the page.
+    at: &'static Location<'static>,
 }
 
 impl Island {
-    /// A script returning `mount(el, props, emit)`.
+    /// A script returning `mount(el, props, emit)`. The page names it by
+    /// where it was made (`aio-island/src/game.rs-L12.js`): stacks,
+    /// profiles and DevTools show that name and the script's own lines.
+    #[track_caller]
     pub const fn js(src: &'static str) -> Self {
-        Self { src, react: false, sandbox: false }
+        Self { src, react: false, sandbox: false, at: Location::caller() }
     }
 
     /// A React component (aio's `reactIsland`): a script returning
     /// `{ react, reactDomClient, component }` (React, `react-dom/client`, and
     /// the component or its module), all from the app's own bundle, so aio
     /// depends on no React. The component gets the props, and `emit`.
+    #[track_caller]
     pub const fn react(src: &'static str) -> Self {
-        Self { src, react: true, sandbox: false }
+        Self { src, react: true, sandbox: false, at: Location::caller() }
     }
 
     /// Run it in a sandboxed iframe of its own (see the module's Trust):
@@ -71,18 +78,21 @@ impl Island {
         format!("{:016x}", h.finish())
     }
 
-    /// The expression for its `mount`.
+    /// The expression for its `mount`: the script starts on the line it
+    /// is put on (its lines are the script's), and names it.
     fn module(&self) -> String {
-        let run = format!("(function(){{\n{}\n}})()", self.src);
-        if !self.react {
-            return run;
-        }
-        format!(
-            "((m) => {{ const C = m.component && m.component.default || m.component;\
-             return (el, props, emit) => {{ const root = m.reactDomClient.createRoot(el);\
-             const draw = (p) => root.render(m.react.createElement(C, Object.assign({{}}, p, {{ emit }})));\
-             draw(props); return {{ update: draw, unmount: () => root.unmount() }}; }}; }})({run})"
-        )
+        let run = format!("(function(){{{}\n}})()", self.src);
+        let run = match self.react {
+            false => run,
+            true => format!(
+                "((m) => {{ const C = m.component && m.component.default || m.component;\
+                 return (el, props, emit) => {{ const root = m.reactDomClient.createRoot(el);\
+                 const draw = (p) => root.render(m.react.createElement(C, Object.assign({{}}, p, {{ emit }})));\
+                 draw(props); return {{ update: draw, unmount: () => root.unmount() }}; }}; }})({run})"
+            ),
+        };
+        let file = self.at.file().replace('\\', "/");
+        format!("{run}\n//# sourceURL=aio-island/{}-L{}.js\n", file.trim_start_matches('/'), self.at.line())
     }
 }
 
