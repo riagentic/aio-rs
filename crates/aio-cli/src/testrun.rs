@@ -221,6 +221,20 @@ pub fn mutants_said(name: &str, code: Option<i32>) -> Result<String, String> {
     }
 }
 
+/// The build app `pkg`'s tests run from (`cargo test --no-run`, `video`:
+/// with aio's painter): its packages and its name for aio-rs.
+pub fn build(meta: &serde_json::Value, pkg: &crate::dev::Pkg, video: bool) -> Result<(Vec<String>, String), String> {
+    let found = meta["packages"].as_array().into_iter().flatten().find(|p| p["name"] == pkg.name.as_str());
+    let aio = found.and_then(aio_dep).ok_or(format!("{} doesn't depend on aio-rs", pkg.name))?;
+    let all = packages(meta, &pkg.dirs);
+    let built =
+        Command::new("cargo").args(args(&all, &aio, None, video)).arg("--no-run").args(crate::dev::layout()).status();
+    match built.map_err(|e| format!("can't run cargo: {e}"))?.success() {
+        true => Ok((all, aio)),
+        false => Err(format!("{}: the tests don't build", pkg.name)),
+    }
+}
+
 /// Run app `name`'s tests, `pass` to each test binary, a video of each UI
 /// test into `video`, `jobs` binaries at once.
 pub fn run(
@@ -243,15 +257,8 @@ pub fn run(
     }
     let meta = crate::dev::metadata()?;
     let pkg = crate::dev::locate(&meta, name)?;
-    let found = meta["packages"].as_array().into_iter().flatten().find(|p| p["name"] == pkg.name.as_str());
-    let aio = found.and_then(aio_dep).ok_or(format!("{} doesn't depend on aio-rs", pkg.name))?;
-    let all = packages(&meta, &pkg.dirs);
     crate::css::before(&pkg, "test")?;
-    let base = args(&all, &aio, None, video.is_some());
-    let built = Command::new("cargo").args(&base).arg("--no-run").args(crate::dev::layout()).status();
-    if !built.map_err(|e| format!("can't run cargo: {e}"))?.success() {
-        return Err(format!("{name}: the tests don't build"));
-    }
+    let (all, aio) = build(&meta, &pkg, video.is_some())?;
     let jobs = jobs(jobs_flag)?;
     let mut env: Vec<(&str, String)> = jobs.iter().map(|(n, _)| ("AIO_TEST_JOBS", n.to_string())).collect();
     if let Some(v) = video {

@@ -113,7 +113,8 @@ objects, and the patch's stub and link take ~0.4 s where they took
   priority (nice 10; Windows' below normal), linked beside the running
   binary, its patches untouched; a save stops it. A session that ends
   behind it (its window closed, `ax stop`, Ctrl-C, the terminal or console
-  closing) starts `ax dev <app> --warm` in the background, its words in
+  closing) starts `ax dev <app> --warm` in the background (that build,
+  then the one `ax test` runs), its words in
   the build folder's `aio/warm-<app>.log`. Either way the next `ax dev`
   launches what was built: ~0.35 s. With nothing changed since (its
   sources, manifests, the lock and every file the build read, as ax

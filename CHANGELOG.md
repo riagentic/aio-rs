@@ -596,6 +596,12 @@ version may break things.
   made before is kept (the installs need it), and each release build
   says what it costs, with the fix while the app has no users yet
   ([signing](docs/build/targets.md#identity-and-signing)).
+- `ax dev <app> --warm` (what `ax setup` and `ax create` run, and a
+  session that ends behind) builds what `ax test` runs too: aio-rs with
+  its test kit is another build of it, so a new app's first `ax test`
+  compiled aio-rs and its dependencies (35 s on 3 cores). Now it compiles
+  the app alone: 6.0 s for the template on 3 cores of a loaded machine,
+  under aio's 7.7 s.
 - `ax test` runs a library's doc tests only when its source may hold one
   (a code fence or a `doc = …` attribute): rustdoc's pass over a crate
   with none took 0.11 s of each warm run of the template's tests.

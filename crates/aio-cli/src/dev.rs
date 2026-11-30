@@ -1881,15 +1881,24 @@ fn fat_request(pkg: &Pkg, name: &str, stop: &Stop) -> Option<crate::hotpatch::Re
     })
 }
 
-/// `ax dev <app> --warm`: the fat build, so the next `ax dev` finds it done.
+/// `ax dev <app> --warm`: the fat build, so the next `ax dev` finds it
+/// done, then what `ax test` builds (aio-rs with its test kit: another
+/// build of it), so the first `ax test` compiles only the app (4.4 s for
+/// the template's, not 35 s).
 fn warm(pkg: &Pkg, name: &str, logs: Option<&Path>) -> Result<String, String> {
     let started = std::time::Instant::now();
     let (mut fat, mut patching) = (None, true);
     match dev_build(pkg, name, logs, &mut fat, &mut patching, &Stop::default()) {
-        Built::Bin(_) => Ok(format!(
-            "{name}: built for ax dev in {:.1} s: its next start is a launch",
-            started.elapsed().as_secs_f64()
-        )),
+        Built::Bin(_) => {
+            let tests = match crate::testrun::build(&metadata()?, pkg, false) {
+                Ok(_) => "ax dev and ax test".to_string(),
+                Err(e) => format!("ax dev ({e})"),
+            };
+            Ok(format!(
+                "{name}: built for {tests} in {:.1} s: its next start is a launch",
+                started.elapsed().as_secs_f64()
+            ))
+        }
         Built::Failed => Err(format!("{name}: the build failed (ax errors {name})")),
         Built::Stale => Ok(format!("{name}: stopped (a newer save)")),
     }

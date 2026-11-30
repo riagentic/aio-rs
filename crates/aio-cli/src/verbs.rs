@@ -84,7 +84,8 @@ goes on a nested display, not the person's, and opens no browser tab (auto);
 --watch=false (--no-watch): build and run it once; --watch=src/ui,assets:
 reload, patch and rebuild on changes there only (dirs of the app);
 --detach: the session in the background (logs/dev.out; ax stop ends it);
---warm: only the build ax dev starts from (ax create runs it in the background);
+--warm: only the builds ax dev starts from and ax test runs (ax create runs it
+in the background);
 --warm --pack <dir>: instead, the prebuilt files of its libraries into
 <dir>, from a build of their own (AIORT_PREBUILT_URL);
 --verbose: the app's log at debug; --title <t>: the window's title this run;
@@ -636,11 +637,12 @@ one's says its log and last versions, no state",
 shared runtime and wasm-bindgen (the web build's) prebuilt and checked, and
 lists the optional tools; each missing one with the command that gets it;
 exit 1 while a needed one is missing; --check: look only, fetch nothing;
-then, at a terminal, builds aio-rs and its dependencies as ax dev does,
-once for the machine (--warm: anywhere; on --aio's checkout, else this ax's
-release), so a new app's first ax dev builds only its own crates;
---build-cap 40G: ax's build folder kept under it (before each ax dev, start
-and build, the least recently used builds go; never today's); off: none",
+then, at a terminal, builds aio-rs and its dependencies as ax dev and ax test
+do, once for the machine (--warm: anywhere; on --aio's checkout, else this
+ax's release), so a new app's first ax dev and ax test build only its own
+crates; --build-cap 40G: ax's build folder kept under it instead of 20G
+(once a day before a build, the least recently used builds go; never
+today's); off: none",
     ),
     v(
         "upgrade",
