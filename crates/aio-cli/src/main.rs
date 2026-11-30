@@ -1147,6 +1147,16 @@ fn run(args: &[String]) -> Result<String, Fail> {
             let pass = pass.get(1..).unwrap_or_default();
             match (has("--android"), has("--mutants")) {
                 (false, false) => {
+                    // Its `ax testgen` table first: new names in it, stale ones said.
+                    if let Ok((lib, dir)) = app_lib(name) {
+                        match testgen::refresh(&lib, &dir, name) {
+                            Ok(Some(said)) => eprintln!("ax test: {said}"),
+                            Ok(None) => {}
+                            Err(e) => {
+                                eprintln!("ax test: {} not refreshed: {}", testgen::OUT, e.lines().next().unwrap_or(""))
+                            }
+                        }
+                    }
                     let tuning = (value("--pace"), value("--video-scheme"), value("--jobs"));
                     testrun::run(name, filter.first().copied(), pass, value("--video"), tuning)
                 }

@@ -472,7 +472,8 @@ ax test <app> [filter] [--video out] [--pace ms] [--video-scheme s] [--android] 
 
 The app's tests (`cargo test`), UI tests included, headless: no window on
 the screen. The app's build steps (`[build] css`, a stale
-`[build.islands]` bundle) run first.
+`[build.islands]` bundle) run first, and its [`ax testgen`](#ax-testgen)
+table is refreshed.
 
 | Arg, flag | Does |
 |---|---|
@@ -1505,6 +1506,15 @@ is `"row-1/DeleteButton"`). A test takes it with `mod ui_names;` and
 writes `ui.click(ui_names::SaveButton)`; after a UI change run it again,
 and a test naming a renamed element no longer compiles. Default `--out`:
 `tests/ui_names/mod.rs` in the app.
+
+`ax test` refreshes that table first, as a union: what its root (the
+`--root` it was written with) shows on fresh cells is added, and a name
+it doesn't show stays (a running window's screen may have it) while a
+string in the app's code still says its word (`Save` of `SaveButton`,
+`row` of `row-1`). A name with neither is stale, and said: dropped when no
+test uses it, else kept `#[deprecated]` so each use warns where it is
+(dropped, those tests would stop compiling) until the test or the app
+changes. The table is written only when that changed it.
 
 ### `ax tsgen`
 

@@ -216,6 +216,11 @@ version may break things.
   ([forms](docs/ui/forms.md#code-rules-refine-and-transform)).
 - `Form::changed(field!(name))`: the field differs from where it started
   (aio's `field.dirty`); `edited` says it was edited at all.
+- `ax test` refreshes the app's `ax testgen` table first, as a union: new
+  names its root shows on fresh cells are added, names from a running
+  window stay while the app's code still says them, and a stale name is
+  said: dropped when no test uses it, else deprecated so each use warns
+  ([ax testgen](docs/clients/ax.md#ax-testgen)).
 - `aio::kit::redux_devtools(on)`: a dev build's Redux DevTools bridge
   turned off at run time (aio's `disconnectReduxDevTools`), letting go of
   the extension, and on again from the state then
