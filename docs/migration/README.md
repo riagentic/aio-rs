@@ -819,42 +819,64 @@ The whole format, the home rules and what makes aio refuse a file:
 
 ### Installed users
 
-aio's updater doesn't install a port yet (aio 1.0.28's
-`src/build/ship.ts` and `src/server/updates-*.ts`):
-
-- it takes only its own manifest (`manifestVersion: 3`) signed over
-  `manifestCore()` by the key the install pinned; `ax release` writes
-  aio-rs's own, with its own keys;
-- and it leaves the rest of an update to the new build: it starts it with
-  `--__aio-relaunch-after=<pid>`, to wait for the old process to let go
-  of the home (a port doesn't read it), the new build confirms or rolls
-  back `data/update-pending.json`, and on a folder install (Windows) it
-  takes the first-boot token within 120 s or aio's helper puts the aio
-  app back.
-
-Nothing in aio's updater refuses a port as such: an `ax release` that
-also writes aio's manifest, signed with the aio app's key, and a port
-that takes aio's handover (the relaunch flag, the marker, the token) is
-planned, so aio's own update prompt moves its users. Until then:
-
-| Install | How |
-|---|---|
-| Android | an update: the port's APK installs over aio's (aio's application id and key, a higher version) and its first start takes aio's data ([targets](../build/targets.md#over-aios-apk-a-ports-upgrade)) |
-| Desktop (AppImage, Windows, macOS) | a reinstall that keeps the data, below |
+aio's own updater moves an installed aio app's users to its port: the
+next update they take, from the update prompt or `updates.auto`, is the
+port, on the same data, with aio's rollback if it never comes up.
 
 1. Build the port with `[app] port_of = "<appId>"` (and the aio app's
    `[home]` rules and `[data] store`): it finds the installed app's home
-   as aio does and opens its `state.db` as it is.
-2. Tell the aio app's users: a last aio release whose `notes` (shown in
-   aio's update prompt) name the port's download.
-3. A user quits the aio app (both take `<home>/.aio-instance.lock`: the
-   port won't start beside it), installs the port and starts it. Its
-   first boot replays aio's journal tail and runs each cell's `#[on_aio]`
-   ([data](data.md#the-apps-side)). Then the aio app goes: `am remove
-   <app>` removes the program and keeps the data, as deleting its
-   AppImage does.
-4. From then on the port updates itself: `[updates]`, `ax release`
-   ([release](../build/release.md)).
+   as aio does and opens its `state.db` as it is. ax builds a port with
+   the shell's `port` feature: the part that takes aio's handover.
+2. `ax release <app> --aio-key <aio key file>` (the aio app's release
+   key, `aio ship keygen`'s JSON) lays out, beside the port's own
+   release, `aio/<channel>/`: the port as aio's updater takes it and
+   `<os>-<arch>.json` in aio's format 3, signed by that key, with the
+   cells it reads as aio's data gate reads them. `--appimage` for an
+   AppImage install, `--windows` for a Windows one.
+3. Upload `aio/<channel>/` where the aio app's `updates.source` points,
+   files before the manifest, as `aio ship` would.
+
+| aio install | What aio's updater installs |
+|---|---|
+| Linux binary | the port's binary, as a new version beside the old one in `old/<version>/` |
+| Linux AppImage | the port's AppImage (`--appimage`) |
+| Windows folder (the zip, or the one-click `.exe`'s `%LOCALAPPDATA%\aio-sfx`) | the port as aio's folder: `<appId>.exe`, `run.bat`, its own runtime if it bundles one (`windows-x86_64.electron-zip.json`) |
+| Android | the port's APK over aio's (aio's application id and key, a higher version; [targets](../build/targets.md#over-aios-apk-a-ports-upgrade)) |
+| macOS `.app` | not yet: aio's update there is a sealed `.app.tar.gz`; a reinstall that keeps the data, below |
+
+What the port does with aio's handover, as an aio build does:
+
+- `--__aio-relaunch-after=<pid>`: it waits for the aio build to let go
+  of the home (30 s), then starts;
+- `data/update-pending.json`: each boot is counted; the window's first
+  load (a server: its cells open; a CLI: its start) confirms it, deletes
+  the marker and records the installed digest in `update-trust.json`;
+- a third boot that never came that far puts the aio build back (its file,
+  link or folder), writes `update-failed.json`, and aio, started again,
+  says it rolled back and doesn't offer that release again;
+- Windows: the port claims aio's `update-first-boot.json` (aio's helper
+  puts the aio app back if no build does within 120 s), a folder is put
+  back by a hidden helper once the port has exited, which starts aio
+  again, and a one-click install's `.aio-sfx-version` names the port, so
+  the old `.exe` opened again opens the port instead of its payload;
+- asked `--aio-electron-runtime`, it names the Electron it starts from,
+  so aio fetches it into the shared store before the swap.
+
+Proven end to end with aio 1.0.28's `examples/updates` on Linux (a
+binary install) and Windows (a folder install under `aio-sfx`): the
+data kept, a port that never comes up rolled back to the aio build, and
+the next release installed and confirmed.
+
+**macOS, or by hand.** A user quits the aio app (both take
+`<home>/.aio-instance.lock`: the port won't start beside it), installs
+the port and starts it. Its first boot replays aio's journal tail and
+runs each cell's `#[on_aio]` ([data](data.md#the-apps-side)). Then the
+aio app goes: `am remove <app>` removes the program and keeps the data.
+A last aio release whose `notes` (shown in aio's update prompt) name the
+port's download tells them.
+
+From then on the port updates itself: `[updates]`, `ax release`
+([release](../build/release.md)).
 
 Back: the aio app's last release, installed again, opens the file the
 port wrote, as long as the port's cells kept aio's versions (a newer one
@@ -891,8 +913,9 @@ Details: [wire](wire.md).
 - [ ] Every aio test has its aio-rs test (`Handle`, `TestCells`, `TestUi`).
 - [ ] The port opens a copy of real aio data, and the aio app opens it back
       afterwards.
-- [ ] Installed users have a way over: the APK over aio's, or the
-      reinstall [above](#installed-users) announced in a last aio release.
+- [ ] Installed users have a way over: `ax release --aio-key` published
+      to the aio app's channel, the APK over aio's, or on macOS the
+      reinstall [above](#installed-users).
 - [ ] Measured against the aio app on the same machine: keypress to paint, CPU,
       memory, start time. The port is not done while it is slower.
 - [ ] `ax lint` clean; `ax build <app> --smoke` passes.

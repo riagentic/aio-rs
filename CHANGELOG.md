@@ -157,10 +157,18 @@ version may break things.
   calls, a one-object method argument kept as a `#[data]` struct so aio's
   pages, `am dispatch` and aio's journal still fit, selectors with
   arguments, every `am` flag with another `ax` form, and how an
-  installed aio app's users move to its port: an Android port's APK
-  installs over aio's; aio's updater doesn't install a port yet (a bridge
-  is planned), so desktop users reinstall and keep their data
+  installed aio app's users move to its port (below)
   ([migration](docs/migration/README.md#installed-users)).
+- aio's own updater installs an aio app's port: `ax release <app>
+  --aio-key <aio key file>` also lays the port out as the aio app's
+  release (`aio/<channel>/`: aio's signed format-3 manifest, the data its
+  cells read, a Windows port as aio's folder), and a port (ax turns on
+  the shell's new `port` feature) takes aio's handover as an aio build
+  does: the relaunch wait, the boot count of `update-pending.json`, the
+  confirm, the rollback to the aio build after two boots that never came
+  up, Windows' first-boot token and one-click stamp, and the answer to
+  `--aio-electron-runtime`. Proven with aio 1.0.28 on Linux and Windows,
+  a rollback included; a macOS `.app` install still moves by a reinstall.
 - docs/aio-vs-aio-rs.md names where aio is still ahead, with numbers and
   the plan that closes each: build times, the web page's size, setup,
   build files and API stability; `scripts/numbers` measures aio-rs's side
