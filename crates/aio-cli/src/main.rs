@@ -1694,6 +1694,9 @@ fn run(args: &[String]) -> Result<String, Fail> {
             if let Some(f) = still.iter().find(|f| has(f)) {
                 return Err(usage(format!("{f} shapes one picture, not a video: leave it out with --video")));
             }
+            if has("--wait") {
+                return Err(usage("--wait is how long one picture may take: a video takes the frames as they come"));
+            }
             let until = match value("--duration") {
                 Some(s) => Some(
                     s.parse()
@@ -1729,7 +1732,8 @@ fn run(args: &[String]) -> Result<String, Fail> {
             let tol = shot::tolerance(value("--threshold"), value("--max-diff"))?;
             let size = value("--size").map(shot::size).transpose()?;
             let at = reach(&t)?;
-            shot::run(&out, (&at, window()?), (value("--selector"), has("--full"), size), base, tol, json)
+            let within = value("--wait").map(|_| wait()).transpose()?.unwrap_or(cdp::WAIT);
+            shot::run(&out, (&at, window()?, within), (value("--selector"), has("--full"), size), base, tol, json)
         }
         ("profile", [app, secs @ ..]) if secs.len() <= 1 => {
             let span = match secs.first() {

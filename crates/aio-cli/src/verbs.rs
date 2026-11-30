@@ -347,9 +347,10 @@ the links open to its cell",
     ),
     v(
         "shot",
-        "shot <app> [file] [--cdp port] [--window n] [--check base] [--update base] [--threshold n] [--max-diff r] [--selector css] [--full] [--size WxH] [--video file] [--duration s] [--markers]",
+        "shot <app> [file] [--wait s] [--cdp port] [--window n] [--check base] [--update base] [--threshold n] [--max-diff r] [--selector css] [--full] [--size WxH] [--video file] [--duration s] [--markers]",
         "a PNG of the app's window (default <id>-<time>.png; --json: {file,
-bytes, width, height}), over the DevTools
+bytes, width, height}), once it painted (--wait: a frame waited for up
+to s seconds, 10 by default), over the DevTools
 protocol (the own door of ax start's and ax dev's builds: no flag; --cdp port, else AIORT_CDP,
 else the port a launch with --cdp opened, when there is one);
 --check: exit 1 unless it looks like base (a channel may move --threshold,

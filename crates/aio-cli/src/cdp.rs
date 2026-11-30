@@ -405,7 +405,7 @@ pub(crate) mod tests {
     /// A fake CDP endpoint on loopback: `GET /json` lists one app page and a
     /// DevTools page, and its socket answers each method from `answers`
     /// (an `{"error": …}` one as the protocol's error), after an event and
-    /// the answer's own `$events`.
+    /// the answer's own `$events`, `$delay` ms late.
     pub(crate) async fn endpoint(answers: Answers) -> u16 {
         endpoint_on(tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap(), answers)
     }
@@ -456,11 +456,14 @@ pub(crate) mod tests {
                         {
                             w.send(Message::text(e.to_string())).await.unwrap();
                         }
+                        if let Some(ms) = a.as_object_mut().and_then(|a| a.remove("$delay")) {
+                            tokio::time::sleep(Duration::from_millis(ms.as_u64().unwrap_or(0))).await;
+                        }
                         let reply = match a.get("error") {
                             Some(e) => json!({ "id": m["id"], "error": { "message": e } }),
                             None => json!({ "id": m["id"], "result": a }),
                         };
-                        w.send(Message::text(reply.to_string())).await.unwrap();
+                        _ = w.send(Message::text(reply.to_string())).await;
                     }
                 });
             }

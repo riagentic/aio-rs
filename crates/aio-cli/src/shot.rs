@@ -9,6 +9,7 @@
 use crate::pixels::Image;
 use aio::serde_json::json;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// How far two shots may differ and still be the same.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -74,16 +75,18 @@ pub enum Baseline<'a> {
 }
 
 /// The app's window as a PNG, once it painted (two animation frames: the
-/// second runs after a frame was committed); `selector`: one element of it,
-/// as the page measures it; `full`: the whole page, past the viewport;
-/// `size`: laid out at that size for the shot, then as it was.
+/// second runs after a frame was committed), each answer waited for up to
+/// `within`; `selector`: one element of it, as the page measures it;
+/// `full`: the whole page, past the viewport; `size`: laid out at that
+/// size for the shot, then as it was.
 async fn capture(
-    (at, window): (&crate::cdp::Reach, usize),
+    (at, window, within): (&crate::cdp::Reach, usize, Duration),
     selector: Option<&str>,
     full: bool,
     size: Option<(u32, u32)>,
 ) -> Result<Vec<u8>, String> {
     let mut s = crate::cdp::window(at, window).await?;
+    s.wait = within;
     let Some((width, height)) = size else { return frame(&mut s, selector, full).await };
     let metrics = json!({ "width": width, "height": height, "deviceScaleFactor": 0, "mobile": false });
     s.call("Emulation.setDeviceMetricsOverride", metrics).await?;
@@ -143,16 +146,21 @@ pub fn said(file: &Path, png: &[u8], did: &str) -> String {
         .to_string()
 }
 
-/// Take the shot into `out`, then check or record it; `json`: [`said`].
+/// Take the shot of window `at.1` into `out`, a frame waited for up to
+/// `at.2`, then check or record it; `json`: [`said`].
 pub fn run(
     out: &Path,
-    at: (&crate::cdp::Reach, usize),
+    at: (&crate::cdp::Reach, usize, Duration),
     (selector, full, size): (Option<&str>, bool, Option<(u32, u32)>),
     base: Baseline,
     tol: Tolerance,
     json: bool,
 ) -> Result<String, String> {
-    let png = aio::rt().block_on(capture(at, selector, full, size))?;
+    let late = |e: String| match e.contains(crate::cdp::NO_ANSWER) {
+        true => format!("the window gave no frame within {:?} (a slower one needs --wait <s>)", at.2),
+        false => e,
+    };
+    let png = aio::rt().block_on(capture(at, selector, full, size)).map_err(late)?;
     let say = |file: &Path, did: &str, line: String| if json { said(file, &png, did) } else { line };
     let write = |p: &Path| std::fs::write(p, &png).map_err(|e| format!("{}: {e}", p.display()));
     match base {
@@ -250,39 +258,46 @@ mod tests {
         let port = &crate::cdp::Reach::Port(aio::rt().block_on(crate::cdp::tests::endpoint(answers)));
         let d = tempfile::tempdir().unwrap();
         let (out, base) = (d.path().join("now.png"), d.path().join("base.png"));
-        let t = tolerance(None, None).unwrap();
-        assert!(run(&out, (port, 0), (None, false, None), Baseline::None, t, false).unwrap().starts_with("wrote"));
+        let (t, at) = (tolerance(None, None).unwrap(), (port, 0, crate::cdp::WAIT));
+        assert!(run(&out, at, (None, false, None), Baseline::None, t, false).unwrap().starts_with("wrote"));
         assert_eq!(std::fs::read(&out).unwrap(), png);
-        assert!(
-            run(&out, (port, 0), (None, false, None), Baseline::Check(&base), t, false)
-                .unwrap_err()
-                .contains("--update")
-        );
-        assert!(
-            run(&out, (port, 0), (None, false, None), Baseline::Update(&base), t, false)
-                .unwrap()
-                .starts_with("recorded")
-        );
-        let e = run(&out, (port, 1), (None, false, None), Baseline::None, t, false).unwrap_err();
+        assert!(run(&out, at, (None, false, None), Baseline::Check(&base), t, false).unwrap_err().contains("--update"));
+        assert!(run(&out, at, (None, false, None), Baseline::Update(&base), t, false).unwrap().starts_with("recorded"));
+        let e = run(&out, (port, 1, crate::cdp::WAIT), (None, false, None), Baseline::None, t, false).unwrap_err();
         assert!(e.contains("no window 1: the app has 1"), "a window that is not there: {e}");
-        assert!(
-            run(&out, (port, 0), (None, false, None), Baseline::Check(&base), t, false).unwrap().starts_with("matches")
-        );
-        assert!(
-            run(&out, (port, 0), (None, false, Some((390, 844))), Baseline::None, t, false)
-                .unwrap()
-                .starts_with("wrote")
-        );
+        assert!(run(&out, at, (None, false, None), Baseline::Check(&base), t, false).unwrap().starts_with("matches"));
+        assert!(run(&out, at, (None, false, Some((390, 844))), Baseline::None, t, false).unwrap().starts_with("wrote"));
         // --json: the file, its bytes and pixels (its header's).
         let said: serde_json::Value =
-            serde_json::from_str(&run(&out, (port, 0), (None, false, None), Baseline::None, t, true).unwrap()).unwrap();
+            serde_json::from_str(&run(&out, at, (None, false, None), Baseline::None, t, true).unwrap()).unwrap();
         assert_eq!((said["bytes"].as_u64(), said["did"].as_str()), (Some(png.len() as u64), Some("wrote")));
         assert_eq!(
             (said["width"].as_u64(), said["height"].as_u64(), said["file"].as_str()),
             (Some(4), Some(4), out.to_str())
         );
         std::fs::write(&base, aio_config::icon::png(&img(4, 4, [200, 9, 9, 255]).px, 4, 4)).unwrap();
-        let e = run(&out, (port, 0), (None, false, None), Baseline::Check(&base), t, false).unwrap_err();
+        let e = run(&out, at, (None, false, None), Baseline::Check(&base), t, false).unwrap_err();
         assert!(e.contains("16 of 16 pixels differ") && e.contains("now.png"), "{e}");
+    }
+
+    /// A frame slower than the wait (a busy 3D scene under software
+    /// rendering) fails naming --wait, and is waited for with more.
+    #[test]
+    fn a_frame_slower_than_its_wait_says_how_to_wait_longer() {
+        let png = aio_config::icon::png(&img(4, 4, [9, 9, 9, 255]).px, 4, 4);
+        use base64::Engine;
+        let data = base64::engine::general_purpose::STANDARD.encode(&png);
+        let answers = crate::cdp::tests::Answers::from([
+            ("Page.captureScreenshot".into(), json!({ "data": data, "$delay": 600 })),
+            ("Runtime.evaluate".into(), json!({ "result": { "value": true } })),
+        ]);
+        let port = &crate::cdp::Reach::Port(aio::rt().block_on(crate::cdp::tests::endpoint(answers)));
+        let d = tempfile::tempdir().unwrap();
+        let out = d.path().join("now.png");
+        let (t, shape) = (tolerance(None, None).unwrap(), (None, false, None));
+        let at = |ms| (port, 0, Duration::from_millis(ms));
+        let e = run(&out, at(200), shape, Baseline::None, t, false).unwrap_err();
+        assert_eq!(e, "the window gave no frame within 200ms (a slower one needs --wait <s>)");
+        assert!(run(&out, at(5000), shape, Baseline::None, t, false).unwrap().starts_with("wrote"), "waited for");
     }
 }

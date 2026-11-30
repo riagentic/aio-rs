@@ -587,6 +587,10 @@ version may break things.
 - A keydown with no key (a plain `Event`, as some scripts and autofill send)
   threw in the page's typing script (`e.key is not iterable`).
 
+- `ax shot` gave up on a frame after 10 s with only "CDP
+  Page.captureScreenshot: no answer in 10s" (a busy 3D scene under
+  software rendering takes 10-20 s): `--wait <s>` waits longer, as `ax
+  eval`'s, and a slower frame's error names it.
 - `ax trigger` failed with "CDP …: no answer in 10s" (exit 1) when the
   page took long to run or paint what a click started, though the click
   had landed: an agent retried it and did it twice. A delivered action

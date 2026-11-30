@@ -1307,7 +1307,7 @@ finds the other one's.
 ### `ax shot`
 
 ```text
-ax shot <app> [file] [--cdp port] [--window n] [--check base] [--update base] [--threshold n] [--max-diff r] [--selector css] [--full] [--size WxH] [--video file] [--duration s] [--markers]
+ax shot <app> [file] [--wait s] [--cdp port] [--window n] [--check base] [--update base] [--threshold n] [--max-diff r] [--selector css] [--full] [--size WxH] [--video file] [--duration s] [--markers]
 ```
 
 A PNG of the window (default `<id>-<time>.png`), at rest: a CSS transition
@@ -1319,6 +1319,7 @@ clock), then the video's `{file, bytes, frames, seconds, t0, markers}`.
 
 | Flag | Does |
 |---|---|
+| `--wait s` | wait up to `s` seconds for the frame (10: a slower one, a busy 3D scene under software rendering, fails saying so) |
 | `--check base` | exit 1 unless it looks like `base` |
 | `--threshold n` | how far a channel may move and still match (2) |
 | `--max-diff r` | the share of pixels that may differ (0) |
