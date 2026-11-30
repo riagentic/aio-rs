@@ -7,11 +7,12 @@
 //! library ran as code (`.refine`, `.transform`) is a typed Rust step on
 //! the field ([`Schema::before`], [`Schema::after`]) or on the whole value
 //! ([`Schema::check`], [`Schema::then`]).
-use super::forms::{FieldOf, Problems};
+use super::forms::FieldOf;
 use super::pattern::Pattern;
 use super::schema::{Parse, ParseFn, Rule, Schema};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Mutex;
@@ -515,25 +516,38 @@ type Said = (Option<&'static str>, Fail);
 fn object(d: &Doc, c: &Check, m: &Map<String, Value>) -> (Map<String, Value>, Vec<Said>) {
     let (mut out, mut bad) = (Map::new(), vec![]);
     for (name, f) in &c.props {
-        let given = m.get(*name);
-        match read(d, f, given.cloned().unwrap_or(Value::Null)) {
+        match prop(d, c, name, f, m.get(*name)) {
             Err(e) => bad.push((Some(*name), e)),
-            // Required but nullable (Zod's `.nullable()`): an empty input is its null.
-            Ok(None) if c.required.iter().any(|r| r == name) && given.is_some() && f.nullable(d) => {
-                out.insert(name.to_string(), Value::Null);
-            }
-            Ok(None) if c.required.iter().any(|r| r == name) => {
-                let own = match c.says.as_ref().and_then(|s| s.get("required")) {
-                    Some(Value::String(s)) => Some(s.clone()),
-                    Some(by) => by.get(*name).and_then(Value::as_str).map(str::to_string),
-                    None => None,
-                };
-                bad.push((Some(*name), (own.unwrap_or_else(|| said(f, "required", "Required".into())), 1)));
-            }
-            Ok(None) => {}
             Ok(Some(v)) => _ = out.insert(name.to_string(), v),
+            Ok(None) => {}
         }
     }
+    rest(d, c, m, &mut out, &mut bad);
+    (out, bad)
+}
+
+/// Field `name` (rule `f`) of object `c`, `given` or not: its value (none:
+/// left out), or its problem (pure).
+fn prop(d: &Doc, c: &Check, name: &str, f: &Check, given: Option<&Value>) -> Result<Option<Value>, Fail> {
+    let required = c.required.iter().any(|r| r == name);
+    match read(d, f, given.cloned().unwrap_or(Value::Null))? {
+        // Required but nullable (Zod's `.nullable()`): an empty input is its null.
+        None if required && given.is_some() && f.nullable(d) => Ok(Some(Value::Null)),
+        None if required => {
+            let own = match c.says.as_ref().and_then(|s| s.get("required")) {
+                Some(Value::String(s)) => Some(s.clone()),
+                Some(by) => by.get(name).and_then(Value::as_str).map(str::to_string),
+                None => None,
+            };
+            Err((own.unwrap_or_else(|| said(f, "required", "Required".into())), 1))
+        }
+        v => Ok(v),
+    }
+}
+
+/// What object `c` says beside its fields: required names it hasn't,
+/// the other keys, how many there are (pure).
+fn rest(d: &Doc, c: &Check, m: &Map<String, Value>, out: &mut Map<String, Value>, bad: &mut Vec<Said>) {
     for r in c.required.iter().filter(|r| !c.props.iter().any(|(n, _)| n == r) && !m.contains_key(*r)) {
         bad.push((None, (said(c, "required", format!("{r}: Required")), 1)));
     }
@@ -558,7 +572,6 @@ fn object(d: &Doc, c: &Check, m: &Map<String, Value>) -> (Map<String, Value>, Ve
     if let Some(l) = c.max_props.filter(|l| n > *l) {
         bad.push((None, (said(c, "maxProperties", format!("At most {l} entries")), 2)));
     }
-    (out, bad)
 }
 
 fn date(s: &str) -> bool {
@@ -657,14 +670,6 @@ impl Doc {
     fn form(&self) -> &Check {
         form_of(&self.defs)
     }
-
-    /// `values` (the form's, as JSON) read: each field that passed, and
-    /// every problem, on the field by its Rust name (pure).
-    fn parse(&self, values: &Value) -> (Map<String, Value>, Problems) {
-        let empty = Map::new();
-        let (out, bad) = object(self, self.form(), values.as_object().unwrap_or(&empty));
-        (out, bad.into_iter().map(|(n, (m, _))| (n.map_or("", rust_name), m)).collect())
-    }
 }
 
 /// One field's step before or after the JSON Schema's checks: its JSON name, and the step.
@@ -712,32 +717,48 @@ impl<T: Clone + PartialEq + Serialize + 'static, O: DeserializeOwned + 'static> 
         let fields: Rc<[&'static str]> = doc.form().props.iter().map(|(n, _)| *n).collect();
         let build = Rc::new(move |before: &[Step], after: &[Step]| -> ParseFn<T, O> {
             let (doc, before, after) = (doc.clone(), before.to_vec(), after.to_vec());
+            // Each field's input and what came of it: a field not edited
+            // since is not read again (a keystroke reads one field).
+            let seen = RefCell::new(HashMap::<&'static str, (Option<Value>, Result<Option<Value>, String>)>::new());
             Rc::new(move |p: &mut Parse<T>| {
-                let mut values = serde_json::to_value(p.values()).unwrap_or_default();
-                let mut bad: Problems = vec![];
-                let run = |steps: &[Step], at: &mut Value, bad: &mut Problems| {
-                    for (name, step) in steps {
-                        let field = rust_name(name);
-                        let Some(slot) = at.get_mut(*name).filter(|_| bad.iter().all(|b| b.0 != field)) else {
-                            continue;
-                        };
-                        match step(slot.take()) {
-                            Ok(v) => *slot = v,
-                            Err(m) => bad.push((field, m)),
+                let values = serde_json::to_value(p.values()).unwrap_or_default();
+                let empty = Map::new();
+                let m = values.as_object().unwrap_or(&empty);
+                let form = doc.form();
+                let (mut out, mut bad) = (Map::new(), vec![]);
+                let mut seen = seen.borrow_mut();
+                for (name, f) in &form.props {
+                    let given = m.get(*name);
+                    let done = match seen.get(name).filter(|(was, _)| was.as_ref() == given) {
+                        Some((_, done)) => done.clone(),
+                        None => {
+                            let steps = |all: &[Step], v: Option<Value>| {
+                                all.iter()
+                                    .filter(|(n, _)| n == name)
+                                    .try_fold(v, |v, (_, step)| v.map(&**step).transpose())
+                            };
+                            let done = steps(&before, given.cloned()).and_then(|v| {
+                                let v = prop(&doc, form, name, f, v.as_ref()).map_err(|(m, _)| m)?;
+                                steps(&after, v)
+                            });
+                            seen.insert(name, (given.cloned(), done.clone()));
+                            done
                         }
+                    };
+                    match done {
+                        Err(m) => bad.push((rust_name(name), m)),
+                        Ok(Some(v)) => _ = out.insert(name.to_string(), v),
+                        Ok(None) => {}
                     }
-                };
-                run(&before, &mut values, &mut bad);
-                let (out, found) = doc.parse(&values);
-                let found: Problems = found.into_iter().filter(|f| bad.iter().all(|b| b.0 != f.0)).collect();
-                bad.extend(found);
-                let mut out = Value::Object(out);
-                run(&after, &mut out, &mut bad);
+                }
+                let mut whole = vec![];
+                rest(&doc, form, m, &mut out, &mut whole);
+                bad.extend(whole.into_iter().map(|(n, (m, _))| (n.map_or("", rust_name), m)));
                 if !bad.is_empty() {
                     bad.into_iter().for_each(|(n, m)| p.problem(n, m));
                     return None;
                 }
-                serde_json::from_value(out).map_err(|e| p.problem("", e.to_string())).ok()
+                serde_json::from_value(Value::Object(out)).map_err(|e| p.problem("", e.to_string())).ok()
             })
         });
         Ok(Self::read(Json { build, fields, before: vec![], after: vec![] }))
@@ -791,6 +812,7 @@ impl<T: Clone + PartialEq + Serialize + 'static, O: DeserializeOwned + 'static> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::kit::Problems;
     use serde_json::json;
 
     /// A schema read, its parse as a whole.
@@ -802,7 +824,8 @@ mod tests {
 
     impl Fields {
         fn parse(&self, v: &Value) -> Result<Value, Problems> {
-            let (out, bad) = self.0.parse(v);
+            let (out, bad) = object(&self.0, self.0.form(), v.as_object().unwrap());
+            let bad: Problems = bad.into_iter().map(|(n, (m, _))| (n.map_or("", rust_name), m)).collect();
             if bad.is_empty() { Ok(Value::Object(out)) } else { Err(bad) }
         }
     }
@@ -1078,7 +1101,7 @@ mod tests {
             let d = doc(&p["schema"].to_string()).unwrap_or_else(|e| panic!("{lib} {field}: {e}"));
             for case in p["cases"].as_array().unwrap() {
                 let (v, ok) = (&case[0], case[1].as_bool().unwrap());
-                let (_, bad) = d.parse(&json!({ field: v }));
+                let (_, bad) = object(&d, d.form(), json!({ field: v }).as_object().unwrap());
                 let at = format!("{lib} {field} {v}");
                 if bad.is_empty() != ok && !ON_PURPOSE.contains(&at.as_str()) {
                     out.push(format!("{at}: library {ok}, aio-rs {bad:?}"));
@@ -1188,7 +1211,7 @@ mod tests {
         let bad = Join { name: "   ".into(), age: "35".into(), ..v.clone() };
         assert_eq!(
             join().parse(&bad).unwrap_err(),
-            vec![("name", "At least 1 character".to_string()), ("age", "An even number".into())],
+            vec![("age", "An even number".to_string()), ("name", "At least 1 character".into())],
             "trimmed before its check; refined after, said with the others"
         );
         let differ = Join { pw2: "x".into(), ..v.clone() };
@@ -1199,6 +1222,34 @@ mod tests {
             vec![("age", "A number".to_string())],
             "the object's rule once the fields pass"
         );
+    }
+
+    /// A field not edited since is not read again, nor its steps run.
+    #[test]
+    fn only_the_edited_field_is_read_again() {
+        use super::super::schema::rule;
+        let runs = Rc::new(std::cell::Cell::new(0));
+        let r = runs.clone();
+        let s = join().after(crate::field!(pw), rule::<String>().check(move |_| (r.set(r.get() + 1), true).1, "never"));
+        let mut v = Join {
+            name: "Ada".into(),
+            age: "36".into(),
+            tags: "a".into(),
+            pw: "12345678".into(),
+            pw2: "12345678".into(),
+            ..Default::default()
+        };
+        assert!(s.parse(&v).is_ok());
+        v.age = "38".into();
+        assert!(s.parse(&v).is_ok());
+        assert_eq!(runs.get(), 1, "pw was read once");
+        v.pw = "abcdefgh".into();
+        assert_eq!(
+            s.parse(&v).unwrap_err(),
+            vec![("pw2", "The passwords differ".to_string())],
+            "the object's rule sees every field"
+        );
+        assert_eq!(runs.get(), 2);
     }
 
     #[test]

@@ -123,6 +123,9 @@ type Check<T, O> = Rc<dyn Fn(&T) -> Result<O, Problems>>;
 pub struct Form<T: 'static, O: 'static = T> {
     state: Signal<State<T>>,
     check: Signal<Check<T, O>>,
+    /// The problems with the values now: checked once per change, however
+    /// many holes show an error.
+    now: Memo<Problems>,
 }
 
 impl<T, O> Clone for Form<T, O> {
@@ -138,7 +141,9 @@ impl<T: Clone + PartialEq + 'static, O: 'static> Form<T, O> {
     pub(super) fn made(initial: impl FnOnce() -> T, check: Check<T, O>) -> Self {
         let state = signal(|| State::new(initial()));
         let check = signal(|| check);
-        Self { state, check }
+        let values = memo(move || state.with(|s| s.values.clone()));
+        let now = memo(move || values.with(|v| check.with_untracked(|c: &Check<T, O>| c(v)).err().unwrap_or_default()));
+        Self { state, check, now }
     }
 
     /// The problems with `v` (none: it parses).
@@ -183,9 +188,8 @@ impl<T: Clone + PartialEq + 'static, O: 'static> Form<T, O> {
     }
 
     fn own(&self, field: &'static str) -> Option<String> {
-        let s = self.state.read();
-        let now = self.problems(&s.values);
-        now.into_iter().find(|(f, _)| *f == field).map(|(_, m)| m).or_else(|| s.late.get(field).cloned())
+        let mine = self.now.with(|p| p.iter().find(|(f, _)| *f == field).map(|(_, m)| m.clone()));
+        mine.or_else(|| self.state.read().late.get(field).cloned())
     }
 
     /// `field`'s error, once it was left or a submit was tried.
@@ -205,7 +209,7 @@ impl<T: Clone + PartialEq + 'static, O: 'static> Form<T, O> {
     /// No problem, and no waiting rule still running or refusing.
     pub fn valid(&self) -> bool {
         let s = self.state.read();
-        self.problems(&s.values).is_empty() && s.late.is_empty() && s.checking.is_empty()
+        self.now.with(Vec::is_empty) && s.late.is_empty() && s.checking.is_empty()
     }
 
     pub fn checking(&self, field: &'static str) -> bool {

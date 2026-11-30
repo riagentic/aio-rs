@@ -461,6 +461,10 @@ version may break things.
 - **Breaking:** `aio::paths::FLAGS` is `[&str; 22]`: aio's updater's
   `--__aio-relaunch-after=` is a launch flag a port takes (an app's own
   parser never sees it). `&aio::paths::FLAGS[..]` fits either.
+- A form checks its values once per change, not once per hole that shows
+  an error, and a `Schema::json` reads again only the fields that changed:
+  a keystroke in a 40-field form of email patterns, every error shown,
+  took 850 µs and takes 20 µs (release, best of 3).
 - A form's email check (`Rule::email`, `format: "email"` with no
   `pattern`) is Valibot's: dot-separated words `@` a host whose last
   label is two letters or more. `a@b.c`, `.a@x.io` and `a..b@x.io`

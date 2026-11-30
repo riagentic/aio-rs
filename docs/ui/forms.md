@@ -169,9 +169,10 @@ the values parse into), which is `Copy`: move it into every handler.
 
 ## Rules
 
-One function holds every rule. It runs on the values each time a hole
-that shows an error asks, so keep it cheap (string checks, comparisons, a
-regex built once).
+One function holds every rule. It runs once each time the values change,
+however many holes show an error, so keep it cheap (string checks,
+comparisons, a regex built once). A `Schema::json` reads again only the
+fields that changed (and the rules on the whole value).
 
 - **The first problem per field wins.** Push a field's own rules before
   rules across fields, so "A name, please" shows before "Names differ".
@@ -525,7 +526,7 @@ assert_eq!(schema().parse(&v), Ok(Member { name: "Ada".into(), age: 36, tags, pw
 let bad = Join { name: "  ".into(), age: "35".into(), ..v.clone() };
 assert_eq!(
     schema().parse(&bad).unwrap_err(),
-    [("name", "At least 1 character".to_string()), ("age", "An even number".into())]
+    [("age", "An even number".to_string()), ("name", "At least 1 character".into())]
 );
 let differ = Join { pw2: "x".into(), ..v };
 assert_eq!(schema().parse(&differ).unwrap_err(), [("pw2", "The passwords differ".to_string())]);
