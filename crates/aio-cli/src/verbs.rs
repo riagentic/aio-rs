@@ -66,8 +66,11 @@ folder (this machine only), Cargo.lock following; all or nothing; a
 move to an aio-rs that removed what the app uses (a path or use that
 resolves to it) is refused, each use named (file:line: item, from the
 releases' API listings), nothing changed (--force: moved all the same;
-a call on a value, or an item gone hidden, is said); <app>: its name or
-folder, left out inside it",
+a call on a value, or an item gone hidden, is said); then what the
+releases it crosses changed is rewritten in the app's code where it is
+mechanical, a TODO line naming the release's migration page left above
+each use that isn't (each said; ax lint --from --fix --dry: the diff
+first); <app>: its name or folder, left out inside it",
     ),
     v(
         "dev",
@@ -201,7 +204,7 @@ start it; refuses an APK older than the sources (--build: build first);
     ),
     v(
         "lint",
-        "lint [dir|app] [--json] [--no-hints] [--no-clippy] [--safe-fix] [--fix] [--from version] [--tests]",
+        "lint [dir|app] [--json] [--no-hints] [--no-clippy] [--safe-fix] [--fix [--dry]] [--from [version]] [--tests]",
         "what types can't check: credentials, impure methods, hooks,
 a11y, cell ids, plus clippy (exit 1: errors; `ax lint --help`)",
     ),
@@ -739,7 +742,10 @@ const MOVED: &[(&str, &str)] = &[
     ("client", "ax components <app>: the window's component tree (ax surface <app>: what it shows)"),
     ("compile", "ax build <app> (--targets a,b: some of its [build] targets)"),
     ("publish", "ax release <app> [--channel c] [--dir d] [--notes t] [--key file] [--app-version v]"),
-    ("migrate", "ax lint <app> --from <version> [--tests]: what a newer aio-rs retired that the app still uses"),
+    (
+        "migrate",
+        "ax lint <app> --from [version] [--fix [--dry]] [--tests]: what a newer aio-rs changed that the app still uses, rewritten (ax pin <app> <version> does it as it moves)",
+    ),
     ("link", "ax pin <app> <dir>: the app's aio-rs from that checkout (ax pin <app> <version>: a release)"),
     (
         "port",

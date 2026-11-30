@@ -126,6 +126,7 @@ counterpart of.
 - [aio app data](migration/data.md): the `state.db` format both read and write.
 - [aio wire formats](migration/wire.md): protocol v3, pairing, discovery, peers.
 - [aio-rs 0.4 to 0.5](migration/0.4-to-0.5.md): every breaking change, before and after.
+- [aio-rs 0.5 to 0.6](migration/0.5-to-0.6.md): every breaking change, and what `ax pin` rewrites.
 
 ## 5. Help
 

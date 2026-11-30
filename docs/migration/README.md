@@ -29,6 +29,7 @@ and is many times slower than the aio app it replaces.
 9. [0.2 → 0.3](#9-02--03)
 10. [0.3 → 0.4](#10-03--04)
 11. [0.4 → 0.5](0.4-to-0.5.md): its own page
+12. [0.5 → 0.6](0.5-to-0.6.md): its own page; `ax pin` rewrites what is mechanical
 
 ## 1. Project and boot
 
@@ -463,7 +464,8 @@ byte-identical with `aio::compat::js`, where Rust's `{:.1}` would differ
 | `client <index>` | `ax components <app>` |
 | `surface`, `trigger`, `shot`, `eval`, `preview`, `peer`, `feedback` | the same |
 | `where`, `check` | none: `cargo build` checks every build; which code runs where is `#[cfg]` ([dev](../build/dev.md)) |
-| `migrate`, `fix`, `link` | `ax lint --from <version>`, `--tests`, `ax lint --fix` (aio-rs's own layout upgrades), `ax doctor --harden`; no `dep/aio` symlink |
+| `migrate`, `migrate --from=<v>`, `migrate --tests` | `ax lint <app> --from [<v>]` (left out: the app's pin), `--tests`: what aio-rs changed after it that the app still uses, each with its fix and page, exit 1 while any is left; `--fix` rewrites what is mechanical (aio's `aiol --safe-fix`) and leaves a TODO line at the rest, `--fix --dry` shows the diff first; `ax pin <app> <v>` does it as it moves ([0.5 → 0.6](0.5-to-0.6.md)) |
+| `fix`, `link` | `ax lint --fix` (aio-rs's own layout upgrades), `ax doctor --harden`; no `dep/aio` symlink |
 | `testgen` | `ax testgen <app>`: a Rust name table, a renamed element a compile error; with the app not running, its root view rendered in a test, as `am testgen` renders headlessly |
 | `sql`, `tables`, `schedules`, `logs`, `errors`, `metrics`, `heap`, `cost`, `health`, `doctor` | the same |
 | `top` | `ax top <app> [secs]` |

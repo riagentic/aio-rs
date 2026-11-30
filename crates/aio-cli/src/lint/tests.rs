@@ -1063,7 +1063,7 @@ fn an_app_of_the_older_layout_is_told_and_moved_by_fix() {
         walk(d, &mut v);
         v
     };
-    assert_eq!(layout::fix(d.path(), &files(d.path())).unwrap().len(), 3);
+    assert_eq!(layout::fix(d.path(), &files(d.path()), true).unwrap().len(), 3);
     let read = |p: &str| std::fs::read_to_string(d.path().join(p)).unwrap();
     assert_eq!(read("app/src/main.rs"), main.replace("aio::config!()?", "aio::config!()"));
     assert_eq!(read("Cargo.toml"), OLD_ROOT, "the tests' `testing` dev-dependency is today's layout");
@@ -1074,7 +1074,7 @@ fn an_app_of_the_older_layout_is_told_and_moved_by_fix() {
     );
     assert!(!d.path().join("app/build.rs").exists());
     assert!(lint(d.path()).issues.iter().all(|i| i.area != "migrate"), "nothing left to move");
-    assert!(layout::fix(d.path(), &files(d.path())).unwrap().is_empty(), "a second --fix does nothing");
+    assert!(layout::fix(d.path(), &files(d.path()), true).unwrap().is_empty(), "a second --fix does nothing");
 }
 
 #[test]
@@ -1133,7 +1133,7 @@ fn renamed_paths_are_told_and_moved_by_fix() {
     );
     let mut files = Vec::new();
     walk(d.path(), &mut files);
-    assert_eq!(layout::fix(d.path(), &files).unwrap().len(), 1);
+    assert_eq!(layout::fix(d.path(), &files, true).unwrap().len(), 1);
     assert_eq!(
         std::fs::read_to_string(d.path().join("src/lib.rs")).unwrap(),
         "use aio::testing::RandomCall;\nfn f() {\n    let _d = aio::deciding::start();\n    let _ = aio::effect::retry;\n    let _ = (aio::retry_later, aio::effect::retry);\n}\n"
@@ -1502,4 +1502,39 @@ async fn load() {}
         "{found:?}"
     );
     assert!(found.iter().all(|i| i.severity == Severity::Error && i.fix.as_deref().unwrap().contains("async {")));
+}
+
+#[test]
+fn from_takes_a_version_or_else_the_apps_pin() {
+    let words = |s: &str| s.split(' ').map(String::from).collect::<Vec<_>>();
+    let (a, b, c) = (words("--from 0.5.0 app"), words("--from app --fix"), words("--from=v0.5.0"));
+    assert_eq!(read_args(&a).unwrap(), (Some("0.5.0"), vec![], vec!["app"]));
+    assert_eq!(read_args(&b).unwrap(), (Some(""), vec!["--fix"], vec!["app"]), "no version: the pin");
+    assert_eq!(read_args(&c).unwrap().0, Some("v0.5.0"));
+}
+
+/// aio's `am migrate` + `aiol --safe-fix`: what a release changed that the
+/// app uses, each fixable or with its page; `--dry` shows, `--fix` rewrites.
+#[test]
+fn from_a_release_its_breaks_are_found_and_fixed() {
+    let src =
+        "fn n() -> String {\n    aio::patch::js_number(1.0)\n}\nfn k() -> &'static str {\n    aio::page::KEYS\n}\n";
+    let d = project(&[("Cargo.toml", "[package]\nname = \"x\"\n"), ("src/lib.rs", src)]);
+    let plan = crate::breaks::plan(d.path(), &crate::breaks::between("0.5.0", None)).0;
+    let got: Vec<_> = breaks_found(&plan, "0.5.0").into_iter().map(|i| (i.line, i.fixable, i.fix)).collect();
+    let page = "by hand: https://github.com/riagentic/aio-rs/blob/main/docs/migration/0.5-to-0.6.md";
+    assert_eq!(
+        got,
+        [(Some(2), Some("--fix"), Some("ax lint --fix --from 0.5.0".into())), (Some(5), None, Some(page.into()))]
+    );
+    let run = |extra: &[&str]| {
+        let dir = d.path().to_string_lossy().into_owned();
+        let args: Vec<&str> = [&[dir.as_str(), "--from", "0.5.0", "--fix", "--quiet"], extra].concat();
+        main(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+    };
+    assert_eq!(run(&["--dry"]), ExitCode::SUCCESS);
+    assert_eq!(std::fs::read_to_string(d.path().join("src/lib.rs")).unwrap(), src, "--dry writes nothing");
+    assert_eq!(run(&[]), ExitCode::FAILURE, "the TODO is left: an error until done");
+    let now = std::fs::read_to_string(d.path().join("src/lib.rs")).unwrap();
+    assert!(now.contains("    aio::compat::js::number(1.0)\n") && now.contains("// TODO(aio-rs 0.6.0)"), "{now}");
 }

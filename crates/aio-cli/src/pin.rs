@@ -12,6 +12,7 @@
 //! The pin is the app's Cargo.toml files (aio's `deno.json` `aioVersion`),
 //! committed with the code; Cargo.lock holds the exact commit, so a clone
 //! builds against the aio-rs it was written for.
+use crate::breaks;
 use crate::create::{self, Aio};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -522,7 +523,7 @@ pub fn pin(
     // named before the move stays; nothing changed unless --force. A
     // maybe (a call on a value) is said, not refused: cargo check tells.
     // An item that went hidden still compiles: said, not refused.
-    let (gone, maybe, hidden) = match (api_was, api(root)) {
+    let (mut gone, maybe, hidden) = match (api_was, api(root)) {
         (Ok((was, was_hidden)), Ok((now, now_hidden))) => {
             let (gone, maybe) = uses(root, &was.difference(&now).cloned().collect());
             let went = was.difference(&was_hidden).filter(|i| now_hidden.contains(*i)).cloned().collect();
@@ -541,6 +542,23 @@ pub fn pin(
         list("maybe (a call or field on a value of its type; cargo check tells)", &maybe)
             + &list("hidden now (not API: may change without notice)", &hidden)
     };
+    // The releases the move crosses: what is mechanical rewritten, a TODO
+    // line for the rest (aio's D10); a removed item a rewrite moves is no refusal.
+    let from = match before {
+        Some(Src::Tag(t)) => Some(t.clone()),
+        _ => lock_was.as_deref().and_then(|l| locked(l).into_iter().find(|l| l.name == "aio-rs")).map(|l| l.version),
+    };
+    let to_version = match to {
+        Aio::Tag(t) => Some(t.as_str()),
+        _ => None,
+    };
+    let crossed = from.as_deref().map(|f| breaks::between(f, to_version)).unwrap_or_default();
+    let (plan, refused) = breaks::plan(root, &crossed);
+    let (rewritten, todo) = breaks::said(&plan);
+    let file_item =
+        |s: &str| (s.split(':').next().unwrap_or_default().to_string(), s.rsplit(": ").next().map(String::from));
+    let moved: Vec<_> = rewritten.iter().map(|r| file_item(r)).collect();
+    gone.retain(|g| !moved.contains(&file_item(g)));
     if !gone.is_empty() && !force {
         for (f, _, old, _) in &was {
             _ = write(f, old);
@@ -555,6 +573,22 @@ pub fn pin(
             said("")
         ));
     }
+    breaks::write(&plan).map_err(|e| format!("pinned to {to}, but a rewrite of what it changed failed: {e}"))?;
+    let pages: Vec<String> = crossed.iter().map(|(r, _)| breaks::page_url(r)).fold(vec![], |mut v, p| {
+        if !v.contains(&p) {
+            v.push(p);
+        }
+        v
+    });
+    // A release newer than this ax: its rewrites are the newer ax's.
+    let ax = env!("CARGO_PKG_VERSION");
+    let unknown = to_version.filter(|t| aio::update::compare(t, ax) == Some(std::cmp::Ordering::Greater)).map(|t| {
+        format!(
+            "{t} is newer than this ax ({ax}): what it changed isn't rewritten. `ax upgrade`, then `ax lint {} --from {} --fix`",
+            root.display(),
+            from.as_deref().unwrap_or("<the version it was on>")
+        )
+    });
     let lock = std::fs::read_to_string(root.join("Cargo.lock")).map(|t| locked(&t)).unwrap_or_default();
     let built = lock.iter().find(|l| l.name == "aio-rs");
     let back = back_note(before, to);
@@ -574,6 +608,11 @@ pub fn pin(
             "removedInUse": gone,
             "removedMaybeInUse": maybe,
             "hiddenInUse": hidden,
+            "rewritten": rewritten,
+            "todo": todo,
+            "rewriteRefused": refused,
+            "migration": pages,
+            "notRewritten": unknown,
         })
         .to_string());
     }
@@ -589,6 +628,19 @@ pub fn pin(
         out.push_str(&format!("\n  --force: the app uses what it removed:\n    {}", gone.join("\n    ")));
     }
     out.push_str(&said("  "));
+    let list = |head: &str, l: &[String]| match l {
+        [] => String::new(),
+        _ => format!("\n  {head}:\n    {}", l.join("\n    ")),
+    };
+    out.push_str(&list("rewrote what the move changed", &rewritten));
+    out.push_str(&list("left a TODO line where a rewrite can't be sure (it says what to do)", &todo));
+    out.push_str(&list("not rewritten (cargo check names what is left)", &refused));
+    if !rewritten.is_empty() || !todo.is_empty() {
+        out.push_str(&format!("\n  what changed and why: {}", pages.join(" ")));
+    }
+    if let Some(u) = &unknown {
+        out.push_str(&format!("\n  ! {u}"));
+    }
     if let Some(b) = built {
         let c = b.commit.as_deref().map_or(String::new(), |c| format!(" @ {}", &c[..c.len().min(7)]));
         out.push_str(&format!("\n  Cargo.lock: aio-rs {}{c}", b.version));
@@ -763,6 +815,13 @@ pub fn uses_in(text: &str, removed: &Api) -> Result<(Lines, Lines), String> {
         v
     };
     Ok((lines(sure), lines(maybe)))
+}
+
+/// The names a parsed file gives its own items and bindings (they shadow a glob's).
+pub(crate) fn locals(file: &syn::File) -> std::collections::HashSet<String> {
+    let mut s = Scan::default();
+    syn::visit::Visit::visit_file(&mut s, file);
+    s.local
 }
 
 /// What a file names, as [`uses_in`] reads it.
@@ -952,7 +1011,7 @@ impl<'a> syn::visit::Visit<'a> for Scan {
 }
 
 /// The app's Rust files under `root`, build output and dot folders aside.
-fn rust_files(root: &Path) -> Vec<std::path::PathBuf> {
+pub(crate) fn rust_files(root: &Path) -> Vec<std::path::PathBuf> {
     let mut out = vec![];
     let mut dirs = vec![root.to_path_buf()];
     while let Some(d) = dirs.pop() {
@@ -1303,6 +1362,50 @@ version = "0.1.0"
             "{said}"
         );
         assert_ne!(std::fs::read_to_string(root.join("Cargo.toml")).unwrap(), before);
+    }
+
+    /// A move across a release with breaks rewrites what is mechanical (a
+    /// removed item it moves is no refusal) and leaves a TODO for the rest;
+    /// a refused move writes nothing.
+    #[test]
+    fn a_move_rewrites_what_the_releases_it_crosses_changed() {
+        let d = tempfile::tempdir().unwrap();
+        let (target, installed) = (d.path().join("target"), d.path().join("install"));
+        let root = create::run(d.path(), &create::New::of("notes"), (&target, &installed), false).unwrap().at;
+        let old = "use aio::patch::js_number;\nfn n() -> String {\n    js_number(1.0)\n}\nfn k() -> &'static str {\n    aio::page::KEYS\n}\n";
+        std::fs::write(root.join("src/extra.rs"), old).unwrap();
+        let api = |removed: &'static [&'static str]| {
+            let calls = std::cell::Cell::new(0);
+            move |_: &Path| {
+                calls.set(calls.get() + 1);
+                let all = ["aio::patch::js_number", "aio::page::KEYS", "aio::Cx"];
+                let now = all.iter().filter(|i| calls.get() == 1 || !removed.contains(i));
+                Ok((now.map(|i| i.to_string()).collect(), Api::new()))
+            }
+        };
+        let relock = |_: &Path, _: &Aio| Ok(None);
+        let (v5, v6) = (Src::Tag("v0.5.0".into()), Aio::Tag("v0.6.0".into()));
+        // KEYS is gone and no rewrite moves it: refused, nothing written.
+        let both = api(&["aio::patch::js_number", "aio::page::KEYS"]);
+        let e = pin(&root, "0.6.0", &v6, Some(&v5), relock, both, false, false).unwrap_err();
+        assert!(e.contains("src/extra.rs:6: aio::page::KEYS") && !e.contains("js_number"), "{e}");
+        assert_eq!(std::fs::read_to_string(root.join("src/extra.rs")).unwrap(), old);
+        let said = pin(&root, "0.6.0", &v6, Some(&v5), relock, api(&["aio::patch::js_number"]), false, false).unwrap();
+        assert!(said.contains("rewrote what the move changed:\n    src/extra.rs:1: aio::patch::js_number"), "{said}");
+        let todo =
+            "left a TODO line where a rewrite can't be sure (it says what to do):\n    src/extra.rs:6: aio::page::KEYS";
+        assert!(said.contains(todo), "{said}");
+        assert!(said.contains(
+            "what changed and why: https://github.com/riagentic/aio-rs/blob/main/docs/migration/0.5-to-0.6.md"
+        ));
+        let now = std::fs::read_to_string(root.join("src/extra.rs")).unwrap();
+        assert!(now.starts_with("use aio::compat::js::number as js_number;\n"), "{now}");
+        assert!(now.contains("    // TODO(aio-rs 0.6.0): `aio::page::KEYS` is gone"), "{now}");
+        // Back across it: nothing rewritten.
+        let v6 = Src::Tag("v0.6.0".into());
+        let back = pin(&root, "0.5.0", &Aio::Tag("v0.5.0".into()), Some(&v6), relock, api(&[]), false, false).unwrap();
+        assert!(!back.contains("rewrote"), "{back}");
+        assert_eq!(std::fs::read_to_string(root.join("src/extra.rs")).unwrap(), now);
     }
 
     /// A removed item counts only where a path or `use` resolves to it: a

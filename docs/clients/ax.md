@@ -400,8 +400,23 @@ the file, is a maybe: said, not refused (only the compiler knows the
 value's type). An item that went `#[doc(hidden)]` still compiles: it is
 said (hidden now, not API: may change without notice), not refused
 (an aio-rs 0.5 or older target lists no hidden items: there it counts
-as removed). `--json`: the facts, or what moved (`removedInUse`,
-`removedMaybeInUse`, `hiddenInUse` too), as one object.
+as removed). A removed item the move rewrites is no refusal.
+
+Then the code follows (aio's D10: every breaking change ships its
+rewrite where it is mechanical). For each release the move crosses
+forward, `ax pin` rewrites what it changed in the app's Rust files: a
+moved item's paths and `use`s, a renamed prop, a call whose value
+changed ([0.5 → 0.6](../migration/0.5-to-0.6.md)). It rewrites only
+what resolves to the item (as the preflight reads a use), runs again to
+no change, and writes a `// TODO(aio-rs <version>): …` line naming the
+release's migration page above each use it can't rewrite surely. It says
+each one (`file:line: item`). `ax lint <app> --from --fix --dry` shows
+the diff before the move; `ax lint <app> --from <version> --fix` does it
+for an app moved by hand. An `ax` older than the target says it rewrote
+nothing (`ax upgrade` first). `--json`: the facts, or what moved
+(`removedInUse`, `removedMaybeInUse`, `hiddenInUse`, `rewritten`,
+`todo`, `rewriteRefused`, `migration`, `notRewritten` too), as one
+object.
 
 ```text
 $ ax pin notes
@@ -524,7 +539,7 @@ ax check notes --release
 ### `ax lint`
 
 ```text
-ax lint [dir] [--json] [--no-hints|--quiet-hints] [--no-clippy] [--safe-fix] [--fix] [--from version] [--tests]
+ax lint [dir] [--json] [--no-hints|--quiet-hints] [--no-clippy] [--safe-fix] [--fix [--dry]] [--from [version]] [--tests]
 ```
 
 What the compiler and the macros can't check: credentials in source,
@@ -540,8 +555,9 @@ accessible name; duplicate cell ids; cells no test names; `aio.toml`;
 | `--no-hints`, `--quiet-hints` | hint lines left out (still counted) |
 | `--no-clippy` | aio's own checks only: fast, no build |
 | `--safe-fix` | clippy's machine-applicable fixes first, then lint what is left |
-| `--fix` | move an app of the older layout to today's (what `ax create` makes) first, then lint |
-| `--from version` | only what aio-rs changed after that version (0.1.0) that the app still uses (aio's `am migrate`), as errors: CI fails on them; no clippy |
+| `--fix` | move an app of the older layout to today's (what `ax create` makes) first; with `--from`, rewrite what aio-rs changed after it, as `ax pin` does (a TODO line where a rewrite can't be sure); then lint |
+| `--dry` | with `--fix`: print what it would change (a diff), change nothing |
+| `--from [version]` | only what aio-rs changed after that version (0.5.0; left out: the app's pin) that the app still uses (aio's `am migrate`), as errors: CI fails on them, a TODO left by `--fix` too; no clippy |
 | `--tests` | only the test shapes a newer aio-rs turns red (TestUi's), in order, as warnings (a prediction: exit 0) |
 
 Exit 0 with no errors (warnings and hints don't fail), 1 with errors, 2 on

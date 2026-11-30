@@ -7,6 +7,7 @@ mod aio_release;
 mod android;
 mod auth;
 mod boxlab;
+mod breaks;
 mod build;
 mod builds;
 mod bundle;

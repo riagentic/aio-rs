@@ -127,7 +127,11 @@ ax lint before every commit",
   a plain cargo build never.
 - ax keygen <app>, then ax release <app> [--channel c]: signed updates.
 - Android: ax build <app> --android (signed APKs), --aab (and the Google Play
-  bundle, checked as Play checks it); ax test <app> --android on an emulator.",
+  bundle, checked as Play checks it); ax test <app> --android on an emulator.
+- A newer aio-rs: ax upgrade, then ax pin <app> <version>: it moves the app
+  and rewrites what the releases crossed changed, a TODO(aio-rs <v>) line
+  above what it can't (do those, then cargo check; ax lint --from --fix
+  --dry shows the diff first).",
     },
     Section {
         slug: "new",

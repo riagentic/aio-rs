@@ -480,6 +480,22 @@ version may break things.
   char 91204, 455 ms)`, at most every 10 s with how many more came. A
   release watches nothing ([vitals](docs/debugging/production.md#vitals)).
 
+- An upgrade rewrites the app's code (aio's D10: every breaking change
+  ships its rewrite where it is mechanical). `ax pin <app> <version>`,
+  after it moves, rewrites what each release it crosses changed: a moved
+  item's paths and `use`s (`aio::patch::js_number` is
+  `aio::compat::js::number`), a renamed prop (`Chart { title }` is
+  `label`, which still compiled as the HTML attribute), a call whose value
+  changed (`toast_view(..);`), `theme_css(..) + aio::kit::theme::LOOK` to
+  keep the look. Only what resolves to the item, in macros too; a second
+  run changes nothing; above each use it can't rewrite surely it writes a
+  `// TODO(aio-rs 0.6.0): …` line naming the release's migration page. A
+  removed item a rewrite moves no longer refuses the move. `ax lint <app>
+  --from [version] --fix` does the same for an app moved by hand (`--from`
+  alone: the app's pin, as aio's `am migrate`), and `--dry` prints the
+  diff, writing nothing ([0.5 → 0.6](docs/migration/0.5-to-0.6.md),
+  [ax pin](docs/clients/ax.md#ax-pin)).
+
 - `ax profile <app> [secs]`: the window's JavaScript sampled for `secs`
   seconds (5 by default) by the DevTools protocol's `Profiler`, saved as a
   `.cpuprofile` DevTools opens (`--out`), and said as the 20 functions

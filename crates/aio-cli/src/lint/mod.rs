@@ -652,15 +652,15 @@ pub fn project_root(dir: &Path) -> PathBuf {
     dir.into()
 }
 
-const FLAGS: [&str; 8] =
-    ["--json", "--no-hints", "--quiet-hints", "--no-clippy", "--safe-fix", "--fix", "--tests", "--help"];
+const FLAGS: [&str; 9] =
+    ["--json", "--no-hints", "--quiet-hints", "--no-clippy", "--safe-fix", "--fix", "--dry", "--tests", "--help"];
 
 /// ax's global flags lint takes as every verb does: `--text` (its answer
 /// is text already) and `--quiet` (nothing on stdout without an error).
 const AX_FLAGS: [&str; 2] = ["--text", "--quiet"];
 
 const USAGE: &str =
-    "ax lint [dir|app] [--json] [--no-hints|--quiet-hints] [--no-clippy] [--safe-fix] [--fix] [--from version] [--tests]
+    "ax lint [dir|app] [--json] [--no-hints|--quiet-hints] [--no-clippy] [--safe-fix] [--fix [--dry]] [--from [version]] [--tests]
 
   dir|app      the project (the nearest Cargo.toml at or above it; default: here), or
                an app by any name <app> takes
@@ -669,9 +669,11 @@ const USAGE: &str =
   --no-clippy  only aio's own checks (fast: no build)
   --safe-fix   apply clippy's machine-applicable fixes first, then lint what is left
   --fix        move an app of the older layout to today's (ax create's) first: no launcher build.rs,
-               no aio-rs build-dependency, no testing/video features; then lint
-  --from v     only what aio-rs changed after v (0.1.0) that the app still uses: the
-               migrate findings (aio's am migrate); exit 1 when there is any
+               no aio-rs build-dependency, no testing/video features; with --from, rewrite what
+               aio-rs changed after it (a TODO line where a rewrite can't be sure); then lint
+  --dry        with --fix: say what it would change (a diff), change nothing
+  --from [v]   only what aio-rs changed after v (0.5.0; left out: the app's pin) that the app
+               still uses: the migrate findings (aio's am migrate); exit 1 when there is any
   --tests      only the test shapes a newer aio-rs turns red (TestUi's), in order; exit 0
 
 --quiet: nothing on stdout without an error; --text: as it is (ax's flags, as every verb).
@@ -687,12 +689,32 @@ pub fn migrate_from(issues: Vec<Issue>, from: &str) -> Result<Vec<Issue>, String
     Ok(issues.into_iter().filter(|i| i.area == "migrate" && newer).collect())
 }
 
+/// The findings of a plan of the release tables' rewrites, `from` the
+/// version `--from` named (pure): a rewrite is `--fix`'s, a TODO the
+/// release's migration page's.
+pub fn breaks_found(plan: &[crate::breaks::Planned], from: &str) -> Vec<Issue> {
+    let mut out = vec![];
+    for p in plan {
+        for c in &p.new.changes {
+            let Some(r) = crate::breaks::RELEASES.iter().find(|r| r.version == c.version) else { continue };
+            let Some(b) = r.breaks.iter().find(|b| b.item == c.item) else { continue };
+            let msg = format!("{} (aio-rs {})", b.note, r.version);
+            let i = Issue::new(Severity::Error, "migrate", msg, &p.rel, c.line);
+            out.push(match c.done {
+                true => i.fix(&format!("ax lint --fix --from {from}")).fixable("--fix"),
+                false => i.fix(&format!("by hand: {}", crate::breaks::page_url(r))),
+            });
+        }
+    }
+    out
+}
+
 /// A finding about a test's shape (TestUi's), which a newer aio-rs turns red.
 pub fn test_shape(i: &Issue) -> bool {
     i.area == "migrate" && i.message.contains("TestUi")
 }
 
-/// `--from`'s value, the switches and the dir of an `ax lint` line.
+/// `--from`'s value (empty: the app's pin), the switches and the dir of an `ax lint` line.
 type Words<'a> = (Option<&'a str>, Vec<&'a str>, Vec<&'a str>);
 
 /// `ax lint`'s words read (pure): `--from`'s value, the switches, the dir
@@ -704,7 +726,11 @@ pub fn read_args(args: &[String]) -> Result<Words<'_>, String> {
     let mut it = args.iter().map(String::as_str);
     while let Some(a) = it.next() {
         match a.strip_prefix("--from") {
-            Some("") => from = Some(it.next().unwrap_or_default()),
+            // Its value is a version: a word that isn't is the dir.
+            Some("") => {
+                let v = it.clone().next().filter(|v| aio::update::parse_version(v).is_some());
+                from = Some(v.inspect(|_| _ = it.next()).unwrap_or_default());
+            }
             Some(v) if v.starts_with('=') => from = Some(&v[1..]),
             _ => rest.push(a),
         }
@@ -760,17 +786,52 @@ pub fn main(args: &[String]) -> ExitCode {
     if dir != abs {
         say(&format!("ax lint: checking {} (the nearest Cargo.toml)", dir.display()));
     }
+    // No version after --from: the app's pin (a release), else what Cargo.lock built.
+    let pinned;
+    let from = match from {
+        Some("") => match crate::pin::info(&dir, || Err(String::new())).ok().and_then(|i| match i.pinned() {
+            Some(crate::pin::Src::Tag(t)) => Some(t.clone()),
+            _ => i.built().map(|b| b.version.clone()),
+        }) {
+            Some(v) => {
+                pinned = v;
+                say(&format!("ax lint: from {pinned}, the app's aio-rs"));
+                Some(pinned.as_str())
+            }
+            None => {
+                eprintln!("ax lint: --from: no aio-rs release pinned in {}: name one (--from 0.5.0)", dir.display());
+                return ExitCode::from(2);
+            }
+        },
+        f => f,
+    };
+    let breaks = from.map(|f| crate::breaks::between(f, None)).unwrap_or_default();
+    let (mut plan, refused) = crate::breaks::plan(&dir, &breaks);
     if has("--fix") {
         let mut files = Vec::new();
         walk(&dir, &mut files);
-        match layout::fix(&dir, &files) {
+        let dry = has("--dry");
+        match layout::fix(&dir, &files, !dry) {
             Ok(did) if did.is_empty() => say("ax lint: the layout is today's; nothing to move"),
-            Ok(did) => did.iter().for_each(|d| say(&format!("ax lint: {d}"))),
+            Ok(did) => did.iter().for_each(|d| say(&format!("ax lint: {}{d}", if dry { "would: " } else { "" }))),
             Err(e) => {
                 eprintln!("ax lint --fix: {e}");
                 return ExitCode::FAILURE;
             }
         }
+        refused.iter().for_each(|r| say(&format!("ax lint: not rewritten: {r}")));
+        if dry {
+            println!("{}", crate::breaks::diff(&plan));
+            return ExitCode::SUCCESS;
+        }
+        if let Err(e) = crate::breaks::write(&plan) {
+            eprintln!("ax lint --fix: {e}");
+            return ExitCode::FAILURE;
+        }
+        let (done, todo) = crate::breaks::said(&plan);
+        done.iter().for_each(|d| say(&format!("ax lint: rewrote {d}")));
+        todo.iter().for_each(|t| say(&format!("ax lint: left a TODO line at {t}")));
+        plan = crate::breaks::plan(&dir, &breaks).0;
     }
     // A migration's question is aio-rs's changes alone: no clippy.
     let only_migrate = from.is_some() || has("--tests");
@@ -807,6 +868,11 @@ pub fn main(args: &[String]) -> ExitCode {
                 eprintln!("ax lint: {e}");
                 return ExitCode::from(2);
             }
+        }
+        // After --fix only the TODOs are left: they stay errors until done by hand.
+        report.issues.extend(breaks_found(&plan, v));
+        if report.issues.is_empty() {
+            report.passed.push(format!("migrate: the app uses nothing aio-rs changed after {v}"));
         }
     }
     if has("--tests") {

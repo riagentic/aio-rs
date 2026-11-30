@@ -56,6 +56,18 @@ compiler names every use. Where the change is mechanical, `ax lint --fix`
 does it. An example: `aio::config::build`, the older launcher's
 `build.rs` step, still builds, warns, and `ax lint --fix` deletes it.
 
+### Every break ships its rewrite
+
+A minor that breaks something ships, for each break, a rewrite where it
+is mechanical (a move, a rename, a changed call) and a migration page
+with the before and after where it isn't (`docs/migration/`). `ax pin
+<app> <version>` applies the rewrites of every release it crosses as it
+moves, and leaves a `// TODO(aio-rs <version>)` line naming the page
+above each use it can't rewrite surely ([ax pin](../clients/ax.md#ax-pin));
+`ax lint <app> --from <version> --fix` does the same for an app moved by
+hand, `--dry` shows the diff. Each release's rewrites are a table in
+`crates/aio-cli/src/breaks.rs`, checked against the API listings.
+
 ### Gaps against aio's policy
 
 - No `experimental` marker: every public item carries the same 0.x

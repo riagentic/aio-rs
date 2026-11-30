@@ -220,27 +220,34 @@ fn drop_empty_sections(lines: Vec<String>) -> Vec<String> {
     out
 }
 
-/// Move the project at `dir` to today's layout: what was done, one line each.
-pub fn fix(dir: &std::path::Path, files: &[std::path::PathBuf]) -> Result<Vec<String>, String> {
+/// Move the project at `dir` to today's layout (`write`: else only say
+/// it): what was done, one line each.
+pub fn fix(dir: &std::path::Path, files: &[std::path::PathBuf], write: bool) -> Result<Vec<String>, String> {
     let mut did = vec![];
     for path in files {
         let rel = path.strip_prefix(dir).unwrap_or(path).to_string_lossy().replace('\\', "/");
         let name = rel.rsplit('/').next().unwrap_or_default();
         let err = |e: std::io::Error| format!("{rel}: {e}");
         if name == "build.rs" && std::fs::read_to_string(path).is_ok_and(|t| old_build_rs(&t)) {
-            std::fs::remove_file(path).map_err(err)?;
+            if write {
+                std::fs::remove_file(path).map_err(err)?;
+            }
             did.push(format!("removed {rel} (aio::config!() reads aio.toml itself)"));
         } else if name == "Cargo.toml"
             && let Some(new) = std::fs::read_to_string(path).ok().as_deref().and_then(migrate_manifest)
         {
-            std::fs::write(path, new).map_err(err)?;
+            if write {
+                std::fs::write(path, new).map_err(err)?;
+            }
             did.push(format!("{rel}: dropped the aio-rs build-dependency and the video feature"));
         } else if name.ends_with(".rs")
             && let Ok(t) = std::fs::read_to_string(path)
         {
             let new = rename(&t.replace(OLD_CONFIG, "aio::config!()"));
             if new != t {
-                std::fs::write(path, new).map_err(err)?;
+                if write {
+                    std::fs::write(path, new).map_err(err)?;
+                }
                 did.push(format!("{rel}: aio::config!() without `?`, renamed paths moved"));
             }
         }
