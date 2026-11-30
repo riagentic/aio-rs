@@ -832,10 +832,10 @@ aio::testing::patience_for_this_test: fn patience_for_this_test(d: std::time::Du
 aio::ttl_key: fn ttl_key(cx: &crate::Cx, method: &str, ms: i64) -> Option<(String, i64)>
 aio::typed: fn typed<R: DeserializeOwned>(r: Result<serde_json::Value>) -> Result<R>
 aio::ui::Client::Cell: type: crate::Typed
+aio::ui::Current::new: fn new(state: std::sync::Arc<T>, door: D) -> Self
 aio::ui::Nudge::send: fn send(&self)
 aio::ui::Nudge::take: fn take(&self) -> bool
 aio::ui::Nudge::wait: fn wait(&self) -> impl std::future::Future<Output = ()> + '_
-aio::ui::Current::new: fn new(state: std::sync::Arc<T>, door: D) -> Self
 aio::ui::Part::new: fn new(f: F, parts: &'static Global<Parts<T>>, whole: &'static Global<u64>, cell: &'static str, at: &'static std::panic::Location<'static>) -> Self
 aio::ui::Parts::behind: fn behind(&self, now: &std::sync::Arc<T>) -> bool
 aio::ui::Parts::find: fn find<R: ?Sized>(&self, at: &R) -> (std::sync::Arc<T>, Option<Signal<u64>>)
@@ -875,8 +875,8 @@ aio::web::chunk_file: fn chunk_file(hash: &str, slot: Option<u32>) -> String
 const aio::ISLAND_SANDBOX: &str
 const aio::cost::KEPT: i64
 const aio::kit::theme::LOOK_BARE: &str
-const aio::testing::HEADLESS_SHELL: &str
 const aio::kit::ucd::TABLES: usize
+const aio::testing::HEADLESS_SHELL: &str
 const aio::ui::DEV: bool
 const aio::ui::LIVE_SHEETS: bool
 enum aio::Step<S, R>

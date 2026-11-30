@@ -9,6 +9,7 @@
 //! runs without a page.
 use super::forms::{FieldOf, Form, Problems, use_async_rule};
 use super::json_schema::Json;
+use super::pattern::{Pattern, Unicode};
 use std::future::Future;
 use std::ops::RangeInclusive;
 use std::rc::Rc;
@@ -95,6 +96,27 @@ impl<I: 'static> Rule<I, String> {
         self.check(|s| email(s), msg)
     }
 
+    /// Refused with `msg` unless it reads as a URL (`scheme:rest`, a host
+    /// after `//`, no spaces), as JSON Schema's `format: "url"`.
+    pub fn url(self, msg: impl Into<String>) -> Self {
+        self.check(|s| url(s), msg)
+    }
+
+    /// Refused with `msg` unless `pattern` matches somewhere in it: an
+    /// ECMAScript regular expression as Zod's `.regex(/…/)` and JSON
+    /// Schema's `pattern` take it, on the same matcher (lookaround,
+    /// backreferences, the Unicode properties `Schema::json` has; no
+    /// flags), so a port keeps aio's.
+    ///
+    /// # Panics
+    /// When `pattern` is none: it doesn't parse, or names a Unicode
+    /// property whose table isn't linked in.
+    pub fn pattern(self, pattern: &str, msg: impl Into<String>) -> Self {
+        let p =
+            Pattern::new(pattern, Unicode::libraries()).unwrap_or_else(|e| panic!("Rule::pattern({pattern:?}): {e}"));
+        self.check(move |s| p.found(s), msg)
+    }
+
     /// Parsed as an `N` (a number, a date type of the app's), refused with `msg` if it doesn't.
     pub fn parse<N: FromStr + 'static>(self, msg: impl Into<String>) -> Rule<I, N> {
         let msg = msg.into();
@@ -117,6 +139,19 @@ pub(super) fn email(s: &str) -> bool {
     user.split('.').all(|w| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || "_+-".contains(c)))
         && host.split(['.', '-']).all(|w| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric()))
         && tld.is_some_and(|t| t.len() > 1 && t.chars().all(|c| c.is_ascii_alphabetic()))
+}
+
+/// `s` reads as a URL: a scheme (a letter, then letters, digits, `+-.`),
+/// `:`, something after it (after `//`, a host), no spaces.
+pub(super) fn url(s: &str) -> bool {
+    s.split_once(':').is_some_and(|(scheme, rest)| {
+        let host = rest.strip_prefix("//").map(|r| r.split(['/', '?', '#']).next().unwrap_or_default());
+        scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+            && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+            && !rest.is_empty()
+            && host != Some("")
+            && !s.contains(char::is_whitespace)
+    })
 }
 
 /// What a schema's parse sees: the values, and the problems so far.
@@ -291,5 +326,29 @@ mod tests {
         );
         assert_eq!(text().parse::<u8>("A number").run("x".into()), Err("A number".into()));
         assert_eq!(text().min_len(2, "short").max_len(3, "long").run("abcd".into()), Err("long".into()));
+    }
+
+    #[test]
+    fn a_port_keeps_aios_regex_and_url_rules() {
+        // Zod 4's email pattern, as an aio app's `z.string().regex(..)` had it.
+        let email = r"^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$";
+        let r = text().trim().pattern(email, "An email address");
+        assert_eq!(r.run(" ada@x.io ".into()), Ok("ada@x.io".into()));
+        for bad in ["ada@x", ".ada@x.io", "a..b@x.io", "ada@x.i"] {
+            assert_eq!(r.run(bad.into()), Err("An email address".into()), "{bad}");
+        }
+        // Found anywhere, as JavaScript's `test`, unless anchored.
+        assert!(text().pattern(r"\d{3}", "x").run("ab123".into()).is_ok());
+        let url = text().url("A URL");
+        assert!(url.run("https://x.io/a?b".into()).is_ok() && url.run("mailto:a@b.c".into()).is_ok());
+        for bad in ["x.io", "https://x .io", "1http://x", "https:"] {
+            assert!(url.run(bad.into()).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "Rule::pattern(\"(?<=a\")")]
+    fn a_pattern_that_is_none_fails_where_it_is_written() {
+        text().pattern("(?<=a", "x");
     }
 }

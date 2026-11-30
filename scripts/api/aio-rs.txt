@@ -1518,11 +1518,13 @@ aio::kit::Rule::max_len: fn max_len(self, n: usize, msg: impl Into<String>) -> S
 aio::kit::Rule::min_len: fn min_len(self, n: usize, msg: impl Into<String>) -> Self
 aio::kit::Rule::new: fn new(f: impl Fn(I) -> Result<O, String> + 'static) -> Self
 aio::kit::Rule::parse: fn parse<N: FromStr + 'static>(self, msg: impl Into<String>) -> Rule<I, N>
+aio::kit::Rule::pattern: fn pattern(self, pattern: &str, msg: impl Into<String>) -> Self
 aio::kit::Rule::range: fn range(self, r: RangeInclusive<N>, msg: impl Into<String>) -> Self
 aio::kit::Rule::required: fn required(self, msg: impl Into<String>) -> Self
 aio::kit::Rule::run: fn run(&self, i: I) -> Result<O, String>
 aio::kit::Rule::then: fn then<P: 'static>(self, f: impl Fn(O) -> Result<P, String> + 'static) -> Rule<I, P>
 aio::kit::Rule::trim: fn trim(self) -> Self
+aio::kit::Rule::url: fn url(self, msg: impl Into<String>) -> Self
 aio::kit::Said.got: &'static str
 aio::kit::Said.keyword: &'static str
 aio::kit::Said.limit: String

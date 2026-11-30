@@ -283,7 +283,8 @@ f.error("age"), .. }`, and `f.submit_parsed()` on submit: a `Member`.
 |---|---|
 | `text()`, `rule::<T>()` | a field as it is (text; any type: `rule::<bool>()`) |
 | `.trim()` | without the spaces around |
-| `.required(msg)`, `.min_len(n, msg)`, `.max_len(n, msg)`, `.email(msg)` | refuses an empty, short, long or non-email text |
+| `.required(msg)`, `.min_len(n, msg)`, `.max_len(n, msg)`, `.email(msg)`, `.url(msg)` | refuses an empty, short, long, non-email or non-URL text |
+| `.pattern(re, msg)` | refuses a text `re` isn't found in: an ECMAScript regular expression as Zod's `.regex(/…/)` takes it (no flags; one that doesn't parse panics where it is written), so a port keeps aio's own |
 | `.parse::<N>(msg)` | text into any `FromStr` type (a number, the app's own), refused if it doesn't parse |
 | `.range(a..=b, msg)` | refuses a value outside |
 | `.check(\|v\| ok, msg)` | any rule of the app's |

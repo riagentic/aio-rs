@@ -273,6 +273,7 @@ assert_eq!(h.state().people[0].note, None);
 | `useForm`, `useFieldArray` | `aio::kit::use_form`, `use_field_array`, `move_item`; a form with a `schema`: `use_form_schema` and a `Schema` ([forms](../ui/forms.md#a-schema)) |
 | `useForm(.., { schema })` with a Zod, Valibot or ArkType object | export it (`z.toJSONSchema`, `toJsonSchema`, `t.toJsonSchema()`, with the [message exports](../ui/forms.md#the-librarys-own-messages)) and read it unchanged: `Schema::<T, O>::json(include_str!(..))`; each `.refine` / `.transform` a typed step: `.before`, `.after`, `.check`, `.then` ([code rules](../ui/forms.md#code-rules-refine-and-transform)) |
 | `field.dirty` | `form.changed(field!(name))` (`form.edited(name)`: it was edited at all) |
+| Zod's `.email()`, `.url()`, `.regex(/…/)` in a form | `text().email(msg)`, `.url(msg)`, `.pattern("…", msg)`: aio's own regex, as written |
 | `useRoute`, `navigate`, `<Route>`, `<Outlet>`, `<Link>` | `aio::routes!`, `aio::router!()`: `here()`, `go`, `Route`, `Outlet`, `Link` ([routing](../ui/routing.md)) |
 | `useHead`, `collectHead` | `aio::head::use_head` (`aio_shell::page::use_head` re-exports it) |
 | `useUser`, `<SignIn>` | `aio::kit::use_user()`, `aio::kit::SignIn` |

@@ -713,14 +713,7 @@ fn formatted(f: &str, s: &str) -> bool {
     let hex = |p: &str, n: usize| p.len() == n && p.bytes().all(|c| c.is_ascii_hexdigit());
     match f {
         "email" => super::schema::email(s),
-        "uri" | "url" => s.split_once(':').is_some_and(|(scheme, rest)| {
-            let host = rest.strip_prefix("//").map(|r| r.split(['/', '?', '#']).next().unwrap_or_default());
-            scheme.starts_with(|c: char| c.is_ascii_alphabetic())
-                && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
-                && !rest.is_empty()
-                && host != Some("")
-                && !s.contains(char::is_whitespace)
-        }),
+        "uri" | "url" => super::schema::url(s),
         "uuid" => {
             let p: Vec<&str> = s.split('-').collect();
             p.len() == 5 && [8, 4, 4, 4, 12].iter().zip(&p).all(|(n, p)| hex(p, *n))
