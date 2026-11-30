@@ -970,6 +970,16 @@ fn write_project(proj: &Path, files: &[(String, Vec<u8>)], sdk: &Path) -> Result
     std::fs::write(proj.join("local.properties"), format!("sdk.dir={dir}\n")).map_err(|e| e.to_string())
 }
 
+/// What a build makes beside its APKs, one per CPU type: the bundle (a
+/// release `[build.android] aab` asks for) and the universal APK. Only a
+/// build of every CPU type makes them: one for a device's alone (`ax test
+/// --android`) would leave in `dist/` a bundle or universal APK of that CPU
+/// only, over the whole one, under the same name (pure).
+pub fn extras(cfg: &AndroidBuild, ask: &Ask) -> (bool, bool) {
+    let every = ask.abis.len() == ABIS.len();
+    (every && cfg.aab && !ask.debug, every && cfg.universal)
+}
+
 /// Build the APKs of the app's library `lib` into `dist` as `ask` says, and
 /// the bundle when its `[build.android]` asks (a release); `app_dir` holds
 /// its `aio.toml`.
@@ -1046,7 +1056,7 @@ pub fn build(
             std::fs::copy(&so, &to).map_err(|e| format!("{}: {e}", so.display()))?;
         }
         let jdk = jdk()?;
-        let aab = cfg.aab && !ask.debug;
+        let (aab, universal) = extras(cfg, &ask);
         let task = if ask.debug { "assembleDebug" } else { "assembleRelease" };
         gradle_run(
             &proj,
@@ -1057,7 +1067,7 @@ pub fn build(
         let base = format!("{}-{}-android", app.id, app.version);
         let mut outs: Vec<(String, String)> =
             ask.abis.iter().map(|(abi, _)| (abi.to_string(), format!("-{abi}"))).collect();
-        if cfg.universal {
+        if universal {
             outs.push(("universal".into(), "-universal".into()));
         }
         let mut apks = vec![];
@@ -1266,6 +1276,21 @@ mod tests {
         assert!(!out("jarsigner", &["-verify"]).contains("unsigned"), "every entry is signed");
         let e = sign_aab(&jdk, &Signing { alias: "nope".into(), ..sign }, &unsigned, &aab).unwrap_err();
         assert!(e.starts_with("jarsigner"), "a wrong key fails the build: {e}");
+    }
+
+    #[test]
+    fn only_a_build_of_every_cpu_makes_the_bundle_and_the_universal_apk() {
+        let both = AndroidBuild { aab: true, universal: true, ..Default::default() };
+        assert_eq!(extras(&both, &Ask::RELEASE), (true, true));
+        assert_eq!(extras(&AndroidBuild::default(), &Ask::RELEASE), (false, false), "asked for only");
+        assert_eq!(
+            extras(&both, &Ask { debug: true, ..Ask::RELEASE }),
+            (false, true),
+            "a debug build is never for Play"
+        );
+        // `ax test --android`: the device's CPU alone, never over the whole bundle.
+        let one = Ask { abis: &ABIS[2..], ..Ask::RELEASE };
+        assert_eq!(extras(&both, &one), (false, false));
     }
 
     #[test]

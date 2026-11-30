@@ -960,6 +960,12 @@ version may break things.
   files beside its bundle (`.service`, `.plist`, `.ps1`) were listed as
   artifacts not smoke-tested. They start the bundle, whose smoke is
   theirs.
+- `ax test --android` builds the APK of the device's CPU alone, yet with
+  `[build.android] aab` or `universal` it also wrote
+  `dist/<id>-<version>-android.aab` and `…-universal.apk` from that one
+  CPU, over the whole ones of the same name: a bundle uploaded after it
+  reached that CPU's phones only. The bundle and the universal APK are
+  made by a build of every CPU type alone.
 - `ax start` (and `restart`, `watch`) built the app without its build
   steps, so it started a stale page bundle: an edit under an island's
   sources never showed. `ax test` ran only the `[build.islands]` steps.
