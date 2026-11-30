@@ -980,7 +980,10 @@ mod tests {
                       aio = { package = \"aio-rs\", git = \"https://github.com/riagentic/aio-rs\", tag = \"v";
         assert!(on.contains(native) && on.contains("\", features = [\"server\"] }\n"), "{on}");
         let dependencies = on.lines().skip_while(|l| *l != "[dependencies]").nth(1).unwrap();
-        assert!(dependencies.ends_with("features = [\"kit\"] }"), "every target's as it was: {dependencies}");
+        assert!(
+            dependencies.ends_with("features = [\"kit\", \"outbound\"] }"),
+            "every target's as it was: {dependencies}"
+        );
         assert_eq!(with_server_feature(&on), Ok(None), "once");
         // A native table of its own already: the dependency goes in it.
         let native = "[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]";
@@ -1075,7 +1078,9 @@ mod tests {
             "{own}"
         );
         assert!(
-            own.contains("aio = { package = \"aio-rs\", path = \"../../../a/aio\", features = [\"kit\"] }"),
+            own.contains(
+                "aio = { package = \"aio-rs\", path = \"../../../a/aio\", features = [\"kit\", \"outbound\"] }"
+            ),
             "{own}"
         );
         assert!(
@@ -1090,7 +1095,10 @@ mod tests {
         // On the app's core crate: its prelude, a field of its cell shown.
         let r = split::Reading { prelude: "notes_core::prelude".into(), field: Some(("count".into(), false)) };
         let [_, own, source] = page_crate(&manifest, "due_date", "DueDate", Some(("notes-core", Some(&r)))).unwrap();
-        assert!(own.ends_with("features = [\"kit\"] }\nnotes-core = { path = \"../../core\" }\n"), "{own}");
+        assert!(
+            own.ends_with("features = [\"kit\", \"outbound\"] }\nnotes-core = { path = \"../../core\" }\n"),
+            "{own}"
+        );
         assert!(!source.contains("use aio::ui::prelude::*;") && source.contains("\nuse notes_core::prelude::*;\n"));
         assert!(source.contains("    let count = part(|c| &c.count);\n    rsx! {\n"), "{source}");
         assert!(source.contains("            h2 { \"DueDate\" }\n            p { \"count: {count}\" }\n"), "{source}");

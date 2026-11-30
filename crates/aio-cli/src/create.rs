@@ -685,12 +685,16 @@ wasm-bindgen = "0.2"
         }
     );
     // One fixed feature set per kind (each other set is one more ax build).
+    // `outbound` (aio::fetch): the launcher's aio-rs-shell turns it on
+    // anyway (0 bytes in the binary), so the library's set is the one ax
+    // builds ahead and an app's first HTTP call rebuilds nothing; a
+    // browser build takes it as nothing.
     let feats = match template {
-        "app" | "todo" | "canvas" => r#", features = ["kit"]"#,
+        "app" | "todo" | "canvas" => r#", features = ["kit", "outbound"]"#,
         // `server`: the native build's (a browser build takes it as nothing).
-        "server-app" => r#", features = ["kit", "server"]"#,
+        "server-app" => r#", features = ["kit", "server", "outbound"]"#,
         "service" | "relay" => r#", features = ["net"]"#,
-        _ => "",
+        _ => r#", features = ["outbound"]"#,
     };
     // The relay's HTTPS client (`aio::capabilities::agent`), aio's own.
     let relay = "\n# The relay's calls to the partner: aio's HTTPS client (aio::capabilities::agent).\n\
@@ -1222,7 +1226,7 @@ mod tests {
         );
         let app = get(&of("x", "app"), "Cargo.toml").to_string();
         assert!(
-            app.contains(r#"features = ["kit"]"#) && !app.contains(crate::lint::RENDERER_0_1),
+            app.contains(r#"features = ["kit", "outbound"]"#) && !app.contains(crate::lint::RENDERER_0_1),
             "a window's views come from aio::ui: {app}"
         );
         let android = |t| of("x", t).into_iter().find(|(f, _)| f == "app/src/lib.rs");
@@ -1240,7 +1244,7 @@ mod tests {
             let all = of("x", t);
             assert_eq!(mode(t), Mode::Standalone, "{t}: a window");
             assert!(
-                get(&all, "Cargo.toml").contains(r#"features = ["kit"]"#)
+                get(&all, "Cargo.toml").contains(r#"features = ["kit", "outbound"]"#)
                     && get(&all, "src/lib.rs").contains("launch(App)")
             );
             assert!(android(t).is_some() && get(&all, "assets/style.css") == STYLE_CSS, "{t}: as the app template");
@@ -1252,7 +1256,7 @@ mod tests {
         assert_eq!(cfg.build.targets.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["cli"]);
         assert!(crate::build::page_built_in(cfg.app.mode, cfg.app.ui), "ax build puts its page in");
         assert!(get(&site, "src/lib.rs").contains("Remote::<Counter>::open(id)"));
-        assert!(get(&site, "Cargo.toml").contains(r#"features = ["kit", "server"]"#));
+        assert!(get(&site, "Cargo.toml").contains(r#"features = ["kit", "server", "outbound"]"#));
         assert!(get(&site, "Cargo.toml").contains("wasm-bindgen-futures = \"0.4\""));
         assert!(main("server-app").contains("aio::lifecycle::exit_code()"), "ax stop stays down");
         assert!(android("server-app").is_none() && get(&site, "assets/style.css") == STYLE_CSS);

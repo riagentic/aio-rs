@@ -612,6 +612,15 @@ version may break things.
   (was `_ = act!(add(1))`, which still builds); the templates and the
   guide write it so.
 
+- The templates' aio-rs features include `outbound` (`aio::fetch`): their
+  launcher's aio-rs-shell turned it on already, so the release binary is
+  byte for byte the same size (the window template, stripped: 5 096 664
+  bytes with and without, 3 builds each), but the library's own set now
+  is the one `ax setup` and `ax create` build ahead, and an app's first
+  HTTP call rebuilds nothing (it re-checked aio-rs, ~13 s). aio-rs's
+  HTTPS client is native-only, so `outbound` adds nothing to a web build
+  (its dependency graph for wasm32 unchanged; it took ureq, rustls and
+  ring there).
 - `ax create` builds the new app ahead in the background for an agent
   too (it did at a terminal only), and `ax dev --warm` (what `ax setup`
   and `ax create` run) also builds what a plain `cargo check` needs, so an

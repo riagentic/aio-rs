@@ -203,7 +203,7 @@ pub use imbl;
 /// The HTTP client aio's own requests use, for one [`fetch`] doesn't make
 /// (another method, headers, a body): through `capabilities::agent`, held
 /// to `[capabilities] network` as aio's are. No version of the app's own to match.
-#[cfg(feature = "outbound")]
+#[cfg(all(feature = "outbound", not(target_arch = "wasm32")))]
 pub use ureq;
 pub use uuid::Uuid;
 

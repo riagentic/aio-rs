@@ -98,7 +98,7 @@ aio-rs is not on crates.io: an app `ax create` makes takes it from git,
 at this `ax`'s release tag, in both of its `Cargo.toml` files:
 
 ```toml
-aio = { package = "aio-rs", git = "https://github.com/riagentic/aio-rs", tag = "v0.5.0", features = ["kit"] }
+aio = { package = "aio-rs", git = "https://github.com/riagentic/aio-rs", tag = "v0.5.0", features = ["kit", "outbound"] }
 ```
 
 `Cargo.lock` pins the commit. A clone builds on any machine, with or
