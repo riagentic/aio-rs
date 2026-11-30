@@ -10,10 +10,11 @@
 /// WebAssembly (`'wasm-unsafe-eval'`: wasm only, never JS, as aio's
 /// `script-src`); no `eval`, no other inline script, no `<base>`, no form
 /// leaving the page;
-/// any image source; `connect`: what it may connect to (`'none'`); the
-/// sandboxed islands' boot script ([`crate::ISLAND_SANDBOX`]) by its hash.
-/// Injected markup (`onerror=`, a `<script>` in an article) runs nothing.
-pub fn policy(html: &str, connect: &str) -> String {
+/// images and media from `media` ([`media`]); `connect`: what it may
+/// connect to (`'none'`); the sandboxed islands' boot script
+/// ([`crate::ISLAND_SANDBOX`]) by its hash. Injected markup (`onerror=`, a
+/// `<script>` in an article) runs nothing, nor carries a beacon elsewhere.
+pub fn policy(html: &str, connect: &str, media: &str) -> String {
     use base64::Engine;
     let hashes: String = inline_scripts(html)
         .chain([crate::ISLAND_SANDBOX])
@@ -23,24 +24,54 @@ pub fn policy(html: &str, connect: &str) -> String {
         })
         .collect();
     format!(
-        "default-src 'none'; script-src {hashes}blob: 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src * data: blob: aio:; \
-         media-src * data: blob:; font-src data:; connect-src {connect}; base-uri 'none'; form-action 'none'"
+        "default-src 'none'; script-src {hashes}blob: 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src {media}; \
+         media-src {media}; font-src data:; connect-src {connect}; base-uri 'none'; form-action 'none'"
     )
 }
+
+/// Where a page's images and media may come from (pure): its own
+/// (`'self'`, `aio:`), `data:`, `blob:`, this machine, and the hosts of
+/// `[capabilities] network` (`network`), as the app's other requests.
+/// `None` (a process that holds none), `"*"`, or `"lan"` (private
+/// addresses, which a policy can't name): any. A refused one is said with
+/// the fix ([`REFUSED`]).
+pub fn media(network: Option<&[String]>) -> String {
+    const OWN: &str = "'self' data: blob: aio:";
+    match network {
+        Some(n) if !n.iter().any(|h| h == "*" || h == "lan") => {
+            ["localhost", "127.0.0.1"].into_iter().chain(n.iter().map(String::as_str)).fold(OWN.into(), |out, h| {
+                // A host names any port of it, as in the list.
+                let h = if h.contains(':') { h.to_string() } else { format!("{h}:*") };
+                format!("{out} http://{h} https://{h}")
+            })
+        }
+        _ => format!("* {OWN}"),
+    }
+}
+
+/// An image or a medium the page's policy refused ([`media`]), said in
+/// the console (the app's log) with the line that allows it.
+pub const REFUSED: &str = "document.addEventListener('securitypolicyviolation', (e) => {
+  if (/^(img|media)-src/.test(e.effectiveDirective)) console.error(`[aio] the page refused ${e.blockedURI}: its host is not in aio.toml's [capabilities] network; add it there to show it`);
+});";
 
 /// The policy of the browser's page (`ax build --web`): as [`policy`],
 /// but its scripts are files of its own (`'self'`, no inline one), its
 /// wasm may compile (`'wasm-unsafe-eval'`: wasm only, never JS), and it
-/// links to its own server and installs its worker and manifest.
-pub const WEB: &str = "default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' \
-                       'sha256-ByaE8OhSuVlfioCefIU3HhqNEy72dttF7hFp6HiJz7o='; style-src 'self' 'unsafe-inline'; \
-                       img-src * data: blob:; media-src * data: blob:; font-src 'self' data:; connect-src 'self'; \
-                       manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'";
+/// links to its own server and installs its worker and manifest (pure).
+pub fn web(media: &str) -> String {
+    format!(
+        "default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' \
+         'sha256-ByaE8OhSuVlfioCefIU3HhqNEy72dttF7hFp6HiJz7o='; style-src 'self' 'unsafe-inline'; \
+         img-src {media}; media-src {media}; font-src 'self' data:; connect-src 'self'; \
+         manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'"
+    )
+}
 
 /// `html` (a whole page) with its [`policy`] first in its `<head>`, after
 /// its charset (pure).
-pub fn sealed(html: &str, connect: &str) -> String {
-    let csp = policy(html, connect).replace('"', "&quot;");
+pub fn sealed(html: &str, connect: &str, media: &str) -> String {
+    let csp = policy(html, connect, media).replace('"', "&quot;");
     let at = ["<meta charset=\"utf-8\">", "<head>"].into_iter().find(|t| html.contains(t)).unwrap_or("<head>");
     html.replacen(at, &format!(r#"{at}<meta http-equiv="Content-Security-Policy" content="{csp}">"#), 1)
 }
@@ -85,7 +116,7 @@ window.__aioRun = (code) => {
 pub fn body(bridge: &str) -> String {
     let bridge = if bridge.is_empty() { String::new() } else { format!("<script>{bridge}</script>") };
     format!(
-        r#"<div id="main"></div>{bridge}<script>{}{RENDER}</script><script>{RUN}</script><script>{}</script><script>{REVEAL}</script><script>{WHEEL}</script><script>{FOCUS}</script><script>{DRAG}</script><script>{DIALOG}</script><script>{PREVENT}</script><script>{ROVE}</script><script>{TYPING}</script><script>{ENTER}</script>{}"#,
+        r#"<div id="main"></div>{bridge}<script>{}{RENDER}</script><script>{RUN}</script><script>{}</script><script>{REVEAL}</script><script>{WHEEL}</script><script>{FOCUS}</script><script>{DRAG}</script><script>{DIALOG}</script><script>{PREVENT}</script><script>{ROVE}</script><script>{TYPING}</script><script>{ENTER}</script><script>{REFUSED}</script>{}"#,
         render_probe(&crate::vitals::get()),
         air::PAGE_JS,
         overlay(cfg!(feature = "dev"))
@@ -554,8 +585,8 @@ mod tests {
             "<!doctype html><html><head><meta charset=\"utf-8\"><script src=\"x.js\"></script></head><body>{}</body></html>",
             body("")
         );
-        let page = sealed(&page, "'none'");
-        let csp = policy(&page, "'none'");
+        let page = sealed(&page, "'none'", &media(None));
+        let csp = policy(&page, "'none'", &media(None));
         let scripts = csp.split("script-src ").nth(1).unwrap().split(';').next().unwrap();
         assert!(
             !csp.contains("'unsafe-eval'") && !scripts.contains("unsafe-inline") && !scripts.contains('*'),
@@ -645,14 +676,38 @@ mod tests {
         use base64::Engine;
         let d = base64::engine::general_purpose::STANDARD.encode(crate::sha256::Sha256::digest(crate::ISLAND_SANDBOX));
         let hash = format!("'sha256-{d}'");
-        assert!(WEB.contains(&hash), "page::WEB names {hash}: update it with ISLAND_SANDBOX");
-        assert!(policy("<p>", "'none'").contains(&hash));
+        assert!(web("").contains(&hash), "page::web names {hash}: update it with ISLAND_SANDBOX");
+        assert!(policy("<p>", "'none'", "").contains(&hash));
+    }
+
+    /// Images and media come from where the app's other requests may go:
+    /// a beacon in injected markup reaches no other host.
+    #[test]
+    fn images_and_media_load_from_the_network_the_app_names() {
+        let csp =
+            |n: &[&str]| policy("<p>", "'none'", &media(Some(&n.iter().map(|h| h.to_string()).collect::<Vec<_>>())));
+        let held = csp(&["cdn.example.org", "*.img.example.org", "10.0.0.5:8443"]);
+        assert!(
+            held.contains(
+                "img-src 'self' data: blob: aio: http://localhost:* https://localhost:* http://127.0.0.1:* \
+                 https://127.0.0.1:* http://cdn.example.org:* https://cdn.example.org:* http://*.img.example.org:* \
+                 https://*.img.example.org:* http://10.0.0.5:8443 https://10.0.0.5:8443; media-src 'self' data:"
+            ),
+            "{held}"
+        );
+        assert!(csp(&[]).contains("img-src 'self' data: blob: aio: http://localhost:* "), "none named: this machine's");
+        for any in [&["lan"][..], &["*"]] {
+            assert!(csp(any).contains("img-src * 'self' data: blob: aio:; media-src * "), "{any:?}");
+        }
+        assert!(media(None).starts_with("* "), "a process that holds no list");
+        assert!(web(&media(Some(&[]))).contains("img-src 'self' data: blob: aio: http://localhost:*"));
+        assert!(body("").contains(REFUSED), "a refusal is said with its fix");
     }
 
     #[test]
     fn a_hash_is_the_sha256_of_the_exact_script_text() {
         // `printf 'alert(1)' | openssl dgst -sha256 -binary | base64`
-        let csp = policy("<p><script>alert(1)</script>", "'none'");
+        let csp = policy("<p><script>alert(1)</script>", "'none'", "");
         assert!(csp.contains("script-src 'sha256-bhHHL3z2vDgxUt0W3dWQOrprscmda2Y5pLsLg4GF+pI=' 'sha256-"), "{csp}");
     }
 }

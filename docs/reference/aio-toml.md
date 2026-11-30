@@ -522,7 +522,13 @@ in the list too (one on this machine always is).
 
 The window holds to it too: its spellchecker fetches a missing
 dictionary only from where `[app] spellcheck` says, and that host must be
-in the list ([privacy](../clients/desktop.md#privacy)).
+in the list ([privacy](../clients/desktop.md#privacy)). Its images and
+media (and the web build's page's) load from the app's own files,
+`data:`, `blob:`, this machine and the hosts listed: a remote avatar
+needs its host here, and one refused is said in the log with this fix
+(`[page] [aio] the page refused https://…`). `"lan"` and `"*"` let them
+come from anywhere (a page's policy can't name private addresses), so
+does a process that holds no list (aio's own tools, `TestUi`).
 
 ```toml
 [capabilities]

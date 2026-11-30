@@ -306,7 +306,7 @@ fn page_html(win: &Window, bridge: &str, connect: &str, icon: &str) -> String {
         win.head.unwrap_or(""),
         aio::page::body(bridge)
     );
-    aio::page::sealed(&page, connect)
+    aio::page::sealed(&page, connect, &aio::page::media(aio::capabilities::network().as_deref()))
 }
 
 /// The title bar of [`Chrome::Themed`] (aio's): its look on the theme's

@@ -677,6 +677,11 @@ network`: its page only its own origin, the runtime nothing of its own
 from launch through typing (a test proves it, behind a proxy that only
 listens).
 
+- **Images and media** load from the app's own files, `data:`, `blob:`,
+  this machine and the hosts the list names (`"lan"` or `"*"`: any): an
+  image tag in injected markup carries nothing to another host. A refused
+  one is said in the log with the line to add
+  ([capabilities](../reference/aio-toml.md#capabilities)).
 - **Spellcheck.** macOS checks fields natively, and Windows does for the
   languages it has a language pack for: nothing is fetched. A language the
   OS doesn't check (on Linux, every one) needs Chromium's dictionary, a

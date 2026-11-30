@@ -135,7 +135,7 @@ pub fn held(js: &str) -> Result<String, String> {
 /// the console sent on ([`CONSOLE`]) where something takes it (`logged`:
 /// a dev build, or an app with a server and `[server] page_log`) (pure).
 pub fn page_js(dev: bool, logged: bool) -> String {
-    use aio::page::{DIALOG, DRAG, ENTER, FOCUS, OVERLAY, PREVENT, REVEAL, ROVE, SWAP, TYPING, WHEEL};
+    use aio::page::{DIALOG, DRAG, ENTER, FOCUS, OVERLAY, PREVENT, REFUSED, REVEAL, ROVE, SWAP, TYPING, WHEEL};
     // `;` after each piece: an `(() => …)()` piece followed by another
     // would otherwise call its result
     let pieces: &[&str] = match dev {
@@ -151,10 +151,24 @@ pub fn page_js(dev: bool, logged: bool) -> String {
             TYPING,
             ENTER,
             SWAP,
+            REFUSED,
             aio_shell::splash::PAGE_JS,
             RELOAD,
         ],
-        false => &[REVEAL, WHEEL, FOCUS, DRAG, DIALOG, PREVENT, ROVE, TYPING, ENTER, SWAP, aio_shell::splash::PAGE_JS],
+        false => &[
+            REVEAL,
+            WHEEL,
+            FOCUS,
+            DRAG,
+            DIALOG,
+            PREVENT,
+            ROVE,
+            TYPING,
+            ENTER,
+            SWAP,
+            REFUSED,
+            aio_shell::splash::PAGE_JS,
+        ],
     };
     // The console to `ax dev`'s log, or in a release to the app server's (`[server] page_log`).
     let console = CONSOLE.replace("ENDPOINT", if dev { "/aio-dev/log" } else { "/__aio/log" });
@@ -163,11 +177,18 @@ pub fn page_js(dev: bool, logged: bool) -> String {
 }
 
 /// The page: its language and direction (`[app] lang`, `dir`), viewport,
-/// policy (`aio::page::WEB`: no inline script, no `eval`) and head,
+/// policy (`aio::page::web`: no inline script, no `eval`; images and media
+/// from `[capabilities] network`) and head,
 /// `body` (the first paint, if rendered), then the page scripts and what
 /// starts the app, by their file names (`aio::http::content_name`'s in a
 /// build) (pure).
-pub fn index_html(title: &str, app: &aio::config::App, head: &str, body: &str, (page, start): (&str, &str)) -> String {
+pub fn index_html(
+    title: &str,
+    (app, network): (&aio::config::App, &[String]),
+    head: &str,
+    body: &str,
+    (page, start): (&str, &str),
+) -> String {
     format!(
         "<!doctype html>\n{}\n<head>\n<meta charset=\"utf-8\">\n\
          <meta http-equiv=\"Content-Security-Policy\" content=\"{}\">\n\
@@ -175,7 +196,7 @@ pub fn index_html(title: &str, app: &aio::config::App, head: &str, body: &str, (
          <title>{}</title>\n{head}\n</head>\n<body>\n<div id=\"main\">{body}</div>\n\
          <script src=\"./{page}\"></script>\n<script type=\"module\" src=\"./{start}\"></script>\n</body>\n</html>\n",
         aio_shell::html_open(app.lang.as_deref(), app.dir),
-        aio::page::WEB,
+        aio::page::web(&aio::page::media(Some(network))),
         esc(title),
     )
 }
@@ -449,11 +470,8 @@ pub fn pack(
         named("page.js", small(page_js(dev, logged)).as_bytes())?,
         named("start.js", small(start_js(dev)).as_bytes())?,
     );
-    let page = index_html(&app.name, &cfg.app, &head, body, (&scripts.0, &scripts.1)).replacen(
-        "<body>\n",
-        &format!("<body>\n{splash}"),
-        1,
-    );
+    let page = index_html(&app.name, (&cfg.app, &cfg.capabilities.network), &head, body, (&scripts.0, &scripts.1))
+        .replacen("<body>\n", &format!("<body>\n{splash}"), 1);
     std::fs::write(out.join("index.html"), page).map_err(|e| e.to_string())?;
     std::fs::write(out.join("worker.js"), small(format!("{BASE}{WORKER_JS}"))).map_err(|e| e.to_string())?;
     let mut files = site_files(out, out).map_err(|e| e.to_string())?;
@@ -1383,7 +1401,7 @@ mod tests {
         assert!(!start_js(true).contains("serviceWorker") && start_js(true).contains("start();"));
         assert!(start.starts_with(BASE) && start_js(true).starts_with(BASE));
         let app = |toml: &str| aio::config::Config::parse(&format!("[app]\nid = \"t\"\n{toml}")).unwrap().app;
-        let p = index_html("A <b>", &app("lang = \"cs\""), &h, "<p>first</p>", ("page.js", "start.js"));
+        let p = index_html("A <b>", (&app("lang = \"cs\""), &[]), &h, "<p>first</p>", ("page.js", "start.js"));
         assert!(p.contains(r#"<html lang="cs">"#) && p.contains("<title>A &lt;b&gt;</title>"), "{p}");
         assert!(p.contains(r#"<div id="main"><p>first</p></div>"#) && p.contains(r#"src="./start.js""#));
         // The policy before anything runs; the page scripts after the root they watch, before the app.
@@ -1391,17 +1409,21 @@ mod tests {
         assert!(at("Content-Security-Policy") < at("<title>"));
         assert!(at("id=\"main\"") < at("./page.js") && at("./page.js") < at("./start.js"));
         assert_eq!(p.matches("<script").count(), p.matches("<script src=").count() + 1, "no inline script: {p}");
-        assert!(!aio::page::WEB.contains("'unsafe-eval'") && !aio::page::WEB.contains("script-src 'unsafe-inline'"));
         assert!(
-            aio::page::WEB.contains("script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-"),
+            !aio::page::web("").contains("'unsafe-eval'") && !aio::page::web("").contains("script-src 'unsafe-inline'")
+        );
+        assert!(
+            aio::page::web("").contains("script-src 'self' blob: 'wasm-unsafe-eval' 'sha256-"),
             "and the sandboxed islands' boot"
         );
         // aio htmlOpen: en unless set; a direction only when asked, never from the language.
         let names = ("page.js", "start.js");
-        assert!(index_html("t", &app(""), "", "", names).contains("<html lang=\"en\">\n"));
-        let p = index_html("t", &app("lang = \"ar\"\ndir = \"rtl\""), "", "", names);
+        assert!(index_html("t", (&app(""), &[]), "", "", names).contains("<html lang=\"en\">\n"));
+        let p = index_html("t", (&app("lang = \"ar\"\ndir = \"rtl\""), &[]), "", "", names);
         assert!(p.contains(r#"<html lang="ar" dir="rtl">"#), "{p}");
-        assert!(index_html("t", &app("dir = \"auto\""), "", "", names).contains(r#"<html lang="en" dir="auto">"#));
+        assert!(
+            index_html("t", (&app("dir = \"auto\""), &[]), "", "", names).contains(r#"<html lang="en" dir="auto">"#)
+        );
         // The window's page scripts; a dev build's shows its errors on the page, a release's doesn't.
         assert!(page_js(false, true).contains("aria-modal") && page_js(false, true).contains("autofocus"));
         // Keys an element keeps and the row a list reveals, as in a window.

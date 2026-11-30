@@ -84,7 +84,7 @@ fn page() -> String {
     let html = format!(
         r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><title>hold</title></head><body>{body}</body></html>"#
     );
-    aio::page::sealed(&html, "'none'")
+    aio::page::sealed(&html, "'none'", &aio::page::media(None))
 }
 
 fn frame(s: &mut impl Read) -> Option<Vec<u8>> {

@@ -1802,10 +1802,12 @@ aio::on_recovered: fn on_recovered(f: impl Fn(&str, &Recovered) + Send + Sync + 
 aio::on_stop: fn on_stop(f: impl FnOnce() + Send + 'static)
 aio::on_stopping: fn on_stopping(f: impl FnOnce() + Send + 'static)
 aio::page::body: fn body(bridge: &str) -> String
+aio::page::media: fn media(network: Option<&[String]>) -> String
 aio::page::overlay: fn overlay(dev: bool) -> String
-aio::page::policy: fn policy(html: &str, connect: &str) -> String
+aio::page::policy: fn policy(html: &str, connect: &str, media: &str) -> String
 aio::page::render_probe: fn render_probe(v: &crate::vitals::Vitals) -> String
-aio::page::sealed: fn sealed(html: &str, connect: &str) -> String
+aio::page::sealed: fn sealed(html: &str, connect: &str, media: &str) -> String
+aio::page::web: fn web(media: &str) -> String
 aio::pairing::Confirmed.isk: Vec<u8>
 aio::pairing::Confirmed.sid: Vec<u8>
 aio::pairing::Confirmed.tb: Vec<u8>
@@ -2971,6 +2973,7 @@ const aio::page::FOCUS: &str
 const aio::page::ID_AUDIT: &str
 const aio::page::OVERLAY: &str
 const aio::page::PREVENT: &str
+const aio::page::REFUSED: &str
 const aio::page::RENDER: &str
 const aio::page::REVEAL: &str
 const aio::page::ROVE: &str
@@ -2978,7 +2981,6 @@ const aio::page::RUN: &str
 const aio::page::SWAP: &str
 const aio::page::TRAVEL_KEY: &str
 const aio::page::TYPING: &str
-const aio::page::WEB: &str
 const aio::page::WHEEL: &str
 const aio::pairing::OFFER_TTL: std::time::Duration
 const aio::pairing::PER_ADDRESS: u32

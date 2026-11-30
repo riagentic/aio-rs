@@ -9,6 +9,15 @@ version may break things.
 
 ### Security
 
+- **Breaking:** the window's and the web build's page load images and
+  media only from the app's own files, `data:`, `blob:`, this machine and
+  the hosts of `[capabilities] network`, as the app's other requests
+  (they came from anywhere: a beacon in injected markup, or CSS reading a
+  field's value into an image URL, reached any host). A refused one is
+  said in the log with the line to add; `"lan"` or `"*"` in the list
+  keeps any. `aio::page::policy` and `sealed` take the image sources
+  (`aio::page::media`), and `aio::page::WEB` is `aio::page::web(media)`.
+
 - `ax keygen <app> --rotate` run a second time overwrote
   `<id>.previous.key`: the first key was gone, and a copy that trusted
   only it (it never ran a release of the second) could not follow any
