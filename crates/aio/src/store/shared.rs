@@ -135,14 +135,14 @@ impl Drop for Inner {
 /// WAL pages that make a checkpoint due (SQLite's own mark).
 const CHECKPOINT_PAGES: std::os::raw::c_int = 1000;
 
-/// WAL pages past which a commit checkpoints itself, as SQLite would: the
-/// thread can't keep up (writes without a pause, its WAL never restarts).
-const CHECKPOINT_LAGGING: std::os::raw::c_int = 4 * CHECKPOINT_PAGES;
-/// WAL pages past which a commit waits for the thread's pass and runs its
-/// own: under writes without a pause the thread's disk sync of a WAL that
-/// keeps growing may not end, nor a commit's own try find it free, and the
-/// WAL would grow by every call until one. A pause of the calls, once per
-/// this many pages, bounds it.
+/// WAL pages (16 MB) past which the thread, its pass done, has the next
+/// commit finish it: under writes without a pause its passes never catch
+/// up with a WAL that keeps growing, so the WAL never starts over. The
+/// commit, the one writer, copies only what came during the pass.
+const CHECKPOINT_FULL: std::os::raw::c_int = 4 * CHECKPOINT_PAGES;
+/// WAL pages (64 MB) past which a commit waits for the thread's pass and
+/// runs its own, the last resort should [`CHECKPOINT_FULL`] not do: a
+/// reader that holds the WAL, a pass that never ends.
 const CHECKPOINT_BOUND: std::os::raw::c_int = 16 * CHECKPOINT_PAGES;
 /// The most a WAL keeps on disk once it starts over (SQLite's
 /// `journal_size_limit`, in bytes): its usual size at a checkpoint.
@@ -162,16 +162,18 @@ struct Checkpoints {
     state: Mutex<(bool, bool, Option<std::thread::JoinHandle<()>>)>,
     due: Condvar,
     /// Held through each checkpoint: one at a time (SQLite refuses a second
-    /// at once), so a lagging commit waits for the thread's, then runs its own.
+    /// at once), so a commit waits for the thread's, then runs its own.
     turn: Mutex<()>,
+    /// The next commit finishes the thread's pass ([`CHECKPOINT_FULL`]).
+    finish: std::sync::atomic::AtomicBool,
 }
 
 impl Checkpoints {
     /// `c`'s commits make a checkpoint due past [`CHECKPOINT_PAGES`]; it
-    /// runs none itself, unless no thread can be had or the WAL is past
-    /// [`CHECKPOINT_LAGGING`]; past [`CHECKPOINT_BOUND`] it waits its turn
-    /// for one (once more each [`CHECKPOINT_BOUND`] pages on, should the WAL
-    /// still not start over: a reader holds it).
+    /// runs none itself, unless no thread can be had, the thread asks it to
+    /// finish its pass ([`CHECKPOINT_FULL`]), or the WAL is past
+    /// [`CHECKPOINT_BOUND`] (once more each [`CHECKPOINT_BOUND`] pages on,
+    /// should the WAL still not start over: a reader holds it).
     fn watch(self: &Arc<Self>, c: &mut Connection) -> rusqlite::Result<()> {
         let me = self.clone();
         let bound = std::sync::atomic::AtomicI32::new(CHECKPOINT_BOUND);
@@ -185,7 +187,10 @@ impl Checkpoints {
                 bound.store(pages.saturating_add(CHECKPOINT_BOUND), Ordering::Relaxed);
                 let _turn = lock(&me.turn);
                 _ = wal.checkpoint();
-            } else if pages >= CHECKPOINT_LAGGING || (pages >= CHECKPOINT_PAGES && !me.wake()) {
+            } else if me.finish.swap(false, Ordering::Relaxed) {
+                let _turn = lock(&me.turn);
+                _ = wal.checkpoint();
+            } else if pages >= CHECKPOINT_PAGES && !me.wake() {
                 _ = wal.checkpoint();
             }
             Ok(())
@@ -242,7 +247,7 @@ impl Checkpoints {
                     .ok();
             }
             if let Some(c) = &db
-                && let Err(e) = Self::checkpoint(c, idle, &self.turn)
+                && let Err(e) = self.checkpoint(c, idle)
             {
                 eprintln!("WARN  [aio] storage: checkpoint of {}: {e}", self.path.display());
             }
@@ -262,13 +267,18 @@ impl Checkpoints {
     }
 
     /// A pass of the WAL into the file: PASSIVE, so the calls' writers never
-    /// wait for it. `idle` (no commit for [`IDLE`]): TRUNCATE, the WAL cut
+    /// wait for it; past [`CHECKPOINT_FULL`] the next commit finishes it.
+    /// `idle` (no commit for [`IDLE`]): TRUNCATE, the WAL cut
     /// to nothing; without waiting, so a call that comes meanwhile goes on
     /// and the cut waits for the next pause.
-    fn checkpoint(c: &Connection, idle: bool, turn: &Mutex<()>) -> rusqlite::Result<()> {
-        let _turn = lock(turn);
+    fn checkpoint(&self, c: &Connection, idle: bool) -> rusqlite::Result<()> {
+        let _turn = lock(&self.turn);
         if !idle {
-            return c.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(()));
+            let log: i64 = c.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |r| r.get(1))?;
+            if log >= i64::from(CHECKPOINT_FULL) {
+                self.finish.store(true, Ordering::Relaxed);
+            }
+            return Ok(());
         }
         c.busy_timeout(std::time::Duration::ZERO)?;
         let cut = c.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
@@ -329,6 +339,7 @@ impl Shared {
             state: Mutex::new((false, false, None)),
             due: Condvar::new(),
             turn: Mutex::new(()),
+            finish: Default::default(),
         });
         checkpoints.watch(&mut c)?;
         let s = Self::new(c, Some(checkpoints));

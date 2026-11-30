@@ -232,9 +232,11 @@ other acknowledged call is in the log.
 **The WAL** (`state.db-wal`, where commits land first) is copied into the
 file by a thread of its own every 1000 pages (4 MB), off the calls. Once
 the calls pause for a second it is cut to nothing; when it starts over it
-keeps at most 4 MB. Under calls without a pause, a disk that can't sync as
-fast as they write would let it grow by every call: past 64 MB the call
-that crosses it waits for the copy instead, which bounds it there.
+keeps at most 4 MB. Under calls without a pause the thread's copies never
+catch up with it: once a copy finds it past 16 MB, the next call finishes
+that copy (only what came meanwhile) and it starts over. Past 64 MB (a
+disk too slow for the calls, a reader holding it) the call that crosses
+it waits for the thread's copy and makes its own, which bounds it there.
 
 **Boot**, for each persist cell, in order:
 

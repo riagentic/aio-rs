@@ -644,10 +644,11 @@ version may break things.
   one-number calls: 40-345 MB, varying with the disk) and stayed at its
   high-water mark until the store closed: the checkpoint thread's disk
   sync could not end while the WAL kept growing, and a commit's own try
-  found it busy. A commit past 64 MB now waits its turn and checkpoints
-  (the WAL starts over: at most 64 MB), the WAL is cut to nothing after a
-  second without calls, and it keeps at most 4 MB when it starts over
-  (`journal_size_limit`).
+  found it busy. Once the thread's pass finds the WAL past 16 MB, the next
+  commit finishes it (only what came during the pass) and the WAL starts
+  over; past 64 MB a commit waits its turn and checkpoints, the last
+  resort. The WAL is cut to nothing after a second without calls, and it
+  keeps at most 4 MB when it starts over (`journal_size_limit`).
 
 - `ax start` (and `restart`, `watch`) built the app without its build
   steps, so it started a stale page bundle: an edit under an island's
