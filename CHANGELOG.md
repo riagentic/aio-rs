@@ -867,6 +867,10 @@ version may break things.
 - `Schema::json` named a problem by the JSON name (`firstName`), so the
   input bound to `field!(first_name)` never showed it (serde's
   `rename_all`): a problem is on the Rust field now.
+- The docs said a thin client has no connect page (it has had
+  `kit::ConnectPage` since 0.3.0), that Rust doesn't run on iOS (aio-rs
+  doesn't build an app's Rust for iOS yet; Rust does), and that aio is
+  in beta (1.0.28 is its final release, in maintenance).
 - `ax start` (and `restart`, `watch`) built the app without its build
   steps, so it started a stale page bundle: an edit under an island's
   sources never showed. `ax test` ran only the `[build.islands]` steps.

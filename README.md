@@ -28,15 +28,16 @@ edge. Pin a release tag; experimental parts are marked there.
 ### aio or aio-rs?
 
 aio-rs is the Rust successor of [aio](https://github.com/riagentic/aio),
-the TypeScript/Deno line (command `am`), which is the mature beta line.
-Pick **aio** for a frozen 1.x surface, an edit loop that runs from source
-in ~3 s at any size, more features, and an iOS client. Pick **aio-rs**
-for Rust: types checked at compile time from the cell to the view, a
-measured faster UI with about 3.5× less memory, one native binary per
-app; it is early alpha and has fewer features. Both read the same app
-data (`state.db`) and speak the same wire, so an app can move one piece
-at a time: [aio and aio-rs compared](docs/aio-vs-aio-rs.md),
-[the migration guide](docs/migration/README.md).
+the TypeScript/Deno line (command `am`), final at 1.0.28 and in
+maintenance (fixes and platform upkeep). Pick **aio** for its frozen 1.x
+surface, builds in seconds with no compiler to install, an edit in one
+big app under 2 s, and a smaller web page. Pick **aio-rs** for Rust:
+types checked at compile time from the cell to the view, a measured
+faster UI with about half the memory, one native binary per app, a
+package 5-10× smaller; it is early alpha and still changes. Both read
+the same app data (`state.db`) and speak the same wire, so an app can
+move one piece at a time: [aio and aio-rs compared](docs/aio-vs-aio-rs.md)
+(where each is ahead), [the migration guide](docs/migration/README.md).
 
 ## ⚡ Start
 

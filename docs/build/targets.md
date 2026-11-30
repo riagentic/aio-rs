@@ -838,9 +838,11 @@ keeps the server's address built in; a person can pair it with another.
 
 ## iOS
 
-No Rust runs on an iPhone: the app's server runs elsewhere (`client-server`
-or `server`, serving a page: [a served app's page](../clients/web.md#a-served-apps-page)),
-and the phone shows its page. Two ways:
+None of the app's Rust runs on an iPhone: aio-rs doesn't build it for
+iOS yet (Rust itself compiles for iOS). The app's server runs elsewhere
+(`client-server` or `server`, serving a page: [a served app's
+page](../clients/web.md#a-served-apps-page)), and the phone shows its
+page. Two ways:
 
 | Way | Needs | Make it |
 |---|---|---|
@@ -915,16 +917,15 @@ The same `aio.toml` is built into every target; what a target can't use
 
 ## Limits
 
-- An iPhone app is a thin client: Rust doesn't run on iOS. Its Xcode
-  project is written anywhere; building and signing it needs Xcode.
+- An iPhone app is a thin client: aio-rs doesn't build the app's Rust
+  for iOS yet. Its Xcode project is written anywhere; building and
+  signing it needs Xcode.
 - The pairing page takes 6-digit codes; an 8-digit (PAKE) code pairs
   aio-rs's own clients only.
 - Away from a Mac, a macOS app links only libSystem, CoreFoundation's
   time zone calls and libiconv (what aio-rs uses); one whose libraries
   need more is built on a Mac.
 - macOS and Windows bundles are not OS-signed or notarized yet.
-- No client connect page, on desktop or Android, yet: a client names its
-  server in `[client] server`; pair a device with `ax pair`.
 - No Flatpak, Snap, RPM, MSI or Microsoft Store package.
 - No one-file "standalone binary with its own browser UI" beyond
   `ui = "browser"` (which needs the app's server).
