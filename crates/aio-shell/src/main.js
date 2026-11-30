@@ -603,6 +603,7 @@ app.whenReady().then(() => {
       if (l === 'maximize') w.isMaximized() ? w.unmaximize() : w.maximize()
       if (l === 'close') w.close()
       if (l === 'hide') w.hide()
+      if (l === 'fullscreen' || l === 'windowed') w.setFullScreen(l === 'fullscreen')
     }
     // CSS backgrounds and colours printed too (aio's printBackground).
     if (l === 'print' && w && !w.isDestroyed()) {

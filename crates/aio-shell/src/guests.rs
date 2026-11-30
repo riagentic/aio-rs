@@ -212,6 +212,12 @@ async fn serve(seen: Arc<Mutex<Vec<String>>>) -> String {
 /// The shell's runtime on `win`, headless, its views `app`: the shell, and
 /// the folder it lives in (kept while it runs).
 async fn open(win: &Window, app: fn() -> View) -> (Shell, tempfile::TempDir) {
+    open_on(win, app, None).await
+}
+
+/// [`open`] on X `display` (`:N`, a private Xvfb's: [`xvfb`]) where
+/// headless has no window state to test (fullscreen), else headless.
+async fn open_on(win: &Window, app: fn() -> View, display: Option<&str>) -> (Shell, tempfile::TempDir) {
     let rt = runtime::dir();
     let exe = runtime::exe(&rt);
     let d = tempfile::tempdir_in(aio::paths::short_temp()).unwrap();
@@ -223,7 +229,8 @@ async fn open(win: &Window, app: fn() -> View) -> (Shell, tempfile::TempDir) {
     let mut cmd = tokio::process::Command::new(&exe);
     cmd.arg(&dir)
         .args(runtime::sandbox_args(&rt))
-        .args(["--ozone-platform=headless", "--aio-title=guests", "--aio-width=800", "--aio-height=600"])
+        .arg(if display.is_some() { "--ozone-platform=x11" } else { "--ozone-platform=headless" })
+        .args(["--aio-title=guests", "--aio-width=800", "--aio-height=600"])
         // GL drawn by SwiftShader, as TestUi's: with no display the default GL
         // fails its start under load and a hidden window may never paint.
         .args(["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
@@ -239,6 +246,7 @@ async fn open(win: &Window, app: fn() -> View) -> (Shell, tempfile::TempDir) {
         .arg(format!("--aio-ctl={ctl_sock}"))
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
+        .envs(display.map(|d| ("DISPLAY", d)))
         // Chromium's own sockets (SingletonSocket) beside ours, as short.
         .env("TMPDIR", d.path())
         // No session bus: nothing (a portal, a11y) reaches the desktop.
@@ -281,6 +289,32 @@ async fn open(win: &Window, app: fn() -> View) -> (Shell, tempfile::TempDir) {
         }
     });
     (Shell { child, ctl, heard, said, next: 0 }, d)
+}
+
+/// A private Xvfb, killed when dropped.
+struct Xvfb(std::process::Child);
+
+impl Drop for Xvfb {
+    fn drop(&mut self) {
+        _ = self.0.kill();
+        _ = self.0.wait();
+    }
+}
+
+/// A private Xvfb and its display (`:N`); `None`: no Xvfb.
+fn xvfb() -> Option<(Xvfb, String)> {
+    use std::io::BufRead;
+    let mut x = std::process::Command::new(crate::firstrun::on_path("Xvfb")?)
+        .args(["-displayfd", "1", "-nolisten", "tcp", "-screen", "0", "1280x800x24"])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    let out = x.stdout.take();
+    let x = Xvfb(x);
+    let mut n = String::new();
+    std::io::BufReader::new(out?).read_line(&mut n).ok()?;
+    Some((x, format!(":{}", n.trim())))
 }
 
 /// How long a wait for the shell or a guest may take: a hang guard, not a
@@ -1035,6 +1069,33 @@ async fn a_reloaded_page_shows_the_app_again() {
         let n: u32 = sh.eval("document.getElementById('n').textContent").await.as_str().unwrap().parse().unwrap();
         sh.eval("document.getElementById('inc').click()").await;
         sh.until(&format!("document.getElementById('n').textContent === '{}'", n + 1)).await;
+    }
+    _ = sh.child.kill().await;
+}
+
+/// The app puts its window in fullscreen and back (`page::fullscreen`):
+/// the window's own, which Escape never leaves (a game's Escape stays
+/// its own), told back as the window's state.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_app_puts_its_window_in_fullscreen_and_back() {
+    let _turn = crate::WINDOW_TURN.lock().await;
+    if !runtime::exe(&runtime::dir()).exists() {
+        return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
+    }
+    let Some((_x, display)) = xvfb() else { return eprintln!("skipped: no Xvfb") };
+    let win = Window { title: "full", ..Default::default() };
+    let (mut sh, _d) = open_on(&win, || rsx! { p { id: "p", "game" } }, Some(&display)).await;
+    sh.until("document.getElementById('p') !== null").await;
+    for (line, on) in [("fullscreen", true), ("windowed", false)] {
+        sh.ctl.write_all(format!("{line}\n").as_bytes()).await.unwrap();
+        loop {
+            let v = tokio::time::timeout(PATIENCE, sh.heard.recv()).await.unwrap().unwrap();
+            if v["t"] == "bounds" && v["fullscreen"] == on {
+                break;
+            }
+        }
+        // The page's own fullscreen is not it.
+        assert_eq!(sh.eval("document.fullscreenElement").await, Value::Null);
     }
     _ = sh.child.kill().await;
 }

@@ -104,6 +104,15 @@ pub fn close() {
     crate::tell_runtime("close".into());
 }
 
+/// The window fullscreen, or back (Electron's `setFullScreen`): the
+/// window's own, as `Window { fullscreen }` opens it, which Escape never
+/// leaves (a game keeps Escape for its menu); the page's
+/// `requestFullscreen` is the one Escape leaves (unless the page locks it:
+/// `Window { permissions: &["keyboardLock"] }`).
+pub fn fullscreen(on: bool) {
+    crate::tell_runtime(if on { "fullscreen" } else { "windowed" }.into());
+}
+
 /// The window hidden (it stays in the tray and the app runs).
 pub fn hide() {
     crate::tell_runtime("hide".into());
@@ -331,6 +340,7 @@ mod tests {
             ("maximize", "w.isMaximized() ? w.unmaximize() : w.maximize()"),
             ("close", "w.close()"),
             ("hide", "w.hide()"),
+            ("fullscreen' || l === 'windowed", "w.setFullScreen(l === 'fullscreen')"),
         ] {
             assert!(js.contains(&format!("if (l === '{line}') {does}")), "{line}");
         }

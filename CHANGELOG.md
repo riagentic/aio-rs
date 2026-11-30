@@ -85,6 +85,14 @@ version may break things.
 
 ### Added
 
+- `aio_shell::page::fullscreen(on)`: the app puts its window in fullscreen
+  or back at run time, the window's own (as `Window { fullscreen }` opens
+  it), which Escape never leaves: a game keeps Escape for its menu with
+  no permission, and a `Window { fullscreen }` app on Windows or Linux
+  (no OS key leaves it there) gives the person the way out. The docs said
+  F11 left it; nothing did. The page's `requestFullscreen()` keeps Escape
+  only with `Window { permissions: &["keyboardLock"] }`, now named in
+  `Window::permissions` ([desktop](docs/clients/desktop.md#the-windows-behaviour)).
 - `aio::lifecycle::listening()`: whether the process takes a stop the
   graceful way now (`stop_asked()` was called, so a signal no longer ends
   it at once). A service reports itself running once it holds, instead of

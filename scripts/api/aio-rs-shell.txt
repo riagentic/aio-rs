@@ -123,6 +123,7 @@ aio_shell::page::Save.title: String
 aio_shell::page::caret: async fn caret(selector: &str) -> Option<usize>
 aio_shell::page::close: fn close()
 aio_shell::page::copy: async fn copy(text: &str) -> bool
+aio_shell::page::fullscreen: fn fullscreen(on: bool)
 aio_shell::page::hide: fn hide()
 aio_shell::page::insert_text: async fn insert_text(selector: &str, text: &str) -> Result<(), aio::ui::prelude::EvalError>
 aio_shell::page::maximize: fn maximize()

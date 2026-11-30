@@ -44,7 +44,12 @@ pub struct Window {
     /// their preloads (`guest::Web`); unset: none.
     pub web: guest::Web,
     /// What the page may also hold beyond copying text and fullscreen
-    /// (`guest::PERMISSIONS`: `"clipboard-read"`…); never a guest's.
+    /// (`guest::PERMISSIONS`: `"clipboard-read"`…); never a guest's. A
+    /// game that keeps Escape in the page's fullscreen holds
+    /// `"keyboardLock"`: its `navigator.keyboard.lock(['Escape'])` then
+    /// holds, and only Escape held down leaves (else the lock is refused,
+    /// said in the log, and Escape leaves at once). [`page::fullscreen`]
+    /// needs none.
     pub permissions: &'static [&'static str],
     /// A page's beforeunload veto asks Leave / Stay; unset: the window
     /// stays, and the first veto is said in the log.
@@ -78,8 +83,10 @@ pub struct Window {
     pub devtools: bool,
     /// The window stays above the others (Electron's `alwaysOnTop`).
     pub always_on_top: bool,
-    /// The window opens fullscreen (Electron's `setFullScreen`); the person
-    /// leaves it with the OS's key (F11, Ctrl+Cmd+F on macOS).
+    /// The window opens fullscreen (Electron's `setFullScreen`), which
+    /// Escape never leaves. On macOS the person leaves it with Ctrl+Cmd+F;
+    /// Windows and Linux have no such key: the app gives the way out
+    /// ([`page::fullscreen`]).
     pub fullscreen: bool,
     /// The page's timers and frames keep their pace while the window is
     /// hidden (to the tray), minimized or covered, and it stays `visible` to
