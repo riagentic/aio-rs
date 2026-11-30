@@ -334,6 +334,15 @@ pub fn uninstall(cfg: &aio::config::Config) -> io::Result<()> {
             _ = Command::new("reg").args(["delete", &key, "/f"]).output();
         }
     }
+    // The shared runtime store keeps only what another installed app names.
+    let store = crate::prune::uninstalled(
+        &crate::runtime::root(),
+        &crate::instance::programs(id),
+        std::time::SystemTime::now(),
+    );
+    if let Err(e) = store {
+        eprintln!("WARN  [aio] runtime: the shared store was not cleaned ({e}); `ax prune` does it");
+    }
     // This .exe is running: a detached shell removes it once it has exited,
     // its versions (the updater's) and its cache (made again), as
     // uninstall.sh does on Linux; one not there is no error.

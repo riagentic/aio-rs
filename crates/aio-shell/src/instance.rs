@@ -268,6 +268,16 @@ fn starting(cfg: &aio::config::Config, version: &str, terminal: bool) -> io::Res
         }
         return Ok(Start::Done);
     }
+    // An uninstall (`uninstall.sh`, `ax remove`): the shared runtime store
+    // keeps only what another installed app names.
+    #[cfg(not(windows))]
+    if args == ["--uninstall"] {
+        let gone =
+            crate::prune::uninstalled(&crate::runtime::root(), &crate::update::dir(id), std::time::SystemTime::now());
+        gone.map_err(|e| eprintln!("WARN  [aio] runtime: the shared store was not cleaned ({e}); `ax prune` does it"))
+            .ok();
+        return Ok(Start::Done);
+    }
     // The one-click download, double-clicked: it installs and hands over.
     #[cfg(windows)]
     if let Some(file) = std::env::current_exe()?.file_name()

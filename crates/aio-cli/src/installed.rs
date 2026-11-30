@@ -17,6 +17,8 @@ pub struct Places {
     pub share: PathBuf,
     /// `<config home>`: `mimeapps.list`, the handlers of the apps' schemes.
     pub config: PathBuf,
+    /// The shared runtime store (`aio::paths::electron_store`).
+    pub store: PathBuf,
 }
 
 impl Places {
@@ -30,6 +32,7 @@ impl Places {
             bin: env("XDG_BIN_HOME").unwrap_or_else(|| home.join(".local/bin")),
             share: env("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share")),
             config: env("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config")),
+            store: aio::paths::electron_store_in(std::env::consts::OS, env),
         }
     }
 }
@@ -88,7 +91,8 @@ pub fn list(p: &Places, json: bool) -> String {
     if lines.is_empty() { "no apps installed from a bundle".into() } else { lines.join("\n") }
 }
 
-/// Take app `id` away: what `uninstall.sh` takes (its cache too), and with
+/// Take app `id` away: what `uninstall.sh` takes (its cache too, and of the
+/// shared runtime store what no other installed app names), and with
 /// `data` its data home. Never while it runs, never an app not installed.
 pub fn remove(p: &Places, id: &str, data: bool) -> Result<String, String> {
     // A path is no id: joined, it would name a folder outside aio's.
@@ -126,6 +130,10 @@ pub fn remove(p: &Places, id: &str, data: bool) -> Result<String, String> {
     tree(&installed)?;
     tree(&image)?;
     tree(&p.cache.join(id))?;
+    for home in [&installed, &image] {
+        aio_shell::prune::uninstalled(&p.store, home, std::time::SystemTime::now())
+            .map_err(|e| format!("{}: {e}", p.store.display()))?;
+    }
     if !data {
         return Ok(format!(
             "{id} is removed. Its data is kept in {} (ax remove {id} --data removes it)",
@@ -258,6 +266,7 @@ mod tests {
             bin: root.join("bin"),
             share: root.join("share"),
             config: root.join("config"),
+            store: root.join("store"),
         }
     }
 
@@ -344,6 +353,7 @@ mod tests {
             bin: binh.clone(),
             share: share.clone(),
             config: config.clone(),
+            store: t.path().join("store"),
         };
         assert!(list(&p, false).starts_with("notes"), "{}", list(&p, false));
         let left = std::fs::read_dir(std::env::temp_dir()).unwrap().flatten();
@@ -448,7 +458,25 @@ mod tests {
             assert!(p.install.join("notes").exists());
         }
         std::fs::create_dir_all(p.cache.join("notes")).unwrap();
+        // The shared runtime only it named goes with it; mail's stays.
+        let used = |exe: &Path, v: &str| {
+            let rt = p.store.join(format!("{v}-linux-x64"));
+            std::fs::create_dir_all(&rt).unwrap();
+            let u = aio_shell::prune::Use {
+                exe: exe.to_string_lossy().into(),
+                version: v.into(),
+                slug: "linux-x64".into(),
+                ..Default::default()
+            };
+            aio_shell::prune::record(&p.store, &u).unwrap();
+            rt
+        };
+        let (only, mails) = (
+            used(&p.install.join("notes/versions/1.0.0/notes"), "1.0.0"),
+            used(&p.install.join("mail/versions/1.0.0/mail"), "2.0.0"),
+        );
         let said = remove(&p, "notes", false).unwrap();
+        assert!(!only.exists() && mails.exists(), "the runtime only notes named goes");
         assert!(said.contains("Its data is kept"), "{said}");
         assert!(!p.cache.join("notes").exists(), "its cache is made again: it goes");
         assert!(!p.install.join("notes").exists() && !p.share.join("applications/notes.desktop").exists());

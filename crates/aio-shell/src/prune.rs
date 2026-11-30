@@ -388,6 +388,58 @@ pub fn auto(root: &Path, running: &str, now: SystemTime) -> Vec<PathBuf> {
     done
 }
 
+/// An app's uninstall: its records (each program under `home`, its install
+/// folder) go, then every runtime, window and stale record no installed app
+/// names, as `ax prune --yes` takes them, a runtime only while nothing runs
+/// from it: the last app gone takes its Electron along, never another
+/// app's. The start's grace is not waited for (an app starting meanwhile
+/// runs from the runtime, or holds its lock). Each removal is said; returns
+/// what was removed.
+pub fn uninstalled(root: &Path, home: &Path, now: SystemTime) -> io::Result<Vec<PathBuf>> {
+    for (path, u, _) in uses(root)? {
+        if u.is_some_and(|u| Path::new(&u.exe).starts_with(home)) {
+            match std::fs::remove_file(&path) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            }
+        }
+    }
+    let plan = plan(root, now + GRACE)?;
+    let mut done = vec![];
+    for d in plan.iter().filter(|d| !d.keep) {
+        let gone = match d.kind {
+            Kind::Record => std::fs::remove_file(&d.path).map(|()| true),
+            Kind::Window => std::fs::remove_dir_all(&d.path).map(|()| true),
+            Kind::Runtime => {
+                let still = || {
+                    !in_use(&d.path)
+                        && uses(root).is_ok_and(|u| {
+                            !u.iter().any(|(_, u, live)| u.as_ref().is_none_or(|u| *live && entry(u) == d.name))
+                        })
+                };
+                remove_runtime(d, &still)
+            }
+        };
+        match gone {
+            Ok(true) => {
+                if d.kind == Kind::Runtime {
+                    eprintln!(
+                        "INFO  [aio] runtime: removed Electron {} from the shared store ({} MB): no installed app names it",
+                        d.name,
+                        d.bytes >> 20
+                    );
+                }
+                done.push(d.path.clone());
+            }
+            Ok(false) => {}
+            Err(e) => {
+                eprintln!("WARN  [aio] runtime: could not remove {} ({e}); `ax prune` shows it", d.path.display())
+            }
+        }
+    }
+    Ok(done)
+}
+
 /// Does a running program start from inside `dir`? (Before a pre-0.1.0 build's store
 /// moves: a folder an app runs from is not moved.) Windows refuses the
 /// move of a running one itself.
@@ -520,6 +572,36 @@ mod tests {
         assert!(by(&p, "2.0.0-linux-x64").why.contains("apps/broken.json"));
         assert!(!by(&p, "2.0.0-linux-x64").why.contains("old@"));
         assert!(plan(&t.path().join("nope"), later).unwrap().is_empty(), "an absent store: an empty plan");
+    }
+
+    #[test]
+    fn an_uninstall_takes_the_runtimes_only_it_named_never_anothers() {
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path().join("store");
+        let now = SystemTime::now();
+        // Both just used: the start's grace protects neither from an uninstall.
+        let (mine, shared, theirs) =
+            (runtime(&root, "1.0.0", now), runtime(&root, "2.0.0", now), runtime(&root, "3.0.0", now));
+        let home = t.path().join("install/notes");
+        let (me, me_older) = (home.join("versions/1.1/notes"), home.join("versions/1.0/notes"));
+        let other = t.path().join("install/mail/versions/2.0/mail");
+        for exe in [&me, &me_older, &other] {
+            std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+            std::fs::write(exe, "").unwrap();
+        }
+        record(&root, &rec(&me, "1.0.0")).unwrap();
+        record(&root, &rec(&me_older, "2.0.0")).unwrap();
+        record(&root, &rec(&other, "2.0.0")).unwrap();
+        record(&root, &rec(&other, "3.0.0")).unwrap();
+        let gone = uninstalled(&root, &home, now).unwrap();
+        assert!(gone.contains(&mine) && !mine.exists(), "only this app named it: {gone:?}");
+        assert!(shared.exists() && theirs.exists(), "another installed app names them");
+        let left: Vec<_> = uses(&root).unwrap().into_iter().filter_map(|(_, u, _)| u.map(|u| u.exe)).collect();
+        assert!(left.iter().all(|e| !Path::new(e).starts_with(&home)) && left.len() == 2, "{left:?}");
+        // The last app gone: its runtimes go too; a store with none is no error.
+        let gone = uninstalled(&root, &t.path().join("install/mail"), now).unwrap();
+        assert!(!shared.exists() && !theirs.exists(), "{gone:?}");
+        assert!(uninstalled(&t.path().join("nope"), &home, now).unwrap().is_empty());
     }
 
     #[test]

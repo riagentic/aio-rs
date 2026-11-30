@@ -113,6 +113,7 @@ aio_shell::prune::plan: fn plan(root: &std::path::Path, now: std::time::SystemTi
 aio_shell::prune::record: fn record(root: &std::path::Path, u: &Use) -> io::Result<()>
 aio_shell::prune::record_at: fn record_at(root: &std::path::Path, u: &Use, at: std::time::SystemTime) -> io::Result<()>
 aio_shell::prune::record_text: fn record_text(u: &Use, at: std::time::SystemTime) -> String
+aio_shell::prune::uninstalled: fn uninstalled(root: &std::path::Path, home: &std::path::Path, now: std::time::SystemTime) -> io::Result<Vec<std::path::PathBuf>>
 aio_shell::prune::uses: fn uses(root: &std::path::Path) -> io::Result<Vec<(std::path::PathBuf, Option<Use>, bool)>>
 aio_shell::runtime::Identity.bundle_id: &'a str
 aio_shell::runtime::Identity.icon: Option<&'a std::path::Path>

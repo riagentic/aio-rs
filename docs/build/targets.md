@@ -355,6 +355,10 @@ Support/aio/electron/`, `%LOCALAPPDATA%\aio\electron\`).
   a newer runtime fetches it before it swaps.
 - `ax prune` lists what no installed app names and nothing started from in
   30 days (`--yes` deletes it); `ax runtime` says where it is.
+- An uninstall (`uninstall.sh`, Windows' Settings › Apps, `ax remove`)
+  takes from the store what no other installed app names: the last aio-rs
+  app gone takes its Electron with it, never one another app (aio's too)
+  starts from or is running.
 - `[build] runtime = "bundled"`: the runtime goes into the package beside
   the binary, trimmed (English locales only, and with `chromium_extras =
   "strip"` the GPU extras), for machines without a network.

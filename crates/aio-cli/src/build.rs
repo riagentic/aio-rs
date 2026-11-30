@@ -182,13 +182,23 @@ pub fn install_sh(app: &App, bundle: &str, menu: bool) -> String {
 
 /// `uninstall.sh`: the app, its versions, menu entry, icon and cache (what
 /// it makes again) go; its data (`AIORT_APPS_DIR`, else aio-rt's `apps/`)
-/// stays unless `--data` is given.
-pub fn uninstall_sh(app: &App) -> String {
+/// stays unless `--data` is given. A window app (`menu`) first runs its own
+/// `--uninstall`, which takes from the shared runtime store what no other
+/// installed app names.
+pub fn uninstall_sh(app: &App, menu: bool) -> String {
     let id = &app.id;
+    let store = match menu {
+        true => format!(
+            "inst=\"${{AIORT_INSTALL_ROOT:-$aio/install}}/{id}\"\n\
+             if [ -x \"$inst/current/{id}\" ]; then \"$inst/current/{id}\" --uninstall || true; fi\n"
+        ),
+        false => String::new(),
+    };
     format!(
         "#!/bin/sh\n# Remove {id} for this user. Its data stays, unless --data (ax backup can save it first).\nset -eu\n\
          bin=\"${{XDG_BIN_HOME:-$HOME/.local/bin}}\"\ndata=\"${{XDG_DATA_HOME:-$HOME/.local/share}}\"\n\
          {HOMES}apps=\"${{AIORT_APPS_DIR:-$aio/apps}}\"\n\
+         {store}\
          rm -f \"$bin/{id}\" \"$data/applications/{id}.desktop\" \"$data/icons/hicolor/256x256/apps/{id}.png\"\n\
          list=\"${{XDG_CONFIG_HOME:-$HOME/.config}}/mimeapps.list\"\n\
          ours='^x-scheme-handler/[^=]*={id_re}\\.desktop;\\{{0,1\\}}$'\n\
@@ -257,7 +267,7 @@ pub fn stage(app: &App, bundle: &str, binary: &Path, stage: &Path, menu: bool) -
     if let Some(icon) = app.icon.as_ref().filter(|_| menu) {
         std::fs::copy(icon, dir.join(format!("{}.png", app.id)))?;
     }
-    for (file, text) in [("install.sh", install_sh(app, bundle, menu)), ("uninstall.sh", uninstall_sh(app))] {
+    for (file, text) in [("install.sh", install_sh(app, bundle, menu)), ("uninstall.sh", uninstall_sh(app, menu))] {
         std::fs::write(dir.join(file), text)?;
         #[cfg(unix)]
         {
@@ -1715,7 +1725,9 @@ mod tests {
         let (home, src) = (d.path().join("home dir"), d.path().join("src"));
         std::fs::create_dir_all(&src).unwrap();
         let fake_bin = src.join("notes-built");
-        std::fs::write(&fake_bin, "#!/bin/sh\necho hi\n").unwrap();
+        // It says "hi", and notes in `$HOME/asked` what it was asked
+        // (uninstall.sh asks `--uninstall` of it first).
+        std::fs::write(&fake_bin, "#!/bin/sh\n[ -n \"${1:-}\" ] && echo \"$1\" >> \"$HOME/asked\"\necho hi\n").unwrap();
         std::fs::write(src.join("icon.png"), b"png").unwrap();
         let app = App { icon: Some(src.join("icon.png")), ..notes(true) };
         let bundle = bundle_name(&app, crate::platform::host().unwrap());
@@ -1774,7 +1786,10 @@ mod tests {
         let kept = tool.join("apps/notes/data");
         std::fs::create_dir_all(&kept).unwrap();
         std::fs::create_dir_all(cache.join("notes")).unwrap();
+        let asked = home.join("asked");
+        _ = std::fs::remove_file(&asked);
         sh("uninstall.sh", &[]);
+        assert_eq!(std::fs::read_to_string(&asked).unwrap(), "--uninstall\n", "the app cleans the shared store first");
         assert!(!bin.exists() && !install.exists() && !data.join("applications/notes.desktop").exists());
         assert!(!data.join("icons/hicolor/256x256/apps/notes.png").exists());
         assert!(kept.exists());

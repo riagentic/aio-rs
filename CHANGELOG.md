@@ -1192,6 +1192,13 @@ version may break things.
   (`CARGO_TRIM_PATHS_*` is set to none for every build script) and a
   `CFLAGS` prefix map would rerun every C build on another machine;
   MSVC has none.
+- Uninstalling the last app that used a shared Electron takes that
+  runtime away (117-130 MB downloaded, ~280 MB on disk), where it stayed
+  until `ax prune` or another app's 30-day clean-up (aio's did too):
+  `uninstall.sh` runs the app's own `--uninstall` first, Windows'
+  Settings › Apps and `ax remove` do the same, and each drops the app's
+  records, then removes what no other installed app names and nothing
+  runs from.
 - A desktop app that stops on an error says so on screen: opened from
   its icon (no terminal), a release build that can't start or whose
   `main` returns an error shows the OS's own message (Windows' message
