@@ -253,6 +253,7 @@ written in it.
 | `--template app` | a window app (the default) |
 | `--template cli` | a command-line tool ([cli apps](cli-apps.md)) |
 | `--template service` | a served app, no window |
+| `--template server-app` | a server with its own page (aio's `server-app`): its cell served, its page a synced copy of it, both in one binary `ax build` makes with its supervisor files ([targets](../build/targets.md#a-server-with-its-own-page-aios-server-app)) |
 | `--template relay` | a partner API's calls made for the app's installs, the key held on the server ([relay](../examples/relay.md)) |
 | `--template todo` | a window on a saved todo list: add, tick, remove, filter (the window's own), clear done |
 | `--template canvas` | a window drawing bouncing balls: `step`, the pure function that moves them, tested; one script draws a frame |

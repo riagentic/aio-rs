@@ -216,6 +216,11 @@ version may break things.
   ([forms](docs/ui/forms.md#code-rules-refine-and-transform)).
 - `Form::changed(field!(name))`: the field differs from where it started
   (aio's `field.dirty`); `edited` says it was edited at all.
+- `ax create <name> --template server-app` (aio's `server-app`): a
+  client-server app shown in the browser, its cell served and its page a
+  synced copy of it (`Remote::open`), built by `ax build` as one CLI
+  binary with its page in it and its supervisor files
+  ([ax create](docs/clients/ax.md#ax-create)).
 - `aio::effect::off_process(key, f, input)`: `off_thread` with a hard
   stop (aio's `worker.terminate()`): `f` runs in a new process of the
   app's binary, killed at once on `cancel_blocking`, the effect ending

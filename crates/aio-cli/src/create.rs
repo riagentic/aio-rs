@@ -1,4 +1,4 @@
-//! `ax create <name> [--template app|cli|service|relay] [--aio-version v | --aio dir]`
+//! `ax create <name> [--template app|cli|service|server-app|relay] [--aio-version v | --aio dir]`
 //! (aio's `am create`): a new app that runs, builds and tests as it is: its
 //! library (cell and window, or commands), the launcher `ax dev` and `aio
 //! build` run, `aio.toml`, a README, the agent brief's pointer, its own Cargo
@@ -16,6 +16,7 @@ pub const TEMPLATES: &[(&str, &str)] = &[
     ("todo", "a desktop window on a saved list: add, tick, filter, clear"),
     ("canvas", "a desktop window drawing a world a pure function moves"),
     ("relay", "a partner API's calls made for an app's installs, its key held here"),
+    ("server-app", "a server with its own page: one binary, browsers on any machine (a counter)"),
 ];
 
 /// The templates with a window.
@@ -27,6 +28,7 @@ const APP_LIB: &str = include_str!("create/app_lib.rs");
 const STYLE_CSS: &str = include_str!("../assets/style.css");
 const CLI_LIB: &str = include_str!("create/cli_lib.rs");
 const SERVICE_LIB: &str = include_str!("create/service_lib.rs");
+const SERVER_APP_LIB: &str = include_str!("create/server_app_lib.rs");
 const TODO_LIB: &str = include_str!("create/todo_lib.rs");
 const CANVAS_LIB: &str = include_str!("create/canvas_lib.rs");
 const RELAY_LIB: &str = include_str!("create/relay_lib.rs");
@@ -104,6 +106,22 @@ fn main() -> std::io::Result<std::process::ExitCode> {
     let _board = aio::Source::<app::Board>::for_server(&cfg, &dirs)?;
     // Served until asked to stop; the board is saved first.
     aio_shell::serve(&dirs)?;
+    // `ax stop` stays down under the supervisor files `ax build` writes.
+    Ok(aio::lifecycle::exit_code())
+}
+";
+
+pub(crate) const SERVER_APP_MAIN: &str = "// The launcher: the cell served, and its page (the web build `ax build` puts
+// in) opened in the browser; under a supervisor, served with no browser.
+use aio_shell::Start;
+
+fn main() -> std::io::Result<std::process::ExitCode> {
+    let cfg = aio::config!();
+    let Start::Run(dirs) = aio_shell::start(&cfg, aio::app_version!())? else {
+        return Ok(std::process::ExitCode::SUCCESS);
+    };
+    _ = app::SOURCE.set(aio::Source::for_app(&cfg, &dirs)?);
+    aio_shell::run(app::App, aio_shell::Window::of(&cfg), &dirs)?;
     // `ax stop` stays down under the supervisor files `ax build` writes.
     Ok(aio::lifecycle::exit_code())
 }
@@ -454,12 +472,16 @@ fn readme(n: &New, ui: bool) -> String {
         "canvas" => "a desktop window drawing a world a pure function moves",
         "cli" => "a command-line tool on a saved cell",
         "relay" => "a relay: a partner API's calls made for the app's installs, its key held here",
+        "server-app" => "a server with its own page, for browsers on any machine",
         _ => "a service: cells served to clients, no window",
     };
     let run = match n.template {
         "app" | "todo" | "canvas" => format!("ax dev {name}                 # the window; a saved edit hot-patches in"),
         "cli" => format!("cargo run -q -p {name}-app -- add milk   # one command, then out (list, done <n>)"),
         "relay" => format!("RELAY_KEY=<key> ax dev {name}  # served on [server] listen until stopped"),
+        "server-app" => {
+            format!("ax build {name} --smoke       # one binary with its page, started as its service would")
+        }
         _ => format!("ax dev {name}                 # served on [server] listen until stopped"),
     };
     let more = if ui {
@@ -522,6 +544,7 @@ fn agents(n: &New, ui: bool) -> String {
         "canvas" => "its cell, `step` (the pure function that moves it, tested) and its window (a canvas)",
         "cli" => "its cell and its commands",
         "relay" => "the partner, the calls relayed (`CALLS`) and their limits; the key comes from `RELAY_KEY`",
+        "server-app" => "its cell, its served methods and its page (`web`: a synced copy of the server's cell)",
         _ => "its cell and its served methods",
     };
     let surface = match ui {
@@ -597,6 +620,12 @@ pub fn files(n: &New) -> Result<Vec<(String, String)>, String> {
             "server",
             "\n[server]\nlisten = \"127.0.0.1:7420\" # --port, --host and --expose change it at launch\n",
         ),
+        "server-app" => (
+            SERVER_APP_LIB,
+            SERVER_APP_MAIN,
+            "client-server",
+            "\n[server]\nlisten = \"127.0.0.1:7420\" # where browsers reach it: \"0.0.0.0:7420\" (TLS on) for other machines\n",
+        ),
         "relay" => (
             RELAY_LIB,
             RELAY_MAIN,
@@ -610,6 +639,8 @@ pub fn files(n: &New) -> Result<Vec<(String, String)>, String> {
         }
     };
     let ui = WINDOWS.contains(&template);
+    // Views: a window's, or a server-app's page.
+    let views = ui || template == "server-app";
     let kinds: Vec<&str> = crate::fleet::Kind::ALL.iter().map(|k| k.name()).collect();
     if let Some(t) = n.targets.iter().find(|t| !kinds.contains(t)) {
         return Err(format!("--target {t}: one of {}", kinds.join(", ")));
@@ -628,11 +659,17 @@ pub fn files(n: &New) -> Result<Vec<(String, String)>, String> {
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 aio = {{ package = "aio-rs", {aio}, features = ["web"] }}
 wasm-bindgen = "0.2"
-"#
+{futures}"#,
+        futures = match template {
+            "server-app" => "# The page links to its server as it starts.\nwasm-bindgen-futures = \"0.4\"\n",
+            _ => "",
+        }
     );
     // One fixed feature set per kind (each other set is one more ax build).
     let feats = match template {
         "app" | "todo" | "canvas" => r#", features = ["kit"]"#,
+        // `server`: the native build's (a browser build takes it as nothing).
+        "server-app" => r#", features = ["kit", "server"]"#,
         "service" | "relay" => r#", features = ["net"]"#,
         _ => "",
     };
@@ -694,7 +731,7 @@ overflow-checks = false
 "#,
         deps = match template {
             "relay" => relay.to_string(),
-            _ if ui => web,
+            _ if views => web,
             _ => String::new(),
         },
         from = match n.aio {
@@ -731,6 +768,8 @@ aio-shell = {{ package = "aio-rs-shell", {shell1}, default-features = false }}
     if !n.targets.is_empty() {
         let list: Vec<String> = n.targets.iter().map(|t| format!("\"{t}\"")).collect();
         build.push(format!("targets = [{}] # what `ax build` makes (--list: every kind)", list.join(", ")));
+    } else if template == "server-app" {
+        build.push(r#"targets = ["cli"]       # one binary with its page, and its supervisor files"#.into());
     }
     if n.tailwind {
         build.push(r#"css = "tailwindcss -i src/app.css -o assets/style.css" # before every build"#.into());
@@ -746,7 +785,7 @@ aio-shell = {{ package = "aio-rs-shell", {shell1}, default-features = false }}
 id = "{id}"           # its data's home: never change it once it ran
 name = "{name}"
 mode = "{mode}"         # standalone | client-server | client | server | cli
-version = "0.1"         # major.minor: ax numbers builds from git (0.1.<commit count>)
+{shown}version = "0.1"         # major.minor: ax numbers builds from git (0.1.<commit count>)
 lang = "en"             # the page's language, <html lang>
 dir = "ltr"             # ltr | rtl | auto: the page's direction, never guessed from lang
 # maintainer = "Name <email>" # the Debian package's: ax build --deb asks for it
@@ -759,7 +798,11 @@ network = [{network}]            # hosts aio may reach besides this machine: "ap
 {look}{server}{build}"#,
         docs = n.aio.docs(),
         network = if template == "relay" { "\"api.example.org\"" } else { "" },
-        look = if ui {
+        shown = match template {
+            "server-app" => "ui = \"browser\"            # its page in the browser, no window\n",
+            _ => "",
+        },
+        look = if views {
             "\n[ui]\ntheme = \"full\"          # aio::theme!(): plain elements styled too; \"tokens\": the kit's alone (a port's own CSS)\n"
         } else {
             ""
@@ -777,7 +820,7 @@ network = [{network}]            # hosts aio may reach besides this machine: "ap
     );
     let attributes = "# LF line endings in every checkout, whatever git's core.autocrlf says:\n\
                       # a Windows clone holds the same bytes as a Linux one.\n* text=auto eol=lf\n";
-    let style = ui.then(|| ("assets/style.css".into(), STYLE_CSS.into()));
+    let style = views.then(|| ("assets/style.css".into(), STYLE_CSS.into()));
     let tailwind = n.tailwind.then(|| ("src/app.css".into(), format!("{TAILWIND_SOURCE}{STYLE_CSS}")));
     let android = ui.then(|| ("app/src/lib.rs".into(), APP_ANDROID.into()));
     Ok([
@@ -1005,6 +1048,9 @@ mod cli_lib;
 #[path = "create/relay_lib.rs"]
 mod relay_lib;
 #[cfg(test)]
+#[path = "create/server_app_lib.rs"]
+mod server_app_lib;
+#[cfg(test)]
 #[path = "create/service_lib.rs"]
 mod service_lib;
 #[cfg(test)]
@@ -1032,7 +1078,10 @@ mod tests {
             let cfg = aio::config::Config::parse(get("aio.toml")).unwrap_or_else(|e| panic!("{t}: {e}"));
             assert_eq!((cfg.app.id.as_str(), cfg.app.name.as_str()), ("my-tool", "my-tool"));
             assert_eq!(cfg.app.maintainer, None, "no one's email in a file the repo shares: ax build --deb asks");
-            let look = if WINDOWS.contains(t) { aio::config::Look::Full } else { aio::config::Look::Auto };
+            let look = match WINDOWS.contains(t) || *t == "server-app" {
+                true => aio::config::Look::Full,
+                false => aio::config::Look::Auto,
+            };
             assert_eq!(cfg.ui.theme, look, "{t}: a window's look is aio.toml's to change (aio::theme!())");
             assert!(get("aio.toml").contains("# maintainer = \"Name <email>\""), "where to set it");
             let git = format!(r#"git = "https://github.com/riagentic/aio-rs", tag = "{tag}""#);
@@ -1134,6 +1183,17 @@ mod tests {
             );
             assert!(android(t).is_some() && get(&all, "assets/style.css") == STYLE_CSS, "{t}: as the app template");
         }
+        // aio's server-app: its page synced with its server, one binary with its supervisor files.
+        let site = of("x", "server-app");
+        let cfg = aio::config::Config::parse(get(&site, "aio.toml")).unwrap();
+        assert_eq!((cfg.app.mode, cfg.app.ui), (Mode::ClientServer, aio::config::Shown::Browser));
+        assert_eq!(cfg.build.targets.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["cli"]);
+        assert!(crate::build::page_built_in(cfg.app.mode, cfg.app.ui), "ax build puts its page in");
+        assert!(get(&site, "src/lib.rs").contains("Remote::<Counter>::open(id)"));
+        assert!(get(&site, "Cargo.toml").contains(r#"features = ["kit", "server"]"#));
+        assert!(get(&site, "Cargo.toml").contains("wasm-bindgen-futures = \"0.4\""));
+        assert!(main("server-app").contains("aio::lifecycle::exit_code()"), "ax stop stays down");
+        assert!(android("server-app").is_none() && get(&site, "assets/style.css") == STYLE_CSS);
         assert!(get(&of("x", "todo"), "src/lib.rs").contains("pub fn clear_done("));
         assert!(get(&of("x", "canvas"), "src/lib.rs").contains("pub fn step(w: &World) -> Vec<Ball>"));
         // The web: the app's library binds itself in the page (ax build --web links it as a cdylib).
@@ -1151,7 +1211,7 @@ mod tests {
         assert!(readme.contains("a clone builds only with that"), "{readme}");
         assert!(get(&of("x", "app"), "README.md").contains("A fresh clone builds as it is"));
         let game = files(&New { template: "game", ..New::of("x") });
-        assert!(game.unwrap_err().contains("one of app, cli, service, todo, canvas, relay"));
+        assert!(game.unwrap_err().contains("one of app, cli, service, todo, canvas, relay, server-app"));
     }
 
     #[test]
@@ -1309,7 +1369,8 @@ mod tests {
             .collect();
         machine.push(env!("CARGO_MANIFEST_DIR").into());
         for (i, (t, _)) in TEMPLATES.iter().enumerate() {
-            let (at, name) = (dir.join(format!("apps{i}")), ["win", "tool", "board", "list", "balls", "proxy"][i]);
+            let (at, name) =
+                (dir.join(format!("apps{i}")), ["win", "tool", "board", "list", "balls", "proxy", "site"][i]);
             std::fs::create_dir_all(&at).unwrap();
             let local = Aio::checkout(&at.join(name), &checkout).unwrap();
             assert_eq!(local, Aio::Path("../../code/aio-rs/crates".into()));

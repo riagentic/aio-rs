@@ -760,8 +760,9 @@ targets = ["cli"]
 Its page is its web build, in its binary: `ax build` makes the app's
 web build first (as `ax build --web`) and `aio::config!()` builds it in;
 the app's server serves it at `/` unless the app gives a page of its own
-(`Http::shell`, `ui`). The launcher is the window template's, its
-binary crate's `aio` with the `server` feature; the page's cells are
+(`Http::shell`, `ui`). `ax create <name> --template server-app` writes
+one: its library's `aio` takes `kit` and `server` (nothing of the server
+in its browser build), and the page's cells are
 synced copies of the server's when the library's `web()` sets each
 `SOURCE` to `aio::Source::Remote(aio::sync::Remote::<Cell>::open(id).await?)`
 ([web](../clients/web.md#where-the-pages-cells-live)). At its first start
