@@ -1737,6 +1737,28 @@ mod tests {
         assert!(js.contains("hold(notes, key, n, NOTES_HELD)"));
     }
 
+    /// A page line said again and again (an island throwing every frame)
+    /// is said once, then counted: within the wait, or before another line.
+    #[test]
+    fn the_runtime_folds_a_page_line_said_again_and_again() {
+        let js = include_str!("main.js");
+        let at = js.find("function folding(").unwrap();
+        let def = &js[at..at + js[at..].find("\n}\n").unwrap() + 2];
+        let test = format!(
+            "{def}\n
+             const out = [], said = (l) => out.push(l), fold = folding(said, 50);
+             for (const l of ['a', 'b', 'b', 'b', 'c', 'c']) if (fold(l)) said(l);
+             setTimeout(() => {{ if (fold('c')) said('c'); setTimeout(() => console.log(JSON.stringify(out)), 100); }}, 100);"
+        );
+        let Ok(out) = std::process::Command::new("node").args(["-e", &test]).output() else {
+            return eprintln!("skipped: no node");
+        };
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let got: Vec<String> = aio::serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(got, ["a", "b", "b (×2 more)", "c", "c (×1 more)", "c (×1 more)"]);
+        assert!(js.contains("if (!fold(said) || ++count > 100) return"));
+    }
+
     /// A key the page waits on: answered in its frame while the app is
     /// fast; while an answer is still owed (a slow app under a held key)
     /// a key never holds the page (said once); with none owed it waits again.

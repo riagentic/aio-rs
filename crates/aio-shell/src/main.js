@@ -408,6 +408,25 @@ function hold(notes, key, n, max) {
   }
 }
 
+// A line said again and again (an island that throws every frame) is
+// said once, then counted: `(×n more)` after it within `ms`, or before the
+// next other line. `fold(line)`: whether to say it now.
+function folding(say, ms) {
+  let last = '', again = 0, timer = null
+  const flush = () => {
+    clearTimeout(timer)
+    timer = null
+    if (again) say(`${last} (×${again} more)`)
+    again = 0
+  }
+  return (line) => {
+    if (line !== last) return flush(), (last = line), true
+    again++
+    timer ??= setTimeout(flush, ms)
+    return false
+  }
+}
+
 // Chromium checks a language the OS doesn't (Linux: every one; Windows: one
 // without a language pack; macOS checks all natively) with a dictionary it
 // fetches in the browser process, past the page's policy and the app's
@@ -1110,6 +1129,7 @@ app.whenReady().then(() => {
     // both (aio::log::runtime_noise).
     let second = 0
     let count = 0
+    const fold = folding((l) => console.error(l), 5000)
     w.webContents.on('console-message', (e) => {
       if (e.level === 'debug' && !dev) return
       const now = Math.floor(Date.now() / 1000)
@@ -1118,12 +1138,13 @@ app.whenReady().then(() => {
         second = now
         count = 0
       }
-      if (++count > 100) return
       const word = { error: 'ERROR', warning: 'WARN ', debug: 'DEBUG' }[e.level] || 'INFO '
-      // file:line as written: no page script is bundled, so it needs no source map.
+      // file:line as written (an island's script is named: aio-island/…).
       const line = Number.isInteger(e.lineNumber) && e.lineNumber > 0 ? `:${e.lineNumber}` : ''
       const src = e.sourceId ? ` src=${String(e.sourceId).slice(0, 512).replace(/\s/g, '%20')}${line}` : ''
-      console.error(`${word} [page] ${String(e.message).slice(0, 8192).replace(/\n/g, '\\n')}${src}`)
+      const said = `${word} [page] ${String(e.message).slice(0, 8192).replace(/\n/g, '\\n')}${src}`
+      if (!fold(said) || ++count > 100) return
+      console.error(said)
     })
     // A load cut short (a crashed renderer reloaded meanwhile) is said, not thrown.
     w.loadURL('aio://app/').catch((e) => console.error(`[aio-shell] the page did not load: ${e.message}`))

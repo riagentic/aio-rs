@@ -536,6 +536,10 @@ version may break things.
   of a 64-number prop, in the page: 1001 scripts → 1, task time 744 → 261
   ms, script time 74 → 2.5 ms, heap churn 5.3 → 2.2 MB.
 
+- The app's log folds a page line said again and again (an island that
+  throws every frame): said once, then `(×n more)` at most every 5 s,
+  where it took a line each time.
+
 ### Fixed
 
 - `ax start` (and `restart`, `watch`) built the app without its build
