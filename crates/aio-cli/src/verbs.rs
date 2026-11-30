@@ -459,8 +459,10 @@ keys: click dblclick hover focus blur, type <text> (appends), setValue
 <text> (replaces), clear, press|keyDown|keyUp <key> (Enter, ctrl+k, mod+s),
 select <value>, check uncheck, scroll [top[,left]] (none: it into view),
 dragTo <path>; path window: a key to the window itself (a global key);
---window: which (default: the newest open); --wait-client, the protocol:
-as ax surface",
+answers once the window painted it; a page still busy after 10 s got it
+all the same: 'delivered; the page is still busy' (exit 0; ax wait <app>
+--idle waits for it); --window: which (default: the newest open);
+--wait-client, the protocol: as ax surface",
     ),
     v(
         "expect-ui",

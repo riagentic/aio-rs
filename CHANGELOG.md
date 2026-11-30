@@ -587,6 +587,12 @@ version may break things.
 - A keydown with no key (a plain `Event`, as some scripts and autofill send)
   threw in the page's typing script (`e.key is not iterable`).
 
+- `ax trigger` failed with "CDP …: no answer in 10s" (exit 1) when the
+  page took long to run or paint what a click started, though the click
+  had landed: an agent retried it and did it twice. A delivered action
+  whose page is still busy now answers `delivered; the page is still busy
+  after 10s` (exit 0) and names `ax wait <app> --idle`; input left to send
+  goes on without waiting, in order.
 - `ax eval` gave up on a promise after 10 s with only "CDP Runtime.evaluate:
   no answer in 10s", and refused `--wait`: `--wait <s>` waits longer, and
   a slower promise's error names it.

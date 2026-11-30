@@ -101,45 +101,68 @@ pub fn key(spec: &str) -> Result<Value, String> {
         .ok_or_else(|| format!("{spec}: no key is named {} (Enter, Escape, ArrowLeft, a, …)", c.key))
 }
 
-async fn settle(s: &mut Session) -> Result<(), String> {
-    s.eval(crate::cdp::PAINTED).await.map(|_| ())
+/// What a trigger sends the page: input events, each waited for until one
+/// goes unanswered within the session's wait (the page busy running a
+/// handler); the rest are then sent without waiting, and the page takes
+/// them in order once free.
+struct Hands<'a> {
+    s: &'a mut Session,
+    busy: bool,
 }
 
-async fn mouse(s: &mut Session, kind: &str, b: &Value, held: bool, clicks: u32) -> Result<(), String> {
-    let p = json!({ "type": kind, "x": b["x"], "y": b["y"], "button": "left", "buttons": u8::from(held), "clickCount": clicks });
-    s.call("Input.dispatchMouseEvent", p).await.map(|_| ())
-}
-
-async fn click(s: &mut Session, b: &Value, clicks: u32) -> Result<(), String> {
-    mouse(s, "mouseMoved", b, false, 0).await?;
-    for n in 1..=clicks {
-        mouse(s, "mousePressed", b, true, n).await?;
-        mouse(s, "mouseReleased", b, false, n).await?;
-    }
-    Ok(())
-}
-
-async fn keys(s: &mut Session, k: &Value, down: bool, up: bool) -> Result<(), String> {
-    if down {
-        let ty = if k["text"].as_str().is_some_and(|t| !t.is_empty()) { "keyDown" } else { "rawKeyDown" };
-        let mut d = k.clone();
-        d["type"] = ty.into();
-        if ty == "rawKeyDown" {
-            d.as_object_mut().map(|o| o.remove("text"));
+impl Hands<'_> {
+    async fn input(&mut self, method: &str, p: Value) -> Result<(), String> {
+        if self.busy {
+            return self.s.post(method, p).await;
         }
-        s.call("Input.dispatchKeyEvent", d).await?;
+        match self.s.call(method, p).await {
+            Err(e) if e.contains(crate::cdp::NO_ANSWER) => {
+                self.busy = true;
+                Ok(())
+            }
+            r => r.map(|_| ()),
+        }
     }
-    if up {
-        let mut u = k.clone();
-        u["type"] = "keyUp".into();
-        u.as_object_mut().map(|o| o.remove("text"));
-        s.call("Input.dispatchKeyEvent", u).await?;
+
+    async fn mouse(&mut self, kind: &str, b: &Value, held: bool, clicks: u32) -> Result<(), String> {
+        let p = json!({ "type": kind, "x": b["x"], "y": b["y"], "button": "left", "buttons": u8::from(held), "clickCount": clicks });
+        self.input("Input.dispatchMouseEvent", p).await
     }
-    Ok(())
+
+    async fn click(&mut self, b: &Value, clicks: u32) -> Result<(), String> {
+        self.mouse("mouseMoved", b, false, 0).await?;
+        for n in 1..=clicks {
+            self.mouse("mousePressed", b, true, n).await?;
+            self.mouse("mouseReleased", b, false, n).await?;
+        }
+        Ok(())
+    }
+
+    async fn keys(&mut self, k: &Value, down: bool, up: bool) -> Result<(), String> {
+        if down {
+            let ty = if k["text"].as_str().is_some_and(|t| !t.is_empty()) { "keyDown" } else { "rawKeyDown" };
+            let mut d = k.clone();
+            d["type"] = ty.into();
+            if ty == "rawKeyDown" {
+                d.as_object_mut().map(|o| o.remove("text"));
+            }
+            self.input("Input.dispatchKeyEvent", d).await?;
+        }
+        if up {
+            let mut u = k.clone();
+            u["type"] = "keyUp".into();
+            u.as_object_mut().map(|o| o.remove("text"));
+            self.input("Input.dispatchKeyEvent", u).await?;
+        }
+        Ok(())
+    }
 }
 
 /// Do `action` (one of [`ACTIONS`]) to the element at `path`, with `text`,
 /// as a person would; once the window painted what it did, what was done.
+/// Delivered but not painted within the session's wait (a handler or a
+/// frame that takes long): done, and said the page is still busy, never a
+/// failure that a retry would do twice.
 pub async fn trigger(s: &mut Session, path: &str, action: &str, text: Option<&str>) -> Result<String, String> {
     let Some((_, takes)) = ACTIONS.iter().find(|(a, _)| *a == action) else {
         let all: Vec<&str> = ACTIONS.iter().map(|(a, _)| *a).collect();
@@ -155,38 +178,66 @@ pub async fn trigger(s: &mut Session, path: &str, action: &str, text: Option<&st
     if path == WINDOW && !matches!(action, "press" | "keyDown" | "keyUp") {
         return Err(format!("{action} needs an element: the window takes press, keyDown and keyUp"));
     }
+    let late = |e: String| match e.contains(crate::cdp::NO_ANSWER) {
+        true => format!(
+            "{e}: the page is busy; what was sent may still be done once it is free: `ax wait <app> --idle`, then look before sending it again"
+        ),
+        false => e,
+    };
+    let mut h = Hands { s, busy: false };
+    act(&mut h, path, action, text).await.map_err(late)?;
+    let busy = h.busy
+        || match h.s.eval(crate::cdp::PAINTED).await {
+            Err(e) if e.contains(crate::cdp::NO_ANSWER) => true,
+            r => r.map(|_| false)?,
+        };
+    let said = match text {
+        "" => format!("{action} {path}"),
+        t => format!("{action} {path} {t:?}"),
+    };
+    Ok(match busy {
+        true => format!(
+            "{said}: delivered; the page is still busy after {:?} (`ax wait <app> --idle` waits for it; sent again, it would be done twice)",
+            h.s.wait
+        ),
+        false => said,
+    })
+}
+
+/// The steps of [`trigger`]'s `action`, checked.
+async fn act(h: &mut Hands<'_>, path: &str, action: &str, text: &str) -> Result<(), String> {
     let at = |verb: &str| json!({ "path": path, "verb": verb });
     match action {
         "click" | "dblclick" => {
-            let b = page(s, "box", at(action)).await?;
-            click(s, &b, if action == "click" { 1 } else { 2 }).await?;
+            let b = page(h.s, "box", at(action)).await?;
+            h.click(&b, if action == "click" { 1 } else { 2 }).await?;
         }
         "hover" => {
-            let b = page(s, "box", at("hover")).await?;
-            mouse(s, "mouseMoved", &b, false, 0).await?;
+            let b = page(h.s, "box", at("hover")).await?;
+            h.mouse("mouseMoved", &b, false, 0).await?;
         }
-        "focus" | "blur" => _ = page(s, action, at(action)).await?,
+        "focus" | "blur" => _ = page(h.s, action, at(action)).await?,
         "type" | "setValue" | "clear" => {
-            page(s, "edit", json!({ "path": path, "verb": action, "all": action != "type" })).await?;
+            page(h.s, "edit", json!({ "path": path, "verb": action, "all": action != "type" })).await?;
             match text {
-                "" => keys(s, &key("Backspace")?, true, true).await?,
-                t => _ = s.call("Input.insertText", json!({ "text": t })).await?,
+                "" => h.keys(&key("Backspace")?, true, true).await?,
+                t => h.input("Input.insertText", json!({ "text": t })).await?,
             }
         }
         "press" | "keyDown" | "keyUp" => {
             let k = key(text)?;
-            page(s, "focus", at(action)).await?;
-            keys(s, &k, action != "keyUp", action != "keyDown").await?;
+            page(h.s, "focus", at(action)).await?;
+            h.keys(&k, action != "keyUp", action != "keyDown").await?;
         }
-        "select" => _ = page(s, "select", json!({ "path": path, "verb": "select", "value": text })).await?,
+        "select" => _ = page(h.s, "select", json!({ "path": path, "verb": "select", "value": text })).await?,
         "check" | "uncheck" => {
-            let on = page(s, "checked", at(action)).await?;
+            let on = page(h.s, "checked", at(action)).await?;
             if on != (action == "check") {
-                let b = page(s, "box", at(action)).await?;
-                click(s, &b, 1).await?;
+                let b = page(h.s, "box", at(action)).await?;
+                h.click(&b, 1).await?;
             }
         }
-        "scroll" if text.is_empty() => _ = page(s, "scroll", json!({ "path": path })).await?,
+        "scroll" if text.is_empty() => _ = page(h.s, "scroll", json!({ "path": path })).await?,
         "scroll" => {
             let (top, left) = text.split_once(',').unwrap_or((text, "0"));
             let n = |v: &str| {
@@ -194,26 +245,22 @@ pub async fn trigger(s: &mut Session, path: &str, action: &str, text: Option<&st
                     .parse::<f64>()
                     .map_err(|_| format!("scroll {text}: a position, top[,left] in pixels (none: into view)"))
             };
-            page(s, "scroll", json!({ "path": path, "top": n(top)?, "left": n(left)? })).await?;
+            page(h.s, "scroll", json!({ "path": path, "top": n(top)?, "left": n(left)? })).await?;
         }
         "dragTo" => {
-            let (from, to) = (page(s, "box", at("drag")).await?, page(s, "box", json!({ "path": text })).await?);
-            mouse(s, "mouseMoved", &from, false, 0).await?;
-            mouse(s, "mousePressed", &from, true, 1).await?;
+            let (from, to) = (page(h.s, "box", at("drag")).await?, page(h.s, "box", json!({ "path": text })).await?);
+            h.mouse("mouseMoved", &from, false, 0).await?;
+            h.mouse("mousePressed", &from, true, 1).await?;
             for i in 1..=8 {
                 let f = f64::from(i) / 8.0;
                 let lerp = |k: &str| from[k].as_f64().unwrap_or(0.0) * (1.0 - f) + to[k].as_f64().unwrap_or(0.0) * f;
-                mouse(s, "mouseMoved", &json!({ "x": lerp("x"), "y": lerp("y") }), true, 0).await?;
+                h.mouse("mouseMoved", &json!({ "x": lerp("x"), "y": lerp("y") }), true, 0).await?;
             }
-            mouse(s, "mouseReleased", &to, false, 1).await?;
+            h.mouse("mouseReleased", &to, false, 1).await?;
         }
         _ => unreachable!("every action is matched"),
     }
-    settle(s).await?;
-    Ok(match text {
-        "" => format!("{action} {path}"),
-        t => format!("{action} {path} {t:?}"),
-    })
+    Ok(())
 }
 
 /// `ax expect-ui`'s ops, TestUi's words: its whole text (`until_text`), a
@@ -604,6 +651,60 @@ mod tests {
             assert_eq!(e, "press needs a key: ax trigger <app> x press <key>");
             assert!(trigger(&mut s, "x", "click", Some("y")).await.unwrap_err().contains("takes no text"));
         });
+    }
+
+    /// A click the page is slow to take (a handler that runs long, a frame
+    /// that paints slowly) is delivered: said so, never a failure an agent
+    /// would retry into doing it twice; a read the busy page never answered
+    /// fails saying it is busy (skipped without Chromium).
+    ///
+    /// Nothing here waits on time. The page is busy for as long as the
+    /// test says: paused in the debugger (at the handler's or frame's
+    /// `debugger`, or before the trigger's first read), resumed once the
+    /// trigger answered. The trigger keeps the session's usual wait, which
+    /// every other read of a free page has too; the three cases run side by
+    /// side, so the test takes one wait, not three. Input said "delivered"
+    /// may still be on its way and a page read isn't ordered with it:
+    /// before reading, one more input event is sent and its answer waited
+    /// for, which comes once the input before it is done.
+    #[cfg(unix)]
+    #[test]
+    fn a_trigger_the_page_is_slow_to_take_is_delivered_and_said_busy() {
+        let html = "<button onclick=\"L.push('run'); debugger\">Run</button>\
+                    <button onclick=\"L.push('paint'); requestAnimationFrame(() => { debugger })\">Paint</button>\
+                    <script>window.L = []</script>";
+        let Some(pages) = (0..3).map(|_| crate::cdp::tests::Chromium::open(html)).collect::<Option<Vec<_>>>() else {
+            return;
+        };
+        /// What the page did once its pause is let go and its input done.
+        async fn resumed(s: &mut Session) -> Value {
+            assert!(s.event("Debugger.paused", crate::cdp::WAIT).await.unwrap().is_some(), "paused");
+            s.call("Debugger.resume", json!({})).await.unwrap();
+            s.call("Input.dispatchMouseEvent", json!({ "type": "mouseMoved", "x": 0, "y": 0 })).await.unwrap();
+            s.eval("L.splice(0)").await.unwrap()
+        }
+        let clicked = async |page: &crate::cdp::tests::Chromium, b: &str, did: &str| {
+            let mut s = page.session().await;
+            s.call("Debugger.enable", json!({})).await.unwrap();
+            let said = trigger(&mut s, b, "click", None).await.unwrap();
+            let busy = format!("click {b}: delivered; the page is still busy after {:?}", crate::cdp::WAIT);
+            assert!(said.starts_with(&busy) && said.contains("ax wait <app> --idle"), "{said}");
+            assert_eq!(resumed(&mut s).await, json!([did]), "once");
+        };
+        // Paused before the trigger's first read: it is never answered.
+        let late = async |page: &crate::cdp::tests::Chromium| {
+            let mut s = page.session().await;
+            s.call("Debugger.enable", json!({})).await.unwrap();
+            s.call("Debugger.pause", json!({})).await.unwrap();
+            let e = trigger(&mut s, "RunButton", "click", None).await.unwrap_err();
+            assert!(e.contains("the page is busy") && e.contains("ax wait <app> --idle"), "{e}");
+            assert_eq!(resumed(&mut s).await, json!([]), "a box read late clicks nothing");
+        };
+        aio::rt().block_on(futures_util::future::join3(
+            clicked(&pages[0], "RunButton", "run"),
+            clicked(&pages[1], "PaintButton", "paint"),
+            late(&pages[2]),
+        ));
     }
 
     /// A hidden window (minimized, covered) draws no frames: an action on

@@ -1392,6 +1392,13 @@ Path `window`: a key to the window itself (a global key). With no
 `--window` it acts on the window opened (or reloaded) last, as aio's
 trigger does on the newest client.
 
+It answers once the window painted what it did. A page that takes longer
+than 10 s (a long handler, a slow frame under software rendering) still
+got the action: the answer says `delivered; the page is still busy after
+10s` (exit 0), and `ax wait <app> --idle` waits for it; sending it again
+would do it twice. A page too busy to be read before the action fails
+(exit 1) saying so.
+
 ```sh
 ax trigger notes draft type "buy milk"
 ax trigger notes AddButton click
