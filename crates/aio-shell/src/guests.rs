@@ -1099,3 +1099,39 @@ async fn the_app_puts_its_window_in_fullscreen_and_back() {
     }
     _ = sh.child.kill().await;
 }
+
+/// A dev build's page audit (`aio::ui::audit::watch_page`) sends its 35 KB
+/// reader into the page once, not each second: a page that changes every
+/// frame (a game's HUD) parses no large script while it runs.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dev_pages_audit_sends_its_reader_once() {
+    let _turn = crate::WINDOW_TURN.lock().await;
+    if !runtime::exe(&runtime::dir()).exists() {
+        return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
+    }
+    if !aio::ui::DEV {
+        return eprintln!("skipped: no dev feature");
+    }
+    let (mut sh, _d) = open(&Window { title: "audit", ..Default::default() }, || rsx! { p { id: "p", "0" } }).await;
+    sh.until("document.getElementById('p') !== null").await;
+    // A HUD of 300 labels, one of them changed every frame.
+    sh.eval(
+        "const hud = document.createElement('div'); for (let i = 0; i < 300; i++) hud.appendChild(document.createElement('span')).textContent = 'unit ' + i; \
+         document.body.appendChild(hud); setInterval(() => { document.getElementById('p').dataset.t = performance.now() }, 16); true",
+    )
+    .await;
+    let cdp = |method: &str| json!({ "t": "cdp", "method": method, "params": {} });
+    // Once the first audit has had its turn, and the scripts already there are told.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(sh.ask(cdp("Debugger.enable"), "cdp").await["error"].is_null());
+    while sh.heard.try_recv().is_ok() {}
+    let end = std::time::Instant::now() + Duration::from_secs(5);
+    let mut big = vec![];
+    while let Ok(Some(v)) = tokio::time::timeout_at(end.into(), sh.heard.recv()).await {
+        if v["method"] == "Debugger.scriptParsed" && v["params"]["length"].as_u64().unwrap_or(0) > 8192 {
+            big.push(v["params"]["length"].clone());
+        }
+    }
+    assert!(big.is_empty(), "{big:?}");
+    _ = sh.child.kill().await;
+}

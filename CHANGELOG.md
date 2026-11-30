@@ -629,6 +629,14 @@ version may break things.
   whose page is still busy now answers `delivered; the page is still busy
   after 10s` (exit 0) and names `ax wait <app> --idle`; input left to send
   goes on without waiting, in order.
+- A dev build compiled its 35 KB page audit into the page every second
+  (a script, a `blob:` parse and a run: a dropped frame a second that
+  only dev builds had), and on a page that changes every frame (a game's
+  HUD) read every element's style each second too. The reader goes in
+  once and each second's ask is one line; a change is read once the page
+  has held still for a second, or every 10 s while it never does, in the
+  page's idle time. A page of 300 labels, one changed every frame: its
+  scripts 9.2 → 3.4 ms a second, all its work 14.9 → 8.2 (best of 3).
 - A window's page loaded again by anything but the window's own reload
   key (DevTools' `Page.reload`, an agent's CDP) stayed empty, its title
   only, until the app restarted: every new page now gets the app's views

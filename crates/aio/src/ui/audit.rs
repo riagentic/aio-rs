@@ -27,28 +27,51 @@ pub(crate) fn contrast(all: &Value) -> Vec<String> {
     judged.collect()
 }
 
-/// The page's findings now, `None` when nothing changed since the last ask
-/// (a MutationObserver's mark): the a11y rules', then the contrast ones'.
+/// The page's findings now, `None` when there is nothing new to read: the
+/// a11y rules', then the contrast ones'. The reader goes into the page once
+/// (a 35 KB script: compiled and run each second, it cost a busy page a
+/// frame a second) and each ask after is one line that calls it (`TICK`).
 #[cfg(feature = "dev")]
 async fn findings() -> Option<Vec<String>> {
     use crate::ui::EvalExt;
-    let js = format!(
-        "if (!window.__aioAudit) {{ const a = window.__aioAudit = {{ dirty: true, read: ({}) }}; \
-         new MutationObserver(() => {{ a.dirty = true }}).observe(document.body, {{ subtree: true, childList: true, attributes: true, characterData: true }}) }} \
-         const a = window.__aioAudit; if (!a.dirty) return null; a.dirty = false; \
-         return [a.read('a11y', {{}}).ok, a.read('contrast', {{}}).ok]",
-        crate::ui::SURFACE_JS
-    );
-    let v: Value = crate::ui::eval(&js).join().await.ok()?;
+    let mut v: Value = crate::ui::eval(TICK).join().await.ok()?;
+    if v == 0 {
+        let install = INSTALL.replacen("READER", crate::ui::SURFACE_JS, 1);
+        v = crate::ui::eval(&install).join().await.ok()?;
+    }
     let a11y = v[0].as_array()?.iter().filter_map(Value::as_str).map(|f| format!("accessibility: {f}"));
     Some(a11y.chain(contrast(&v[1]).into_iter().map(|f| format!("text a person can't read: {f}"))).collect())
 }
 
-/// A dev build's page, audited a second after it changes, as `TestUi`
-/// audits a test's (aio's dev mode): each finding said once in the log
-/// (`ui` warnings: the app's log on the desktop, `ax dev`'s under
-/// `--web`) and shown in the page's overlay as a warning while it holds
-/// (fixed, its row goes). Started with the views.
+/// One ask of the page's audit: `0` when the page has no reader yet (a new
+/// page), else its `tick`.
+#[cfg(feature = "dev")]
+const TICK: &str = "const a = window.__aioAudit; return a ? a.tick() : 0";
+
+/// The page's audit, `READER` the reader (`SURFACE_JS`), and its first
+/// ask. A change (a MutationObserver's mark) is read once the page has
+/// held still for a second, or every 10 s while it never does (a game's
+/// HUD changes every frame), in the page's idle time; `tick` gives `null`
+/// until then.
+#[cfg(feature = "dev")]
+const INSTALL: &str = "const a = window.__aioAudit = { dirty: true, changed: 0, read: -1e9, reader: (READER), \
+  tick() { \
+    const now = performance.now(); \
+    if (!a.dirty || (now - a.changed < 1000 && now - a.read < 10000)) return null; \
+    a.dirty = false; a.read = now; \
+    const idle = window.requestIdleCallback || ((f) => setTimeout(f)); \
+    return new Promise((r) => idle(() => r([a.reader('a11y', {}).ok, a.reader('contrast', {}).ok]), { timeout: 1000 })); \
+  } }; \
+new MutationObserver(() => { a.dirty = true; a.changed = performance.now() }) \
+  .observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }); \
+return a.tick()";
+
+/// A dev build's page, audited once it has held still for a second after
+/// a change (every 10 s while it never does), as `TestUi` audits a test's
+/// (aio's dev mode): each finding said once in the log (`ui` warnings: the
+/// app's log on the desktop, `ax dev`'s under `--web`) and shown in the
+/// page's overlay as a warning while it holds (fixed, its row goes).
+/// Started with the views.
 #[cfg(feature = "dev")]
 pub fn watch_page() {
     use std::collections::BTreeSet;

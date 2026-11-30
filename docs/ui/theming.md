@@ -301,7 +301,8 @@ is what shows before the first paint.
 Every `TestUi` mount audits the page as aio's dev build did: text whose
 colour over its backdrop is under WCAG AA (4.5:1, 3:1 for large text) is
 said in the test's output. A dev build (`ax dev`) audits the running page
-too, a second after it changes, each finding said once in the log as a
+too, once it has held still for a second after a change (every 10 s on
+a page that changes every frame, in its idle time), each finding said once in the log as a
 `ui` warning (the app's log; `ax dev`'s output under `--web`).
 `TestUi::contrast()` returns the findings, to fail on them:
 
