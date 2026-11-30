@@ -621,6 +621,10 @@ version may break things.
   (2 build jobs, 40 s of writing it): state checked 56 s after `ax
   create`, tests green 59 s (16 s and 19 s after the writing; aio: 18 s
   and 42 s) ([setup](docs/basics/setup.md)).
+- A `cli` template app's `AGENTS.md` runs one command and reads its store
+  (`cargo run … -- add milk`, `ax state`, `ax events --diff`), and `ax
+  create --json` says so: its loop said `ax start` and `ax call`, which a
+  tool that runs once and ends doesn't take.
 - `ax agent` and an app's `AGENTS.md` run the app for an agent with `ax
   dev <app> --detach` (in the background, every method callable), as aio's
   brief runs `am start`: their loop said `ax start`, whose door refuses the
@@ -1099,6 +1103,9 @@ version may break things.
   the person's. An agent's first notes app rebuilt aio-rs three times:
   create to tests green 155 s, now 59 s. A pin an ax set is marked as its
   own, and a child ax picks its folder's.
+- A `cli` template app saved no snapshot as it ended: `ax state` of the
+  stopped tool said "no snapshot of `notes` yet", and each run replayed
+  the whole log. Its launcher ends with `aio::shutdown`.
 - `ax help create` named five of the seven templates: `relay` and
   `server-app` too now, and a test holds it (and `ax agent new`) to the
   template list.

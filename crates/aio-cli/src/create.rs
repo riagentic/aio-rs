@@ -73,7 +73,11 @@ fn main() -> std::process::ExitCode {
         let Start::Run(dirs) = aio_shell::start(&cfg, aio::app_version!())? else { return Ok(Ok(String::new())) };
         let notes = aio::Source::<app::Notes>::for_app(&cfg, &dirs)?;
         let args: Vec<String> = std::env::args().skip(1).collect();
-        Ok(app::run(&notes, &args))
+        let out = app::run(&notes, &args);
+        // Its state saved whole and its run's files gone: `ax state` reads
+        // what the command left, and the next run replays nothing.
+        aio::shutdown(std::time::Duration::from_secs(5));
+        Ok(out)
     };
     match go() {
         Ok(Ok(out)) => {
@@ -547,18 +551,32 @@ fn agents(n: &New, ui: bool) -> String {
         "server-app" => "its cell, its served methods and its page (`web`: a synced copy of the server's cell)",
         _ => "its cell and its served methods",
     };
-    // An agent's run: in the background, its door open to every method
-    // (ax start's takes only #[client] ones; a bare ax dev holds the shell).
-    let (run, call) = match n.template {
-        "cli" => (format!("ax start {name}                          # in the background"), "#[client] methods"),
-        _ => (format!("ax dev {name} --detach                   # in the background, edits hot-patched"), "any method"),
-    };
     let surface = match ui {
         true => format!(
             "ax wait {name} --idle                    # its window settled (what it mounts late too)\n    \
              ax surface {name}                        # what is on screen, by name\n    "
         ),
         false => String::new(),
+    };
+    // An agent's run: a served app in the background, its door open to
+    // every method (ax start's takes only #[client] ones; a bare ax dev
+    // holds the shell); a command-line tool runs one command and ends, its
+    // state read from its store.
+    let lp = match n.template {
+        "cli" => format!(
+            "cargo run -q -p {name}-app -- add milk   # one command, as a person types it, then out\n    \
+             ax state {name} <cell>                   # what it saved (from its store: nothing stays running)\n    \
+             ax events {name} --diff                  # what happened, with each change\n    \
+             ax test {name}                           # its tests, last"
+        ),
+        _ => format!(
+            "ax dev {name} --detach                   # in the background, edits hot-patched\n    \
+             {surface}ax call {name} <cell> <method> [arg…]  # change its state (any method)\n    \
+             ax expect {name} <cell> <path> eq <value>  # assert it\n    \
+             ax events {name} --diff                  # what happened, with each change\n    \
+             ax test {name}                           # its tests, last\n    \
+             ax stop {name}"
+        ),
     };
     let platforms = match ui {
         true => format!(
@@ -588,12 +606,7 @@ fn agents(n: &New, ui: bool) -> String {
          - Clean up only what you made: a throwaway run gets `AIORT_DATA=<dir>` (the same for every\n  \
          verb); done, `ax stop {name}` and delete that dir.\n\n\
          ## The loop\n\n    \
-         {run}\n    \
-         {surface}ax call {name} <cell> <method> [arg…]  # change its state ({call})\n    \
-         ax expect {name} <cell> <path> eq <value>  # assert it\n    \
-         ax events {name} --diff                  # what happened, with each change\n    \
-         ax test {name}                           # its tests, last\n    \
-         ax stop {name}\n\n\
+         {lp}\n\n\
          ## This app\n\n\
          - `src/lib.rs` is the app: {lib}. `app/` is its launcher; `aio.toml` its one config.\n\
          - `ax build {name}` makes its installable app; ax builds into one build folder per machine\n  \
@@ -869,10 +882,12 @@ impl Made {
     /// the files and the next steps.
     pub fn said(&self, json: bool) -> String {
         let (n, dir) = (&self.name, &self.dir);
-        // JSON is an agent's: its run in the background (a bare ax dev holds its shell).
-        let dev = match json && self.template != "cli" {
-            true => format!("ax dev {n} --detach"),
-            false => format!("ax dev {n}"),
+        // JSON is an agent's: its run in the background (a bare ax dev holds
+        // its shell); a tool's, one command.
+        let dev = match (json, self.template.as_str()) {
+            (true, "cli") => format!("cargo run -q -p {n}-app -- add milk"),
+            (true, _) => format!("ax dev {n} --detach"),
+            (false, _) => format!("ax dev {n}"),
         };
         let next = [format!("cd {dir}"), dev, format!("ax test {n}"), format!("ax build {n}")];
         match json {
@@ -1154,13 +1169,23 @@ mod tests {
                 assert!(get(f).contains(&docs), "{f}: the guide of the aio-rs it builds on, by URL");
             }
             let agents = get("AGENTS.md");
-            for want in ["ax agent", "ax stop my-tool", "## Rules", "## The loop", "ax expect my-tool", "AIORT_DATA"] {
+            for want in
+                ["ax agent", "ax stop my-tool", "## Rules", "## The loop", "ax events my-tool --diff", "AIORT_DATA"]
+            {
                 assert!(agents.contains(want), "{want}: the rules and the loop inline\n{agents}");
             }
             assert_eq!(agents.contains("ax surface"), WINDOWS.contains(t), "a window to read");
             // Its loop's run takes the calls after it: ax start's door refuses a plain method.
             let detached = agents.contains("ax dev my-tool --detach") && agents.contains("(any method)");
             assert_eq!(detached, *t != "cli", "{t}: {agents}");
+            // A command-line tool runs once and ends: its loop runs a command, then reads its store.
+            let once = agents.contains("cargo run -q -p my-tool-app -- add milk")
+                && agents.contains("ax state my-tool <cell>");
+            assert_eq!(
+                once && !agents.contains("ax call my-tool") && !agents.contains("ax start my-tool"),
+                *t == "cli",
+                "{t}"
+            );
             assert!(get("README.md").starts_with("# my-tool\n") && get("README.md").contains("ax test my-tool"));
             assert!(
                 get(".gitignore").contains("/.data") && get(".gitignore").contains("\n.env\n*.key\n*.p12\n*.jks\n")
@@ -1540,7 +1565,7 @@ mod tests {
         let made = run(d.path(), &cli("notes"), (&target, &installed), false).unwrap();
         assert!(made.said(false).contains("ax dev notes") && made.said(false).contains("(cli, aio-rs v"));
         let json: serde_json::Value = serde_json::from_str(&made.said(true)).unwrap();
-        assert_eq!(json["next"][1], "ax dev notes");
+        assert_eq!(json["next"][1], "cargo run -q -p notes-app -- add milk", "a tool runs once, then out");
         assert!(json["files"].as_array().unwrap().iter().any(|f| f == "app/Cargo.toml"), "{json}");
         let lib = std::fs::read_to_string(d.path().join("notes/src/lib.rs")).unwrap();
         assert_eq!(lib, CLI_LIB);

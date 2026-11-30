@@ -191,14 +191,18 @@ fn main() {
 - Exit codes, as `ax` uses them: `aio::cli::OK` (0), `ERROR` (1),
   `USAGE` (2: a wrong flag, a missing argument, a prompt with no terminal).
 
-The template's launcher boots the cell first, then runs one command on it:
+The template's launcher boots the cell first, runs one command on it,
+then shuts aio down, which saves the state whole (`ax state` of the
+stopped tool reads it; the next run replays nothing):
 
 ```rust,ignore
 // ax create's launcher (app/src/main.rs), compiled by ax's own tests:
 let cfg = aio::config!();
 let notes = aio::Source::<app::Notes>::for_app(&cfg, &dirs)?;
 let args: Vec<String> = std::env::args().skip(1).collect();
-Ok(app::run(&notes, &args))
+let out = app::run(&notes, &args);
+aio::shutdown(std::time::Duration::from_secs(5));
+Ok(out)
 ```
 
 `app::run` takes any door (`&impl aio::Door<Notes>`), so its test calls it
