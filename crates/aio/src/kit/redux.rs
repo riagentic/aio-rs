@@ -236,10 +236,23 @@ fn script(name: &str) -> String {
         aio.send(true);
         for (;;) {{
           const m = await aio.recv();
+          if (m.off) {{ if (c.unsubscribe) c.unsubscribe(); return; }}
           if ('init' in m) c.init(m.init); else c.send(m.action, m.state);
         }}",
         name = Value::from(name)
     )
+}
+
+/// Whether this app instance's bridge runs ([`redux_devtools`]).
+static ON: Global<bool> = Global::named(|| true, "aio::kit::redux::ON");
+
+/// Turn this app instance's Redux DevTools bridge (a dev build's) off,
+/// aio's `disconnectReduxDevTools`: each cell's instance lets go of the
+/// extension and is sent nothing more; `true` connects them again, their
+/// history starting from the state then. Called from the app's views (a
+/// handler, an effect). A release build carries no bridge.
+pub fn redux_devtools(on: bool) {
+    ON.set(on);
 }
 
 /// What a dev build mounts beside the app (`aio_shell`'s window, a web
@@ -259,8 +272,10 @@ pub fn ReduxDevTools() -> View {
             crate::ui::clock::sleep(std::time::Duration::from_millis(250)).await;
         }
     });
+    // Off: none mounted (each let go of the extension as it goes).
+    let shown = move || if ON.get() { cells.get() } else { 0 };
     rsx! {
-        for at in 0..cells.get() {
+        for at in 0..shown() {
             Instance { key: at, at }
         }
     }
@@ -312,6 +327,11 @@ fn Instance(at: usize) -> View {
             });
         })
     };
+    // Gone (the bridge turned off): the extension is no longer listened to.
+    on_cleanup({
+        let page = page.clone();
+        move || _ = page.send(json!({ "off": true }))
+    });
     spawn(async move {
         let mut page = page;
         let has = matches!(page.recv::<bool>().await, Ok(true));

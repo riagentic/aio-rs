@@ -2581,6 +2581,33 @@ mod redux {
         assert_eq!(s[5], json!(["init", { "n": 20 }]));
     }
 
+    /// aio's `disconnectReduxDevTools`: off, the extension is let go and
+    /// told nothing more; on again, it starts from the state then.
+    #[test]
+    fn the_bridge_turns_off_and_on_again_at_run_time() {
+        let mut ui = TestUi::new(app);
+        ui.eval(EXTENSION);
+        ui.click("bridge");
+        until_sent(&mut ui, 1);
+        ui.run(|| aio::kit::redux_devtools(false));
+        for _ in 0..40 {
+            if ui.eval("window.__rd.subs.length") == json!(0) {
+                break;
+            }
+            ui.wait(Duration::from_millis(25));
+        }
+        assert_eq!(ui.eval("window.__rd.subs.length"), json!(0), "let go of the extension");
+        ui.click("add");
+        ui.wait(Duration::from_millis(400));
+        assert_eq!(sent(&mut ui).len(), 1, "nothing sent while off");
+        ui.run(|| aio::kit::redux_devtools(true));
+        let s = until_sent(&mut ui, 2);
+        assert_eq!(s[1], json!(["init", { "n": 2 }]), "connected again from the state now");
+        ui.click("add");
+        let s = until_sent(&mut ui, 3);
+        assert_eq!(s[2][1], json!({ "n": 4 }));
+    }
+
     /// A call made while the bridge connects (a dev page's first click,
     /// before its eval answered): its action is told after the state the
     /// bridge started from, never folded into it.

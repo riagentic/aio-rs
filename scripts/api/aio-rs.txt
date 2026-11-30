@@ -4884,6 +4884,7 @@ use aio::kit::ReduxDevTools = redux::ReduxDevTools
 use aio::kit::TimeTravelPanel = travel::TimeTravelPanel
 use aio::kit::keycap_match = keys::keycap_match
 use aio::kit::normalize_key = keys::normalize_key
+use aio::kit::redux_devtools = redux::redux_devtools
 use aio::kit::theme::hue = aio_config::icon::hue
 use aio::log::Level = aio_config::log::Level
 use aio::methods = aio_macros::methods

@@ -216,6 +216,10 @@ version may break things.
   ([forms](docs/ui/forms.md#code-rules-refine-and-transform)).
 - `Form::changed(field!(name))`: the field differs from where it started
   (aio's `field.dirty`); `edited` says it was edited at all.
+- `aio::kit::redux_devtools(on)`: a dev build's Redux DevTools bridge
+  turned off at run time (aio's `disconnectReduxDevTools`), letting go of
+  the extension, and on again from the state then
+  ([time travel](docs/debugging/time-travel.md#in-redux-devtools)).
 - `Remote::hello()` (`aio::sync::Hello`): what a copy's server said of
   itself as the link opened, aio's `peerHello`: its app's id and version,
   its aio-rs version, the user the copy calls as. A server's first state

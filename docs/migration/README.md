@@ -359,7 +359,7 @@ assert_eq!(h.state().people[0].note, None);
 | `openBlobStore` | `aio::blobs::Blobs::of(&dirs)` |
 | `appDirs`, `resolveHome`, `homeWasRequested` | `aio::paths::app_dirs()`, `aio::paths::plan(..)`, `aio::paths::Ask::parse(&args)` (`home`, `profile`, `instance`) |
 | `initSchema`, `loadTables`, `syncTables`, `DEFAULT_PRAGMAS` | built in: `#[table]` fields are made, loaded and written by the boot and each commit; `aio::db::PRAGMAS`, `[data] pragmas` |
-| `disconnectReduxDevTools` | not needed: only a dev build carries the bridge (`aio::kit::redux`), the extension's own panel stops it |
+| `disconnectReduxDevTools` | `aio::kit::redux_devtools(false)` (`true` connects again); only a dev build carries the bridge |
 | `VERSION` | `aio::VERSION` |
 | `notify`, `appIcon` | `cx.tell(aio::tell::Tell::notify(..))`, `Tell::Icon { .. }` |
 | `route`, `serverFn`, `serverFns`, `schedule` | see the tables above |

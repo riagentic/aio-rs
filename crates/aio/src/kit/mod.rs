@@ -90,7 +90,7 @@ pub use motion::{FRAME, Spring, SpringValue, spring_step, use_frame, use_interva
 pub use pattern::Unicode;
 pub use portal::{Portal, PortalHost};
 pub use qr::{QrScanner, QrState, decode_qr};
-pub use redux::ReduxDevTools;
+pub use redux::{ReduxDevTools, redux_devtools};
 pub use schema::{Parse, Rule, Schema, optional, rule, text, use_form_schema};
 #[cfg(any(feature = "server", target_arch = "wasm32"))]
 pub use signin::SignIn;

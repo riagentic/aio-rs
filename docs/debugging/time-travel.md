@@ -235,6 +235,8 @@ content scripts match web pages only), so there the bridge stays quiet
 and, once the page said so, follows no commit (no state is turned into
 JSON); use the panel above, or `ax dev --web`. A synced copy's jumps are
 refused (its history is its server's). A release build carries none of it.
+`aio::kit::redux_devtools(false)` (aio's `disconnectReduxDevTools`), from
+the app's views, lets go of the extension until `redux_devtools(true)`.
 
 ## How far back
 

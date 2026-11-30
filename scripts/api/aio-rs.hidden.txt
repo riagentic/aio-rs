@@ -749,8 +749,10 @@ aio::kit::redux::Bridged.steps: fn() -> Steps
 aio::kit::redux::ReduxDevTools: fn ReduxDevTools() -> View
 aio::kit::redux::called: fn called(cell: &'static str, method: &str, args: serde_json::Value)
 aio::kit::redux::jump: fn jump<T: crate::Cell>(s: &crate::Source<T>, seq: Option<u64>, state: &serde_json::Value, newest: bool) -> Result<(), String>
+aio::kit::redux::redux_devtools: fn redux_devtools(on: bool)
 aio::kit::redux::register: fn register(b: Bridged)
 aio::kit::redux::steps: fn steps<T: crate::Cell>(s: &crate::Source<T>) -> Steps
+aio::kit::redux_devtools: fn redux_devtools(on: bool)
 aio::kit::theme::made: fn made(head: &str, look: &str) -> String
 aio::kit::travel::DevTimeTravel: fn DevTimeTravel() -> View
 aio::kit::travel::TimeTravelPanel: fn TimeTravelPanel(_: TimeTravelPanelProps) -> View
