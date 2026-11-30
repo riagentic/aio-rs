@@ -270,7 +270,16 @@ async fn open(win: &Window, app: fn() -> View) -> (Shell, tempfile::TempDir) {
     });
     ctl.write_all(b"{\"t\":\"place\",\"width\":800,\"height\":600}\n").await.unwrap();
     let s = tokio::time::timeout(Duration::from_secs(20), wires.accept()).await.unwrap().unwrap();
-    tokio::spawn(async move { _ = crate::views::Views::new().launch(s, app).await });
+    // Every later page load connects anew, as `run` serves it.
+    let views = crate::views::Views::new();
+    tokio::spawn(async move {
+        let mut s = Ok(s);
+        while let Ok(c) = s {
+            let views = views.clone();
+            tokio::spawn(async move { _ = views.launch(c, app).await });
+            s = wires.accept().await;
+        }
+    });
     (Shell { child, ctl, heard, said, next: 0 }, d)
 }
 
@@ -1003,4 +1012,29 @@ async fn a_hidden_window_keeps_its_pace_only_unthrottled_and_a_global_shortcut_i
         }
         _ = sh.child.kill().await;
     }
+}
+
+/// A page loaded again, by DevTools' reload or after its renderer crashed
+/// (the window's reload key takes the same path; DevTools' keys never
+/// reach the window's own), shows the app again: the new page gets its
+/// views on a new connection, and they answer.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reloaded_page_shows_the_app_again() {
+    let _turn = crate::WINDOW_TURN.lock().await;
+    if !runtime::exe(&runtime::dir()).exists() {
+        return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
+    }
+    let (mut sh, _d) = open(&Window { title: "reload", ..Default::default() }, tally::counter).await;
+    sh.until("document.getElementById('inc') !== null").await;
+    for how in ["Page.reload", "Page.crash"] {
+        // A page that is new has no mark; its view counts on from what it shows.
+        sh.eval("window.__old = 1").await;
+        let v = sh.ask(json!({ "t": "cdp", "method": how, "params": {} }), "cdp").await;
+        assert!(how == "Page.crash" || v["error"].is_null(), "{how}: {v}");
+        sh.until("window.__old === undefined && document.getElementById('n') !== null").await;
+        let n: u32 = sh.eval("document.getElementById('n').textContent").await.as_str().unwrap().parse().unwrap();
+        sh.eval("document.getElementById('inc').click()").await;
+        sh.until(&format!("document.getElementById('n').textContent === '{}'", n + 1)).await;
+    }
+    _ = sh.child.kill().await;
 }

@@ -6,7 +6,9 @@ let onFrame = null
 const early = []
 // The app's frames in the order main.js numbered them: a key's answer
 // (`ask`) overtakes the frames still on their way, which wait for it.
-let next = 1
+// A new page, said before anything else of it (main.js: its own
+// connection): its first frame is the one after those sent before it.
+let next = ipcRenderer.sendSync('aio:page') + 1
 const held = new Map()
 const take = (n, f) => {
   if (n < next) return

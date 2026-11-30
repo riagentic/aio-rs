@@ -661,16 +661,28 @@ app.whenReady().then(() => {
     return s
   }
   let wire = connect()
-  // The page anew, on a new connection (a crash, a reload key).
+  // Each page on a connection of its own: one that starts (preload.js
+  // `aio:page`, before any of its own messages) after the connection served
+  // another gets a new one, so the app renders it anew, however it came (a
+  // crash, a reload key, DevTools' Page.reload). Its frames are numbered on
+  // from the last one sent: one of the old page's still on its way to the
+  // new page is older than its first, and dropped.
+  let served = false
+  ipcMain.on('aio:page', (e) => {
+    if (!w || e.sender !== w.webContents) return void (e.returnValue = 0)
+    if (served) {
+      keys.reset()
+      loaded = false
+      early = []
+      recent.reset()
+      const old = wire
+      wire = connect()
+      old.destroy()
+    }
+    served = true
+    e.returnValue = sent
+  })
   function reload(clean) {
-    keys.reset()
-    loaded = false
-    early = []
-    sent = 0
-    recent.reset()
-    const old = wire
-    wire = connect()
-    old.destroy()
     if (clean) w.webContents.reloadIgnoringCache()
     else w.webContents.reload()
   }

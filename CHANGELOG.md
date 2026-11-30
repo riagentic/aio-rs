@@ -621,6 +621,11 @@ version may break things.
   whose page is still busy now answers `delivered; the page is still busy
   after 10s` (exit 0) and names `ax wait <app> --idle`; input left to send
   goes on without waiting, in order.
+- A window's page loaded again by anything but the window's own reload
+  key (DevTools' `Page.reload`, an agent's CDP) stayed empty, its title
+  only, until the app restarted: every new page now gets the app's views
+  on a new connection, however it came. A frame of the old page still on
+  its way is dropped, not applied to the new one.
 - `ax eval` gave up on a promise after 10 s with only "CDP Runtime.evaluate:
   no answer in 10s", and refused `--wait`: `--wait <s>` waits longer, and
   a slower promise's error names it.
