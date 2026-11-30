@@ -98,6 +98,7 @@ cell flags, launch flags or nothing (built in). "None" says what to do instead.
 | `allowedOrigins`, `strictOrigin`, `trustProxyHeader` | `[server] hosts`, `strict_origin`, `trust_proxy` |
 | `security` | `[server.security]` |
 | `appFlags` | `[app] flags`: a launch flag one typo from a declared one is refused with it; `aio::paths::Ask::app_args` hands the app every argument aio didn't take |
+| launch flags `--cert`, `--aio-data-contract`, `--no-data-migrate` | `--tls-cert=<pem>` `--tls-key=<pem>` (or `[server] cert`, `key`); `AIORT_DATA_CONTRACT=<file>`, which `ax release` sets itself; not needed: an aio-rs app moves no older layout of its own, a port reads aio's where it is |
 | `routes` | `aio::http::Http`, `Route::get(..)` |
 | `plugins` | `aio::plugin::Plugin` |
 | `schedules` | `#[every]`, `#[cron]` on a cell's methods |
@@ -342,19 +343,46 @@ assert_eq!(h.state().people[0].note, None);
 | `errorCode`, `errorSummary` | `Rejected::code`, `Rejected::why` |
 | `log` | `aio::info!`, `aio::warn!`, … ([errors](../debugging/errors.md#logs)) |
 | `dur` | `aio::fmt::dur` |
+| `aio.stop()`, `aio.restart()` | `aio::lifecycle::ask_stop()`, `aio::lifecycle::ask_restart()` |
+| `sleep`, `until` (`UntilTimeoutError`), `race` | `aio::time::sleep` (in a view `aio::ui::clock::sleep`); `h.until(timeout, \|s\| ..)` (its timeout an `Err`); `tokio::select!` |
+| `AioError` | `aio::Rejected` (`code`, `why`), `aio::Error`; its call's id in the log (`aio::log::call_id()`) |
+| `generateTotpSecret`, `totpUri`, `verifyTotp` | `aio::auth::totp::secret()`, `aio::auth::totp::uri(..)`, `aio::auth::totp::accept(..)` |
+| `UserStore` (`app.auth` headless) | `aio::auth::Auth` (`create`, `verify`, `set_password`, `unlock`, TOTP; `Auth::memory(policy)` in tests) |
+| `JSX` | not needed: `rsx!` checks elements and attributes as it builds |
+| `openExternal` (`aio/server`) | `aio_shell::os::open_url(url)`, `aio_shell::os::open_path(path)` |
+| `pickFile`, `pickDirectory`, `pickSave` | `aio_shell::page::pick(&Pick)` (`pick_many`; `Pick { folder: true, .. }`), `aio_shell::page::save(&Save)` |
+| `serveFile` | `aio::http::serve_file(&req, path, content_type)` (ranges, etags); a folder: `Http::dir(prefix, dir)` |
+| `parseCookies`, `serializeCookie` | `aio::http::parse_cookies(&headers)`, `aio::http::set_cookie(name, value, &CookieOpts)` |
+| `emitChunk` | `cx.part(piece)` in a method (the caller's `Remote::stream`); `aio::fns::Chunks::send` in a server function |
+| `peerHello` | the server's version and parts: `/__aio/health`, `ax clients <app>`; the wire's version is checked as a link opens (another is refused, named) |
+| `connectCli`, `connectCliUDS` | `aio::Source::connect` / `aio::sync::Remote::connect(addr, token, user)`, or `mode = "client"`; on this machine `aio::peer::Peer::find(app, user)` |
+| `openBlobStore` | `aio::blobs::Blobs::of(&dirs)` |
+| `appDirs`, `resolveHome`, `homeWasRequested` | `aio::paths::app_dirs()`, `aio::paths::plan(..)`, `aio::paths::Ask::parse(&args)` (`home`, `profile`, `instance`) |
+| `initSchema`, `loadTables`, `syncTables`, `DEFAULT_PRAGMAS` | built in: `#[table]` fields are made, loaded and written by the boot and each commit; `aio::db::PRAGMAS`, `[data] pragmas` |
+| `disconnectReduxDevTools` | not needed: only a dev build carries the bridge (`aio::kit::redux`), the extension's own panel stops it |
 | `VERSION` | `aio::VERSION` |
 | `notify`, `appIcon` | `cx.tell(aio::tell::Tell::notify(..))`, `Tell::Icon { .. }` |
 | `route`, `serverFn`, `serverFns`, `schedule` | see the tables above |
 | `aio/updates` (`updates` cell) | `aio::update::Updates` |
 | `aio/feedback` (`feedback` cell) | `aio::feedback::Feedback`, `aio::feedback::cell()` |
 | `aio/cli` (`EXIT`, `fail`, `parseCli`) | `aio::cli` (`OK`, `ERROR`, `USAGE`, `fail`, `Spec`, `parse`; typed flags: `#[derive(Options)]`) ([CLI apps](../clients/cli-apps.md)) |
+| `args`, `helpText` (`aio/cli`) | `aio::cli::args(&spec)`, `aio::cli::parse(&spec, argv)`; `Spec::help(text)`, printed for `--help` |
+| `prompt`, `confirm`, `password`, `select`, `readLine`, `NoTerminalError`, `InputClosedError` | `aio::cli::Prompt` (`ask`, `confirm`, `password`, `select`; `Prompt::std()`), its `Err` saying no terminal or a closed stdin |
+| `progress`, `spinner`, `table`, `watch` | `aio::cli::Progress::new`, `aio::cli::Spinner::new` (stderr), `aio::cli::table(&columns, rows, style)`, `aio::cli::watch(now, listen, render)` |
+| `style`, `styleWith`, `plainWidth`, `defaultIO`, `CliExit` | `aio::cli::Style::stdout()`, `Style { color }`, `aio::cli::width(s)`; in tests `aio::testing::TestIo` (its `run` returns the exit code) |
 | `aio/db` (`DB`, `createDB`, `reactiveDB`) | `aio::db::Db`, live queries ([SQL](../persistence/sql.md)) |
 | `aio/sync` (HLC, `mergeField`, `rebase`, `compactSyncOps`) | internal: `aio::merge` for app merges; aio's ops are read by `compat` |
+| `normalizeSyncConfig`, `SyncStatus`, `SyncStats`, `SyncConflict` | not needed: `#[cell(shared)]`, checked as it builds; `aio::Status` (`Remote::status()`), `aio::sync::Synced` (`Remote::on_sync`), `aio::merge::Conflict` (`Remote::on_conflict`) |
 | `aio/extras` (`teachMessage`, `checkCells`, `deepFreeze`) | `aio::report::teach`; `ax lint`; not needed |
-| `aio/build`, `aio/ship`, `aio/build-all`, `aio/dev-android`, `aio/android-install`, `aio/electron-install` | `ax build`, `ax release`, `ax dev --android`, `ax install --android`, `ax setup` |
-| `aio/am`, `aio/amui`, `aio/doctor` | `ax`, `ax ui`, `ax doctor` |
-| `aio/aiol` | none |
-| `aio/state-core` | aio-rs's JS client (`/__aio/client.js`, `aio-rs-client`), its React and Solid bindings, `ax tsgen` ([JS client](../clients/js.md)) |
+| `instances`, `readLock`, `resolveAppId` (`aio/extras`) | `ax apps` (every running app), `aio::paths::running(&data)` and its `health.json`; `[app] id` (`aio::config!()`) |
+| `teachableError`, `createSliceSelector`, `markAsync`, `isScheduleEffect` | `aio::Rejected::new` with the fix in its words; `#[derived]`; not needed (`async fn` is in the type); `aio::testing::AskedFor::is_schedule()` |
+| `aio/log` (`AioLogger`, `getLogger`, `setLogger`) | `aio::log::Sink`, `aio::log::sink()`, `aio::log::set_sink(Some(f))` |
+| `aio/build` (`compileArgs`, `assetIncludes`, `scanCapabilities`), `aio/build-all` (`buildAll`, `TARGETS`) | `ax build` (`[build] targets` × `platforms`, `--list`); `[build] assets`; `[capabilities]` |
+| `aio/ship` (`shipApp`, `buildShipManifest`, `generateSigningKey`, `verifyShipManifest`, `withPatches`, `githubWorkflow`) | `ax release` (signs, writes the manifest; `--patch-from`, `--workflow`), `ax keygen`; the app's updater checks the manifest |
+| `aio/dev-android`, `aio/android-install` (`pickDevice`, `pickApk`, `staleApkRefusal`), `aio/electron-install` | `ax dev --android`; `ax install <app> --android` (`--device`, `--emulator`, `--apk`; refuses an APK older than its sources); `ax setup` |
+| `aio/am` (`unknownCommandLine`), `aio/amui`, `aio/doctor` (`runDoctor`) | `ax` (an unknown verb: its likely one, exit 2), `ax ui`, `ax doctor` |
+| `aio/aiol` (`lintProject`, `printReport`) | the compiler, and `ax lint [--json] [--fix]` |
+| `aio/state-core` (`getCellSignal`, `getStateSignal`, `send`, `setTransport`, `handleMessage`, `ready`) | aio-rs's JS client (`/__aio/client.js`, `aio-rs-client`: `connect`, `cell.select`, `cell.get`, `cell.call`, `cell.ready`), its React and Solid bindings, `ax tsgen` ([JS client](../clients/js.md)) |
 | `aio/jsx-runtime` | not needed: views are `rsx!` |
 | `aio/air/compat` (React's hook spellings on AIR) | real React in an `Island::react`, its props and events typed both ways, the cells through `aio-rs-client/react` (`useCell`, `useCall`, `useStatus`); or the hooks' `rsx!` forms ([islands](../ui/islands.md#coming-from-aios-react-compat)) |
 
@@ -402,6 +430,8 @@ byte-identical with `aio::compat::js`, where Rust's `{:.1}` would differ
 | `smoke`, `testApps` | `aio::testing::smoke(bundle)`, `ax smoke`; `aio::testing::TestApps` |
 | `crashWorker` | a method or `off_thread` `fn` that panics (`panic!` under a test flag): the call is refused and the cell serves the next ([performance](../performance.md#6-keep-methods-short-heavy-work-off-the-thread)) |
 | `freePort` | bind `127.0.0.1:0` |
+| `createCassette` | `aio::cassette::Cassette::record(path)`, `::replay(text)`, `::open(path)` |
+| `setDocument`, `ensureAppDirs`, `registerAppDirs` | not needed: `TestUi` draws on air's own page; a test's dirs are its test world's (`aio::paths::app_dirs()`), made private by `AppDirs::at` |
 | `deno test` | `ax test <app>` (`cargo test`); the tests get `aio::testing` from `[dev-dependencies] aio = { …, features = ["testing"] }` |
 
 ### Build, release, CLI
@@ -414,6 +444,7 @@ byte-identical with `aio::compat::js`, where Rust's `{:.1}` would differ
 | `run.sh` / `run.ps1` (`curl … \| sh -s owner/repo`) | `ax run owner/repo` (shown and asked first, one commit; [ax](../clients/ax.md#ax-run)) |
 | an `ios-client` project | `ax build <app> --ios` ([targets](../build/targets.md#ios)) |
 | a `server-app` target (with its systemd unit) | `mode = "client-server"`, `ui = "browser"`, kind `cli`: the bundle and its supervisor files; supervised it serves with no window ([targets](../build/targets.md#a-server-with-its-own-page-aios-server-app)) |
+| `am build` flags | `--compile`, `--electron`: not needed (always native; `desktop` is the default kind); `--cli`, `--service`: kind `cli` (a server's gets its supervisor files); `--remote`: `mode = "client"`; `--android-dev-url`: `ax dev --android`; `--analyze`: `ax build --sizes`; `--entry`, `--src`, `--display-name`: a `[build] targets` entry's `bin`, `title`; `--platform`: `--platforms`; `--channel-dir`: `ax release --dir`; `--github`, `--no-pages`: `ax release --workflow` (`--pages`); `--allow-server-only`, `--build-spec`, `--print-install-*`: not needed (server code is `cfg`-gated; `aio.toml` is built in; `ax install`, `ax data` own the paths) |
 | `build.targets`, `--platforms` | `[build] targets`, `[build] platforms` ([targets](../build/targets.md)) |
 | the `updates` cell, `canApply` | `aio::update::Updates`, `aio::update::can_apply` |
 

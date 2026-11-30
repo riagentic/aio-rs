@@ -356,9 +356,11 @@ reload on the same-size app by 3x.
 |---|---|---|---|---|
 | `am` | `publish --no-data` (an update with no data check) | a release always carries its data contract, so an update never installs over data it can't read | `--data file` | [ax](clients/ax.md#what-am-has-that-ax-hasnt) |
 
-What aio-rs does without by design, each with its reason on its page:
-worker cells (native code; [`off_thread`](state/effects.md#heavy-work-retries-and-timeouts)
-for heavy work), the `single` / `multi` store layouts (aio's
+What aio-rs does another way, each with its reason on its page:
+worker cells (each cell its own lock; [`off_thread`](state/effects.md#heavy-work-retries-and-timeouts)
+for heavy work, stopped when its effect ends; a process of its own for
+code that can't stop itself: [performance](performance.md#6-keep-methods-short-heavy-work-off-the-thread)),
+React compat (real React in an island: [steps](ui/islands.md#coming-from-aios-react-compat)), the `single` / `multi` store layouts (aio's
 [read and written as found](persistence/README.md#limits-compared-with-aio)),
 an HLC (the server orders every call; [`cx.made()`](persistence/offline.md#limits-compared-with-aio)
 for the later edit), a 12 ms frame deadline (10 000 woken holes run in
@@ -605,7 +607,7 @@ row is missing; what aio still has is [above](#what-aio-has-that-aio-rs-doesnt).
 | UI tests | `testUI` on happy-dom | `TestUi` on the real engine | ➕ |
 | Virtual clock under the page | `ui.advance` | `TestUi::advance` (the views' timers; schedules: `TestCells::advance`) | ✅ |
 | Components by name and key | `ui.find(c, key)`, `surface()` tree | `ui.find(c, key)`, `within`, `surface_tree()` | ✅ |
-| Typed UI clients | `am testgen` | `ax testgen` (a Rust name table) | ✅ |
+| Typed UI clients | `am testgen` (rendered headlessly); a typo in an untyped name is `undefined` at run time | `ax testgen` (a Rust name table, from the running window or the root view in a test); an untyped name that matches nothing fails at once, saying the likely one and listing what is there | ➕ |
 | Server and multi-client | `testServer`, `testMultiClient` | `TestServer`, `Sim` | ✅ |
 | Patch assertions | `patches`, `waitForPatch`, `dispatchAll` | `testing::patches` (`all`, `until`), `call_all` | ✅ |
 | Several apps | `testApps` | `TestApps` | ✅ |
