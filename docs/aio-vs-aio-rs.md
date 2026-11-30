@@ -700,7 +700,7 @@ row is missing; what aio still has is [above](#what-aio-has-that-aio-rs-doesnt).
 | `kill --stale`, `watch`, `report` (a new one), `build --force` | yes | `ax kill --stale` (found by the OS's open files, not a socket's claim), `ax watch`, `ax report --new`, `ax build --force` | ✅ |
 | Output into a pipe | JSON | JSON (`--text`, `AIORT_OUTPUT=text` keep the text) | ✅ |
 | Inspection | `surface`, `trigger`, `shot`, `eval`, `preview`, `sql`, `heap`, `cost` | the same | ✅ |
-| Pairing, trust | `discover`, `profile`, `pair`, `auth`, `trust` | the same (`ax pair <app>` makes a pairing code, `ax pair <app> <host:port> <code>` pairs this device) | ✅ |
+| Pairing, trust | `discover`, `profile`, `pair`, `auth`, `trust`; a device pairs in the aio client's GUI | the same (`ax pair <app>` makes a pairing code); a device pairs from the command line too, by the code alone (`ax pair <app> <code>`: the server found on the LAN) or with `<host:port>` | ➕ |
 | `where`, `check` | yes | `ax where <app> [item]`: from the crate graph and each `cfg` (`server`, `both`, `window/page`, `wasm-only`, `native-only`), with the crates, modules and cfgs that put it there; `ax check`: fmt, lint, the web build's code checked for wasm32 (aio's `am check`), tests | ✅ |
 | `persist`, `testgen`, `timeline`, `top`, control REST API | yes | `ax persist`, `ax testgen`, `ax timeline`, `ax top`, `ax control` (loopback HTTP) | ✅ |
 | `add cell\|server` | yes | `ax add <app> cell\|server\|page <name>`: written, wired into the launchers, with its test; a page: a crate of its own, which `ax dev` recompiles alone | ➕ |

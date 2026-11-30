@@ -209,8 +209,45 @@ pub async fn pair(data: &Path, app: &str, addr: &str, code: &str) -> std::io::Re
 /// network this machine is on, [`crate::discovery::probe_lan`]).
 pub async fn lan(app: &str, wait: std::time::Duration) -> std::io::Result<Vec<Near>> {
     #[cfg(feature = "tls")]
+    let at = crate::discovery::targets(crate::discovery::port(), &crate::tls::interfaces());
+    #[cfg(not(feature = "tls"))]
+    let at = vec![];
+    lan_at(app, &at, wait).await
+}
+
+/// Pair this device with app `app`'s server on the LAN by its `code` alone
+/// (no address to type): the one server of `app` that answers discovery
+/// at `probe` ([`crate::discovery::targets`]), as [`pair`]. Its address,
+/// and whether the link is TLS. None answering, or several (the code is
+/// one's): an error that says how to name it.
+#[cfg(feature = "tls")]
+pub async fn pair_lan(
+    data: &Path,
+    app: &str,
+    code: &str,
+    probe: &[std::net::SocketAddr],
+) -> std::io::Result<(String, bool)> {
+    let near = lan_at(app, probe, crate::discovery::WAIT).await?;
+    let name = format!("name it: ax pair {app} <host:port> {code}");
+    match near.as_slice() {
+        [] => Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("no server of {app} answered on this LAN (one answers with [server] discover = true); {name}"),
+        )),
+        [one] => Ok((one.addr.clone(), pair(data, app, &one.addr, code).await?)),
+        several => {
+            let at: Vec<&str> = several.iter().map(|n| n.addr.as_str()).collect();
+            let n = several.len();
+            Err(std::io::Error::other(format!("{n} servers of {app} answer ({}): {name}", at.join(", "))))
+        }
+    }
+}
+
+/// [`lan`], asking `probe`.
+async fn lan_at(app: &str, probe: &[std::net::SocketAddr], wait: std::time::Duration) -> std::io::Result<Vec<Near>> {
+    #[cfg(feature = "tls")]
     {
-        let found = crate::discovery::probe_lan(crate::discovery::port(), wait).await?;
+        let found = crate::discovery::probe(probe, wait).await?;
         let near = found.into_iter().filter(|f| f.name == app);
         Ok(near
             .filter_map(|f| {
@@ -224,7 +261,7 @@ pub async fn lan(app: &str, wait: std::time::Duration) -> std::io::Result<Vec<Ne
     }
     #[cfg(not(feature = "tls"))]
     {
-        _ = (app, wait);
+        _ = (app, probe, wait);
         Ok(vec![])
     }
 }

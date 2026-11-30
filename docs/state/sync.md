@@ -474,7 +474,8 @@ A device gets a served app's key without anyone typing it:
 
 ```sh
 ax pair board                      # on the server's machine: an 8-digit code (3 minutes, once)
-ax pair board 192.168.1.20:8100 12345678   # on the device
+ax pair board 12345678                     # on the device: the server found on the LAN
+ax pair board 192.168.1.20:8100 12345678   # or named by its address
 ax discover                        # the aio-rs apps on this LAN that answer
 ```
 

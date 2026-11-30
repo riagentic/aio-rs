@@ -125,7 +125,8 @@ ax profile notes --link                                     # a browser link wit
 
 `[server] pairing = true` (feature `tls`) lets a new device get the key
 with a short code: `ax pair <app>` asks the running app for one, and the
-device runs `ax pair <app> <host:port> <code>`.
+device runs `ax pair <app> <code>` (the server found on the LAN, with
+`[server] discover = true`) or `ax pair <app> <host:port> <code>`.
 
 - The code is 8 digits and never crosses the wire: both sides run CPace
   (a PAKE) bound to the TLS certificate the device sees, so a relay with

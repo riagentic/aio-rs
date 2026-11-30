@@ -670,8 +670,9 @@ build folder target/)",
         "pair",
         "pair <app> [host:port] [code] [--plain]",
         "a fresh pairing code from the running app (aio's am pair; 8 digits,
-6 with --plain; valid 3 minutes, once); with host:port and code: pair
-this device with that app's server by its code",
+6 with --plain; valid 3 minutes, once); with a code: pair this device
+with that app's server on the LAN that answers discovery (several: name
+one with host:port before the code)",
     ),
     v(
         "prune",

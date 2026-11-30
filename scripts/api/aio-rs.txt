@@ -683,6 +683,7 @@ aio::connect::lan: async fn lan(app: &str, wait: std::time::Duration) -> std::io
 aio::connect::open_at: fn open_at(data: &std::path::Path, addr: &str) -> std::io::Result<()>
 aio::connect::page: fn page() -> tokio::sync::watch::Receiver<Option<String>>
 aio::connect::pair: async fn pair(data: &std::path::Path, app: &str, addr: &str, code: &str) -> std::io::Result<bool>
+aio::connect::pair_lan: async fn pair_lan(data: &std::path::Path, app: &str, code: &str, probe: &[std::net::SocketAddr]) -> std::io::Result<(String, bool)>
 aio::connect::recent: fn recent(data: &std::path::Path) -> Vec<Server>
 aio::connect::remember: fn remember(data: &std::path::Path, s: Server) -> std::io::Result<()>
 aio::cpace::Keys.isk: Vec<u8>

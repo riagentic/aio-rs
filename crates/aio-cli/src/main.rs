@@ -1017,6 +1017,19 @@ fn pair(t: &Target, addr: &str, code: &str) -> Out {
     ))
 }
 
+/// `ax pair <app> <code>`: the one server of the app on the LAN that
+/// answers discovery, paired by its code.
+fn pair_lan(t: &Target, code: &str) -> Out {
+    let probe = aio::discovery::targets(aio::discovery::port(), &aio::tls::interfaces());
+    let (addr, tls) =
+        aio::rt().block_on(aio::connect::pair_lan(&t.plan.data, &t.id, code, &probe)).map_err(|e| e.to_string())?;
+    Ok(format!(
+        "paired {} with {addr}, found on this LAN{}",
+        t.id,
+        if tls { " (TLS, root pinned)" } else { " (no TLS: use it only on a network you trust)" }
+    ))
+}
+
 /// `ax profile`: the profile, printed or written 0600 (it holds the key).
 /// A browser link that carries the app's key (`ax profile --link`, aio's
 /// `share:` link; pure): the key goes once as `?token=`, which sets a cookie.
@@ -2273,6 +2286,9 @@ fn run(args: &[String]) -> Result<String, Fail> {
         }
         ("pair", [app]) => pair_code(&t(app)?, has("--plain")),
         ("pair", [app, addr, code]) => pair(&t(app)?, addr, code),
+        ("pair", [app, code]) if !code.is_empty() && code.bytes().all(|b| b.is_ascii_digit()) => {
+            pair_lan(&t(app)?, code)
+        }
         ("pair", [_, addr]) => {
             return Err(usage(format!(
                 "ax pair <app> {addr} <code>: the code too (ax pair <app> on the app's machine makes one)"

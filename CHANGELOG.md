@@ -113,6 +113,13 @@ version may break things.
 
 ### Added
 
+- `ax pair <app> <code>` pairs this device with the app's server found on
+  the LAN by discovery (`[server] discover = true`), with no address to
+  type, as aio's client picks it from its list of apps on the network.
+  None answering, or several of the app (the code is one's), is an error
+  that lists them and says how to name one. `aio::connect::pair_lan` is
+  the same for an app's own client.
+
 - TOTP recovery codes (aio has none: a lost phone was a lost account
   until its operator turned the factor off). Turning a second factor on
   answers 10 codes (`12345-67890`), shown once; each signs in once in

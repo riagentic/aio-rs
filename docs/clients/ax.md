@@ -1963,6 +1963,7 @@ Without `--password` one is made and shown once.
 
 ```text
 ax pair <app> [--plain]
+ax pair <app> <code>
 ax pair <app> <host:port> <code>
 ```
 
@@ -1970,6 +1971,11 @@ ax pair <app> <host:port> <code>
   app: 8 digits (6 with `--plain`), valid 3 minutes, once. A new one needs
   no restart. An app that isn't running, or has no server, is told how to
   start it or give it one.
+- `ax pair <app> <code>`: pairs this device with the app's server on the
+  LAN, found by discovery (it answers with `[server] discover = true`): no
+  address to type (aio's client picks it from "Apps on your network").
+  None answering, or several (which one showed the code is yours to
+  say), is an error that lists them; name one with its address then.
 - `ax pair <app> <host:port> <code>`: pairs this device with an app's
   server by that code. Over TLS the server's root is pinned; refused when
   the server serves another app.

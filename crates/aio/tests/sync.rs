@@ -1169,6 +1169,53 @@ async fn a_new_device_pairs_by_pake_then_syncs_over_pinned_tls() {
     assert_eq!(*a.state(), *h.state());
 }
 
+/// An instance of app `id` on this machine, paired by PAKE over TLS, that
+/// answers discovery on a UDP port of its own: that port.
+async fn on_the_lan(id: &str, roots: &std::path::Path) -> (u16, std::sync::Arc<aio::pairing::Pairing>) {
+    let tls = aio::tls::server(&roots.join(id), id).unwrap();
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = l.local_addr().unwrap().port();
+    let pairing = std::sync::Arc::new(aio::pairing::Pairing::default());
+    let opts = aio::sync::Options {
+        token: format!("{id}-key"),
+        pairing: Some(pairing.clone()),
+        app: id.into(),
+        tls: Some(tls),
+        ..Default::default()
+    };
+    tokio::spawn(aio::sync::serve_with(Handle::<Board>::memory(), l, opts));
+    let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let me = aio::discovery::Found { name: id.into(), port, title: None, needs_auth: true, tls: true, host: None };
+    tokio::spawn(aio::discovery::respond(udp, vec![me]));
+    (udp, pairing)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_pairs_by_its_code_alone_with_the_one_server_on_the_lan() {
+    use aio::connect::pair_lan;
+    let (roots, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (board, pairing) = on_the_lan("board", roots.path()).await;
+    let (notes, _) = on_the_lan("notes", roots.path()).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let at = |ports: &[u16]| ports.iter().map(|p| std::net::SocketAddr::from(([127, 0, 0, 1], *p))).collect::<Vec<_>>();
+    // Two apps answer: the one named is found, its code pairs.
+    let (addr, tls) = pair_lan(data.path(), "board", &pairing.new_pake_pin(), &at(&[board, notes])).await.unwrap();
+    assert!(tls && addr.starts_with("127.0.0.1:"), "{addr}");
+    let saved = aio::pairing::saved(data.path()).unwrap();
+    assert_eq!((saved.addr.as_str(), saved.token.as_str()), (addr.as_str(), "board-key"));
+    // None of the app's: said, with the way to name one.
+    let e = pair_lan(data.path(), "todo", "12345678", &at(&[board, notes])).await.unwrap_err();
+    assert!(
+        e.to_string().contains("no server of todo answered") && e.to_string().contains("ax pair todo <host:port>"),
+        "{e}"
+    );
+    // Two instances of it: which one showed the code is the person's to say.
+    let (second, _) = on_the_lan("board", roots.path()).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let e = pair_lan(data.path(), "board", "12345678", &at(&[board, second])).await.unwrap_err();
+    assert!(e.to_string().starts_with("2 servers of board answer (127.0.0.1:"), "{e}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn pairing_works_plain_and_without_tls() {
     use aio::pairing::pair;
