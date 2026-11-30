@@ -1846,14 +1846,19 @@ pub(crate) mod browser {
         panic!("{expr}: {last} (wanted {want})");
     }
 
-    /// Waits until the server's board has `want` (5 s at most).
+    /// Waits until `h`'s state is `done`, woken by each change it commits
+    /// (20 s at most, as [`until`]).
+    async fn changed_to<T: aio::Cell>(h: &Handle<T>, done: impl Fn(&T) -> bool) {
+        let woke = Arc::new(tokio::sync::Notify::new());
+        let w = woke.clone();
+        h.listen(move |_| w.notify_one());
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+        while !done(&h.state()) && tokio::time::timeout_at(deadline, woke.notified()).await.is_ok() {}
+    }
+
+    /// Waits until the server's board has `want`.
     async fn served(h: &Handle<Board>, want: &[&str]) {
-        for _ in 0..200 {
-            if h.state().items == want {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(25)).await;
-        }
+        changed_to(h, |b| b.items == want).await;
         assert_eq!(h.state().items, want);
     }
 
@@ -1936,12 +1941,7 @@ pub(crate) mod browser {
         assert_eq!(sockets.load(Ordering::SeqCst) - before, 1, "one socket for the board and the votes");
         assert_eq!(b.eval(&format!("{APP}.then((m) => m.vote())")).await.unwrap(), json!(true));
         until(&mut a, VOTES, json!({ "n": 1, "online": true })).await;
-        for _ in 0..200 {
-            if votes.state().n == 1 {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(25)).await;
-        }
+        changed_to(&votes, |v| v.n == 1).await;
         assert_eq!(votes.state().n, 1);
         // The page's language and direction, as aio.toml says them.
         let html = "[document.documentElement.lang, document.documentElement.dir]";
@@ -2004,9 +2004,10 @@ pub(crate) mod browser {
         // A built-in file at its URL path.
         let hi = "fetch('./media/hi%20there.txt').then((r) => r.text())";
         assert_eq!(a.eval(hi).await.unwrap(), json!("hi"));
-        // An async method: its effect runs on the page's timer, counted while it does.
-        assert_eq!(a.eval(&format!("{APP}.then((m) => m.later())")).await.unwrap(), json!(true));
-        assert_eq!(a.eval(TALLY).await.unwrap()["running"], json!(1));
+        // An async method: its effect runs on the page's timer, counted while
+        // it does (read in the call's own task, before any timer can fire).
+        let later = format!("{APP}.then((m) => [m.later(), JSON.parse(m.tally()).running])");
+        assert_eq!(a.eval(&later).await.unwrap(), json!([true, 1]));
         until(&mut a, TALLY, json!({ "n": 13, "busy": true, "running": 0 })).await;
         // A tell of the page's cell: the page's own notification, the app's icon on it.
         assert_eq!(a.eval(&format!("{APP}.then((m) => m.finish())")).await.unwrap(), json!(true));
