@@ -363,36 +363,33 @@ Stopping it (aio's worker cells end their thread):
   awaiting the work ends early: `cx.abort`, `Mode::Newest`,
   `Effect::timeout`, the call ceiling, the app's stop. A cancelled
   answer is a refusal, never handed back. In a page the worker ends at once.
-- At once, natively, for code that can't check (a library's loop, a
-  hanging FFI call): run it in a process of its own, the app's own binary
-  started with a flag of the app's, through `aio::process`. A timeout,
-  an aborted effect (the `Child` dropped) or the app's stop kills it,
-  whatever it was doing, and the app goes on; a crash in it is an exit
-  code, never the app's.
+- At once, for code that can't check (a library's loop, a hanging FFI
+  call): `aio::effect::off_process(key, f, input)`, the same call, runs
+  `f` in a new process of the app's own binary (aio's
+  `worker.terminate()`). `cancel_blocking(key)`, the effect ending early
+  or the app's stop kills it, whatever it was doing; a panic or a crash
+  in it is a refusal, never the app's. `aio_shell::start` runs the job in
+  that process (a binary that starts otherwise calls
+  `aio::effect::serve_off_process()` first). In a page it is `off_thread`
+  (its worker ends at once); on Android, which starts no process of an
+  app's binary, `off_thread`. An `ax dev` app's hot-patched `f` runs as
+  patched in the app's process (a patch is linked for that process
+  alone), as `off_thread`'s does, said in the log, until the app restarts.
 
 ```rust,no_run
-use std::time::Duration;
-
-// main.rs, before aio_shell::start: the worker side.
-fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    if let [_, flag, n] = &args[..] && flag == "--crunch" {
-        let n: u64 = n.parse().unwrap_or(0);
-        println!("{}", (1..=n).map(|i| i % 7).sum::<u64>());
-        return;
-    }
-    // ... aio_shell::start(..) as usual
+/// Never checks `cancelled()`: only a hard stop ends it early.
+fn crunch(n: u64) -> u64 {
+    (1..=n).map(|i| i % 7).sum()
 }
 
-// In an effect: the caller side, killed at its timeout or when the effect ends.
-async fn crunch(n: u64) -> std::io::Result<u64> {
-    let out = aio::process::Command::new(std::env::current_exe()?)
-        .args(["--crunch", &n.to_string()])
-        .run(Some(Duration::from_secs(30)))
-        .await?;
-    out.stdout.trim().parse().map_err(std::io::Error::other)
+// In an effect: killed when the effect ends (its timeout, an abort).
+async fn sum(n: u64) -> aio::Result<u64> {
+    aio::effect::off_process("crunch", crunch, n).await
 }
 ```
+
+Each job is a process start (a few ms, the binary's size in memory
+shared): for work that runs seconds, not for each small call.
 
 A panic in a method, an effect or `off_thread` work is already no crash:
 the call is refused, the cell keeps its last committed state and serves
@@ -764,8 +761,8 @@ assert_eq!(costs(&tree, "Label"), (1, 0), "a field it doesn't read costs it noth
 - aio's `blocking.cancel(id)` and a worker cell's end stop a running
   task; natively a thread can't be ended from outside: `blocking` and
   `off_thread` work stops when it checks its `Cancel` or
-  `aio::effect::cancelled()`, and work that can't check runs in a process
-  of its own to be killed at once ([above](#6-keep-methods-short-heavy-work-off-the-thread)).
+  `aio::effect::cancelled()`, and work that can't check runs in
+  `off_process`, killed at once ([above](#6-keep-methods-short-heavy-work-off-the-thread)).
   In a browser `off_thread` work is stopped at once: its worker ends.
 
 ## API

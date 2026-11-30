@@ -114,6 +114,11 @@ other.
   either way, and a panic is one with its message. A worker loads the lazy
   views' chunks the page has, so `f` may be one only a
   [lazy view](../ui/islands.md#lazy-views-lazy) uses.
+- `aio::effect::off_process(key, f, input).await` is `off_thread` with a
+  hard stop: `f` runs in a new process of the app's binary, killed at
+  once on `cancel_blocking(key)`, the effect ending early or the app's
+  stop, with no `cancelled()` check in `f`; a crash in it is a refusal
+  ([performance](../performance.md#6-keep-methods-short-heavy-work-off-the-thread)).
 - `aio::effect::retry(retries, timeout, || io())` runs `io` again up to
   `retries` more times while it fails, each try cut off after `timeout`
   (aio's `call({ timeoutMs, retries })`).
@@ -731,7 +736,7 @@ What aio has and aio-rs does not, or does differently:
 ## API
 
 `cargo doc -p aio-rs --no-deps --open`: `aio::Effect`, `aio::Mode`,
-`aio::effect` (`retry`, `key`, `blocking`, `off_thread`, `cancelled`, `cancel_blocking`, `call_ceiling`), `aio::Answer`, `aio::Cx` (schedules,
+`aio::effect` (`retry`, `key`, `blocking`, `off_thread`, `off_process`, `cancelled`, `cancel_blocking`, `call_ceiling`), `aio::Answer`, `aio::Cx` (schedules,
 `run`, `abort`, `tell`), `aio::Backoff`, `aio::cron`, `aio::tell` (`Tell`,
 `show_with`), `aio::on_effect`, `aio::held`, `aio::Handle` (`pending`,
 `on_pending`, `busy`, `done`, `until`, `watch`, `on_change`, `events`,

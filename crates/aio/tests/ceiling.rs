@@ -264,3 +264,13 @@ async fn off_thread_work_sees_its_effect_time_out_and_stops() {
     assert_eq!(h.state().out, None, "a cancelled answer is never handed back");
     assert!(!aio::effect::busy().iter().any(|b| b == "blocking crunch"), "unlisted");
 }
+
+/// A binary whose `main` takes no jobs (this test binary's) is said, not run twice.
+#[tokio::test]
+async fn off_process_in_a_binary_that_takes_no_jobs_is_refused_saying_why() {
+    fn square(n: u64) -> u64 {
+        n * n
+    }
+    let why = aio::effect::off_process("square", square, 3).await.unwrap_err().to_string();
+    assert!(why.contains("its main must start with aio_shell::start"), "{why}");
+}

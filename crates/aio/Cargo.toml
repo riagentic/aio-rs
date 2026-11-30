@@ -138,6 +138,11 @@ rusqlite = { version = "0.41", default-features = false }
 ureq = "3"
 tokio = { version = "1", features = ["rt", "time", "sync", "macros", "rt-multi-thread", "test-util"] }
 
+# Its own main: it runs the jobs `off_process` starts it for.
+[[test]]
+name = "off_process"
+harness = false
+
 [[test]]
 name = "ui"
 

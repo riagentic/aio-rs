@@ -216,6 +216,15 @@ version may break things.
   ([forms](docs/ui/forms.md#code-rules-refine-and-transform)).
 - `Form::changed(field!(name))`: the field differs from where it started
   (aio's `field.dirty`); `edited` says it was edited at all.
+- `aio::effect::off_process(key, f, input)`: `off_thread` with a hard
+  stop (aio's `worker.terminate()`): `f` runs in a new process of the
+  app's binary, killed at once on `cancel_blocking`, the effect ending
+  early or the app's stop, with no `cancelled()` check in `f`; a panic or
+  crash in it is a refusal. `aio_shell::start` runs the job in that
+  process (else `aio::effect::serve_off_process()`); an `ax dev` app's
+  hot-patched `f` runs patched in the app's process (said in the log); a
+  page and Android run it as `off_thread`
+  ([performance](docs/performance.md#6-keep-methods-short-heavy-work-off-the-thread)).
 - `ax build` of a `ui = "browser"` app that serves (client-server or
   server) builds its web build into its binary (`aio::config!()`,
   `Build::shell_files`): its server's page when the app names none, so a
