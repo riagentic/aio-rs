@@ -1043,6 +1043,13 @@ version may break things.
   wait --idle` first moves it there again (no change for hover) and waits
   for the answer, which comes once the input before it is done
   ([ax wait](docs/clients/ax.md#ax-wait)).
+- `ax setup` said a Rust without rustup (a distribution's) ready, yet only
+  rustup reads an app's `rust-toolchain.toml`, the Rust aio-rs builds
+  with; it checks `cargo -V` and `rustup -V` too now, and names the
+  rustup install. On macOS the C toolchain counted as found when its
+  probe failed (`xcrun` with no Command Line Tools prints an error): a
+  probe must succeed now, and macOS asks `xcode-select -p`, which opens
+  no install dialog.
 - `ax start` (and `restart`, `watch`) built the app without its build
   steps, so it started a stale page bundle: an edit under an island's
   sources never showed. `ax test` ran only the `[build.islands]` steps.

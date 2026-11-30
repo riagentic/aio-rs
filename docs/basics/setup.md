@@ -135,8 +135,8 @@ Rust's compile time, ~25 s); `ax setup --warm` does it anywhere.
 
 | | Linux | macOS | Windows | What for | ax setup |
 |---|---|---|---|---|---|
-| Rust | rustup | rustup | rustup (msvc) | builds every app | checks `rustc -vV` |
-| C compiler + linker | gcc or clang | Command Line Tools | Build Tools, C++ workload | links every app | checks `cc` / `xcrun --find cc` / `vswhere` (a gnu host: `gcc`) |
+| Rust | rustup | rustup | rustup (msvc) | builds every app | checks `rustc -vV`, `cargo -V` and `rustup -V`: a Rust without rustup (a distribution's) builds no app with the Rust it pins |
+| C compiler + linker | gcc or clang | Command Line Tools | Build Tools, C++ workload | links every app | checks `cc --version` / `xcode-select -p` / `vswhere` (a gnu host: `gcc`), each must succeed |
 | Electron runtime (pinned, shared by every app) | fetched | fetched | fetched | every window and UI test | fetches it (SHA-256 from Electron's list), then starts it once (`--version`) |
 | Electron's system libraries | GTK 3, NSS, GBM, ALSA, XSS, XTST | – | – | the runtime starts | names the library it can't load, and the packages |
 

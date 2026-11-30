@@ -263,18 +263,25 @@ fn need(what: impl Into<String>, why: &'static str, required: bool, found: Resul
     Need { what: what.into(), why, required, found }
 }
 
-/// Rust, from `rustc -vV`'s text (none: no rustc) (pure).
-pub fn rust(os: &str, vv: Option<&str>) -> Need {
+/// Rust, from `rustc -vV`'s text (none: no rustc), and whether cargo and
+/// rustup run (pure). rustup is needed: it alone reads an app's
+/// `rust-toolchain.toml`, the Rust aio-rs builds with.
+pub fn rust(os: &str, vv: Option<&str>, cargo: bool, rustup: bool) -> Need {
     let line = |k: &str| vv?.lines().find_map(|l| l.strip_prefix(k)).map(str::trim);
     let fix = match os {
         "windows" => "winget install Rustlang.Rustup (or https://rustup.rs), then a new terminal",
         _ => "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh, then a new terminal",
     };
     let found = match (line("release:"), line("host:")) {
-        (Some(v), Some(h)) => Ok(format!("rustc {v}, host {h}")),
+        (Some(v), Some(h)) if cargo && rustup => Ok(format!("rustc {v}, host {h}")),
+        (Some(v), Some(_)) if !rustup => Err(format!(
+            "rustc {v} without rustup, which alone builds an app with the Rust it pins (rust-toolchain.toml); \
+             install rustup: {fix}"
+        )),
+        (Some(_), Some(_)) => Err(format!("no cargo on PATH; install: {fix}")),
         _ => Err(format!("no rustc on PATH; install: {fix}")),
     };
-    need("Rust (rustc, cargo)", "builds every app", true, found)
+    need("Rust (rustup, rustc, cargo)", "builds every app", true, found)
 }
 
 /// The host triple `rustc -vV` says (pure).
@@ -398,20 +405,38 @@ fn ran(program: &str, args: &[&str]) -> Option<String> {
     Some(String::from_utf8_lossy(&o.stdout).into_owned() + &String::from_utf8_lossy(&o.stderr))
 }
 
+/// What `program args…` printed, when it ran and succeeded: a probe that
+/// fails (macOS's `xcrun` stub with no tools installed) found nothing.
+fn ran_ok(program: &str, args: &[&str]) -> Option<String> {
+    let o = std::process::Command::new(program).args(args).output().ok()?;
+    o.status.success().then(|| String::from_utf8_lossy(&o.stdout).into_owned())
+}
+
 /// What this machine has to compile and link C, for host `host`.
 fn c_found(os: &str, host: &str) -> Option<String> {
     match os {
-        "macos" => ran("xcrun", &["--find", "cc"]).map(|p| format!("Command Line Tools ({})", p.trim())),
+        // Asks no install dialog, as the /usr/bin stubs (cc, xcrun) can.
+        "macos" => ran_ok("xcode-select", &["-p"]).map(|p| format!("Command Line Tools ({})", p.trim())),
         "windows" if !host.ends_with("-gnu") => {
             let pf = std::env::var("ProgramFiles(x86)").unwrap_or_else(|_| r"C:\Program Files (x86)".into());
             let vswhere = format!(r"{pf}\Microsoft Visual Studio\Installer\vswhere.exe");
             let args = ["-latest", "-products", "*", "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64"];
-            let at = ran(&vswhere, &[&args[..], &["-property", "installationPath"]].concat())?;
+            let at = ran_ok(&vswhere, &[&args[..], &["-property", "installationPath"]].concat())?;
             Some(at.trim().to_string()).filter(|p| !p.is_empty()).map(|p| format!("Visual C++ in {p}"))
         }
-        "windows" => ran("gcc", &["--version"]).map(|v| v.lines().next().unwrap_or("gcc").to_string()),
-        _ => ran("cc", &["--version"]).map(|v| v.lines().next().unwrap_or("cc").trim().to_string()),
+        "windows" => ran_ok("gcc", &["--version"]).map(|v| v.lines().next().unwrap_or("gcc").to_string()),
+        _ => ran_ok("cc", &["--version"]).map(|v| v.lines().next().unwrap_or("cc").trim().to_string()),
     }
+}
+
+/// What every build needs, as found here: Rust (with rustup and cargo)
+/// and the C toolchain for its host.
+pub fn build_needs() -> Vec<Need> {
+    let os = std::env::consts::OS;
+    let vv = ran("rustc", &["-vV"]);
+    let host = vv.as_deref().and_then(host_of).unwrap_or("").to_string();
+    let (cargo, rustup) = (ran_ok("cargo", &["-V"]).is_some(), ran_ok("rustup", &["-V"]).is_some());
+    vec![rust(os, vv.as_deref(), cargo, rustup), c_tools(os, &host, c_found(os, &host))]
 }
 
 /// `ax setup`: check what making apps needs and fetch what aio can (the
@@ -419,9 +444,7 @@ fn c_found(os: &str, host: &str) -> Option<String> {
 /// missing piece is said with the command that gets it.
 pub fn run(check: bool) -> Result<String, String> {
     let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
-    let vv = ran("rustc", &["-vV"]);
-    let host = vv.as_deref().and_then(host_of).unwrap_or("").to_string();
-    let mut needs = vec![rust(os, vv.as_deref()), c_tools(os, &host, c_found(os, &host))];
+    let mut needs = build_needs();
     // Fetched with no window (a terminal shows the progress); one named by
     // AIORT_RUNTIME is only looked at.
     let rt = match check || std::env::var_os("AIORT_RUNTIME").is_some() {
@@ -505,10 +528,14 @@ mod tests {
     #[test]
     fn each_missing_need_says_the_command_that_gets_it_per_os() {
         let vv = "rustc 1.98.0 (abc 2026-01-01)\nbinary: rustc\nhost: x86_64-pc-windows-msvc\nrelease: 1.98.0\n";
-        assert_eq!(rust("windows", Some(vv)).found, Ok("rustc 1.98.0, host x86_64-pc-windows-msvc".into()));
+        assert_eq!(rust("windows", Some(vv), true, true).found, Ok("rustc 1.98.0, host x86_64-pc-windows-msvc".into()));
         assert_eq!(host_of(vv), Some("x86_64-pc-windows-msvc"));
-        assert!(rust("windows", None).found.unwrap_err().contains("winget install Rustlang.Rustup"));
-        assert!(rust("linux", None).found.unwrap_err().contains("sh.rustup.rs"));
+        assert!(rust("windows", None, false, false).found.unwrap_err().contains("winget install Rustlang.Rustup"));
+        assert!(rust("linux", None, false, false).found.unwrap_err().contains("sh.rustup.rs"));
+        // A distribution's Rust: the app's pinned Rust needs rustup.
+        let distro = rust("linux", Some(vv), true, false).found.unwrap_err();
+        assert!(distro.starts_with("rustc 1.98.0 without rustup") && distro.contains("sh.rustup.rs"), "{distro}");
+        assert!(rust("linux", Some(vv), false, true).found.unwrap_err().starts_with("no cargo on PATH"));
         let c = |os, host| c_tools(os, host, None).found.unwrap_err();
         assert!(c("linux", "x86_64-unknown-linux-gnu").contains("build-essential"));
         assert!(c("macos", "aarch64-apple-darwin").contains("xcode-select --install"));
@@ -516,6 +543,14 @@ mod tests {
         assert!(c("windows", "x86_64-pc-windows-gnu").contains("gcc"));
         assert!(c("windows", "").contains("VCTools"), "no Rust yet: rustup's default, msvc");
         assert!(c_tools("linux", "", Some("cc: gcc 14".into())).found.is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_probe_that_fails_finds_nothing() {
+        assert_eq!(ran_ok("sh", &["-c", "echo here"]).as_deref(), Some("here\n"));
+        assert_eq!(ran_ok("sh", &["-c", "echo xcrun: error: no developer tools; exit 1"]), None);
+        assert_eq!(ran_ok("no-such-program-anywhere", &[]), None);
     }
 
     #[test]
