@@ -45,56 +45,113 @@ pub enum Fix {
 }
 
 /// Every release with breaks, oldest first.
-pub const RELEASES: &[Release] = &[Release {
-    version: "0.6.0",
-    page: "0.5-to-0.6",
-    breaks: &[
-        Break {
-            item: "aio::patch::js_number",
-            fix: Fix::Path("aio::compat::js::number"),
-            note: "`aio::patch::js_number` is `aio::compat::js::number`",
-        },
-        Break {
-            item: "aio::kit::Chart",
-            fix: Fix::Prop("title", "label"),
-            note: "a `Chart`'s accessible name is `label`, not `title`",
-        },
-        Break {
-            item: "aio::kit::toast_view",
-            fix: Fix::Unit,
-            note: "`toast_view` gives the `Toast`: a handler or arm ends in `toast_view(..);`",
-        },
-        Break {
-            item: "aio::kit::theme_css",
-            fix: Fix::Append("aio::kit::theme::LOOK"),
-            note: "`theme_css` styles only the kit's classes: `+ aio::kit::theme::LOOK` keeps the look of plain elements",
-        },
-        Break {
-            item: "aio::page::KEYS",
-            fix: Fix::Todo,
-            note: "`aio::page::KEYS` is gone: air routes a key pressed on `<body>` to the app root",
-        },
-        Break {
-            item: "aio::video::plan",
-            fix: Fix::Todo,
-            note: "`aio::video::plan` returns a `Result`: handle its error",
-        },
-        Break { item: "aio::kit::tab_step", fix: Fix::Todo, note: "`aio::kit::tab_step` is private: keep a copy" },
-        Break {
-            item: "aio::kit::progress_pct",
-            fix: Fix::Todo,
-            note: "`aio::kit::progress_pct` is private: keep a copy",
-        },
-        Break { item: "aio::kit::conn_note", fix: Fix::Todo, note: "`aio::kit::conn_note` is private: keep a copy" },
-        Break { item: "aio::kit::initials", fix: Fix::Todo, note: "`aio::kit::initials` is private: keep a copy" },
-        Break { item: "aio::kit::avatar_hue", fix: Fix::Todo, note: "`aio::kit::avatar_hue` is private: keep a copy" },
-        Break {
-            item: "aio::kit::page_window",
-            fix: Fix::Todo,
-            note: "`aio::kit::page_window` is private: keep a copy",
-        },
-    ],
-}];
+pub const RELEASES: &[Release] = &[
+    // The paths aio-rs renamed before its first release.
+    Release {
+        version: "0.1.0",
+        page: "README",
+        breaks: &[
+            Break {
+                item: "aio::hold::deciding",
+                fix: Fix::Path("aio::deciding::start"),
+                note: "`aio::hold::deciding` is `aio::deciding::start`",
+            },
+            Break {
+                item: "aio::hold::Hold",
+                fix: Fix::Path("aio::deciding::Deciding"),
+                note: "`aio::hold::Hold` is `aio::deciding::Deciding`",
+            },
+            Break {
+                item: "aio::effect_key",
+                fix: Fix::Path("aio::effect::key"),
+                note: "`aio::effect_key` is `aio::effect::key`",
+            },
+            Break {
+                item: "aio::retry",
+                fix: Fix::Path("aio::effect::retry"),
+                note: "`aio::retry` is `aio::effect::retry`",
+            },
+            Break {
+                item: "aio::CALL_CEILING",
+                fix: Fix::Path("aio::effect::CALL_CEILING"),
+                note: "`aio::CALL_CEILING` is `aio::effect::CALL_CEILING`",
+            },
+            Break {
+                item: "aio::MaybeSend",
+                fix: Fix::Path("aio::effect::MaybeSend"),
+                note: "`aio::MaybeSend` is `aio::effect::MaybeSend`",
+            },
+            Break {
+                item: "aio::testing::Call",
+                fix: Fix::Path("aio::testing::RandomCall"),
+                note: "`aio::testing::Call` is `aio::testing::RandomCall`",
+            },
+            Break {
+                item: "aio::fns::Caller",
+                fix: Fix::Path("aio::fns::Req"),
+                note: "`aio::fns::Caller` is `aio::fns::Req`: its user and role are `req.who` (`req.who.user()`, `req.who.role`), a Caller",
+            },
+        ],
+    },
+    Release {
+        version: "0.6.0",
+        page: "0.5-to-0.6",
+        breaks: &[
+            Break {
+                item: "aio::patch::js_number",
+                fix: Fix::Path("aio::compat::js::number"),
+                note: "`aio::patch::js_number` is `aio::compat::js::number`",
+            },
+            Break {
+                item: "aio::kit::Chart",
+                fix: Fix::Prop("title", "label"),
+                note: "a `Chart`'s accessible name is `label`, not `title`",
+            },
+            Break {
+                item: "aio::kit::toast_view",
+                fix: Fix::Unit,
+                note: "`toast_view` gives the `Toast`: a handler or arm ends in `toast_view(..);`",
+            },
+            Break {
+                item: "aio::kit::theme_css",
+                fix: Fix::Append("aio::kit::theme::LOOK"),
+                note: "`theme_css` styles only the kit's classes: `+ aio::kit::theme::LOOK` keeps the look of plain elements",
+            },
+            Break {
+                item: "aio::page::KEYS",
+                fix: Fix::Todo,
+                note: "`aio::page::KEYS` is gone: air routes a key pressed on `<body>` to the app root",
+            },
+            Break {
+                item: "aio::video::plan",
+                fix: Fix::Todo,
+                note: "`aio::video::plan` returns a `Result`: handle its error",
+            },
+            Break { item: "aio::kit::tab_step", fix: Fix::Todo, note: "`aio::kit::tab_step` is private: keep a copy" },
+            Break {
+                item: "aio::kit::progress_pct",
+                fix: Fix::Todo,
+                note: "`aio::kit::progress_pct` is private: keep a copy",
+            },
+            Break {
+                item: "aio::kit::conn_note",
+                fix: Fix::Todo,
+                note: "`aio::kit::conn_note` is private: keep a copy",
+            },
+            Break { item: "aio::kit::initials", fix: Fix::Todo, note: "`aio::kit::initials` is private: keep a copy" },
+            Break {
+                item: "aio::kit::avatar_hue",
+                fix: Fix::Todo,
+                note: "`aio::kit::avatar_hue` is private: keep a copy",
+            },
+            Break {
+                item: "aio::kit::page_window",
+                fix: Fix::Todo,
+                note: "`aio::kit::page_window` is private: keep a copy",
+            },
+        ],
+    },
+];
 
 /// A release's migration page, on the web.
 pub fn page_url(r: &Release) -> String {
@@ -133,14 +190,18 @@ pub struct Rewrite {
 /// `text`, a Rust file, with `breaks` applied (pure). Err (never
 /// expected): the rewrite wouldn't parse, nothing changed.
 pub fn rewrite(text: &str, breaks: &[(&'static Release, &'static Break)]) -> Result<Rewrite, String> {
-    let named = |b: &Break| text.contains(b.item.rsplit("::").next().unwrap_or(b.item));
-    if !breaks.iter().any(|(_, b)| named(b)) {
+    // A file that never names an item's last segment, as a whole word, is left unread.
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let named = |b: &Break| {
+        let n = b.item.rsplit("::").next().unwrap_or(b.item);
+        text.match_indices(n).any(|(i, _)| !text[..i].ends_with(word) && !text[i + n.len()..].starts_with(word))
+    };
+    let breaks: Vec<_> = breaks.iter().filter(|(_, b)| named(b)).collect();
+    if breaks.is_empty() {
         return Ok(Rewrite { text: text.into(), changes: vec![], diff: String::new() });
     }
-    // A file syn can't read is left as it is: cargo check names what it breaks.
-    let (Ok(_), Ok(ts)) = (syn::parse_file(text), text.parse::<TokenStream>()) else {
-        return Ok(Rewrite { text: text.into(), changes: vec![], diff: String::new() });
-    };
+    let unchanged = || Ok(Rewrite { text: text.into(), changes: vec![], diff: String::new() });
+    let Ok(ts) = text.parse::<TokenStream>() else { return unchanged() };
     let mut f = Scan::new(text);
     f.flatten(ts, false);
     f.defs();
@@ -155,13 +216,19 @@ pub fn rewrite(text: &str, breaks: &[(&'static Release, &'static Break)]) -> Res
         }
     }
     let mut out = Out::default();
-    for (r, b) in breaks {
+    for &&(r, b) in &breaks {
         f.leaves_of(r, b, &mut out);
         f.paths_of(r, b, &mut out);
     }
     let (new, diff) = apply(text, &f.lines, out.edits)?;
-    if new != text {
-        syn::parse_file(&new).map_err(|e| format!("the rewrite would not parse ({e}): left as it was"))?;
+    if new != text
+        && let Err(e) = syn::parse_file(&new)
+    {
+        // A file syn can't read is left as it is: cargo check names what it breaks.
+        return match syn::parse_file(text) {
+            Ok(_) => Err(format!("the rewrite would not parse ({e}): left as it was")),
+            Err(_) => unchanged(),
+        };
     }
     let mut changes = out.changes;
     changes.sort_by_key(|c| (c.line, c.item, c.done));
@@ -521,7 +588,21 @@ impl<'a> Scan<'a> {
         let n = self.toks.len();
         let mut binds: Vec<(usize, usize, usize)> = vec![];
         // The tokens of the group that holds token `i`, to its close.
-        let group_end = |i: usize| (i..n).find(|&j| depth[j] < depth[i]).unwrap_or(n);
+        // The close of the group that holds each token (n: none).
+        let mut ends = vec![n; n];
+        let mut open: Vec<usize> = vec![];
+        for (i, t) in self.toks.iter().enumerate() {
+            if let Tok::Close(_) = t.tok {
+                open.pop();
+            }
+            if let Some(&o) = open.last() {
+                ends[i] = self.close[&o];
+            }
+            if let Tok::Open(_) = t.tok {
+                open.push(i);
+            }
+        }
+        let group_end = |i: usize| ends[i];
         for i in 0..n {
             let d = depth[i];
             let brace_after = |from: usize| {

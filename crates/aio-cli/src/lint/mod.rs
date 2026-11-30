@@ -689,10 +689,20 @@ pub fn migrate_from(issues: Vec<Issue>, from: &str) -> Result<Vec<Issue>, String
     Ok(issues.into_iter().filter(|i| i.area == "migrate" && newer).collect())
 }
 
-/// The findings of a plan of the release tables' rewrites, `from` the
-/// version `--from` named (pure): a rewrite is `--fix`'s, a TODO the
-/// release's migration page's.
-pub fn breaks_found(plan: &[crate::breaks::Planned], from: &str) -> Vec<Issue> {
+/// The release tables' rows `ax lint` checks (pure): those of every
+/// release after `--from`'s version; without it, the paths renamed before
+/// aio-rs's first release (no aio-rs has them).
+pub fn rows(from: Option<&str>) -> Vec<(&'static crate::breaks::Release, &'static crate::breaks::Break)> {
+    match from {
+        Some(v) => crate::breaks::between(v, None),
+        None => crate::breaks::between("0.0.0", Some(layout::SINCE)),
+    }
+}
+
+/// The findings of a plan of the release tables' rewrites (pure): a
+/// rewrite is `fix`'s (an `ax lint --fix` line), a TODO the release's
+/// migration page's.
+pub fn breaks_found(plan: &[crate::breaks::Planned], fix: &str) -> Vec<Issue> {
     let mut out = vec![];
     for p in plan {
         for c in &p.new.changes {
@@ -701,7 +711,7 @@ pub fn breaks_found(plan: &[crate::breaks::Planned], from: &str) -> Vec<Issue> {
             let msg = format!("{} (aio-rs {})", b.note, r.version);
             let i = Issue::new(Severity::Error, "migrate", msg, &p.rel, c.line);
             out.push(match c.done {
-                true => i.fix(&format!("ax lint --fix --from {from}")).fixable("--fix"),
+                true => i.fix(fix).fixable("--fix"),
                 false => i.fix(&format!("by hand: {}", crate::breaks::page_url(r))),
             });
         }
@@ -805,7 +815,7 @@ pub fn main(args: &[String]) -> ExitCode {
         },
         f => f,
     };
-    let breaks = from.map(|f| crate::breaks::between(f, None)).unwrap_or_default();
+    let breaks = rows(from);
     let (mut plan, refused) = crate::breaks::plan(&dir, &breaks);
     if has("--fix") {
         let mut files = Vec::new();
@@ -869,12 +879,13 @@ pub fn main(args: &[String]) -> ExitCode {
                 return ExitCode::from(2);
             }
         }
-        // After --fix only the TODOs are left: they stay errors until done by hand.
-        report.issues.extend(breaks_found(&plan, v));
-        if report.issues.is_empty() {
+        if report.issues.is_empty() && plan.is_empty() {
             report.passed.push(format!("migrate: the app uses nothing aio-rs changed after {v}"));
         }
     }
+    // After --fix only the TODOs are left: they stay errors until done by hand.
+    let fix = from.map_or("ax lint --fix".to_string(), |v| format!("ax lint --fix --from {v}"));
+    report.issues.extend(breaks_found(&plan, &fix));
     if has("--tests") {
         report.issues.retain(test_shape);
         // A prediction, in the order they fail: never a failing exit.

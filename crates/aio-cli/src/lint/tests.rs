@@ -1108,35 +1108,35 @@ fn a_typed_newline_is_told_it_no_longer_presses_enter() {
 
 #[test]
 fn from_a_version_only_what_changed_after_it() {
-    // aio's `am migrate --from`: an app made with a release has its layout.
+    // aio's `am migrate --from`: an app made with a release has its layout
+    // and the paths renamed before it.
     let src = "fn f() {\n    let _ = aio::retry;\n}\n";
     let d = project(&[("Cargo.toml", "[package]\nname = \"x\"\n"), ("src/lib.rs", src)]);
-    let all = lint(d.path()).issues;
-    assert!(all.iter().any(|i| i.area == "migrate"), "{all:?}");
+    let found = |from| breaks_found(&crate::breaks::plan(d.path(), &rows(from)).0, "ax lint --fix");
+    assert_eq!(found(None).len(), 1);
+    assert_eq!(found(Some("0.0.9")).len(), 1);
+    assert!(found(Some(layout::SINCE)).is_empty(), "made with it: nothing to move");
+    let old = "[package]\nname = \"x\"\n[build-dependencies]\naio = { package = \"aio-rs\", path = \"a\" }\n";
+    let d = project(&[("Cargo.toml", old)]);
     let before = migrate_from(lint(d.path()).issues, "0.0.9").unwrap();
     assert!(!before.is_empty() && before.iter().all(|i| i.area == "migrate"), "{before:?}");
-    assert!(migrate_from(all, layout::SINCE).unwrap().is_empty(), "made with it: nothing to move");
+    assert!(migrate_from(lint(d.path()).issues, layout::SINCE).unwrap().is_empty());
     assert!(migrate_from(vec![], "soon").unwrap_err().contains("an aio-rs version"));
 }
 
 #[test]
 fn renamed_paths_are_told_and_moved_by_fix() {
-    let old = "use aio::testing::Call;\nfn f() {\n    let _d = aio::hold::deciding();\n    let _ = aio::retry;\n    let _ = (aio::retry_later, aio::retry);\n}\n";
+    let old = "use aio::testing::Call;\nfn f() {\n    let _d = aio::hold::deciding();\n    let _ = aio::retry;\n    let _ = (aio::retry_later, aio::retry);\n    let _ = Call::new();\n}\n";
     let d = project(&[("Cargo.toml", "[package]\nname = \"x\"\n"), ("src/lib.rs", old)]);
-    let r = lint(d.path());
-    let got: Vec<_> = found(&r).into_iter().filter(|(a, _)| *a == "migrate").map(|(_, at)| at).collect();
-    assert_eq!(
-        got,
-        ["src/lib.rs:1", "src/lib.rs:3", "src/lib.rs:4", "src/lib.rs:5"],
-        "a longer name is not a rename: {:?}",
-        r.issues
-    );
-    let mut files = Vec::new();
-    walk(d.path(), &mut files);
-    assert_eq!(layout::fix(d.path(), &files, true).unwrap().len(), 1);
+    let plan = crate::breaks::plan(d.path(), &rows(None)).0;
+    let got: Vec<_> = breaks_found(&plan, "ax lint --fix").into_iter().map(|i| (i.line, i.fix, i.fixable)).collect();
+    let fix = (Some("ax lint --fix".to_string()), Some("--fix"));
+    assert_eq!(got, [1, 3, 4, 5].map(|l| (Some(l), fix.0.clone(), fix.1)), "a longer name is not a rename");
+    let dir = d.path().to_string_lossy().into_owned();
+    assert_eq!(main(&[dir, "--fix".into(), "--no-clippy".into(), "--quiet".into()]), ExitCode::SUCCESS);
     assert_eq!(
         std::fs::read_to_string(d.path().join("src/lib.rs")).unwrap(),
-        "use aio::testing::RandomCall;\nfn f() {\n    let _d = aio::deciding::start();\n    let _ = aio::effect::retry;\n    let _ = (aio::retry_later, aio::effect::retry);\n}\n"
+        "use aio::testing::RandomCall as Call;\nfn f() {\n    let _d = aio::deciding::start();\n    let _ = aio::effect::retry;\n    let _ = (aio::retry_later, aio::effect::retry);\n    let _ = Call::new();\n}\n"
     );
 }
 
@@ -1521,7 +1521,8 @@ fn from_a_release_its_breaks_are_found_and_fixed() {
         "fn n() -> String {\n    aio::patch::js_number(1.0)\n}\nfn k() -> &'static str {\n    aio::page::KEYS\n}\n";
     let d = project(&[("Cargo.toml", "[package]\nname = \"x\"\n"), ("src/lib.rs", src)]);
     let plan = crate::breaks::plan(d.path(), &crate::breaks::between("0.5.0", None)).0;
-    let got: Vec<_> = breaks_found(&plan, "0.5.0").into_iter().map(|i| (i.line, i.fixable, i.fix)).collect();
+    let got: Vec<_> =
+        breaks_found(&plan, "ax lint --fix --from 0.5.0").into_iter().map(|i| (i.line, i.fixable, i.fix)).collect();
     let page = "by hand: https://github.com/riagentic/aio-rs/blob/main/docs/migration/0.5-to-0.6.md";
     assert_eq!(
         got,

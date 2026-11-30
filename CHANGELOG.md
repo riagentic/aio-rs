@@ -494,7 +494,10 @@ version may break things.
   --from [version] --fix` does the same for an app moved by hand (`--from`
   alone: the app's pin, as aio's `am migrate`), and `--dry` prints the
   diff, writing nothing ([0.5 → 0.6](docs/migration/0.5-to-0.6.md),
-  [ax pin](docs/clients/ax.md#ax-pin)).
+  [ax pin](docs/clients/ax.md#ax-pin)). The paths renamed before 0.1
+  (`ax lint --fix`) are rows of the same table: a string or a longer name
+  is no longer matched, and `use aio::testing::Call;` becomes `use
+  aio::testing::RandomCall as Call;`, so the code below it still builds.
 
 - `ax profile <app> [secs]`: the window's JavaScript sampled for `secs`
   seconds (5 by default) by the DevTools protocol's `Profiler`, saved as a

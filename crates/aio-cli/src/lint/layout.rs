@@ -3,8 +3,9 @@
 //! today's (`ax create`'s): no launcher `build.rs` (`aio::config!()` reads
 //! `aio.toml` itself), no build-dependency on aio-rs (one host build of aio,
 //! SQLite, ring and tokio less), no `video` feature (`testing` brings it),
-//! `aio::config!()` without `?` (it is the config, checked as it built),
-//! and the paths aio renamed before its freeze ([`RENAMED`]).
+//! and `aio::config!()` without `?` (it is the config, checked as it
+//! built). The paths aio renamed before its freeze are the release table's
+//! (`breaks.rs`, release 0.1.0).
 //! Line edits, so a manifest keeps its comments and order.
 use super::{Issue, Severity};
 
@@ -34,43 +35,6 @@ const OLD_FEATURES: [&str; 1] = ["\"video\""];
 /// `aio::config!()` as it was: a `Result` (it read `AIORT_CONFIG`).
 const OLD_CONFIG: &str = "aio::config!()?";
 
-/// Paths aio renamed, old → new: `--fix` rewrites them.
-pub const RENAMED: [(&str, &str); 8] = [
-    ("aio::hold::deciding()", "aio::deciding::start()"),
-    ("aio::hold::Hold", "aio::deciding::Deciding"),
-    ("aio::effect_key", "aio::effect::key"),
-    ("aio::retry", "aio::effect::retry"),
-    ("aio::CALL_CEILING", "aio::effect::CALL_CEILING"),
-    ("aio::MaybeSend", "aio::effect::MaybeSend"),
-    ("aio::testing::Call", "aio::testing::RandomCall"),
-    ("aio::fns::Caller", "aio::fns::Req"),
-];
-
-/// `line` with each whole-path `old` (not a longer name's start or end)
-/// made `new`; `None` when it has none (pure).
-fn swap(line: &str, old: &str, new: &str) -> Option<String> {
-    let name = |c: char| c.is_alphanumeric() || c == '_';
-    let (mut out, mut at, mut hit) = (String::new(), 0, false);
-    for (i, _) in line.match_indices(old) {
-        if i < at || line[i + old.len()..].starts_with(name) || line[..i].ends_with(name) {
-            continue;
-        }
-        out += &line[at..i];
-        out += new;
-        at = i + old.len();
-        hit = true;
-    }
-    hit.then(|| out + &line[at..])
-}
-
-/// `text` with every [`RENAMED`] path rewritten (pure).
-pub fn rename(text: &str) -> String {
-    let lines = text
-        .split_inclusive('\n')
-        .map(|l| RENAMED.iter().fold(l.to_string(), |l, (old, new)| swap(&l, old, new).unwrap_or(l)));
-    lines.collect()
-}
-
 /// A `type_text`/`set_value` whose text has a `\n`: once Enter, now text (pure).
 fn typed_newline(line: &str) -> bool {
     [".type_text(", ".set_value("].iter().any(|c| line.split_once(c).is_some_and(|(_, args)| args.contains("\\n")))
@@ -89,13 +53,6 @@ pub fn check(rel: &str, text: &str, out: &mut Vec<Issue>) {
             out.push(Issue::new(Severity::Error, "migrate", msg, rel, i + 1).fix(FIX).fixable("--fix"));
         }
         for (i, line) in text.lines().enumerate() {
-            for (old, new) in RENAMED.iter().filter(|(old, new)| swap(line, old, new).is_some()) {
-                let mut msg = format!("`{old}` is `{new}` now");
-                if *old == "aio::fns::Caller" {
-                    msg += ": its user and role are `req.who` (`req.who.user()`, `req.who.role`), a Caller";
-                }
-                out.push(Issue::new(Severity::Error, "migrate", msg, rel, i + 1).fix(FIX).fixable("--fix"));
-            }
             if typed_newline(line) {
                 let msg =
                     "TestUi types `\\n` as text now, no Enter: end with `ui.press(t, \"Enter\")` to submit".into();
@@ -243,12 +200,12 @@ pub fn fix(dir: &std::path::Path, files: &[std::path::PathBuf], write: bool) -> 
         } else if name.ends_with(".rs")
             && let Ok(t) = std::fs::read_to_string(path)
         {
-            let new = rename(&t.replace(OLD_CONFIG, "aio::config!()"));
+            let new = t.replace(OLD_CONFIG, "aio::config!()");
             if new != t {
                 if write {
                     std::fs::write(path, new).map_err(err)?;
                 }
-                did.push(format!("{rel}: aio::config!() without `?`, renamed paths moved"));
+                did.push(format!("{rel}: aio::config!() without `?`"));
             }
         }
     }
