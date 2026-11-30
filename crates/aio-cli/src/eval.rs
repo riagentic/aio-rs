@@ -59,10 +59,12 @@ fn outcome_after(reply: &Value, prefix: usize) -> Result<(Value, String), String
 /// `code` in the page `s` is a session with: an expression as [`wrap`]
 /// has it; else (it doesn't parse as one: `const f = …; f(2)`) statements,
 /// run as the DevTools console runs them (the last one's value, top-level
-/// `await`), that value then made JSON; a promise waited for up to `within`.
-pub async fn evaluate(s: &mut Session, code: &str, within: Duration) -> Result<(Value, String), String> {
+/// `await`), that value then made JSON; a promise waited for up to the
+/// session's wait.
+pub async fn evaluate(s: &mut Session, code: &str) -> Result<(Value, String), String> {
     let threw = |e: String| format!("{code} threw: {e}");
-    let late = |e: String| match e.contains("no answer in") {
+    let within = s.wait;
+    let late = |e: String| match e.contains(crate::cdp::NO_ANSWER) {
         true => format!("{code}: no value within {within:?} (a promise slower than that needs --wait <s>)"),
         false => e,
     };
@@ -72,11 +74,11 @@ pub async fn evaluate(s: &mut Session, code: &str, within: Duration) -> Result<(
         s.call("Runtime.compileScript", json!({ "expression": wrap(code), "sourceURL": "", "persistScript": false }));
     if compiled.await?.get("exceptionDetails").is_none() {
         let expr = json!({ "expression": wrap(code), "awaitPromise": true, "returnByValue": true });
-        let r = s.call_within("Runtime.evaluate", expr, within).await.map_err(late)?;
+        let r = s.call("Runtime.evaluate", expr).await.map_err(late)?;
         return outcome(&r).map_err(threw);
     }
     let expr = json!({ "expression": code, "replMode": true, "awaitPromise": true });
-    let r = s.call_within("Runtime.evaluate", expr, within).await.map_err(late)?;
+    let r = s.call("Runtime.evaluate", expr).await.map_err(late)?;
     let done = outcome_after(&r, 0).map_err(threw)?;
     let Some(id) = r["result"]["objectId"].as_str() else { return Ok(done) };
     let f = format!("function(){{return ({JSONED})(this)}}");
@@ -89,8 +91,11 @@ pub async fn evaluate(s: &mut Session, code: &str, within: Duration) -> Result<(
 /// `expr` in the app's window `window` reached `at`: its value as JSON text,
 /// or `undefined`; a promise waited for up to `within`.
 pub fn run(at: &crate::cdp::Reach, window: usize, expr: &str, within: Duration) -> Result<String, String> {
-    let (v, ty) =
-        aio::rt().block_on(async { evaluate(&mut crate::cdp::window(at, window).await?, expr, within).await })?;
+    let (v, ty) = aio::rt().block_on(async {
+        let mut s = crate::cdp::window(at, window).await?;
+        s.wait = within;
+        evaluate(&mut s, expr).await
+    })?;
     Ok(if ty == "undefined" { ty } else { aio::serde_json::to_string_pretty(&v).map_err(|e| e.to_string())? })
 }
 
@@ -140,10 +145,12 @@ mod tests {
         aio::rt().block_on(async {
             let mut s = page.session().await;
             let slow = "new Promise(r => setTimeout(r, 1500)).then(() => 7)";
-            let late = evaluate(&mut s, slow, Duration::from_millis(300)).await.unwrap_err();
+            s.wait = Duration::from_millis(300);
+            let late = evaluate(&mut s, slow).await.unwrap_err();
             assert!(late.contains("no value within 300ms") && late.contains("--wait"), "{late}");
             let mut s = page.session().await;
-            assert_eq!(evaluate(&mut s, slow, Duration::from_secs(5)).await.unwrap().0, 7, "waited for");
+            s.wait = Duration::from_secs(5);
+            assert_eq!(evaluate(&mut s, slow).await.unwrap().0, 7, "waited for");
         });
     }
 
@@ -157,7 +164,7 @@ mod tests {
         };
         aio::rt().block_on(async {
             let mut s = page.session().await;
-            let mut ev = async |e: &str| evaluate(&mut s, e, crate::cdp::WAIT).await;
+            let mut ev = async |e: &str| evaluate(&mut s, e).await;
             let rect = ev("document.getElementById('r').getBoundingClientRect()").await.unwrap().0;
             assert_eq!((rect["width"].as_f64(), rect["height"].as_f64()), (Some(50.0), Some(20.0)), "{rect}");
             assert_eq!(ev("Promise.resolve(42)").await.unwrap().0, 42, "awaited, not {{}}");

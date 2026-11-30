@@ -10,8 +10,12 @@ use std::io::{Read, Write};
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message;
 
-/// How long a CDP endpoint may take to answer anything.
+/// How long a CDP endpoint may take to answer anything, unless a
+/// session's [`Session::wait`] says otherwise.
 pub const WAIT: Duration = Duration::from_secs(10);
+
+/// What a call's error says when its answer was late (the page busy).
+pub const NO_ANSWER: &str = "no answer in";
 
 /// A promise of the page's next paint: two frames, as a person sees what
 /// an action did. A hidden window (minimized, covered, on another desktop)
@@ -275,6 +279,9 @@ pub struct Session {
     link: Link,
     id: u64,
     events: Vec<Value>,
+    /// How long a call's answer is waited for ([`WAIT`]; a page's promise
+    /// or a slow frame may take longer).
+    pub wait: Duration,
 }
 
 impl Session {
@@ -284,7 +291,7 @@ impl Session {
             .await
             .map_err(|_| format!("CDP connect timed out after {WAIT:?}"))?
             .map_err(|e| format!("CDP connect failed: {url}: {e}"))?;
-        Ok(Self { link: Link::Ws(Box::new(ws)), id: 0, events: vec![] })
+        Ok(Self { link: Link::Ws(Box::new(ws)), id: 0, events: vec![], wait: WAIT })
     }
 
     /// Connect to a running app's `ui` door at `addr`.
@@ -297,7 +304,7 @@ impl Session {
             None => format!("the running app opens no window door ({addr}: {e}): {NO_DOOR}"),
         })?;
         let (r, w) = tokio::io::split(s);
-        Ok(Self { link: Link::Door(tokio::io::BufReader::new(r).lines(), w), id: 0, events: vec![] })
+        Ok(Self { link: Link::Door(tokio::io::BufReader::new(r).lines(), w), id: 0, events: vec![], wait: WAIT })
     }
 
     async fn send(&mut self, m: Value) -> Result<(), String> {
@@ -327,18 +334,18 @@ impl Session {
         aio::serde_json::from_str(&text).map_err(|e| format!("CDP: {e}"))
     }
 
-    /// Run `method` with `params`: its result, or the protocol's error.
-    pub async fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
-        self.call_within(method, params, WAIT).await
+    /// Send `method` with `params`, its answer not waited for (dropped when
+    /// it comes).
+    pub async fn post(&mut self, method: &str, params: Value) -> Result<(), String> {
+        self.id += 1;
+        self.send(json!({ "id": self.id, "method": method, "params": params })).await
     }
 
-    /// [`Session::call`], its answer waited for up to `within` (a page's
-    /// promise may take longer than [`WAIT`]).
-    pub async fn call_within(&mut self, method: &str, params: Value, within: Duration) -> Result<Value, String> {
-        self.id += 1;
-        let id = self.id;
-        let m = json!({ "id": id, "method": method, "params": params });
-        self.send(m).await?;
+    /// Run `method` with `params`: its result, or the protocol's error; no
+    /// answer within [`Session::wait`] is an error saying [`NO_ANSWER`].
+    pub async fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+        self.post(method, params).await?;
+        let (id, within) = (self.id, self.wait);
         let answer = async {
             loop {
                 let m = self.next().await?;
@@ -353,7 +360,7 @@ impl Session {
                 }
             }
         };
-        tokio::time::timeout(within, answer).await.map_err(|_| format!("CDP {method}: no answer in {within:?}"))?
+        tokio::time::timeout(within, answer).await.map_err(|_| format!("CDP {method}: {NO_ANSWER} {within:?}"))?
     }
 
     /// The next `event`'s params (one heard during a call first), if one
