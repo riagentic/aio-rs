@@ -960,6 +960,15 @@ version may break things.
   files beside its bundle (`.service`, `.plist`, `.ps1`) were listed as
   artifacts not smoke-tested. They start the bundle, whose smoke is
   theirs.
+- Android: the APKs and the bundle target API 36 (Android 16), the level
+  Google Play takes new apps and updates at since 2026-08-31: a bundle
+  targeting 35, as made before, is refused at upload. Built with the
+  Android Gradle Plugin 8.13.2 (aio's; 8.7.3 before). Back reaches the
+  app through the system's dispatcher from Android 13 on (the manifest
+  opts in): Android 16 calls `onBackPressed` no more for an app
+  targeting 36, so Back would have closed it without asking its
+  handlers. An own `android/…/MainActivity.java` without the dispatcher
+  is named by the build ([targets](docs/build/targets.md#android)).
 - `ax test --android` builds the APK of the device's CPU alone, yet with
   `[build.android] aab` or `universal` it also wrote
   `dist/<id>-<version>-android.aab` and `…-universal.apk` from that one

@@ -904,6 +904,9 @@ pub fn activity_losses(own: &str, splash: bool) -> Vec<String> {
     } else if own.contains("WindowInsets.Type") && !own.contains("SDK_INT >= 30") {
         lost("Android 10 insets path", "WindowInsets.Type is API 30: the app crashes at start on Android 10");
     }
+    if !own.contains("registerOnBackInvokedCallback") {
+        lost("Back through the system's dispatcher", "from Android 13 Back closes the app without asking it first");
+    }
     if !own.contains("onRenderProcessGone") {
         lost("renderer-loss recovery", "a page renderer the system takes back for memory aborts the app");
     }
@@ -1307,6 +1310,16 @@ mod tests {
         let activity = TEMPLATE[6].1;
         let back = &activity[activity.find("public void onBackPressed()").expect("Back is handled")..];
         assert!(back[..back.find("\n    }").unwrap()].contains("Host.back();"), "the app is asked first");
+        // Play takes apps targeting 36 only, where the system calls onBackPressed no more: the dispatcher does.
+        let gradle = TEMPLATE[3].1;
+        assert!(gradle.contains("targetSdk = 36") && gradle.contains("compileSdk = 36"));
+        assert!(TEMPLATE[4].1.contains("android:enableOnBackInvokedCallback=\"true\""));
+        for a in [activity, DEV_ACTIVITY.1] {
+            let on = &a[a.find("void onCreate(").unwrap()..];
+            assert!(on[..on.find("\n    }").unwrap()].contains("SDK_INT >= 33) Api33.back(this);"));
+            assert!(method(a, "static void back(Activity a)").contains("registerOnBackInvokedCallback("));
+            assert!(method(a, "static void back(Activity a)").contains("a::onBackPressed"), "to the same handler");
+        }
         assert!(natives.contains("\"notTaken\", \"()V\"") && host.contains("static void notTaken()"));
         // And each Java method the library calls is there, its signature the one called.
         assert!(natives.contains("\"usbList\", \"()Ljava/lang/String;\"") && host.contains("static String usbList()"));
@@ -1773,8 +1786,9 @@ mod tests {
         assert!(activity_losses(java, true).is_empty(), "the template itself lacks nothing");
         let old = "frame.setOnApplyWindowInsetsListener((v, i) -> i.getInsets(WindowInsets.Type.ime()));";
         let lost = activity_losses(old, true);
-        assert_eq!(lost.len(), 3, "{lost:?}");
-        assert!(lost[0].contains("Android 10") && lost[1].contains("renderer") && lost[2].contains("splash"));
+        assert_eq!(lost.len(), 4, "{lost:?}");
+        assert!(lost[0].contains("Android 10") && lost[1].contains("Back") && lost[2].contains("renderer"));
+        assert!(lost[3].contains("splash"));
         assert!(activity_losses("", false)[0].contains("insets frame"));
     }
 

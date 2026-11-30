@@ -28,6 +28,7 @@ public final class DevActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
+        if (android.os.Build.VERSION.SDK_INT >= 33) Api33.back(this);
         WebView.setWebContentsDebuggingEnabled(true);
         String url = getIntent().getStringExtra("url");
         android.content.SharedPreferences prefs = getSharedPreferences("aio-dev", MODE_PRIVATE);
@@ -94,6 +95,15 @@ public final class DevActivity extends Activity {
         super.onNewIntent(i);
         setIntent(i);
         recreate();
+    }
+
+    /** API 33+, apart: Back through the system's dispatcher, as in MainActivity. */
+    private static final class Api33 {
+        @SuppressWarnings("deprecation")
+        static void back(Activity a) {
+            a.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, a::onBackPressed);
+        }
     }
 
     @Override

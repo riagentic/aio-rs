@@ -81,6 +81,7 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
+        if (android.os.Build.VERSION.SDK_INT >= 33) Api33.back(this);
         String page;
         try {
             page = Host.start(getFilesDir().getAbsolutePath());
@@ -311,6 +312,17 @@ public final class MainActivity extends Activity {
         }
         v.setPadding(l, t, r, b);
         return insets.consumeSystemWindowInsets();
+    }
+
+    /** API 33+, apart: Back through the system's dispatcher (the manifest
+     *  opts in; Android 16 knows no other way for an app targeting it), to
+     *  the same {@code onBackPressed}, whose default the system then runs. */
+    private static final class Api33 {
+        @SuppressWarnings("deprecation")
+        static void back(Activity a) {
+            a.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, a::onBackPressed);
+        }
     }
 
     /** API 30+, apart: its classes are never resolved on Android 10. */

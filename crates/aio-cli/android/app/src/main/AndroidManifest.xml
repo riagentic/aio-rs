@@ -8,6 +8,7 @@
     android:label="{{NAME}}"
     android:icon="@drawable/ic_launcher"
     android:theme="{{THEME}}"
+    android:enableOnBackInvokedCallback="true"
   >
     <!-- configChanges: a rotation, keyboard or font change must not recreate
          the activity (that reloads the page); the WebView resizes itself. -->

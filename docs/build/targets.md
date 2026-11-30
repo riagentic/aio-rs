@@ -513,7 +513,9 @@ reserved `https://app.invalid`.
   to share; `ax install` takes it when there is none for the phone's CPU);
   with `aab = true` also `dist/<id>-<version>-android.aab` for Play.
   minSdk 29 (Android 10, the oldest whose WebView still gets updates, as
-  aio), targetSdk 35.
+  aio), targetSdk 36 (Android 16: the level Google Play takes new apps and
+  updates at since 2026-08-31; Back reaches the app through the system's
+  dispatcher, as Android 16 gives it).
 - `ax build notes --android --debug`: debug APKs instead
   (`…-android-<abi>-debug.apk`), debuggable and signed with Android's debug
   key: the page shows in `chrome://inspect`. Install one with
@@ -669,7 +671,8 @@ files it took, and records what it replaced in `.aio/android-overlay.json`
 (commit it): when a newer aio-rs changes a template file you replaced, the
 build warns until your copy changes too. An own `MainActivity.java` is
 checked for what the template's does (the insets frame and its Android 10
-path, the renderer-loss recovery, the splash), each loss named. A
+path, Back through the system's dispatcher, the renderer-loss recovery,
+the splash), each loss named. A
 `{{TOKEN}}` no placeholder fills is named too (a typo, or another aio's
 key). With `[build.android] strict = true` a drift or a loss fails the
 build instead.
