@@ -52,6 +52,7 @@ mod transition;
 #[cfg(not(target_arch = "wasm32"))]
 #[doc(hidden)]
 pub mod travel;
+mod ucd;
 mod vlist;
 mod window;
 mod zoom;

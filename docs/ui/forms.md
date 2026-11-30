@@ -351,16 +351,19 @@ assert_eq!(
 - A text input's value is read as its field's type: `"36"` is 36 for an
   `integer`, `""` is no value for a number, a boolean or a nullable field
   (`X | null`). A missing `required` field says `Required`.
-- Checked: `type`, `minLength`, `maxLength`, `pattern` (ECMAScript, as
-  Zod writes it: classes, groups, lazy and greedy repeats, lookahead),
+- Checked: `type`, `minLength`, `maxLength`, `pattern` (ECMAScript:
+  classes, groups, lazy and greedy repeats, lookahead, lookbehind,
+  backreferences, `\p{L}`, `\p{N}`, `\p{Alphabetic}`, Zod's emoji
+  properties; a text of any length, and a pattern that backtracks without
+  end gives up as no match instead of hanging the page),
   `format` (`email`, `uri`, `url`, `uuid`, `date`, `date-time`, `time`,
   `ipv4`, `ipv6`), `minimum`, `maximum`, `exclusiveMinimum`,
   `exclusiveMaximum`, `multipleOf`, `enum`, `const`, `items`,
   `minItems`, `maxItems`, `uniqueItems`, `required`, `anyOf` of one
   schema and `null`. Notes (`title`, `description`, `default`, ...) are
   read past.
-- Any other keyword, a lookbehind or a backreference in a `pattern`, a
-  nested object or `$ref` is an error from `Schema::json`, naming it:
+- Any other keyword, a `\p{Script=..}` in a `pattern`, a nested
+  object or `$ref` is an error from `Schema::json`, naming it:
   never a rule skipped. Read it once (`include_str!` builds it in; a
   test that calls `Schema::json` fails the build's tests on such a file).
 - Messages: the schema's own `errorMessage` (ajv-errors: one text, or

@@ -589,7 +589,7 @@ mod tests {
             e(r#"{"type":"object","properties":{"a":{"format":"hostname"}}}"#)
                 .contains("hostname: not one aio-rs checks")
         );
-        assert!(e(r#"{"type":"object","properties":{"a":{"pattern":"(?<=x)y"}}}"#).contains("lookbehind"));
+        assert!(e(r#"{"type":"object","properties":{"a":{"pattern":"\\p{Script=Greek}"}}}"#).contains("Script=Greek"));
         assert!(e(r#"{"type":"object","properties":{"a":{"type":"object"}}}"#).contains("type object"));
         assert!(e(r#"{"type":"object","$defs":{}}"#).contains("`$defs`"));
         assert!(

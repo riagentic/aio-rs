@@ -166,6 +166,11 @@ version may break things.
   build files and API stability; `scripts/numbers` measures aio-rs's side
   again
   ([compared](docs/aio-vs-aio-rs.md#builds-the-web-setup-and-stability)).
+- A form's `pattern` (`Schema::json`) takes lookbehind, backreferences
+  (`\1`, `\k<name>`) and Unicode properties (`\p{L}`, `\p{N}`,
+  `\p{Alphabetic}`, `\p{Lowercase}`, Zod's emoji ones, ...), as
+  ECMAScript does; ArkType's ISO date and Zod's `z.emoji()` were refused
+  ([forms](docs/ui/forms.md#one-schema-with-a-typescript-client-json-schema)).
 - `AIORT_ELECTRON_ARGS` takes `--disable-gpu-vsync` and
   `--disable-frame-rate-limit`: a 3D page's frames as fast as the GPU
   draws them, to measure it (the limit is what paces
@@ -812,6 +817,11 @@ version may break things.
   aio app now and the two opens that take its file: `[app] port_of =
   "<appId>"`, or `Handle::open_aio(path, "<appId>")`. Typed, "ax port"
   says the same, where it asked "did you mean cost?".
+- A form field with a `pattern` (`Schema::json`) aborted the app (stack
+  overflow) on a long text: a paste of 200 000 characters into a field
+  checked by `^[a-z]*$`, or Zod's email pattern. The matcher keeps its
+  stack on the heap now, and a pattern that backtracks without end gives
+  up as no match after 10 million steps instead of hanging the page.
 - `ax start` (and `restart`, `watch`) built the app without its build
   steps, so it started a stale page bundle: an edit under an island's
   sources never showed. `ax test` ran only the `[build.islands]` steps.
