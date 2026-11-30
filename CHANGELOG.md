@@ -676,6 +676,20 @@ version may break things.
   resort. The WAL is cut to nothing after a second without calls, and it
   keeps at most 4 MB when it starts over (`journal_size_limit`).
 
+- `compat`: an aio-rs app whose lock folder sits deep (a long
+  `XDG_RUNTIME_DIR` or temp folder; macOS allows 103 bytes per socket
+  path) opened no aio socket: it named a hashed socket in that same
+  folder, still too long, so `am instances`, `am state` and aio's peers
+  never reached it. Such a socket goes in aio's own fallback, its
+  private `/tmp/aio`, as aio puts its own.
+- The tests against aio's own code (`compat_wire`: aio's sync client;
+  `compat_peer`: an aio app on its socket) skipped in every gate, and
+  passed: nothing set `AIO_DENO_SRC`. `./ci.sh test` now fetches aio's
+  `src` at the commit it pins (one line to bump) and sets it, GitHub CI
+  installs Deno, and under CI (`AIO_CI_WEB`) such a test fails where it
+  would skip. A new one, `prune_aio`, holds `ax prune` and aio's prune
+  (`am prune`, an aio app's auto-prune) to one plan on the store they
+  share: each keeps the runtimes and windows the other's records name.
 - A download's progress said a file under 1 MB was "0 MB": `ax build`
   fetching the AppImage runtime printed `runtime-x86_64: 10% of 0 MB`.
   It says `923 KB` now, and tenths of a MB below 10 MB.

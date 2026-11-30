@@ -91,16 +91,7 @@ pub(crate) fn lock_dir() -> std::io::Result<PathBuf> {
     let scope = scope(apps.as_deref());
     #[cfg(unix)]
     {
-        let base = env("XDG_RUNTIME_DIR").unwrap_or_else(|| "/tmp".into());
-        // SAFETY: getuid has no preconditions.
-        let uid = unsafe { libc::getuid() };
-        let first = base.join(format!("aio{scope}"));
-        if private(&first, uid).is_ok() {
-            return Ok(first);
-        }
-        let other = base.join(format!("aio-u{uid}{scope}"));
-        private(&other, uid)?;
-        Ok(other)
+        private_in(&env("XDG_RUNTIME_DIR").unwrap_or_else(|| "/tmp".into()), &scope)
     }
     #[cfg(windows)]
     {
@@ -110,6 +101,21 @@ pub(crate) fn lock_dir() -> std::io::Result<PathBuf> {
         crate::paths::private_dir(&dir)?;
         Ok(dir)
     }
+}
+
+/// aio's `_chooseLockDir`: `<base>/aio<scope>` when it is this user's
+/// alone, else `<base>/aio-u<uid><scope>`.
+#[cfg(unix)]
+fn private_in(base: &Path, scope: &str) -> std::io::Result<PathBuf> {
+    // SAFETY: getuid has no preconditions.
+    let uid = unsafe { libc::getuid() };
+    let first = base.join(format!("aio{scope}"));
+    if private(&first, uid).is_ok() {
+        return Ok(first);
+    }
+    let other = base.join(format!("aio-u{uid}{scope}"));
+    private(&other, uid)?;
+    Ok(other)
 }
 
 /// `d` a folder of `uid`'s that only it may open (made so if it is new or
@@ -134,24 +140,29 @@ fn private(d: &Path, uid: u32) -> std::io::Result<()> {
 }
 
 /// Where aio's local socket for `key` is in `dir` (aio's `socketPath`):
-/// `<dir>/<key>.sock`, a hashed name where that is past 100 bytes;
+/// `<dir>/<key>.sock`; past 100 bytes (a socket path takes at most 103 on
+/// macOS, 107 on Linux), a hashed name in `fallback()` (aio's: its private
+/// `/tmp/aio`), never in `dir`, whose own path may be past it;
 /// Windows: the named pipe `\\.\pipe\aio-<key>` (`aio+<scope>+<key>` scoped).
-pub(crate) fn socket(dir: &Path, key: &str, id: &str) -> String {
+pub(crate) fn socket(
+    dir: &Path,
+    key: &str,
+    id: &str,
+    fallback: impl FnOnce() -> std::io::Result<PathBuf>,
+) -> std::io::Result<String> {
     if cfg!(windows) {
         let d = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        return match d.strip_prefix("aio-").or_else(|| d.strip_prefix("aio")).filter(|s| !s.is_empty()) {
+        return Ok(match d.strip_prefix("aio-").or_else(|| d.strip_prefix("aio")).filter(|s| !s.is_empty()) {
             Some(scope) => format!(r"\\.\pipe\aio+{scope}+{key}"),
             None => format!(r"\\.\pipe\aio-{key}"),
-        };
+        });
     }
     let p = dir.join(format!("{key}.sock")).to_string_lossy().into_owned();
-    match p.len() > 100 {
-        true => {
-            let short: String = id.chars().take(40).collect();
-            dir.join(format!("{short}-{}.sock", hash8(&p))).to_string_lossy().into_owned()
-        }
-        false => p,
+    if p.len() <= 100 {
+        return Ok(p);
     }
+    let short: String = id.chars().take(40).collect();
+    Ok(fallback()?.join(format!("{short}-{}.sock", hash8(&p))).to_string_lossy().into_owned())
 }
 
 /// aio's start stamp of process `pid`: Linux, `/proc/<pid>/stat`'s 22nd
@@ -271,11 +282,20 @@ fn place(id: &str, data: &Path, profile: Option<&str>) -> std::io::Result<(PathB
     Ok((home, k, lock_dir()?))
 }
 
+/// Where a socket goes whose path in the lock folder is too long (aio's
+/// fallback: the same choice, under `/tmp`, unscoped).
+fn fallback_dir() -> std::io::Result<PathBuf> {
+    #[cfg(unix)]
+    return private_in(Path::new("/tmp"), "");
+    #[cfg(not(unix))]
+    lock_dir()
+}
+
 /// The socket, the control key, the record: in that order, so a record
 /// always names a socket that answers.
 fn open(id: &str, data: &Path, profile: Option<&str>) -> std::io::Result<PathBuf> {
     let (_, k, dir) = place(id, data, profile)?;
-    let at = socket(&dir, &k, id);
+    let at = socket(&dir, &k, id, fallback_dir)?;
     // A socket file a crashed run left (its record is aio's to drop).
     if cfg!(unix) {
         _ = std::fs::remove_file(&at);
@@ -535,12 +555,22 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_long_socket_path_is_hashed_short() {
+    fn a_long_socket_path_is_hashed_short_in_aios_fallback() {
         let dir = Path::new("/run/user/1000/aio");
-        assert_eq!(socket(dir, "notes", "notes"), "/run/user/1000/aio/notes.sock");
+        let tmp = || Ok(PathBuf::from("/tmp/aio"));
+        let never = || -> std::io::Result<PathBuf> { panic!("no fallback for a short path") };
+        assert_eq!(socket(dir, "notes", "notes", never).unwrap(), "/run/user/1000/aio/notes.sock");
         let long = "n".repeat(120);
-        let s = socket(dir, &long, &long);
-        assert!(s.len() < 100 && s.starts_with(&format!("/run/user/1000/aio/{}-", "n".repeat(40))), "{s}");
+        let s = socket(dir, &long, &long, tmp).unwrap();
+        assert!(s.len() < 100 && s.starts_with(&format!("/tmp/aio/{}-", "n".repeat(40))), "{s}");
+        // A lock folder whose own path is long (a test's, a deep TMPDIR on
+        // macOS): the socket is still short, where aio puts it.
+        let deep = Path::new(
+            "/Users/someone/work/aio-checkout/tmp/.tmpsd7pnb/run/aio-Users-someone-work-aio-checkout-tmp-apps",
+        );
+        let s = socket(deep, "app-d4a77667", "app", tmp).unwrap();
+        assert_eq!(s, format!("/tmp/aio/app-{}.sock", hash8(&format!("{}/app-d4a77667.sock", deep.display()))));
+        assert!(socket(deep, "app-d4a77667", "app", || Err(std::io::Error::other("not private"))).is_err());
     }
 
     #[cfg(target_os = "linux")]
