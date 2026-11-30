@@ -185,7 +185,7 @@ throwaway home under `dist/`, removed after):
 | Script | Proves | Where |
 |---|---|---|
 | `scripts/update-proof` | a sample service installed from its bundle (Linux `install.sh`, macOS `.app`, Windows `--install`) takes a signed release made from a patch, then a broken release fails its first boot and is rolled back, the data from before it read back | GitHub CI, Linux, macOS, Windows |
-| `scripts/android-gate` | a sample APK starts on an emulator, and an upgrade installed over it keeps its data, then one from its Play bundle | before each release, on a machine with the Android SDK and KVM |
+| `scripts/android-gate` | a sample APK starts on an emulator, and an upgrade installed over it keeps its data, then one from its Play bundle; Back reaches the app's handler | before each release, on a machine with the Android SDK and KVM |
 | `scripts/numbers` | the README's and docs' numbers, measured again, printed beside the published ones with the machine | any time (Linux x86_64 for the comparison) |
 
 ### The Android gate
@@ -212,6 +212,9 @@ another emulator, a phone or the AVDs already on the machine:
   SHA-256) makes the emulator's split APKs from it, the SDK's
   `apksigner` signs them with the app's key, and `adb install-multiple`
   puts them over the second: start 3.
+- Then Back: the app's own handler (`aio::kit::use_back_button`) logs
+  `[gate] back` and takes it, so the app stays in front. Android 16
+  gives Back to an app targeting API 36 through the dispatcher only.
 - After: the emulator stopped (`adb -s emulator-5600 emu kill`), the AVD
   and work folder removed, and `modem-nv-ram-5600`, which the emulator
   writes beside the user's AVDs, deleted.

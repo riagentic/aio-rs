@@ -286,8 +286,9 @@ version may break things.
   ([Google Play](docs/build/targets.md#google-play)).
 - `scripts/android-gate` also installs the sample app from its Play
   bundle, as Play would: split APKs made by Google's bundletool (pinned
-  by its SHA-256) installed over the APK release, its data kept
-  ([ci](docs/build/ci.md#the-android-gate)).
+  by its SHA-256) installed over the APK release, its data kept. Then
+  it presses Back: the app's own `aio::kit::use_back_button` handler
+  must take it ([ci](docs/build/ci.md#the-android-gate)).
 - `AIORT_ELECTRON_ARGS` takes `--disable-gpu-vsync` and
   `--disable-frame-rate-limit`: a 3D page's frames as fast as the GPU
   draws them, to measure it (the limit is what paces

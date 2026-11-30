@@ -22,6 +22,9 @@ green (CONTRIBUTING.md, "Make a release").
    release, pinned by its SHA-256, kept in the target dir) makes the
    emulator's split APKs from it, apksigner signs them with the app's key,
    and `adb install-multiple` puts them over 2. Its log says start 3.
+   Then Back: the app's own handler (`aio::kit::use_back_button`) logs
+   `[gate] back` and takes it, so the app stays (Android 16, targeting
+   API 36, gives Back to an app through the dispatcher only).
 6. The emulator is stopped, the AVD and the work folder removed, and the
    emulator's `modem-nv-ram-5600` file beside the user's AVDs too.
 
@@ -198,7 +201,13 @@ class Gate:
     def make_app(self):
         self.run(self.exe, "create", APP, "--aio", ROOT)
         lib = self.app / "src" / "lib.rs"
-        lib.write_text(lib.read_text() + LIB)
+        text = lib.read_text()
+        view = "pub fn App() -> View {\n    use_live();\n"
+        if view not in text:
+            fail(f"{lib}: the template's App changed; update the gate")
+        # Back, taken by the app's own handler (aio::kit::use_back_button): logged, the app kept.
+        back = '    aio::kit::use_back_button(|| {\n        eprintln!("[gate] back");\n        true\n    });\n'
+        lib.write_text(text.replace(view, view + back) + LIB)
         android = self.app / "app" / "src" / "lib.rs"
         text = android.read_text()
         hook = "        _ = app::SOURCE.set(aio::Source::for_app(cfg, dirs)?);\n"
@@ -276,6 +285,19 @@ class Gate:
             fail(f"release {n} from the bundle: the app's starts are {starts}, want {n} last")
         say(f"release {n} from {Path(aab[1]).name}: installed as Play would, [gate] start {n}")
 
+    def back(self):
+        self.sh("logcat", "-c")
+        self.sh("shell", "input", "keyevent", "KEYCODE_BACK")
+        end = time.time() + 20
+        while time.time() < end and "[gate] back" not in self.sh("logcat", "-d", "-s", "aio:V"):
+            time.sleep(1)
+        top = re.search(r"topResumedActivity=.*", self.sh("shell", "dumpsys", "activity", "activities"))
+        if "[gate] back" not in self.sh("logcat", "-d", "-s", "aio:V"):
+            fail("Back never reached the app's handler (Android 16 gives it through the dispatcher only)")
+        if not top or f"aio.rt.{APP}/" not in top[0]:
+            fail(f"the app's handler took Back, yet the app left: {top[0] if top else '?'}")
+        say("Back reached the app's own handler, which kept the app")
+
     def stop(self):
         if self.emulator and self.emulator.poll() is None:
             # The console's token is in the emulator's home.
@@ -309,10 +331,11 @@ def main():
             fail(f"release 2 is the same version as 1 ({v1}): no upgrade was made")
         g.commit("three")
         g.bundle(3)
+        g.back()
         log = g.sh("logcat", "-d")
         if "panicked" in log or "a view failed" in log:
             fail(f"the views failed:\n{log[-3000:]}")
-        say(f"PASS: {v1} started, upgraded to {v2} in place, then from its bundle as Play would, its data kept")
+        say(f"PASS: {v1} started, upgraded to {v2} in place, then from its bundle as Play would, its data kept; Back to its handler")
     finally:
         g.stop()
         if keep:
