@@ -833,12 +833,14 @@ Rows from a signal cost 5% more (the list follows it).
 
 ## Gaps against aio
 
-- **The React compat layer** (AIR's React-named hooks): none, by design.
-  React itself runs instead: a React tree is an island of the page, or a
-  served page of its own, and reads and calls the same cells through the
-  JS client's hooks (`useCell`, `useCall`, `useStatus`;
-  [JS client](../clients/js.md)). One renderer keeps events, focus, the
-  audits and `TestUi` paths the same on every `rsx!` page.
+- **The React compat layer** (AIR running React-named hooks): real React
+  runs instead, not an emulation of it: a React tree is an island of the
+  page, its props and events typed both ways, or a served page of its
+  own, and reads and calls the same cells through the JS client's hooks
+  (`useCell`, `useCall`, `useStatus`; [step by
+  step](islands.md#coming-from-aios-react-compat)). `rsx!` views keep one
+  renderer, so events, focus, the audits and `TestUi` paths are the same
+  on every page.
 
 ## The page
 

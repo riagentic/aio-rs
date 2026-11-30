@@ -354,7 +354,8 @@ assert_eq!(h.state().people[0].note, None);
 | `aio/am`, `aio/amui`, `aio/doctor` | `ax`, `ax ui`, `ax doctor` |
 | `aio/aiol` | none |
 | `aio/state-core` | aio-rs's JS client (`/__aio/client.js`, `aio-rs-client`), its React and Solid bindings, `ax tsgen` ([JS client](../clients/js.md)) |
-| `aio/jsx-runtime`, `aio/air/compat` | not needed |
+| `aio/jsx-runtime` | not needed: views are `rsx!` |
+| `aio/air/compat` (React's hook spellings on AIR) | real React in an `Island::react`, its props and events typed both ways, the cells through `aio-rs-client/react` (`useCell`, `useCall`, `useStatus`); or the hooks' `rsx!` forms ([islands](../ui/islands.md#coming-from-aios-react-compat)) |
 
 ### JavaScript's numbers
 

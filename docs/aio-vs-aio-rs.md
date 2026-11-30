@@ -577,7 +577,8 @@ row is missing; what aio still has is [above](#what-aio-has-that-aio-rs-doesnt).
 | Views without JSX | `h()` | `h(tag)` (`attr`, `on`, `child`, followed by state), `comp` | ✅ |
 | Keyed cache shared by views | `trackedMemo()` | `TrackedMemo` (a hit follows what it read; `max`) | ✅ |
 | Kit components | `aio/ui`, `<UiStyles/>` | `aio::kit`, the same names; every prop that takes any view in aio takes a `View` (text and state too); `UiStyles` | ✅ |
-| Islands, React islands, `<Browser>` | yes | `WebIsland`, `Island::react`, `kit::Browser` (every `<webview>` method by name: `kit::webview`) | ✅ |
+| Islands, React islands, `<Browser>` | yes | `WebIsland`, `Island::react` (props in and events out typed, re-rendered in place, tested on React 19), `kit::Browser` (every `<webview>` method by name: `kit::webview`) | ✅ |
+| React compat (`aio/air/compat`) | React's hook spellings and JSX run on AIR, an emulation checked against React 19 | real React 19 in an `Island::react`, on the cells through `aio-rs-client/react`; Rust views in `rsx!` ([steps](ui/islands.md#coming-from-aios-react-compat)) | 🔄 |
 | Side tooltips | no (`top`, `bottom`) | `Placement::Left`, `Right` | ➕ |
 | Keys | `onGlobalKey`, `REPEATABLE_KEYS` | `use_global_key`, `Chord::repeating` | ✅ |
 | Long lists | `useVirtualList` | `kit::VirtualList` | ✅ |

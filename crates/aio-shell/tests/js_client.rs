@@ -45,6 +45,20 @@ impl Tally {
     }
 }
 
+/// The React island's props: the page's own view sets them.
+#[derive(aio::serde::Serialize, Clone, PartialEq)]
+#[serde(crate = "aio::serde")]
+pub struct Label {
+    pub label: String,
+}
+
+/// What the React island tells the page's view (`emit`).
+#[derive(aio::serde::Deserialize)]
+#[serde(crate = "aio::serde")]
+pub struct Got {
+    pub by: i64,
+}
+
 /// The islands' scripts (React, Solid, Svelte, Vue), bundled once.
 static ISLANDS: std::sync::OnceLock<Option<[Island; 4]>> = std::sync::OnceLock::new();
 
@@ -58,10 +72,19 @@ macro_rules! page_view {
         use_live();
         let n = part(|t| &t.n);
         let [react, solid, svelte, vue] = super::islands();
+        let label = signal(|| "a".to_string());
+        let got = signal(|| 0i64);
         rsx! {
             p { id: "rs-n", "data-t": "rs-n", "{n}" }
             button { id: "rs-add", "data-t": "rs-add", onclick: |_| _ = aio::act!(add(1)), "+1" }
-            WebIsland::<(), ()> { island: react, props: (), id: "react" }
+            button { id: "rs-label", "data-t": "rs-label", onclick: move |_| label.set("b".into()), "b" }
+            p { id: "rs-got", "data-t": "rs-got", "{got}" }
+            WebIsland::<super::Label, super::Got> {
+                island: react,
+                props: super::Label { label: label.get() },
+                onevent: move |g: super::Got| got.set(g.by),
+                id: "react",
+            }
             WebIsland::<(), ()> { island: solid, props: (), id: "solid" }
             WebIsland::<(), ()> { island: svelte, props: (), id: "svelte" }
             WebIsland::<(), ()> { island: vue, props: (), id: "vue" }
@@ -201,6 +224,17 @@ fn every_library_reads_and_calls_the_cells_in_the_desktop_window() {
     ui.click("react-reset");
     ui.until_text("react-err", "ACCESS_DENIED");
     same(&mut ui, "15");
+    // The view's props reach the component, re-rendered in place (its
+    // state kept: no remount); what it emits reaches the view's `onevent`.
+    let renders = "Number(document.getElementById('react-n').dataset.renders)";
+    ui.until_text("react-label", "a");
+    let before = ui.eval(renders).as_u64().unwrap();
+    ui.click("rs-label");
+    ui.until_text("react-label", "b");
+    assert!(ui.eval(renders).as_u64().unwrap() > before, "re-rendered, not mounted anew");
+    ui.until_text("react-n", "15");
+    ui.click("react-emit");
+    ui.until_text("rs-got", "7");
 }
 
 /// A `client` app's window (its cell a copy of a server's): the page's

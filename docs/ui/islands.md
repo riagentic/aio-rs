@@ -144,6 +144,38 @@ In the desktop window, whose page may connect nowhere, `use_js_client`
 in the root view carries the client over the window's own wire
 ([JS client](../clients/js.md#in-the-desktop-window)).
 
+Props and events cross both ways, typed on the Rust side: `WebIsland::<P,
+E> { island, props, onevent }` hands the component `props` (serialized)
+plus `emit`, re-renders it in place when they change (its hooks keep
+their state), and parses what it `emit`s as `E` for `onevent`.
+aio-rs-shell's `js_client` test drives this on React 19 in the window
+and in a browser.
+
+### Coming from aio's React compat
+
+aio ran React-spelled code (`useState`, `useEffect`, JSX) on its own
+renderer. aio-rs runs real React, so a React library or a React-written
+screen works as it does on React, not as an emulation of it:
+
+1. Keep the React code. Read and call the cells with the JS client's
+   hooks in place of aio's `notes.items` and `notes.add()`:
+   `useCell(cell, (s) => s.items)`, `useCall(cell, "add")`; `ax tsgen`
+   types them from the app's Rust ([JS client](../clients/js.md#react)).
+2. Default-export `{ react, reactDomClient, component }` from its entry
+   and let a `[build.islands.<name>]` step bundle it into `assets/` on
+   every build ([bundling](#bundling)); the app's npm, never aio-rs's.
+3. Mount it: `WebIsland { island: Island::react(include_str!(..)), props,
+   onevent }` where it goes, the whole page or one box of a Rust view;
+   `use_js_client` in the root view for the desktop window.
+4. Test it as any view: `TestUi` finds the elements React draws by their
+   `data-t` and names, and fails on anything the island throws.
+5. Port a screen to `rsx!` when it should be faster or typed end to end
+   (the hooks' names: [views](views.md#coming-from-aios-air-or-react));
+   the rest stays React meanwhile, on the same cells.
+
+A React tree draws inside its box: a Rust view can hold React, React
+can't hold a Rust view (it can hold another island's script, as on React).
+
 ### Bundling
 
 The page loads nothing from the network (its content security policy

@@ -7,7 +7,7 @@ import { useCall, useCell, useStatus } from "../../react.js";
 
 const cell = connect({ storage: null }).cell({ id: "tally", v: 1 });
 
-function Tally() {
+function Tally({ label, emit }) {
   const renders = react.useRef(0);
   renders.current++;
   const n = useCell(cell, (s) => s.n);
@@ -19,6 +19,8 @@ function Tally() {
       <span id="react-n" data-t="react-n" data-renders={renders.current}>{n ?? "…"}</span>
       <span id="react-conn" data-t="react-conn">{st.conn}</span>
       <span id="react-err" data-t="react-err">{r.error?.code ?? ""}</span>
+      <span id="react-label" data-t="react-label">{label}</span>
+      <button id="react-emit" data-t="react-emit" onClick={() => emit({ by: 7 })}>emit</button>
       <button id="react-add" data-t="react-add" onClick={() => add(2)}>+2</button>
       <button id="react-reset" data-t="react-reset" onClick={() => reset()}>reset</button>
     </div>
