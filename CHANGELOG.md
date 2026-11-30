@@ -396,6 +396,11 @@ version may break things.
 - **Breaking:** `aio::web::storage::{Doc, Queued, Due}` no longer
   implement serde's `Serialize`/`Deserialize`: `Doc::parse` and
   `Doc::text` read and write the same JSON.
+- `ax create --aio <dir>` (and `ax pin <app> <dir>`) take a relative
+  `dir` that names no checkout from the current folder from the app's
+  folder (`--aio ../aio-rs` meant beside the app), and `ax create` prints
+  the checkout it found: the `Cargo.toml` path, named from the app, has
+  another count of `../` than the one typed.
 - **Breaking:** `aio::page::KEYS` is gone: the page script that copied a
   key pressed on `<body>` to the app root (air routes it now, above).
 - A dev build's problems badge shrinks to a dot 5 s after the last new

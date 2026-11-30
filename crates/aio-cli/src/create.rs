@@ -211,17 +211,27 @@ impl Aio {
     }
 
     /// The aio-rs checkout `dir` (or its `crates` folder) for the app at
-    /// `root`, named relative to it: no folder of this machine goes in the app.
+    /// `root`, named relative to it: no folder of this machine goes in the
+    /// app. `dir` is from the current folder; a relative one that names no
+    /// checkout from there, but does from the app's folder, is taken from it.
     pub fn checkout(root: &Path, dir: &Path) -> Result<Aio, String> {
-        let crates = [dir.join("crates"), dir.to_path_buf()]
-            .into_iter()
-            .find(|c| c.join("aio/Cargo.toml").is_file() && c.join("aio-shell/Cargo.toml").is_file())
-            .ok_or_else(|| {
-                format!("--aio {}: no aio-rs checkout there (crates/aio, crates/aio-shell)", dir.display())
-            })?;
         let canon = |p: &Path| std::fs::canonicalize(p).map_err(|e| format!("{}: {e}", p.display()));
         let parent = root.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-        let root = canon(parent)?.join(root.file_name().ok_or("the app's folder has no name")?);
+        let up = canon(parent)?;
+        let root = up.join(root.file_name().ok_or("the app's folder has no name")?);
+        // The app's folder may not be there yet: `<app>/../x` is `x` beside it.
+        let from_app =
+            dir.is_relative().then(|| dir.strip_prefix("..").map_or_else(|_| root.join(dir), |r| up.join(r)));
+        let crates = std::iter::once(dir.to_path_buf())
+            .chain(from_app)
+            .flat_map(|d| [d.join("crates"), d])
+            .find(|c| c.join("aio/Cargo.toml").is_file() && c.join("aio-shell/Cargo.toml").is_file())
+            .ok_or_else(|| {
+                format!(
+                    "--aio {}: no aio-rs checkout there, from this folder or the app's (crates/aio, crates/aio-shell)",
+                    dir.display()
+                )
+            })?;
         relative(&root, &canon(&crates)?).map(Aio::Path).ok_or_else(|| {
             format!(
                 "--aio {}: the app and the checkout share no folder (another drive, or only the root): \
@@ -1207,8 +1217,13 @@ mod tests {
         let app = d.path().join("apps/notes");
         let want = Aio::Path("../../src/aio-rs/crates".into());
         assert_eq!(Aio::checkout(&app, &aio), Ok(want.clone()));
-        assert_eq!(Aio::checkout(&app, &aio.join("crates")), Ok(want), "its crates folder too");
+        assert_eq!(Aio::checkout(&app, &aio.join("crates")), Ok(want.clone()), "its crates folder too");
         assert!(Aio::checkout(&app, d.path()).unwrap_err().contains("no aio-rs checkout there"));
+        // Named from the app's folder (not made yet), not from here: taken from there.
+        let from_app = Path::new("../../src/aio-rs");
+        assert!(!from_app.join("crates").exists(), "the test's folder is no checkout");
+        assert_eq!(Aio::checkout(&app, from_app), Ok(want.clone()), "from the app's folder");
+        assert!(Aio::checkout(&app, Path::new("../nowhere")).unwrap_err().contains("from this folder or the app's"));
         let src = Aio::Path("../../src/aio-rs/crates".into());
         assert_eq!(src.source("aio-shell", 1), r#"path = "../../../src/aio-rs/crates/aio-shell""#, "app/ is one down");
     }

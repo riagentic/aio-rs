@@ -445,7 +445,7 @@ on disk, who decided each setting).
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `ax create --aio <dir>` refuses: no aio-rs checkout there | the folder holds no `crates/aio` and `crates/aio-shell` | name the checkout's root, or drop `--aio` (aio-rs from git) |
+| `ax create --aio <dir>` refuses: no aio-rs checkout there | the folder, named from here or from the app's folder, holds no `crates/aio` and `crates/aio-shell` | name the checkout's root, or drop `--aio` (aio-rs from git) |
 | `ax create` refuses the name | not lowercase letters, digits and `-`, `app` / `…-app`, or one Rust or cargo keeps (`core`, `build`…) | `notes`, `my-notes` |
 | `ax create` refuses the id | an installed app has it | `--id notes-dev`, or `ax remove notes` first |
 | the build fails naming an `aio.toml` key | `aio.toml` is parsed as the app builds | fix that key ([reference](../reference/aio-toml.md)) |

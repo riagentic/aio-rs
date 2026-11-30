@@ -1202,6 +1202,11 @@ fn run(args: &[String]) -> Result<String, Fail> {
                     dir.display()
                 ));
             }
+            // The checkout --aio found (from here or from the app): Cargo.toml names it from the app.
+            if let create::Aio::Path(p) = &new.aio {
+                let at = std::fs::canonicalize(made.at.join(p)).unwrap_or_else(|_| made.at.join(p));
+                made.notes.push(format!("aio-rs from the checkout {}", at.display()));
+            }
             made.notes.extend(create::lock(&made.at));
             made.notes.push(create::git_init(&made.at, create::git_identity(&here)));
             // The first `ax dev` is a launch, not a 20 s build: built now, in the background.
