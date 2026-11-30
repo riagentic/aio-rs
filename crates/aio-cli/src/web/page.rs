@@ -83,6 +83,12 @@ pub fn add(text: String) -> bool {
     copy().add(text).is_ok()
 }
 
+/// `[client] retention` on the board's copy, in ms (`None`: off).
+#[wasm_bindgen]
+pub fn retain(ms: Option<u32>) {
+    copy().retain(ms.map(|ms| std::time::Duration::from_millis(ms.into())));
+}
+
 thread_local! {
     static TALLY: aio::Handle<Tally> = aio::Handle::saved("web-test");
 }

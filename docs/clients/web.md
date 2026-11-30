@@ -59,7 +59,11 @@ page's own socket ([sync](../state/sync.md)):
   rolls the view back and is told to `on_refused(|method, why| ..)`.
 - Calls made offline survive a reload: they wait in the browser's
   storage (at most `PENDING_MAX`, 500) and are sent once the page is
-  linked again. Each has an id, so a call sent twice applies once.
+  linked again. Each has an id, so a call sent twice applies once. A full
+  queue refuses new calls, as a native copy's; a page reads no `aio.toml`
+  at run time, so `remote.retain(aio::config!().client.retention)` gives
+  it `[client] retention` (the oldest call past it then makes room, told
+  to `on_refused`).
 - **Twin tabs** of the same app share that storage: each shows and sends
   the other's waiting calls; a write never takes out another tab's.
 - A dropped link is retried with backoff and jitter, at most 10 s apart.

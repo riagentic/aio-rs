@@ -2079,6 +2079,53 @@ pub(crate) mod browser {
         assert_eq!(t.eval("window.notices").await.unwrap(), json!([]));
     }
 
+    /// A page's full queue keeps to `[client] retention` as a native copy
+    /// does: refused by default; with it, the oldest call past it goes.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_pages_full_queue_drops_its_oldest_call_past_retention() {
+        let dir = tempfile::tempdir().unwrap();
+        let Some(site) = tokio::task::spawn_blocking({
+            let d = dir.path().to_path_buf();
+            move || site(&d)
+        })
+        .await
+        .unwrap() else {
+            return;
+        };
+        let h = Handle::<Board>::memory();
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let server = l.local_addr().unwrap().to_string();
+        let opts = aio::sync::Options {
+            token: KEY.into(),
+            http: aio::http::Http::default().shell(&site),
+            ..Default::default()
+        };
+        tokio::spawn(aio::sync::serve_with(h.clone(), l, opts));
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap().to_string();
+        let up = link(l, server, Arc::new(AtomicUsize::new(0)), true);
+        let url = format!("http://{addr}/?token={KEY}");
+        let Some(c) = Chromium::open(&url) else {
+            return skipped("no Chromium");
+        };
+        let mut t = c.tabs(&url, 1).await.remove(0);
+        until(&mut t, "window.ready", json!("yes")).await;
+        up.abort();
+        _ = up.await;
+        until(&mut t, &format!("{SHOWN}.then((s) => s.online)"), json!(false)).await;
+        let fill = format!(
+            "{APP}.then((m) => {{ let n = 0; for (let i = 0; i < {}; i++) n += m.add('c' + i); return n; }})",
+            aio::sync::PENDING_MAX
+        );
+        assert_eq!(t.eval(&fill).await.unwrap(), json!(aio::sync::PENDING_MAX));
+        let add = format!("{APP}.then((m) => m.add('late'))");
+        assert_eq!(t.eval(&add).await.unwrap(), json!(false), "full, and no retention: refused");
+        t.eval(&format!("{APP}.then((m) => m.retain(0))")).await.unwrap();
+        assert_eq!(t.eval(&add).await.unwrap(), json!(true), "the oldest call went instead");
+        let shown = t.eval(&format!("{SHOWN}.then((s) => [s.pending, s.items[0], s.items.at(-1)])")).await.unwrap();
+        assert_eq!(shown, json!([aio::sync::PENDING_MAX, "c1", "late"]));
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn a_page_keyed_by_its_address_alone_stays_signed_in_when_its_socket_is_refused() {
         let dir = tempfile::tempdir().unwrap();

@@ -17,8 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 
-/// Calls waiting for the server, at most (as a native copy); then calls are refused.
-pub const PENDING_MAX: usize = 500;
+pub use crate::status::PENDING_MAX;
 /// The answered calls a tab remembers, so its writes never put one back.
 const DONE_MAX: usize = 1024;
 
@@ -166,6 +165,8 @@ struct Inner<T: Cell> {
     screen: Mutex<(Option<i64>, i64, bool)>,
     /// What this link's server understands of what a copy may say.
     can: Mutex<Vec<String>>,
+    /// How long a waiting call is kept once the queue is full ([`Remote::retain`]).
+    keep: Mutex<Option<std::time::Duration>>,
 }
 
 impl<T: Cell> Inner<T> {
@@ -535,6 +536,7 @@ impl<T: Cell> Remote<T> {
             signed_out: AtomicBool::new(false),
             screen: Mutex::default(),
             can: Mutex::new(first.as_ref().map(|(_, m)| can_of(m)).unwrap_or_default()),
+            keep: Mutex::default(),
         });
         let r = Self { inner };
         r.mirror_twins();
@@ -813,21 +815,25 @@ impl<T: Cell> Remote<T> {
 
     /// How the copy stands, for the UI.
     pub fn status(&self) -> Status {
-        let (online, pending) = (self.online(), self.pending());
-        let conn = match () {
-            () if pending >= PENDING_MAX => crate::Conn::Blocked,
-            () if !online => crate::Conn::Offline,
-            () if pending > 0 => crate::Conn::Syncing,
-            () => crate::Conn::Online,
+        let (pending, oldest) = {
+            let c = lock(&self.inner.copy);
+            (c.pending.len(), c.pending.first().map(|q| q.at))
         };
+        let keep = *lock(&self.inner.keep);
         Status {
-            online,
-            pending,
-            degraded: pending * 5 > PENDING_MAX * 4,
-            conn,
             last_sync: *lock(&self.inner.last_sync),
-            rtt: None,
+            ..Status::of(self.online(), pending, oldest, keep, super::now_ms())
         }
+    }
+
+    /// As a native copy's `[client] retention`, which a page doesn't read
+    /// itself: once `PENDING_MAX` calls wait, a new call makes room by
+    /// dropping the oldest one that has waited longer than `keep`, told to
+    /// `on_refused`. `None` (the default): a full queue refuses new calls.
+    /// `r.retain(aio::config!().client.retention)` takes the app's.
+    pub fn retain(&self, keep: Option<std::time::Duration>) {
+        *lock(&self.inner.keep) = keep;
+        self.tell();
     }
 
     /// Call `f` with the shown state after each change.
@@ -1021,19 +1027,16 @@ async fn pump<T: Cell>(weak: &Weak<Inner<T>>, mut link: Link) {
 
 impl<T: Cell> Remote<T> {
     /// Make the call on the copy and send it (an async method's caller waits
-    /// at `end` for its end). In a full queue it is refused.
+    /// at `end` for its end). In a full queue it makes room by dropping the
+    /// oldest past [`Self::retain`], or is refused.
     fn predict(&self, method: &str, args: Value, end: Option<crate::Reply>) -> Result<Value> {
-        let (out, q) = {
+        let (out, q, gone) = {
             let c = lock(&self.inner.copy);
             if self.inner.signed_out.load(Ordering::SeqCst) {
                 return Err(crate::Rejected::coded(crate::Code::AccessDenied, "signed out: sign in again to call"));
             }
-            if !(c.pending.len() < PENDING_MAX) {
-                return Err(crate::Rejected::coded(
-                    crate::Code::QueueOverflow,
-                    format!("blocked: {PENDING_MAX} calls wait for the server"),
-                ));
-            }
+            let keep = *lock(&self.inner.keep);
+            let room = crate::status::room(c.pending.len(), c.pending.first().map(|q| q.at), keep, super::now_ms())?;
             let op = crate::cx::Op::new();
             let cx = Cx::synced(super::now_ms(), T::ID, &By::User(c.user.clone()), &op);
             let waits = T::UNPREDICTED.contains(&method);
@@ -1045,12 +1048,28 @@ impl<T: Cell> Remote<T> {
             let at = cx.now();
             let q =
                 Queued { op: op.to_string(), method: method.into(), args, inputs: cx.into_asks().inputs, at, waits };
-            (out, q)
+            (out, q, room.map(|w| (c.pending[0].clone(), w)))
         };
         if let Some(end) = end {
             lock(&self.inner.ends).insert(q.op.clone(), end);
         }
-        self.update(|c| c.pending.push(q.clone()));
+        // The one it drops first: never taken back from a twin tab, nor written back.
+        if let Some((g, _)) = &gone {
+            self.applied(&Value::String(g.op.clone()));
+        }
+        self.update(|c| {
+            c.pending.retain(|w| gone.as_ref().is_none_or(|(g, _)| g.op != w.op));
+            c.pending.push(q.clone());
+        });
+        if let Some((gone, waited)) = gone {
+            let why = crate::status::dropped(waited);
+            say(&format!("sync {}: {}: {}", T::ID, gone.method, why.why));
+            if let Some(end) = lock(&self.inner.ends).remove(&gone.op) {
+                end.send(Err(why.clone()));
+            }
+            let fs = lock(&self.inner.refusals).clone();
+            fs.iter().for_each(|f| f(&gone.method, &why));
+        }
         self.send(q.msg());
         Ok(out)
     }

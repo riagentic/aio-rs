@@ -93,6 +93,7 @@ cell flags, launch flags or nothing (built in). "None" says what to do instead.
 | `childWindows`, `electron` (sandbox, permissions, `webviewTag`) | `aio::kit::Browser` and `open_window` for other sites, `aio_shell::Window { web, permissions, require_sandbox, show_cap_ms, confirm_unload, keys }`; `downloadWindow` is `[build.download_window]`, `allowLocalPeers` is `[server] local_peers`, `ignoreDebugEnv` is always on in a release build |
 | `splash` | `[build.splash]` (its look keys, `show`); its `show` at run time: `Window { splash_show }` |
 | `syncIntervalMs`, `fullStateThreshold` | `[server.limits] sync_interval` (`"50ms"`) and `full_state_percent` (50, aio's 0.5 as a percent) |
+| `sync: { retention }` (default `"4h"`) | `[client] retention`, default `"off"`: a full queue (500) refuses the new call instead of dropping the oldest one past 4 h, so a change made offline is never lost unasked. `retention = "4h"` is aio's behaviour, the drop said to `on_refused` |
 | `maxConnections`, `wsLimits` | `[server.limits]` (`clients`, `max_message`, `calls_per_sec`, `bytes_per_sec`) |
 | `allowedOrigins`, `strictOrigin`, `trustProxyHeader` | `[server] hosts`, `strict_origin`, `trust_proxy` |
 | `security` | `[server.security]` |

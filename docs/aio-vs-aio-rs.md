@@ -376,9 +376,11 @@ construct-by-construct tables are in the
   `call_confirmed` is the server's answer (aio's `await` gives the
   server's). An async method's `Answer` is the server's end.
   [sync](state/sync.md#limits)
-- **A full offline queue refuses new calls** (500, as aio's `pendingCap`;
-  aio drops the new op) unless `[client] retention` lets the oldest past
-  it go; it can be kept on disk. [sync](state/sync.md#limits)
+- **A full offline queue refuses new calls** (500, as aio's `pendingCap`)
+  unless `[client] retention` lets the oldest past it go; it can be kept
+  on disk. aio's default retention is 4 h (the oldest op past it is
+  dropped, else the new one); aio-rs's is `"off"`: no change made offline
+  is dropped unasked. `retention = "4h"` is aio's. [sync](state/sync.md#limits)
 - **Merges are methods replayed on the server** (as aio's CRDT ops run
   through its methods); a copy may show a field merged while its call
   waits (`Remote::merge`) and hears where a server change met it

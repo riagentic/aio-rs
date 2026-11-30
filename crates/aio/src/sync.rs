@@ -45,8 +45,7 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 /// (feature `compat`) or refuses.
 const WIRE_HEADER: &str = "x-aio-wire";
 
-/// Calls waiting for the server, at most; then calls are refused.
-pub const PENDING_MAX: usize = 500;
+pub use crate::status::PENDING_MAX;
 
 /// Tests only: run as a copy of cell `id` takes its queue onto a new link.
 #[doc(hidden)]
@@ -1611,25 +1610,6 @@ pub struct Synced {
     pub status: crate::Status,
     /// Server changes that met a waiting call's ([`Remote::on_conflict`]).
     pub conflicts: usize,
-}
-
-/// How the copy stands: `pending` calls waiting, the oldest made at `oldest`
-/// (ms), `keep` how long a waiting call is kept when the queue is full.
-fn conn(online: bool, pending: usize, oldest: Option<i64>, keep: Option<Duration>, now: i64) -> crate::Conn {
-    use crate::Conn;
-    match () {
-        () if pending >= PENDING_MAX && evictable(oldest, keep, now).is_none() => Conn::Blocked,
-        () if !online => Conn::Offline,
-        () if pending > 0 => Conn::Syncing,
-        () => Conn::Online,
-    }
-}
-
-/// Whether the oldest waiting call (made at `oldest`) has waited past `keep`
-/// and may make room in a full queue: how long it waited.
-fn evictable(oldest: Option<i64>, keep: Option<Duration>, now: i64) -> Option<Duration> {
-    let waited = Duration::from_millis(u64::try_from(now.saturating_sub(oldest?)).unwrap_or(0));
-    (waited >= keep?).then_some(waited)
 }
 
 /// A call made on the copy, waiting for the server.
@@ -3368,12 +3348,9 @@ impl RawRemote {
         };
         let keep = *lock(&self.inner.keep);
         crate::Status {
-            online,
-            pending,
-            degraded: pending * 5 > PENDING_MAX * 4,
-            conn: conn(online, pending, oldest, keep, crate::store::now_ms()),
             last_sync: *lock(&self.inner.last_sync),
             rtt: self.rtt(),
+            ..crate::Status::of(online, pending, oldest, keep, crate::store::now_ms())
         }
     }
 
@@ -3496,13 +3473,8 @@ impl RawRemote {
             if self.inner.signed_out.load(Ordering::SeqCst) {
                 return Err(Rejected::coded(crate::Code::AccessDenied, "signed out: sign in again to call"));
             }
-            let room = evictable(c.pending.first().map(|p| p.at), keep, crate::store::now_ms());
-            if !(c.pending.len() < PENDING_MAX || room.is_some()) {
-                return Err(crate::Rejected::coded(
-                    crate::Code::QueueOverflow,
-                    format!("blocked: {PENDING_MAX} calls wait for the server"),
-                ));
-            }
+            let room =
+                crate::status::room(c.pending.len(), c.pending.first().map(|p| p.at), keep, crate::store::now_ms())?;
             let op = crate::cx::Op::new();
             let cx = Cx::synced(crate::store::now_ms(), self.id(), &self.inner.by, &op);
             let waits = self.inner.kind.unpredicted.contains(&method);
@@ -3530,7 +3502,7 @@ impl RawRemote {
                     l.max_message
                 );
             }
-            let dropped = room.filter(|_| c.pending.len() >= PENDING_MAX).map(|w| (c.pending.remove(0), w));
+            let dropped = room.map(|w| (c.pending.remove(0), w));
             if c.pending.is_empty() {
                 c.base = Some((c.view.clone(), c.confirmed.clone()));
             }
@@ -3554,12 +3526,7 @@ impl RawRemote {
             (p.op, out, dropped)
         };
         if let Some((gone, waited)) = dropped {
-            // aio's drop report: what is known, and only that.
-            let why = Rejected::new(format!(
-                "dropped after waiting {}s unconfirmed, to make room in a full queue: the server may or may not \
-                 have it (an answer can be lost with the link), and it isn't sent again",
-                waited.as_secs()
-            ));
+            let why = crate::status::dropped(waited);
             eprintln!("WARN  [aio] sync {}: {}: {}", self.id(), gone.method, why.why);
             lock(&self.inner.streams).remove(&gone.op);
             if let Some(tx) = lock(&self.inner.waiting).remove(&gone.op) {
