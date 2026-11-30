@@ -376,7 +376,7 @@ construct-by-construct tables are in the
   `call_confirmed` is the server's answer (aio's `await` gives the
   server's). An async method's `Answer` is the server's end.
   [sync](state/sync.md#limits)
-- **A full offline queue refuses new calls** (500, as aio's `pendingCap`)
+- **A full offline queue refuses new calls** (5000, ten times aio's `pendingCap`)
   unless `[client] retention` lets the oldest past it go; it can be kept
   on disk. aio's default retention is 4 h (the oldest op past it is
   dropped, else the new one); aio-rs's is `"off"`: no change made offline
@@ -506,7 +506,7 @@ row is missing; what aio still has is [above](#what-aio-has-that-aio-rs-doesnt).
 | Optimistic calls | `useOptimistic`, local-first | built in: copies predict; `use_optimistic` for the rest (a server fn's effect, a `predict = false` call), and `clear()` on a refusal, which aio's can't tell | ✅ |
 | Access per method | `access` | `#[client(role, allow)]` | ✅ |
 | Merging | per-field view merges, `onConflict`, HLC | methods replayed on the server in one order (no HLC needed; `cx.made()` for last-writer-wins by when an edit was made); `Remote::merge` (`Text`, `Counter`, `SetAdd`, `Keys`, `SetRemove`), `on_conflict` | ✅ |
-| Offline queue | 500 per `sync:` cell, in the page's storage, `retention` | 500, refuses when full, `retention`, on disk if asked: written in order, kept at a drop, `aio::shutdown` and the exit | ✅ |
+| Offline queue | 500 per `sync:` cell, in the page's storage, `retention` | 5000, refuses when full, `retention`, on disk if asked: written in order, kept at a drop, `aio::shutdown` and the exit | ✅ |
 | Array patches | Immer `add`/`remove`, narrowed | `insert`/`del` per item, else the array | ✅ |
 | Throttles | `syncIntervalMs`, `fullStateThreshold` | `sync_interval`, `full_state_percent` | ✅ |
 | Render-staleness backpressure | a page says its paint lag (`vitals-ping {ms}`): 2x past 100 ms, 4x past 300 ms | the same steps, for aio pages and aio-rs copies (`seen {ms}`, said off the UI thread, so a frozen screen says it too); measured: a frozen screen gets 20 patches (2.8 KB, each folding 47 changes) where it got 78 (10.7 KB, 12 each), 256 ms of CPU against 405 ms | ✅ |

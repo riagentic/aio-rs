@@ -51,8 +51,10 @@ impl Conn {
 #[cfg(any(feature = "server", target_arch = "wasm32"))]
 /// Calls that may wait for the server, at most (a native copy's and a
 /// page's alike); then a new call makes room (past `[client] retention`)
-/// or is refused.
-pub const PENDING_MAX: usize = 500;
+/// or is refused. Each holds about 0.5 KB of memory and 100-200 bytes on
+/// disk or in the page's storage (its JSON), and costs a new call no
+/// replay of the others: a day offline fits many times over.
+pub const PENDING_MAX: usize = 5_000;
 
 #[cfg(any(feature = "server", target_arch = "wasm32"))]
 impl Status {
@@ -117,10 +119,11 @@ mod tests {
         assert_eq!(room(PENDING_MAX - 1, Some(0), None, now).unwrap(), None);
         let old = now - 3_600_000;
         assert_eq!(room(PENDING_MAX, Some(old), h, now).unwrap(), Some(Duration::from_secs(3600)));
-        assert!(room(PENDING_MAX, Some(old + 1), h, now).unwrap_err().why.contains("blocked: 500"));
+        assert!(room(PENDING_MAX, Some(old + 1), h, now).unwrap_err().why.contains("blocked: 5000"));
         assert_eq!(room(PENDING_MAX, Some(0), None, now).unwrap_err().code, Some(crate::Code::QueueOverflow));
         assert_eq!(Status::of(false, PENDING_MAX, Some(old), h, now).conn, Conn::Offline);
         assert_eq!(Status::of(false, PENDING_MAX, Some(old), None, now).conn, Conn::Blocked);
-        assert!(Status::of(true, 401, None, None, now).degraded);
+        assert!(Status::of(true, PENDING_MAX * 4 / 5 + 1, None, None, now).degraded);
+        assert!(!Status::of(true, PENDING_MAX * 4 / 5, None, None, now).degraded);
     }
 }

@@ -114,6 +114,27 @@ impl<T: Cell> Copy<T> {
         st
     }
 
+    /// The server's state, `next`, after its event `op`: confirmed, and
+    /// what's shown made again, unless the event is own call `op`, the
+    /// first waiting, and `next` is what its replay on the confirmed copy
+    /// makes: then what's shown stands, as a native copy's.
+    fn confirm(&mut self, next: T, op: &Value) {
+        let first = self.pending.first().filter(|q| op.as_str() == Some(q.op.as_str()) && !q.waits);
+        let stands = first.is_some_and(|q| {
+            self.pending.len() > 1 && self.paths.is_empty() && self.merges.is_empty() && {
+                let mut mine = (*self.confirmed).clone();
+                let cx = Cx::replay(q.at, q.inputs.clone(), &By::User(self.user.clone()));
+                apply(&mut mine, &cx, &q.method, q.args.clone()).is_ok()
+                    && matches!((serde_json::to_value(&mine), serde_json::to_value(&next)), (Ok(a), Ok(b)) if a == b)
+            }
+        });
+        self.confirmed = Arc::new(next);
+        self.ran(op);
+        if !stands {
+            self.reshow();
+        }
+    }
+
     /// Own call `op` is in the confirmed copy (the server sends its change
     /// before its reply): no longer replayed on top of it.
     fn ran(&mut self, op: &Value) {
@@ -641,11 +662,10 @@ impl<T: Cell> Remote<T> {
                     let before = lock(&self.inner.copy).before(&m["op"]);
                     let met = self.met(before, &m["state"]);
                     self.applied(&m["op"]);
-                    self.update(|c| {
+                    self.change(|c| {
                         c.seq = m["seq"].as_u64().unwrap_or(0);
                         c.view = m["state"].clone();
-                        c.confirmed = Arc::new(st);
-                        c.ran(&m["op"]);
+                        c.confirm(st, &m["op"]);
                     });
                     lock(&self.inner.screen).0.get_or_insert_with(super::now_ms);
                     self.conflicted(&met);
@@ -670,11 +690,10 @@ impl<T: Cell> Remote<T> {
                     Ok((view, st)) => {
                         let met = self.met(before, &view);
                         self.applied(&m["op"]);
-                        self.update(|c| {
+                        self.change(|c| {
                             c.seq = seq;
                             c.view = view;
-                            c.confirmed = Arc::new(st);
-                            c.ran(&m["op"]);
+                            c.confirm(st, &m["op"]);
                         });
                         lock(&self.inner.screen).0.get_or_insert_with(super::now_ms);
                         self.conflicted(&met);
@@ -689,7 +708,14 @@ impl<T: Cell> Remote<T> {
                 let op = m["op"].as_str().unwrap_or_default().to_string();
                 let method = lock(&self.inner.copy).pending.iter().find(|q| q.op == op).map(|q| q.method.clone());
                 self.applied(&m["op"]);
-                self.update(|c| c.pending.retain(|q| q.op != op));
+                // Its change came first (and took it off): nothing to redo.
+                self.change(|c| {
+                    let n = c.pending.len();
+                    c.pending.retain(|q| q.op != op);
+                    if c.pending.len() != n {
+                        c.reshow();
+                    }
+                });
                 if let Some(e) = m.get("err").and_then(Value::as_str) {
                     let e = Rejected { why: e.into(), code: crate::Code::of(&m["code"]) };
                     if let Some(end) = lock(&self.inner.ends).remove(&op) {
@@ -761,12 +787,19 @@ impl<T: Cell> Remote<T> {
     /// Change the copy, recompute what's shown, keep it ([`storage::Saves`]),
     /// tell the listeners.
     fn update(&self, f: impl FnOnce(&mut Copy<T>)) {
+        self.change(|c| {
+            f(c);
+            c.reshow();
+        });
+    }
+
+    /// Change the copy (`f` keeps what's shown right), save it, tell the listeners.
+    fn change(&self, f: impl FnOnce(&mut Copy<T>)) {
         // A call queued or answered is written at once: a twin tab reads it.
         let calls = {
             let mut c = lock(&self.inner.copy);
             let had: HashSet<String> = c.pending.iter().map(|q| q.op.clone()).collect();
             f(&mut c);
-            c.reshow();
             c.pending.len() != had.len() || c.pending.iter().any(|q| !had.contains(&q.op))
         };
         let save = lock(&self.inner.saves).changed(calls);
@@ -1036,7 +1069,7 @@ impl<T: Cell> Remote<T> {
     /// at `end` for its end). In a full queue it makes room by dropping the
     /// oldest past [`Self::retain`], or is refused.
     fn predict(&self, method: &str, args: Value, end: Option<crate::Reply>) -> Result<Value> {
-        let (out, q, gone) = {
+        let (out, q, gone, next, seen) = {
             let c = lock(&self.inner.copy);
             if self.inner.signed_out.load(Ordering::SeqCst) {
                 return Err(crate::Rejected::coded(crate::Code::AccessDenied, "signed out: sign in again to call"));
@@ -1046,15 +1079,18 @@ impl<T: Cell> Remote<T> {
             let op = crate::cx::Op::new();
             let cx = Cx::synced(super::now_ms(), T::ID, &By::User(c.user.clone()), &op);
             let waits = T::UNPREDICTED.contains(&method);
-            let out = match waits {
+            let (out, next) = match waits {
                 // Sent as is: the server alone runs it (and may refuse it).
-                true => Value::Null,
-                false => apply(&mut (*c.shown).clone(), &cx, method, args.clone())?,
+                true => (Value::Null, None),
+                false => {
+                    let mut next = (*c.shown).clone();
+                    (apply(&mut next, &cx, method, args.clone())?, Some(next))
+                }
             };
             let at = cx.now();
             let q =
                 Queued { op: op.to_string(), method: method.into(), args, inputs: cx.into_asks().inputs, at, waits };
-            (out, q, room.map(|w| (c.pending[0].clone(), w)))
+            (out, q, room.map(|w| (c.pending[0].clone(), w)), next, c.shown.clone())
         };
         if let Some(end) = end {
             lock(&self.inner.ends).insert(q.op.clone(), end);
@@ -1063,9 +1099,19 @@ impl<T: Cell> Remote<T> {
         if let Some((g, _)) = &gone {
             self.applied(&Value::String(g.op.clone()));
         }
-        self.update(|c| {
+        self.change(|c| {
             c.pending.retain(|w| gone.as_ref().is_none_or(|(g, _)| g.op != w.op));
             c.pending.push(q.clone());
+            // Shown at once: the call made on what was shown is what a
+            // replay of every waiting call makes, at the cost of one call
+            // however long the queue (a drop, a twin's calls since, held
+            // parts or merges replay).
+            let fast = gone.is_none() && c.paths.is_empty() && c.merges.is_empty() && Arc::ptr_eq(&c.shown, &seen);
+            match (fast, next) {
+                (true, Some(next)) => c.shown = Arc::new(next),
+                (true, None) => {}
+                (false, _) => c.reshow(),
+            }
         });
         if let Some((gone, waited)) = gone {
             let why = crate::status::dropped(waited);

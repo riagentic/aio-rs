@@ -1644,7 +1644,7 @@ struct Copy {
     /// The server's view as sent (patches apply to this).
     view: Value,
     confirmed: St,
-    pending: Vec<Pending>,
+    pending: Vec<Arc<Pending>>,
     shown: St,
     /// Who the waiting calls are by.
     by: By,
@@ -1665,7 +1665,7 @@ impl Copy {
         seq: u64,
         view: Value,
         st: St,
-        pending: Vec<Pending>,
+        pending: Vec<Arc<Pending>>,
         by: By,
         paths: Vec<String>,
         seen: String,
@@ -1745,6 +1745,27 @@ impl Copy {
         }
     }
 
+    /// The server's state, `next`, after its event `op`: confirmed, and
+    /// what's shown made again, unless the event is own call `op`, the
+    /// first waiting, and `next` is what its replay on the confirmed copy
+    /// makes: then what's shown stands. So a long queue sent on a new link
+    /// costs a replay of one call per answer, not of the whole queue (held
+    /// parts and merges replay it whole).
+    fn confirm(&mut self, next: St, op: &Value) {
+        let first = self.pending.first().filter(|p| op.as_str() == Some(p.op.as_str()) && !p.waits);
+        let stands = first.is_some_and(|p| {
+            self.pending.len() > 1 && self.paths.is_empty() && self.merges.is_empty() && {
+                let mine = (self.kind.replayed)(&*self.confirmed, std::slice::from_ref(p), &self.by);
+                matches!((mine.to_json(), next.to_json()), (Ok(a), Ok(b)) if a == b)
+            }
+        });
+        self.confirmed = next;
+        self.ran(op);
+        if !stands {
+            self.reshow();
+        }
+    }
+
     /// Own call `op` is in the confirmed copy (the server sends its change
     /// before its reply): no longer replayed on top of it.
     fn ran(&mut self, op: &Value) {
@@ -1767,7 +1788,7 @@ impl Copy {
 /// `pending` (by `by`) replayed on cell `T`'s state `from`: a call that
 /// no longer applies is skipped (the server will refuse it). Typed: it runs
 /// for each waiting call on every call made ([`Kind::replayed`]).
-pub(crate) fn replayed<T: Cell>(from: &dyn AnyCell, pending: &[Pending], by: &By) -> St {
+pub(crate) fn replayed<T: Cell>(from: &dyn AnyCell, pending: &[Arc<Pending>], by: &By) -> St {
     let from = crate::kind::typed_ref::<T>(from);
     // `None`: still `from` (each call tried on a copy, kept if it applies).
     let mut st = None::<T>;
@@ -1797,10 +1818,26 @@ struct Saved {
     seen: String,
     seq: u64,
     view: Value,
-    pending: Vec<Pending>,
+    /// Shared with the copy's queue: a save takes its calls, not copies.
+    #[serde(with = "shared_calls")]
+    pending: Vec<Arc<Pending>>,
     /// The parts it held (its view is of them).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     paths: Vec<String>,
+}
+
+/// [`Saved::pending`] as a plain list of calls on disk.
+mod shared_calls {
+    use super::{Arc, Pending};
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(calls: &[Arc<Pending>], s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(calls.iter().map(|p| &**p))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Arc<Pending>>, D::Error> {
+        Ok(Vec::<Pending>::deserialize(d)?.into_iter().map(Arc::new).collect())
+    }
 }
 
 /// Is the saved copy `s` (in `file`) this cell's at this version? If not
@@ -3002,7 +3039,7 @@ impl RawRemote {
                     let met = self.met(before, &m["state"]);
                     // Marked first: a render the update wakes clears it.
                     self.shown_at();
-                    self.update(|c| {
+                    self.change(|c| {
                         if let Some(l) = limits_from_wire(&m["limits"]) {
                             *lock(&self.inner.limits) = Some(l);
                         }
@@ -3010,8 +3047,7 @@ impl RawRemote {
                         events = seq.saturating_sub(c.seq);
                         c.seq = seq;
                         c.view = m["state"].clone();
-                        c.confirmed = st;
-                        c.ran(&m["op"]);
+                        c.confirm(st, &m["op"]);
                     });
                     let elapsed = lock(&self.inner.asked).take().map_or(Duration::ZERO, |t| t.elapsed());
                     let synced = Synced { events, elapsed, status: self.status(), conflicts: met.len() };
@@ -3039,11 +3075,10 @@ impl RawRemote {
                     Ok((view, st)) => {
                         let met = self.met(before, &view);
                         self.shown_at();
-                        self.update(|c| {
+                        self.change(|c| {
                             c.seq = seq;
                             c.view = view;
-                            c.confirmed = st;
-                            c.ran(&m["op"]);
+                            c.confirm(st, &m["op"]);
                         });
                         self.conflicted(&met);
                     }
@@ -3060,7 +3095,14 @@ impl RawRemote {
                     None => Ok(m["ok"].clone()),
                 };
                 let method = lock(&self.inner.copy).pending.iter().find(|p| p.op == op).map(|p| p.method.clone());
-                self.update(|c| c.pending.retain(|p| p.op != op));
+                // Its change came first (and took it off): nothing to redo.
+                self.change(|c| {
+                    let n = c.pending.len();
+                    c.pending.retain(|p| p.op != op);
+                    if c.pending.len() != n {
+                        c.reshow();
+                    }
+                });
                 if let (Err(e), Some(method)) = (&r, &method) {
                     eprintln!("WARN  [aio] sync {}: the server refused {method}: {e}", self.id());
                     let fs = lock(&self.inner.refusals).clone();
@@ -3202,10 +3244,17 @@ impl RawRemote {
 
     /// Change the copy, recompute what's shown, tell the listeners.
     fn update(&self, f: impl FnOnce(&mut Copy)) {
+        self.change(|c| {
+            f(c);
+            c.reshow();
+        });
+    }
+
+    /// Change the copy (`f` keeps what's shown right), save it, tell the listeners.
+    fn change(&self, f: impl FnOnce(&mut Copy)) {
         {
             let mut c = lock(&self.inner.copy);
             f(&mut c);
-            c.reshow();
             if let Some((s, owner)) = &self.inner.save {
                 s.put(*owner, c.saved());
             }
@@ -3478,20 +3527,20 @@ impl RawRemote {
             let op = crate::cx::Op::new();
             let cx = Cx::synced(crate::store::now_ms(), self.id(), &self.inner.by, &op);
             let waits = self.inner.kind.unpredicted.contains(&method);
-            let out = match waits {
+            let (out, next) = match waits {
                 // Sent as is: the server alone runs it (and may refuse it).
-                true => Value::Null,
+                true => (Value::Null, None),
                 false => {
                     let mut next = c.shown.dup();
                     let out = crate::store::apply_guarded(own(&mut next), &cx, method, args.clone())
                         .map_err(Rejected::from)?;
                     next.check()?;
-                    out
+                    (out, Some(next))
                 }
             };
             let at = cx.now();
             let (method, inputs) = (method.into(), cx.into_asks().inputs);
-            let p = Pending { op: op.to_string(), method, args, inputs, at, waits, stream: parts.is_some() };
+            let p = Arc::new(Pending { op: op.to_string(), method, args, inputs, at, waits, stream: parts.is_some() });
             // Too big for the server: refused here, at once, instead of being
             // sent (and re-sent after every close) forever.
             if let Some(l) = *lock(&self.inner.limits) {
@@ -3518,12 +3567,19 @@ impl RawRemote {
                 lock(&self.inner.streams).insert(p.op.clone(), parts);
             }
             c.pending.push(p.clone());
+            // Shown at once: the call made on what was shown is what a
+            // replay of every waiting call makes, at the cost of one call
+            // however long the queue (a drop, held parts or merges replay).
+            match dropped.is_none() && c.paths.is_empty() && c.merges.is_empty() {
+                true => c.shown = next.unwrap_or_else(|| c.shown.clone()),
+                false => c.reshow(),
+            }
             // Sent with the queue's lock held: calls go out in the order they
             // were queued (and predicted), whichever thread made them.
             if let Some(tx) = lock(&self.inner.out).as_ref() {
                 _ = tx.send(p.msg());
             }
-            (p.op, out, dropped)
+            (p.op.clone(), out, dropped)
         };
         if let Some((gone, waited)) = dropped {
             let why = crate::status::dropped(waited);
@@ -3538,7 +3594,7 @@ impl RawRemote {
             let fs = lock(&self.inner.refusals).clone();
             fs.iter().for_each(|f| f(&gone.method, &why));
         }
-        self.update(|_| {});
+        self.change(|_| {});
         Ok((op, out))
     }
 

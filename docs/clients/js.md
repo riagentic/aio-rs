@@ -93,7 +93,7 @@ its server:
   covers it). A copy that doesn't ask (every native one) gets `digest`
   alone. `jsDigest(v)` is exported.
 - **Offline.** A call made offline shows (its prediction) and waits, up
-  to `PENDING_MAX` (500; then `QUEUE_OVERFLOW`); kept in `storage`, it
+  to `PENDING_MAX` (5000; then `QUEUE_OVERFLOW`); kept in `storage`, it
   survives a reload and is sent once linked, and the server applies each
   call id once. A copy kept by another user is shown, never its calls.
   A reloaded call shows by its method's predictor (`cell.predict`); one

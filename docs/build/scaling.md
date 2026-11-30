@@ -67,7 +67,7 @@ calls_per_sec = 50
 ```
 
 Other fixed bounds: a route's request body is at most 2 MB unless the
-route says (`Route::max_body`); a synced client keeps at most 500 calls
+route says (`Route::max_body`); a synced client keeps at most 5000 calls
 waiting for the server, then refuses new ones (`[client] retention` lets
 it drop the oldest past an age instead); a confirmed call waits 15 s for
 its answer (`[client] timeouts` per method); an await in an async

@@ -2103,22 +2103,23 @@ fn the_kit_stylesheet_is_the_theme_and_every_component_class() {
 }
 
 thread_local! {
-    static CONN: RefCell<Option<Signal<aio::Conn>>> = const { RefCell::new(None) };
+    static CONN: RefCell<Option<Signal<aio::Status>>> = const { RefCell::new(None) };
 }
 
 fn connection() -> View {
-    let conn = signal(|| aio::Conn::Online);
+    let conn = signal(|| aio::Status::LOCAL);
     CONN.with(|c| *c.borrow_mut() = Some(conn));
-    rsx! { ConnectionStatus { status: aio::Status { conn: conn.get(), ..aio::Status::LOCAL } } }
+    rsx! { ConnectionStatus { status: conn.get() } }
 }
 
 #[test]
 fn the_connection_pill_says_reconnecting_then_connected() {
     let mut ui = TestUi::new(connection);
-    let to = |ui: &mut TestUi, c: aio::Conn| {
-        ui.run(|| CONN.with(|s| s.borrow_mut().as_mut().unwrap().set(c)));
+    let at = |ui: &mut TestUi, s: aio::Status| {
+        ui.run(|| CONN.with(|c| c.borrow_mut().as_mut().unwrap().set(s)));
         ui.settle();
     };
+    let to = |ui: &mut TestUi, conn: aio::Conn| at(ui, aio::Status { conn, ..aio::Status::LOCAL });
     // Up from the start: nothing to say, nothing shown, but the live region
     // is there, so what comes into it is read out.
     let quiet = |ui: &TestUi| (ui.text("connStatus"), ui.attr("connStatus", "role"), ui.attr("connStatus", "class"));
@@ -2129,8 +2130,15 @@ fn the_connection_pill_says_reconnecting_then_connected() {
     assert_eq!(ui.text("connStatus"), "Reconnecting…");
     assert_eq!(ui.attr("connStatus", "role").as_deref(), Some("status"));
     assert!(ui.attr("connStatus", "class").unwrap().contains("aio-conn--warn"));
-    to(&mut ui, aio::Conn::Blocked);
-    assert!(ui.text("connStatus").contains("too many changes wait"));
+    // A queue near its end says so before it is full, and full, that new changes are refused.
+    at(&mut ui, aio::Status { conn: aio::Conn::Offline, pending: 4_001, degraded: true, ..aio::Status::LOCAL });
+    assert_eq!(ui.text("connStatus"), "Reconnecting… 4001 changes wait, nearly as many as can");
+    let full = aio::Status { conn: aio::Conn::Blocked, pending: 5_000, degraded: true, ..aio::Status::LOCAL };
+    at(&mut ui, full);
+    assert!(
+        ui.text("connStatus").starts_with("5000 changes wait for the server, as many as can: new ones are refused")
+    );
+    assert!(ui.attr("connStatus", "class").unwrap().contains("aio-conn--error"));
     to(&mut ui, aio::Conn::Online);
     assert_eq!(ui.text("connStatus"), "Connected");
     assert!(ui.attr("connStatus", "class").unwrap().contains("aio-conn--success"));

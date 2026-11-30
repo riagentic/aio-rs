@@ -96,7 +96,7 @@ pub(crate) struct Kind {
     /// A synced copy's waiting calls replayed on a state ([`crate::sync`]):
     /// typed, as it runs for every call made.
     #[cfg(feature = "server")]
-    pub replayed: fn(&dyn AnyCell, &[crate::sync::Pending], &crate::By) -> St,
+    pub replayed: fn(&dyn AnyCell, &[Arc<crate::sync::Pending>], &crate::By) -> St,
     pub migrate: fn(Value, u32) -> std::result::Result<St, String>,
     pub machine_errors: fn(&[&str]) -> Vec<String>,
     pub machine_ends: fn() -> Vec<String>,

@@ -321,7 +321,7 @@ assert_eq!(ui.text("opened"), "Milk");
 | `Skeleton` | `width`, `height` (CSS lengths), `circle`, `lines` (1); hidden from screen readers, so put `aria-busy` on the region |
 | `Alert` | `tone: Tone` (`Info` default, `Success`, `Warn`, `Error`), `title`, `ondismiss` (then a × button, `alertDismiss`), children; only `Error` interrupts (`role="alert"`) |
 | `EmptyState` | `title`, `icon` (a glyph or any view), `description`, `action: View`: what an empty list shows, and what to do |
-| `ConnectionStatus` | `status: aio::Status` (`use_status().get()`): "Reconnecting…" while the link is down, then "Connected" for two seconds; once, in the root |
+| `ConnectionStatus` | `status: aio::Status` (`use_status().get()`): "Reconnecting…" while the link is down (with how many changes wait once past 80% of `PENDING_MAX`; full, that new ones are refused), then "Connected" for two seconds; once, in the root |
 | `Tooltip` | `text`, `placement` (`Placement::Top` default, `Bottom`, `Left`, `Right`), `bubble_id`, children: shown on hover and on keyboard focus, closed by Escape (a dialog around it on the next); a kit control inside is described by it, a plain element takes `bubble_id` (from `use_id`) as its `aria-describedby` |
 
 ## Dialogs and toasts

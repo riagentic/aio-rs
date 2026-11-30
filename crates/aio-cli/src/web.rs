@@ -2149,11 +2149,15 @@ pub(crate) mod browser {
         up.abort();
         _ = up.await;
         until(&mut t, &format!("{SHOWN}.then((s) => s.online)"), json!(false)).await;
-        let fill = format!(
-            "{APP}.then((m) => {{ let n = 0; for (let i = 0; i < {}; i++) n += m.add('c' + i); return n; }})",
-            aio::sync::PENDING_MAX
-        );
-        assert_eq!(t.eval(&fill).await.unwrap(), json!(aio::sync::PENDING_MAX));
+        // In parts: each call writes the queue to the page's storage.
+        let part = aio::sync::PENDING_MAX / 5;
+        for from in (0..aio::sync::PENDING_MAX).step_by(part) {
+            let fill = format!(
+                "{APP}.then((m) => {{ let n = 0; for (let i = {from}; i < {}; i++) n += m.add('c' + i); return n; }})",
+                from + part
+            );
+            assert_eq!(t.eval(&fill).await.unwrap(), json!(part));
+        }
         let add = |what: &str| format!("{APP}.then((m) => m.add('{what}'))");
         tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
         assert_eq!(t.eval(&add("late")).await.unwrap(), json!(true), "the oldest call went instead");

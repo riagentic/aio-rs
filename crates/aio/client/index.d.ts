@@ -94,7 +94,7 @@ export interface Options {
   app?: string;
 }
 
-export const PENDING_MAX: 500;
+export const PENDING_MAX: 5000;
 export const DEAD: 5000;
 export const KEEP_MS: 500;
 export function connect(opts?: Options): Client;

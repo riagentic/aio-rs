@@ -237,7 +237,7 @@ While offline:
   `remote.state()` is the confirmed state (`confirmed()`) plus the calls
   still waiting (`pending()`, `pending_of(method)`). Each has an id, so a
   call sent twice applies once.
-- At most `aio::sync::PENDING_MAX` (500) calls wait. A full queue refuses
+- At most `aio::sync::PENDING_MAX` (5000) calls wait. A full queue refuses
   new calls, unless `[client] retention = "7d"` lets a new call drop the
   oldest one that has waited longer than that (told to `on_refused`, with
   what is known: the server may or may not have it).
@@ -606,8 +606,8 @@ What aio has and aio-rs does not, or does differently:
   every cell; an aio-rs client has one link per cell, all on one socket,
   each counted against `[server.limits] clients`. Time travel and aio's
   CRDT ops (`op`, `sync-req`) from an aio page reach the app's own cell.
-- **A full offline queue refuses the call.** Both keep 500 waiting calls
-  (aio's `pendingCap`) and let ones older than `retention` go; past that,
+- **A full offline queue refuses the call.** aio keeps 500 waiting calls
+  (its `pendingCap`), aio-rs 5000; both let ones older than `retention` go; past that,
   aio drops the new op and aio-rs refuses the call, said to the caller.
 - **Typed calls return the prediction.** aio's `await cell.method()` in a
   page resolves with the server's answer; aio-rs's typed call returns at

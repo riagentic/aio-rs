@@ -85,7 +85,7 @@ assert_eq!((e.code.clone(), e.code.as_ref().map(Code::as_str)), (Some(Code::Acti
 | `EffectTimeout` | `EFFECT_TIMEOUT` | an async call's awaited I/O ran past the call ceiling (`[perf] call_ceiling`, `#[long("2m")]`) and was cut off | call again, or give the method `#[long]` |
 | `EffectError` | `EFFECT_ERROR` | an async call's awaited I/O panicked before it answered: a bug | fix the I/O; `ax errors` has the panic |
 | `HookError` | `HOOK_ERROR` | a reaction (`listens_to`) to another cell's call refused or panicked; on the bus, never a caller's answer | the log says why |
-| `QueueOverflow` | `QUEUE_OVERFLOW` | a synced copy's 500 calls wait for the server | wait for the link; tell the person their changes wait |
+| `QueueOverflow` | `QUEUE_OVERFLOW` | a synced copy's 5000 calls (`PENDING_MAX`) wait for the server | wait for the link; tell the person their changes wait |
 | `DispatchClosed` | `DISPATCH_CLOSED` | the app is closing (`retry after … ms`), the cell disabled or paused by time travel | retry later |
 | `DispatchAborted` | `DISPATCH_ABORTED` | its await was aborted (`cx.abort`), superseded (`#[mode(newest)]`), or the app stopped | nothing, or call again |
 | `DispatchLoop` | `DISPATCH_LOOP` | refused during a call storm (`[perf.storm]`) | find the loop that calls it |

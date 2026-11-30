@@ -352,11 +352,12 @@ mod synced {
         assert_eq!(ui.text("link"), "true 0 false");
         ui.run(|| act!(add()));
         assert_eq!(ui.text("link"), "true 1 false", "sent, not confirmed");
-        ui.run(|| (0..400).for_each(|_| _ = act!(add())));
-        assert_eq!(ui.text("link"), "true 401 true", "past 80% of PENDING_MAX");
+        let past = aio::sync::PENDING_MAX * 4 / 5;
+        ui.run(|| (0..past).for_each(|_| _ = act!(add())));
+        assert_eq!(ui.text("link"), format!("true {} true", past + 1), "past 80% of PENDING_MAX");
         hang_up.send(()).unwrap();
         ui.until("the link is down", || !ONLINE.load(SeqCst));
-        assert_eq!(ui.text("link"), "false 401 true");
+        assert_eq!(ui.text("link"), format!("false {} true", past + 1));
     }
 }
 

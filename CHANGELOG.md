@@ -321,6 +321,18 @@ version may break things.
   starts at the first warning, not a screen of boot lines. A tool that
   matched them by their start (`[aio] boot`) skips the level word first
   ([production](docs/debugging/production.md#what-an-app-says-at-start)).
+- A synced copy keeps up to 5000 calls waiting for the server
+  (`PENDING_MAX`, was 500, as aio's; the JS client's too), and a long
+  queue no longer slows each call: a call made offline is shown from what
+  was shown, not by replaying every waiting call, a save shares the
+  queue's calls instead of copying them, and on a new link each answer
+  replays one call, not the queue (2000 waiting, a note added: 47.7 ms →
+  0.44 ms; a counter: 0.43 → 0.01 ms; 10 000 waiting: 0.63 ms). A waiting
+  call holds about 0.5 KB of memory and 100-200 bytes on disk (a page's
+  storage: about 170 characters). `ConnectionStatus` says how many
+  changes wait once past 80% of it, and when it is full, that new ones
+  are refused.
+
 - **Breaking:** `aio::page::KEYS` is gone: the page script that copied a
   key pressed on `<body>` to the app root (air routes it now, above).
 - A dev build's problems badge shrinks to a dot 5 s after the last new

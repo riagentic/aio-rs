@@ -413,7 +413,7 @@ pub enum Code {
     ReduceError,
     /// An `#[on_start]` hook refused or panicked.
     InitError,
-    /// The offline queue is full (500 calls wait for the server).
+    /// The offline queue is full (`PENDING_MAX` calls wait for the server).
     QueueOverflow,
     /// The app is closing, the cell disabled or paused by time travel.
     DispatchClosed,

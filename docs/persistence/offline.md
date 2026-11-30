@@ -190,7 +190,7 @@ an "offline" badge or a "3 changes not sent" line reads one value.
 
 | | aio-rs |
 |---|---|
-| queue size | `aio::sync::PENDING_MAX`, 500 calls |
+| queue size | `aio::sync::PENDING_MAX`, 5000 calls (about 0.5 KB of memory and 100-200 bytes on disk each) |
 | kept across a restart | yes, with `connect_saved` (a window in `client` mode always) |
 | full queue | new calls are refused (`Conn::Blocked`), or with `[client] retention = "7d"` the oldest call waiting longer than that is dropped to make room, told to `on_refused` |
 | a call bigger than the server's `max_message` | refused at once, never queued |

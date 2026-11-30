@@ -6,7 +6,7 @@
 // No dependency. Served by every aio-rs server at `/__aio/client.js`.
 
 /** Calls waiting for the server, at most; then a call is refused (`QUEUE_OVERFLOW`). */
-export const PENDING_MAX = 500;
+export const PENDING_MAX = 5000;
 /** The answered calls a copy remembers, so a twin tab's write never puts one back. */
 const DONE_MAX = 1024;
 /** A muxed link heard nothing for this long (ms) is dead: the server pings every 2 s. */

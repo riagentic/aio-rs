@@ -58,7 +58,7 @@ page's own socket ([sync](../state/sync.md)):
   (`state()`, `confirmed()`, `pending()`, `pending_of(method)`); a refusal
   rolls the view back and is told to `on_refused(|method, why| ..)`.
 - Calls made offline survive a reload: they wait in the browser's
-  storage (at most `PENDING_MAX`, 500) and are sent once the page is
+  storage (at most `PENDING_MAX`, 5000) and are sent once the page is
   linked again. Each has an id, so a call sent twice applies once. A full
   queue refuses new calls, as a native copy's, unless the app sets
   `[client] retention` (`ax build` writes it into the page): the oldest

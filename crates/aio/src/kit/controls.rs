@@ -412,13 +412,20 @@ pub fn Alert(
 }
 
 /// What the connection pill says and how: `None`, nothing. `lost`: the link
-/// was down since the page opened (only then is "Connected" news).
-fn conn_note(conn: crate::Conn, lost: bool) -> Option<(&'static str, Tone)> {
+/// was down since the page opened (only then is "Connected" news). A queue
+/// that nears its end (`degraded`) or is full says how many changes wait.
+fn conn_note(s: crate::Status, lost: bool) -> Option<(String, Tone)> {
     use crate::Conn;
-    match conn {
-        Conn::Offline => Some(("Reconnecting…", Tone::Warn)),
-        Conn::Blocked => Some(("Offline: too many changes wait, new ones are refused", Tone::Error)),
-        Conn::Online | Conn::Syncing if lost => Some(("Connected", Tone::Success)),
+    match s.conn {
+        Conn::Blocked => Some((
+            format!("{} changes wait for the server, as many as can: new ones are refused until it is back", s.pending),
+            Tone::Error,
+        )),
+        Conn::Offline if s.degraded => {
+            Some((format!("Reconnecting… {} changes wait, nearly as many as can", s.pending), Tone::Warn))
+        }
+        Conn::Offline => Some(("Reconnecting…".into(), Tone::Warn)),
+        Conn::Online | Conn::Syncing if lost => Some(("Connected".into(), Tone::Success)),
         Conn::Online | Conn::Syncing => None,
     }
 }
@@ -434,12 +441,12 @@ pub fn ConnectionStatus(
 ) -> View {
     let lost = signal(|| false);
     let note = memo(move || {
-        let conn = status.get().conn;
-        let was = lost.get_untracked() || matches!(conn, crate::Conn::Offline | crate::Conn::Blocked);
-        conn_note(conn, was).map(|(t, tone)| (t, tone, was))
+        let s = status.get();
+        let was = lost.get_untracked() || matches!(s.conn, crate::Conn::Offline | crate::Conn::Blocked);
+        conn_note(s, was).map(|(t, tone)| (t, tone, was))
     });
     effect(move || {
-        if note.with(|n| n.is_some_and(|n| n.2)) {
+        if note.with(|n| n.as_ref().is_some_and(|n| n.2)) {
             lost.set(true);
         }
     });
