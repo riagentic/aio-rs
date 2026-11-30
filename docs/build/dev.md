@@ -184,8 +184,11 @@ objects, and the patch's stub and link take ~0.4 s where they took
   the release's). On Linux a pack names the oldest glibc it runs on. The
   release's `SHA256SUMS` must verify against the key `ax upgrade` pins,
   the zip's sum match, its entries stay in the pack's folder, and it must
-  unpack to under 1 GB a file and 8 GB in all within 5 minutes; else ax
-  says why in one line (once per key) and builds them here. The sources
+  unpack to under 1 GB a file and 8 GB in all. The download takes what
+  time it takes while bytes come (its progress in the log, a cut
+  connection asked again from where it stopped) and is given up after
+  90 s with none; on any failure ax says why in one line (once per key;
+  an interrupted fetch is tried again) and builds them here. The sources
   are fetched first, the zip unpacked apart, then each unit moved in
   under cargo's lock; a unit already here stays. A unit's fingerprint
   holds the hash of its source's path in cargo's home, so each is made

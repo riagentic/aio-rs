@@ -41,17 +41,21 @@
 //! already there stays. The sources are fetched first and every file gets
 //! one modification time after them, so cargo finds no source newer than
 //! what was built from it. Each unit's fingerprint is made this machine's
-//! (its source in this cargo home: [`crate::fingerprint`]). Any failure
-//! (offline, no pack for this machine, a wrong sum, a bad signature, over
-//! [`WITHIN`]) is said in one line, once per key, and the build goes on
-//! locally; cargo stays the judge: a unit whose fingerprint doesn't match
-//! this machine's is rebuilt here.
+//! (its source in this cargo home: [`crate::fingerprint`]). The download
+//! takes what time it takes while bytes come (its progress in the log,
+//! a cut connection asked again from where it stopped); [`STALL`] with
+//! none gives it up. Any failure (offline, no pack for this machine, a
+//! wrong sum, a bad signature, a stall) is said in one line, once per key
+//! (an interrupted fetch is tried again), and the build goes on locally;
+//! cargo stays the judge: a unit whose fingerprint doesn't match this
+//! machine's is rebuilt here.
 //! On by default for an app on an aio-rs release; `AIORT_PREBUILT=0` turns
 //! it off, `AIORT_PREBUILT_URL` names another server, and `ax dev <app>
 //! --warm --pack <dir>` writes the packs.
 use std::collections::HashSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 /// The packs, each with the profile folders it fills.
@@ -72,8 +76,9 @@ pub const MAX_FILE: u64 = 1 << 30;
 /// All of them: at most this, and [`MAX_ENTRIES`] entries.
 pub const MAX_TOTAL: u64 = 8 << 30;
 const MAX_ENTRIES: usize = 100_000;
-/// A whole fetch (lists, archive, unpack): within this, else built here.
-pub const WITHIN: Duration = Duration::from_secs(300);
+/// A download with no byte for this long is given up, and built here:
+/// past the shell's own ask again from where it stopped (a minute).
+pub const STALL: Duration = Duration::from_secs(90);
 /// The build folder, in a build script's output packed: the folder it is
 /// unpacked into instead.
 const TARGET_MARK: &str = "/@aio-prebuilt-target@";
@@ -301,7 +306,6 @@ pub fn fetch(what: &str, meta: &serde_json::Value) -> Option<String> {
         return None;
     }
     _ = std::fs::create_dir_all(&mine);
-    _ = std::fs::write(&tried, url.as_bytes());
     // A download to wait for: the splash shows.
     crate::splash::busy();
     let started = std::time::Instant::now();
@@ -311,9 +315,13 @@ pub fn fetch(what: &str, meta: &serde_json::Value) -> Option<String> {
         .current_dir(&workspace)
         .stdout(std::process::Stdio::null())
         .spawn();
-    let get = move |name: &str, to: &Path, cap: u64| download(&format!("{url}/{name}"), to, cap);
+    let server = url.clone();
+    let get = move |name: &str, to: &Path, cap: u64, p: &Progress| download(&format!("{server}/{name}"), to, cap, p);
     let before = move || _ = sources.map(|mut c| c.wait());
-    match fetch_within(get, before, &k, &trusted, &target, profiles, WITHIN) {
+    let got = fetch_within(get, before, &k, &trusted, &target, profiles, STALL);
+    // Once a fetch ended (an interrupted one is tried again).
+    _ = std::fs::write(&tried, url.as_bytes());
+    match got {
         Ok(n) => Some(format!(
             "ax: prebuilt aio-rs for {what} ({n} files) fetched and checked in {:.1} s",
             started.elapsed().as_secs_f64()
@@ -322,12 +330,15 @@ pub fn fetch(what: &str, meta: &serde_json::Value) -> Option<String> {
     }
 }
 
-/// `url` into `to`, at most `cap` bytes: its SHA-256.
-fn download(url: &str, to: &Path, cap: u64) -> Result<String, String> {
-    let mut over = false;
+/// `url` into `to`, at most `cap` bytes, its bytes counted into `p` (only
+/// past the furthest it got: a host that sends it again from the start
+/// makes no progress) and stopped when `p` says: its SHA-256.
+fn download(url: &str, to: &Path, cap: u64, p: &Progress) -> Result<String, String> {
+    let (mut over, mut last) = (false, 0);
     let got = aio_shell::runtime::download(url, to, &mut |n, _| {
-        over = n > cap;
-        !over
+        p.got.fetch_add(n.saturating_sub(last), Ordering::Relaxed);
+        (over, last) = (n > cap, last.max(n));
+        !over && !p.stop.load(Ordering::Relaxed)
     });
     match got {
         _ if over => Err(format!("{url}: over {} MB", cap >> 20)),
@@ -335,44 +346,76 @@ fn download(url: &str, to: &Path, cap: u64) -> Result<String, String> {
     }
 }
 
-/// A downloader: (file name, where to, at most bytes) → its SHA-256.
-type Get = dyn Fn(&str, &Path, u64) -> Result<String, String> + Send;
+/// A fetch's downloads: the bytes they got so far, whether to stop them,
+/// whether they are done.
+#[derive(Default)]
+struct Progress {
+    got: AtomicU64,
+    stop: AtomicBool,
+    done: AtomicBool,
+}
+
+/// A downloader: (file name, where to, at most bytes, its progress) → its SHA-256.
+type Get = dyn Fn(&str, &Path, u64, &Progress) -> Result<String, String> + Send;
 
 /// The pack for key `k` ([`staged`]), then `before` (the sources
-/// fetched), then moved into `target`, within `within`: past it, the build
-/// goes on here (the download, left behind, cleans up after itself when it
-/// ends).
+/// fetched), then moved into `target`. A download with no byte for `stall`
+/// is stopped and the build goes on here (the stage, left behind, goes
+/// when it ends).
 fn fetch_within(
-    get: impl Fn(&str, &Path, u64) -> Result<String, String> + Send + 'static,
+    get: impl Fn(&str, &Path, u64, &Progress) -> Result<String, String> + Send + 'static,
     before: impl FnOnce() + Send + 'static,
     k: &str,
     trusted: &str,
     target: &Path,
     profiles: &'static [&'static str],
-    within: Duration,
+    stall: Duration,
 ) -> Result<usize, String> {
     let mine = target.join("aio").join("prebuilt");
     let stage = Scratch::new(&mine, "stage")?;
     let (tx, rx) = std::sync::mpsc::channel();
     let (k2, trusted, at, into) = (k.to_string(), trusted.to_string(), stage.0.clone(), target.to_path_buf());
+    let p = std::sync::Arc::new(Progress::default());
+    let p2 = p.clone();
     std::thread::spawn(move || {
-        let staged = staged(&get, &k2, &trusted, &at, &into, profiles);
+        let staged = staged(&get, &k2, &trusted, &at, &into, profiles, &p2);
+        p2.done.store(true, Ordering::Relaxed);
         before();
-        // Past `within` nobody listens: the stage goes with the thread.
+        // Past a stall nobody listens: the stage goes with the thread.
         _ = tx.send((staged, stage));
     });
-    match rx.recv_timeout(within) {
-        Ok((staged, stage)) => staged.and_then(|_| install(&stage.0, target, profiles)),
-        Err(_) => Err(format!("not fetched within {} s", within.as_secs())),
+    let (mut seen, mut since) = (0, std::time::Instant::now());
+    loop {
+        match rx.recv_timeout(stall.min(Duration::from_millis(250))) {
+            Ok((staged, stage)) => return staged.and_then(|_| install(&stage.0, target, profiles)),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return Err("the fetch ended".into()),
+            Err(_) if p.done.load(Ordering::Relaxed) => {}
+            Err(_) => match p.got.load(Ordering::Relaxed) {
+                got if got != seen => (seen, since) = (got, std::time::Instant::now()),
+                _ if since.elapsed() >= stall => {
+                    p.stop.store(true, Ordering::Relaxed);
+                    return Err(format!("no byte came for {} s", stall.as_secs()));
+                }
+                _ => {}
+            },
+        }
     }
 }
 
 /// The release's lists, checked, then its pack for key `k`, checked,
 /// unpacked into `stage` for build folder `target`: how many files.
-fn staged(get: &Get, k: &str, trusted: &str, stage: &Path, target: &Path, profiles: &[&str]) -> Result<usize, String> {
+fn staged(
+    get: &Get,
+    k: &str,
+    trusted: &str,
+    stage: &Path,
+    target: &Path,
+    profiles: &[&str],
+    p: &Progress,
+) -> Result<usize, String> {
     let list = |name: &str| -> Result<String, String> {
         let to = stage.join(name);
-        get(name, &to, MAX_LIST)?;
+        get(name, &to, MAX_LIST, p)?;
         std::fs::read_to_string(&to).map_err(|e| format!("{name}: {e}"))
     };
     let sums = list("SHA256SUMS")?;
@@ -382,7 +425,7 @@ fn staged(get: &Get, k: &str, trusted: &str, stage: &Path, target: &Path, profil
     }
     let (zip_name, want) = listed(&sums, k, glibc())?;
     let zip = stage.join(&zip_name);
-    let got = get(&zip_name, &zip, MAX_ZIP)?;
+    let got = get(&zip_name, &zip, MAX_ZIP, p)?;
     if got != want {
         return Err(format!("{zip_name}: its SHA-256 is {got}, SHA256SUMS says {want}"));
     }
@@ -1060,9 +1103,9 @@ dependencies = ["syn 2.0.1"]
     }
 
     /// A downloader of the files in `dir`, held to its caps.
-    fn from(dir: &Path) -> impl Fn(&str, &Path, u64) -> Result<String, String> + Send + 'static {
+    fn from(dir: &Path) -> impl Fn(&str, &Path, u64, &Progress) -> Result<String, String> + Send + 'static {
         let dir = dir.to_path_buf();
-        move |name: &str, to: &Path, cap: u64| {
+        move |name: &str, to: &Path, cap: u64, _: &Progress| {
             let bytes = std::fs::read(dir.join(name)).map_err(|e| format!("{name}: {e}"))?;
             if bytes.len() as u64 > cap {
                 return Err(format!("{name}: over the cap"));
@@ -1091,7 +1134,7 @@ dependencies = ["syn 2.0.1"]
         let include = format!("cargo:include={CARGO_MARK}/registry/src/s\n");
         let good: [(&str, &[u8]); 4] =
             [(&lib, b"rlib"), (&fp, b"fp"), (&out, mark.as_bytes()), (&said, include.as_bytes())];
-        let fetch = |dir: &Path, key: &str| fetch_within(from(dir), || {}, "k", key, &target, &["desktop-dev"], WITHIN);
+        let fetch = |dir: &Path, key: &str| fetch_within(from(dir), || {}, "k", key, &target, &["desktop-dev"], STALL);
         // Refused: an entry outside the build's folders, a list not signed by the key, a wrong sum.
         served(&server.join("bad"), "k", &[(&lib, b"rlib"), ("desktop-dev/bin/evil", b"x")], &pkcs8);
         assert!(fetch(&server.join("bad"), &public).unwrap_err().contains("refused whole"));
@@ -1122,16 +1165,30 @@ dependencies = ["syn 2.0.1"]
     }
 
     #[test]
-    fn a_fetch_past_its_time_or_its_size_builds_here() {
+    fn a_fetch_stalled_or_past_its_size_builds_here() {
         let d = tempfile::tempdir().unwrap();
         let target = d.path().join("target");
-        let slow = |_: &str, _: &Path, _: u64| -> Result<String, String> {
-            std::thread::sleep(Duration::from_millis(500));
-            Err("late".into())
+        // Slow but coming: waited for, past the stall time many times over.
+        let slow = |_: &str, _: &Path, _: u64, p: &Progress| -> Result<String, String> {
+            for _ in 0..8 {
+                std::thread::sleep(Duration::from_millis(40));
+                p.got.fetch_add(1, Ordering::Relaxed);
+            }
+            Err("slow, ended".into())
         };
-        let late = fetch_within(slow, || {}, "k", "ed25519:x", &target, &["desktop-dev"], Duration::from_millis(50));
-        assert!(late.unwrap_err().contains("within"));
-        std::thread::sleep(Duration::from_millis(700));
+        let slow = fetch_within(slow, || {}, "k", "ed25519:x", &target, &["desktop-dev"], Duration::from_millis(100));
+        assert_eq!(slow.unwrap_err(), "slow, ended", "waited for to its end");
+        // Nothing coming: stopped, said.
+        let stalled = |_: &str, _: &Path, _: u64, p: &Progress| -> Result<String, String> {
+            while !p.stop.load(Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err("stopped".into())
+        };
+        let late =
+            fetch_within(stalled, || {}, "k", "ed25519:x", &target, &["desktop-dev"], Duration::from_millis(100));
+        assert!(late.unwrap_err().contains("no byte came"));
+        std::thread::sleep(Duration::from_millis(300));
         assert!(left(&target).is_empty(), "its stage went with it: {:?}", left(&target));
         // A zip bomb: a file that unpacks past the cap, whatever its header says.
         let zip = d.path().join("bomb.zip");

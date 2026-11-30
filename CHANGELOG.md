@@ -669,6 +669,11 @@ version may break things.
   surface` says it (aio's `am trigger` answers with the fresh surface): an
   agent acts and sees in one call ([ax](docs/clients/ax.md#ax-trigger)).
 
+- A prebuilt download is no longer given up after 5 minutes: it takes
+  what time it takes while bytes come (its progress in the log every
+  10%, a cut connection asked again from where it stopped) and is given
+  up after 90 s with none. A fetch cut short by ending ax is tried again
+  on the next build.
 - A synced copy keeps up to 5000 calls waiting for the server
   (`PENDING_MAX`, was 500, as aio's; the JS client's too), and a long
   queue no longer slows each call: a call made offline is shown from what
