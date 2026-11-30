@@ -1025,6 +1025,11 @@ version may break things.
 
 ### Fixed
 
+- `ax build` and `ax release` on Windows with Rust's MSVC toolchain no
+  longer need MinGW's `windres` for the exe's icon: ax writes the
+  resource file itself (`rc`'s `.res`), which MSVC's linker takes as it
+  is. A cross build from Linux, or a MinGW toolchain, still uses
+  `windres`.
 - A page's synced copy (`aio::sync::Remote` in the web build) ignored
   `[client] retention`: its full queue always refused. It keeps the same
   rule as a native copy now (one function decides for both), with the

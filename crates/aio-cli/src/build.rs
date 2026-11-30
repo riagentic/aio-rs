@@ -794,7 +794,9 @@ fn compile(
     let exe_icon = exe_icon
         .map(|ico| {
             let dir = target.join("aio").join(format!("{}-exe-icon-{}", app.id, p.arch));
-            crate::icon::exe_icon_object(&ico, &dir, p.arch)
+            // Built here by MSVC's toolchain: its linker takes a resource file.
+            let msvc = cross.is_none() && crate::dev::host_triple().ends_with("-msvc");
+            crate::icon::exe_icon_object(&ico, &dir, p.arch, msvc)
         })
         .transpose()?;
     if app.icon.is_none() {

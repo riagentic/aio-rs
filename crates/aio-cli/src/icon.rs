@@ -48,11 +48,17 @@ pub fn windres_for(arch: &str, windows_host: bool) -> String {
     }
 }
 
-/// An object file holding `ico` as an exe's icon (resource 1, the one
-/// Explorer and the taskbar show) for CPU `arch`, made in `dir` by
-/// [`windres_for`]; the exe's link takes it.
-pub fn exe_icon_object(ico: &[u8], dir: &Path, arch: &str) -> Result<PathBuf, String> {
+/// What carries `ico` as an exe's icon (resource 1, the one Explorer and
+/// the taskbar show) for CPU `arch`, made in `dir`; the exe's link takes
+/// it. For MSVC's linker (`msvc`) a resource file written here
+/// ([`ico_res`]), no tool needed; else an object made by [`windres_for`].
+pub fn exe_icon_object(ico: &[u8], dir: &Path, arch: &str, msvc: bool) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    if msvc {
+        let res = dir.join("app.res");
+        std::fs::write(&res, ico_res(ico)?).map_err(|e| e.to_string())?;
+        return Ok(res);
+    }
     std::fs::write(dir.join("app.ico"), ico).map_err(|e| e.to_string())?;
     std::fs::write(dir.join("app.rc"), "1 ICON \"app.ico\"\n").map_err(|e| e.to_string())?;
     let windres = windres_for(arch, cfg!(windows));
@@ -65,6 +71,47 @@ pub fn exe_icon_object(ico: &[u8], dir: &Path, arch: &str) -> Result<PathBuf, St
         return Err(format!("{windres}: {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
     Ok(dir.join("app-icon.o"))
+}
+
+/// `ico`'s images as a compiled resource file (`.res`, what `rc` makes of
+/// `1 ICON "app.ico"`): each image an `RT_ICON` numbered from 1, and
+/// `RT_GROUP_ICON` 1 naming them. Pure.
+pub fn ico_res(ico: &[u8]) -> Result<Vec<u8>, String> {
+    let bad = || "the exe's icon is not an .ico".to_string();
+    let at = |i: usize, n: usize| ico.get(i..i + n).ok_or_else(bad);
+    let int = |i: usize, n: usize| at(i, n).map(|b| b.iter().rev().fold(0usize, |v, x| v << 8 | usize::from(*x)));
+    if int(0, 2)? != 0 || int(2, 2)? != 1 {
+        return Err(bad());
+    }
+    let n = int(4, 2)?;
+    // A resource file opens with an empty entry.
+    let mut out = res_entry(0, 0, &[]);
+    let mut group: Vec<u8> = [0u16, 1, n as u16].iter().flat_map(|v| v.to_le_bytes()).collect();
+    for k in 0..n {
+        let e = 6 + 16 * k;
+        let id = k as u16 + 1;
+        out.extend(res_entry(3, id, at(int(e + 12, 4)?, int(e + 8, 4)?)?));
+        // The image's directory entry, its offset become its id.
+        group.extend(at(e, 12)?);
+        group.extend(id.to_le_bytes());
+    }
+    out.extend(res_entry(14, 1, &group));
+    Ok(out)
+}
+
+/// A `.res` entry: `data` as resource `id` of type `kind` (pure).
+fn res_entry(kind: u16, id: u16, data: &[u8]) -> Vec<u8> {
+    // Moveable and discardable (a group pure too), US English: as `rc`.
+    let (flags, lang): (u16, u16) = match kind {
+        0 => (0, 0),
+        14 => (0x1030, 0x0409),
+        _ => (0x1010, 0x0409),
+    };
+    let mut e = [data.len() as u32, 32].iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>();
+    e.extend([0xFFFF, kind, 0xFFFF, id, 0, 0, flags, lang, 0, 0, 0, 0].iter().flat_map(|v: &u16| v.to_le_bytes()));
+    e.extend(data);
+    e.resize(e.len().next_multiple_of(4), 0);
+    e
 }
 
 /// The `.icns` slots made of PNGs, each type and its pixel size (aio's
@@ -267,7 +314,7 @@ mod tests {
     }
 
     /// whether an `RT_GROUP_ICON` names them.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", all(windows, target_env = "msvc")))]
     fn exe_icons(exe: &[u8]) -> (Vec<Vec<u8>>, bool) {
         use object::LittleEndian as LE;
         use object::read::pe::{PeFile64, ResourceNameOrId};
@@ -295,7 +342,7 @@ mod tests {
     fn the_exe_wears_the_icon_every_image_byte_for_byte() {
         let d = tempfile::tempdir().unwrap();
         let pngs = [256, 48, 32, 16].map(|s| (s, icon_png("Notes", 61, s)));
-        let obj = exe_icon_object(&ico(&pngs), d.path(), "x86_64").unwrap();
+        let obj = exe_icon_object(&ico(&pngs), d.path(), "x86_64", false).unwrap();
         std::fs::write(d.path().join("main.c"), "int main(void) { return 0; }\n").unwrap();
         let st = Command::new("x86_64-w64-mingw32-gcc")
             .arg("main.c")
@@ -306,6 +353,47 @@ mod tests {
             .unwrap();
         assert!(st.success());
         let (images, group) = exe_icons(&std::fs::read(d.path().join("t.exe")).unwrap());
+        assert!(group, "one icon group names the images");
+        assert_eq!(images, pngs.map(|(_, p)| p).to_vec());
+    }
+
+    #[test]
+    fn a_resource_file_holds_each_image_and_the_group() {
+        let pngs = [48, 16].map(|s| (s, icon_png("Notes", 61, s)));
+        let res = ico_res(&ico(&pngs)).unwrap();
+        let int = |i: usize| u32::from_le_bytes(res[i..i + 4].try_into().unwrap()) as usize;
+        assert_eq!(res[..32], [&[0, 0, 0, 0, 32, 0, 0, 0, 0xFF, 0xFF, 0, 0, 0xFF, 0xFF, 0, 0][..], &[0; 16]].concat());
+        let mut at = 32;
+        let mut seen = vec![];
+        while at < res.len() {
+            let (size, kind, id) = (int(at), u16::from_le_bytes([res[at + 10], res[at + 11]]), res[at + 14]);
+            seen.push((kind, id, res[at + 32..at + 32 + size].to_vec()));
+            at += (32 + size).next_multiple_of(4);
+        }
+        assert_eq!(seen[0], (3, 1, pngs[0].1.clone()));
+        assert_eq!(seen[1], (3, 2, pngs[1].1.clone()));
+        let group = &seen[2].2;
+        assert_eq!((seen[2].0, seen[2].1, group[..6].to_vec()), (14, 1, vec![0, 0, 1, 0, 2, 0]));
+        assert_eq!((group[6], group[6 + 12], group[20], group[20 + 12]), (48, 1, 16, 2), "sizes and ids");
+        assert!(ico_res(b"not an icon").is_err());
+    }
+
+    /// MSVC's linker puts the written resource file in the exe as `rc`'s.
+    #[cfg(all(windows, target_env = "msvc"))]
+    #[test]
+    fn an_msvc_exe_wears_the_icon_with_no_resource_tool() {
+        let d = tempfile::tempdir().unwrap();
+        let pngs = [256, 48, 32, 16].map(|s| (s, icon_png("Notes", 61, s)));
+        let res = exe_icon_object(&ico(&pngs), d.path(), "x86_64", true).unwrap();
+        std::fs::write(d.path().join("main.rs"), "fn main() {}\n").unwrap();
+        let st = Command::new("rustc")
+            .arg("main.rs")
+            .arg(format!("-Clink-arg={}", res.display()))
+            .current_dir(d.path())
+            .status()
+            .unwrap();
+        assert!(st.success());
+        let (images, group) = exe_icons(&std::fs::read(d.path().join("main.exe")).unwrap());
         assert!(group, "one icon group names the images");
         assert_eq!(images, pngs.map(|(_, p)| p).to_vec());
     }
