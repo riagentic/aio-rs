@@ -46,6 +46,7 @@ mod places;
 mod platform;
 mod prebuilt;
 mod preview;
+mod profile;
 mod prune;
 mod record;
 mod release;
@@ -1729,6 +1730,21 @@ fn run(args: &[String]) -> Result<String, Fail> {
             let size = value("--size").map(shot::size).transpose()?;
             let at = reach(&t)?;
             shot::run(&out, (&at, window()?), (value("--selector"), has("--full"), size), base, tol, json)
+        }
+        ("profile", [app, secs @ ..]) if secs.len() <= 1 => {
+            let span = match secs.first() {
+                Some(s) => s
+                    .parse()
+                    .ok()
+                    .filter(|s: &f64| *s > 0.0 && s.is_finite())
+                    .map(std::time::Duration::from_secs_f64)
+                    .ok_or_else(|| usage(format!("{s}: seconds to profile, more than 0")))?,
+                None => std::time::Duration::from_secs(5),
+            };
+            let t = t(app)?;
+            let out = value("--out").map_or_else(|| profile::default_file(&t.id), PathBuf::from);
+            let at = reach(&t)?;
+            profile::run(&at, window()?, span, &out, json)
         }
         ("eval", [app, expr]) => {
             let at = reach(&t(app)?)?;

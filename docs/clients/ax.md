@@ -34,6 +34,7 @@ buttons ([below](#ax-ui-the-visual-app-manager)).
 | Is the running process the code on disk? | `ax doctor` |
 | Where does it keep its data? | `ax data` |
 | What does it cost (memory, bytes sent)? | `ax heap`, `ax metrics`, `ax cost` |
+| Which of the window's functions take its time? | `ax profile` |
 | Make the files a person installs | `ax build`, `ax release` |
 | Find what types can't check | `ax lint` |
 | Where does this code run: the server, the window, the page? | `ax where` |
@@ -1511,6 +1512,32 @@ fetch from the page's origin.
 ax eval notes 'getComputedStyle(document.body).backgroundColor'
 ax eval notes 'document.querySelectorAll("li").length'
 ```
+
+### `ax profile`
+
+```text
+ax profile <app> [secs] [--out file] [--cdp port] [--window n]
+```
+
+The window's JavaScript sampled for `secs` seconds (5 by default) by the
+DevTools protocol's `Profiler`, saved as a `.cpuprofile` (`--out`,
+default `<id>-<time>.cpuprofile`) that DevTools opens (Performance, load
+profile) as a flame chart, then said as the 20 functions that took the
+most time themselves, each with its script and line. An island's script
+is named where its `Island` was made, at the bundle's own lines
+([islands](../ui/islands.md#the-script)); a function sampled through
+several call paths is one row. `--json`: `{file, ms, idle_ms, top:
+[{function, at, self_ms}]}`.
+
+```sh
+ax profile game 10
+#  game-20261130-101500.cpuprofile (10.0 s, 71% idle; DevTools: Performance, load profile)
+#    self ms      %  function  (script:line)
+#     1840.2   18.4  drawMinimap  (aio-island/src/game.rs-L12.js:5145)
+```
+
+Under software rendering (a nested display) the page waits on the CPU's
+GL, so the idle share and the GPU's work aren't the machine's.
 
 ### `ax components`
 

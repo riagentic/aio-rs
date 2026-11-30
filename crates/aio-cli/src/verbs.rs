@@ -376,6 +376,17 @@ styles, a fetch from the page's origin;
 the window's DevTools protocol as for ax shot",
     ),
     v(
+        "profile",
+        "profile <app> [secs] [--out file] [--cdp port] [--window n]",
+        "the window's JavaScript sampled for secs seconds (default 5; CDP
+Profiler), saved as a .cpuprofile DevTools opens (Performance, load
+profile; --out, default <id>-<time>.cpuprofile), then the 20 functions
+that took the most time themselves, each with its script and line (an
+island's: aio-island/src/game.rs-L12.js:5145); --json: {file, ms,
+idle_ms, top: [{function, at, self_ms}]}; the window's DevTools protocol
+as for ax shot",
+    ),
+    v(
         "components",
         "components <app> [--renders] [--wait-client ms]",
         "the running app's mounted components, nested, each with its key,

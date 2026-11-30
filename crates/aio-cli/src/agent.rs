@@ -102,6 +102,7 @@ reproduce as a red test → fix → green; never widen a type or swallow an erro
    <app> (what shows, named as TestUi names it) · ax trigger <app> <path> click
    · ax expect-ui <app> <path> eq|contains <text> [--wait s] (TestUi's
    until_text, until_contains; present, absent) · ax shot <app>. No sleep.
+   Slow: ax profile <app> [secs] (top functions by self time, script:line).
 7. Reproduce as a red test, fix, green.
 NO: widen a type, delete an assertion, swallow an error, sleep-and-retry, pkill.",
     },

@@ -263,6 +263,12 @@ version may break things.
   char 91204, 455 ms)`, at most every 10 s with how many more came. A
   release watches nothing ([vitals](docs/debugging/production.md#vitals)).
 
+- `ax profile <app> [secs]`: the window's JavaScript sampled for `secs`
+  seconds (5 by default) by the DevTools protocol's `Profiler`, saved as a
+  `.cpuprofile` DevTools opens (`--out`), and said as the 20 functions
+  with the most self time, each with its script and line (an island's
+  `aio-island/…` name) ([ax](docs/clients/ax.md#ax-profile)).
+
 ### Changed
 
 - `aio::peer` is in every native build: an app that only calls other apps
