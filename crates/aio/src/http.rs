@@ -476,14 +476,14 @@ impl Reply {
             None => axum::body::Body::from(self.body),
         };
         b.body(body).unwrap_or_else(|e| {
-            eprintln!("[aio] http: a route's answer can't be sent: {e}");
+            eprintln!("WARN  [aio] http: a route's answer can't be sent: {e}");
             internal()
         })
     }
 }
 
 fn broken(why: &str) -> Reply {
-    eprintln!("[aio] http: {why}; answered 500");
+    eprintln!("ERROR [aio] http: {why}; answered 500");
     Reply::text("Internal Server Error").status(500)
 }
 
@@ -943,7 +943,7 @@ impl Http {
                 for f in [&theirs, &own] {
                     if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(l))).is_err() {
                         eprintln!(
-                            "[aio] an on_link hook panicked (link {} by {}); the others still hear",
+                            "WARN  [aio] an on_link hook panicked (link {} by {}); the others still hear",
                             l.from, l.user
                         );
                     }
@@ -1069,7 +1069,7 @@ impl Http {
 /// points elsewhere than meant is the likely mistake.
 fn warn_root(what: &str, dir: &Path) {
     if let Some(w) = root_problem(what, dir) {
-        eprintln!("[aio] http: {w}");
+        eprintln!("WARN  [aio] http: {w}");
     }
 }
 
@@ -1262,7 +1262,7 @@ impl axum::serve::Listener for Window {
                 Ok(s) => return (s, ()),
                 // Out of descriptors, say: said, and tried again (as axum's own).
                 Err(e) => {
-                    eprintln!("[aio] the window's route door: {e}");
+                    eprintln!("WARN  [aio] the window's route door: {e}");
                     tokio::time::sleep(std::time::Duration::from_secs(1)).await;
                 }
             }
@@ -1296,7 +1296,7 @@ fn warn_token_in_url() {
     static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if !SAID.swap(true, std::sync::atomic::Ordering::Relaxed) {
         eprintln!(
-            "[aio] security: the app key came in a URL (?token=): it leaks into browser history, proxy logs and \
+            "WARN  [aio] security: the app key came in a URL (?token=): it leaks into browser history, proxy logs and \
              Referer. Share links set a cookie and drop it; tools send Authorization: Bearer"
         );
     }
@@ -1372,7 +1372,7 @@ async fn answer_in(http: &Http, key: &Key, req: axum::extract::Request, ip: IpAd
         // A session, else a service's key beside the accounts.
         (Some(a), u, Some(t)) if !ok || public => {
             let (a, u) = (a.clone(), u.clone());
-            let who = move || match a.sliding(&t).inspect_err(|e| eprintln!("[aio] sync: {e}")).ok().flatten() {
+            let who = move || match a.sliding(&t).inspect_err(|e| eprintln!("WARN  [aio] sync: {e}")).ok().flatten() {
                 Some((s, renewed)) => Some((s, renewed.then(|| (t, a.policy().ttl_ms / 1000)))),
                 None => u?.who(&t).map(|s| (s, None)),
             };

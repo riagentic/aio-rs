@@ -450,7 +450,7 @@ fn kill_all(left: &[Arc<Group>]) -> Option<String> {
     }
     let names: Vec<String> = left.iter().map(|g| format!("{} (pid {})", g.name, g.pid)).collect();
     (!left.is_empty())
-        .then(|| format!("[aio] stopping: killed {} program(s) still running: {}", left.len(), names.join(", ")))
+        .then(|| format!("WARN  [aio] stopping: killed {} program(s) still running: {}", left.len(), names.join(", ")))
 }
 
 /// Unix: wait for `pid`, a child of this process, to exit, and leave it
@@ -597,7 +597,7 @@ impl Drop for Job {
 pub fn hide_console() {
     #[cfg(windows)]
     if let Err(e) = adopt_console() {
-        eprintln!("[aio] no hidden console ({e}): a console program this app starts may open a window");
+        eprintln!("WARN  [aio] no hidden console ({e}): a console program this app starts may open a window");
     }
 }
 
@@ -825,7 +825,7 @@ mod tests {
         let t0 = std::time::Instant::now();
         let said = kill_all(&mine).unwrap();
         assert!(t0.elapsed() < Duration::from_secs(1), "a tree that ends on its TERM is not waited for its grace");
-        assert_eq!(said, format!("[aio] stopping: killed 1 program(s) still running: sleep (pid {pid})"));
+        assert_eq!(said, format!("WARN  [aio] stopping: killed 1 program(s) still running: sleep (pid {pid})"));
         assert_eq!(kill_all(&[]), None);
         let st = tokio::time::timeout(Duration::from_secs(5), c.wait()).await.unwrap().unwrap();
         assert!(!st.success());

@@ -683,7 +683,7 @@ pub fn painted(line: &str) -> std::borrow::Cow<'_, str> {
 /// numbered, so patches in a row are never collapsed into one line (pure).
 #[doc(hidden)]
 pub fn hot_patched(n: u64, functions: usize) -> String {
-    format!("[aio] hot-patch {n} applied ({functions} functions)")
+    format!("INFO  [aio] hot-patch {n} applied ({functions} functions)")
 }
 
 /// The same line many times in a row: written once, then how often again.
@@ -733,8 +733,9 @@ impl Tally {
     /// The log's last line, when there is anything to count.
     fn said(&self) -> Option<String> {
         let n = |k: u64, w: &str| format!("{k} {w}{}", if k == 1 { "" } else { "s" });
-        (self.errors + self.warnings > 0)
-            .then(|| format!("[aio] log closed: {}, {} this run", n(self.errors, "error"), n(self.warnings, "warning")))
+        (self.errors + self.warnings > 0).then(|| {
+            format!("INFO  [aio] log closed: {}, {} this run", n(self.errors, "error"), n(self.warnings, "warning"))
+        })
     }
 }
 
@@ -1163,7 +1164,7 @@ mod tests {
         let mut r = Repeats::default();
         let out: Vec<String> = (1..=5).flat_map(|n| r.next(hot_patched(n, 7179))).collect();
         assert_eq!(out.len(), 5, "{out:?}");
-        assert_eq!(out[4], "[aio] hot-patch 5 applied (7179 functions)");
+        assert_eq!(out[4], "INFO  [aio] hot-patch 5 applied (7179 functions)");
         assert_eq!(r.end(), None, "nothing held back");
     }
 
@@ -1174,7 +1175,7 @@ mod tests {
         for l in ["ERROR [app] x", "WARN  [net] y", "WARN  [net] z", "INFO  [app] ERROR in text", "[aio] ok"] {
             t.count(l);
         }
-        assert_eq!(t.said().unwrap(), "[aio] log closed: 1 error, 2 warnings this run");
+        assert_eq!(t.said().unwrap(), "INFO  [aio] log closed: 1 error, 2 warnings this run");
     }
 
     #[test]

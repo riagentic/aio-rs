@@ -503,10 +503,10 @@ pub async fn session<T: Cell>(
                             }
                         }
                         cmd if !travels(&seer.role) => {
-                            eprintln!("[aio] aio page: time travel {cmd:?} refused for {who}: it moves the state for everyone (the local door's tools and admins only)");
+                            eprintln!("WARN  [aio] aio page: time travel {cmd:?} refused for {who}: it moves the state for everyone (the local door's tools and admins only)");
                         }
                         cmd => match tt_ask(cmd) {
-                            None => eprintln!("[aio] aio page: unknown time travel {cmd:?} dropped"),
+                            None => eprintln!("WARN  [aio] aio page: unknown time travel {cmd:?} dropped"),
                             Some(ask) => {
                                 // A link that drives it is shown what it did, unless it said otherwise.
                                 tt_sub.get_or_insert(true);
@@ -516,7 +516,7 @@ pub async fn session<T: Cell>(
                                 catch_up(&mut w, &mut view, &mut others, &h, &seer, &subs, &mut pushes, limits.full_state_percent).await?;
                                 match r {
                                     Ok(tt) => send_ax(&mut w, &tt).await?,
-                                    Err(e) => eprintln!("[aio] aio page: time travel {cmd:?}: {e}"),
+                                    Err(e) => eprintln!("WARN  [aio] aio page: time travel {cmd:?}: {e}"),
                                 }
                             }
                         },
@@ -545,7 +545,7 @@ pub async fn session<T: Cell>(
                         crate::health::client_says(link, &who, &Value::Array(down.values().cloned().collect()));
                     },
                     "sfn" => match sfn(d) {
-                        None => eprintln!("[aio] aio page: an invalid sfn frame was dropped"),
+                        None => eprintln!("WARN  [aio] aio page: an invalid sfn frame was dropped"),
                         Some((cid, name)) => {
                             let (held, c) = (held_tx.clone(), cid.clone());
                             let tell = move |hold| _ = held.send(enc("sfnh", json!({ "cid": c, "hold": hold })));

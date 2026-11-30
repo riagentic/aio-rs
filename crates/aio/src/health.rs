@@ -64,7 +64,7 @@ fn bump(name: &str, error: &str, at_once: bool) -> bool {
     };
     if escalate {
         let why = if at_once { String::new() } else { format!(" ({n} failures in a row)") };
-        eprintln!("[aio] {name} is degraded{why}: {error}");
+        eprintln!("WARN  [aio] {name} is degraded{why}: {error}");
     }
     escalate
 }
@@ -75,7 +75,7 @@ pub fn ok(name: &str) {
     if e.failures >= after(name) {
         let secs = (now_ms() - e.since) / 1000;
         let line = format!("{name} recovered ({secs} s after it began failing)");
-        eprintln!("[aio] {line}");
+        eprintln!("INFO  [aio] {line}");
         crate::report::say(&format!("degraded-recovered:{name}"), &line, crate::report::Severity::Info);
     }
 }
@@ -308,7 +308,10 @@ pub fn client_says(link: u64, who: &str, down: &Value) {
     let mut all = CLIENTS.lock().unwrap_or_else(|e| e.into_inner());
     let old = all.remove(&link).unwrap_or_default();
     for (name, e) in rows.iter().filter(|(n, _)| !old.contains_key(*n)) {
-        eprintln!("[aio] a client ({who}) says its {name} is degraded ({} failures): {}", e.failures, e.last_error);
+        eprintln!(
+            "WARN  [aio] a client ({who}) says its {name} is degraded ({} failures): {}",
+            e.failures, e.last_error
+        );
     }
     if !rows.is_empty() {
         all.insert(link, rows);
@@ -719,7 +722,7 @@ pub fn start(data: &Path, limits: crate::config::Memory, config: Value) {
                         cells.iter().take(3).map(|(c, n)| format!("{c} {}", crate::fmt::bytes(*n))).collect();
                     what += &format!("; cells: {}", say.join(", "));
                 }
-                eprintln!("[aio] memory is {}: {what}", m.word());
+                eprintln!("WARN  [aio] memory is {}: {what}", m.word());
                 crate::report::problem(&format!("memory:{}", m.word()), &what);
             }
             said = m;
@@ -739,14 +742,14 @@ pub fn start(data: &Path, limits: crate::config::Memory, config: Value) {
                 return;
             }
             if let Err(e) = save(&file, &d) {
-                eprintln!("[aio] health.json not written: {e}");
+                eprintln!("WARN  [aio] health.json not written: {e}");
             }
             drop(f);
             std::thread::sleep(limits.every);
         }
     });
     if let Err(e) = spawned {
-        eprintln!("[aio] no health monitor: {e}");
+        eprintln!("WARN  [aio] no health monitor: {e}");
     }
 }
 
@@ -936,7 +939,7 @@ pub fn watch(rt: tokio::runtime::Handle) {
         }
     });
     if let Err(e) = spawned {
-        eprintln!("[aio] no freeze watch: {e}");
+        eprintln!("WARN  [aio] no freeze watch: {e}");
     }
 }
 

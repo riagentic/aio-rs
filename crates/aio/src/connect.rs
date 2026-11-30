@@ -291,7 +291,10 @@ pub(crate) async fn pinned(link: crate::sync::Link, strict: bool, data: &Path) -
     }
     match crate::pairing::reprove(&link.addr, &link.token).await {
         Ok(root) => {
-            eprintln!("[aio] {}'s certificate changed and it proved it holds the app's key: pinned again", link.addr);
+            eprintln!(
+                "WARN  [aio] {}'s certificate changed and it proved it holds the app's key: pinned again",
+                link.addr
+            );
             let link = crate::sync::Link { root: Some(root), ..link };
             keep(data, link.clone())?;
             Ok(link)

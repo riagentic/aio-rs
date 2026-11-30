@@ -341,7 +341,7 @@ fn told_recovered(cell: &str, r: &Recovered) {
     let hooks = ON_RECOVERED.read().unwrap_or_else(|e| e.into_inner()).clone();
     for f in hooks {
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(cell, r))).is_err() {
-            eprintln!("[aio] an on_recovered hook panicked on {cell}; the boot goes on");
+            eprintln!("WARN  [aio] an on_recovered hook panicked on {cell}; the boot goes on");
         }
     }
 }
@@ -377,7 +377,7 @@ pub(crate) fn sweep(path: &Path) {
         (crate::paths::parent(path), path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
     for f in [format!(".{name}.good.tmp"), format!("{name}.good.tmp"), format!("{name}.restoring")] {
         if std::fs::remove_file(dir.join(&f)).is_ok() {
-            eprintln!("[aio] storage: removed {f}, left by a crash");
+            eprintln!("INFO  [aio] storage: removed {f}, left by a crash");
         }
     }
     crate::paths::sweep(dir);
@@ -436,7 +436,7 @@ pub(crate) fn recover(path: &Path, why: String) -> Result<Recovered, Error> {
         .unwrap_or_default();
     crate::paths::sync_dir(crate::paths::parent(path)).map_err(|e| Error(e.to_string()))?;
     eprintln!(
-        "[aio] storage: {} was damaged ({why}); it is kept as {} and the app runs on its good copy: changes after it are lost",
+        "ERROR [aio] storage: {} was damaged ({why}); it is kept as {} and the app runs on its good copy: changes after it are lost",
         path.display(),
         quarantined.display()
     );
@@ -523,7 +523,7 @@ pub(crate) fn snapshot_every(path: &Path, every: std::time::Duration) -> bool {
                 .map_err(|e| Error(e.to_string()))
                 .and_then(|db| make_good(&db, &path));
             if let Err(e) = made {
-                eprintln!("[aio] storage: {}: {e}", path.display());
+                eprintln!("WARN  [aio] storage: {}: {e}", path.display());
             }
         }
     };
@@ -533,7 +533,7 @@ pub(crate) fn snapshot_every(path: &Path, every: std::time::Duration) -> bool {
             true
         }
         Err(e) => {
-            eprintln!("[aio] storage: no thread for snapshots: {e}");
+            eprintln!("WARN  [aio] storage: no thread for snapshots: {e}");
             false
         }
     }
@@ -937,7 +937,7 @@ fn decode(k: &Kind, text: &str, v: u32) -> Result<St, Error> {
         // fields go, as aio's restore merge drops them, said; the rest is ours.
         if !lost.is_empty() && downgraded.is_some() {
             eprintln!(
-                "[aio] {}: an older build ran on this data and wrote fields this build doesn't declare ({}); they are dropped, as aio drops them",
+                "WARN  [aio] {}: an older build ran on this data and wrote fields this build doesn't declare ({}); they are dropped, as aio drops them",
                 k.id,
                 lost.join(", ")
             );
@@ -1168,7 +1168,7 @@ fn snapshot(st: &dyn AnyCell, exact: bool) -> Result<Option<String>, Error> {
 fn repaired(st: St) -> St {
     let keep = st.clone();
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| st.restore())).unwrap_or_else(|_| {
-        eprintln!("[aio] {}: `restore` panicked; the state stays as saved", keep.kind().id);
+        eprintln!("WARN  [aio] {}: `restore` panicked; the state stays as saved", keep.kind().id);
         keep
     })
 }
@@ -1181,7 +1181,7 @@ fn restored(st: &St) -> Result<St, Error> {
         Ok(Some(v)) => unshaped(st.kind(), v)?,
         Ok(None) => st.dup(),
         Err(e) => {
-            eprintln!("[aio] {e}; the state boots as it is");
+            eprintln!("WARN  [aio] {e}; the state boots as it is");
             st.dup()
         }
     }))
@@ -1269,7 +1269,7 @@ pub(crate) fn machine_ok(k: &Kind) -> Result<(), Error> {
     let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
     if !ends.is_empty() && !said.contains(&k.id) {
         said.push(k.id);
-        eprintln!("[aio] {}: its machine can't leave {} (an end state?)", k.id, ends.join(", "));
+        eprintln!("WARN  [aio] {}: its machine can't leave {} (an end state?)", k.id, ends.join(", "));
     }
     Ok(())
 }
@@ -1681,7 +1681,7 @@ impl Core {
         };
         let ahead = base.filter(|(_, v, _)| *v > k.version).map(|(_, v, text)| {
             eprintln!(
-                "[aio] {}: its data is from a newer build (v{v} > v{}): it boots, and keeps that build's fields it doesn't declare; fields it declares may be misread. Roll forward, or give this build a version past v{v} with a `migrate` that converts it down",
+                "WARN  [aio] {}: its data is from a newer build (v{v} > v{}): it boots, and keeps that build's fields it doesn't declare; fields it declares may be misread. Roll forward, or give this build a version past v{v} with a `migrate` that converts it down",
                 k.id,
                 k.version
             );
@@ -1693,7 +1693,7 @@ impl Core {
             Ok(()) => None,
             Err(e) if QUARANTINE.load(std::sync::atomic::Ordering::Relaxed) => {
                 eprintln!(
-                    "[aio] {}: QUARANTINED: {e}. It runs at its last snapshot (event {from}) and refuses calls; its \
+                    "ERROR [aio] {}: QUARANTINED: {e}. It runs at its last snapshot (event {from}) and refuses calls; its \
                      log and snapshot are kept as they are for a fixed build: fix the method or the version, and start again",
                     k.id
                 );
@@ -1709,7 +1709,7 @@ impl Core {
             Some(r) => {
                 let keep = back.clone();
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| back.recovered(r))).unwrap_or_else(|_| {
-                    eprintln!("[aio] {}: `recovered` panicked; the good copy's state boots", k.id);
+                    eprintln!("WARN  [aio] {}: `recovered` panicked; the good copy's state boots", k.id);
                     keep
                 })
             }
@@ -1755,7 +1755,7 @@ impl Core {
         if (migrated || last > from)
             && let Err(e) = s.snap(true)
         {
-            eprintln!("[aio] {}: snapshot at boot failed: {e}", k.id);
+            eprintln!("WARN  [aio] {}: snapshot at boot failed: {e}", k.id);
         }
         // aio's data differs (the first open, or aio ran since): a new event,
         // so the history before it stays. Repaired as its replay will be.
@@ -1832,7 +1832,7 @@ impl Core {
             match j {
                 crate::compat::data::Journaled::Skip { why, .. } => {
                     if let Some(why) = why {
-                        eprintln!("[aio] {}: {why}", k.id);
+                        eprintln!("WARN  [aio] {}: {why}", k.id);
                     }
                 }
                 crate::compat::data::Journaled::Call { seq, method, args, by, at } => {
@@ -1857,7 +1857,7 @@ impl Core {
         }
         drop(c);
         let calls = tail.iter().filter(|j| matches!(j, crate::compat::data::Journaled::Call { .. })).count();
-        eprintln!("[aio] {}: replayed {calls} calls of aio's journal (up to entry {last})", k.id);
+        eprintln!("INFO  [aio] {}: replayed {calls} calls of aio's journal (up to entry {last})", k.id);
         Ok(())
     }
 
@@ -2179,7 +2179,7 @@ impl Core {
             Some(d) if !d.is_zero() => Some(d),
             _ => {
                 if let Err(e) = self.flush_with(weighed) {
-                    eprintln!("[aio] {}: a held run could not be saved: {e}", k.id);
+                    eprintln!("ERROR [aio] {}: a held run could not be saved: {e}", k.id);
                     return Some(self.coalesce.max(PERSIST_DEBOUNCE));
                 }
                 None
@@ -2193,12 +2193,12 @@ impl Core {
     pub(crate) fn close(&mut self) {
         let k = self.kind;
         if let Err(e) = self.flush() {
-            eprintln!("[aio] {}: a held run could not be saved at close: {e}", k.id);
+            eprintln!("ERROR [aio] {}: a held run could not be saved at close: {e}", k.id);
         }
         if self.unsnapped > 0
             && let Err(e) = self.snap(false)
         {
-            eprintln!("[aio] {}: snapshot at close failed: {e}", k.id);
+            eprintln!("WARN  [aio] {}: snapshot at close failed: {e}", k.id);
         }
     }
 
@@ -2291,7 +2291,10 @@ impl Core {
         if let Some((path, id)) = &self.file
             && file_id(path) != Some(*id)
         {
-            eprintln!("[aio] storage: {} was deleted or replaced while the app ran; refusing writes", path.display());
+            eprintln!(
+                "ERROR [aio] storage: {} was deleted or replaced while the app ran; refusing writes",
+                path.display()
+            );
             crate::reject!(
                 "storage: {} was deleted or replaced while the app ran; nothing more can be saved: restart the app",
                 path.display()
@@ -2310,7 +2313,7 @@ impl Core {
                 .map_err(db)?;
         if newer {
             eprintln!(
-                "[aio] storage: another writer added to {}'s log after event {}; refusing writes",
+                "ERROR [aio] storage: another writer added to {}'s log after event {}; refusing writes",
                 k.id, self.seq
             );
             crate::reject!("storage: something else wrote to this app's data; restart the app to see it");
@@ -2391,10 +2394,10 @@ impl Core {
         if before / SNAP_EVERY != self.unsnapped / SNAP_EVERY {
             if let Err(e) = self.snap(true) {
                 // The log already holds the event; the next boot replays it.
-                eprintln!("[aio] {}: snapshot failed: {e}", k.id);
+                eprintln!("WARN  [aio] {}: snapshot failed: {e}", k.id);
             }
             if let Err(e) = self.fold_kept() {
-                eprintln!("[aio] {}: [history] keep: folding failed: {e}", k.id);
+                eprintln!("WARN  [aio] {}: [history] keep: folding failed: {e}", k.id);
             }
         }
         Ok(())
@@ -2544,7 +2547,7 @@ impl Core {
             }
             let by = By::Schedule(d.key.clone());
             if let Err(e) = self.run(&by, &d.method, d.args.clone(), now, Some(d)) {
-                eprintln!("[aio] {}: schedule `{}` ({}) refused: {e}", k.id, d.key, d.method);
+                eprintln!("WARN  [aio] {}: schedule `{}` ({}) refused: {e}", k.id, d.key, d.method);
                 rearm(&self.db.conn(), k.id, d, now)?;
             }
         }
@@ -3111,7 +3114,7 @@ const PANIC_STATE: usize = 2000;
 /// characters; a cell with `#[redact]` methods keeps its state to itself.
 pub(crate) fn panicked(method: &str, why: &str, n: usize, state: &dyn AnyCell) -> String {
     let k = state.kind();
-    let line = format!("[aio] {}.{method} panicked: {why} ({n} within a minute)", k.id);
+    let line = format!("ERROR [aio] {}.{method} panicked: {why} ({n} within a minute)", k.id);
     if !crate::DEV_BUILD || !k.redacted.is_empty() {
         return line;
     }
@@ -3371,14 +3374,14 @@ mod tests {
         let mut c = Cursor { rows: vec!["a link with token=0123456789abcdef".into()], at: 3 };
         let said = panicked("add", "boom", 1, &c);
         assert!(
-            said.starts_with("[aio] cursor.add panicked: boom (1 within a minute)\n  the state it ran on: {"),
+            said.starts_with("ERROR [aio] cursor.add panicked: boom (1 within a minute)\n  the state it ran on: {"),
             "{said}"
         );
         assert!(said.contains("\"at\":3") && !said.contains("0123456789"), "masked: {said}");
         c.rows = vec!["x".repeat(5000)];
         assert!(panicked("add", "boom", 1, &c).ends_with("…"), "bounded");
         let v = Vault { pin: "1234".into() };
-        assert_eq!(panicked("set", "boom", 1, &v), "[aio] vault.set panicked: boom (1 within a minute)");
+        assert_eq!(panicked("set", "boom", 1, &v), "ERROR [aio] vault.set panicked: boom (1 within a minute)");
     }
 
     #[crate::cell(id = "vault")]

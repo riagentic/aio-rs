@@ -238,7 +238,7 @@ pub fn compose(
     check(&cells.ids(), &plugins)?;
     let (mut cells, mut http) = (cells, http);
     for mut p in plugins {
-        eprintln!("[aio] plugin {}: cells {}", p.name, p.cells.ids().join(", "));
+        eprintln!("INFO  [aio] plugin {}: cells {}", p.name, p.cells.ids().join(", "));
         http = http.under(std::mem::take(&mut p.http));
         cells = p.join(cells);
     }

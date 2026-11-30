@@ -199,7 +199,7 @@ impl Users {
         let tokens: Vec<(String, (String, String))> = tokens.into_iter().collect();
         for (_, (user, _)) in tokens.iter().filter(|(t, _)| crate::config::weak_token(t)) {
             eprintln!(
-                "[aio] security: the token of user {user:?} is weak (under 16 characters or ~80 bits): it is \
+                "WARN  [aio] security: the token of user {user:?} is weak (under 16 characters or ~80 bits): it is \
                  guessable at network speed. Use 32 random characters (openssl rand -base64 24)"
             );
         }
@@ -244,7 +244,7 @@ impl Users {
                 then.as_ref().and_then(|u| u.who(t)).map(|s| Known { user: s.user, role: s.role, extra: s.extra })
             }
             Err(e) => {
-                eprintln!("[aio] sync: {e}");
+                eprintln!("WARN  [aio] sync: {e}");
                 None
             }
         };
@@ -455,7 +455,9 @@ impl Auth {
                 [max],
             ))?;
             if gone > 0 {
-                eprintln!("[aio] auth: {gone} session(s) over max_sessions ({max}) ended; each user keeps the newest");
+                eprintln!(
+                    "INFO  [aio] auth: {gone} session(s) over max_sessions ({max}) ended; each user keeps the newest"
+                );
             }
         }
         drop(c);
@@ -614,7 +616,7 @@ impl Auth {
         }
         if n == 1 {
             eprintln!(
-                "[aio] auth: account \"{id}\" locked for {} min after {LOCK_AFTER} wrong {what}",
+                "WARN  [aio] auth: account \"{id}\" locked for {} min after {LOCK_AFTER} wrong {what}",
                 LOCK_MS / 60_000
             );
         }
@@ -873,7 +875,7 @@ impl Auth {
         ))?;
         drop(c);
         if gone > 0 {
-            eprintln!("[aio] auth: user {user} is over max_sessions ({max}): {gone} oldest session(s) ended");
+            eprintln!("INFO  [aio] auth: user {user} is over max_sessions ({max}): {gone} oldest session(s) ended");
             self.changed();
         }
         Ok(token)
@@ -933,7 +935,7 @@ impl Auth {
     pub fn revoke_user(&self, user: &str) -> Result<usize> {
         let n = db(lock(&self.db).execute("DELETE FROM sessions WHERE user_id = ?1", [normalize(user)]))?;
         if n > 0 {
-            eprintln!("[aio] auth: all {n} session(s) of {user} ended");
+            eprintln!("INFO  [aio] auth: all {n} session(s) of {user} ended");
             self.changed();
         }
         Ok(n)

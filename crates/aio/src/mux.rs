@@ -304,7 +304,7 @@ mod net {
                     let end = match &r {
                         Ok(()) => Frame::Close(1000, ""),
                         Err(e) => {
-                            eprintln!("[aio] sync: {e}");
+                            eprintln!("WARN  [aio] sync: {e}");
                             Frame::Close(1011, &e[..e.char_indices().nth(120).map_or(e.len(), |(i, _)| i)])
                         }
                     };
@@ -426,7 +426,7 @@ mod net {
                 over
             };
             if over {
-                eprintln!("[aio] sync: a link let more than {CLIENT_CAP} bytes wait unread; it is closed");
+                eprintln!("WARN  [aio] sync: a link let more than {CLIENT_CAP} bytes wait unread; it is closed");
                 _ = shared.put(encode(id, &Frame::Close(1008, "not read"))).await;
             }
         }

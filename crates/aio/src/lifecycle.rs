@@ -272,7 +272,7 @@ pub fn watch_parent() {
 /// The parent is gone: stop the graceful way where this process listens
 /// ([`stop_asked`]); else end now, as SIGTERM would, so it never outlives it.
 fn parent_gone() {
-    eprintln!("[aio] the parent process is gone; stopping");
+    eprintln!("INFO  [aio] the parent process is gone; stopping");
     ask_stop();
     if !LISTENING.load(std::sync::atomic::Ordering::SeqCst) {
         #[cfg(unix)]

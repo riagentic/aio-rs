@@ -96,7 +96,7 @@ fn DevPanel(at: usize) -> View {
     let tl = (t.timeline)();
     let onask = callback(move |a| {
         if let Err(e) = (t.ask)(a) {
-            eprintln!("[aio] time travel on {}: {}", t.cell, e.why);
+            eprintln!("WARN  [aio] time travel on {}: {}", t.cell, e.why);
         }
     });
     rsx! { {tl.get().map(|tl| panel(tl, onask, at))} }

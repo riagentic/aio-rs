@@ -163,7 +163,7 @@ impl Cells {
     /// A hook's or cell's refusal at start: said; fatal, it fails the start.
     fn refused(&self, what: &str, e: crate::Rejected) -> Result<(), crate::Error> {
         let msg = format!("{what} refused at start: {e}");
-        eprintln!("[aio] {msg}");
+        eprintln!("ERROR [aio] {msg}");
         crate::report::problem("hook", &msg);
         match self.fatal {
             true => Err(crate::Error(format!("{msg} (fatal_on_start)"))),
@@ -202,7 +202,7 @@ impl Cells {
             if let Some(only) = &only
                 && !only.contains(&p.id())
             {
-                eprintln!("[aio] {}: not started (AIORT_ISOLATE)", p.id());
+                eprintln!("INFO  [aio] {}: not started (AIORT_ISOLATE)", p.id());
                 p.switch(false);
                 continue;
             }

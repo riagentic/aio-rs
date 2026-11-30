@@ -61,7 +61,7 @@ pub fn safe_href(url: &str) -> Option<String> {
 
 fn dropped() {
     static SAID: std::sync::Once = std::sync::Once::new();
-    SAID.call_once(|| eprintln!("[aio] <Markdown> dropped a link/image target with an unsupported scheme"));
+    SAID.call_once(|| eprintln!("WARN  [aio] <Markdown> dropped a link/image target with an unsupported scheme"));
 }
 
 /// For each index, the first index at or after it where `hit` holds (n if none):

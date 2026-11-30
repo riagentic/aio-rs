@@ -213,7 +213,7 @@ impl Fns {
             let who = by.who.user().map_or("an anonymous client".into(), |u| {
                 format!("user={u} role={}", by.who.role.as_deref().unwrap_or("?"))
             });
-            eprintln!("[aio] auth: server fn \"{name}\" denied for {who}");
+            eprintln!("WARN  [aio] auth: server fn \"{name}\" denied for {who}");
             return Err(Failed {
                 why: format!("server fn \"{name}\": access denied"),
                 code: Some(crate::Code::AccessDenied),
@@ -228,7 +228,7 @@ impl Fns {
                     .map(|s| s.to_string())
                     .or_else(|| p.downcast_ref::<String>().cloned())
                     .unwrap_or_default();
-                eprintln!("[aio] server fn \"{name}\" panicked: {why}");
+                eprintln!("ERROR [aio] server fn \"{name}\" panicked: {why}");
                 Err(Failed { why: format!("server fn \"{name}\" failed on the server"), code: None })
             }
         }

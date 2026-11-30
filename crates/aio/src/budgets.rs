@@ -65,7 +65,7 @@ fn record(name: &'static str, measured: f64, detail: impl FnOnce() -> String) {
         said
     };
     if let Some(msg) = said {
-        eprintln!("[aio] {msg}");
+        eprintln!("WARN  [aio] {msg}");
         crate::report::tell(&format!("budget:{name}"), &msg);
     }
 }
@@ -130,7 +130,8 @@ fn guarded(cell: &'static str, n: u64) {
         }
         w.push(cell);
     }
-    eprintln!("[aio] {msg}");
+    let word = if level == crate::log::Level::Warn { "WARN " } else { "ERROR" };
+    eprintln!("{word} [aio] {msg}");
     crate::report::tell("budget:state", &msg);
 }
 

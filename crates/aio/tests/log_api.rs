@@ -31,7 +31,7 @@ fn macros_write_gated_tagged_lines_into_the_log() {
             "TRACE [deep] now on",
             "INFO  [app] tick",
             "… last line repeated 2 more times",
-            "[aio] log closed: 1 error, 1 warning this run",
+            "INFO  [aio] log closed: 1 error, 1 warning this run",
         ],
         "{text}"
     );

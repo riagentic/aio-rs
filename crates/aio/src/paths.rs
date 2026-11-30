@@ -492,7 +492,7 @@ pub(crate) fn sweep(dir: &std::path::Path) {
         // A temp database's journal too (killed mid-write, SQLite leaves it beside).
         let temp = ["-wal", "-shm", "-journal"].iter().find_map(|j| f.strip_suffix(j)).unwrap_or(&f);
         if f.starts_with('.') && temp.ends_with(".tmp") && old() && std::fs::remove_file(e.path()).is_ok() {
-            eprintln!("[aio] storage: removed {f}, left by a crash");
+            eprintln!("INFO  [aio] storage: removed {f}, left by a crash");
         }
     }
 }

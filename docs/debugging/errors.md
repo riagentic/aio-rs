@@ -304,7 +304,7 @@ dev build (a debug build, `ax dev`'s or `ax test`'s) it also shows the state the
 as saved, its tokens masked as in a problem report, at most 2000 characters:
 
 ```text
-[aio] cart.add panicked: index out of bounds (1 within a minute)
+ERROR [aio] cart.add panicked: index out of bounds (1 within a minute)
   the state it ran on: {"items":["milk"],"total":3}
 ```
 

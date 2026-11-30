@@ -348,7 +348,7 @@ impl Cx {
                 "a notification raised in {u}'s call is shown to every connected user, not only {u}: keep one \
                  user's data out of its title and body (show it through their own state instead)"
             );
-            eprintln!("[aio] WARN {msg}");
+            eprintln!("WARN  [aio] {msg}");
             #[cfg(not(target_arch = "wasm32"))]
             crate::report::say("tell:every-user", &msg, crate::report::Severity::Warn);
         }

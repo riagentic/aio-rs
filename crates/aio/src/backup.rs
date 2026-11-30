@@ -217,13 +217,13 @@ pub fn timed(id: &str, store: &Path, dir: &Path, every: std::time::Duration, kee
                 .map_or(every, |t| t.elapsed().unwrap_or_default());
             std::thread::sleep(every.saturating_sub(age));
             if let Err(e) = timed_once(&id, &store, &dir, keep) {
-                eprintln!("[aio] backup: the timed backup of {id} failed: {e}; trying again in {every:?}");
+                eprintln!("WARN  [aio] backup: the timed backup of {id} failed: {e}; trying again in {every:?}");
                 std::thread::sleep(every);
             }
         }
     };
     if let Err(e) = std::thread::Builder::new().name("aio-backup".into()).spawn(run) {
-        eprintln!("[aio] backup: no thread for timed backups: {e}");
+        eprintln!("WARN  [aio] backup: no thread for timed backups: {e}");
     }
 }
 

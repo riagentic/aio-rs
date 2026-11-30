@@ -578,7 +578,7 @@ impl Backs {
     pub fn press(&self) -> bool {
         self.list.iter().rev().any(|(_, f)| {
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f.borrow_mut()())).unwrap_or_else(|_| {
-                eprintln!("[aio] a Back handler panicked; Back is taken as handled");
+                eprintln!("WARN  [aio] a Back handler panicked; Back is taken as handled");
                 true
             })
         })

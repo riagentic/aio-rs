@@ -102,7 +102,7 @@ impl Listener {
             if admitted(s.peer_cred()) {
                 return Ok(Box::new(s));
             }
-            eprintln!("[aio] {}: a connection from another user was refused", self.addr);
+            eprintln!("WARN  [aio] {}: a connection from another user was refused", self.addr);
         }
     }
 
@@ -138,7 +138,7 @@ impl Listener {
                 let cred = s.peer_cred();
                 let pid = cred.as_ref().ok().and_then(|c| c.pid()).and_then(|p| u32::try_from(p).ok());
                 if !admitted(cred) {
-                    eprintln!("[aio] {}: a connection from another user was refused", self.addr);
+                    eprintln!("WARN  [aio] {}: a connection from another user was refused", self.addr);
                     continue;
                 }
                 (Box::new(s) as Stream, pid)
@@ -152,7 +152,7 @@ impl Listener {
             _ = tokio::time::timeout(ARMING, armed.wait_for(Option::is_some)).await;
             match refusal(pid, armed.borrow().as_ref(), crate::lifecycle::started) {
                 None => return Ok(s),
-                Some(why) => eprintln!("[aio] {}: refused a process: {why}", self.addr),
+                Some(why) => eprintln!("WARN  [aio] {}: refused a process: {why}", self.addr),
             }
         }
     }

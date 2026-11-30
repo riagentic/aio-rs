@@ -857,7 +857,7 @@ pub(crate) fn shown_as(
     let keys: Vec<String> = view.as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default();
     let shown = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(id, view, viewer)));
     let mut shown = shown.unwrap_or_else(|_| {
-        eprintln!("[aio] the visible_by_default hook panicked on {id}: its default state is shown");
+        eprintln!("WARN  [aio] the visible_by_default hook panicked on {id}: its default state is shown");
         Value::Null
     });
     if !shown.is_object() {
@@ -1122,7 +1122,7 @@ macro_rules! app_version {
 
 #[doc(hidden)]
 pub fn refused(method: &str, e: &Rejected) {
-    eprintln!("[aio] {method} refused: {e}");
+    eprintln!("WARN  [aio] {method} refused: {e}");
     #[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
     testing::unseen(format!("{method}: {e}"));
 }
@@ -1302,7 +1302,7 @@ pub(crate) fn effect_started(cell: &str, key: &str) {
     let hooks = ON_EFFECT.read().unwrap_or_else(|e| e.into_inner()).clone();
     for f in hooks {
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(cell, key))).is_err() {
-            eprintln!("[aio] an on_effect hook panicked on {cell} `{key}`; the others still hear");
+            eprintln!("WARN  [aio] an on_effect hook panicked on {cell} `{key}`; the others still hear");
         }
     }
 }
@@ -1333,7 +1333,7 @@ pub(crate) fn action_hooks() -> Vec<Acted> {
 pub(crate) fn acted(hooks: &[Acted], cell: &str, ev: &Event, state: &Value) {
     for f in hooks {
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(cell, ev, state))).is_err() {
-            eprintln!("[aio] an on_action hook panicked on {cell}.{}; the others still hear", ev.method);
+            eprintln!("WARN  [aio] an on_action hook panicked on {cell}.{}; the others still hear", ev.method);
         }
     }
 }
@@ -1377,7 +1377,7 @@ fn run_hooks(what: &str, hooks: Vec<Hook>, limit: std::time::Duration) -> Vec<St
     let spawned = std::thread::Builder::new().name(format!("aio-{what}")).spawn(move || {
         for f in hooks {
             if std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).is_err() {
-                eprintln!("[aio] an {name} hook panicked; the shutdown goes on");
+                eprintln!("WARN  [aio] an {name} hook panicked; the shutdown goes on");
             }
         }
         _ = done.send(());
@@ -1385,7 +1385,7 @@ fn run_hooks(what: &str, hooks: Vec<Hook>, limit: std::time::Duration) -> Vec<St
     match spawned.map(|_| wait.recv_timeout(limit)) {
         Ok(Ok(())) => Vec::new(),
         _ => {
-            eprintln!("[aio] {what} hooks still ran after {} ms: left behind", limit.as_millis());
+            eprintln!("WARN  [aio] {what} hooks still ran after {} ms: left behind", limit.as_millis());
             vec![what.to_string()]
         }
     }
@@ -1568,7 +1568,7 @@ pub fn ret<R: Serialize>(r: Result<R>) -> Result<Value> {
 #[doc(hidden)]
 pub fn step<T: Cell>(h: &Handle<T>, method: &str, args: Result<Value>, reply: Option<Reply>) {
     if let Err(e) = args.and_then(|a| h.resume(method, a, reply.clone())) {
-        eprintln!("[aio] {}: {method} refused: {e}", T::ID);
+        eprintln!("WARN  [aio] {}: {method} refused: {e}", T::ID);
         if let Some(r) = reply {
             r.send(Err(e));
         }
@@ -1580,7 +1580,7 @@ pub fn step<T: Cell>(h: &Handle<T>, method: &str, args: Result<Value>, reply: Op
 /// cell's failure.
 #[doc(hidden)]
 pub fn fail<T: Cell>(h: &Handle<T>, method: &str, e: Rejected, reply: Option<Reply>) {
-    eprintln!("[aio] {}: {method} refused: {e}", T::ID);
+    eprintln!("WARN  [aio] {}: {method} refused: {e}", T::ID);
     h.failed(&format!("{method}: {e}"));
     if let Some(r) = reply {
         r.send(Err(e));

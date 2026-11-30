@@ -258,7 +258,7 @@ impl<U: Cell> Beside for Handle<U> {
 /// makes no one in particular.
 fn resolve(f: &Peers, app: &str) -> Option<crate::Caller> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(app))).unwrap_or_else(|_| {
-        eprintln!("[aio] sync: the resolve_peer hook panicked for app {app}; it is no one in particular");
+        eprintln!("WARN  [aio] sync: the resolve_peer hook panicked for app {app}; it is no one in particular");
         None
     })
 }
@@ -888,7 +888,10 @@ impl Drop for Heard {
 /// Observe-only: a hook that panics is said, the link goes on.
 pub(crate) fn tell(f: &OnLink, link: &Presence) {
     if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(link))).is_err() {
-        eprintln!("[aio] sync: the on_link hook panicked (link {} by {}); the link goes on", link.from, link.user);
+        eprintln!(
+            "WARN  [aio] sync: the on_link hook panicked (link {} by {}); the link goes on",
+            link.from, link.user
+        );
     }
 }
 
@@ -1015,7 +1018,7 @@ impl Pace {
 
 /// The live session of `token`, or `None` (also when storage fails: closed).
 pub(crate) fn live(a: &crate::auth::Auth, token: &str) -> Option<crate::auth::Session> {
-    a.session(token).inspect_err(|e| eprintln!("[aio] sync: {e}")).ok().flatten()
+    a.session(token).inspect_err(|e| eprintln!("WARN  [aio] sync: {e}")).ok().flatten()
 }
 
 /// A link's first message, its hello (`None`: none came in time).
@@ -1251,7 +1254,7 @@ async fn linked(
     }
     if as_server {
         said = Some(By::System);
-        eprintln!("[aio] door: a tool of {} calls {} as the server", hello["user"].as_str().unwrap_or("?"), id);
+        eprintln!("INFO  [aio] door: a tool of {} calls {} as the server", hello["user"].as_str().unwrap_or("?"), id);
     }
     let not_here = match gate {
         Gate::Local => "a release build's door serves a client's rights: the operator's tools need a debug build",

@@ -1047,7 +1047,7 @@ pub(crate) fn journal_tail(k: &crate::kind::Kind, journal: &Path, wm: i64) -> Re
             Ok(e) if e["type"] == "__aioBatch" => lines.extend(e["entries"].as_array().cloned().unwrap_or_default()),
             Ok(e) => lines.push(e),
             Err(_) => eprintln!(
-                "[aio] data: {} line {} is torn (a crash mid-write): skipped, as aio does",
+                "WARN  [aio] data: {} line {} is torn (a crash mid-write): skipped, as aio does",
                 journal.display(),
                 i + 1
             ),
@@ -1261,7 +1261,7 @@ impl Kv {
                 // write keeps the rest (`Kv::write`).
                 std::cmp::Ordering::Greater => {
                     eprintln!(
-                        "[aio] {}: aio data from a newer build (v{at} > v{}): it boots, keeping that build's fields it doesn't declare",
+                        "WARN  [aio] {}: aio data from a newer build (v{at} > v{}): it boots, keeping that build's fields it doesn't declare",
                         s.cell, s.version
                     );
                     (s.fit)(v).map_err(|e| {
@@ -1281,7 +1281,7 @@ impl Kv {
                         .collect();
                     if !gone.is_empty() {
                         eprintln!(
-                            "[aio] {}: an older build ran on this data and wrote fields this build doesn't declare ({}); they are dropped, as aio drops them",
+                            "WARN  [aio] {}: an older build ran on this data and wrote fields this build doesn't declare ({}); they are dropped, as aio drops them",
                             s.cell,
                             gone.join(", ")
                         );

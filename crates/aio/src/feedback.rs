@@ -55,7 +55,7 @@ pub struct Feedback {
 fn capture(title: &str, body: &str, contact: Option<&str>) -> std::result::Result<(Saved, usize), String> {
     let p = crate::report::file_from(title, body, contact).map_err(|e| format!("the report was not saved: {e}"))?;
     let delivered = crate::report::send(&p).unwrap_or_else(|e| {
-        eprintln!("[aio] report {} is saved but could not be delivered: {e}", p.display());
+        eprintln!("WARN  [aio] report {} is saved but could not be delivered: {e}", p.display());
         false
     });
     let id = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();

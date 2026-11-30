@@ -119,6 +119,12 @@ suppress = ["notes.tick"]   # methods whose calls are never logged, even at debu
 per_run = false             # true: each run starts fresh files (app.1.log is the last run)
 ```
 
+The runtime's own lines carry a level too: `INFO` for routine ones (the
+boot report, the window ready, a stop), `WARN` for a part that degraded
+or failed while the app went on, `ERROR` for lost work or data and a
+failed start. So `warning.log`, `error.log`, the closing count and `ax
+errors` see them as they see the app's.
+
 `ax logs <app> [word] [--level warn] [--tag net] [--since 15m]
 [--client] [--follow]` reads them (`--client`: the window's lines);
 `ax errors <app>` shows `ax dev`'s failed build, then the newest warnings

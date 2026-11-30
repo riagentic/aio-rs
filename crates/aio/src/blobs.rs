@@ -175,7 +175,7 @@ impl Blobs {
                 .and_then(|v| v["name"].as_str().map(String::from))
                 .or_else(|| {
                     eprintln!(
-                        "[aio] blobs: the name of blob {id} is unreadable: its bytes are whole, its name is lost"
+                        "WARN  [aio] blobs: the name of blob {id} is unreadable: its bytes are whole, its name is lost"
                     );
                     None
                 })),

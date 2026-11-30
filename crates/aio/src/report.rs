@@ -486,7 +486,7 @@ pub fn problem(kind: &str, message: &str) -> Option<PathBuf> {
         }
         if r.auto == AUTO_CAP {
             r.auto += 1;
-            eprintln!("[aio] {AUTO_CAP} problem reports this run: further problems are logged, not reported");
+            eprintln!("WARN  [aio] {AUTO_CAP} problem reports this run: further problems are logged, not reported");
         }
         if r.auto > AUTO_CAP {
             return None;
@@ -498,17 +498,17 @@ pub fn problem(kind: &str, message: &str) -> Option<PathBuf> {
     let title = format!("{kind}: {}", first_line(message));
     match write(&about, kind, &title, Some(message), now_ms(), &Context::now()) {
         Ok(p) => {
-            eprintln!("[aio] problem report written: {}", p.display());
+            eprintln!("WARN  [aio] problem report written: {}", p.display());
             let sent = p.clone();
             std::thread::spawn(move || {
                 if let Err(e) = send(&sent) {
-                    eprintln!("[aio] problem report {} could not be delivered: {e}", sent.display());
+                    eprintln!("WARN  [aio] problem report {} could not be delivered: {e}", sent.display());
                 }
             });
             Some(p)
         }
         Err(e) => {
-            eprintln!("[aio] problem report not written: {e}");
+            eprintln!("WARN  [aio] problem report not written: {e}");
             None
         }
     }

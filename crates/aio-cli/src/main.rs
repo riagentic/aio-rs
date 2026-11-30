@@ -191,6 +191,7 @@ fn starts(l: &str) -> bool {
 /// A log line of a hot-patch applied (`aio::log::hot_patched`): new code.
 fn patched(l: &str) -> bool {
     let rest = l.split_once(' ').map_or("", |(_, r)| r);
+    let rest = rest.strip_prefix("INFO  ").unwrap_or(rest);
     rest.starts_with("[aio] hot-patch ") && rest.contains(" applied")
 }
 
@@ -2693,9 +2694,9 @@ mod tests {
         );
         // A hot-patch is new code: what it says is under it, not its start.
         let mut patched = log.to_vec();
-        patched.insert(6, "t3 [aio] hot-patch 1 applied (12 functions)");
+        patched.insert(6, "t3 INFO  [aio] hot-patch 1 applied (12 functions)");
         let out = errors(None, &patched, 20, false);
-        assert!(out.ends_with("patch 3: t3 [aio] hot-patch 1 applied (12 functions)\n  t4 thread 'main' panicked at src/lib.rs:3:5\n  t5 WARN  [x] two"), "{out}");
+        assert!(out.ends_with("patch 3: t3 INFO  [aio] hot-patch 1 applied (12 functions)\n  t4 thread 'main' panicked at src/lib.rs:3:5\n  t5 WARN  [x] two"), "{out}");
         // The newest n, still under their start.
         assert_eq!(
             errors(None, &log, 1, false),

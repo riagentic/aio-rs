@@ -672,7 +672,7 @@ impl Raw {
             let before = s.shared();
             // What it reads (the log, the history) has the held run in it.
             if let Err(e) = s.flush() {
-                eprintln!("[aio] {}: a held run could not be saved: {e}", self.inner.kind.id);
+                eprintln!("ERROR [aio] {}: a held run could not be saved: {e}", self.inner.kind.id);
             }
             f(&mut **s);
             if !Arc::ptr_eq(&before, &s.shared()) {
@@ -680,7 +680,7 @@ impl Raw {
             }
         }
         if let Err(e) = self.end(turn, Then::Told { wake: true }) {
-            eprintln!("[aio] {}: {e}", self.inner.kind.id);
+            eprintln!("ERROR [aio] {}: {e}", self.inner.kind.id);
         }
     }
 
@@ -716,7 +716,7 @@ impl Raw {
                 Err(p) => format!("panicked: {}", crate::report::panic_text(&*p)),
             };
             let msg = format!("{}: its reaction to {}.{method} {why}", k.id, s.id);
-            eprintln!("[aio] {msg}");
+            eprintln!("WARN  [aio] {msg}");
             me.problem("reaction", &msg);
         };
         source.inner.file.react();
@@ -803,7 +803,7 @@ impl Raw {
             for e in effects {
                 match e.downcast::<Erased>() {
                     Ok(e) if e.cell != self.inner.cell => {
-                        eprintln!("[aio] {}: an effect for another cell was dropped", k.id)
+                        eprintln!("WARN  [aio] {}: an effect for another cell was dropped", k.id)
                     }
                     Ok(e) => match lock(&self.inner.held).as_mut() {
                         #[cfg(feature = "testing")]
@@ -833,7 +833,7 @@ impl Raw {
                                 Err(e) if e.is::<crate::Plan>() => {
                                     note(crate::testing::AskedFor::Schedule(*e.downcast().expect("a plan")))
                                 }
-                                Err(_) => eprintln!("[aio] {}: an effect for another cell was dropped", k.id),
+                                Err(_) => eprintln!("WARN  [aio] {}: an effect for another cell was dropped", k.id),
                             },
                         },
                     },
@@ -874,7 +874,7 @@ impl Raw {
             let turn = self.turn();
             let swept = (tx.sweep)(&mut lock(&self.inner.store));
             if let Err(e) = self.end(turn, if swept { Then::Told { wake } } else { Then::Nothing }) {
-                eprintln!("[aio] {}: {e}", k.id);
+                eprintln!("ERROR [aio] {}: {e}", k.id);
             }
         }
     }
@@ -924,7 +924,7 @@ impl Raw {
         };
         if tripped && self.enabled() {
             let msg = format!("{} disabled after {n} failures; the last: {last}", k.id);
-            eprintln!("[aio] {msg}");
+            eprintln!("ERROR [aio] {msg}");
             crate::health::degrade(&format!("cell {}", k.id), &msg);
             self.problem("tripped", &msg);
             self.switch(false);
@@ -974,7 +974,7 @@ impl Raw {
         if on && !k.schedules.is_empty() {
             let _hold = self.inner.file.call();
             if let Err(e) = lock(&self.inner.store).declare() {
-                eprintln!("[aio] {e}");
+                eprintln!("WARN  [aio] {e}");
                 crate::report::problem("schedule", &e.0);
             }
             self.inner.wake.notify_one();
@@ -984,7 +984,7 @@ impl Raw {
         };
         self.call(m, Value::Null).map(drop).map_err(|e| {
             let msg = format!("{}: #[{hook}] {m} refused: {e}", k.id);
-            eprintln!("[aio] {msg}");
+            eprintln!("ERROR [aio] {msg}");
             let (kind, code) =
                 if on { ("hook", crate::Code::InitError) } else { ("hook:stop", crate::Code::DestroyError) };
             self.problem(kind, &msg);
@@ -1011,7 +1011,7 @@ impl Raw {
     fn spawn(&self, e: Erased) {
         let k = self.inner.kind;
         let Ok(rt) = tokio::runtime::Handle::try_current() else {
-            eprintln!("[aio] {}: effect `{}` needs a tokio runtime; dropped", k.id, e.key);
+            eprintln!("ERROR [aio] {}: effect `{}` needs a tokio runtime; dropped", k.id, e.key);
             return;
         };
         let mut running = lock(&self.inner.running);
@@ -1051,7 +1051,7 @@ impl Raw {
             let mut run = Box::pin(tokio::time::timeout(d, fut));
             if run.as_mut().await.is_err() {
                 let msg = format!("{}: effect `{}` timed out after {d:?}", k.id, end.key);
-                eprintln!("[aio] {msg}");
+                eprintln!("WARN  [aio] {msg}");
                 me.problem("effect:timeout", &msg);
                 // Its call, if it waits, hears why (aio's EFFECT_TIMEOUT).
                 let why = crate::Rejected::coded(crate::Code::EffectTimeout, msg);
@@ -1173,7 +1173,7 @@ impl Raw {
                 let turn = h.turn();
                 let swept = (tx.sweep)(&mut lock(&h.inner.store));
                 if let Err(e) = h.end(turn, if swept { Then::Told { wake: true } } else { Then::Nothing }) {
-                    eprintln!("[aio] {}: {e}", k.id);
+                    eprintln!("ERROR [aio] {}: {e}", k.id);
                 }
             }));
         });
@@ -1342,7 +1342,7 @@ impl Raw {
         let read = {
             let mut s = lock(&self.inner.store);
             if let Err(e) = s.flush() {
-                eprintln!("[aio] {}: a held run could not be saved: {e}", k.id);
+                eprintln!("ERROR [aio] {}: a held run could not be saved: {e}", k.id);
             }
             let bad = |e: Error| crate::Rejected::new(e.0);
             (s.position().map_err(bad)).and_then(|p| {
@@ -1366,7 +1366,10 @@ impl Raw {
         match self.inner.file.call_until(Some(std::time::Instant::now() + budget)) {
             Some(_hold) => lock(&self.inner.store).close(),
             None => {
-                eprintln!("[aio] {}: a call still runs {budget:?} past shutdown; not snapshotted", self.inner.kind.id)
+                eprintln!(
+                    "ERROR [aio] {}: a call still runs {budget:?} past shutdown; not snapshotted",
+                    self.inner.kind.id
+                )
             }
         }
         drained
@@ -1399,7 +1402,7 @@ impl Raw {
                 busy.sort();
                 for key in &busy {
                     self.abort(key);
-                    eprintln!("[aio] {}: effect `{key}` still ran at shutdown; aborted", k.id);
+                    eprintln!("WARN  [aio] {}: effect `{key}` still ran at shutdown; aborted", k.id);
                 }
                 return Drained { aborted: busy };
             }
@@ -1466,7 +1469,11 @@ impl Raw {
         let k = self.inner.kind;
         let shown = crate::tell::show(&t);
         if self.inner.tells.get().is_none_or(|tx| tx.send(t.clone()).is_err()) && !shown {
-            eprintln!("[aio] {}: nobody to tell (no window, no client): {}", k.id, crate::json(&t).unwrap_or_default());
+            eprintln!(
+                "WARN  [aio] {}: nobody to tell (no window, no client): {}",
+                k.id,
+                crate::json(&t).unwrap_or_default()
+            );
         }
     }
 
@@ -1501,7 +1508,7 @@ impl Raw {
                         "{}: schedule `{}` skipped 10 ticks in a row: {m} runs longer than its interval; space the ticks out or make it faster",
                         k.id, d.key
                     );
-                    eprintln!("[aio] WARN {msg}");
+                    eprintln!("WARN  [aio] {msg}");
                     crate::report::tell("schedule:skipping", &msg);
                 }
             }
@@ -1525,7 +1532,7 @@ impl Raw {
             let mut s = lock(&self.inner.store);
             let now = s.now();
             if let Err(e) = s.fire_due_but(now, |d| self.skips(d)) {
-                eprintln!("[aio] {}: schedules: {e}", k.id);
+                eprintln!("WARN  [aio] {}: schedules: {e}", k.id);
             }
             // A held run's idle time is a wake-up too.
             let idle = s.flush_idle(weighed).map(|d| now + d.as_millis() as i64 + 1);
@@ -1534,7 +1541,7 @@ impl Raw {
         };
         // Its own fires must not wake it again.
         if let Err(e) = self.end(turn, Then::Fired) {
-            eprintln!("[aio] {}: schedules: {e}", k.id);
+            eprintln!("WARN  [aio] {}: schedules: {e}", k.id);
         }
         (next, now)
     }
@@ -1644,12 +1651,12 @@ fn fire_on(cell: &str, dir: Option<&Dir>, due: Vec<crate::Due>) -> Vec<(By, Stri
         match dir.and_then(|dir| lock(&dir.0).get(other).cloned()) {
             Some(f) => {
                 if let Err(e) = f(&by, method, d.args) {
-                    eprintln!("[aio] {cell}: schedule `{}` ({other}.{method}) refused: {e}", d.key);
+                    eprintln!("WARN  [aio] {cell}: schedule `{}` ({other}.{method}) refused: {e}", d.key);
                 }
             }
             None => {
                 let why = format!("{other}.{method}: {other} is not one of the app's cells");
-                eprintln!("[aio] {cell}: schedule `{}`: {why}", d.key);
+                eprintln!("WARN  [aio] {cell}: schedule `{}`: {why}", d.key);
                 failed.push((by, why));
             }
         }
@@ -1777,10 +1784,10 @@ fn snapshot_state(k: &Kind, snap: &Value, force: bool) -> Result<Value> {
         );
     }
     if !unknown.is_empty() {
-        eprintln!("[aio] snapshot: dropped cells this app does not declare: {}", quoted(&unknown));
+        eprintln!("WARN  [aio] snapshot: dropped cells this app does not declare: {}", quoted(&unknown));
     }
     if !missing.is_empty() {
-        eprintln!("[aio] snapshot: {} start from their defaults", quoted(&missing));
+        eprintln!("INFO  [aio] snapshot: {} start from their defaults", quoted(&missing));
     }
     let mut own = match cells.get(k.id) {
         Some(Value::Object(m)) => m.clone(),

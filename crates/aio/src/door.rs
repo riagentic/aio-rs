@@ -151,7 +151,7 @@ pub(crate) async fn serve_with(
         let (h, calls, open, gate, hooks) = (h.clone(), calls.clone(), open.clone(), gate.clone(), hooks.clone());
         tokio::spawn(async move {
             if let Err(e) = link(h, s, limits, calls, gate, hooks, &open).await {
-                eprintln!("[aio] door: {e}");
+                eprintln!("WARN  [aio] door: {e}");
             }
         });
     }

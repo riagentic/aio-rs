@@ -364,7 +364,7 @@ pub(crate) fn adopt_here(app: &str, dirs: &crate::paths::AppDirs) {
     let user = crate::paths::home();
     let default = user.join(format!(".{app}")).join("data");
     if default != dirs.data && crate::paths::running(&default) {
-        eprintln!("[aio] data: the scattered files are not moved: {app} is running from {}", default.display());
+        eprintln!("WARN  [aio] data: the scattered files are not moved: {app} is running from {}", default.display());
         return;
     }
     let xdg = crate::paths::xdg_data_home();
@@ -372,7 +372,7 @@ pub(crate) fn adopt_here(app: &str, dirs: &crate::paths::AppDirs) {
     let l =
         Layout { cwd, xdg: xdg.join(app), data: dirs.data.clone(), store: dirs.store.clone(), logs: dirs.logs.clone() };
     for line in said(&adopt(&l), &dirs.data) {
-        eprintln!("[aio] {line}");
+        eprintln!("INFO  [aio] {line}");
     }
 }
 
@@ -385,7 +385,7 @@ pub(crate) fn moved_here(rules: &[crate::config::Moved], dirs: &crate::paths::Ap
         return;
     }
     for line in said(&moved(rules, crate::paths::parent(&dirs.data)), &dirs.data) {
-        eprintln!("[aio] {line}");
+        eprintln!("INFO  [aio] {line}");
     }
 }
 

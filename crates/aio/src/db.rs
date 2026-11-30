@@ -535,7 +535,7 @@ impl Db {
         let feed = self.feed.subscribe();
         let (rows, tables) = self.read(sql, params.clone()).await?;
         if tables.is_empty() {
-            eprintln!("[aio] db: this live query reads no table, so nothing will refresh it: {}", sql.trim());
+            eprintln!("WARN  [aio] db: this live query reads no table, so nothing will refresh it: {}", sql.trim());
         }
         Ok(Live { db: self, sql: sql.into(), params, rows, tables, feed })
     }

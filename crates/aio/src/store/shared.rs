@@ -210,7 +210,7 @@ impl Checkpoints {
             if let Some(c) = &db
                 && let Err(e) = c.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(()))
             {
-                eprintln!("[aio] storage: checkpoint of {}: {e}", self.path.display());
+                eprintln!("WARN  [aio] storage: checkpoint of {}: {e}", self.path.display());
             }
             // Snapshots only grow with writes, which wake it: thinned at
             // most hourly, never while nothing is written.
@@ -219,7 +219,7 @@ impl Checkpoints {
             {
                 thinned = Some(std::time::Instant::now());
                 if let Err(e) = super::thin::thin(c, super::now_ms()) {
-                    eprintln!("[aio] storage: thinning the snapshots of {}: {e}", self.path.display());
+                    eprintln!("WARN  [aio] storage: thinning the snapshots of {}: {e}", self.path.display());
                 }
             }
         }

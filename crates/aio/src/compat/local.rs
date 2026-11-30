@@ -204,7 +204,7 @@ pub fn serve(id: &str, data: &Path, profile: Option<&str>, cell: &'static str, a
         return;
     }
     if let Err(e) = open(id, data, profile) {
-        eprintln!("[aio] aio's tools can't see this app (am instances, am state): {e}");
+        eprintln!("WARN  [aio] aio's tools can't see this app (am instances, am state): {e}");
     }
 }
 
@@ -334,7 +334,7 @@ async fn accept(mut l: crate::ipc::Listener, control: String) {
         let control = control.clone();
         tokio::spawn(async move {
             if let Err(e) = lines(s, &control).await {
-                eprintln!("[aio] aio's socket: {e}");
+                eprintln!("WARN  [aio] aio's socket: {e}");
             }
         });
     }

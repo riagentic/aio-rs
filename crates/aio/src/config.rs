@@ -214,7 +214,7 @@ pub fn token(data: &std::path::Path) -> std::io::Result<String> {
     let warn = |t: String, from: &str| {
         if weak_token(&t) {
             eprintln!(
-                "[aio] security: the app key in {from} is weak (under 16 characters or 80 bits): a guesser can find \
+                "WARN  [aio] security: the app key in {from} is weak (under 16 characters or 80 bits): a guesser can find \
                  it at network speed. Delete it for a random one, or set a long random key"
             );
         }
@@ -229,7 +229,7 @@ pub fn token(data: &std::path::Path) -> std::io::Result<String> {
         // Empty (a write cut short, a file blanked): no key, and `?token=`
         // would show this one. A new one in its place.
         Some(_) => {
-            eprintln!("[aio] security: data/sync.token was empty: a new random key is made in its place");
+            eprintln!("WARN  [aio] security: data/sync.token was empty: a new random key is made in its place");
             match std::fs::remove_file(&p) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
                 _ => {}

@@ -134,7 +134,7 @@ pub(crate) fn unauthorized(g: &Guessed, ip: std::net::IpAddr, shown: bool, why: 
         Some((ms, new)) => {
             let secs = (ms + 999) / 1000;
             if new {
-                eprintln!("[aio] security: {ip} showed too many wrong keys: refused for {secs}s (429)");
+                eprintln!("WARN  [aio] security: {ip} showed too many wrong keys: refused for {secs}s (429)");
             }
             let msg = format!("too many wrong keys from this address: try again in {secs}s");
             (StatusCode::TOO_MANY_REQUESTS, [(axum::http::header::RETRY_AFTER, secs.to_string())], msg).into_response()
@@ -632,7 +632,7 @@ impl Doors {
         };
         open_links.fetch_sub(1, Ordering::SeqCst);
         if let Err(e) = r {
-            eprintln!("[aio] sync: {e}");
+            eprintln!("WARN  [aio] sync: {e}");
         }
     }
 }
@@ -883,7 +883,7 @@ async fn serve_raw(
     // network (`/ws`, `/__aio/ui`); another serves its HTTP routes alone.
     let k = h.kind();
     if !k.shared {
-        eprintln!("[aio] {} isn't #[cell(shared)]: only its HTTP routes are served, never its state", k.id);
+        eprintln!("INFO  [aio] {} isn't #[cell(shared)]: only its HTTP routes are served, never its state", k.id);
     }
     #[cfg(feature = "tls")]
     let Options {
@@ -974,7 +974,7 @@ async fn serve_raw(
                         }
                         let plain = serde_json::from_slice::<Value>(&body).ok().is_some_and(|v| v["plain"] == true);
                         let pin = if plain { pairing.new_pin() } else { pairing.new_pake_pin() };
-                        eprintln!("[aio] a pairing code was made (valid 3 minutes)");
+                        eprintln!("INFO  [aio] a pairing code was made (valid 3 minutes)");
                         ([(axum::http::header::CACHE_CONTROL, "no-store")], crate::http::json(json!({ "pin": pin })))
                             .into_response()
                     }
@@ -1329,7 +1329,7 @@ async fn gated(
         if let Some(w) = crate::gate::proxy_warning(peer.ip(), req.headers(), trust)
             && !WARNED.swap(true, Ordering::Relaxed)
         {
-            eprintln!("[aio] security: {w}");
+            eprintln!("WARN  [aio] security: {w}");
         }
         let client = crate::gate::client(peer.ip(), req.headers(), trust);
         req.extensions_mut().insert(ConnectInfo(Peer(std::net::SocketAddr::new(client, peer.port()))));
@@ -1356,7 +1356,7 @@ async fn gated(
     };
     let mut res = match refused {
         Some((code, why)) => {
-            eprintln!("[aio] sync: refused a request: {why}");
+            eprintln!("WARN  [aio] sync: refused a request: {why}");
             (StatusCode::from_u16(code).unwrap_or(StatusCode::FORBIDDEN), crate::http::json(json!({ "error": why })))
                 .into_response()
         }
@@ -1570,7 +1570,7 @@ async fn users_ended(
             Ok(_) => return,
             Err(_) => {
                 eprintln!(
-                    "[aio] auth: the users resolver has not answered in {:?}: its socket keeps its last verdict",
+                    "WARN  [aio] auth: the users resolver has not answered in {:?}: its socket keeps its last verdict",
                     crate::auth::USERS_WAIT
                 );
                 asked = Some(call);
@@ -1845,7 +1845,7 @@ fn kept_aside(k: &Kind, file: &std::path::Path, s: &Saved) -> std::io::Result<bo
             k.version,
             kept.display()
         );
-        eprintln!("[aio] WARN {msg}");
+        eprintln!("WARN  [aio] {msg}");
         crate::report::tell_kept("sync:orphan-queue", &msg);
     }
     Ok(false)
@@ -1884,7 +1884,7 @@ fn of_user(k: &Kind, file: &std::path::Path, s: &Saved, user: &str, said: Option
             s.pending.len(),
             kept.display()
         );
-        eprintln!("[aio] WARN {msg}");
+        eprintln!("WARN  [aio] {msg}");
         crate::report::tell_kept("sync:other-user", &msg);
     }
     Ok(false)
@@ -1935,7 +1935,7 @@ fn read_saved(k: &Kind, file: &std::path::Path) -> std::io::Result<Option<Saved>
         file.display(),
         kept.display()
     );
-    eprintln!("[aio] WARN {msg}");
+    eprintln!("WARN  [aio] {msg}");
     crate::report::tell_kept("sync:unreadable-copy", &msg);
     Ok(None)
 }
@@ -2068,7 +2068,7 @@ impl Saver {
         drop(st);
         let me = self.clone();
         if let Err(e) = std::thread::Builder::new().name("aio-save".into()).spawn(move || me.background()) {
-            eprintln!("[aio] sync: no thread to save the copy ({e}); saving it here");
+            eprintln!("WARN  [aio] sync: no thread to save the copy ({e}); saving it here");
             self.background();
         }
     }
@@ -2122,7 +2122,7 @@ impl Saver {
             .and_then(|()| crate::paths::sync_dir(crate::paths::parent(&self.file)));
         _ = std::fs::remove_file(&tmp);
         if let Err(e) = &r {
-            eprintln!("[aio] sync {}: can't save the copy: {e}", s.cell);
+            eprintln!("ERROR [aio] sync {}: can't save the copy: {e}", s.cell);
         }
         let Some(mut st) = lock_by(&self.st, by) else { return false };
         // Unwritten, it stays to write: a copy opened again here still
@@ -2176,7 +2176,7 @@ fn flush_at_exit() {
 
 extern "C" fn at_exit() {
     for f in flush_saves(SAVE_WAIT) {
-        eprintln!("[aio] sync: the copy in {} was not saved at the exit", f.display());
+        eprintln!("ERROR [aio] sync: the copy in {} was not saved at the exit", f.display());
     }
 }
 
@@ -2293,7 +2293,7 @@ fn flush_last(save: &Option<(Arc<Saver>, u64)>, cell: &str) {
     if let Some((s, _)) = save
         && !s.flush(std::time::Instant::now() + SAVE_WAIT)
     {
-        eprintln!("[aio] sync {cell}: the copy's last save was not written within {SAVE_WAIT:?}");
+        eprintln!("ERROR [aio] sync {cell}: the copy's last save was not written within {SAVE_WAIT:?}");
     }
 }
 
@@ -2461,7 +2461,7 @@ async fn dial_now(link: &Link, wire2: bool) -> std::io::Result<Wire> {
                     Err(e) if blocked(&e) => match polled.await {
                         Ok(w) => {
                             eprintln!(
-                                "[aio] sync: {} took no WebSocket ({e}): its links go over plain HTTP",
+                                "WARN  [aio] sync: {} took no WebSocket ({e}): its links go over plain HTTP",
                                 link.addr
                             );
                             Ok(w)
@@ -2677,7 +2677,7 @@ impl RawRemote {
                 if saved.is_some()
                     && !matches!(e.kind(), std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::Unsupported) =>
             {
-                eprintln!("[aio] sync {}: {e}; starting offline from the saved copy", k.id);
+                eprintln!("WARN  [aio] sync {}: {e}; starting offline from the saved copy", k.id);
                 (None, Some(e))
             }
             Err(e) if later => (None, Some(e)),
@@ -2797,7 +2797,7 @@ impl RawRemote {
                                     drop(inner);
                                 }
                                 if refused && !fresh {
-                                    eprintln!("[aio] sync {}: {e}; not retrying", k.id);
+                                    eprintln!("WARN  [aio] sync {}: {e}; not retrying", k.id);
                                     if !slot.later {
                                         return;
                                     }
@@ -2807,7 +2807,7 @@ impl RawRemote {
                                 }
                                 // A version skew may end (the server is updated or rolled back): say it once, keep trying.
                                 if e.kind() == std::io::ErrorKind::Unsupported && !told {
-                                    eprintln!("[aio] sync {}: {e}", k.id);
+                                    eprintln!("WARN  [aio] sync {}: {e}", k.id);
                                     told = true;
                                 }
                                 // Jittered backoff, so many clients don't return at once (a token
@@ -2951,7 +2951,7 @@ impl RawRemote {
                 tokio::time::sleep(Duration::from_millis(500)).await;
                 let quiet = start.elapsed().as_millis() as u64 - heard.load(Ordering::Relaxed);
                 if quiet > DEAD.as_millis() as u64 {
-                    eprintln!("[aio] sync {}: no answer for {} ms; reconnecting", self.id(), quiet);
+                    eprintln!("WARN  [aio] sync {}: no answer for {} ms; reconnecting", self.id(), quiet);
                     break;
                 }
                 // Every handle is gone: close the link (don't hold a server slot).
@@ -3039,7 +3039,7 @@ impl RawRemote {
                     let fs = lock(&self.inner.syncs).clone();
                     fs.iter().for_each(|f| f(&synced));
                 }
-                Err(e) => eprintln!("[aio] sync {}: bad state: {e}", self.id()),
+                Err(e) => eprintln!("WARN  [aio] sync {}: bad state: {e}", self.id()),
             },
             Some("patch") => {
                 let (prev, seq) = (m["prev"].as_u64().unwrap_or(0), m["seq"].as_u64().unwrap_or(0));
@@ -3068,7 +3068,7 @@ impl RawRemote {
                         self.conflicted(&met);
                     }
                     Err(e) => {
-                        eprintln!("[aio] sync {}: patch to {seq} doesn't fit ({e}): resync", self.id());
+                        eprintln!("WARN  [aio] sync {}: patch to {seq} doesn't fit ({e}): resync", self.id());
                         self.resync();
                     }
                 }
@@ -3082,7 +3082,7 @@ impl RawRemote {
                 let method = lock(&self.inner.copy).pending.iter().find(|p| p.op == op).map(|p| p.method.clone());
                 self.update(|c| c.pending.retain(|p| p.op != op));
                 if let (Err(e), Some(method)) = (&r, &method) {
-                    eprintln!("[aio] sync {}: the server refused {method}: {e}", self.id());
+                    eprintln!("WARN  [aio] sync {}: the server refused {method}: {e}", self.id());
                     let fs = lock(&self.inner.refusals).clone();
                     fs.iter().for_each(|f| f(method, e));
                 }
@@ -3163,9 +3163,9 @@ impl RawRemote {
                         crate::info!(cat: "cli", "{}", t.line());
                     }
                 }
-                Err(e) => eprintln!("[aio] sync {}: a tell this build can't read: {e}", self.id()),
+                Err(e) => eprintln!("WARN  [aio] sync {}: a tell this build can't read: {e}", self.id()),
             },
-            _ => eprintln!("[aio] sync {}: unknown message {m}", self.id()),
+            _ => eprintln!("WARN  [aio] sync {}: unknown message {m}", self.id()),
         }
     }
 
@@ -3329,7 +3329,7 @@ impl RawRemote {
                     self.id(),
                     saved.pending.len()
                 );
-                eprintln!("[aio] WARN {msg}");
+                eprintln!("WARN  [aio] {msg}");
                 return crate::report::tell(kind, &msg);
             }
             Some(Err(e)) => format!("; can't be kept aside ({e}): dropped"),
@@ -3339,7 +3339,7 @@ impl RawRemote {
         // Only those kept aside: a call made meanwhile stays to be sent.
         self.update(|c| c.pending.retain(|p| !gone.iter().any(|g| g.op == p.op)));
         let msg = format!("{}: {why}: {} calls made offline were not sent{kept}", self.id(), gone.len());
-        eprintln!("[aio] WARN {msg}");
+        eprintln!("WARN  [aio] {msg}");
         crate::report::tell_kept(kind, &msg);
         let why = Rejected::coded(crate::Code::AccessDenied, format!("{why}: not sent{kept}"));
         let fs = lock(&self.inner.refusals).clone();
@@ -3560,7 +3560,7 @@ impl RawRemote {
                  have it (an answer can be lost with the link), and it isn't sent again",
                 waited.as_secs()
             ));
-            eprintln!("[aio] sync {}: {}: {}", self.id(), gone.method, why.why);
+            eprintln!("WARN  [aio] sync {}: {}: {}", self.id(), gone.method, why.why);
             lock(&self.inner.streams).remove(&gone.op);
             if let Some(tx) = lock(&self.inner.waiting).remove(&gone.op) {
                 _ = tx.send(Err(why.clone()));

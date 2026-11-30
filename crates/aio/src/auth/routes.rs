@@ -48,7 +48,7 @@ fn refused(r: &Refusal) -> Answer {
         Refusal::UserExists | Refusal::TotpOn => 409,
         Refusal::Locked => 423,
         Refusal::Storage(e) => {
-            eprintln!("[aio] auth: {e}");
+            eprintln!("WARN  [aio] auth: {e}");
             503
         }
     };
@@ -102,7 +102,9 @@ impl Doors {
         // The first sign-in says what it sends: the provider must have it registered (aio's).
         static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         if op == "oidc/start" && !SAID.swap(true, std::sync::atomic::Ordering::Relaxed) {
-            eprintln!("[aio] auth: OIDC sign-in sends redirect_uri={redirect}: the provider must list it exactly");
+            eprintln!(
+                "INFO  [aio] auth: OIDC sign-in sends redirect_uri={redirect}: the provider must list it exactly"
+            );
         }
         let cookies = crate::http::parse_cookies(headers);
         let binder = cookies.get(super::oidc::BINDER).map(String::as_str);
@@ -142,7 +144,7 @@ impl Doors {
         let run = move || match f(&m) {
             Ok(()) => true,
             Err(e) => {
-                eprintln!("[aio] auth: a mail ({}) could not be sent: {e}", m.subject);
+                eprintln!("ERROR [aio] auth: a mail ({}) could not be sent: {e}", m.subject);
                 false
             }
         };
@@ -210,7 +212,7 @@ impl Doors {
     fn failed(&self, key: &str, now: i64, code: &str) -> Answer {
         let mut b = self.budgets();
         b.fails.charge(key, budget::FAILS, now);
-        eprintln!("[aio] auth: a failed sign-in from {key}");
+        eprintln!("WARN  [aio] auth: a failed sign-in from {key}");
         if b.fails.spent(key, budget::FAILS, now) { err(429, "too_many_attempts") } else { err(401, code) }
     }
 
@@ -434,7 +436,7 @@ impl Doors {
                 }
                 // The mailbox it went to is proven too (if it is still the account's).
                 self.auth.mark_verified_at(&id, to.as_deref()).map_err(fail)?;
-                eprintln!("[aio] auth: a password reset completed for {id}");
+                eprintln!("INFO  [aio] auth: a password reset completed for {id}");
                 Ok((200, json!({ "ok": true })))
             }
             "totp/setup" | "totp/enable" if !self.auth.policy().totp => Err(err(403, "totp_disabled")),

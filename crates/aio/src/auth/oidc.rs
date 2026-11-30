@@ -246,7 +246,7 @@ impl Provider {
             Some(i) if i != self.cfg.issuer => {
                 return Err(format!("{url} describes issuer {i:?}, not {:?}: set the issuer it uses", self.cfg.issuer));
             }
-            None => eprintln!("[aio] auth: {url} names no issuer; the ID token's iss is still checked"),
+            None => eprintln!("WARN  [aio] auth: {url} names no issuer; the ID token's iss is still checked"),
             _ => {}
         }
         let s = |k: &str| d[k].as_str().map(String::from).ok_or_else(|| format!("{url}: no {k}"));
@@ -436,7 +436,7 @@ pub(crate) fn start(
             (302, vec![("location".into(), to), ("set-cookie".into(), cookie)], String::new())
         }
         Err(e) => {
-            eprintln!("[aio] auth: oidc: {e}");
+            eprintln!("WARN  [aio] auth: oidc: {e}");
             page(502, "the identity provider can't be reached")
         }
     }
@@ -488,14 +488,14 @@ pub(crate) fn callback(
         return Err(page(400, "state not bound to this browser"));
     }
     let bad = |why: String| {
-        eprintln!("[aio] auth: oidc: an ID token was refused: {why}");
+        eprintln!("WARN  [aio] auth: oidc: an ID token was refused: {why}");
         page(401, "invalid id_token")
     };
     let claims = match p.exchange(crate::store::now_ms(), code, redirect, &s("v")) {
         Ok(c) => c,
         Err(e) if e.starts_with("oidc_") => return Err(bad(e)),
         Err(e) => {
-            eprintln!("[aio] auth: oidc: {e}");
+            eprintln!("WARN  [aio] auth: oidc: {e}");
             return Err(page(502, "token exchange failed"));
         }
     };
@@ -522,7 +522,7 @@ pub(crate) fn callback(
         None => {
             if !p.cfg.signup.unwrap_or(auth.policy().signup) {
                 eprintln!(
-                    "[aio] auth: oidc: no account {id:?} and sign-up is off: `ax auth <app> create {id:?}` admits it"
+                    "WARN  [aio] auth: oidc: no account {id:?} and sign-up is off: `ax auth <app> create {id:?}` admits it"
                 );
                 return Err(page(403, "signup_disabled"));
             }
@@ -538,7 +538,7 @@ pub(crate) fn callback(
         }
     };
     if auth.policy().require_verified && !user.verified {
-        eprintln!("[aio] auth: oidc: {id:?} has no verified email: `ax auth <app> verify {id:?}` admits it");
+        eprintln!("WARN  [aio] auth: oidc: {id:?} has no verified email: `ax auth <app> verify {id:?}` admits it");
         return Err(page(403, "email_unverified"));
     }
     let app = serde_json::from_value(c["app"].clone()).unwrap_or_default();

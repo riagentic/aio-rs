@@ -254,7 +254,7 @@ impl Core {
                     if !cfg.warn {
                         return Err(Rejected::coded(crate::Code::TxConflict, msg));
                     }
-                    eprintln!("[aio] {msg}");
+                    eprintln!("WARN  [aio] {msg}");
                     crate::report::problem("tx:conflict", &msg);
                 }
                 let unfit = |e: String| {

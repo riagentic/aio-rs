@@ -248,7 +248,7 @@ impl<T: Cell> Source<T> {
         let kept = crate::connect::saved(&dirs.data);
         let named = match (&ask.server_url, kept, &cfg.client.server) {
             (Some(u), kept, _) => {
-                crate::connect::key_in_argv(u).into_iter().for_each(|w| eprintln!("{w}"));
+                crate::connect::key_in_argv(u).into_iter().for_each(|w| eprintln!("WARN  {w}"));
                 Some(
                     crate::connect::url_link(u, kept.as_ref(), &crate::config::token(&dirs.data)?)
                         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?,
@@ -309,7 +309,7 @@ impl<T: Cell> Source<T> {
         let why =
             why.or_else(|| failed.filter(|e| refused(e) || !had_copy).map(|e| said(&e, at.as_deref().unwrap_or("?"))));
         if let Some(w) = why {
-            eprintln!("[aio] {}: the connect page shows: {w}", T::ID);
+            eprintln!("WARN  [aio] {}: the connect page shows: {w}", T::ID);
             crate::connect::ask(w);
         }
         let s = synced.clone();
@@ -401,7 +401,7 @@ fn serve(h: Raw, serve: Serve, listen: &str, opts: crate::sync::Options) -> std:
     let port = l.local_addr()?.port();
     crate::rt().spawn(async move {
         if let Err(e) = serve(h, l, opts).await {
-            eprintln!("[aio] sync server stopped: {e}");
+            eprintln!("ERROR [aio] sync server stopped: {e}");
         }
     });
     Ok(port)
@@ -424,7 +424,7 @@ fn boot(
     let asked = crate::paths::Ask::parse(&args).is_ok_and(|a| a.no_persist);
     if !cfg.data.persist || asked {
         let why = if asked { "--no-persist" } else { "[data] persist = false" };
-        eprintln!("[aio] {}: {why}: the state lives in memory only, nothing is saved", op.kind.id);
+        eprintln!("ERROR [aio] {}: {why}: the state lives in memory only, nothing is saved", op.kind.id);
         let s = run((op.memory)());
         let door = http.clone();
         if matches!(mode, Mode::Standalone | Mode::ClientServer) {
@@ -445,13 +445,13 @@ fn boot(
         #[cfg(not(feature = "compat"))]
         if std::path::Path::new("data.db").exists() {
             eprintln!(
-                "[aio] data: ./data.db may be {app}'s aio store from before its home: it is not moved in without aio-rs's feature `compat`"
+                "WARN  [aio] data: ./data.db may be {app}'s aio store from before its home: it is not moved in without aio-rs's feature `compat`"
             );
         }
     }
     crate::compat::scatter::moved_here(&cfg.home.moved, dirs);
     for p in crate::compat::data::retire(&dirs.data, &cfg.data.retire)? {
-        eprintln!("[aio] retired {} (an old store, kept: delete it once nothing is missing)", p.display());
+        eprintln!("INFO  [aio] retired {} (an old store, kept: delete it once nothing is missing)", p.display());
     }
     let s = match &dirs.port_of {
         Some(app) => (op.open_aio)(&dirs.store, app),
@@ -577,9 +577,11 @@ fn serve_app(
     crate::paths::write_atomic(&dirs.data.join("serving.json"), serving.as_bytes(), false)?;
     let bound = format!("{}:{port}", listen.rsplit_once(':').map_or(listen, |(h, _)| h));
     let bound = crate::config::Listen { addr: bound, ..decided.clone() };
-    eprintln!("[aio] {}", crate::config::listen_says(&bound, id));
+    // Plain HTTP open to the network is a warning (listen_says says why).
+    let word = if bound.exposed && !bound.tls { "WARN " } else { "INFO " };
+    eprintln!("{word} [aio] {}", crate::config::listen_says(&bound, id));
     if cfg.server.open {
-        eprintln!("[aio] WARN {}", crate::config::open_says(id));
+        eprintln!("WARN  [aio] {}", crate::config::open_says(id));
     }
     if bound.exposed {
         let gate = match () {
@@ -591,11 +593,11 @@ fn serve_app(
         };
         let lan = crate::config::lan_ipv4();
         for line in crate::config::share_says(&bound, lan, gate, &dirs.data.join("sync.token"), cfg.server.pairing) {
-            eprintln!("[aio] {line}");
+            eprintln!("INFO  [aio] {line}");
         }
     }
     if let Some(line) = crate::config::firewall_says(std::env::consts::OS, bound.exposed) {
-        eprintln!("[aio] {line}");
+        eprintln!("WARN  [aio] {line}");
     }
     #[cfg(feature = "tls")]
     if cfg.server.discover {
@@ -610,7 +612,7 @@ fn serve_app(
         let udp = crate::discovery::port();
         crate::rt().spawn(async move {
             if let Err(e) = crate::discovery::respond(udp, vec![me]).await {
-                eprintln!("[aio] discovery on UDP {udp} stopped: {e}");
+                eprintln!("WARN  [aio] discovery on UDP {udp} stopped: {e}");
             }
         });
     }
@@ -633,7 +635,7 @@ fn serve_door(h: &Raw, dirs: &crate::paths::AppDirs, http: &Http) {
     if let (Ok(_), Ok(_)) = (&addr, &l)
         && let Err(e) = crate::paths::file_running(dirs)
     {
-        eprintln!("[aio] {}: other apps can't find it (Peer::find): {e}", dirs.id);
+        eprintln!("WARN  [aio] {}: other apps can't find it (Peer::find): {e}", dirs.id);
     }
     // aio's tools see the app too (`am instances`, `am state`).
     #[cfg(feature = "compat")]
@@ -651,10 +653,10 @@ fn serve_door(h: &Raw, dirs: &crate::paths::AppDirs, http: &Http) {
         Ok(l) => drop(crate::rt().spawn(async move {
             let r = crate::door::serve_with(h, l, Default::default(), calls, crate::door::OPERATOR, hooks).await;
             if let Err(e) = r {
-                eprintln!("[aio] {}: the local door stopped: {e}", id);
+                eprintln!("WARN  [aio] {}: the local door stopped: {e}", id);
             }
         })),
-        Err(e) => eprintln!("[aio] {}: no local door for tools: {e}", id),
+        Err(e) => eprintln!("WARN  [aio] {}: no local door for tools: {e}", id),
     }
 }
 
@@ -677,18 +679,18 @@ fn serve_window(h: &Raw, cfg: &crate::config::Config, dirs: &crate::paths::AppDi
         Ok((addr, l)) => {
             let n = http.route_count();
             eprintln!(
-                "[aio] {}: {n} route(s) served to the window over its private socket (aio://app/<path>): no TCP \
+                "INFO  [aio] {}: {n} route(s) served to the window over its private socket (aio://app/<path>): no TCP \
                  port; another process reaches them only with [server] listen",
                 id
             );
             crate::ipc::set_window_http(addr);
             drop(crate::rt().spawn(async move {
                 if let Err(e) = crate::http::serve_window(http, l).await {
-                    eprintln!("[aio] {}: the window's route door stopped: {e}", id);
+                    eprintln!("WARN  [aio] {}: the window's route door stopped: {e}", id);
                 }
             }));
         }
-        Err(e) => eprintln!("[aio] {}: the window gets no routes (aio://app/<path>): {e}", id),
+        Err(e) => eprintln!("WARN  [aio] {}: the window gets no routes (aio://app/<path>): {e}", id),
     }
 }
 

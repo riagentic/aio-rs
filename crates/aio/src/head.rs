@@ -86,7 +86,9 @@ impl Heads {
             let all = h.meta.iter().map(|t| ("meta", t)).chain(h.link.iter().map(|t| ("link", t)));
             for (kind, t) in all {
                 if let Some((bad, _)) = t.iter().find(|(k, _)| !attr_name(k)) {
-                    eprintln!("[aio] head: <{kind}> attribute {bad:?} is not an attribute name; the tag is left out");
+                    eprintln!(
+                        "WARN  [aio] head: <{kind}> attribute {bad:?} is not an attribute name; the tag is left out"
+                    );
                     continue;
                 }
                 let key = identity(kind, t);
