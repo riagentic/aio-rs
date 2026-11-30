@@ -907,6 +907,10 @@ version may break things.
   `kit::ConnectPage` since 0.3.0), that Rust doesn't run on iOS (aio-rs
   doesn't build an app's Rust for iOS yet; Rust does), and that aio is
   in beta (1.0.28 is its final release, in maintenance).
+- `ax build --smoke-strict` failed every server build: the supervisor
+  files beside its bundle (`.service`, `.plist`, `.ps1`) were listed as
+  artifacts not smoke-tested. They start the bundle, whose smoke is
+  theirs.
 - `ax start` (and `restart`, `watch`) built the app without its build
   steps, so it started a stale page bundle: an edit under an island's
   sources never showed. `ax test` ran only the `[build.islands]` steps.

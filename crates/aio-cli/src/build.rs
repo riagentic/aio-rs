@@ -1079,7 +1079,7 @@ pub fn run(
             .zip(&plan)
             .filter(|(_, t)| !remote_mac(name, &meta, t).is_ok_and(|m| m.is_some()))
             .flat_map(|(r, t)| r.files.iter().map(move |f| (f, t.platform.unwrap_or(host).os)))
-            .filter(|(f, _)| !here.iter().any(|(h, _)| h == f))
+            .filter(|(f, _)| !here.iter().any(|(h, _)| h == f) && !crate::smoke::supervisor_file(f))
             .map(|(f, os)| {
                 let file = f.file_name().map_or_else(|| f.display().to_string(), |n| n.to_string_lossy().into_owned());
                 format!("not smoke-tested: {file}: {}", crate::smoke::not_started(host.os, os, f))

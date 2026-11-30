@@ -564,6 +564,13 @@ pub fn not_started(os: &str, built_for: &str, artifact: &Path) -> String {
     }
 }
 
+/// A server's supervisor file beside its bundle (`.service`, `.plist`,
+/// `.ps1`, `crate::service`): what starts the bundle, not an artifact
+/// to start; the bundle's smoke is its test (pure).
+pub fn supervisor_file(f: &Path) -> bool {
+    f.extension().and_then(|x| x.to_str()).is_some_and(|x| ["service", "plist", "ps1"].contains(&x))
+}
+
 /// A Windows bundle, as `build` packs it (`<id>-<version>-windows-<arch>.zip`).
 pub fn is_windows_zip(artifact: &Path) -> bool {
     artifact.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.ends_with(".zip") && n.contains("-windows-"))
@@ -1102,6 +1109,13 @@ mod tests {
         assert!(why("windows", "windows", "dist/notes-1.0.0-win-x64.exe").contains("installs itself"));
         assert!(why("macos", "macos", "dist/notes-1.0.0.dmg").contains("disk image"));
         assert!(why("linux", "linux", "dist/notes-web").contains("ax preview --web"));
+        // A server's supervisor files start its bundle: none is an artifact to start.
+        for f in ["q-1.0.0-linux-x64-cli.service", "q-1.0.0-linux-x64-cli.system.service", "q.system.plist", "q.ps1"] {
+            assert!(supervisor_file(Path::new(f)), "{f}");
+        }
+        assert!(
+            !supervisor_file(Path::new("q-1.0.0-linux-x64-cli.tar.gz")) && !supervisor_file(Path::new("notes-web"))
+        );
     }
 
     #[test]
