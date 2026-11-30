@@ -547,6 +547,12 @@ fn agents(n: &New, ui: bool) -> String {
         "server-app" => "its cell, its served methods and its page (`web`: a synced copy of the server's cell)",
         _ => "its cell and its served methods",
     };
+    // An agent's run: in the background, its door open to every method
+    // (ax start's takes only #[client] ones; a bare ax dev holds the shell).
+    let (run, call) = match n.template {
+        "cli" => (format!("ax start {name}                          # in the background"), "#[client] methods"),
+        _ => (format!("ax dev {name} --detach                   # in the background, edits hot-patched"), "any method"),
+    };
     let surface = match ui {
         true => format!(
             "ax wait {name} --idle                    # its window settled (what it mounts late too)\n    \
@@ -582,8 +588,8 @@ fn agents(n: &New, ui: bool) -> String {
          - Clean up only what you made: a throwaway run gets `AIORT_DATA=<dir>` (the same for every\n  \
          verb); done, `ax stop {name}` and delete that dir.\n\n\
          ## The loop\n\n    \
-         ax start {name}                          # in the background (ax dev: hot-patching, foreground)\n    \
-         {surface}ax call {name} <cell> <method> [arg…]  # change its state (ax start: #[client] methods; ax dev: any)\n    \
+         {run}\n    \
+         {surface}ax call {name} <cell> <method> [arg…]  # change its state ({call})\n    \
          ax expect {name} <cell> <path> eq <value>  # assert it\n    \
          ax events {name} --diff                  # what happened, with each change\n    \
          ax test {name}                           # its tests, last\n    \
@@ -863,7 +869,12 @@ impl Made {
     /// the files and the next steps.
     pub fn said(&self, json: bool) -> String {
         let (n, dir) = (&self.name, &self.dir);
-        let next = [format!("cd {dir}"), format!("ax dev {n}"), format!("ax test {n}"), format!("ax build {n}")];
+        // JSON is an agent's: its run in the background (a bare ax dev holds its shell).
+        let dev = match json && self.template != "cli" {
+            true => format!("ax dev {n} --detach"),
+            false => format!("ax dev {n}"),
+        };
+        let next = [format!("cd {dir}"), dev, format!("ax test {n}"), format!("ax build {n}")];
         match json {
             true => serde_json::json!({
                 "created": self.at, "name": n, "template": self.template, "aio": self.aio.to_string(),
@@ -1080,6 +1091,18 @@ mod tests {
         files(&New { template, ..New::of(name) }).unwrap()
     }
 
+    /// `ax help create` and `ax agent new` name every template (both missed
+    /// the newer ones).
+    #[test]
+    fn every_template_is_named_where_an_app_is_made() {
+        let about = crate::verbs::find("create").unwrap().about.split_whitespace().collect::<Vec<_>>().join(" ");
+        let new = crate::agent::brief(Some("new"), crate::agent::Size::Page, false, false).unwrap();
+        for (t, _) in TEMPLATES {
+            assert!(about.contains(&format!(" {t} (")), "ax help create misses {t}");
+            assert!(new.contains(&format!("{t} (")), "ax agent new misses {t}");
+        }
+    }
+
     #[test]
     fn each_template_writes_a_whole_app_with_its_config_valid() {
         let tag = format!("v{}", env!("CARGO_PKG_VERSION"));
@@ -1135,6 +1158,9 @@ mod tests {
                 assert!(agents.contains(want), "{want}: the rules and the loop inline\n{agents}");
             }
             assert_eq!(agents.contains("ax surface"), WINDOWS.contains(t), "a window to read");
+            // Its loop's run takes the calls after it: ax start's door refuses a plain method.
+            let detached = agents.contains("ax dev my-tool --detach") && agents.contains("(any method)");
+            assert_eq!(detached, *t != "cli", "{t}: {agents}");
             assert!(get("README.md").starts_with("# my-tool\n") && get("README.md").contains("ax test my-tool"));
             assert!(
                 get(".gitignore").contains("/.data") && get(".gitignore").contains("\n.env\n*.key\n*.p12\n*.jks\n")
@@ -1546,5 +1572,12 @@ mod tests {
         assert!(manifest.contains("name = \"cad\""), "{manifest}");
         assert!(made.said(false).contains("cd 3d-cad; ax dev cad runs it"), "{}", made.said(false));
         assert_eq!(serde_json::from_str::<serde_json::Value>(&made.said(true)).unwrap()["next"][0], "cd 3d-cad");
+        // An agent's (JSON) next run is in the background; a person's, at the terminal.
+        let todo = run(d.path(), &New { template: "todo", ..New::of("list") }, (&target, &installed), false).unwrap();
+        let next = serde_json::from_str::<serde_json::Value>(&todo.said(true)).unwrap()["next"][1].clone();
+        assert_eq!(
+            (next.as_str(), todo.said(false).contains("; ax dev list runs it")),
+            (Some("ax dev list --detach"), true)
+        );
     }
 }

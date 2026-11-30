@@ -612,9 +612,19 @@ version may break things.
   (was `_ = act!(add(1))`, which still builds); the templates and the
   guide write it so.
 
+- `ax agent` and an app's `AGENTS.md` run the app for an agent with `ax
+  dev <app> --detach` (in the background, every method callable), as aio's
+  brief runs `am start`: their loop said `ax start`, whose door refuses the
+  template's methods to `ax call`, and `ax dev`, which holds an agent's
+  shell. `ax create --json`'s next steps and `ax call`'s refusal say it too.
+  The brief's NEW section starts at `ax create` and names every template;
+  its verbs are one whole clause each (a row stopped mid-sentence); SHIP
+  says `ax build --ship` and `ax release --aio-key`, SYNC the offline
+  queue, CELL the HTTP call ([agents](docs/agents.md)).
 - `ax trigger` answers with what the window shows after it, as `ax
   surface` says it (aio's `am trigger` answers with the fresh surface): an
   agent acts and sees in one call ([ax](docs/clients/ax.md#ax-trigger)).
+
 - A synced copy keeps up to 5000 calls waiting for the server
   (`PENDING_MAX`, was 500, as aio's; the JS client's too), and a long
   queue no longer slows each call: a call made offline is shown from what
@@ -1072,6 +1082,9 @@ version may break things.
 
 ### Fixed
 
+- `ax help create` named five of the seven templates: `relay` and
+  `server-app` too now, and a test holds it (and `ax agent new`) to the
+  template list.
 - `ax build --web` on Windows shipped the machine's cargo folder (the
   user's name) in its module, and refused it: cargo passes a crate with
   many features (web-sys) to rustc as a response file (`@file`), and ax

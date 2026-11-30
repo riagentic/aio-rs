@@ -25,8 +25,10 @@ pub const VERBS: &[Verb] = &[
 machine after a clone (its own workspace and git repository, aio.toml,
 README, the agent brief's pointer); --template app (a window, the
 default), cli (a command-line tool), service (served, no window), todo
-(a window on a saved list) or canvas (a window drawing a world a pure,
-tested function moves);
+(a window on a saved list), canvas (a window drawing a world a pure,
+tested function moves), relay (a partner API's calls made for the app's
+installs, its key held here) or server-app (a server with its own page,
+for browsers on any machine);
 --name: its package and binary (default: the folder's name, which then
 must be one); --id: its id (its data's home; default: the name, refused when an
 installed app has it); --aio-version: its aio-rs release from git (default:
@@ -1195,14 +1197,14 @@ mod tests {
             assert!(f.iter().all(|(n, _)| n.starts_with("--") && global(n).is_none()), "{}", v.usage);
             assert!(v.usage == v.name || v.usage.starts_with(&format!("{} ", v.name)), "{}", v.name);
         }
-    }
-
         // One verb a name: a second is never reached (its flags refused, its help the first's).
         let mut names: Vec<&str> = VERBS.iter().map(|v| v.name).collect();
         names.sort_unstable();
         assert!(names.windows(2).all(|w| w[0] != w[1]), "a name twice: {names:?}");
         assert_eq!(run("profile app --link"), ["profile", "--link", "--", "app"], "aio's am profile");
         assert_eq!(run("cpu app 10"), ["cpu", "--", "app", "10"]);
+    }
+
     #[test]
     fn an_unknown_flag_is_refused_with_what_was_meant() {
         // aio am-unknown-flags: every gated verb refuses --zzz.

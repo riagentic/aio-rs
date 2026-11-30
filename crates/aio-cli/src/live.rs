@@ -432,7 +432,7 @@ pub(crate) fn call_within(
 fn refused(e: &str) -> String {
     match e.contains("is not a #[client] method") {
         true => format!(
-            "refused: {e} (this build's door lets ax call what a client may: `ax dev <app>`, or \
+            "refused: {e} (this build's door lets ax call what a client may: `ax dev <app> --detach`, or \
              `ax restart <app> --cdp`, runs a debug build, whose door calls any method)"
         ),
         false => format!("refused: {e}"),
@@ -575,7 +575,7 @@ mod tests {
             e.starts_with("refused: access denied: `set_theme` is not a #[client] method (this build's door"),
             "{e}"
         );
-        assert!(e.contains("`ax dev <app>`, or `ax restart <app> --cdp`, runs a debug build"), "{e}");
+        assert!(e.contains("`ax dev <app> --detach`, or `ax restart <app> --cdp`, runs a debug build"), "{e}");
         assert_eq!(super::refused("no host"), "refused: no host");
     }
 

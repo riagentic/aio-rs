@@ -31,7 +31,11 @@ guide by URL (no path of the machine it was made on).
 3. Never script around `ax`: assert with `ax expect`, watch with
    `ax state --watch`, read `--json`.
 4. Learn before editing: read the brief, then the code around.
-5. Check, run, test: `cargo check`, `ax dev <app>`, tests that prove it.
+5. Check, run, test: `cargo check`, `ax dev <app> --detach`, tests that
+   prove it. `--detach` runs it in the background (aio's `am start`), back
+   once it is up, every method callable by `ax call`; a bare `ax dev`
+   holds the agent's shell, and `ax start` runs the release build, whose
+   door takes only `#[client]` methods.
 6. Clean up only what you made: a throwaway app runs with
    `AIORT_DATA=<dir>` for every verb; done, `ax stop` and delete that dir.
 
@@ -40,7 +44,7 @@ guide by URL (no path of the machine it was made on).
 | Step | Verbs |
 |---|---|
 | understand | `ax agent`, `cargo doc -p aio-rs --no-deps` (read the files, never `--open`) |
-| run | `ax dev <app>`, `ax start <app>`, then `ax wait <app> --idle` before driving its window (its page is up at start; what it mounts later, an island, may not be) |
+| run | `ax dev <app> --detach` (`ax start <app>`: the release build), then `ax wait <app> --idle` before driving its window (its page is up at start; what it mounts later, an island, may not be) |
 | look | `ax state`, `ax events`, `ax surface`, `ax shot`, `ax logs` |
 | act | `ax call`, `ax trigger` |
 | prove | `ax expect`, `ax test <app>` |

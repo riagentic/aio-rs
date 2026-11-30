@@ -38,7 +38,10 @@ editing (this, then aio-rs's docs/README.md) · check → run → test · clean 
    in aio-rs: every part with examples that compile; a port from aio:
    docs/migration/README.md, keeping aio's optimizations: docs/performance.md), then
    the code around.
-5. check → run → test: cargo check, ax dev <app>, then tests that prove it.
+5. check → run → test: cargo check, ax dev <app> --detach (in the background,
+   back once it is up; ax call takes any method there), then tests that prove
+   it. A bare ax dev holds the shell until it ends; ax start runs the release
+   build, whose door takes only #[client] methods.
 6. CLEAN UP only what you made. A throwaway app: AIORT_DATA=<dir> (all its dirs
    there; same value for every ax verb). Done: ax stop, delete that dir.",
     },
@@ -118,15 +121,18 @@ ax lint before every commit",
         body: "- ax lint [dir]: what types can't check (credentials, impure methods, hooks,
   a11y), plus clippy. Exit 1 on errors.
 - ax build <app>: the app's [build] targets, else an installable app for this
-  OS in dist/. --smoke starts it headless and checks its log. --sizes: the
-  binary against its budget, as shipped (a plain cargo build --release is
-  bigger: no ax link flags), and its crates. --quick: a release to try,
-  ~2 s after an edit (no LTO, bigger), never to ship.
+  OS in dist/, a release to try (thin LTO); --ship: as ax release builds it
+  (the smallest); --quick: ~2 s after an edit (no LTO, bigger), never to
+  ship. --smoke starts it headless and checks its log. --sizes: the binary
+  against its budget, as shipped (a plain cargo build --release is bigger:
+  no ax link flags), and its crates.
 - A generated file the app embeds (a JS island's bundle, Tailwind's CSS):
   aio.toml's [build] css or [build.islands.<name>] (run, out, watch); every
   build ax makes (start, restart, watch, dev, build, test) runs it first,
   a plain cargo build never.
-- ax keygen <app>, then ax release <app> [--channel c]: signed updates.
+- ax keygen <app>, then ax release <app> [--channel c]: signed updates. A port
+  of an app made with aio: --aio-key <aio's key file> lays it out for aio's
+  updater too, which moves its users to the port.
 - Android: ax build <app> --android (signed APKs), --aab (and the Google Play
   bundle, checked as Play checks it); ax test <app> --android on an emulator.
 - A newer aio-rs: ax upgrade, then ax pin <app> <version>: it moves the app
@@ -138,9 +144,17 @@ ax lint before every commit",
         slug: "new",
         title: "NEW: an app, from nothing to running",
         deep: false,
-        min: "a lib crate (cells, views) + a bin crate (main) + aio.toml ([app] id, never
-changed) · cargo check → ax dev <app> → tests",
-        body: "- First, once per machine: ax setup (checks Rust and the C toolchain, fetches
+        min: "ax create <dir> [--template app|todo|cli|service|canvas|relay|server-app] · a lib
+crate (cells, views) + a bin crate (main) + aio.toml ([app] id, never changed) ·
+cargo check → ax dev <app> --detach → tests",
+        body: "- ax create <dir> [--template t]: an app that runs, tests and builds as it
+  is, its AGENTS.md included; t: app (a window on a saved counter, the
+  default), todo (a window on a saved list: add, tick, filter; the nearest
+  start for a list and a form), cli (a command-line tool), service (cells
+  served, no window), canvas (a window drawing a world a pure function
+  moves), relay (a partner API's calls made for the app's installs, its key
+  held here), server-app (a server with its own page, for browsers).
+- First, once per machine: ax setup (checks Rust and the C toolchain, fetches
   the shared runtime and wasm-bindgen; each missing piece is said with the command that gets
   it; exit 1 until all are there; --check only looks).
 - An app is a workspace member: a lib crate with its cells and views (tests use
@@ -149,7 +163,8 @@ changed) · cargo check → ax dev <app> → tests",
   ax create sets it to the name, or --id, and refuses an installed app's;
   name, mode = standalone | client-server | client | server | cli, version = \"M.m\":
   builds are M.m.<git commit count>, -dirty.<hash> while uncommitted).
-- A big app keeps its views by area in page crates (ax add <app> page <n>):
+- A big app keeps its views by area in page crates (ax add <app> page <n>;
+  --from src/ui/x.rs makes an existing view module the page):
   ax dev recompiles the edited crate alone (~0.5 s; one crate of 70 000
   lines: ~5 s). ax lint hints past 15 000 lines in one crate. The first
   page moves the cells (client!, prelude, what they use) and the server
@@ -171,7 +186,7 @@ changed) · cargo check → ax dev <app> → tests",
   Keep the template's set: each other set is one more build of aio.
 - The tests get aio::testing (TestCells, TestUi with kit) from the
   [dev-dependencies] line with features = [\"testing\"]: the app's own builds
-  leave the test kit out. Then cargo check, ax dev <app>, ax test <app>.
+  leave the test kit out. Then cargo check, ax dev <app> --detach, ax test <app>.
 - An app of the older layout (a launcher build.rs calling aio::config::build,
   a build-dependency on aio-rs, a \"video\" feature) still builds, warned;
   ax lint --fix moves it to this one in one step.",
@@ -362,7 +377,8 @@ once at the root · another module: use crate::prelude::*; · data-t on what tes
         title: "SYNC: server, clients, who sees and calls what",
         deep: false,
         min: "mode = client-server · #[cell(shared)] synced, #[server] fields never sent ·
-#[client] methods only, by role · visible = f per viewer · clients predict, the server confirms",
+#[client] methods only, by role · visible = f per viewer · clients predict, the server confirms ·
+offline calls wait (5000; full: refused)",
         body: "- A shared cell is served on GET /ws: each client gets a snapshot of its view,
   then patches. A client (aio::sync::Remote) predicts a call at once and the
   server confirms it; a refusal rolls the prediction back.
@@ -370,6 +386,10 @@ once at the root · another module: use crate::prelude::*; · data-t on what tes
   app's own code any; ax call any in ax dev's build (ax start's: a client's).
 - What a client sees: the state without #[server] fields, through
   visible = f (per user, per role, read again on each change).
+- Offline, a client's calls apply to its copy and wait to be sent (at most
+  aio::sync::PENDING_MAX, 5000: a full queue refuses a new call, unless
+  [client] retention lets it drop an older one); Remote::connect_saved
+  keeps them across a restart. A server function fails at once.
 - Accounts: [auth] in aio.toml; ax auth <app> users | create | role …;
   a session's role counts from its next call.",
     },
@@ -468,11 +488,45 @@ at run time · a refusal nobody took · sleeping in a test instead of TestCells:
     },
 ];
 
+/// A verb's about cut to its first clause (pure): its lines joined, a
+/// leading flag's name dropped, up to the first `;`, `:` or `.` that ends a
+/// word outside brackets, so a row never stops mid-sentence; past 100
+/// characters, without its asides in parentheses.
+fn gist(about: &str) -> String {
+    let text = about.split_whitespace().collect::<Vec<_>>().join(" ");
+    let text = match text.starts_with("--") {
+        true => text.split_once(": ").map_or(text.as_str(), |(_, t)| t),
+        false => &text,
+    };
+    let (mut depth, mut parens, mut clause, mut bare) = (0, 0, String::new(), String::new());
+    for (i, c) in text.char_indices() {
+        if depth == 0 && matches!(c, ';' | ':' | '.') && text[i + 1..].starts_with(' ') {
+            break;
+        }
+        let aside = parens > 0;
+        match c {
+            '(' => (depth, parens) = (depth + 1, parens + 1),
+            ')' => (depth, parens) = (depth - 1, parens - 1),
+            '[' => depth += 1,
+            ']' => depth -= 1,
+            _ => {}
+        }
+        clause.push(c);
+        if !aside && parens == 0 {
+            bare.push(c);
+        }
+    }
+    match clause.chars().count() > 100 {
+        true => bare.split_whitespace().collect::<Vec<_>>().join(" ").replace(" ,", ","),
+        false => clause,
+    }
+}
+
 /// The verbs section, from the table.
 fn verbs() -> String {
     let w = VERBS.iter().map(|v| v.usage.len()).filter(|n| *n < 48).max().unwrap_or(0) + 4;
     let rows = VERBS.iter().map(|v| {
-        let about = v.about.lines().next().unwrap_or("");
+        let about = gist(v.about);
         if v.usage.len() < 48 { format!("ax {:<w$}{about}", v.usage) } else { format!("ax {}\n    {about}", v.usage) }
     });
     rows.collect::<Vec<_>>().join("\n")
@@ -559,6 +613,40 @@ mod tests {
         }
         let min = all(Size::Min);
         assert!(min.len() < page.len() && min.contains("never kill by process match"));
+    }
+
+    /// A verb's row is its first whole clause: the about's first line
+    /// stopped mid-sentence ("…as it is, on any").
+    #[test]
+    fn a_verb_row_is_its_first_whole_clause() {
+        assert_eq!(
+            gist("a new app that runs, on any\nmachine (its own; README); --name: x"),
+            "a new app that runs, on any machine (its own; README)"
+        );
+        assert_eq!(
+            gist("--idle: wait until it is idle (an island too): nothing in flight"),
+            "wait until it is idle (an island too)"
+        );
+        let long = "a PNG of the window (default <id>.png; --json: {file}), once it painted (--wait: up to s seconds, 10 by default), over the DevTools protocol";
+        assert_eq!(
+            gist(long),
+            "a PNG of the window, once it painted, over the DevTools protocol",
+            "past 100: no asides"
+        );
+        assert_eq!(
+            gist(
+                "the app's [build] targets (aio.toml), else an installable app for this OS (one-line change in ~13 s, ~14% bigger)"
+            ),
+            "the app's [build] targets, else an installable app for this OS"
+        );
+        let rows = verbs();
+        assert!(
+            rows.contains(
+                "\n    a new app in ./<dir> that runs, tests and builds as it is, on any machine after a clone\n"
+            ),
+            "{rows}"
+        );
+        assert!(VERBS.iter().all(|v| !gist(v.about).is_empty()));
     }
 
     #[test]
