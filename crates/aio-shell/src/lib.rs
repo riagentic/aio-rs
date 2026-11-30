@@ -444,6 +444,10 @@ fn said_contract() -> Option<std::io::Result<()>> {
 
 /// Open `app` in the shared runtime; returns when the window closes.
 /// The runtime's profile and the socket live in the app's own dirs.
+/// Served with no window (`--client=server-only`, or a client-server app
+/// a supervisor runs), a stop its supervisor asked to stay down ends the
+/// process with [`aio::lifecycle::STAYS_DOWN`], as a server's `main` returns
+/// [`aio::lifecycle::exit_code`].
 pub fn run(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::Result<()> {
     let dev = std::env::var_os("AIORT_DEV_CLOSED").filter(|_| cfg!(feature = "dev"));
     // Under `ax dev`'s dx: a dx that goes (its session killed) stops us
@@ -625,7 +629,13 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
     // keeps the component tree for `ax components`.
     match instance::SHOWN.get() {
         Some(Some(aio::config::Shown::Browser)) => return in_browser(dirs),
-        Some(None) => return serve(dirs),
+        Some(None) => {
+            serve(dirs)?;
+            if aio::lifecycle::exit_code() != std::process::ExitCode::SUCCESS {
+                std::process::exit(aio::lifecycle::STAYS_DOWN.into());
+            }
+            return Ok(());
+        }
         _ => {}
     }
     // A client's window shows its connect page while it has no server.

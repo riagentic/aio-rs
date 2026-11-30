@@ -86,10 +86,17 @@ pub(crate) static BUNDLE_ID: std::sync::OnceLock<String> = std::sync::OnceLock::
 pub(crate) static SHOWN: std::sync::OnceLock<Option<aio::config::Shown>> = std::sync::OnceLock::new();
 
 /// How a launch's `--client=<word>` (aio's) shows the app, `[app] ui` its
-/// default (pure): `None` is no window, served until asked to stop.
-pub(crate) fn shown(client: Option<&str>, ui: aio::config::Shown) -> io::Result<Option<aio::config::Shown>> {
+/// default, but no window where a supervisor runs it (`supervised`: no one
+/// sees its screen, as aio's `server-app`) (pure): `None` is no window,
+/// served until asked to stop.
+pub(crate) fn shown(
+    client: Option<&str>,
+    ui: aio::config::Shown,
+    supervised: bool,
+) -> io::Result<Option<aio::config::Shown>> {
     use aio::config::Shown;
     match client {
+        None if supervised => Ok(None),
         None => Ok(Some(ui)),
         Some("window" | "electron") => Ok(Some(Shown::Window)),
         Some("browser") => Ok(Some(Shown::Browser)),
@@ -277,7 +284,8 @@ pub fn start(cfg: &aio::config::Config, version: &str) -> io::Result<Start> {
     }
     let ask = aio::paths::Ask::parse(&args).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
     _ = KEEP_SERVER.set(ask.keep_server);
-    let shows = shown(ask.client.as_deref(), built(option_env!("AIORT_BUILT_UI"), cfg.app.ui))?;
+    let supervised = std::env::var_os(crate::update::SUPERVISED).is_some_and(|v| v == "1");
+    let shows = shown(ask.client.as_deref(), built(option_env!("AIORT_BUILT_UI"), cfg.app.ui), supervised)?;
     let plan = aio::paths::plan_app(cfg, &ask)?;
     // `<app> --quit`: the instance running on these dirs is asked to stop,
     // the graceful way (Windows has no SIGTERM: scripts, the smoke test).
@@ -287,7 +295,7 @@ pub fn start(cfg: &aio::config::Config, version: &str) -> io::Result<Start> {
     }
     // A server the service control manager started answers it in time.
     #[cfg(windows)]
-    if cfg.app.mode == aio::config::Mode::Server {
+    if cfg.app.mode == aio::config::Mode::Server || shows.is_none() {
         crate::winservice::connect();
     }
     _ = SCHEMES.set(cfg.app.schemes.clone());
@@ -489,12 +497,16 @@ mod tests {
     fn a_launchs_client_picks_how_the_app_shows() {
         // aio's --client=X, per run over `[app] ui`.
         use aio::config::Shown;
-        assert_eq!(shown(None, Shown::Browser).unwrap(), Some(Shown::Browser));
-        assert_eq!(shown(Some("electron"), Shown::Browser).unwrap(), Some(Shown::Window));
-        assert_eq!(shown(Some("window"), Shown::Browser).unwrap(), Some(Shown::Window));
-        assert_eq!(shown(Some("browser"), Shown::Window).unwrap(), Some(Shown::Browser));
-        assert_eq!(shown(Some("server-only"), Shown::Window).unwrap(), None);
-        assert!(shown(Some("cli"), Shown::Window).unwrap_err().to_string().contains("one of window"));
+        assert_eq!(shown(None, Shown::Browser, false).unwrap(), Some(Shown::Browser));
+        assert_eq!(shown(Some("electron"), Shown::Browser, false).unwrap(), Some(Shown::Window));
+        assert_eq!(shown(Some("window"), Shown::Browser, false).unwrap(), Some(Shown::Window));
+        assert_eq!(shown(Some("browser"), Shown::Window, false).unwrap(), Some(Shown::Browser));
+        assert_eq!(shown(Some("server-only"), Shown::Window, false).unwrap(), None);
+        assert!(shown(Some("cli"), Shown::Window, false).unwrap_err().to_string().contains("one of window"));
+        // Under a supervisor (aio's server-app): served, no screen, unless asked.
+        assert_eq!(shown(None, Shown::Browser, true).unwrap(), None);
+        assert_eq!(shown(None, Shown::Window, true).unwrap(), None);
+        assert_eq!(shown(Some("browser"), Shown::Window, true).unwrap(), Some(Shown::Browser));
     }
 
     #[test]

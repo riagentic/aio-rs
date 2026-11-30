@@ -411,6 +411,7 @@ byte-identical with `aio::compat::js`, where Rust's `{:.1}` would differ
 | `am release`, `am publish`, signing keys | `ax keygen <app>`, `ax release <app>` ([release](../build/release.md)) |
 | `run.sh` / `run.ps1` (`curl … \| sh -s owner/repo`) | `ax run owner/repo` (shown and asked first, one commit; [ax](../clients/ax.md#ax-run)) |
 | an `ios-client` project | `ax build <app> --ios` ([targets](../build/targets.md#ios)) |
+| a `server-app` target (with its systemd unit) | `mode = "client-server"`, `ui = "browser"`, kind `cli`: the bundle and its supervisor files; supervised it serves with no window ([targets](../build/targets.md#a-server-with-its-own-page-aios-server-app)) |
 | `build.targets`, `--platforms` | `[build] targets`, `[build] platforms` ([targets](../build/targets.md)) |
 | the `updates` cell, `canApply` | `aio::update::Updates`, `aio::update::can_apply` |
 

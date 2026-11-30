@@ -216,6 +216,16 @@ version may break things.
   ([forms](docs/ui/forms.md#code-rules-refine-and-transform)).
 - `Form::changed(field!(name))`: the field differs from where it started
   (aio's `field.dirty`); `edited` says it was edited at all.
+- aio's `server-app` target: a `client-server` app built as `cli` gets
+  the supervisor files a server gets (systemd, launchd, Windows' service
+  manager; the user's and the system's), and started by one
+  (`AIO_SUPERVISED=1`) it serves with no window and opens no browser, as
+  `--client=server-only`, and a stop (`ax stop`) stays down (exit 143);
+  a Windows service of it answers the service manager. `ax build
+  --smoke` starts such a bundle headless and asks for `/__aio/health`,
+  `/`, each file its page names and each `.wasm` its scripts name, each
+  to answer 200 (aio's `server-app` smoke)
+  ([targets](docs/build/targets.md#a-server-with-its-own-page-aios-server-app)).
 - `aio::effect::cancelled()`: `off_thread` work sees that it was given
   up (`cancel_blocking`, its effect aborted, timed out or ended by the
   app's stop) and stops between chunks, as `blocking`'s work checks its

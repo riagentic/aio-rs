@@ -76,7 +76,7 @@ dirty (a dirty build is never a release).
 | `deb` | a Debian package (`--deb`; needs `[app] maintainer`) | Linux |
 | `appimage` | one portable Linux file (`--appimage`) | Linux |
 | `dmg` | a macOS disk image to drag into Applications | a Mac (or one over ssh) |
-| `cli` | a headless binary on `PATH`, no menu entry; a server's also gets its supervisor file | each of `platforms` |
+| `cli` | a headless binary on `PATH`, no menu entry; a server's (a `client-server` app's too) also gets its supervisor files | each of `platforms` |
 | `android` | signed APKs, one per CPU, and an `.aab` when asked (`--android`) | Linux, macOS, Windows |
 | `web` | the installable web app in `dist/<id>-web/` (`--web` alone) | anywhere with the `wasm32` target |
 | `ios` | the Xcode project of an iPhone and iPad client in `dist/<id>-ios/` (`--ios` alone) | anywhere; Xcode on a Mac builds it |
@@ -739,6 +739,51 @@ its address with `?token=<key>` in the default browser, then runs until asked to
 stop (`ax stop`). It needs `mode = "client-server"` and a `[server]`;
 `ax open notes` opens the page again.
 
+### A server with its own page (aio's `server-app`)
+
+One binary that serves its cells and its UI to browsers on other
+machines, installed as a service: a `client-server` app built as `cli`.
+
+```toml
+[app]
+id = "board"
+mode = "client-server"
+ui = "browser"
+
+[server]
+listen = "0.0.0.0:8100"
+
+[build]
+targets = ["cli"]
+```
+
+Its launcher is the window template's, with the page given to its
+cells' server: `Source::for_app_with(&cfg, &dirs,
+aio_shell::web::tabs(aio::http::Http::default(), app::App, win))` in
+place of `Source::for_app(&cfg, &dirs)` (`win` the `aio_shell::Window`
+it runs). The page is in the binary; each browser tab is a live view of
+`App` in the app's process (aio-shell's `web` feature).
+
+- `ax build board` makes the CLI bundle and, beside it, its supervisor
+  files, the user's and the system's ([below](#service)): the install
+  lines are printed. A supervisor sets `AIO_SUPERVISED=1`, and so started
+  the app serves with no window and opens no browser (no one sees that
+  machine's screen); `--client=window` or `browser` in its start line
+  overrides that. Run by hand it opens its page in the browser, as above.
+- `ax build board --smoke` starts the bundle as its supervisor would, on
+  a free loopback port, and asks for what a browser does: `/__aio/health`,
+  `/`, each file the page names and each `.wasm` its scripts name must
+  answer 200 (aio's `server-app` check), besides the boot, the stop and
+  the log.
+- Browsers on other machines: served beyond loopback it turns TLS on
+  ([security](../auth/README.md#tls-and-the-network)); a browser with no
+  key gets the pairing page (`ax pair board --plain` says the code), or
+  `ax open board --print` gives the link with the key once.
+- The page drawn in the browser instead (the app's wasm, offline-capable,
+  each tab rendering itself): `Http::default().shell(dir).painted(app::App)`
+  with `ax build board --web`'s folder shipped beside the binary
+  ([web](../clients/web.md#a-served-apps-page)).
+
 ## Service
 
 ```rust,ignore
@@ -927,8 +972,10 @@ The same `aio.toml` is built into every target; what a target can't use
   need more is built on a Mac.
 - macOS and Windows bundles are not OS-signed or notarized yet.
 - No Flatpak, Snap, RPM, MSI or Microsoft Store package.
-- No one-file "standalone binary with its own browser UI" beyond
-  `ui = "browser"` (which needs the app's server).
+- A server's page as the app's wasm build is a folder shipped beside
+  its binary (`Http::shell`); built into the one binary, the page is
+  drawn by the server per tab (`aio_shell::web::tabs`,
+  [above](#a-server-with-its-own-page-aios-server-app)).
 - A target overrides `[app]`'s title and ui only; anything else is a
   second binary with its own `aio.toml` (`bin`).
 

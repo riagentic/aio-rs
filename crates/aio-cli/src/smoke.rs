@@ -5,7 +5,10 @@
 //! (`display::bus`), so no dialog reaches the user's screen. It must open its window
 //! within [`BOOT`], stop on SIGTERM within [`STOP`], leave no process behind
 //! and log no panic, problem report or degraded part. A server ([`Wait::Boot`])
-//! starts with no display on a free port and must boot instead; a CLI
+//! starts with no display on a free port and must boot instead; a
+//! client-server app's headless bundle ([`Wait::Served`], aio's
+//! `server-app`) must boot so and serve its page: `/__aio/health`, `/`, each
+//! file the page names and each `.wasm` its scripts name answer 200; a CLI
 //! ([`Wait::Answer`]) must answer `--version` with its id and exit 0. The
 //! sandbox, display and everything started go away again, pass or fail.
 //!
@@ -40,13 +43,19 @@ pub enum Wait {
     Window,
     /// A server: booted (its health file names it).
     Boot,
+    /// A client-server app's headless bundle (aio's `server-app`): booted
+    /// with no window, then its page and the files it names answer 200.
+    Served,
     /// A CLI: `--version` answered.
     Answer,
 }
 
 impl Wait {
-    pub fn of(mode: &aio::config::Mode) -> Wait {
+    /// By the app's mode and whether its bundle has a window (`desktop`
+    /// and its packages) or not (`cli`).
+    pub fn of(mode: &aio::config::Mode, windowed: bool) -> Wait {
         match mode {
+            aio::config::Mode::ClientServer if !windowed => Wait::Served,
             m if m.has_window() => Wait::Window,
             aio::config::Mode::Server => Wait::Boot,
             _ => Wait::Answer,
@@ -59,6 +68,8 @@ impl Wait {
         match self {
             Wait::Window => &[],
             Wait::Boot => &["--port=0"],
+            // Plain http on loopback, whatever its `listen`: the check asks there.
+            Wait::Served => &["--port=0", "--host=127.0.0.1", "--client=server-only"],
             Wait::Answer => &["--version"],
         }
     }
@@ -253,6 +264,8 @@ pub struct Seen {
     pub log: String,
     /// What its process tree held once its window was up (Linux).
     pub memory: Option<Memory>,
+    /// A served page's check ([`Wait::Served`]): `(passed, row)`.
+    pub page: Option<(bool, String)>,
 }
 
 /// A process tree's memory (the app and every process under it: the
@@ -358,8 +371,8 @@ pub fn report(id: &str, wait: Wait, seen: &Seen, how: &str) -> Result<String, St
     match (wait, seen.booted) {
         (Wait::Window, Some(t)) => row(true, format!("boots: window ready in {:.1} s", secs(t))),
         (Wait::Window, None) => row(false, format!("boots: no window within {} s", BOOT.as_secs())),
-        (Wait::Boot, Some(t)) => row(true, format!("boots: serving in {:.1} s", secs(t))),
-        (Wait::Boot, None) => row(false, format!("boots: not booted within {} s", BOOT.as_secs())),
+        (Wait::Boot | Wait::Served, Some(t)) => row(true, format!("boots: serving in {:.1} s", secs(t))),
+        (Wait::Boot | Wait::Served, None) => row(false, format!("boots: not booted within {} s", BOOT.as_secs())),
         (Wait::Answer, _) => {
             let (ok, how, said) = match &seen.answer {
                 Some((st, said)) => {
@@ -398,6 +411,9 @@ pub fn report(id: &str, wait: Wait, seen: &Seen, how: &str) -> Result<String, St
         let (ok, text) = page_checks(&seen.log);
         row(ok, text);
     }
+    if let Some((ok, text)) = &seen.page {
+        row(*ok, text.clone());
+    }
     let bad = bad_lines(&seen.log);
     row(bad.is_empty(), "logs no panic, problem report or degraded part".into());
     if let Some(m) = &seen.memory {
@@ -427,6 +443,79 @@ pub fn report(id: &str, wait: Wait, seen: &Seen, how: &str) -> Result<String, St
         return Err(out);
     }
     Ok(out)
+}
+
+/// The same-origin files a page names (pure): each `src` and `href` that
+/// is a path, not another site, `data:` or a fragment; and with `scripts`,
+/// each `.wasm` file a script names in quotes. As URL paths, from `/`.
+pub fn named_files(html: &str, scripts: &[String]) -> Vec<String> {
+    let path = |u: &str| -> Option<String> {
+        let u = u.split(['?', '#']).next()?;
+        let other = u.is_empty() || u.contains(':') || u.starts_with("//");
+        (!other).then(|| format!("/{}", u.trim_start_matches("./").trim_start_matches('/')))
+    };
+    let mut out: Vec<String> = ["src=\"", "href=\""]
+        .iter()
+        .flat_map(|a| html.split(a).skip(1).filter_map(|rest| rest.split('"').next()))
+        .filter_map(path)
+        .collect();
+    for js in scripts {
+        let quoted = js.split(['"', '\'', '`']).skip(1).step_by(2);
+        out.extend(quoted.filter(|q| q.ends_with(".wasm") && !q.contains(char::is_whitespace)).filter_map(path));
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// `GET path` of `127.0.0.1:port` with the app's key: its status and body.
+fn get(port: u16, path: &str, key: &str) -> Result<(u16, Vec<u8>), String> {
+    use std::io::{Read, Write};
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).map_err(|e| format!("{path}: {e}"))?;
+    _ = s.set_read_timeout(Some(Duration::from_secs(10)));
+    write!(s, "GET {path} HTTP/1.0\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {key}\r\n\r\n")
+        .map_err(|e| format!("{path}: {e}"))?;
+    let mut b = vec![];
+    s.read_to_end(&mut b).map_err(|e| format!("{path}: {e}"))?;
+    let end = b.windows(4).position(|w| w == b"\r\n\r\n").ok_or(format!("{path}: no HTTP answer"))?;
+    let head = String::from_utf8_lossy(&b[..end]);
+    let code = head.split_whitespace().nth(1).and_then(|c| c.parse().ok()).ok_or(format!("{path}: {head}"))?;
+    Ok((code, b[end + 4..].to_vec()))
+}
+
+/// A served app's page, asked as a browser would (aio's `server-app`
+/// smoke): `/__aio/health`, `/` and each file it [names](named_files)
+/// answer 200. Its port from `data/serving.json`, its key from `data/sync.token`.
+fn served_page(root: &Path) -> (bool, String) {
+    let serving = std::fs::read(root.join("data/serving.json")).ok();
+    let serving = serving.and_then(|b| aio::serde_json::from_slice::<aio::serde_json::Value>(&b).ok());
+    let Some(port) = serving.and_then(|v| v["port"].as_u64()).and_then(|p| u16::try_from(p).ok()) else {
+        return (false, "page: no port in data/serving.json".into());
+    };
+    let key = std::fs::read_to_string(root.join("data/sync.token")).unwrap_or_default();
+    let ok = |path: &str| match get(port, path, key.trim()) {
+        Ok((200, body)) => Ok(body),
+        Ok((code, _)) => Err(format!("{path} answers {code}")),
+        Err(e) => Err(e),
+    };
+    let checked = (|| {
+        ok("/__aio/health")?;
+        let html = String::from_utf8_lossy(&ok("/")?).into_owned();
+        let mut scripts = vec![];
+        let first = named_files(&html, &[]);
+        for f in first.iter().filter(|f| f.ends_with(".js")) {
+            scripts.push(String::from_utf8_lossy(&ok(f)?).into_owned());
+        }
+        let files = named_files(&html, &scripts);
+        for f in &files {
+            ok(f)?;
+        }
+        Ok::<_, String>(files.len())
+    })();
+    match checked {
+        Ok(n) => (true, format!("page: /__aio/health, / and the {n} files it names answer 200")),
+        Err(e) => (false, format!("page: {e}")),
+    }
 }
 
 /// Can smoke start `artifact` of app `id` on an `os` machine? Any Linux
@@ -595,7 +684,7 @@ pub fn run(artifact: &Path, id: &str, wait: Wait) -> Result<String, String> {
         exit = exit.or_else(|| sb.app.as_mut().and_then(|c| c.try_wait().ok().flatten()));
         let up = match wait {
             Wait::Window => read_log().contains(READY),
-            Wait::Boot => health().is_some(),
+            Wait::Boot | Wait::Served => health().is_some(),
             Wait::Answer => exit.is_some(),
         };
         if up {
@@ -620,6 +709,8 @@ pub fn run(artifact: &Path, id: &str, wait: Wait) -> Result<String, String> {
         }
         _ => None,
     };
+    // A served page: asked as a browser would, while it runs.
+    let page = (wait == Wait::Served && booted.is_some()).then(|| served_page(&root));
     let status = |st: std::process::ExitStatus| if st.success() { Ok(()) } else { Err(st.to_string()) };
     let answer = (wait == Wait::Answer)
         .then(|| exit.map(|st| (status(st), std::fs::read_to_string(&answer).unwrap_or_default())))
@@ -660,7 +751,7 @@ pub fn run(artifact: &Path, id: &str, wait: Wait) -> Result<String, String> {
         _ = Command::new("kill").arg("-KILL").arg(pid.to_string()).status();
     }
     forget_starts(&aio_shell::runtime::root(), &dir);
-    let r = report(id, wait, &Seen { booted, answer, stop, left, log: read_log(), memory }, "SIGTERM");
+    let r = report(id, wait, &Seen { booted, answer, stop, left, log: read_log(), memory, page }, "SIGTERM");
     // A windowed app's package has a menu entry to check; a server's or a CLI's none.
     match artifact.extension().is_some_and(|x| x == "deb") && matches!(wait, Wait::Window) {
         true => with_package(r, &desktop_problems(&dir.join("unpack"), id)),
@@ -703,7 +794,7 @@ pub fn windows_script(sandbox: &str, zip: &str, id: &str, wait: Wait) -> String 
         Wait::Window => {
             format!("(Test-Path $log) -and (Select-String -LiteralPath $log -SimpleMatch {} -Quiet)", q(READY))
         }
-        Wait::Boot => "$null -ne (Pid-Of)".into(),
+        Wait::Boot | Wait::Served => "$null -ne (Pid-Of)".into(),
         Wait::Answer => "$p.HasExited".into(),
     };
     // A window's own check of its files and guest preloads, said in its log.
@@ -797,7 +888,7 @@ pub fn seen_of(out: &str, wait: Wait) -> Seen {
         }
     };
     let left = get("left=").unwrap_or_default().split_whitespace().filter_map(|p| p.parse().ok()).collect();
-    Seen { booted, answer, stop, left, log: log.trim_start_matches(['\r', '\n']).to_string(), memory: None }
+    Seen { booted, answer, stop, left, log: log.trim_start_matches(['\r', '\n']).to_string(), memory: None, page: None }
 }
 
 /// Smoke-test Windows bundle `zip` of app `id` on Windows: this machine,
@@ -869,6 +960,62 @@ fn powershell(host: Option<&crate::remote::Host>, script: &str) -> Result<String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_names_its_own_files_and_its_scripts_their_wasm() {
+        let html = r##"<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="/icon.png?v=2">
+<a href="https://example.org/x">x</a><a href="#top">top</a><img src="data:image/png;base64,AA">
+<script src="./page.0123456789abcdef.js"></script><script type="module" src="./start.js"></script>"##;
+        let js = ["const w = new URL('app_bg.wasm', import.meta.url); \"not a.wasm\"".to_string()];
+        assert_eq!(
+            named_files(html, &js),
+            ["/app_bg.wasm", "/icon.png", "/manifest.webmanifest", "/page.0123456789abcdef.js", "/start.js"]
+        );
+        assert_eq!(named_files(html, &[]).len(), 4, "no script read: no wasm");
+    }
+
+    #[aio::cell]
+    pub struct Board {
+        pub n: u32,
+    }
+    #[aio::methods]
+    impl Board {}
+
+    /// aio's `server-app` smoke: a served app's health, page and the files
+    /// it names, asked over HTTP with its key; a missing one fails, named.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_served_page_and_every_file_it_names_must_answer() {
+        let site = tempfile::tempdir().unwrap();
+        let w = |f: &str, t: &str| std::fs::write(site.path().join(f), t).unwrap();
+        w(
+            "index.html",
+            r#"<html><head><link rel="icon" href="./icon.png"></head><body><script src="./page.js"></script></body></html>"#,
+        );
+        w("page.js", "fetch('app_bg.wasm')");
+        w("icon.png", "png");
+        w("app_bg.wasm", "wasm");
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        let http = aio::http::Http::default().shell(site.path());
+        let opts = aio::sync::Options { token: "k3y".into(), http, ..Default::default() };
+        tokio::spawn(aio::sync::serve_with(aio::Handle::<Board>::memory(), l, opts));
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("data")).unwrap();
+        std::fs::write(root.path().join("data/serving.json"), format!("{{\"port\":{port}}}")).unwrap();
+        std::fs::write(root.path().join("data/sync.token"), "k3y\n").unwrap();
+        let r = root.path().to_path_buf();
+        let check = move || served_page(&r);
+        let (ok, said) = tokio::task::spawn_blocking(check.clone()).await.unwrap();
+        assert!(ok, "{said}");
+        assert_eq!(said, "page: /__aio/health, / and the 3 files it names answer 200");
+        std::fs::remove_file(site.path().join("app_bg.wasm")).unwrap();
+        let (ok, said) = tokio::task::spawn_blocking(check).await.unwrap();
+        assert!(!ok && said.starts_with("page: /app_bg.wasm answers 404"), "{said}");
+        std::fs::write(root.path().join("data/sync.token"), "wrong").unwrap();
+        let r = root.path().to_path_buf();
+        let (ok, said) = tokio::task::spawn_blocking(move || served_page(&r)).await.unwrap();
+        assert!(!ok && said.contains("answers 401"), "{said}");
+    }
 
     /// A Debian package's tree as `ax build --deb` lays it out.
     #[cfg(unix)]
@@ -1166,6 +1313,7 @@ while :; do sleep 0.1; done"#,
                 left: vec![],
                 log: "2026 [aio] window ready\r\n2026 [aio-shell] smoke: 4 of 4 asset URLs answer 200, 0 of 0 guest preloads attach\r\n".into(),
                 memory: None,
+                page: None,
             }
         );
         let ok = report("notes", Wait::Window, &seen, "--quit").unwrap();
@@ -1230,6 +1378,7 @@ while :; do sleep 0.1; done"#,
             left: vec![],
             log: "[aio-shell] smoke: 1 of 1 asset URLs answer 200, 0 of 0 guest preloads attach".into(),
             memory: Some(m),
+            page: None,
         };
         let out = report("notes", Wait::Window, &seen, "SIGTERM").unwrap();
         assert!(

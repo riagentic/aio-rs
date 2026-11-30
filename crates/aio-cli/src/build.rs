@@ -916,8 +916,9 @@ fn cli(b: &Built) -> Result<(String, Vec<PathBuf>), String> {
         false => format!("install: tar -xzf {file}, then run its install.sh (puts {} on PATH)", b.app.id),
     };
     let mut files = vec![out.clone()];
-    // A server: its supervisors' files beside it, the user's and the system's (`service`).
-    if b.cfg.app.mode == aio::config::Mode::Server {
+    // A server (a client-server app too, aio's `server-app`: served with no
+    // window there): its supervisors' files beside it, the user's and the system's (`service`).
+    if matches!(b.cfg.app.mode, aio::config::Mode::Server | aio::config::Mode::ClientServer) {
         let os = b.platform.os;
         for (file, text, install) in
             [crate::service::file(&b.app, os, &name), crate::service::system(&b.app, os, &name)].into_iter().flatten()
@@ -1007,7 +1008,10 @@ pub fn run(
     }
     let (apps, waits): (Vec<App>, Vec<crate::smoke::Wait>) = plan
         .iter()
-        .map(|t| app_of(&crate::dev::locate(&meta, &t.bin)?).map(|(a, c)| (a, crate::smoke::Wait::of(&c.app.mode))))
+        .map(|t| {
+            app_of(&crate::dev::locate(&meta, &t.bin)?)
+                .map(|(a, c)| (a, crate::smoke::Wait::of(&c.app.mode, t.kind != Kind::Cli)))
+        })
         .collect::<Result<Vec<_>, String>>()?
         .into_iter()
         .unzip();
