@@ -1170,3 +1170,54 @@ async fn the_dev_problems_badge_shrinks_out_of_the_apps_way() {
     assert_eq!(sh.eval(&format!("{badge}.textContent")).await, json!("3 problems"));
     _ = sh.child.kill().await;
 }
+
+/// The GPU process crashing is said in the log, and the app's page draws
+/// WebGL again once Chromium has started it anew: Chromium's guard for a
+/// site that keeps crashing the GPU (its 3D blocked for the run) has no
+/// place on the app's own page.
+#[tokio::test(flavor = "multi_thread")]
+async fn after_a_gpu_crash_the_page_draws_webgl_again_and_it_is_said() {
+    let _turn = crate::WINDOW_TURN.lock().await;
+    if !runtime::exe(&runtime::dir()).exists() {
+        return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
+    }
+    // Headless draws in the browser process: no GPU process to lose.
+    let Some((_x, display)) = xvfb() else { return eprintln!("skipped: no Xvfb") };
+    let win = Window { title: "gpu", ..Default::default() };
+    let (mut sh, _d) = open_on(&win, || rsx! { p { id: "p", "3d" } }, Some(&display)).await;
+    sh.until("document.getElementById('p') !== null").await;
+    // A context kept, as a game's: its page is the one the GPU crashed under.
+    let webgl = "(window.__gl = document.createElement('canvas').getContext('webgl')) !== null";
+    sh.until(webgl).await;
+    let runtime = sh.child.id().unwrap().to_string();
+    for n in 1..=2 {
+        let gpu = gpu_process(&runtime).expect("a GPU process");
+        assert!(std::process::Command::new("kill").args(["-9", &gpu]).status().unwrap().success());
+        let end = std::time::Instant::now() + PATIENCE;
+        while sh.said.lock().unwrap().iter().filter(|l| l.contains("the GPU process ended")).count() < n {
+            assert!(std::time::Instant::now() < end, "{}", sh.said.lock().unwrap().join("\n"));
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        sh.until(webgl).await;
+    }
+    _ = sh.child.kill().await;
+}
+
+/// The GPU process of the runtime `pid` (Chromium's `--type=gpu-process`,
+/// a child of its zygote), once it has one.
+fn gpu_process(pid: &str) -> Option<String> {
+    let read = |p: &str, f: &str| std::fs::read_to_string(format!("/proc/{p}/{f}")).unwrap_or_default();
+    let parent = |p: &str| read(p, "stat").rsplit(") ").next().and_then(|r| r.split(' ').nth(1).map(String::from));
+    let end = std::time::Instant::now() + PATIENCE;
+    while std::time::Instant::now() < end {
+        for e in std::fs::read_dir("/proc").ok()?.flatten() {
+            let p = e.file_name().into_string().unwrap_or_default();
+            let ours = std::iter::successors(Some(p.clone()), |q| parent(q)).take(3).any(|q| q == pid);
+            if ours && read(&p, "cmdline").contains("--type=gpu-process") {
+                return Some(p);
+            }
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    None
+}

@@ -634,6 +634,16 @@ version may break things.
   whose page is still busy now answers `delivered; the page is still busy
   after 10s` (exit 0) and names `ax wait <app> --idle`; input left to send
   goes on without waiting, in order.
+- A desktop window whose GPU process crashed once (a driver reset, the
+  GPU process killed) lost WebGL in its own page until the app restarted,
+  and nothing said so: Chromium refused 3D to the page's site as one that
+  had crashed the GPU. That guard, meant for websites, is off for an app
+  that shows no other site (no `Web { browser }` or `windows`): its WebGL
+  comes back once Chromium has started the GPU process again; one that
+  can show other sites keeps it. Each crash is said in the log (`WARN
+  [gpu] the GPU process ended (crashed, exit 11): …`), with what follows
+  the third, and, where the guard is kept, that a restart brings WebGL
+  back.
 - A dev build compiled its 35 KB page audit into the page every second
   (a script, a `blob:` parse and a run: a dropped frame a second that
   only dev builds had), and on a page that changes every frame (a game's

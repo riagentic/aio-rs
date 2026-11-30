@@ -577,6 +577,10 @@ mod tests {
                G.cookie('a=1', now, '/__aio/auth/login'), G.cookie('a=1; Path=/x; Expires=Tue, 24 Nov 2026 13:00:00 GMT; Secure; SameSite=None', now, '/'),
                G.cookie('aio_session_x=; Path=/; Max-Age=0', now, '/'), G.cookie('a=1; Max-Age=60; Expires=Thu, 01 Jan 1970 00:00:00 GMT', now, '/'),
                G.cookie('a=1; Expires=Thu, 01 Jan 1970 00:00:00 GMT', now, '/q?x=/y'), G.cookie('=1', now, '/'), G.cookie('novalue', now, '/'), G.cookie('a=1; Path=rel', now, '/p/q')];
+             // The GPU's guard for other sites kept only where the app shows some.
+             const gone = {{ reason: 'crashed', exitCode: 11 }};
+             out.gpu = [G.outsideSites({{ browser: false, windows: false }}), G.outsideSites({{ browser: true, windows: false }}), G.outsideSites({{ browser: false, windows: true }}),
+               G.gpuGone(gone, false), G.gpuGone(gone, true)];
              console.log(JSON.stringify(out));",
             include_str!("guest.js")
         );
@@ -603,6 +607,16 @@ mod tests {
             "devtools", null
         ]);
         assert_eq!(v["sc"], sc, "plain F5 is the app's; DevTools in a dev build, or a release whose app asked");
+        assert_eq!(v["gpu"].as_array().unwrap()[..3], [json!(false), json!(true), json!(true)]);
+        let (alone, guests) = (v["gpu"][3].as_str().unwrap(), v["gpu"][4].as_str().unwrap());
+        assert!(
+            alone.starts_with("the GPU process ended (crashed, exit 11): Chromium starts it again; after 3"),
+            "{alone}"
+        );
+        assert!(
+            guests.contains("WebGL under it may stay off") && guests.contains("until the app restarts"),
+            "{guests}"
+        );
         let cap = json!(["pop-up a", null, "pop-up b", "further pop-up lines are not said", null, "download a"]);
         assert_eq!(v["cap"], cap);
         let d: Vec<String> = aio::serde_json::from_value(v["denied"].clone()).unwrap();

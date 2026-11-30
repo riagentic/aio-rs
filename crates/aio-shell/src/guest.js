@@ -158,3 +158,13 @@ exports.cookie = (line, now, reqPath) => {
   if (at !== undefined) c.expirationDate = at
   return c
 }
+
+// The GPU process ended (Electron's child-process-gone `d`): the warning.
+// `outside`: the app can show other sites (`shell.browser`, `windows`), so
+// Chromium's guard against a site that crashed the GPU stays (that site's
+// WebGL refused for the run, the app's page too); else it is off (main.js)
+// and the page's WebGL comes back once the GPU process does.
+exports.outsideSites = (shell) => !!(shell.browser || shell.windows)
+exports.gpuGone = (d, outside) => `the GPU process ended (${d.reason}, exit ${d.exitCode}): Chromium starts it again${
+  outside ? "; a page's WebGL under it may stay off (Chromium's guard, kept while the app shows other sites) until the app restarts" : ''
+}; after 3 in a run the window draws without the GPU, WebGL off, until the app restarts`

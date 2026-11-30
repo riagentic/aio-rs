@@ -27,6 +27,17 @@ const TRAY = require(path.join(dir, 'tray.json'))
 // windows, guest preloads, permissions, the unload dialog, its keys.
 const SHELL = require(path.join(dir, 'shell.json'))
 const G = require(path.join(dir, 'guest.js'))
+// The GPU process crashing is said (guest.js gpuGone). Chromium starts it
+// again, and after 3 crashes in a run draws without the GPU (measured:
+// WebGL off until the app restarts). Its guard against a site that crashed
+// the GPU (that site's WebGL refused for the run) is off unless the app can
+// show other sites, for which it is meant: the app's page is no such site,
+// and a game would stay without its 3D.
+const OUTSIDE = G.outsideSites(SHELL)
+if (!OUTSIDE) app.disableDomainBlockingFor3DAPIs()
+app.on('child-process-gone', (_e, d) => {
+  if (d.type === 'GPU') console.error(`WARN  [gpu] ${G.gpuGone(d, OUTSIDE)}`)
+})
 // The splash ([build.splash], splash.rs), or null: up first, until the window has painted.
 const SPLASH = require(path.join(dir, 'splash.json'))
 let splash = null
