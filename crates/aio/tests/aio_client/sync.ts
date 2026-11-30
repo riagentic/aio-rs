@@ -3,10 +3,12 @@
 // tests/compat_wire.rs's `Port`. Run by `aios_own_sync_client_converges_with_an_aio_rs_app`
 // (`deno run <this> <aio src> <addr>`); prints what each page holds, as JSON.
 const [src, addr] = Deno.args;
-const { createSyncEngine } = await import(`file://${src}/sync/sync-engine.ts`);
-const { createOpBuffer, createMemoryStorage } = await import(`file://${src}/sync/op-buffer.ts`);
-const { enc } = await import(`file://${src}/protocol/envelope.ts`);
-const { REDUCER_FAILED } = await import(`file://${src}/sync/rebase.ts`);
+// A file URL of aio's src from a Unix or a Windows path.
+const root = src.replaceAll("\\", "/").replace(/^(?!\/)/, "/");
+const { createSyncEngine } = await import(`file://${root}/sync/sync-engine.ts`);
+const { createOpBuffer, createMemoryStorage } = await import(`file://${root}/sync/op-buffer.ts`);
+const { enc } = await import(`file://${root}/protocol/envelope.ts`);
+const { REDUCER_FAILED } = await import(`file://${root}/sync/rebase.ts`);
 
 type Cell = Record<string, unknown>;
 const config = { merge: {}, identity: {}, offline: { retention: "4h" } };

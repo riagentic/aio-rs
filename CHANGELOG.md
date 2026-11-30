@@ -684,10 +684,11 @@ version may break things.
   private `/tmp/aio`, as aio puts its own.
 - The tests against aio's own code (`compat_wire`: aio's sync client;
   `compat_peer`: an aio app on its socket) skipped in every gate, and
-  passed: nothing set `AIO_DENO_SRC`. `./ci.sh test` now fetches aio's
-  `src` at the commit it pins (one line to bump) and sets it, GitHub CI
-  installs Deno, and under CI (`AIO_CI_WEB`) such a test fails where it
-  would skip. A new one, `prune_aio`, holds `ax prune` and aio's prune
+  passed: nothing set `AIO_DENO_SRC`. `scripts/aio-src` fetches aio's
+  `src` at the commit it pins (one line to bump), `./ci.sh test` sets it,
+  and GitHub CI runs them on Linux, Windows (aio's named pipe) and macOS
+  with Deno and aio's src cached per pin; under CI such a test fails
+  where it would skip. A new one, `prune_aio`, holds `ax prune` and aio's prune
   (`am prune`, an aio app's auto-prune) to one plan on the store they
   share: each keeps the runtimes and windows the other's records name.
 - A download's progress said a file under 1 MB was "0 MB": `ax build`

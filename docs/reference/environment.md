@@ -125,7 +125,8 @@ no supported effect.
 | Variable | Read by | Effect |
 |---|---|---|
 | `AIO_PRIVATE_TERMS` | `scripts/docs-check` | A file of words (one per line) no doc page may contain |
-| `AIO_DENO_SRC` | aio-rs's `compat_wire` test | A copy of aio's `src`: the test then runs aio's own client against an aio-rs app (needs Deno); unset, it is skipped |
+| `AIO_DENO_SRC` | aio-rs's `compat_wire`, `compat_peer` and `prune_aio` tests | A copy of aio's `src`: they run aio's own sync client, an aio app and aio's store prune against aio-rs (needs Deno); unset, they are skipped (`scripts/aio-src` fetches aio's src at the commit it pins; `ci.sh` and GitHub CI set it) |
+| `AIO_CI_WEB` | tests that need a tool CI installs (wasm-bindgen, npm, Deno, a Secret Service) | Set (GitHub CI): such a test fails where it would skip |
 
 ## Not aio-rs's
 

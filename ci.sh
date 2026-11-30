@@ -136,6 +136,18 @@ else
   js_skip="ci: the JS client's tests SKIPPED: no npm (npm ci in crates/aio/client)"
   echo "$js_skip" >&2
 fi
+# aio's own code against aio-rs (compat_wire's sync client, compat_peer's
+# app, prune_aio's store): aio's src at the commit scripts/aio-src pins,
+# fetched once, or AIO_DENO_SRC's. Without deno or the copy they are
+# skipped, said here and last (with AIO_CI_WEB set they fail).
+aio_skip=""
+if [ -z "${AIO_DENO_SRC:-}" ] && command -v deno >/dev/null 2>&1 && aio_src=$(scripts/aio-src); then
+  export AIO_DENO_SRC="$aio_src"
+fi
+if [ -z "${AIO_DENO_SRC:-}" ]; then
+  aio_skip="ci: the tests against aio's own code SKIPPED: no deno, or scripts/aio-src could not fetch aio (or set AIO_DENO_SRC)"
+  echo "$aio_skip" >&2
+fi
 cargo test --workspace --all-features --locked
 # ax dev's builds run the app as release does: the template's tests and a
 # fixture (logic at its edges, overflow, the window through TestUi) say the
@@ -187,7 +199,7 @@ else
   echo "$apk_skip" >&2
 fi
 fi
-for skip in "$web_skip" "$apk_skip" "${js_skip:-}" "${secrets_skip:-}"; do
+for skip in "$web_skip" "$apk_skip" "${js_skip:-}" "${secrets_skip:-}" "${aio_skip:-}"; do
   if [ -n "$skip" ]; then
     echo "$skip" >&2
   fi

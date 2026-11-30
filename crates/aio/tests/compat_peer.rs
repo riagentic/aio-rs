@@ -1,7 +1,8 @@
 //! An aio-rs app calling a real aio app over aio's local socket as itself,
 //! proven (`aio::compat::AioPeer`): run when `AIO_DENO_SRC` names a copy of
-//! aio's `src` and `deno` is on PATH, else it says it skipped. Its socket
-//! is a Unix socket, or on Windows a named pipe.
+//! aio's `src` and `deno` is on PATH, else it says it skipped (with
+//! `AIO_CI_WEB` set: CI, it fails). Its socket is a Unix socket, or on
+//! Windows a named pipe.
 use aio::compat::AioPeer;
 use serde_json::json;
 use std::time::Duration;
@@ -119,8 +120,9 @@ async fn a_test_reaches_a_person_s_app_only_when_it_says_so(run: &std::path::Pat
 
 async fn an_aio_app_sees_this_app_proven_on_its_socket(tmp: &std::path::Path, run: &std::path::Path) {
     let Some(src) = std::env::var_os("AIO_DENO_SRC").map(std::path::PathBuf::from) else {
-        eprintln!("skipped: set AIO_DENO_SRC to a copy of aio's src (and have deno) to call a real aio app");
-        return;
+        let why = "skipped: set AIO_DENO_SRC to a copy of aio's src (and have deno) to call a real aio app";
+        assert!(std::env::var_os("AIO_CI_WEB").is_none(), "{why}: AIO_CI_WEB is set, so this test must run");
+        return eprintln!("{why}");
     };
     let _world = aio::paths::sandbox().unwrap();
     let id = format!("aiorspeer{}", std::process::id());

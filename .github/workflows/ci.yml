@@ -46,10 +46,26 @@ jobs:
           key: aio-tools-${{ runner.os }}-${{ steps.pins.outputs.key }}
       - if: matrix.part == 'test' && steps.tools.outputs.cache-hit != 'true'
         run: cargo run --locked -p aio-rs-cli -- setup
+      # aio's own code against aio-rs (its sync client, an aio app, its store
+      # prune): aio's src at the commit scripts/aio-src pins, and Deno's
+      # packages for it, kept per pin.
+      - if: matrix.part == 'test'
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.8
+      - if: matrix.part == 'test'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/aio-src
+            ${{ runner.temp }}/deno
+          key: aio-src-${{ runner.os }}-${{ hashFiles('scripts/aio-src') }}-deno-2.9.8
       # The web build's browser tests run here: one that would skip fails.
       - run: ./ci.sh ${{ matrix.part }}
         env:
           AIO_CI_WEB: 1
+          AIO_SRC_CACHE: ${{ runner.temp }}/aio-src
+          DENO_DIR: ${{ runner.temp }}/deno
   # Known breaks planted one at a time, in the source and in a built .deb:
   # each one's test must go red (docs/testing/proving.md).
   mutants:
@@ -177,10 +193,31 @@ jobs:
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - if: steps.tools.outputs.cache-hit != 'true'
         run: cargo run --locked -p aio-rs-cli -- runtime --fetch
+      # aio's own code against aio-rs here too (its socket is a named pipe on
+      # Windows): aio's src at scripts/aio-src's pin, Deno's packages for it,
+      # kept per pin. A fetch that fails fails the job: the tests never skip.
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.8
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/aio-src
+            ${{ runner.temp }}/deno
+          key: aio-src-${{ runner.os }}-${{ hashFiles('scripts/aio-src') }}-deno-2.9.8
+      - id: aio
+        shell: bash
+        run: |
+          src=$(sh scripts/aio-src)
+          echo "src=$src" >> "$GITHUB_OUTPUT"
+        env:
+          AIO_SRC_CACHE: ${{ runner.temp }}/aio-src
       # aio::secrets' real round trip: the Keychain, DPAPI (the runner's logon has them).
       - run: cargo test --workspace --all-features --locked --no-fail-fast
         env:
           AIO_CI_SECRETS: 1
+          AIO_DENO_SRC: ${{ steps.aio.outputs.src }}
+          DENO_DIR: ${{ runner.temp }}/deno
       # ax dev's hot-patch, its times: on Windows with MSVC (the runner's
       # Rust) and with MinGW (the runner's), each against a rebuild.
       - run: cargo test -p aio-rs-cli --test hotpatch --locked -- --nocapture

@@ -1,0 +1,20 @@
+#!/bin/sh
+# aio's src at the commit aio-rs's interop tests pin (bump it here, one
+# line), fetched once into the cache ($AIO_SRC_CACHE, else
+# ~/.cache/aio-rs-ci); prints the folder AIO_DENO_SRC names. Fails when it
+# can't be fetched.
+set -eu
+commit=4c4180e2d558d9c6e7d1e8714cb11c7381c8a3ac
+cache="${AIO_SRC_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/aio-rs-ci}"
+# Windows (Git's bash): a Windows path given, the shell's own used.
+if command -v cygpath >/dev/null 2>&1; then cache=$(cygpath -u "$cache"); fi
+dir="$cache/aio-$commit"
+if [ ! -f "$dir/deno.json" ]; then
+  rm -rf "$dir.part"
+  mkdir -p "$dir.part"
+  curl -fsSL "https://codeload.github.com/riagentic/aio/tar.gz/$commit" |
+    tar -xz -C "$dir.part" --strip-components=1 "aio-$commit/src" "aio-$commit/mod.ts" "aio-$commit/deno.json"
+  mv "$dir.part" "$dir"
+fi
+# Windows (Git's bash): the path Deno and the tests read.
+if command -v cygpath >/dev/null 2>&1; then cygpath -w "$dir/src"; else echo "$dir/src"; fi

@@ -338,17 +338,21 @@ async fn aios_crdt_ops_are_acked_once_passed_on_and_caught_up_by_snapshot() {
 
 /// aio's own sync client (its `sync-engine.ts`, two pages, online, offline
 /// and refused) against this app, another shared cell beside it: run when `AIO_DENO_SRC` names a copy of
-/// aio's `src` and `deno` is on PATH, else it says it skipped.
+/// aio's `src` and `deno` is on PATH, else it says it skipped (with `AIO_CI_WEB` set: CI, it fails).
 #[tokio::test(flavor = "multi_thread")]
 async fn aios_own_sync_client_converges_with_an_aio_rs_app() {
     let Some(src) = std::env::var_os("AIO_DENO_SRC").map(std::path::PathBuf::from) else {
-        eprintln!("skipped: set AIO_DENO_SRC to a copy of aio's src (and have deno) to run aio's own client");
-        return;
+        let why = "skipped: set AIO_DENO_SRC to a copy of aio's src (and have deno) to run aio's own client";
+        assert!(std::env::var_os("AIO_CI_WEB").is_none(), "{why}: AIO_CI_WEB is set, so this test must run");
+        return eprintln!("{why}");
     };
     let (h, _tally, addr) = server_with_tally().await;
     h.earn(1).unwrap();
     h.theme("light".into()).unwrap();
-    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/aio_client/sync.ts");
+    // Written beside the test's files: the binary may run where its source isn't (ci-windows.sh).
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("sync.ts");
+    std::fs::write(&script, include_str!("aio_client/sync.ts")).unwrap();
     let mut cmd = std::process::Command::new("deno");
     cmd.args(["run", "--quiet", "--no-lock", "--allow-net=127.0.0.1"])
         .arg(format!("--allow-read={}", src.display()))
