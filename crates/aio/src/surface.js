@@ -182,6 +182,21 @@
   const handles = () =>
     [...new Set(Array.from(document.querySelectorAll("[data-t]")).map((e) => e.getAttribute("data-t")))].sort();
   const names = () => named(top).map(([n]) => n);
+  // Of `all`, the one `t` most likely misspells (case aside, at most a
+  // quarter of its letters off, two at least), else null.
+  const near = (t, all) => {
+    const d = (a, b) => {
+      let p = [...Array(b.length + 1).keys()];
+      for (let i = 1; i <= a.length; i++) {
+        const q = [i];
+        for (let j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        p = q;
+      }
+      return p[b.length];
+    };
+    const best = all.map((n) => [d(t.toLowerCase(), n.toLowerCase()), n]).sort((x, y) => x[0] - y[0])[0];
+    return best && best[0] <= Math.max(2, t.length >> 2) ? best[1] : null;
+  };
   const missing = (t) => {
     const there = `the handles there are: ${handles().join(", ")}; by name: ${names().join(", ")}`;
     const seg = t.slice(t.lastIndexOf("/") + 1);
@@ -217,7 +232,9 @@
       };
       return { error: `${twins.length} elements have data-t="${inner}": ${twins.map(place).join(", ")}: give each its own handle, or name one inside another (outer/${inner})`, many: twins.length };
     }
-    if (!t.startsWith(TEXT)) return { error: `no element with data-t="${t}"${looks}; ${there}` };
+    const guess = looks || t.startsWith(TEXT) ? null : near(t, [...handles(), ...names()]);
+    const mean = guess ? ` (did you mean ${guess}?)` : "";
+    if (!t.startsWith(TEXT)) return { error: `no element with data-t="${t}"${looks}${mean}; ${there}` };
     const hits = byText(t.slice(TEXT.length)), all = named(top);
     if (!hits.length) return { error: `no showing element has the text ${JSON.stringify(t.slice(TEXT.length))}; ${there}` };
     const which = hits.map((el) => el.getAttribute("data-t") || (all.find(([, e]) => e === el) || [`<${el.localName}>`])[0]);

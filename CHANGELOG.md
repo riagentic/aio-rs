@@ -216,6 +216,10 @@ version may break things.
   ([forms](docs/ui/forms.md#code-rules-refine-and-transform)).
 - `Form::changed(field!(name))`: the field differs from where it started
   (aio's `field.dirty`); `edited` says it was edited at all.
+- A TestUi name (or an `ax trigger`'s) that matches nothing says the one
+  it most likely meant: `no element with data-t="Toggel" (did you mean
+  toggle?); the handles there are: …`, case aside and up to two letters
+  off (a quarter of a long name's).
 - `ax testgen <app>` with the app not running: its root view (`--root`,
   default `App`) is mounted alone in TestUi on fresh cells, by a test of
   the app's written for the run, and its names make the table, as aio's

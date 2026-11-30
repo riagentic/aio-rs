@@ -248,6 +248,15 @@ fn a_missing_handle_lists_the_ones_there() {
     );
 }
 
+/// A misspelled name says the one it most likely meant, at once.
+#[test]
+fn a_misspelled_name_says_the_one_it_meant() {
+    let why = fails(|| {
+        TestUi::new(shows).click("Toggel");
+    });
+    assert!(why.contains("no element with data-t=\"Toggel\" (did you mean toggle?); the handles there are"), "{why}");
+}
+
 static LABELLED: AtomicUsize = AtomicUsize::new(0);
 
 #[component]
