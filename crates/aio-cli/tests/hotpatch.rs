@@ -571,3 +571,72 @@ fn patched_code_keeps_the_statics_its_other_objects_and_libraries_define() {
     drop(stdin);
     assert!(app.wait().unwrap().success());
 }
+
+/// An app on aio whose `off_process` job runs in a process of its own; its
+/// `fn` hot-patched (in the patch library, linked for the app's process
+/// alone) runs as patched, in the app's process.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+const JOB_MAIN: &str = r#"fn square(n: u64) -> u64 {
+    n * n
+}
+
+fn job() -> String {
+    match aio::rt().block_on(aio::effect::off_process("square", square, 7)) {
+        Ok(v) => v.to_string(),
+        Err(e) => format!("refused: {e}"),
+    }
+}
+
+fn main() {
+    aio::effect::serve_off_process();
+    println!("aslr {}", aio_hotpatch::aslr_reference());
+    let mut line = String::new();
+    loop {
+        println!("{}", aio_hotpatch::HotFn::current(job).call(()));
+        line.clear();
+        if std::io::stdin().read_line(&mut line).unwrap() == 0 {
+            break;
+        }
+        let table = std::fs::read_to_string(line.trim()).unwrap();
+        let table: aio_hotpatch::JumpTable = serde_json::from_str(&table).unwrap();
+        // SAFETY: the table is ax dev's patch of this very test binary.
+        unsafe { aio_hotpatch::apply_patch(table).unwrap() };
+    }
+}
+"#;
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn an_off_process_job_runs_its_hot_patched_fn_as_patched() {
+    let dir = tempfile::tempdir().unwrap();
+    let ws = dir.path().join("ws");
+    let crates = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
+    write(&ws.join("Cargo.toml"), "[workspace]\nmembers = [\"app\"]\nresolver = \"2\"\n");
+    write(
+        &ws.join("app/Cargo.toml"),
+        &format!(
+            "[package]\nname = \"fixture-app\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\n\
+             serde_json = \"1\"\naio = {{ package = \"aio-rs\", path = \"{crates}/aio\", features = [\"dev\"] }}\n\
+             aio-hotpatch = {{ package = \"aio-rs-hotpatch\", path = \"{crates}/hotpatch\" }}\n"
+        ),
+    );
+    let main_rs = ws.join("app/src/main.rs");
+    write(&main_rs, JOB_MAIN);
+    std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock"), ws.join("Cargo.lock")).unwrap();
+    let req = hotpatch::Request { sources: vec![ws.join("app")], ..request(dir.path(), &ws, false) };
+    let mut fat = hotpatch::fat_build(&req).unwrap();
+    let mut app = Command::new(&fat.exe).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut stdin = app.stdin.take().unwrap();
+    let mut lines = BufReader::new(app.stdout.take().unwrap()).lines();
+    let mut next = || lines.next().unwrap().unwrap();
+    let aslr: u64 = next().strip_prefix("aslr ").unwrap().parse().unwrap();
+    assert_eq!(next(), "49", "the binary's fn, in a process of its own");
+    edit(&main_rs, "n * n\n", "n * n + 1000\n");
+    let patch = hotpatch::patch(&mut fat, aslr, None, std::slice::from_ref(&main_rs)).unwrap();
+    let file = dir.path().join("table.json");
+    std::fs::write(&file, serde_json::to_string(&patch.table).unwrap()).unwrap();
+    writeln!(stdin, "{}", file.display()).unwrap();
+    assert_eq!(next(), "1049", "the patched fn, in the app's process");
+    drop(stdin);
+    assert!(app.wait().unwrap().success());
+}
