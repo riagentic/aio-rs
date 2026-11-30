@@ -911,6 +911,11 @@ version may break things.
   `kit::ConnectPage` since 0.3.0), that Rust doesn't run on iOS (aio-rs
   doesn't build an app's Rust for iOS yet; Rust does), and that aio is
   in beta (1.0.28 is its final release, in maintenance).
+- A client-server app that a supervisor starts with `--client=window` or
+  `browser` was taken for a supervised server: an update exited for a
+  supervisor that starts a window app's process again instead of
+  installing itself. Only an app shown with no window is the
+  supervisor's to update now.
 - `ax build --smoke-strict` failed every server build: the supervisor
   files beside its bundle (`.service`, `.plist`, `.ps1`) were listed as
   artifacts not smoke-tested. They start the bundle, whose smoke is

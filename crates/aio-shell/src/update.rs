@@ -65,11 +65,19 @@ pub const SUPERVISED: &str = "AIO_SUPERVISED";
 /// Beside `first-boot`: the supervised new version started once already.
 const TRIED: &str = "first-boot.tried";
 
-/// A server, a CLI or a client-server app (served with no window there)
-/// that a supervisor runs ([`SUPERVISED`]).
+/// A supervisor runs it ([`SUPERVISED`]) with no window: a server, a CLI,
+/// or an app it shows none of (`--client=server-only`, or no `--client`).
 fn supervised(cfg: &aio::config::Config) -> bool {
-    let served = !cfg.app.mode.has_window() || cfg.app.mode == aio::config::Mode::ClientServer;
-    served && std::env::var_os(SUPERVISED).is_some_and(|v| v == "1")
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let client = aio::paths::Ask::parse(&args).ok().and_then(|a| a.client);
+    std::env::var_os(SUPERVISED).is_some_and(|v| v == "1") && windowless(cfg.app.mode, client.as_deref())
+}
+
+/// Under a supervisor, does an app of `mode` launched with `client`
+/// (`--client=…`) run with no window (pure)? A window asked for is a
+/// person's app: its updates are its own, not the supervisor's.
+fn windowless(mode: aio::config::Mode, client: Option<&str>) -> bool {
+    !mode.has_window() || client.is_none_or(|c| c == "server-only")
 }
 
 /// What the update before this start did, for the cell: the release that
@@ -2235,6 +2243,16 @@ pub fn watch(cfg: &aio::config::Config, version: &str, data: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_supervised_app_is_the_supervisor_s_only_with_no_window() {
+        use aio::config::Mode;
+        assert!(windowless(Mode::Server, None) && windowless(Mode::Cli, Some("window")));
+        assert!(windowless(Mode::ClientServer, None), "served headless under a supervisor");
+        assert!(windowless(Mode::ClientServer, Some("server-only")));
+        assert!(!windowless(Mode::ClientServer, Some("window")), "a window asked for: the app's own updates");
+        assert!(!windowless(Mode::Standalone, Some("browser")));
+    }
 
     #[test]
     fn a_build_without_updates_says_when_the_app_asks_for_them() {
