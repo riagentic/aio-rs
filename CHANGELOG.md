@@ -612,6 +612,9 @@ version may break things.
   (was `_ = act!(add(1))`, which still builds); the templates and the
   guide write it so.
 
+- `ax trigger` answers with what the window shows after it, as `ax
+  surface` says it (aio's `am trigger` answers with the fresh surface): an
+  agent acts and sees in one call ([ax](docs/clients/ax.md#ax-trigger)).
 - A synced copy keeps up to 5000 calls waiting for the server
   (`PENDING_MAX`, was 500, as aio's; the JS client's too), and a long
   queue no longer slows each call: a call made offline is shown from what

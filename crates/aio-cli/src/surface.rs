@@ -236,6 +236,17 @@ pub async fn trigger(s: &mut Session, path: &str, action: &str, text: Option<&st
     })
 }
 
+/// [`trigger`], then the window as it shows now (aio's `am trigger`
+/// answers with the fresh surface): no second call to look. A page still
+/// busy is not read.
+pub async fn trigger_and_look(s: &mut Session, path: &str, action: &str, text: Option<&str>) -> Result<String, String> {
+    let said = trigger(s, path, action, text).await?;
+    match said.contains(": delivered; the page is still busy") {
+        true => Ok(said),
+        false => Ok(format!("{said}\n{}", read(s, &Read::default()).await?)),
+    }
+}
+
 /// A click on the element at `path` (its box `b`) that landed on it: one
 /// that moved between press and release (a late layout shift) fails, as
 /// TestUi's, saying where the click went.
@@ -692,6 +703,9 @@ mod tests {
         aio::rt().block_on(async {
             let mut s = page.session().await;
             assert_eq!(trigger(&mut s, "still", "click", None).await, Ok("click still".into()));
+            // ax trigger's answer: what was done, then what the window shows now.
+            let said = trigger_and_look(&mut s, "still", "click", None).await.unwrap();
+            assert!(said.starts_with("click still\n") && said.contains("button \"Still\" [still]"), "{said}");
             let e = trigger(&mut s, "jumpy", "click", None).await.unwrap_err();
             assert!(e.contains("the click on data-t=\"jumpy\" missed it: pressed on <button>"), "{e}");
         });

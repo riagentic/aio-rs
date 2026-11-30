@@ -100,10 +100,10 @@ reproduce as a red test → fix → green; never widen a type or swallow an erro
    <app> --idle first (nothing in flight, the window still: ax start returns
    once its page loaded, before what it mounts later, an island) · ax surface
    <app> (what shows, named as TestUi names it) · ax trigger <app> <path> click
-   (path: a handle, an auto name, text=…, \"css=#map canvas\"; real, trusted
-   input: ax trigger <app> window press F1 is a key with nothing focused, as
-   a game's; events an ax eval dispatches are untrusted, and a game ignores
-   them) · ax expect-ui <app> <path> eq|contains <text> [--wait s] (TestUi's
+   (answers with the surface after; path: a handle, an auto name, text=…,
+   \"css=#map canvas\"; real, trusted input: ax trigger <app> window press F1
+   is a key with nothing focused, as a game's; events an ax eval dispatches
+   are untrusted, and a game ignores them) · ax expect-ui <app> <path> eq|contains <text> [--wait s] (TestUi's
    until_text, until_contains; present, absent) · ax shot <app>. No sleep.
    Slow: ax cpu <app> [secs] (top functions by self time, script:line).
 7. Reproduce as a red test, fix, green.

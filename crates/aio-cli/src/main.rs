@@ -1931,7 +1931,7 @@ fn run(args: &[String]) -> Result<String, Fail> {
                     video::note(&journal, path, action, rect);
                 }
                 let page = surface::window_id(&mut s).await.ok();
-                let done = surface::trigger(&mut s, path, action, text.first().copied()).await;
+                let done = surface::trigger_and_look(&mut s, path, action, text.first().copied()).await;
                 // Where the pointer went, for `ax wait --idle` (surface::idle).
                 if let (Some(page), Some(at)) = (page, s.pointer) {
                     let file = t.plan.logs.join(surface::POINTER);
