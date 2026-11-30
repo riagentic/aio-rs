@@ -501,6 +501,17 @@ fn serve_app(
     http: Http,
 ) -> std::io::Result<()> {
     let id = h.kind().id;
+    // A stop asked from here on (a supervisor's SIGTERM while the app still
+    // boots, once its server answers) is kept for the app's own wait
+    // (`aio_shell::serve`), never an end at once.
+    let asked = {
+        let _rt = crate::rt().enter();
+        crate::lifecycle::stop_asked()?
+    };
+    crate::rt().spawn(async move {
+        asked.await;
+        crate::lifecycle::ask_stop();
+    });
     let args: Vec<String> = std::env::args().skip(1).collect();
     let ask = crate::paths::Ask::parse(&args).map_err(std::io::Error::other)?;
     let decided = crate::config::listen(&cfg.server, &ask, &|k| std::env::var_os(k).map(Into::into))
