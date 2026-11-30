@@ -508,12 +508,26 @@ pub fn hook() -> Option<std::process::ExitCode> {
     cmd.args(&args).env_remove(REMAP_ENV).env_remove(WRAPPED_ENV);
     // A crate's compile, not cargo asking rustc what it is; a flag the
     // rustflags gave already is not given twice.
-    if args.iter().any(|a| a == "--crate-name") {
-        cmd.args(flags.split('\x1f').filter(|f| !f.is_empty() && !args.iter().any(|a| a == *f)));
+    let all = expanded(&args);
+    if all.iter().any(|a| a == "--crate-name") {
+        cmd.args(flags.split('\x1f').filter(|f| !f.is_empty() && !all.iter().any(|a| a == *f)));
     }
     let e = crate::hotpatch::become_(cmd);
     eprintln!("ax: can't run {}: {e}", rustc.to_string_lossy());
     Some(std::process::ExitCode::FAILURE)
+}
+
+/// rustc's arguments with each `@<file>` read in: cargo passes a long
+/// call (on Windows, a crate with many features: web-sys) as such a
+/// file, one argument a line.
+fn expanded(args: &[std::ffi::OsString]) -> Vec<std::ffi::OsString> {
+    let read = |f: &str| std::fs::read_to_string(f).map(|t| t.lines().map(Into::into).collect::<Vec<_>>());
+    args.iter()
+        .flat_map(|a| match a.to_str().and_then(|s| s.strip_prefix('@')).map(read) {
+            Some(Ok(inside)) => inside,
+            _ => vec![a.clone()],
+        })
+        .collect()
 }
 
 /// `ax dev <app> --warm --pack <out>`: the app's builds for `ax dev`, `ax
@@ -1013,6 +1027,14 @@ dependencies = ["syn 2.0.1"]
         std::fs::write(deps.join(format!("libsyn-{H}.rlib")), b"rlib /h0me/someone/.cargo/registry/src/x/a.c").unwrap();
         assert!(write_zip(&fresh, &["desktop-dev"], &local, both, &zip).is_ok());
         assert_eq!(without(b"a/pp/b/pp", b"/pp"), b"a/b");
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("args");
+        std::fs::write(&file, "--crate-name\nweb_sys\n--remap-path-prefix=/h=~\n").unwrap();
+        let at = format!("@{}", file.display());
+        let got = expanded(&["-O".into(), at.clone().into(), "@/no/such/file".into()]);
+        let want: Vec<std::ffi::OsString> =
+            ["-O", "--crate-name", "web_sys", "--remap-path-prefix=/h=~", "@/no/such/file"].map(Into::into).into();
+        assert_eq!(got, want, "a long call's arguments are seen as given");
         let said = format!("cargo:include={TARGET_MARK}/x\nPATH = Some(C:\\Users\\someone)\ncargo::rustc-link-lib=z\n");
         assert_eq!(directives(&said), format!("cargo:include={TARGET_MARK}/x\ncargo::rustc-link-lib=z\n"));
         assert_eq!(directives("warning: a log\n"), "");

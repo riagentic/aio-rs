@@ -312,8 +312,11 @@ version may break things.
   `ax build` 19.3 s (73.3 s), `ax release` 26.7 s (73.5 s), `ax build
   --web` 27.9 s (75.1 s); packs 131, 104, 104 and 74 MB. macOS arm64
   (6 cores): first `ax test` 4.1 s served on loopback, 15.1 s over a
-  ~100 Mbit/s LAN (22.7 s compiling); Windows x64 (an 8-thread VM, over an
-  SSH tunnel): 16.1 s (64.7 s); packs 128/103/103 and 162 MB. A pack doesn't
+  ~100 Mbit/s LAN (22.7 s compiling); packs 128, 103 and 103 MB (no
+  wasm32 target there). Windows x64 (an 8-thread VM, MSVC, over an SSH
+  tunnel): first `ax test` 10.6 s (48.4 s), `ax release` 43.2 s
+  (112.3 s), `ax build --web` 22.1 s (59.4 s); packs 166, 128, 128 and
+  88 MB. A pack doesn't
   shrink an edit's rebuild: the web build's one-line edit stays ~5 s
   either way (and thin or fat LTO alike: its link is not the cost).
   Release builds now pass `--remap-path-prefix` only through ax as
@@ -1025,6 +1028,12 @@ version may break things.
 
 ### Fixed
 
+- `ax build --web` on Windows shipped the machine's cargo folder (the
+  user's name) in its module, and refused it: cargo passes a crate with
+  many features (web-sys) to rustc as a response file (`@file`), and ax
+  as rustc's wrapper only looked for `--crate-name` among the arguments
+  it saw, so that crate was compiled without `--remap-path-prefix`. The
+  file is read in now; a pack built on Windows is clean too.
 - `ax build` and `ax release` on Windows with Rust's MSVC toolchain no
   longer need MinGW's `windres` for the exe's icon: ax writes the
   resource file itself (`rc`'s `.res`), which MSVC's linker takes as it
