@@ -139,9 +139,10 @@ a macOS app's zip on a Mac, a Windows bundle on Windows (AIO_WINDOWS_SSH)",
     ),
     v(
         "build",
-        "build <app> [--targets a,b] [--platforms a,b] [--app-version v] [--out dir] [--list] [--sizes] [--smoke] [--smoke-strict] [--quick] [--force] [--deb] [--appimage] [--android] [--debug] [--aab] [--windows] [--web] [--ios] [--dev]",
+        "build <app> [--targets a,b] [--platforms a,b] [--app-version v] [--out dir] [--list] [--sizes] [--smoke] [--smoke-strict] [--quick] [--ship] [--force] [--deb] [--appimage] [--android] [--debug] [--aab] [--windows] [--web] [--ios] [--dev]",
         "the app's [build] targets (aio.toml), else an installable app for
-this OS: dist/<id>-<version>-<os>-<arch>.* (Linux .tar.gz, macOS
+this OS, its release in thin LTO (a one-line change in ~13 s, ~14%
+bigger than what ships): dist/<id>-<version>-<os>-<arch>.* (Linux .tar.gz, macOS
 zipped .app, Windows one-click .exe + zip; --windows: cross-built from Linux);
 --targets: some of them, or kinds; --list: the kinds and targets;
 --app-version: built as that version (1.2.3), over [app] version and git;
@@ -159,8 +160,10 @@ Windows bundle on Windows (AIO_WINDOWS_SSH: one over ssh), stopped with
 <app> --quit; every other artifact listed as not smoke-tested, with why;
 --smoke-strict: --smoke, and one not smoke-tested fails the build;
 --quick: release builds without LTO, in 16 codegen units: a one-line
-change rebuilds in seconds, the binary ~37% bigger; to try, never to ship
+change rebuilds in ~2 s, the binary ~36% bigger; to try, never to ship
 (--sizes and a Mac over ssh refuse it);
+--ship: built as ax release builds (the app's profile: the template's
+fat LTO, the smallest binary), the one ax release --no-build takes;
 --force: the app's own crates compiled anew (their release builds
 cleaned first, on each target built; libraries kept: aio's --force);
 --deb: a Debian package ([app] maintainer); --appimage: one portable file;

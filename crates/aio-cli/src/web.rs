@@ -544,7 +544,8 @@ pub fn bind(
             .map_err(|found| format!("the web build needs wasm-bindgen {want} ({found}): ax setup fetches it"))?,
     };
     let tooling = format!("{aio}/dev");
-    let mut cargo = crate::freeze::cargo("the web build", &cargo_args(pkg, dev.then_some(tooling.as_str())))?;
+    let args = cargo_args(pkg, dev.then_some(tooling.as_str()));
+    let mut cargo = crate::freeze::cargo_as("the web build", &args, crate::freeze::web(crate::freeze::mode()))?;
     if !dev {
         crate::build::remap(&mut cargo, root);
         // The linker's relocations kept: the split reads them (`split`).

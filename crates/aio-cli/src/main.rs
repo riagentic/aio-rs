@@ -1072,11 +1072,15 @@ fn run(args: &[String]) -> Result<String, Fail> {
     let has = |f: &str| flags.iter().any(|a| a == f);
     let json = has("--json");
     if args[0] == "build" && has("--quick") {
-        if has("--sizes") {
-            return Err(usage("--quick is a build to try: --sizes measures the one you ship (ax build <app> --sizes)"));
+        if has("--sizes") || has("--ship") {
+            return Err(usage("--quick is a build to try: --ship and --sizes are the one you ship"));
         }
-        freeze::quick();
+        freeze::set(freeze::Mode::Quick);
         eprintln!("ax build: --quick: no LTO, 16 codegen units (a bigger, slower binary): to try, never to ship");
+    }
+    // What ships is built as the profile says (the template's fat LTO); ax build's thin LTO is to try.
+    if args[0] == "release" || args[0] == "build" && (has("--ship") || has("--sizes")) {
+        freeze::set(freeze::Mode::Ship);
     }
     let value = |f: &str| flags.iter().position(|a| a == f).and_then(|i| flags.get(i + 1)).map(String::as_str);
     let last: Option<u32> = match value("--last") {
@@ -1404,7 +1408,10 @@ fn run(args: &[String]) -> Result<String, Fail> {
             let started = std::time::Instant::now();
             let select = Some(select.as_str()).filter(|s| !s.is_empty());
             let built = build::run(app, select, value("--platforms"), smoke, has("--aab"));
-            if let Some(h) = built.is_ok().then(|| freeze::quick_hint(started.elapsed(), freeze::is_quick())).flatten()
+            if let Some(h) = built
+                .is_ok()
+                .then(|| freeze::quick_hint(started.elapsed(), freeze::mode() == freeze::Mode::Quick))
+                .flatten()
             {
                 eprintln!("{h}");
             }

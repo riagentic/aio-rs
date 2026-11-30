@@ -1183,7 +1183,10 @@ fn record(meta: &serde_json::Value, name: &str, targets: &[crate::manifest::Targ
         }
         let now =
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
-        let next = crate::manifest::manifest(&app.id, &app.name, &app.version, &tree, &aio::log::stamp(now), targets);
+        let mut next =
+            crate::manifest::manifest(&app.id, &app.name, &app.version, &tree, &aio::log::stamp(now), targets);
+        // `ax release --no-build` releases only what was built to ship.
+        next["release"] = crate::freeze::mode().word().into();
         let file = crate::manifest::path(&dist, &app.id);
         let prev = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         for w in crate::manifest::warnings(&prev, &next) {
@@ -1222,7 +1225,7 @@ fn target(
 ) -> Result<(String, Vec<PathBuf>), String> {
     let host = crate::platform::host()?;
     if let Some(mac) = remote_mac(name, meta, t)? {
-        if crate::freeze::is_quick() {
+        if crate::freeze::mode() == crate::freeze::Mode::Quick {
             return Err(format!("--quick builds on this machine only, not on {}", mac.target));
         }
         let dist = dist_of(meta, name)?;

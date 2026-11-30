@@ -7,7 +7,8 @@ create`), recorded in scripts/dx-trend.csv, one row per run:
   clean_debug_cpu  the same build's CPU seconds (all its processes)
   rebuild_s        one line of the app changed, debug rebuild (best of 3)
   rebuild_cpu      its CPU seconds
-  release_s        `ax build --appimage --smoke`, empty release folder
+  release_s        `ax build --appimage --smoke --ship`, empty release folder
+                   (what ships: the profile's fat LTO; ax build's own is thin)
   release_cpu      its CPU seconds
   binary_b         the release binary (bytes)
   targz_b          its .tar.gz bundle (bytes)
@@ -625,16 +626,18 @@ def measure(tmp, root=ROOT, full=True, part=None):
     row = crates(root)
     _, row["clean_debug_s"], row["clean_debug_cpu"] = run(debug_build(), app, env)
     row["debug_target_mb"] = du_mb(tmp / "target")
+    # What ships (an ax before --ship built it by default).
+    ship = ["--ship"] if b"--ship" in aio.read_bytes() else []
     if full:
         row["rebuild_s"], row["rebuild_cpu"] = rebuild(app, env)
         row |= edited_live(aio, app, env, tmp / "home")
-        said, row["release_s"], row["release_cpu"] = run([aio, "build", NAME, "--appimage", "--smoke"], app, env)
+        said, row["release_s"], row["release_cpu"] = run([aio, "build", NAME, "--appimage", "--smoke", *ship], app, env)
         boot = re.search(r"window ready in ([\d.]+) s", said)
         mem = re.search(r"memory: (\d+) MB private, (\d+) MB PSS.*?, (\d+) MB written", said)
         row["boot_s"] = float(boot[1]) if boot else ""
         row["window_mb"], row["window_pss_mb"], row["window_dirty_mb"] = (int(mem[1]), int(mem[2]), int(mem[3])) if mem else ("", "", "")
     else:
-        run([aio, "build", NAME, "--appimage"], app, env)
+        run([aio, "build", NAME, "--appimage", *ship], app, env)
     run([aio, "build", NAME, "--web"], app, env)
     sizes(row, tmp, app)
     web = dist / f"{NAME}-web"

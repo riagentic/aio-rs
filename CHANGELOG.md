@@ -596,6 +596,18 @@ version may break things.
   made before is kept (the installs need it), and each release build
   says what it costs, with the fix while the app has no users yet
   ([signing](docs/build/targets.md#identity-and-signing)).
+- `ax build` builds the release in thin LTO when the app's profile says
+  fat (the template's): a one-line change rebuilds in ~13 s, not ~30 s
+  (aio: 15 s), the binary ~14% bigger (still ~6x smaller than aio's).
+  What ships stays the smallest: `ax release`, `ax build --sizes` and the
+  new `ax build --ship` build the profile as written (fat LTO), and `ax
+  release --no-build` takes only a `--ship` build from `dist/`
+  (`dist/<id>.manifest.json` says which: `"release": "try" | "ship" |
+  "quick"`). A Mac building over ssh builds as asked. `scripts/dx-metrics`
+  measures `--ship`, what ships. `ax build --web` builds the profile as
+  written: its site is what ships, every visitor's download, and thin LTO
+  made the template's first visit 121.8 → 144.9 KB gzipped to rebuild its
+  wasm ~1.7 s sooner (3.4 s, not 5.1 s, after a one-line edit).
 - The prebuilt installers (`install.sh`, `install.ps1`) install Rust when
   there is none (rustup, as https://rustup.rs does: into the home, no sudo
   or administrator), where they stopped with "install Rust first": one
@@ -1074,6 +1086,8 @@ version may break things.
   wait --idle` first moves it there again (no change for hover) and waits
   for the answer, which comes once the input before it is done
   ([ax wait](docs/clients/ax.md#ax-wait)).
+- `ax release --no-build` released whatever `ax build` left in `dist/`,
+  `ax build --quick`'s too (no LTO, never to ship): it is refused now.
 - `ax setup` said a Rust without rustup (a distribution's) ready, yet only
   rustup reads an app's `rust-toolchain.toml`, the Rust aio-rs builds
   with; it checks `cargo -V` and `rustup -V` too now, and names the

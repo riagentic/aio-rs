@@ -194,7 +194,7 @@ assert_eq!(trusted_after, [next_public]);
 | `--commit` | signs in the commit it was built from (`[updates] sign_commit = true`: always); needs installs on aio-rs 0.3 or newer |
 | `--dir d` | lays the channel out in `d/<c>/` |
 | `--data file` | what this release reads, from a contract file, instead of asking the build |
-| `--no-build` | releases the bundles `ax build` left in `dist/` |
+| `--no-build` | releases the bundles `ax build --ship` left in `dist/` (one `ax build` made to try, thin LTO or `--quick`, is refused) |
 | `--allow-dirty` | a build of uncommitted edits too (its version says `-dirty.<hash>`) |
 | `--unsigned` | a key made for this release only: to look at, never taken |
 | `--aio-key file` | a port (`[app] port_of`): also as its aio app's release, in `aio/<c>/`, signed by that aio key, so aio's own updater installs the port ([installed users](../migration/README.md#installed-users)) |

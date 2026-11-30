@@ -3,7 +3,7 @@
 //! pressure, not CPU, so a step does not start on a machine already out of
 //! headroom; and it never takes every core, one stays for the desktop.
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 
 /// A machine's memory, in bytes.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -78,26 +78,78 @@ pub fn ensure(step: &str) -> Result<(), String> {
 }
 
 /// `cargo <args>` as a heavy step: refused without headroom, at most
-/// [`jobs`] jobs; a release built quickly after [`quick`].
+/// [`jobs`] jobs; its release built as [`set`] asked ([`profile`]).
 pub fn cargo(step: &str, args: &[&str]) -> Result<Command, String> {
+    cargo_as(step, args, mode())
+}
+
+/// [`cargo`] with its release built as `m` says.
+pub fn cargo_as(step: &str, args: &[&str], m: Mode) -> Result<Command, String> {
     ensure(step)?;
+    let root = crate::dev::workspace_root(&std::env::current_dir().unwrap_or_default());
+    let fat = fat_lto(&std::fs::read_to_string(root.join("Cargo.toml")).unwrap_or_default());
     let mut c = Command::new("cargo");
-    c.args(args).arg("-j").arg(max_jobs().to_string()).envs(profile(is_quick()).iter().copied());
+    c.args(args).arg("-j").arg(max_jobs().to_string()).envs(profile(m, fat).iter().copied());
     Ok(c)
 }
 
-static QUICK: AtomicBool = AtomicBool::new(false);
-
-/// `ax build --quick`: every cargo this process runs builds its release
-/// without LTO, in 16 codegen units (the template's: 30 → 1.7 s for a
-/// one-line change, the binary 36% bigger). For trying, never shipping.
-pub fn quick() {
-    QUICK.store(true, Ordering::Relaxed);
+/// A web build's release mode for `m` (pure): its site is what ships, every
+/// visitor's download, so `ax build --web` builds the profile as written
+/// (thin LTO made the template's first visit 121.8 → 144.9 KB gzipped, to
+/// rebuild its wasm 3.4 s after an edit, not 5.1 s); only `--quick` changes it.
+pub fn web(m: Mode) -> Mode {
+    match m {
+        Mode::Try => Mode::Ship,
+        m => m,
+    }
 }
 
-/// Whether [`quick`] was asked.
-pub fn is_quick() -> bool {
-    QUICK.load(Ordering::Relaxed)
+/// How a release is built. The template's `[profile.release]` is fat LTO,
+/// the smallest binary; measured on it (a one-line edit, then its binary):
+/// fat 30 s, 5.11 MB; thin 13 s, 5.80 MB; none in 16 units 1.7 s, 6.94 MB.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Mode {
+    /// `ax build`: thin LTO, 2.3x faster to rebuild, 14% bigger.
+    Try = 0,
+    /// `ax release`, `ax build --ship` and `--sizes`: the profile as written.
+    Ship = 1,
+    /// `ax build --quick`: no LTO, 16 codegen units. Never shipped.
+    Quick = 2,
+}
+
+impl Mode {
+    /// As `dist/<id>.manifest.json`'s `release` says it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Mode::Try => "try",
+            Mode::Ship => "ship",
+            Mode::Quick => "quick",
+        }
+    }
+}
+
+static MODE: AtomicU8 = AtomicU8::new(Mode::Try as u8);
+
+/// Every cargo this process runs builds its release as `m` does.
+pub fn set(m: Mode) {
+    MODE.store(m as u8, Ordering::Relaxed);
+}
+
+/// What [`set`] asked ([`Mode::Try`] until then).
+pub fn mode() -> Mode {
+    match MODE.load(Ordering::Relaxed) {
+        1 => Mode::Ship,
+        2 => Mode::Quick,
+        _ => Mode::Try,
+    }
+}
+
+/// Whether a workspace manifest's `[profile.release]` asks fat LTO
+/// (`lto = true` or `"fat"`) (pure): what [`Mode::Try`] makes thin.
+pub fn fat_lto(manifest: &str) -> bool {
+    let t = toml::from_str::<toml::Table>(manifest).unwrap_or_default();
+    let lto = t.get("profile").and_then(|p| p.get("release")).and_then(|r| r.get("lto"));
+    matches!(lto, Some(toml::Value::Boolean(true))) || lto.and_then(|l| l.as_str()) == Some("fat")
 }
 
 /// After an `ax build` that took `took` (pure): past [`SLOW`] (aio's
@@ -106,8 +158,8 @@ pub fn is_quick() -> bool {
 pub fn quick_hint(took: std::time::Duration, quick: bool) -> Option<String> {
     (!quick && took >= SLOW).then(|| {
         format!(
-            "ax build: {} s, most of it the link-time optimization that makes the smallest binary; to try a \
-             release, `ax build --quick` rebuilds one in ~2 s after an edit (bigger, never to ship)",
+            "ax build: {} s, most of it link-time optimization; to try a release, `ax build --quick` rebuilds one \
+             in ~2 s after an edit (bigger, never to ship)",
             took.as_secs()
         )
     })
@@ -116,12 +168,15 @@ pub fn quick_hint(took: std::time::Duration, quick: bool) -> Option<String> {
 /// A release build this long names `--quick` ([`quick_hint`]).
 const SLOW: std::time::Duration = std::time::Duration::from_secs(15);
 
-/// The release profile's overrides, quick or not (pure). Cargo keeps
-/// both builds apart, so going back and forth rebuilds nothing.
-pub fn profile(quick: bool) -> &'static [(&'static str, &'static str)] {
-    match quick {
-        true => &[("CARGO_PROFILE_RELEASE_LTO", "false"), ("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "16")],
-        false => &[],
+/// The release profile's overrides for `m`, on a workspace whose profile
+/// is `fat` LTO or not (pure): thin only replaces fat (a profile without
+/// LTO is faster already). Cargo keeps each build apart, so going back and
+/// forth rebuilds nothing.
+pub fn profile(m: Mode, fat: bool) -> &'static [(&'static str, &'static str)] {
+    match m {
+        Mode::Quick => &[("CARGO_PROFILE_RELEASE_LTO", "false"), ("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "16")],
+        Mode::Try if fat => &[("CARGO_PROFILE_RELEASE_LTO", "thin")],
+        _ => &[],
     }
 }
 
@@ -130,12 +185,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_quick_build_overrides_the_release_profile_and_only_then() {
-        assert_eq!(profile(false), []);
-        assert_eq!(
-            profile(true),
-            [("CARGO_PROFILE_RELEASE_LTO", "false"), ("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "16")]
-        );
+    fn ax_build_is_thin_ax_release_as_written_and_quick_without_lto() {
+        assert_eq!(profile(Mode::Ship, true), []);
+        assert_eq!(profile(Mode::Try, true), [("CARGO_PROFILE_RELEASE_LTO", "thin")]);
+        // A web build's site ships as built: fat as written, unless quick.
+        assert_eq!(profile(web(Mode::Try), true), []);
+        assert_eq!(web(Mode::Ship), Mode::Ship);
+        assert_eq!(web(Mode::Quick), Mode::Quick);
+        assert_eq!(profile(Mode::Try, false), [], "a profile without fat LTO is left as it is");
+        let quick = [("CARGO_PROFILE_RELEASE_LTO", "false"), ("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "16")];
+        assert_eq!(profile(Mode::Quick, true), quick);
+        assert_eq!(profile(Mode::Quick, false), quick);
+        assert!(fat_lto("[profile.release]\nlto = true\nopt-level = \"z\"\n"));
+        assert!(fat_lto("[profile.release]\nlto = \"fat\"\n"));
+        for no in
+            ["[profile.release]\nlto = \"thin\"\n", "[profile.release]\nlto = false\n", "[package]\n", "not toml ["]
+        {
+            assert!(!fat_lto(no), "{no}");
+        }
     }
 
     #[test]

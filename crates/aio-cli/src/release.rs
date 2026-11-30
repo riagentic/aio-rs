@@ -266,6 +266,19 @@ pub fn run(name: &str, ask: &Ask) -> Result<String, String> {
     Ok(platforms.into_iter().map(|p| one(name, p, ask, &keys, aio.as_ref())).collect::<Result<Vec<_>, _>>()?.join("\n"))
 }
 
+/// Whether `dist/`'s build (its manifest) was made to ship (pure): `ax
+/// build`'s thin LTO and `--quick` are to try; `--ship` (and a manifest
+/// from before it said) is.
+pub fn shippable(manifest: &serde_json::Value) -> Result<(), String> {
+    match manifest["release"].as_str() {
+        Some(how @ ("try" | "quick")) => Err(format!(
+            "--no-build: dist/ holds a build to try ({}): `ax build <app> --ship` makes the one to release",
+            if how == "try" { "ax build's thin LTO" } else { "--quick" }
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// The contract a `--data` file gives.
 fn contract_in(file: &Path) -> Result<up::Contract, String> {
     let bytes = std::fs::read(file).map_err(|e| format!("--data {}: {e}", file.display()))?;
@@ -282,7 +295,12 @@ fn one(
     aio: Option<&crate::aio_release::Key>,
 ) -> Result<String, String> {
     let (b, bundle) = match ask.no_build {
-        true => crate::build::built(name, p)?,
+        true => {
+            let (b, bundle) = crate::build::built(name, p)?;
+            let manifest = std::fs::read(crate::manifest::path(&b.dist, &b.app.id)).ok();
+            shippable(&manifest.and_then(|m| serde_json::from_slice(&m).ok()).unwrap_or_default())?;
+            (b, bundle)
+        }
         false => crate::build::make(name, p, ask.channel)?,
     };
     let (bundle, manifest) = match ask.appimage {
@@ -2236,6 +2254,15 @@ mod tests {
         let (ok, said) = rustup("bin");
         assert!(ok && said.contains("installing Rust") && bin.join("ax").exists(), "{said}");
         assert_eq!(std::fs::read_to_string(home.join("rustup-said")).unwrap(), "-y --profile minimal\n");
+    }
+
+    #[test]
+    fn only_a_build_made_to_ship_is_released_as_it_is() {
+        let m = |r: &str| serde_json::json!({ "app": "notes", "release": r });
+        assert!(shippable(&m("ship")).is_ok());
+        assert!(shippable(&serde_json::json!({ "app": "notes" })).is_ok(), "from before it said");
+        assert!(shippable(&m("try")).unwrap_err().contains("ax build <app> --ship"));
+        assert!(shippable(&m("quick")).unwrap_err().contains("--quick"));
     }
 
     #[test]

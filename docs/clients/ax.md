@@ -1667,12 +1667,14 @@ ax preview notes ui::Card 'title: "Inbox".into(), count: 0'
 ### `ax build`
 
 ```text
-ax build <app> [--targets a,b] [--platforms a,b] [--app-version v] [--out dir] [--list] [--sizes] [--smoke] [--smoke-strict] [--quick] [--force] [--deb] [--appimage] [--android] [--debug] [--aab] [--windows] [--web] [--dev]
+ax build <app> [--targets a,b] [--platforms a,b] [--app-version v] [--out dir] [--list] [--sizes] [--smoke] [--smoke-strict] [--quick] [--ship] [--force] [--deb] [--appimage] [--android] [--debug] [--aab] [--windows] [--web] [--dev]
 ```
 
 The app's `[build] targets` (`aio.toml`), else an installable app for this
 OS: `dist/<id>-<version>-<os>-<arch>.*` (Linux `.tar.gz`, macOS zipped
-`.app`, Windows one-click `.exe` and a zip).
+`.app`, Windows one-click `.exe` and a zip). Its release is built in thin
+LTO, to try: a one-line change in ~13 s, ~14% bigger than what `ax
+release` and `--ship` build ([release build time](../build/README.md#release-build-time)).
 
 | Flag | Does |
 |---|---|
@@ -1693,6 +1695,8 @@ OS: `dist/<id>-<version>-<os>-<arch>.*` (Linux `.tar.gz`, macOS zipped
 | `--sizes` | the release binary against its budget, and which crates take its space; packs nothing |
 | `--smoke` | then start each Linux bundle, `.deb` and AppImage headless, stop it, check its log (a macOS app's `.zip` on the Mac that built it, this one or `[build.macos] host` / `AIO_MACOS_SSH`; a Windows bundle on Windows, or over `AIO_WINDOWS_SSH`); every other artifact listed as `not smoke-tested`, with why) |
 | `--smoke-strict` | `--smoke`, and an artifact not smoke-tested fails the build |
+| `--quick` | no LTO, 16 codegen units: a one-line change in ~2 s, ~36% bigger; never to ship |
+| `--ship` | built as `ax release` builds (the app's own profile: the template's fat LTO, the smallest binary): what `ax release --no-build` takes |
 | `--force` | the app's own crates compiled anew: their release builds cleaned first, on each target built; their libraries' builds kept (aio's `--force`) |
 
 A macOS target built on Linux or Windows is linked by zig there, or built

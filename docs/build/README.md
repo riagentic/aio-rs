@@ -187,26 +187,34 @@ text = "{title}"
 ### Release build time
 
 The template's `[profile.release]` (fat LTO, `opt-level = "z"`, one
-codegen unit, stripped) makes the smallest binary, so `ax build` and `ax
-release` keep it: what they make is what people get. Its cost is the
-link: the whole program is optimised as one unit, on one core, at each
-build. Measured on the template (`ax build`, 3 jobs on a loaded machine,
-the one-line edit best of 3, the boot `ax smoke`'s best of 7):
+codegen unit, stripped) makes the smallest binary: `ax release` (and
+`ax build --ship`, `--sizes`) builds it so, what people get. `ax build`
+builds the same profile in thin LTO, to try: a one-line change 2.3x
+faster, the binary 14% bigger. `ax build --web` builds it as written:
+its site is what ships, every visitor's download, and thin LTO made the
+template's first visit 19% bigger (144.9 KB gzipped, not 121.8 KB) to
+rebuild its wasm 1.7 s sooner (3.4 s, not 5.1 s, after a one-line edit). Fat LTO's cost is the link: the whole
+program is optimised as one unit, on one core, at each build. Measured
+on the template (`ax build`, 3 jobs on a loaded machine, the one-line
+edit best of 3, the boot `ax smoke`'s best of 7):
 
 | `lto`, `codegen-units` | Clean build | One line changed | Binary | Boot |
 |---|---|---|---|---|
-| `true` (fat), 1: `ax build`, `ax release` | 72 s | 30 s | **5.11 MB** | 0.4 s |
-| `"thin"`, 1 | (disturbed) | 13 s | 5.80 MB (+14%) | 0.4 s |
+| `true` (fat), 1: `ax release`, `ax build --ship` | 72 s | 30 s | **5.11 MB** | 0.4 s |
+| `"thin"`, 1: `ax build` | (disturbed) | 13 s | 5.80 MB (+14%) | 0.4 s |
 | `"thin"`, 16 | 69 s | 18 s | 6.34 MB (+24%) | 0.4 s |
 | `false` (within each crate), 16: `ax build --quick` | **62 s** | **1.7 s** | 6.94 MB (+36%) | 0.4 s |
 
-Thin LTO is neither: bigger than what ships, and slower to try than
-`--quick`, so no ax build uses it. `opt-level = "s"` was bigger and
-slower to build than `"z"`. To try a release build quickly, not to ship
-it, `ax build --quick` builds every target (desktop, Android, web)
-without LTO, in 16 codegen units; an `ax build` over 15 s names it.
-Cargo keeps both builds apart, so going back and forth rebuilds nothing.
-`--sizes` and a Mac over ssh refuse it; `ax release` never builds so.
+aio's release build of its template, for scale: 25 s clean, 15 s after
+a one-line edit, a 33.5 MB AppImage (aio-rs's: ~3.4 MB). An app whose own
+profile is not fat LTO is built as it says, by `ax build` too.
+`opt-level = "s"` was bigger and slower to build than `"z"`. To try a
+release build quickly, not to ship it, `ax build --quick` builds every
+target (desktop, Android, web) without LTO, in 16 codegen units; an `ax
+build` over 15 s names it. Cargo keeps each build apart, so going back
+and forth rebuilds nothing. `--sizes`, `--ship` and a Mac over ssh refuse
+`--quick`; `ax release` never builds so, and `ax release --no-build`
+takes only a `--ship` build from `dist/`.
 
 ```sh
 ax build notes --quick --smoke

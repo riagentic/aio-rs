@@ -89,12 +89,12 @@ pub fn script(
     label: &str,
     version: Option<&str>,
     platform: Option<&str>,
-    smoke: bool,
+    flags: &[&str],
 ) -> String {
     let (aio, ws) = (q(&unix(aio)), q(&unix(ws)));
     let version = version.map_or(String::new(), |v| format!(" --app-version {}", q(v)));
     let on = platform.map_or(String::new(), |p| format!(" --platforms {}", q(p)));
-    let smoke = if smoke { " --smoke" } else { "" };
+    let smoke: String = flags.iter().map(|f| format!(" {f}")).collect();
     [
         "set -euo pipefail".to_string(),
         r#"[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env""#.to_string(),
@@ -260,7 +260,10 @@ pub fn build(
     // `--app-version`: the Mac marks its own).
     let version = crate::build::app_of(&crate::dev::locate(meta, name)?)?.0.version;
     let version = crate::version::pinned(&version).ok();
-    let text = script(&dir, &rel_of(&aio)?, &rel_of(&ws)?, name, label, version.as_deref(), platform, smoke);
+    // What ships is built there as here (`ax build --ship`, `--sizes`).
+    let ship = crate::freeze::mode() == crate::freeze::Mode::Ship;
+    let flags: Vec<&str> = [smoke.then_some("--smoke"), ship.then_some("--ship")].into_iter().flatten().collect();
+    let text = script(&dir, &rel_of(&aio)?, &rel_of(&ws)?, name, label, version.as_deref(), platform, &flags);
     std::io::Write::write_all(&mut child.stdin.take().ok_or("no pipe")?, text.as_bytes()).map_err(|e| e.to_string())?;
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     if !out.status.success() {
@@ -346,7 +349,7 @@ mod tests {
             "dmg",
             Some("0.1.345"),
             None,
-            false,
+            &[],
         );
         assert_eq!(
             s.lines().collect::<Vec<_>>(),
@@ -365,8 +368,17 @@ mod tests {
             ]
         );
         // A dirty build's version is no `--app-version`: none asked.
-        let s = script("b", Path::new("aio"), Path::new("w"), "it's", "desktop", None, Some("macos"), true);
-        assert!(s.contains("build 'it'\\''s' --targets 'desktop' --platforms 'macos' --smoke\n"), "{s}");
+        let s = script(
+            "b",
+            Path::new("aio"),
+            Path::new("w"),
+            "it's",
+            "desktop",
+            None,
+            Some("macos"),
+            &["--smoke", "--ship"],
+        );
+        assert!(s.contains("build 'it'\\''s' --targets 'desktop' --platforms 'macos' --smoke --ship\n"), "{s}");
     }
 
     #[test]
