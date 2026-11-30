@@ -675,7 +675,7 @@ instead, its state kept; `ax watch` runs what people get.
 ### `ax kill`
 
 ```text
-ax kill <app> [--stale]
+ax kill <app> [--stale] [--port n]
 ```
 
 Ends the app now, no asking: no shutdown runs. The pid comes from its
@@ -688,7 +688,13 @@ gone, so `ax status` says stopped, and a new start beside it would run two
 apps on one data folder. Each is found by the open files the OS lists
 (Linux `/proc`, macOS `lsof`), never by a claim over a socket, is sent
 SIGTERM, then SIGKILL, and is named with its folder. None: said, exit 0.
-Windows is not searched.
+Windows is not searched. It needs no port: an orphan is found by its lock
+whatever it serves (aio probed the ports it knew, and one it didn't had to
+be named with `--port`).
+
+`ax kill --port n` (no app; aio's `am kill --port=N`) ends the running app
+or instance that serves on port `n` (its `serving.json`, the port `ax
+apps` shows), as `ax kill <app>` does. None serves it: said, exit 1.
 
 ### `ax status`
 

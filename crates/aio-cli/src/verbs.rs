@@ -605,11 +605,13 @@ state kept)",
     ),
     v(
         "kill",
-        "kill <app> [--stale]",
+        "kill <app> [--stale] [--port n]",
         "end the app now, no asking (its pid from its health.json); --stale
 (no app): end every app of this user no verb reaches, one holding the
 lock of a data folder deleted or made again while it ran (aio's orphans;
-Linux: there only can it happen unseen)",
+Linux: there only can it happen unseen), whatever port it holds; --port n
+(no app): the running app or instance serving on port n (ax apps lists
+each one's port)",
     ),
     v(
         "report",
@@ -770,11 +772,6 @@ const AIO_FLAGS: &[(&str, &str, &str)] = &[
     ("preview", "--props", "a word: ax preview <app> <component> <props>"),
     ("surface", "--path", "a word: ax surface <app> <path>"),
     ("shot", "--out", "a word: ax shot <app> <file>"),
-    (
-        "kill",
-        "--port",
-        "ax kill <app>, or --stale: an app's orphans; a port's holder is the OS's to name (ss, lsof, netstat)",
-    ),
     ("cost", "--cell", "a word: ax cost <app> <cell>"),
     ("agent", "--task", "a word: ax agent <section>"),
     ("pin", "--latest", "a word: ax pin <app> latest"),
@@ -797,6 +794,7 @@ const NO_APP_WITH: &[(&str, &str)] = &[
     ("release", "--aio"),
     ("keygen", "--aio"),
     ("kill", "--stale"),
+    ("kill", "--port"),
 ];
 
 /// Flags every verb takes.

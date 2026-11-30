@@ -58,9 +58,9 @@ pub fn data(id: &str, plan: &aio::paths::Plan, json: bool) -> String {
 }
 
 /// The apps under `apps/` and the private instances under `instances/<n>/`
-/// of the tool home `root`, each running or not, and the size of its home
-/// (its data and logs; its builds share ax's build folder: `ax prune`).
-pub fn apps(root: &Path, json: bool) -> String {
+/// of the tool home `root`: each one's name, `instance <n>` (empty for an
+/// app), and home.
+fn homes(root: &Path) -> Vec<(String, String, PathBuf)> {
     let dirs = |d: &Path| -> Vec<(String, PathBuf)> {
         let mut v: Vec<_> = std::fs::read_dir(d)
             .into_iter()
@@ -77,6 +77,27 @@ pub fn apps(root: &Path, json: bool) -> String {
     for (inst, at) in dirs(&root.join("instances")) {
         rows.extend(dirs(&at).into_iter().map(|(n, p)| (n, format!("instance {inst}"), p)));
     }
+    rows
+}
+
+/// The running apps and instances of `root` serving on `port` (their
+/// `serving.json`): each one's name and instance (`ax kill --port`).
+pub fn on_port(root: &Path, port: u16) -> Vec<(String, Option<String>)> {
+    homes(root)
+        .into_iter()
+        .filter(|(.., home)| {
+            let data = home.join("data");
+            aio::paths::running(&data) && read(&data, "serving.json")["port"].as_u64() == Some(port.into())
+        })
+        .map(|(name, inst, _)| (name, inst.strip_prefix("instance ").map(String::from)))
+        .collect()
+}
+
+/// The apps under `apps/` and the private instances under `instances/<n>/`
+/// of the tool home `root`, each running or not, and the size of its home
+/// (its data and logs; its builds share ax's build folder: `ax prune`).
+pub fn apps(root: &Path, json: bool) -> String {
+    let rows = homes(root);
     if json {
         let rows = rows.iter().map(|(name, inst, home)| {
             let data = home.join("data");
@@ -362,6 +383,8 @@ mod tests {
         );
         assert_eq!((rows[1]["running"].as_bool(), rows[1].get("pid")), (Some(false), None));
         assert_eq!(rows[2]["instance"], "agent1");
+        assert_eq!(on_port(t.path(), 8100), [("mail".to_string(), None)], "ax kill --port");
+        assert!(on_port(t.path(), 8101).is_empty());
         let lines: Vec<&str> = out.lines().collect();
         assert_eq!(lines.len(), 3, "{out}");
         let home = t.path().join("apps").join("mail");

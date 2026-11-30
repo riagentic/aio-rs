@@ -386,7 +386,10 @@ byte-identical with `aio::compat::js`, where Rust's `{:.1}` would differ
 <app> x`); `build --all-platforms` is `--platforms all`; `pin --latest` is
 `ax pin <app> latest`; `create --mirror` is `--aio <dir>`; `state
 --offline` and `--prod` need nothing (a stopped app's state is read from
-its store, a release build's as a dev one's), `--ui` is `--as <user>`.
+its store; a release build's door, `ax start`'s or an installed app's,
+answers as a client, as `--prod` did), `--ui` is `--as <user>`; `kill
+--port N` is the same (`ax kill --port n`), and `kill --stale` needs no
+port; `lab --version` is `--os-version`; `tables --tables` is `ax tables`.
 Typed from habit, each is refused with its `ax` form ([how the command
 line is read](../clients/ax.md#how-the-command-line-is-read)).
 

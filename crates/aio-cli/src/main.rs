@@ -1524,6 +1524,22 @@ fn run(args: &[String]) -> Result<String, Fail> {
             if ok { Ok(text) } else { Err(text) }
         }
         ("kill", []) if has("--stale") => stop::kill_stale(&stop::stale(), json),
+        ("kill", []) if has("--port") => {
+            let port = value("--port").unwrap_or_default();
+            let n = port.parse().map_err(|_| usage(format!("--port {port}: a port number")))?;
+            match places::on_port(&aio::paths::tool_home(), n).as_slice() {
+                [(name, instance)] => {
+                    let ask = aio::paths::Ask { instance: instance.clone(), ..ask.clone() };
+                    let s = stop::stopped(name, &target::of(name, &ask)?, true, Some(std::time::Duration::ZERO))?;
+                    Ok(if json { s.json().to_string() } else { s.said() })
+                }
+                [] => Err(format!(
+                    "no running aio-rs app serves port {n} (ax apps: each one's port); one no verb reaches: ax kill --stale"
+                )),
+                more => Err(format!("{} apps say they serve port {n}: ax kill <app>", more.len())),
+            }
+        }
+        ("kill", [_]) if has("--port") => return Err(usage("--port names the app: ax kill --port n")),
         ("kill", [app]) => {
             let s = stop::stopped(app, &t(app)?, true, Some(std::time::Duration::ZERO))?;
             Ok(if json { s.json().to_string() } else { s.said() })

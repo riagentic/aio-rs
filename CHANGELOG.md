@@ -134,6 +134,8 @@ version may break things.
   scripts/proof` marks a row BEHIND once its target's files changed
   after it, and says how to prove each target with no row yet
   ([when to use aio-rs](docs/basics/when.md#how-proven-each-part-is)).
+- `ax kill --port n` (aio's `am kill --port=N`): ends the running app or
+  instance serving on port `n`, the one `ax apps` shows on it.
 - `ax` names the `ax` form of an `am` flag it spells otherwise, not the
   nearest spelling: `logs <app> --lines 5` says `unknown flag --lines
   (aio's; ax: --last N)`. One table holds them: `--lines`, `logs
