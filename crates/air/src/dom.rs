@@ -2067,6 +2067,8 @@ impl Root {
             dom(|d| *d = Dom { next: 1, ..Dom::default() });
             let ((), owner) = detached(|| scope(|| ()));
             let caught = Catch(Rc::new(|e: String| {
+                // A page has no stderr: its host shows `uncaught` (aio's overlay).
+                #[cfg(not(target_arch = "wasm32"))]
                 eprintln!("air: a view failed and no ErrorBoundary is above it: {e}");
                 dom(|d| d.uncaught.push(e));
             }));

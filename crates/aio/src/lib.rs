@@ -1127,6 +1127,10 @@ macro_rules! app_version {
 
 #[doc(hidden)]
 pub fn refused(method: &str, e: &Rejected) {
+    // A page has no stderr (wasm32's drops it): its console says it.
+    #[cfg(all(target_arch = "wasm32", feature = "web"))]
+    web::say(&format!("{method} refused: {e}"));
+    #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
     eprintln!("WARN  [aio] {method} refused: {e}");
     #[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
     testing::unseen(format!("{method}: {e}"));
