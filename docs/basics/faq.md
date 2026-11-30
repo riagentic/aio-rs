@@ -147,7 +147,7 @@ bug in this page: `ax feedback` says where to send it.
 | the app starts with no data | `[app] id` or a cell `id` was changed | ids are the data's identity: change them back |
 | `h.start()` on a `Handle` doesn't call the cell's `start` method | a `Handle`'s own methods (`start`, `state`, `call`, `listen`, `watch`…) come first | name the method apart (`begin`), or call it by name: `h.call("start", json!([]))` |
 | the state is back to its default after a restart | the cell has no `persist` | `#[cell(persist)]` |
-| a renamed field comes back empty, the old value is gone | the shape changed without `version` and `migrate` | bump `version`, give `migrate` ([persistence](../persistence/README.md#changing-the-shape)) |
+| the boot refuses: "the saved data has fields this build doesn't declare" | a field was removed or renamed, and the saved data still has it | removed: bump the cell's `version` ([dropping a field](../persistence/README.md#dropping-a-field)); renamed: bump `version` and give `migrate` ([persistence](../persistence/README.md#changing-the-shape)) |
 | an older build refuses to boot on the data | the data is from a newer build and doesn't fit this one (a newer build's data that fits boots, its extra fields kept) | run the newer build, or give this one a version past it with a `migrate` that converts it down |
 | a method "does nothing" | it refused (`ensure!`, an invariant, the machine's state), and the caller ignored the `Err` | read the `Err`; `ax events` and `ax logs` show refusals |
 

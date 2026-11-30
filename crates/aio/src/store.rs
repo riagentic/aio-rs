@@ -944,8 +944,13 @@ fn decode(k: &Kind, text: &str, v: u32) -> Result<St, Error> {
             return Ok(st);
         }
         if !lost.is_empty() {
+            let next = k.version + 1;
+            let then = match k.migrates {
+                true => format!(", and its `migrate` gets them in `old` at `from` = {v}"),
+                false => ", which then reads what it declares and drops the rest".into(),
+            };
             return Err(Error(format!(
-                "{}: the saved data has fields this build doesn't declare ({}); declare them again, or bump the cell's version with a `migrate` that drops them on purpose",
+                "{}: the saved data has fields this build doesn't declare ({}); declare them again, or drop them on purpose: #[cell(.., version = {next})] on the cell{then} (docs/persistence/README.md#dropping-a-field)",
                 k.id,
                 lost.join(", ")
             )));

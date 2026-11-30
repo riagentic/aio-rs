@@ -421,8 +421,9 @@ assert!(h.store(|s| s.state_at(1)).is_err(), "the steps before the fold are gone
 ## Changing the shape
 
 A new field with a default needs nothing: a `#[cell]` reads what is
-missing at its default, and a field no longer declared is dropped at the
-next save. Anything else bumps the version and gives `migrate`:
+missing at its default. A field no longer declared refuses the boot until
+it is dropped on purpose ([below](#dropping-a-field)). Anything else bumps
+the version and gives `migrate`:
 
 ```rust
 use aio::prelude::*;
@@ -479,6 +480,44 @@ assert!(t.saved::<Notes>(1, json!({"other": 1})).is_err(), "data that doesn't fi
   that does deletes it from the file at boot, history included, its bytes
   zeroed. A whole old store file the app no longer opens: `[data] retire
   = ["old.db"]` sets it aside as `old.db.pre-migration`.
+
+### Dropping a field
+
+Saved data that holds a field the build no longer declares refuses to
+boot, naming the cell and the field (`room: the saved data has fields this
+build doesn't declare (seats.rivals)`): dropped silently, a renamed or
+mistyped field would lose its data at the next save. To drop it on
+purpose, bump the cell's version; with no `migrate`, the new version
+reads what it declares and drops the rest:
+
+```rust
+use aio::prelude::*;
+use aio::testing::TestCells;
+use serde_json::json;
+
+#[data]
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Seats {
+    pub open: u32, // `rivals` was here
+}
+
+#[cell(persist, id = "room", version = 2)] // was 1
+pub struct Room {
+    pub seats: Seats,
+}
+
+#[methods]
+impl Room {}
+
+# fn main() {
+let mut t = TestCells::new();
+let h = t.saved::<Room>(1, json!({"seats": {"open": 2, "rivals": 3}})).unwrap();
+assert_eq!(h.state().seats.open, 2);
+# }
+```
+
+A cell with its own `migrate` gets the dropped fields in `old` at the old
+version's `from`: read them there if the new shape needs them.
 
 ### A field inside a collection
 
@@ -541,9 +580,9 @@ counts twice, a set's `insert` keeps both). Prose needs
 
 ## Common mistakes
 
-- Renaming a field without `version` and `migrate`: the old data reads
-  the new field as its default, and the old value is gone at the next
-  save. Bump the version.
+- Renaming a field without `version` and `migrate`: the boot is refused
+  (the old field is no longer declared). Bump the version and move the
+  value in `migrate`.
 - A new field in a `#[data]` item without `#[serde(default)]`: the old
   data no longer fits and the boot is refused.
 - Changing a cell's `id`: the app finds no data and starts empty. Keep

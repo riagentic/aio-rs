@@ -523,6 +523,13 @@ version may break things.
   Every build ax makes (`ax start`, `restart`, `watch`, `dev`, `build`,
   `test`) now runs `[build] css` and each stale `[build.islands]` step
   first, the same way ([aio.toml](docs/reference/aio-toml.md#build)).
+- A boot refused because the saved data has a field the build no longer
+  declares said only "bump the cell's version with a `migrate`", and the
+  docs said such a field was dropped at the next save. The refusal now
+  names the fix, `#[cell(.., version = N)]` (with no `migrate` the new
+  version drops the field; a cell's own `migrate` gets it at its old
+  `from`), and a docs page shows it
+  ([persistence](docs/persistence/README.md#dropping-a-field)).
 - `ax eval` gave up on a promise after 10 s with only "CDP Runtime.evaluate:
   no answer in 10s", and refused `--wait`: `--wait <s>` waits longer, and
   a slower promise's error names it.

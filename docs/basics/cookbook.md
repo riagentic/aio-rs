@@ -543,9 +543,10 @@ assert_eq!(h.state().sent, 3);
 
 ## 10. Migrate when the state's shape changes
 
-Adding a field needs nothing (it comes up at its default). A rename or a
-type change bumps `version` and gives `migrate`, which gets the stored
-JSON and the version it was saved at.
+Adding a field needs nothing (it comes up at its default). Dropping one
+bumps `version` alone ([dropping a field](../persistence/README.md#dropping-a-field)).
+A rename or a type change bumps `version` and gives `migrate`, which gets
+the stored JSON and the version it was saved at.
 
 ```rust
 use aio::prelude::*;
@@ -577,8 +578,8 @@ assert_eq!(h.state().theme, "dark");
 
 - Data that doesn't fit refuses the boot, after a backup; it is never
   reset. `ax migrations <app>` shows stored versions and shape drift.
-- Renaming a field without a version bump loses its value at the next
-  save.
+- Renaming or removing a field without a version bump refuses the boot,
+  naming the field: the saved data still has it.
 
 [Persistence: shape changes](../persistence/README.md).
 

@@ -360,13 +360,16 @@ once at the root · another module: use crate::prelude::*; · data-t on what tes
         title: "DATA: where it lives, how it changes shape",
         deep: false,
         min: "persist → state.db in the app's data dir (ax data <app>) · an event per call,
-[history] keep · version + migrate for a new shape · ax backup / restore · aio's state.db opens as is",
+[history] keep · a dropped field: bump version · version + migrate for a new shape · ax backup / restore · aio's state.db opens as is",
         body: "- A persisted cell lives in state.db in the app's data dir (ax data <app> says
   where; AIORT_DATA=<dir> moves all of it): its state, and an event per call
   kept as long as [history] keep says (ax events, ax timetravel).
-- A new field with a default needs nothing. A changed shape: bump
-  #[cell(version = N)] and give migrate = f (fn(Value, from) → Result<Self>);
-  data that doesn't fit refuses to boot, after a backup, never reset.
+- A new field with a default needs nothing. A dropped field refuses the
+  boot (the saved data still has it): bump #[cell(version = N)] alone, and
+  the new version reads what it declares and drops the rest. A renamed or
+  retyped one: bump the version and give migrate = f (fn(Value, from) →
+  Result<Self>); data that doesn't fit refuses to boot, after a backup,
+  never reset.
 - ax backup <app> [file] is safe while it runs; ax restore <app> <file>
   with the app closed (the replaced data is kept aside).
 - A port of an app made with aio (Deno) opens its state.db as is

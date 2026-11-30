@@ -291,6 +291,48 @@ fn saved_data_boots_as_the_app_boots_it() {
     assert!(undeclared.contains("fields this build doesn't declare (owner)"), "{undeclared}");
 }
 
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Seats {
+    open: u32,
+}
+
+#[cell(persist, id = "room")]
+pub struct Room {
+    seats: Seats,
+}
+
+#[methods]
+impl Room {}
+
+/// `Room` with the version bumped that drops a field on purpose.
+#[cell(persist, id = "room", version = 2)]
+pub struct RoomBumped {
+    seats: Seats,
+}
+
+#[methods]
+impl RoomBumped {}
+
+#[test]
+fn a_dropped_field_is_refused_naming_the_version_bump_that_drops_it() {
+    let mut t = TestCells::new();
+    let old = json!({"seats": {"open": 2, "rivals": 3}});
+    assert_eq!(
+        t.saved::<Room>(1, old.clone()).err().unwrap().0,
+        "room: the saved data has fields this build doesn't declare (seats.rivals); declare them again, or drop \
+         them on purpose: #[cell(.., version = 2)] on the cell, which then reads what it declares and drops the \
+         rest (docs/persistence/README.md#dropping-a-field)"
+    );
+    assert_eq!(t.saved::<RoomBumped>(1, old).unwrap().state().seats, Seats { open: 2 }, "the bump drops it");
+    assert!(
+        t.saved::<Job>(2, json!({"title": "x", "owner": "ann"})).err().unwrap().0.ends_with(
+            "drop them on purpose: #[cell(.., version = 3)] on the cell, and its `migrate` gets them in `old` at \
+             `from` = 2 (docs/persistence/README.md#dropping-a-field)"
+        ),
+        "a cell with its own migrate"
+    );
+}
+
 #[test]
 #[should_panic(
     expected = "failed and never looked at (take them with `failures`): Feed.refresh: no url (effect `retry`)"
