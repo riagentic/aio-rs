@@ -110,7 +110,19 @@ cell flags, launch flags or nothing (built in). "None" says what to do instead.
 | `onRestore` | `#[cell(restore = f)]` |
 | `logging` | `[log]` |
 | `diagnostics`, `redactActions` | `#[cell(diagnostics = false)]`, `#[redact]` |
-| `onCheckpointRestore` | none: there is no checkpoint; the store is the record |
+| `diagnostics: { checkpoint }`, `onCheckpointRestore` | none: there is no checkpoint; every commit is in the store, the record a boot reads |
+| `reduce`, `execute` (the engine's reducer and effect runner, which `cells` compile to) | none: cells and methods are the only state model; a reducer's cases are methods, its effects a method's effects |
+
+### Defaults that differ
+
+The same key, another default: set it where the port must behave as the
+aio app did.
+
+| What | aio | aio-rs | aio's behaviour in the port |
+|---|---|---|---|
+| A full offline queue (500 calls) | drops the oldest call past `retention`, default `"4h"`; the server refuses calls older than that | `[client] retention = "off"`: nothing is dropped, a new call is refused (`QueueOverflow`) | `[client] retention = "4h"` |
+| When a call is saved | the snapshot 100 ms after (`persistDebounceMs`) | before the call returns | `#[coalesce]` on the methods called per keystroke |
+| History | dev builds only, the newest 2000 calls in memory | every build, in the store, 90 days (`[history] keep`) | `[history] keep` |
 
 ## 2. Construct by construct
 
@@ -128,6 +140,8 @@ cell flags, launch flags or nothing (built in). "None" says what to do instead.
 | `selectors: { f(s) {..} }` | `#[derived] fn f(&self) -> R` |
 | `createSelector(s => s.a, s => s.b, (a, b) => ..)` | `#[derived(reads = [a, b])]` |
 | a selector with `deps: ["other"]` | `#[derived] fn f(&self, other: &Arc<Other>) -> R` |
+| a selector with arguments, `byId(s, id)` | `#[derived] fn by_id(&self, id: u32) -> R`: cached per argument |
+| a method taking one object, `create(s, { name, email, note })` | `pub fn create(&mut self, c: NewContact)` with a `#[data]` struct of those fields ([below](#arguments-on-the-wire)) |
 | `s.$call("other", ..)` | call the method directly, or `listens_to` across cells |
 | `machine:` / guard lines on a status field | `aio::machine!` + `#[cell(machine = field)]`, or `ensure!` |
 | `onInit` / `onDestroy` | `#[on_start]` / `#[on_stop]` |
@@ -153,6 +167,49 @@ a handle, so `#[methods]` refuses it at build time, naming the clash. Keep
 aio's name anyway: `#[name("start")] pub fn start_cad(..)` is `start` on
 the wire, in the log (so aio's journal replays) and to `am dispatch
 cad.start`; Rust calls it `h.start_cad(..)` (`act!(start_cad(..))`).
+
+#### Arguments on the wire
+
+A method's arguments are a JSON array on the wire, one item per
+argument, as in aio. An aio method taking one object is called with
+`[{"name": .., "email": ..}]`: by aio's pages, `am dispatch`, aio's
+journal (replayed at the port's first boot) and other apps. Port it as
+one `#[data]` argument with aio's field names, and every one of them
+still fits; split into `create(name, email, note)`, it takes
+`["Ada", "ada@x.io", null]` and refuses theirs. A field aio may leave out
+is an `Option`.
+
+```rust
+use aio::prelude::*;
+
+#[data]
+#[derive(Clone, Debug, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct NewContact {
+    pub name: String,
+    pub email: String,
+    pub note: Option<String>,
+}
+
+#[cell(id = "contacts")]
+pub struct Contacts {
+    pub people: Vec<NewContact>,
+}
+
+#[methods]
+impl Contacts {
+    pub fn create(&mut self, c: NewContact) {
+        self.people.push(c);
+    }
+}
+
+# fn main() {
+let h = Handle::<Contacts>::memory();
+// What an aio page sends for `contacts.create({ name, email })`.
+h.call("create", serde_json::json!([{ "name": "Ada", "email": "ada@x.io" }])).unwrap();
+assert_eq!(h.state().people[0].note, None);
+# }
+```
 
 ### Async, effects, schedules
 
@@ -380,16 +437,26 @@ byte-identical with `aio::compat::js`, where Rust's `{:.1}` would differ
 | `upgrade <app>` | `ax install <app>`; `ax update <app>` for a signed release |
 | `upgrade` (am itself), `uninstall` | rebuild or remove `ax` the way it was installed ([setup](../basics/setup.md)) |
 
-`am` flags `ax` spells otherwise: `--lines N` is `--last N`; `logs
---filter x`, `surface --path p`, `shot --out f`, `cost --cell c`,
-`preview --export C --props P` and `agent --task t` are words (`ax logs
-<app> x`); `build --all-platforms` is `--platforms all`; `pin --latest` is
-`ax pin <app> latest`; `create --mirror` is `--aio <dir>`; `state
---offline` and `--prod` need nothing (a stopped app's state is read from
-its store; a release build's door, `ax start`'s or an installed app's,
-answers as a client, as `--prod` did), `--ui` is `--as <user>`; `kill
---port N` is the same (`ax kill --port n`), and `kill --stale` needs no
-port; `lab --version` is `--os-version`; `tables --tables` is `ax tables`.
+`am` flags with another `ax` form (the rest are spelled the same):
+
+| `am` | `ax` |
+|---|---|
+| `logs --lines N`, `errors --lines N`, `timeline --lines N` | `--last N` |
+| `logs --filter w` | `ax logs <app> w` (a word) |
+| `state --offline`, `--app=X` | none needed: a stopped app's stored state is read; the app is the first word (`--app` on every verb) |
+| `state --wait=N` (print every N s) | `ax state <app> <cell> --watch` (a line at each change) |
+| `state --prod` (the read-only client view) | none needed: a release build's door (`ax start`'s or an installed app's) answers as a client; per user, `--as <user>` |
+| `state --ui [user]` (the client view of a user) | `ax state <app> <cell> --as <user>` |
+| `create --dir d`, `--client`, `--jsr`, `--mirror` | `ax create <dir>`; `[app] mode` in its `aio.toml`; none (an app takes aio-rs from git: `--aio-version`, `--aio <checkout>`) |
+| `dev --client=…`, `ui --client` | `[app] mode`, the launch flag `--client=window\|browser\|server-only`; `ax ui --window\|--browser` |
+| `build --all-platforms` | `ax build <app> --platforms all` |
+| `backup --force`, `snapshot --force` | none needed: both are safe while the app runs |
+| `preview --export=Name`, `--props=JSON` | `ax preview <app> <path::Name> [props]` (props as Rust fields) |
+| `surface --path p`, `shot --out f`, `cost --cell c` | a word: `ax surface <app> p`, `ax shot <app> f`, `ax cost <app> c` |
+| `kill --port n` | `ax kill --port n` (`ax kill --stale`: every app no verb reaches, no port needed) |
+| `pin --latest` | `ax pin <app> latest` |
+| `agent --task`, `lab --version`, `tables --tables` | `ax agent [section]`; `ax lab <app> <os> --os-version v`; `ax tables <app>` |
+
 Typed from habit, each is refused with its `ax` form ([how the command
 line is read](../clients/ax.md#how-the-command-line-is-read)).
 
@@ -747,6 +814,49 @@ assert_eq!(state["contacts"]["people"], serde_json::json!(["Ada", "Alan"]));
 The whole format, the home rules and what makes aio refuse a file:
 [data](data.md).
 
+### Installed users
+
+aio's updater doesn't install a port yet (aio 1.0.28's
+`src/build/ship.ts` and `src/server/updates-*.ts`):
+
+- it takes only its own manifest (`manifestVersion: 3`) signed over
+  `manifestCore()` by the key the install pinned; `ax release` writes
+  aio-rs's own, with its own keys;
+- and it leaves the rest of an update to the new build: it starts it with
+  `--__aio-relaunch-after=<pid>`, to wait for the old process to let go
+  of the home (a port doesn't read it), the new build confirms or rolls
+  back `data/update-pending.json`, and on a folder install (Windows) it
+  takes the first-boot token within 120 s or aio's helper puts the aio
+  app back.
+
+Nothing in aio's updater refuses a port as such: an `ax release` that
+also writes aio's manifest, signed with the aio app's key, and a port
+that takes aio's handover (the relaunch flag, the marker, the token) is
+planned, so aio's own update prompt moves its users. Until then:
+
+| Install | How |
+|---|---|
+| Android | an update: the port's APK installs over aio's (aio's application id and key, a higher version) and its first start takes aio's data ([targets](../build/targets.md#over-aios-apk-a-ports-upgrade)) |
+| Desktop (AppImage, Windows, macOS) | a reinstall that keeps the data, below |
+
+1. Build the port with `[app] port_of = "<appId>"` (and the aio app's
+   `[home]` rules and `[data] store`): it finds the installed app's home
+   as aio does and opens its `state.db` as it is.
+2. Tell the aio app's users: a last aio release whose `notes` (shown in
+   aio's update prompt) name the port's download.
+3. A user quits the aio app (both take `<home>/.aio-instance.lock`: the
+   port won't start beside it), installs the port and starts it. Its
+   first boot replays aio's journal tail and runs each cell's `#[on_aio]`
+   ([data](data.md#the-apps-side)). Then the aio app goes: `am remove
+   <app>` removes the program and keeps the data, as deleting its
+   AppImage does.
+4. From then on the port updates itself: `[updates]`, `ax release`
+   ([release](../build/release.md)).
+
+Back: the aio app's last release, installed again, opens the file the
+port wrote, as long as the port's cells kept aio's versions (a newer one
+is aio's downgrade: [data](data.md#what-aio-rs-does)).
+
 ## 6. The wire: aio pages, tools and apps
 
 With aio-rs's feature `compat`, a served aio-rs app speaks aio's protocol
@@ -778,6 +888,8 @@ Details: [wire](wire.md).
 - [ ] Every aio test has its aio-rs test (`Handle`, `TestCells`, `TestUi`).
 - [ ] The port opens a copy of real aio data, and the aio app opens it back
       afterwards.
+- [ ] Installed users have a way over: the APK over aio's, or the
+      reinstall [above](#installed-users) announced in a last aio release.
 - [ ] Measured against the aio app on the same machine: keypress to paint, CPU,
       memory, start time. The port is not done while it is slower.
 - [ ] `ax lint` clean; `ax build <app> --smoke` passes.

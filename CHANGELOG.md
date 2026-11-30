@@ -146,6 +146,21 @@ version may break things.
   `tables --tables`.
   The verb `port` points at the migration guide (it was "did you mean
   cost?"), `am` at `ax upgrade` and `ax uninstall`.
+- `Rule::pattern(re, msg)` and `Rule::url(msg)` in a form's schema: a
+  port keeps the aio app's own regular expression (Zod's `.regex(/…/)`,
+  matched as JavaScript does, the engine `Schema::json` reads `pattern`
+  with) instead of a hand-written check that drifts from it, and Zod's
+  `.url()` ([forms](docs/ui/forms.md#a-schema)).
+- The migration guide says what an aio app's port gets otherwise:
+  defaults that differ (a full offline queue: aio drops calls past 4 h,
+  aio-rs refuses new ones), the state a view reads beside the door it
+  calls, a one-object method argument kept as a `#[data]` struct so aio's
+  pages, `am dispatch` and aio's journal still fit, selectors with
+  arguments, every `am` flag with another `ax` form, and how an
+  installed aio app's users move to its port: an Android port's APK
+  installs over aio's; aio's updater doesn't install a port yet (a bridge
+  is planned), so desktop users reinstall and keep their data
+  ([migration](docs/migration/README.md#installed-users)).
 - `AIORT_ELECTRON_ARGS` takes `--disable-gpu-vsync` and
   `--disable-frame-rate-limit`: a 3D page's frames as fast as the GPU
   draws them, to measure it (the limit is what paces

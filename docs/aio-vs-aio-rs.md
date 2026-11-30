@@ -122,6 +122,9 @@ records as `ax prune` keeps what an aio app does
 - A desktop-only (`standalone`) aio-rs app has no port at all, as an aio
   desktop app has none.
 - Code: an aio cell or component is translated, not loaded.
+- aio's updater: it doesn't install a port yet (planned). Desktop users
+  reinstall (the data stays); on Android the port's APK installs over
+  aio's ([installed users](migration/README.md#installed-users)).
 
 ## Where aio-rs is better
 
