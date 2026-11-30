@@ -112,6 +112,26 @@ const KEY_NAMES: &str = "Enter, Tab, Escape, Space, Backspace, Delete, Insert, A
     Backquote, Minus, Equal, BracketLeft, BracketRight, Backslash, Semicolon, Quote, Comma, Period, Slash, \
     ShiftRight, ControlRight, AltRight, MetaRight";
 
+/// A window's name for [`POINTER`]: its target's id, new each run, asked
+/// of the browser (answered while the page is busy).
+pub async fn window_id(s: &mut Session) -> Result<String, String> {
+    let info = s.call("Target.getTargetInfo", json!({})).await?;
+    info["targetInfo"]["targetId"].as_str().map(String::from).ok_or_else(|| "no target id".into())
+}
+
+/// The file in the app's logs where `ax trigger` keeps the spot it last
+/// moved each window's pointer to (by [`window_id`]), for [`idle`].
+pub const POINTER: &str = "pointer.json";
+
+/// [`POINTER`]'s file `text` with `page`'s spot at `at` (pure):
+/// `[[page, x, y], ..]`, the 16 newest last.
+pub fn pointed(text: &str, page: &str, at: (f64, f64)) -> Value {
+    let mut all = aio::serde_json::from_str::<Value>(text).ok().and_then(|v| v.as_array().cloned()).unwrap_or_default();
+    all.retain(|p| p[0] != page);
+    all.push(json!([page, at.0, at.1]));
+    Value::Array(all.split_off(all.len().saturating_sub(16)))
+}
+
 /// What a trigger sends the page: input events, each waited for until one
 /// goes unanswered within the session's wait (the page busy running a
 /// handler); the rest are then sent without waiting, and the page takes
@@ -137,6 +157,7 @@ impl Hands<'_> {
 
     async fn mouse(&mut self, kind: &str, b: &Value, held: bool, clicks: u32) -> Result<(), String> {
         let p = json!({ "type": kind, "x": b["x"], "y": b["y"], "button": "left", "buttons": u8::from(held), "clickCount": clicks });
+        self.s.pointer = b["x"].as_f64().zip(b["y"].as_f64());
         self.input("Input.dispatchMouseEvent", p).await
     }
 
@@ -381,11 +402,42 @@ pub fn not_idle(busy: &[String], page: &Value, quiet: Duration) -> Vec<String> {
     why
 }
 
+/// Input `ax trigger` sent that the page may not have taken yet ("delivered;
+/// the page is still busy"), done, within `wait`. A read of the page isn't
+/// ordered with queued input: the pointer moved again where ax last put it
+/// on this page (`pointers`, [`POINTER`]'s; no change for hover) is
+/// answered once the input before it is done. A page ax never moved the
+/// pointer on has none of its input queued.
+pub async fn settled(s: &mut Session, wait: Duration, pointers: &Value) -> Result<(), String> {
+    let Some(all) = pointers.as_array().filter(|p| !p.is_empty()) else { return Ok(()) };
+    let t0 = tokio::time::Instant::now();
+    s.wait = wait;
+    let at = window_id(s).await.map(|id| all.iter().find(|p| p[0] == id.as_str()).cloned());
+    let moved = match at {
+        Ok(Some(at)) => {
+            s.wait = wait.saturating_sub(t0.elapsed());
+            s.call("Input.dispatchMouseEvent", json!({ "type": "mouseMoved", "x": at[1], "y": at[2] }))
+                .await
+                .map(|_| ())
+        }
+        r => r.map(|_| ()),
+    };
+    s.wait = crate::cdp::WAIT;
+    moved.map_err(|e| match e.contains(crate::cdp::NO_ANSWER) {
+        true => {
+            format!("not idle after {:.1} s: the page hasn't taken what ax sent it yet", t0.elapsed().as_secs_f64())
+        }
+        false => e,
+    })
+}
+
 /// `ax wait <app> --idle`: until the app (`s`, through its door) has
 /// nothing in flight and its window has been still for `quiet`, `wait` at
-/// most: how long it took, or what is still busy.
-pub async fn idle(s: &mut Session, quiet: Duration, wait: Duration) -> Result<String, String> {
+/// most (input `ax trigger` left queued [`settled`] first): how long it
+/// took, or what is still busy.
+pub async fn idle(s: &mut Session, quiet: Duration, wait: Duration, pointers: &Value) -> Result<String, String> {
     let t0 = tokio::time::Instant::now();
+    settled(s, wait, pointers).await?;
     loop {
         let busy = s.call(aio_shell::inspect::BUSY, json!({})).await?;
         let busy: Vec<String> =
@@ -735,10 +787,10 @@ mod tests {
         aio::rt().block_on(async {
             let (at, _d) = crate::cdp::tests::door_endpoint(answers(json!([]))).await;
             let mut s = crate::cdp::window(&at, 0).await.unwrap();
-            assert!(idle(&mut s, q, Duration::from_secs(5)).await.unwrap().starts_with("idle after"));
+            assert!(idle(&mut s, q, Duration::from_secs(5), &Value::Null).await.unwrap().starts_with("idle after"));
             let (at, _d) = crate::cdp::tests::door_endpoint(answers(json!(["blocking scan"]))).await;
             let mut s = crate::cdp::window(&at, 0).await.unwrap();
-            let e = idle(&mut s, q, Duration::from_millis(200)).await.unwrap_err();
+            let e = idle(&mut s, q, Duration::from_millis(200), &Value::Null).await.unwrap_err();
             assert!(e.starts_with("not idle after") && e.ends_with(": blocking scan"), "{e}");
         });
     }
@@ -809,6 +861,61 @@ mod tests {
             clicked(&pages[1], "PaintButton", "paint"),
             late(&pages[2]),
         ));
+    }
+
+    /// `ax wait --idle` after a click said "delivered; still busy" goes on
+    /// once the click is done, never before: the pointer moved again where
+    /// the trigger left it is answered after the input queued before it.
+    /// As `ax trigger` leaves it: the press in the page's slow `mousedown`,
+    /// the release queued behind it, the trigger's session closed (skipped
+    /// without Chromium). A page paused in the debugger drops input instead
+    /// of queueing it: no stand-in here. Chromium runs a read after input
+    /// the renderer already has too, but promises it for input answers only.
+    #[cfg(unix)]
+    #[test]
+    fn idle_waits_for_the_input_a_trigger_left_queued() {
+        let slow = "console.log('down'); const t = performance.now(); while (performance.now() - t < 1500) {}";
+        let html = format!(
+            "<button onmousedown=\"{slow}\" onclick=\"L.push('click')\">Go</button><script>window.L = []</script>"
+        );
+        let Some(page) = crate::cdp::tests::Chromium::open(&html) else { return };
+        aio::rt().block_on(async {
+            let (mut a, mut b) = (page.session().await, page.session().await);
+            a.call("Runtime.enable", json!({})).await.unwrap();
+            let id = window_id(&mut a).await.unwrap();
+            let middle = "(() => { const r = document.querySelector('button').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()";
+            let at = a.eval(middle).await.unwrap();
+            for (t, held) in [("mouseMoved", 0), ("mousePressed", 1), ("mouseReleased", 0)] {
+                let e = json!({ "type": t, "x": at[0], "y": at[1], "button": "left", "buttons": held, "clickCount": 1 });
+                a.post("Input.dispatchMouseEvent", e).await.unwrap();
+            }
+            // The press is in the handler, the release taken by the browser
+            // (its session answers in order), then the session goes.
+            assert!(a.event("Runtime.consoleAPICalled", crate::cdp::WAIT).await.unwrap().is_some());
+            a.call("Browser.getVersion", json!({})).await.unwrap();
+            drop(a);
+            let pointers = pointed("", &id, (at[0].as_f64().unwrap(), at[1].as_f64().unwrap()));
+            // ax wait --idle, from a session of its own.
+            settled(&mut b, crate::cdp::WAIT, &pointers).await.unwrap();
+            assert_eq!(b.eval("L").await.unwrap(), json!(["click"]), "the click is done once settled");
+            // A page ax never moved the pointer on: nothing sent, nothing waited for.
+            settled(&mut b, crate::cdp::WAIT, &pointed("", "another page", (1.0, 1.0))).await.unwrap();
+            settled(&mut b, Duration::ZERO, &Value::Null).await.unwrap();
+        });
+    }
+
+    #[test]
+    fn the_pointer_is_kept_for_the_newest_windows() {
+        let mut text = String::new();
+        for n in 0..20 {
+            text = pointed(&text, &format!("w{}", n % 18), (n as f64, 1.0)).to_string();
+        }
+        let v: Value = aio::serde_json::from_str(&text).unwrap();
+        let names: Vec<&str> = v.as_array().unwrap().iter().map(|p| p[0].as_str().unwrap()).collect();
+        assert_eq!(names.len(), 16);
+        assert_eq!((names[0], names[15]), ("w4", "w1"), "the oldest went, a window moved again is the newest");
+        assert_eq!(v[15], json!(["w1", 19.0, 1.0]));
+        assert_eq!(pointed("not json", "1", (2.0, 3.0)), json!([["1", 2.0, 3.0]]));
     }
 
     /// A hidden window (minimized, covered) draws no frames: an action on

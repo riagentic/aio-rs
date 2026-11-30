@@ -1028,6 +1028,13 @@ version may break things.
   CPU, over the whole ones of the same name: a bundle uploaded after it
   reached that CPU's phones only. The bundle and the universal APK are
   made by a build of every CPU type alone.
+- `ax wait <app> --idle` after an `ax trigger` that said "delivered; the
+  page is still busy" judged the page with a read the protocol doesn't
+  order after input still queued. `ax trigger` now keeps where it last
+  moved each window's pointer (`pointer.json` in the app's logs), and `ax
+  wait --idle` first moves it there again (no change for hover) and waits
+  for the answer, which comes once the input before it is done
+  ([ax wait](docs/clients/ax.md#ax-wait)).
 - `ax start` (and `restart`, `watch`) built the app without its build
   steps, so it started a stale page bundle: an edit under an island's
   sources never showed. `ax test` ran only the `[build.islands]` steps.

@@ -282,6 +282,8 @@ pub struct Session {
     /// How long a call's answer is waited for ([`WAIT`]; a page's promise
     /// or a slow frame may take longer).
     pub wait: Duration,
+    /// Where this session last moved the page's pointer (`ax trigger`).
+    pub pointer: Option<(f64, f64)>,
 }
 
 impl Session {
@@ -291,7 +293,7 @@ impl Session {
             .await
             .map_err(|_| format!("CDP connect timed out after {WAIT:?}"))?
             .map_err(|e| format!("CDP connect failed: {url}: {e}"))?;
-        Ok(Self { link: Link::Ws(Box::new(ws)), id: 0, events: vec![], wait: WAIT })
+        Ok(Self { link: Link::Ws(Box::new(ws)), id: 0, events: vec![], wait: WAIT, pointer: None })
     }
 
     /// Connect to a running app's `ui` door at `addr`.
@@ -304,7 +306,13 @@ impl Session {
             None => format!("the running app opens no window door ({addr}: {e}): {NO_DOOR}"),
         })?;
         let (r, w) = tokio::io::split(s);
-        Ok(Self { link: Link::Door(tokio::io::BufReader::new(r).lines(), w), id: 0, events: vec![], wait: WAIT })
+        Ok(Self {
+            link: Link::Door(tokio::io::BufReader::new(r).lines(), w),
+            id: 0,
+            events: vec![],
+            wait: WAIT,
+            pointer: None,
+        })
     }
 
     async fn send(&mut self, m: Value) -> Result<(), String> {

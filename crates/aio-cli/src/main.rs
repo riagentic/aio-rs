@@ -1902,7 +1902,19 @@ fn run(args: &[String]) -> Result<String, Fail> {
                     let rect = surface::rect(&mut s, path).await.ok();
                     video::note(&journal, path, action, rect);
                 }
-                surface::trigger(&mut s, path, action, text.first().copied()).await
+                let page = surface::window_id(&mut s).await.ok();
+                let done = surface::trigger(&mut s, path, action, text.first().copied()).await;
+                // Where the pointer went, for `ax wait --idle` (surface::idle).
+                if let (Some(page), Some(at)) = (page, s.pointer) {
+                    let file = t.plan.logs.join(surface::POINTER);
+                    let was = std::fs::read_to_string(&file).unwrap_or_default();
+                    _ = aio::paths::write_atomic(
+                        &file,
+                        surface::pointed(&was, &page, at).to_string().as_bytes(),
+                        false,
+                    );
+                }
+                done
             })
         }
         ("expect-ui", [app, path, op, want @ ..]) => {
@@ -1949,7 +1961,11 @@ fn run(args: &[String]) -> Result<String, Fail> {
             aio::rt().block_on(async {
                 let t0 = std::time::Instant::now();
                 let mut s = cdp::window_within(&cdp::Reach::Door(door), 0, wait).await?;
-                surface::idle(&mut s, quiet, wait.saturating_sub(t0.elapsed())).await
+                let pointers = std::fs::read_to_string(t.plan.logs.join(surface::POINTER))
+                    .ok()
+                    .and_then(|p| serde_json::from_str(&p).ok())
+                    .unwrap_or_default();
+                surface::idle(&mut s, quiet, wait.saturating_sub(t0.elapsed()), &pointers).await
             })
         }
         ("timetravel", [app, cell, rest @ ..]) => {

@@ -1496,7 +1496,11 @@ ax wait <app> [--idle] [--for ms] [--wait s]
 effect, a `blocking` or `off_thread` job, a commit its views aren't told
 of yet; `aio::effect::busy`) and its window still for `--for` ms (500: no
 DOM change, no animation that ends running). After `--wait s` (30) it
-fails (exit 1), naming what is still busy. It asks the app through its
+fails (exit 1), naming what is still busy. Input an `ax trigger` sent
+that the page hasn't taken yet ("delivered; the page is still busy") is
+done first: it moves the pointer again to where the trigger left it (no
+change for hover; `pointer.json` in the app's logs, by window) and waits for the
+answer, which comes after the input queued before it. It asks the app through its
 own door (a build of `ax start` or `ax dev`). Work it can't see (a task a
 view spawned on its own, a timer) isn't waited for: wait for what it shows
 with `ax expect-ui --wait`.
