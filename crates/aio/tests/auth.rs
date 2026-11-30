@@ -270,7 +270,17 @@ async fn a_native_client_signs_up_in_and_out_over_a_pinned_link() {
     // seconds, so a code read per call could fall out of it at a step's end.
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
     let step = now - now % aio::auth::totp::STEP_MS;
-    c.totp_enable(&ann2.token, &aio::testing::totp_code(&secret, step), new).await.unwrap();
+    let recovery = c.totp_enable(&ann2.token, &aio::testing::totp_code(&secret, step), new).await.unwrap();
+    assert_eq!(recovery.len(), aio::auth::RECOVERY_CODES, "the codes for a lost phone, shown once");
+    // A recovery code signs in once in place of a code; a new set ends the old.
+    let Login::Totp { pending } = c.login("ann", new).await.unwrap() else { panic!("a second step") };
+    c.totp(&pending, &recovery[0]).await.unwrap();
+    let Login::Totp { pending } = c.login("ann", new).await.unwrap() else { panic!("a second step") };
+    assert_eq!(c.totp(&pending, &recovery[0]).await.unwrap_err().to_string(), "That code is not correct.");
+    assert_eq!(c.totp_recovery(&ann2.token, "wrong password").await.unwrap_err().code, "invalid_credentials");
+    let fresh = c.totp_recovery(&ann2.token, new).await.unwrap();
+    let Login::Totp { pending } = c.login("ann", new).await.unwrap() else { panic!("a second step") };
+    assert!(c.totp(&pending, &recovery[1]).await.is_err() && fresh.len() == aio::auth::RECOVERY_CODES);
     let Login::Totp { pending } = c.login("ann", new).await.unwrap() else { panic!("a second step") };
     let e = c.totp(&pending, "000000").await.unwrap_err();
     assert_eq!(e.to_string(), "That code is not correct.");

@@ -315,6 +315,7 @@ aio::auth::Auth::set_password: fn set_password(&self, id: &str, password: &str) 
 aio::auth::Auth::set_role: fn set_role(&self, id: &str, role: &str) -> Result<bool>
 aio::auth::Auth::totp_enable: fn totp_enable(&self, id: &str, code: &str) -> Result<()>
 aio::auth::Auth::totp_off: fn totp_off(&self, id: &str) -> Result<bool>
+aio::auth::Auth::totp_recovery: fn totp_recovery(&self, id: &str) -> Result<Vec<String>>
 aio::auth::Auth::totp_setup: fn totp_setup(&self, id: &str) -> Result<String>
 aio::auth::Auth::unlock: fn unlock(&self, id: &str) -> Result<bool>
 aio::auth::Auth::user: fn user(&self, id: &str) -> Result<Option<User>>
@@ -372,7 +373,8 @@ aio::auth::client::Client::sso: fn sso(&self) -> std::io::Result<Sso>
 aio::auth::client::Client::sso_done: async fn sso_done(&self, s: Sso) -> Result<Signed, AuthError>
 aio::auth::client::Client::totp: async fn totp(&self, pending: &str, code: &str) -> Result<Signed, AuthError>
 aio::auth::client::Client::totp_disable: async fn totp_disable(&self, token: &str, password: &str) -> Result<(), AuthError>
-aio::auth::client::Client::totp_enable: async fn totp_enable(&self, token: &str, code: &str, password: &str) -> Result<(), AuthError>
+aio::auth::client::Client::totp_enable: async fn totp_enable(&self, token: &str, code: &str, password: &str) -> Result<Vec<String>, AuthError>
+aio::auth::client::Client::totp_recovery: async fn totp_recovery(&self, token: &str, password: &str) -> Result<Vec<String>, AuthError>
 aio::auth::client::Client::totp_setup: async fn totp_setup(&self, token: &str) -> Result<(String, String), AuthError>
 aio::auth::client::Client::verify: async fn verify(&self, token: &str) -> Result<(), AuthError>
 aio::auth::client::Client::verify_request: async fn verify_request(&self, token: &str) -> Result<(), AuthError>
@@ -2948,6 +2950,7 @@ const aio::VERSION: &str
 const aio::auth::EXTERNAL_PREFIX: &str
 const aio::auth::LOCK_AFTER: i64
 const aio::auth::LOCK_MS: i64
+const aio::auth::RECOVERY_CODES: usize
 const aio::auth::RESET_MS: i64
 const aio::auth::TOTP_PENDING_MS: i64
 const aio::auth::USERS_RECHECK: std::time::Duration

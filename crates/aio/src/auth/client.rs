@@ -280,8 +280,15 @@ impl Client {
     }
 
     /// Turn the factor on with a `code` from it; it takes the password too.
-    pub async fn totp_enable(&self, token: &str, code: &str, password: &str) -> Result<(), AuthError> {
-        self.ask("totp/enable", Some(token), Some(json!({ "code": code, "password": password }))).await.map(drop)
+    /// Its recovery codes, shown once: each signs in once in place of a code.
+    pub async fn totp_enable(&self, token: &str, code: &str, password: &str) -> Result<Vec<String>, AuthError> {
+        let v = self.ask("totp/enable", Some(token), Some(json!({ "code": code, "password": password }))).await?;
+        Ok(recovery(&v))
+    }
+
+    /// A new set of recovery codes (the set before ends); it takes the password.
+    pub async fn totp_recovery(&self, token: &str, password: &str) -> Result<Vec<String>, AuthError> {
+        Ok(recovery(&self.ask("totp/recovery", Some(token), Some(json!({ "password": password }))).await?))
     }
 
     pub async fn totp_disable(&self, token: &str, password: &str) -> Result<(), AuthError> {
@@ -396,6 +403,11 @@ async fn landed(at: &tokio::net::TcpListener) -> String {
             return code.into();
         }
     }
+}
+
+/// The recovery codes an answer carries.
+fn recovery(v: &Value) -> Vec<String> {
+    v["recovery"].as_array().into_iter().flatten().filter_map(|c| c.as_str().map(String::from)).collect()
 }
 
 fn signed(v: Value) -> Result<Signed, AuthError> {

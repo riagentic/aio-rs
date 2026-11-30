@@ -113,6 +113,18 @@ version may break things.
 
 ### Added
 
+- TOTP recovery codes (aio has none: a lost phone was a lost account
+  until its operator turned the factor off). Turning a second factor on
+  answers 10 codes (`12345-67890`), shown once; each signs in once in
+  place of a code, in the sign-in form too. They are kept hashed, good
+  only for the secret they were made for, count toward the lockout when
+  wrong, and end with the factor; the log says when one is used and how
+  many are left. `POST /__aio/auth/totp/recovery` (with the password),
+  `Auth::totp_recovery` and `Client::totp_recovery` make a new set. They
+  live in a table of their own, which aio ignores on the same `auth.db`.
+  **Breaking:** `aio::auth::client::Client::totp_enable` returns the
+  codes (`Vec<String>`, was `()`).
+
 - `[history] max_events` (default 10 000 000): the store keeps at most
   its newest events, all cells together, and folds older ones as past
   `keep`. History was bounded by time alone: an app making a million

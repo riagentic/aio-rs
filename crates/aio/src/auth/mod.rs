@@ -16,6 +16,8 @@
 //!   [`Auth::changes`]: sync closes the sockets of sessions that died.
 //! - **TOTP**: a code works once, even across a restart (the step used is
 //!   kept with the user); wrong codes count toward the same lockout.
+//!   Recovery codes (a table of aio-rs's own, which aio ignores) sign in
+//!   once each in place of a code, for a lost phone.
 //! - A new password, or a removed user, revokes every session and burns
 //!   every pending token.
 //!
@@ -49,6 +51,8 @@ pub const LOCK_AFTER: i64 = 5;
 /// …for this long.
 pub const LOCK_MS: i64 = 15 * 60_000;
 pub use aio_config::auth::{MAX_TTL_MS, Policy};
+/// Recovery codes a second factor gets ([`Auth::totp_recovery`]).
+pub const RECOVERY_CODES: usize = 10;
 /// A TOTP login's second step must come within this long of the first.
 pub const TOTP_PENDING_MS: i64 = 5 * 60_000;
 /// A mailed email-verification token lives this long…
@@ -331,6 +335,13 @@ pub fn generated_password() -> String {
 
 pub(crate) use crate::sha256::hex;
 
+/// A recovery code's 10 digits, however it was typed (`12345-67890`,
+/// spaces), or none when it isn't one (pure).
+fn recovery_digits(code: &str) -> Option<String> {
+    let d: String = code.chars().filter(|c| c.is_ascii_digit()).collect();
+    (d.len() == 10 && code.chars().all(|c| c.is_ascii_digit() || c == '-' || c == ' ')).then_some(d)
+}
+
 /// How a token is kept: a stolen `auth.db` holds no usable one.
 fn hashed(token: &str) -> String {
     hex(ring::digest::digest(&ring::digest::SHA256, token.as_bytes()).as_ref())
@@ -392,6 +403,9 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE TABLE IF NOT EXISTS one_shot_tokens (
   token_hash TEXT PRIMARY KEY, kind TEXT NOT NULL, subject TEXT NOT NULL, payload TEXT, expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS totp_recovery (
+  user_id TEXT NOT NULL, code_hash TEXT NOT NULL, secret_hash TEXT NOT NULL, PRIMARY KEY (user_id, code_hash)
 );";
 
 const USER: &str = "SELECT id, role, created_at, email, verified, totp_on FROM users";
@@ -695,6 +709,7 @@ impl Auth {
         if db(lock(&self.db).execute("DELETE FROM users WHERE id = ?1", [&id]))? == 0 {
             return Ok(false);
         }
+        db(lock(&self.db).execute("DELETE FROM totp_recovery WHERE user_id = ?1", [&id]))?;
         self.end_all(&id)?;
         Ok(true)
     }
@@ -735,7 +750,7 @@ impl Auth {
         if locked > self.now() {
             return Err(Refusal::Locked);
         }
-        if !self.spend_code(&id, code, true)? {
+        if !self.spend_code(&id, code, true)? && !self.spend_recovery(&id, code)? {
             return Err(if self.fail(&id, "codes")? { Refusal::Locked } else { Refusal::InvalidCode });
         }
         db(lock(&self.db).execute("UPDATE users SET fails = 0, locked_until = 0 WHERE id = ?1", [&id]))?;
@@ -757,6 +772,52 @@ impl Auth {
             return Ok(false);
         };
         Ok(db(c.execute("UPDATE users SET totp_step = ?1 WHERE id = ?2 AND totp_step < ?1", params![step, id]))? == 1)
+    }
+
+    /// Is `code` one of the user's unspent recovery codes, made for the
+    /// secret now on? Spends it, and says in the log how many are left.
+    fn spend_recovery(&self, id: &str, code: &str) -> Result<bool> {
+        let Some(code) = recovery_digits(code) else { return Ok(false) };
+        let c = lock(&self.db);
+        let secret: Option<String> =
+            db(c.query_row("SELECT totp FROM users WHERE id = ?1 AND totp_on = 1", [id], |r| r.get(0)).optional())?
+                .flatten();
+        let Some(secret) = secret else { return Ok(false) };
+        let spent = "DELETE FROM totp_recovery WHERE user_id = ?1 AND code_hash = ?2 AND secret_hash = ?3";
+        if db(c.execute(spent, params![id, hashed(&code), hashed(&secret)]))? == 0 {
+            return Ok(false);
+        }
+        let left: i64 = db(c.query_row("SELECT COUNT(*) FROM totp_recovery WHERE user_id = ?1", [id], |r| r.get(0)))?;
+        eprintln!("INFO  [aio] auth: \"{id}\" signed in with a recovery code; {left} left");
+        Ok(true)
+    }
+
+    /// A fresh set of [`RECOVERY_CODES`] recovery codes for `id`'s second
+    /// factor (the set before ends): each signs in once in place of a code,
+    /// for a lost phone. Shown once; kept hashed, good for this secret only
+    /// (a new enrolment needs a new set). The factor must be on.
+    pub fn totp_recovery(&self, id: &str) -> Result<Vec<String>> {
+        let id = normalize(id);
+        let c = lock(&self.db);
+        let secret: Option<String> =
+            db(c.query_row("SELECT totp FROM users WHERE id = ?1 AND totp_on = 1", [&id], |r| r.get(0)).optional())?
+                .flatten();
+        let secret = hashed(&secret.ok_or(Refusal::SetupFirst)?);
+        db(c.execute("DELETE FROM totp_recovery WHERE user_id = ?1", [&id]))?;
+        let mut codes = vec![];
+        while codes.len() < RECOVERY_CODES {
+            // 10 digits, uniform: a draw past the last whole 10^10 is drawn again.
+            let n = u64::from_le_bytes(random::<8>());
+            if n >= u64::MAX - u64::MAX % 10_000_000_000 {
+                continue;
+            }
+            let d = format!("{:010}", n % 10_000_000_000);
+            let add = "INSERT OR IGNORE INTO totp_recovery (user_id, code_hash, secret_hash) VALUES (?1, ?2, ?3)";
+            if db(c.execute(add, params![id, hashed(&d), secret]))? == 1 {
+                codes.push(format!("{}-{}", &d[..5], &d[5..]));
+            }
+        }
+        Ok(codes)
     }
 
     /// Stage a fresh TOTP secret for `id` (shown once, to enrol); it counts
@@ -797,6 +858,7 @@ impl Auth {
     /// Clear the second factor (a lost phone: the user with their password,
     /// or the operator). True when one was set.
     pub fn totp_off(&self, id: &str) -> Result<bool> {
+        db(lock(&self.db).execute("DELETE FROM totp_recovery WHERE user_id = ?1", [normalize(id)]))?;
         self.update(
             "UPDATE users SET totp_on = 0, totp = NULL WHERE id = ?2 AND (totp IS NOT NULL OR totp_on = 1)",
             None,

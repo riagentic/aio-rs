@@ -1,6 +1,6 @@
 //! The login doors, at `/__aio/auth/*` (aio's routes and wire codes):
 //! `GET me`; `POST signup`, `login`, `totp` (the second step), `logout`,
-//! `password`, `totp/setup`, `totp/enable`, `totp/disable`; with the app's
+//! `password`, `totp/setup`, `totp/enable`, `totp/disable`, `totp/recovery`; with the app's
 //! mail hook, `verify/request`, `verify/resend`, `verify`, `reset/request`,
 //! `reset`. The anonymous mail doors answer 200 whether or not the account
 //! exists, with the same work either way (a decoy token on a miss) and the
@@ -446,17 +446,24 @@ impl Doors {
                 let uri = super::totp::uri(&secret, &u.id, &self.title);
                 Ok((200, json!({ "secret": secret, "uri": uri })))
             }
-            // Turning the factor on or off takes the password, not only a session.
-            "totp/enable" | "totp/disable" => {
+            // Turning the factor on or off, and a new set of recovery codes,
+            // take the password, not only a session.
+            "totp/enable" | "totp/disable" | "totp/recovery" => {
                 let u = me()?;
                 let pw = s("password").ok_or_else(|| err(400, "password_required"))?;
                 self.check(&key, &u.id, pw, now)?;
-                if op == "totp/enable" {
-                    self.auth.totp_enable(&u.id, s("code").unwrap_or_default()).map_err(fail)?;
-                } else {
-                    self.auth.totp_off(&u.id).map_err(fail)?;
+                match op {
+                    "totp/enable" => {
+                        self.auth.totp_enable(&u.id, s("code").unwrap_or_default()).map_err(fail)?;
+                        let recovery = self.auth.totp_recovery(&u.id).map_err(fail)?;
+                        Ok((200, json!({ "ok": true, "recovery": recovery })))
+                    }
+                    "totp/recovery" => Ok((200, json!({ "recovery": self.auth.totp_recovery(&u.id).map_err(fail)? }))),
+                    _ => {
+                        self.auth.totp_off(&u.id).map_err(fail)?;
+                        Ok((200, json!({ "ok": true })))
+                    }
                 }
-                Ok((200, json!({ "ok": true })))
             }
             _ => Err(err(404, "unknown_auth_route")),
         }

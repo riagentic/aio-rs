@@ -229,8 +229,8 @@ assert_eq!(bob.role, "editor");
 - `Auth` methods: `create`, `create_external`, `user`, `users`,
   `set_role`, `set_email`, `mark_verified`, `set_password`, `unlock`,
   `remove`, `end_all`, `login`, `login_totp`, `totp_setup`,
-  `totp_enable`, `totp_off`, `issue`, `session`, `refresh`, `revoke`,
-  `revoke_user`, `sessions`. A refusal is an `aio::auth::Refusal` whose
+  `totp_enable`, `totp_recovery`, `totp_off`, `issue`, `session`,
+  `refresh`, `revoke`, `revoke_user`, `sessions`. A refusal is an `aio::auth::Refusal` whose
   `code()` is aio's wire code.
 
 ### Passwords and lockout
@@ -337,8 +337,18 @@ HMAC-SHA-1, 30-second steps, 6 digits, a 160-bit base32 secret.
 - A code works once, even across a restart (the step used is kept with
   the account), within one step of clock skew each way.
 - Wrong codes count toward the same lockout as wrong passwords.
-- `totp/disable` with `{ password }` turns it off; for a lost phone the
-  operator runs `ax auth <app> totp <id> off`.
+- Turning it on answers 10 **recovery codes** (`12345-67890`), shown
+  once: each signs in once in place of a code, so a lost phone isn't a
+  lost account (aio has none: only its operator could turn the factor
+  off). They are kept hashed, are good only for the secret they were
+  made for, and count toward the lockout when wrong; the log says when
+  one is used and how many are left. `totp/recovery` with `{ password }`
+  makes a new set (the set before ends); `Auth::totp_recovery(id)` and
+  `Client::totp_recovery` are the same. An aio app on the same `auth.db`
+  ignores them.
+- `totp/disable` with `{ password }` turns it off, its recovery codes
+  with it; with neither phone nor codes the operator runs `ax auth <app>
+  totp <id> off`.
 
 ### Email verification and password reset
 
@@ -394,11 +404,12 @@ a refusal.
 | `GET me` | | `{ user: {id, role} \| null, features: {signup, totp, oidc, mail} }` |
 | `POST signup` | `{ id, password, email? }` | 201 `{ user, token }`, or `{ user, verificationSent }` |
 | `POST login` | `{ id, password }` | `{ user, token }` or `{ totpRequired, pending }` |
-| `POST totp` | `{ pending, code }` | `{ user, token }` |
+| `POST totp` | `{ pending, code }` (a code, or a recovery code) | `{ user, token }` |
 | `POST logout` | | `{ ok }`, the cookie cleared |
 | `POST password` | `{ old, new }` (signed in) | `{ user, token }`: a new session, all others ended |
 | `POST totp/setup` | (signed in) | `{ secret, uri }` |
-| `POST totp/enable` | `{ password, code }` (signed in) | `{ ok }` |
+| `POST totp/enable` | `{ password, code }` (signed in) | `{ ok, recovery }`: 10 recovery codes, shown once |
+| `POST totp/recovery` | `{ password }` (signed in) | `{ recovery }`: a new set, the set before ended |
 | `POST totp/disable` | `{ password }` (signed in) | `{ ok }` |
 | `POST verify/request` | (signed in) | `{ ok }` |
 | `POST verify/resend` | `{ id }` | `{ ok }`, always |

@@ -232,7 +232,7 @@ pub fn SignIn(
             h2 { class: "aio-signin__title", "{heading}" }
             if step.get() {
                 Field { label: "Code",
-                    Input { value: code.get(), "name": "code", "inputmode": "numeric", "autocomplete": "one-time-code", placeholder: "6-digit code", "data-t": "signinCode", oninput: move |v| code.set(v) }
+                    Input { value: code.get(), "name": "code", "inputmode": "numeric", "autocomplete": "one-time-code", placeholder: "6-digit code or a recovery code", "data-t": "signinCode", oninput: move |v| code.set(v) }
                 }
             } else {
                 if m.get() != Mode::Reset {

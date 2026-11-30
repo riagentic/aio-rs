@@ -303,6 +303,47 @@ fn the_password_alone_does_not_reset_the_code_count() {
 }
 
 #[test]
+fn a_recovery_code_signs_in_once_in_place_of_a_code() {
+    let (a, clock) = auth(Policy::default());
+    a.create("bob", PW, None).unwrap();
+    assert_eq!(a.totp_recovery("bob"), Err(Refusal::SetupFirst), "no factor, no codes");
+    with_totp(&a, &clock);
+    let codes = a.totp_recovery("ann").unwrap();
+    assert_eq!(codes.len(), RECOVERY_CODES);
+    assert!(codes.iter().all(|c| c.len() == 11 && c.as_bytes()[5] == b'-'), "{codes:?}");
+    assert_eq!(codes.iter().collect::<std::collections::HashSet<_>>().len(), RECOVERY_CODES);
+    let raw: i64 = lock(&a.db)
+        .query_row("SELECT COUNT(*) FROM totp_recovery WHERE code_hash = ?1", [codes[0].replace('-', "")], |r| r.get(0))
+        .unwrap();
+    assert_eq!(raw, 0, "kept hashed");
+    let second = |code: &str| {
+        let Login::Totp { pending } = a.login("ann", PW).unwrap() else { panic!("a second step is due") };
+        a.login_totp(&pending, code)
+    };
+    assert_eq!(second(&codes[0]).unwrap().1.id, "ann");
+    assert_eq!(second(&codes[0]), Err(Refusal::InvalidCode), "once");
+    // Typed as a person types it.
+    assert!(second(&codes[1].replace('-', "")).is_ok());
+    assert!(second(&codes[2].replace('-', " ")).is_ok());
+    assert_eq!(second("12345-6789x"), Err(Refusal::InvalidCode));
+    // A new set ends the one before.
+    let fresh = a.totp_recovery("ann").unwrap();
+    assert_eq!(second(&codes[3]), Err(Refusal::InvalidCode));
+    assert!(second(&fresh[0]).is_ok());
+    // Good for the secret it was made for only (aio enrolling another leaves the rows).
+    lock(&a.db).execute("UPDATE users SET totp = ?1 WHERE id = 'ann'", [totp::secret()]).unwrap();
+    assert_eq!(second(&fresh[1]), Err(Refusal::InvalidCode));
+    // Wrong ones count toward the lockout; turning the factor off ends them.
+    for _ in 0..3 {
+        assert_eq!(second("00000-00000"), Err(Refusal::InvalidCode));
+    }
+    assert_eq!(second("00000-00000"), Err(Refusal::Locked), "the 5th wrong code in a row");
+    assert!(a.totp_off("ann").unwrap());
+    let left: i64 = lock(&a.db).query_row("SELECT COUNT(*) FROM totp_recovery", [], |r| r.get(0)).unwrap();
+    assert_eq!(left, 0);
+}
+
+#[test]
 fn totp_off_clears_the_factor() {
     let (a, clock) = auth(Policy::default());
     with_totp(&a, &clock);
