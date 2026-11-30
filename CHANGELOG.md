@@ -360,6 +360,14 @@ version may break things.
   changes wait once past 80% of it, and when it is full, that new ones
   are refused.
 
+- The browser tests (`aio::testing::TestBrowser`: the web build, islands,
+  the JS client) run in Chrome's headless shell 158.0.8127.88 (Chrome for
+  Testing), which `ax setup` fetches and checks against its pinned
+  SHA-256: the same browser on every machine and in CI. An installed
+  browser was used before, and a Mac with only Brave failed them: Brave
+  157 headless never answers on its DevTools port. `$CHROMIUM_BIN` still
+  wins; where no shell is built (Arm Linux and Windows), an installed
+  Chrome, Chromium or Edge is used, as before.
 - **Breaking:** `aio::page::KEYS` is gone: the page script that copied a
   key pressed on `<body>` to the app root (air routes it now, above).
 - A dev build's problems badge shrinks to a dot 5 s after the last new

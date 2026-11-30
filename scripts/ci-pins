@@ -1,8 +1,9 @@
 #!/bin/sh
-# The pinned versions of what `ax setup` fetches (Electron, wasm-bindgen),
-# as one word: CI's cache key for them.
+# The pinned versions of what `ax setup` fetches (Electron, wasm-bindgen,
+# Chrome's headless shell), as one word: CI's cache key for them.
 set -eu
 cd "$(dirname "$0")/.."
 electron=$(sed -n '/^macro_rules! electron_version/{n;n;p;q;}' crates/aio/src/paths.rs | tr -dc '0-9.')
 bindgen=$(sed -n 's/^pub const WASM_BINDGEN: &str = "\(.*\)";$/\1/p' crates/aio-cli/src/setup.rs)
-echo "electron-$electron-wasm-bindgen-$bindgen"
+shell=$(sed -n 's/^pub const HEADLESS_SHELL: &str = "\(.*\)";$/\1/p' crates/aio/src/testing/browser.rs)
+echo "electron-$electron-wasm-bindgen-$bindgen-shell-$shell"

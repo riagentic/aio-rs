@@ -18,7 +18,7 @@ pub mod usb;
 #[cfg(feature = "kit")]
 mod video;
 
-pub use browser::TestBrowser;
+pub use browser::{HEADLESS_SHELL, TestBrowser, headless_shell_at, headless_shell_platform};
 #[cfg(feature = "kit")]
 pub use electron::{Answered, Asked};
 #[cfg(feature = "server")]

@@ -1,6 +1,7 @@
 // A headless Chromium a test owns (aio's `testBrowser`, `testing/chromium`):
-// found (`$CHROMIUM_BIN`, `$CHROME_BIN`, else the well-known installs of
-// Chromium, Chrome, Edge and Brave on this OS), launched on a profile of its
+// found (`$CHROMIUM_BIN`, `$CHROME_BIN`, else the headless shell `ax setup`
+// fetches, else the well-known installs of Chromium, Chrome, Edge and Brave
+// on this OS), launched on a profile of its
 // own with a DevTools port, and when dropped killed and its profile removed.
 // Drive its page over the DevTools protocol at `port()`; this only owns the
 // process. It gets a HOME of its own too (Linux, Windows), inside the
@@ -32,11 +33,19 @@ impl TestBrowser {
     }
 
     /// The browser to launch: `$CHROMIUM_BIN`, `$CHROME_BIN`, else the
-    /// first installed one; refused naming the setting that points nowhere,
-    /// or what to do when there is none.
+    /// pinned [`HEADLESS_SHELL`] `ax setup` fetched (one browser on every
+    /// machine, made to run headless), else the first installed one;
+    /// refused naming the setting that points nowhere, or what to do when
+    /// there is none.
     pub fn find() -> Result<String, String> {
         let file = |p: &Path| p.is_file();
-        chosen(&|k| std::env::var(k).ok(), std::env::consts::OS, &file)
+        let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
+        // A test's sandbox hides the person's tools: the real home's is looked for too.
+        let own: Vec<PathBuf> = [crate::paths::tool_home(), crate::paths::real_tool_home()]
+            .iter()
+            .filter_map(|h| headless_shell_at(h, os, arch))
+            .collect();
+        chosen(&|k| std::env::var(k).ok(), os, &own, &file)
     }
 
     /// `bin` headless with `args` (the URL last) on a fresh profile.
@@ -112,6 +121,34 @@ impl Drop for TestBrowser {
     }
 }
 
+/// The Chrome for Testing headless shell `ax setup` fetches for the
+/// browser tests: one pinned Chromium on every machine, built to run
+/// headless (an installed browser may not: Brave 157 on macOS never answers
+/// on its DevTools port headless).
+#[doc(hidden)]
+pub const HEADLESS_SHELL: &str = "158.0.8127.88";
+
+/// Chrome for Testing's name for `os`/`arch` (pure): none where it builds
+/// no headless shell (Linux and Windows on Arm).
+#[doc(hidden)]
+pub fn headless_shell_platform(os: &str, arch: &str) -> Option<&'static str> {
+    match (os, arch) {
+        ("linux", "x86_64") => Some("linux64"),
+        ("macos", "aarch64") => Some("mac-arm64"),
+        ("macos", "x86_64") => Some("mac-x64"),
+        ("windows", "x86_64") => Some("win64"),
+        _ => None,
+    }
+}
+
+/// Where `ax setup` puts [`HEADLESS_SHELL`] under `tool_home` (pure).
+#[doc(hidden)]
+pub fn headless_shell_at(tool_home: &Path, os: &str, arch: &str) -> Option<PathBuf> {
+    let p = headless_shell_platform(os, arch)?;
+    let exe = if os == "windows" { "chrome-headless-shell.exe" } else { "chrome-headless-shell" };
+    Some(tool_home.join(format!("tools/chrome-headless-shell-{HEADLESS_SHELL}/chrome-headless-shell-{p}/{exe}")))
+}
+
 /// The port in a `DevToolsActivePort` file, once whole: the port, then the
 /// browser's path (a file still being written may hold part of the port).
 fn port_of(text: &str) -> Option<u16> {
@@ -163,14 +200,22 @@ fn candidates(os: &str, env: &dyn Fn(&str) -> Option<String>) -> Vec<PathBuf> {
 }
 
 /// The browser to launch (pure but for `is_file`): a setting first, checked
-/// now (a typo named at the call, not as a failed spawn later); a bare
-/// command name is looked up on `PATH`.
-fn chosen(env: &dyn Fn(&str) -> Option<String>, os: &str, is_file: &dyn Fn(&Path) -> bool) -> Result<String, String> {
-    let fix = "install one or set $CHROMIUM_BIN";
+/// now (a typo named at the call, not as a failed spawn later; a bare
+/// command name is looked up on `PATH`), then `own` (aio's headless shell),
+/// then the installed ones.
+fn chosen(
+    env: &dyn Fn(&str) -> Option<String>,
+    os: &str,
+    own: &[PathBuf],
+    is_file: &dyn Fn(&Path) -> bool,
+) -> Result<String, String> {
+    let fix = "ax setup fetches one, or set $CHROMIUM_BIN";
     let set = ["CHROMIUM_BIN", "CHROME_BIN"].into_iter().find_map(|k| env(k).filter(|v| !v.is_empty()).map(|v| (k, v)));
     let Some((key, bin)) = set else {
-        return candidates(os, env)
-            .into_iter()
+        return own
+            .iter()
+            .cloned()
+            .chain(candidates(os, env))
             .find(|c| is_file(c))
             .map(|c| c.display().to_string())
             .ok_or_else(|| format!("[testBrowser] no headless Chromium/Chrome found: {fix}"));
@@ -353,26 +398,52 @@ mod tests {
         let all = |_: &Path| true;
         let none = |_: &Path| false;
         let set = env(&[("CHROMIUM_BIN", "/opt/c/chrome"), ("CHROME_BIN", "/x")]);
-        assert_eq!(chosen(&set, "linux", &all), Ok("/opt/c/chrome".into()), "it wins over every probed path");
-        let e = chosen(&set, "linux", &none).unwrap_err();
+        assert_eq!(chosen(&set, "linux", &[], &all), Ok("/opt/c/chrome".into()), "it wins over every probed path");
+        let e = chosen(&set, "linux", &[], &none).unwrap_err();
         assert!(e.contains("$CHROMIUM_BIN=/opt/c/chrome does not exist"), "{e}");
         let chrome = env(&[("CHROME_BIN", "/nope/chrome")]);
-        assert!(chosen(&chrome, "linux", &none).unwrap_err().contains("$CHROME_BIN=/nope/chrome"));
-        assert!(chosen(&env(&[]), "linux", &none).unwrap_err().contains("no headless Chromium/Chrome found"));
+        assert!(chosen(&chrome, "linux", &[], &none).unwrap_err().contains("$CHROME_BIN=/nope/chrome"));
+        assert!(chosen(&env(&[]), "linux", &[], &none).unwrap_err().contains("no headless Chromium/Chrome found"));
         let first = |p: &Path| p == Path::new("/usr/bin/google-chrome");
-        assert_eq!(chosen(&env(&[]), "linux", &first), Ok("/usr/bin/google-chrome".into()));
+        assert_eq!(chosen(&env(&[]), "linux", &[], &first), Ok("/usr/bin/google-chrome".into()));
+    }
+
+    #[test]
+    fn the_pinned_headless_shell_comes_before_an_installed_browser() {
+        let own = headless_shell_at(Path::new("/h"), "macos", "aarch64").unwrap();
+        assert_eq!(
+            own,
+            Path::new(&format!(
+                "/h/tools/chrome-headless-shell-{HEADLESS_SHELL}/chrome-headless-shell-mac-arm64/chrome-headless-shell"
+            ))
+        );
+        let w = headless_shell_at(Path::new("/h"), "windows", "x86_64").unwrap();
+        assert!(w.ends_with("chrome-headless-shell-win64/chrome-headless-shell.exe"));
+        assert_eq!(headless_shell_at(Path::new("/h"), "linux", "aarch64"), None, "none built for Arm Linux");
+        let brave = Path::new("/Applications/Brave Browser.app/Contents/MacOS/Brave Browser");
+        let both = |p: &Path| p == brave || p == own;
+        // As paths: a macOS one made on Windows (this test's host) joins with `\`.
+        let picked = |is_file: &dyn Fn(&Path) -> bool| {
+            chosen(&env(&[]), "macos", std::slice::from_ref(&own), is_file).map(PathBuf::from)
+        };
+        assert_eq!(picked(&both), Ok(own.clone()));
+        let only_brave = |p: &Path| p == brave;
+        assert_eq!(picked(&only_brave), Ok(brave.to_path_buf()));
+        let set = env(&[("CHROMIUM_BIN", "/opt/c/chrome")]);
+        let all = |_: &Path| true;
+        assert_eq!(chosen(&set, "macos", &[own], &all), Ok("/opt/c/chrome".into()), "a setting still wins");
     }
 
     #[test]
     fn a_bare_name_is_looked_up_on_path() {
         let e = env(&[("CHROMIUM_BIN", "mychrome"), ("PATH", "/a:/b")]);
         let on_b = |p: &Path| p == Path::new("/b/mychrome");
-        assert_eq!(chosen(&e, "linux", &on_b), Ok("mychrome".into()));
+        assert_eq!(chosen(&e, "linux", &[], &on_b), Ok("mychrome".into()));
         let in_cwd = |p: &Path| p == Path::new("mychrome");
-        assert!(chosen(&e, "linux", &in_cwd).unwrap_err().contains("is not found on PATH"), "not the cwd's");
+        assert!(chosen(&e, "linux", &[], &in_cwd).unwrap_err().contains("is not found on PATH"), "not the cwd's");
         let w = env(&[("CHROMIUM_BIN", "msedge"), ("PATH", r"C:\E;C:\F")]);
         let exe = |p: &Path| p == Path::new(r"C:\F").join("msedge.exe");
-        assert_eq!(chosen(&w, "windows", &exe), Ok("msedge".into()));
+        assert_eq!(chosen(&w, "windows", &[], &exe), Ok("msedge".into()));
     }
 
     #[test]

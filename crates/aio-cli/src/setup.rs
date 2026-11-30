@@ -4,7 +4,8 @@
 //! anything runs: the shared Electron runtime (then started once, so a
 //! missing system library is named) and the wasm-bindgen of aio's lock the
 //! web build binds with (its release binary, SHA-256 pinned here; minutes
-//! of `cargo install` saved). aio's Rust toolchain is checked for the targets
+//! of `cargo install` saved), and Chrome's headless shell the browser tests
+//! run in (pinned the same way). aio's Rust toolchain is checked for the targets
 //! Android and the web build with. docs/basics/setup.md lists it all per OS.
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -149,6 +150,69 @@ pub fn wasm_bindgen(version: &str) -> Result<PathBuf, String> {
         _ => Err(format!(
             "the web build needs wasm-bindgen {version} ({found}): cargo install wasm-bindgen-cli --version {version} --locked"
         )),
+    })
+}
+
+/// The zip of [`aio::testing::HEADLESS_SHELL`] per Chrome for Testing
+/// platform and its SHA-256, taken when it was pinned (Chrome for Testing
+/// publishes none).
+const SHELLS: &[(&str, &str)] = &[
+    ("linux64", "63401333cc587645bfaeea7f0c90958b327d249251e23954a47f30112ca23d5b"),
+    ("mac-arm64", "69320f6869c4defbbdac8b8fa83aef65dc63975e83bbd06899b75dbea5c464b3"),
+    ("mac-x64", "dc1ac31965cb2ec7794aed8c66127aceea304ae15353cd56fc4b8bde44091548"),
+    ("win64", "e935ea2d4633495b5e9ab7bc66bcd982806329c0ee9ecbafc1ac9596a3b34cdb"),
+];
+
+/// The headless shell's zip for `os`/`arch` and its SHA-256 (pure).
+pub fn headless_shell_release(os: &str, arch: &str) -> Option<(String, &'static str)> {
+    let p = aio::testing::headless_shell_platform(os, arch)?;
+    let (_, sha) = SHELLS.iter().find(|(q, _)| *q == p)?;
+    let v = aio::testing::HEADLESS_SHELL;
+    Some((
+        format!("https://storage.googleapis.com/chrome-for-testing-public/{v}/{p}/chrome-headless-shell-{p}.zip"),
+        sha,
+    ))
+}
+
+/// The browser tests' Chromium ([`aio::testing::TestBrowser::find`]'s
+/// first): aio's pinned headless shell, here or fetched (checked); with
+/// `check`, never fetched.
+pub fn headless_shell(check: bool) -> Result<PathBuf, String> {
+    let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
+    let at = |h: &Path| aio::testing::headless_shell_at(h, os, arch);
+    let none = || format!("none built for {os} {arch}: an installed Chrome, Chromium or Edge is used");
+    let here =
+        [aio::paths::tool_home(), aio::paths::real_tool_home()].iter().filter_map(|h| at(h)).find(|p| p.is_file());
+    match (here, headless_shell_release(os, arch), check) {
+        (Some(p), ..) => Ok(p),
+        (None, None, _) => Err(none()),
+        (None, Some(_), true) => Err("not here; ax setup fetches it".into()),
+        (None, Some((url, sha)), false) => {
+            let to = at(&aio::paths::tool_home()).ok_or_else(none)?;
+            eprintln!("ax: fetching Chrome's headless shell {} for the browser tests…", aio::testing::HEADLESS_SHELL);
+            fetch_tool(&url, sha, &to, unpack_shell).map(|()| to)
+        }
+    }
+}
+
+/// The headless shell's zip `archive`, its top folder made `to`'s.
+fn unpack_shell(archive: &Path, to: &Path) -> Result<(), String> {
+    let e = |e: std::io::Error| e.to_string();
+    let home = to.parent().ok_or("no folder")?;
+    let tmp = home.with_extension(format!("unpack-{}", std::process::id()));
+    _ = std::fs::remove_dir_all(&tmp);
+    let out = std::fs::File::open(archive)
+        .map_err(e)
+        .and_then(|f| zip::ZipArchive::new(f).map_err(|e| e.to_string()))
+        .and_then(|mut z| z.extract(&tmp).map_err(|e| e.to_string()));
+    let moved = out.and_then(|()| {
+        _ = std::fs::remove_dir_all(home);
+        std::fs::rename(tmp.join(home.file_name().ok_or("no name")?), home).map_err(e)
+    });
+    _ = std::fs::remove_dir_all(&tmp);
+    moved.and_then(|()| match to.is_file() {
+        true => Ok(()),
+        false => Err(format!("{}: no {} in it", archive.display(), to.display())),
     })
 }
 
@@ -414,6 +478,12 @@ pub fn run(check: bool) -> Result<String, String> {
         false,
         bindgen.map(|p| format!("at {}", p.display())),
     ));
+    needs.push(need(
+        format!("Chrome's headless shell {}", aio::testing::HEADLESS_SHELL),
+        "the browser tests (web build, islands, the JS client): one pinned Chromium",
+        false,
+        headless_shell(check).map(|p| format!("at {}", p.display())),
+    ));
     if os != "macos" {
         // Optional and big: the first macOS build fetches it, never setup.
         let zig = crate::zig::here();
@@ -506,6 +576,11 @@ mod tests {
         }
         assert_eq!(wasm_bindgen_release("freebsd", "x86_64"), None);
         assert!(wasm_bindgen_home(Path::new("/h"), "0.2.1").starts_with("/h/tools/wasm-bindgen-0.2.1"));
+        for (os, arch) in [("linux", "x86_64"), ("macos", "aarch64"), ("macos", "x86_64"), ("windows", "x86_64")] {
+            let (url, sha) = headless_shell_release(os, arch).unwrap();
+            assert!(url.contains(&format!("/{}/", aio::testing::HEADLESS_SHELL)) && sha.len() == 64, "{url}");
+        }
+        assert_eq!(headless_shell_release("linux", "aarch64"), None);
         assert_eq!(bindgen_version("wasm-bindgen 0.2.129\n"), "0.2.129");
         assert_eq!(bindgen_version("wasm-bindgen 0.2.117 (abc 2026-01-01)"), "0.2.117");
     }

@@ -737,8 +737,10 @@ test's names work on the app:
 
 `aio::testing::TestBrowser` launches a headless Chromium a test owns, for
 the web build (`ax build --web`): `TestBrowser::open(url)` finds one
-(`$CHROMIUM_BIN`, `$CHROME_BIN`, else the usual installs of Chromium,
-Chrome, Edge and Brave), opens it on a profile of its own with a
+(`$CHROMIUM_BIN`, `$CHROME_BIN`, else the Chrome for Testing headless
+shell `ax setup` fetches, pinned: the same browser on every machine and
+in CI, made to run headless; else the usual installs of Chromium, Chrome,
+Edge and Brave), opens it on a profile of its own with a
 DevTools port (`port()`), and kills it and removes the profile when
 dropped. On Linux it reaches no display and no session bus. It only owns
 the process: drive its page over the DevTools protocol.

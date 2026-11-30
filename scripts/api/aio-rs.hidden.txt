@@ -821,6 +821,8 @@ aio::shrink::css: const fn css(src: &[u8], out: &mut [u8]) -> usize
 aio::shrink::js: const fn js(src: &[u8], out: &mut [u8]) -> Option<usize>
 aio::step: fn step<T: Cell>(h: &Handle<T>, method: &str, args: Result<serde_json::Value>, reply: Option<Reply>)
 aio::testing::free_cpus: fn free_cpus() -> usize
+aio::testing::headless_shell_at: fn headless_shell_at(tool_home: &std::path::Path, os: &str, arch: &str) -> Option<std::path::PathBuf>
+aio::testing::headless_shell_platform: fn headless_shell_platform(os: &str, arch: &str) -> Option<&'static str>
 aio::testing::patience_for_this_test: fn patience_for_this_test(d: std::time::Duration)
 aio::ttl_key: fn ttl_key(cx: &crate::Cx, method: &str, ms: i64) -> Option<(String, i64)>
 aio::typed: fn typed<R: DeserializeOwned>(r: Result<serde_json::Value>) -> Result<R>
@@ -864,6 +866,7 @@ aio::web::chunk_file: fn chunk_file(hash: &str, slot: Option<u32>) -> String
 const aio::ISLAND_SANDBOX: &str
 const aio::cost::KEPT: i64
 const aio::kit::theme::LOOK_BARE: &str
+const aio::testing::HEADLESS_SHELL: &str
 const aio::ui::DEV: bool
 const aio::ui::LIVE_SHEETS: bool
 enum aio::Step<S, R>

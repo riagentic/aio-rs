@@ -149,6 +149,7 @@ Rust's compile time, ~25 s); `ax setup --warm` does it anywhere.
 | Xephyr or Xvfb | package | – | – | an agent's windows off the person's screen; on Linux with no desktop (a server, CI), Xvfb is the only way a window opens | checks |
 | Xvfb | package | – | – | `ax build --smoke` on a real X display; without it the runtime's headless one, unlike a user's (no tray) | checks, also when Xephyr is here |
 | wasm-bindgen 0.2.129 | fetched | fetched | fetched (x86_64) | `ax dev --web`, `ax build --web` | fetches it (SHA-256 pinned in ax) |
+| Chrome's headless shell 158.0.8127.88 (Chrome for Testing) | fetched (x86_64) | fetched | fetched (x86_64) | the browser tests (`TestBrowser`: the web build, islands, the JS client); elsewhere an installed Chrome, Chromium or Edge | fetches it (SHA-256 pinned in ax) |
 | aio-rs's Rust toolchain + `wasm32-unknown-unknown`, `aarch64-linux-android`, `armv7-linux-androideabi`, `x86_64-linux-android` | rustup | rustup | rustup | the web and Android builds | names the `rustup target add --toolchain …` line |
 | Android SDK, NDK, JDK 17-23, Gradle 8.9+ | yes | yes | yes | `ax build --android`, `ax dev --android` | the build says what is missing |
 | `x86_64-w64-mingw32-gcc` + its rustup target | yes | yes | – | `ax build --windows` (cross-built) | `ax build --windows` names the package |
@@ -161,7 +162,8 @@ Every app `ax create` makes pins aio-rs's Rust in its
 ### What aio-rs doesn't need
 
 - Node, npm or Deno: nothing of aio-rs runs on them.
-- A system Chromium for UI tests: they draw in the pinned Electron.
+- A system Chromium: UI tests draw in the pinned Electron, browser tests
+  in the pinned headless shell.
 - OpenSSL or pkg-config: TLS is rustls.
 - Any tool for hot-patching: `ax dev` builds and applies the patches itself.
 - curl for AppImages: aio-rs fetches the AppImage runtime itself (SHA-256 checked).
