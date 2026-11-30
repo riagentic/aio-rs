@@ -215,13 +215,29 @@ pub async fn trigger(s: &mut Session, path: &str, action: &str, text: Option<&st
     })
 }
 
+/// A click on the element at `path` (its box `b`) that landed on it: one
+/// that moved between press and release (a late layout shift) fails, as
+/// TestUi's, saying where the click went.
+async fn click(h: &mut Hands<'_>, path: &str, b: &Value) -> Result<(), String> {
+    page(h.s, "watch", json!({ "path": path })).await?;
+    h.click(b, 1).await?;
+    if !h.busy {
+        page(h.s, "pressed", json!({ "path": path })).await?;
+    }
+    Ok(())
+}
+
 /// The steps of [`trigger`]'s `action`, checked.
 async fn act(h: &mut Hands<'_>, path: &str, action: &str, text: &str) -> Result<(), String> {
     let at = |verb: &str| json!({ "path": path, "verb": verb });
     match action {
-        "click" | "dblclick" => {
+        "click" => {
             let b = page(h.s, "box", at(action)).await?;
-            h.click(&b, if action == "click" { 1 } else { 2 }).await?;
+            click(h, path, &b).await?;
+        }
+        "dblclick" => {
+            let b = page(h.s, "box", at(action)).await?;
+            h.click(&b, 2).await?;
         }
         "hover" => {
             let b = page(h.s, "box", at("hover")).await?;
@@ -245,7 +261,7 @@ async fn act(h: &mut Hands<'_>, path: &str, action: &str, text: &str) -> Result<
             let on = page(h.s, "checked", at(action)).await?;
             if on != (action == "check") {
                 let b = page(h.s, "box", at(action)).await?;
-                h.click(&b, 1).await?;
+                click(h, path, &b).await?;
             }
         }
         "scroll" if text.is_empty() => _ = page(h.s, "scroll", json!({ "path": path })).await?,
@@ -610,6 +626,22 @@ mod tests {
             );
             assert_eq!(press("window", "Backquote").await[0], "keydown ` Backquote 192 true false body");
             assert_eq!(press("window", "Insert").await[0], "keydown Insert Insert 45 true false body");
+        });
+    }
+
+    /// A click whose element moved between press and release went
+    /// elsewhere: it fails saying where, as TestUi's (skipped without Chromium).
+    #[cfg(unix)]
+    #[test]
+    fn a_click_whose_element_moved_away_fails_saying_where_it_went() {
+        let html = "<div id=gap></div><button data-t=jumpy onmousedown=\"gap.style.height = '300px'\">Jump</button>\
+            <button data-t=still>Still</button>";
+        let Some(page) = crate::cdp::tests::Chromium::open(html) else { return };
+        aio::rt().block_on(async {
+            let mut s = page.session().await;
+            assert_eq!(trigger(&mut s, "still", "click", None).await, Ok("click still".into()));
+            let e = trigger(&mut s, "jumpy", "click", None).await.unwrap_err();
+            assert!(e.contains("the click on data-t=\"jumpy\" missed it: pressed on <button>"), "{e}");
         });
     }
 

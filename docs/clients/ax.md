@@ -1408,7 +1408,8 @@ than 10 s (a long handler, a slow frame under software rendering) still
 got the action: the answer says `delivered; the page is still busy after
 10s` (exit 0), and `ax wait <app> --idle` waits for it; sending it again
 would do it twice. A page too busy to be read before the action fails
-(exit 1) saying so.
+(exit 1) saying so, as does a click whose element moved between press and
+release (a late layout shift), saying where the click went.
 
 ```sh
 ax trigger notes draft type "buy milk"

@@ -601,6 +601,9 @@ version may break things.
   person's, and `data-aio-prevent` on the root still holds. A claimed key
   (`use_key_claim`) and the pointer's moves for `use_window_event` are
   routed the same way, with no copy in the page.
+- `ax trigger <app> <path> click` said it clicked when the element moved
+  between press and release (a late layout shift) and the click landed
+  elsewhere; it fails now saying where the click went, as `TestUi::click`.
 - `ax trigger <app> window press F1` was refused ("no key is named F1"),
   and `TestUi::press` sent F1 with no key code: a press now takes every
   key of a keyboard by its DOM name (`F1`-`F24`, `Insert`, `CapsLock`,
