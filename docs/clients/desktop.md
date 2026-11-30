@@ -546,8 +546,16 @@ AIORT_ELECTRON_ARGS="--disable-dev-shm-usage --disable-gpu" ax dev notes
 - A Linux kernel that forbids unprivileged user namespaces (and a
   `chrome-sandbox` that isn't setuid root) can't run Chromium's sandbox:
   the window then starts with `--no-sandbox` and the log says why, every
-  time. The page is the app's own UI and holds no remote content.
-  `AIORT_SANDBOX=1` refuses to start instead.
+  time. The page is the app's own UI: it runs only its own scripts, and
+  loads nothing from a host `[capabilities] network` doesn't name.
+  `AIORT_SANDBOX=1` refuses to start instead. Why this is the default,
+  not `require_sandbox`: Ubuntu 23.10 and later close user namespaces to
+  unprivileged programs (AppArmor), and the runtime aio-rs shares per user
+  (or an AppImage's, on a `nosuid` mount) can't have a setuid helper, so a
+  required sandbox would be no window at all on most Linux desktops (aio's
+  default is the same). An app that shows content it doesn't control (a
+  `kit::Browser` of any site, mail) sets `Window { require_sandbox: true }`
+  and is installed where the sandbox can run.
 - An X server with too few client slots left would show the window
   empty: the app says so instead of opening.
 - A machine with no display at all needs one: `ax dev --display isolated`
