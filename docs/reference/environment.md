@@ -9,7 +9,7 @@ An app's configuration is its `aio.toml`, built in
 ([reference](aio-toml.md)). A variable only changes what may differ per
 launch or per machine: where the data is, the key, the update channel, how
 the window draws. Each launch's boot report says every setting and who
-decided it (`[aio] boot data … (AIORT_DATA)`); `ax doctor <app>` prints the
+decided it (`INFO  [aio] boot data … (AIORT_DATA)`); `ax doctor <app>` prints the
 ones that move an app's data, key, port or profile when set (`AIORT_DATA`,
 `AIORT_APPS_DIR`, `AIORT_PORT`, `AIORT_CONFIG`, `AIORT_PROFILE`, `AIORT_TOKEN`, `AIORT_SANDBOX`,
 `AIO_APPS_DIR`, `AIO_PROFILE`, `AIO_DISCOVERY_PORT`, `AIO_FEEDBACK_DIR`;

@@ -99,6 +99,15 @@ pub fn full_x(line: &str, display: &str) -> Option<String> {
     })
 }
 
+/// A kept line as the log has it: the runtime's routine one (its DevTools
+/// port) at `INFO`, so `ax logs --level warn` drops it; the rest as said (pure).
+fn levelled(l: &str) -> std::borrow::Cow<'_, str> {
+    match l.starts_with("DevTools listening on ") {
+        true => format!("INFO  {l}").into(),
+        false => l.into(),
+    }
+}
+
 /// How many of its last lines a runtime that fails is quoted by.
 const TAIL: usize = 5;
 
@@ -120,11 +129,11 @@ pub async fn forward(r: impl AsyncRead + Unpin) -> Vec<String> {
             Some(n) => {
                 if !said.contains(&n) {
                     said.push(n);
-                    eprintln!("[aio] suppressing {}", n.note());
+                    eprintln!("INFO  [aio] suppressing {}", n.note());
                 }
             }
             None => {
-                eprintln!("{l}");
+                eprintln!("{}", levelled(&l));
                 if !full && let Some(why) = full_x(&l, &std::env::var("DISPLAY").unwrap_or_default()) {
                     full = true;
                     eprintln!("{why}");
@@ -144,6 +153,17 @@ pub async fn forward(r: impl AsyncRead + Unpin) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_runtimes_devtools_line_is_info_and_the_rest_as_said() {
+        let l = "DevTools listening on ws://127.0.0.1:9222/devtools/browser/0a1b";
+        assert_eq!(levelled(l), format!("INFO  {l}"));
+        for kept in
+            ["[1:2:ERROR:gpu_init.cc(523)] Passthrough is not supported", "WARN  [page] x", "a DevTools listening on"]
+        {
+            assert_eq!(levelled(kept), kept);
+        }
+    }
 
     #[test]
     fn a_full_x_server_is_said_in_one_line() {

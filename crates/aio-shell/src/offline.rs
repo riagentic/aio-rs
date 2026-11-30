@@ -139,7 +139,7 @@ async fn typed_into(win: crate::Window, wait_for: Option<&str>) -> Option<(Vec<S
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_window_reaches_no_other_host_on_launch_or_while_typing() {
-    let unchecked = "[aio-shell] spellcheck: no en-US dictionary on this machine: en-US words go unchecked. To \
+    let unchecked = "INFO  [aio-shell] spellcheck: no en-US dictionary on this machine: en-US words go unchecked. To \
                      fetch one, set [app] spellcheck to the https:// folder of the app's own .bdic files";
     let Some((said, asked)) = typed_into(crate::Window::default(), Some(unchecked)).await else { return };
     assert_eq!(asked, Vec::<String>::new(), "requests off this machine");
@@ -165,7 +165,8 @@ async fn the_spellchecker_fetches_from_the_apps_own_folder() {
         });
     }
     let win = crate::Window { spellcheck: Some(folder.clone().leak()), ..Default::default() };
-    let failed = format!("[aio-shell] spellcheck: the en-US dictionary could not be fetched from {folder}: en-US");
+    let failed =
+        format!("WARN  [aio-shell] spellcheck: the en-US dictionary could not be fetched from {folder}: en-US");
     let Some((said, asked)) = typed_into(win, Some(&failed)).await else { return };
     assert_eq!(asked, Vec::<String>::new(), "requests off this machine");
     if cfg!(target_os = "linux") {

@@ -104,7 +104,7 @@ pub fn prefetch(version: &str, sha: Option<&str>, step: &dyn Fn(u8)) -> io::Resu
 fn prefetch_in(root: &Path, version: &str, sha: Option<&str>, mirror: &str, step: &dyn Fn(u8)) -> io::Result<PathBuf> {
     let dir = root.join(format!("{version}-{}", slug()));
     if !usable(std::env::consts::OS, &dir) {
-        eprintln!("[aio] getting the Electron {version} runtime (once per machine)…");
+        eprintln!("INFO  [aio] getting the Electron {version} runtime (once per machine)…");
         let colors = crate::splash::colors(aio::colors::hue("aio"), None);
         let look = crate::firstrun::Look { colors: &colors, at: None, icon: None, image: None };
         fetch(&dir, None, "", version, sha, mirror, &look, step).map_err(|(e, _)| e)?;
@@ -233,7 +233,7 @@ fn cached_zip(cache: &Path, slug: &str, mirror: &str, pins: &str) -> io::Result<
     if zip.exists() && sha(&zip)? == want {
         return Ok(zip);
     }
-    eprintln!("[aio] getting Electron {VERSION} for {slug} to bundle (once)…");
+    eprintln!("INFO  [aio] getting Electron {VERSION} for {slug} to bundle (once)…");
     let tmp = dir.join(format!(".{file}.partial-{}", std::process::id()));
     let got = download(&format!("{base}{file}"), &tmp, &mut |_, _| true);
     let r = match got {
@@ -438,7 +438,7 @@ impl Fetch {
                         }
                         if let Some(t) = total.filter(|t| got * 10 / t > said) {
                             said = got * 10 / t;
-                            eprintln!("[aio] {name}: {}% of {} MB", said * 10, t >> 20);
+                            eprintln!("INFO  [aio] {name}: {}% of {} MB", said * 10, t >> 20);
                         }
                     }
                 }
@@ -521,7 +521,7 @@ pub fn ensure_as(
         stamp(&dir);
         return Ok(dir);
     }
-    eprintln!("[aio] getting the Electron {VERSION} runtime (once per machine)…");
+    eprintln!("INFO  [aio] getting the Electron {VERSION} runtime (once per machine)…");
     let ui = crate::firstrun::here(std::env::consts::OS, &|k| std::env::var(k).ok(), &crate::firstrun::on_path);
     let look = crate::firstrun::Look { colors, at, icon, image: splash };
     let ask = |m: &str| {

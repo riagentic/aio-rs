@@ -920,7 +920,7 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
             },
             _ = asked => {
                 ENDING.store(true, std::sync::atomic::Ordering::SeqCst);
-                eprintln!("[aio] {}: asked to stop", dirs.id);
+                eprintln!("INFO  [aio] {}: asked to stop", dirs.id);
                 STOP_ASKED.store(true, std::sync::atomic::Ordering::Relaxed);
                 // Bounded: a runtime that reads nothing (a dialog up) never holds the stop.
                 let quit = async {
@@ -964,13 +964,18 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
     // Its doors are unlinked by now: their folder goes too.
     _ = std::fs::remove_dir(&socks);
     aio::health::stop();
-    eprintln!(
-        "[aio] {} stopped{}",
-        dirs.id,
-        if aborted.is_empty() { String::new() } else { format!(" (aborted: {})", aborted.join(", ")) }
-    );
+    eprintln!("{}", stopped(&dirs.id, &aborted));
     aio::log::finish();
     r
+}
+
+/// The app's last line: `INFO` when its stores drained, `WARN` naming
+/// the work a stop aborted (pure).
+fn stopped(id: &str, aborted: &[String]) -> String {
+    match aborted {
+        [] => format!("INFO  [aio] {id} stopped"),
+        _ => format!("WARN  [aio] {id} stopped (aborted: {})", aborted.join(", ")),
+    }
 }
 
 /// What a kept server says once its window is gone (pure): where it
@@ -979,7 +984,7 @@ fn kept_serving(id: &str, serving: Option<String>) -> String {
     let port = serving.and_then(|t| aio::serde_json::from_str::<aio::serde_json::Value>(&t).ok()?["port"].as_u64());
     let at = port.map_or("its local door".to_string(), |p| format!("port {p} and its local door"));
     format!(
-        "[aio] {id}: the window closed; the app goes on serving on {at} (keep_server) until asked to stop: ax stop {id}"
+        "INFO  [aio] {id}: the window closed; the app goes on serving on {at} (keep_server) until asked to stop: ax stop {id}"
     )
 }
 
@@ -1005,11 +1010,7 @@ pub fn serve(dirs: &aio::paths::AppDirs) -> std::io::Result<()> {
     let aborted = aio::shutdown(QUIT_BUDGET);
     _ = std::fs::remove_dir(aio::paths::sockets_at(&dirs.id, &dirs.data));
     aio::health::stop();
-    eprintln!(
-        "[aio] {} stopped{}",
-        dirs.id,
-        if aborted.is_empty() { String::new() } else { format!(" (aborted: {})", aborted.join(", ")) }
-    );
+    eprintln!("{}", stopped(&dirs.id, &aborted));
     aio::log::finish();
     #[cfg(windows)]
     winservice::stopped();
@@ -1118,7 +1119,7 @@ fn window_event(m: &aio::serde_json::Value) {
         "loaded" | "responsive" => {
             static READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
             if state == "loaded" && !READY.swap(true, std::sync::atomic::Ordering::Relaxed) {
-                eprintln!("[aio] window ready");
+                eprintln!("INFO  [aio] window ready");
                 // macOS: once the window is up, an app run from its disk image may move.
                 #[cfg(target_os = "macos")]
                 if let Some((title, data)) = ASK_MOVE.get() {
@@ -1304,7 +1305,7 @@ async fn take_launch(s: aio::ipc::Stream, ctl: Ctl, stop: fn(), ending: fn() -> 
         _ = w.write_all(format!("{}\n", instance::STOPPING).as_bytes()).await;
         return;
     }
-    eprintln!("[aio] handed a launch: {:?}", launch.args);
+    eprintln!("INFO  [aio] handed a launch: {:?}", launch.args);
     instance::open_links(&launch.args);
     instance::deliver(launch);
     // The window comes forward; an app shown in the browser opens its page
@@ -1472,11 +1473,17 @@ mod tests {
         let said = kept_serving("notes", Some(r#"{"port":7420,"host":"127.0.0.1"}"#.into()));
         assert_eq!(
             said,
-            "[aio] notes: the window closed; the app goes on serving on port 7420 and its local door (keep_server) \
-             until asked to stop: ax stop notes"
+            "INFO  [aio] notes: the window closed; the app goes on serving on port 7420 and its local door \
+             (keep_server) until asked to stop: ax stop notes"
         );
         assert!(kept_serving("notes", None).contains("serving on its local door (keep_server)"));
         assert!(aio::paths::Ask::parse(&["--keep-server".into()]).unwrap().keep_server);
+    }
+
+    #[test]
+    fn a_clean_stop_is_info_and_one_that_aborted_work_a_warning() {
+        assert_eq!(stopped("notes", &[]), "INFO  [aio] notes stopped");
+        assert_eq!(stopped("notes", &["notes.save".into()]), "WARN  [aio] notes stopped (aborted: notes.save)");
     }
 
     #[test]

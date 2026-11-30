@@ -33,29 +33,30 @@ in [debugging](README.md); the errors themselves in [errors](errors.md).
 
 Its first lines say what it is and who decided each setting: `aio.toml`
 (built into the app), an `AIORT_*` variable, a file in its data, or a
-default.
+default. They are `INFO` lines, as the runtime's other routine ones (the
+window ready, the DevTools port): `ax logs <app> --level warn` skips them.
 
 ```text
-[aio] notes 1.4.0 starting (pid 41822)
-[aio] boot app        notes (aio.toml)
-[aio] boot version    1.4.0 (Cargo.toml)
-[aio] boot aio-rs     0.1.0 (built in)
-[aio] boot platform   linux/x86_64 (built in)
-[aio] boot mode       server (aio.toml)
-[aio] boot data       /srv/notes/data (AIORT_DATA)
-[aio] boot durability normal (aio.toml)
-[aio] boot updates    stable · manifest https://example.org/notes · every 6h · auto (aio.toml)
-[aio] boot listen     0.0.0.0:8100 — every interface: open to the network (aio.toml)
-[aio] boot tls        on (aio.toml)
-[aio] boot token      data/sync.token (file)
+INFO  [aio] notes 1.4.0 starting (pid 41822)
+INFO  [aio] boot app        notes (aio.toml)
+INFO  [aio] boot version    1.4.0 (Cargo.toml)
+INFO  [aio] boot aio-rs     0.1.0 (built in)
+INFO  [aio] boot platform   linux/x86_64 (built in)
+INFO  [aio] boot mode       server (aio.toml)
+INFO  [aio] boot data       /srv/notes/data (AIORT_DATA)
+INFO  [aio] boot durability normal (aio.toml)
+INFO  [aio] boot updates    stable · manifest https://example.org/notes · every 6h · auto (aio.toml)
+INFO  [aio] boot listen     0.0.0.0:8100 — every interface: open to the network (aio.toml)
+INFO  [aio] boot tls        on (aio.toml)
+INFO  [aio] boot token      data/sync.token (file)
 ```
 
 A second on, once it is up, it says what it opened and serves:
 
 ```text
-[aio] boot cells      2 (notes v3, prefs v1) (opened)
-[aio] boot routes     4 (the app's server)
-[aio] boot serverfns  billing, export (the app's server)
+INFO  [aio] boot cells      2 (notes v3, prefs v1) (opened)
+INFO  [aio] boot routes     4 (the app's server)
+INFO  [aio] boot serverfns  billing, export (the app's server)
 ```
 
 `ax doctor <app>` says the same of a running app, and whether it is the

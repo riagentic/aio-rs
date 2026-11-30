@@ -343,6 +343,19 @@ mod tests {
         assert_eq!(kept(&lvl(Level::Debug)).len(), 5, "debug is everything");
     }
 
+    /// A healthy start's lines as the runtime writes them: each has a level,
+    /// so a warning hunt (`--level warn`) starts at the first warning.
+    #[test]
+    fn a_healthy_starts_own_lines_are_info_so_a_level_drops_them() {
+        let rows = [aio::boot::Row { key: "app", value: "notes".into(), from: "aio.toml" }];
+        let at = |l: &str| format!("2026-09-07T01:00:00.000Z {l}");
+        let mut lines: Vec<String> = aio::boot::said(&rows).lines().map(at).collect();
+        lines.push(at("WARN  [net] lost 3 frames"));
+        let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+        let kept: Vec<Vec<String>> = events(&lines).into_iter().filter(|e| lvl(Level::Warn).keeps(e)).collect();
+        assert_eq!(kept, [[at("WARN  [net] lost 3 frames")]], "{lines:?}");
+    }
+
     #[test]
     fn an_error_keeps_its_backtrace() {
         let e = kept(&lvl(Level::Error));

@@ -234,7 +234,7 @@ fn refused(env: &mut JNIEnv, ex: &jni::objects::JThrowable) -> jni::errors::Resu
 pub fn connect() {
     let Some(h) = HOST.get() else { return };
     static READY: std::sync::Once = std::sync::Once::new();
-    READY.call_once(|| eprintln!("[aio] window ready"));
+    READY.call_once(|| eprintln!("INFO  [aio] window ready"));
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<bytes::Bytes>();
     *h.to_view.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
     let (view, ours) = tokio::io::duplex(1 << 20);

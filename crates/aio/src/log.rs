@@ -451,7 +451,7 @@ impl BriefBoot {
         if !self.on {
             return vec![line.into()];
         }
-        if let Some(row) = line.strip_prefix("[aio] boot ") {
+        if let Some(row) = line.strip_prefix("INFO  [aio] boot ") {
             self.rows.push(row.into());
             return vec![];
         }
@@ -966,24 +966,24 @@ mod tests {
     fn ax_devs_terminal_has_the_boot_report_in_one_line() {
         let mut b = super::BriefBoot { on: true, rows: vec![] };
         for l in [
-            "[aio] boot app        notes (aio.toml)",
-            "[aio] boot mode       standalone (aio.toml)",
-            "[aio] boot config     aio.toml built into the app (aio::config!())",
-            "[aio] boot log        debug (AIORT_LOG)",
-            "[aio] boot gpu        hardware (default)",
+            "INFO  [aio] boot app        notes (aio.toml)",
+            "INFO  [aio] boot mode       standalone (aio.toml)",
+            "INFO  [aio] boot config     aio.toml built into the app (aio::config!())",
+            "INFO  [aio] boot log        debug (AIORT_LOG)",
+            "INFO  [aio] boot gpu        hardware (default)",
         ] {
             assert!(b.next(l).is_empty(), "{l}");
         }
         assert_eq!(
-            b.next("[aio] window ready"),
+            b.next("INFO  [aio] window ready"),
             [
                 "[aio] boot: standalone, log debug (AIORT_LOG), 5 settings in the log (ax dev --verbose shows each)",
-                "[aio] window ready"
+                "INFO  [aio] window ready"
             ]
         );
         assert!(b.flush().is_empty());
         let mut off = super::BriefBoot::default();
-        assert_eq!(off.next("[aio] boot app notes (aio.toml)"), ["[aio] boot app notes (aio.toml)"]);
+        assert_eq!(off.next("INFO  [aio] boot app notes (aio.toml)"), ["INFO  [aio] boot app notes (aio.toml)"]);
     }
 
     use super::*;

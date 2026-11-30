@@ -49,7 +49,7 @@ function openSplash() {
     if (!splash || splash.isDestroyed() || splashAt || splashEnded) return
     splashAt = Date.now()
     splash.show()
-    console.error(`[aio-shell] splash: up ${Math.round(process.uptime() * 1000)} ms after the runtime started`)
+    console.error(`INFO  [aio-shell] splash: up ${Math.round(process.uptime() * 1000)} ms after the runtime started`)
   }
   splash.once('ready-to-show', up)
   // A hidden window may never paint on a loaded machine (no 'ready-to-show'):
@@ -81,7 +81,7 @@ function endSplash(then) {
     splashEnded = true
     if (then) then()
     if (!splash || splash.isDestroyed()) return (splash = null)
-    if (splashAt) console.error(`[aio-shell] splash: gone after ${Date.now() - splashAt} ms${then ? ', the window shown' : ' (its cap)'}`)
+    if (splashAt) console.error(`INFO  [aio-shell] splash: gone after ${Date.now() - splashAt} ms${then ? ', the window shown' : ' (its cap)'}`)
     splashAt = 0
     // The last window closing would end the app before its own opened:
     // hidden until the window shows. Faded out first ([build.splash]
@@ -424,8 +424,8 @@ app.on('session-created', (s) => {
     unchecked.add(lang)
     const d = SHELL.dictionaries
     console.error(d === 'data:,'
-      ? `[aio-shell] spellcheck: no ${lang} dictionary on this machine: ${lang} words go unchecked. To fetch one, set [app] spellcheck to the https:// folder of the app's own .bdic files (Electron's hunspell_dictionaries.zip), or to "google" with "*.gvt1.com" in [capabilities] network`
-      : `[aio-shell] spellcheck: the ${lang} dictionary could not be fetched from ${d ?? "Google's CDN"}: ${lang} words go unchecked this run. Check the network${d ? ", and that the folder serves Electron's .bdic files under lower-case names" : ''}`)
+      ? `INFO  [aio-shell] spellcheck: no ${lang} dictionary on this machine: ${lang} words go unchecked. To fetch one, set [app] spellcheck to the https:// folder of the app's own .bdic files (Electron's hunspell_dictionaries.zip), or to "google" with "*.gvt1.com" in [capabilities] network`
+      : `WARN  [aio-shell] spellcheck: the ${lang} dictionary could not be fetched from ${d ?? "Google's CDN"}: ${lang} words go unchecked this run. Check the network${d ? ", and that the folder serves Electron's .bdic files under lower-case names" : ''}`)
   })
 })
 

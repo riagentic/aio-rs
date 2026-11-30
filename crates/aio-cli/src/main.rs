@@ -179,9 +179,11 @@ fn bad_lines(lines: &[&str], n: usize) -> (Vec<Run>, usize) {
     (out, total)
 }
 
-/// A log line of an app's start (`[aio] notes 2.0.0 starting (pid 10)`).
+/// A log line of an app's start (`INFO  [aio] notes 2.0.0 starting (pid
+/// 10)`; an older app's has no level).
 fn starts(l: &str) -> bool {
     let rest = l.split_once(' ').map_or("", |(_, r)| r);
+    let rest = rest.strip_prefix("INFO  ").unwrap_or(rest);
     rest.starts_with("[aio] ") && rest.contains(" starting (pid ")
 }
 
@@ -2652,7 +2654,7 @@ mod tests {
             "t1 [aio] notes 2.0.0 starting (pid 10)",
             "t2 ERROR [x] one",
             "t2 INFO  [x] fine",
-            "t3 [aio] notes 2.0.0 starting (pid 11)",
+            "t3 INFO  [aio] notes 2.0.0 starting (pid 11)",
             "t4 thread 'main' panicked at src/lib.rs:3:5",
             "t5 WARN  [x] two",
         ];
@@ -2664,7 +2666,7 @@ mod tests {
                 "  t0 WARN  [x] before any start",
                 "start 1: t1 [aio] notes 2.0.0 starting (pid 10)",
                 "  t2 ERROR [x] one",
-                "start 2: t3 [aio] notes 2.0.0 starting (pid 11)",
+                "start 2: t3 INFO  [aio] notes 2.0.0 starting (pid 11)",
                 "  t4 thread 'main' panicked at src/lib.rs:3:5",
                 "  t5 WARN  [x] two",
             ]
@@ -2677,7 +2679,7 @@ mod tests {
         // The newest n, still under their start.
         assert_eq!(
             errors(None, &log, 1, false),
-            "start 2: t3 [aio] notes 2.0.0 starting (pid 11)\n  t5 WARN  [x] two"
+            "start 2: t3 INFO  [aio] notes 2.0.0 starting (pid 11)\n  t5 WARN  [x] two"
         );
         assert!(errors(None, &log[..1], 20, false).starts_with("no warnings or errors in the log (1 lines)"));
         let b = dev::build_log(0, "error[E0425]: cannot find value `x`\n --> src/lib.rs:1:1");

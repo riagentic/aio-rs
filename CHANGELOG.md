@@ -258,6 +258,14 @@ version may break things.
   typed copy, still needs it. `aio::sync::{Live, Link, CALL_TIMEOUT}` are
   the same items.
 
+- The runtime's routine log lines carry a level: the start and boot
+  report, `window ready`, a stop (`WARN` when it aborted work), a kept
+  server's note, the runtime's download, its DevTools port, the
+  suppressed-noise notes and a missing spellcheck dictionary are `INFO`
+  (a dictionary that failed to fetch is `WARN`), so `ax logs --level warn`
+  starts at the first warning, not a screen of boot lines. A tool that
+  matched them by their start (`[aio] boot`) skips the level word first
+  ([production](docs/debugging/production.md#what-an-app-says-at-start)).
 - **Breaking:** `compat::AioPeer::call` waits up to `CALL_TIMEOUT` for its
   answer, as `AioLink::call` and a native `Peer::call` do; it waited
   forever. `call_for(.., None)` waits as long as the aio app takes (a
