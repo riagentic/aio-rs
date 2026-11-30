@@ -1217,6 +1217,7 @@ mod tests {
         // Unknown command: did you mean.
         assert!(r("evnts app").unwrap_err().contains("did you mean events?"));
         assert!(r("dispatch notes:set x").unwrap_err().contains("ax call"));
+        assert!(r("port --data state.db").unwrap_err().contains("[app] port_of"), "not `cost`");
     }
 
     #[test]

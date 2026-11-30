@@ -243,9 +243,18 @@ fn undeclared_aio_data_is_refused_and_the_file_kept() {
     let e = Store::<Shaped>::open_aio(&db, APP).err().unwrap().0;
     assert!(e.contains("doesn't declare (saved)"), "{e}");
     assert_eq!(dump(&db), before);
-    // A plain aio-rs open never adopts an aio file.
-    assert!(Store::<Tally>::open(&db).err().unwrap().0.contains("not an aio-rs store"));
+    // A plain aio-rs open never adopts an aio file: it names the two opens that do.
+    let e = Store::<Tally>::open(&db).err().unwrap().0;
+    assert!(e.starts_with(&format!("not an aio-rs store: aio app `{APP}`'s state.db;")), "{e}");
+    assert!(
+        e.contains(&format!("`[app] port_of = \"{APP}\"`")) && e.contains(&format!("open_aio(path, \"{APP}\")")),
+        "{e}"
+    );
     assert_eq!(dump(&db), before);
+    // Data of several apps (or none named): a placeholder, and who is there.
+    rusqlite::Connection::open(&db).unwrap().execute("INSERT INTO aio_kv VALUES ('other:__schema', '1')", []).unwrap();
+    let e = Store::<Tally>::open(&db).err().unwrap().0;
+    assert!(e.contains(&format!("aio app `<appId>`'s state.db (it has data of other, {APP})")), "{e}");
 }
 
 /// An aio file made by hand: `aio_kv` with `rows`.

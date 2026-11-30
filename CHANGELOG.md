@@ -784,6 +784,11 @@ version may break things.
   follows `--` goes to each test binary now, as after `cargo test`'s (`--list`
   lists and passes). `ax test <app> <filter> --android` (or `--mutants`)
   ran the desktop tests, the flag dropped: refused now.
+- `Handle::open` (and `Store::open`) on an aio app's `state.db` said to
+  import it with "ax port --data", a verb ax doesn't have. It names the
+  aio app now and the two opens that take its file: `[app] port_of =
+  "<appId>"`, or `Handle::open_aio(path, "<appId>")`. Typed, "ax port"
+  says the same, where it asked "did you mean cost?".
 - `ax start` (and `restart`, `watch`) built the app without its build
   steps, so it started a stale page bundle: an edit under an island's
   sources never showed. `ax test` ran only the `[build.islands]` steps.

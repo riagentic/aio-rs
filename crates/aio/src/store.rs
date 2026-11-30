@@ -711,8 +711,11 @@ fn ours(db: &Connection, aio_file: bool) -> Result<i64, Error> {
     }
     let has = |t: &str| -> Result<bool, Error> { Ok(has_table(db, t)?) };
     if v == 0 && tables > 0 {
-        if !aio_file || !has("aio_kv")? {
-            return Err(Error("not an aio-rs store (it has other tables): import it with `ax port --data`".into()));
+        if !has("aio_kv")? {
+            return Err(Error("not an aio-rs store (it has other tables)".into()));
+        }
+        if !aio_file {
+            return Err(Error(aio_store(&aio_apps(db)?)));
         }
         for t in TABLES {
             if has(t)? {
@@ -723,6 +726,31 @@ fn ours(db: &Connection, aio_file: bool) -> Result<i64, Error> {
         }
     }
     Ok(v)
+}
+
+/// The appIds an aio `state.db` keeps meta rows of (`<appId>:__schema`…).
+fn aio_apps(db: &Connection) -> rusqlite::Result<Vec<String>> {
+    let mut q = db.prepare(
+        "SELECT DISTINCT substr(k, 1, instr(k, ':__') - 1) FROM aio_kv WHERE instr(k, ':__') > 1 ORDER BY 1",
+    )?;
+    q.query_map([], |r| r.get(0))?.collect()
+}
+
+/// Why a plain open refuses aio app data, and the two opens that take it
+/// (pure).
+fn aio_store(apps: &[String]) -> String {
+    let id = match apps {
+        [one] => one.as_str(),
+        _ => "<appId>",
+    };
+    let of = match apps {
+        [] | [_] => String::new(),
+        _ => format!(" (it has data of {})", apps.join(", ")),
+    };
+    format!(
+        "not an aio-rs store: aio app `{id}`'s state.db{of}; a port runs on it with `[app] port_of = \"{id}\"` \
+         in aio.toml, or opens it with `Handle::open_aio(path, \"{id}\")` (docs/migration/data.md)"
+    )
 }
 
 /// A file opened for a cell: set aside first if damaged, and aio's slice
