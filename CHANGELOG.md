@@ -642,6 +642,13 @@ version may break things.
   of a script that keeps no reply. They go to the page as LEB128 and come
   back as an `f64`, as node ids do; the web build is 155 bytes smaller.
 - **Breaking:** `aio::patch::js_number` is `aio::compat::js::number`.
+- **Breaking:** public types grew. `aio_shell::guest::PERMISSIONS` is a
+  `[&str; 15]` (`"camera"` and `"microphone"` added): code that names its
+  length writes `&[&str]`. A struct literal naming every field of
+  `aio_shell::Window` (`always_on_top`, `fullscreen`, `unthrottled`),
+  `aio::config::Build` (`islands`), `aio::config::AndroidBuild`
+  (`microphone`) or `air::Raw` (`presses`) adds them, or ends with
+  `..Default::default()` so a field added later breaks nothing.
 - **Breaking: `aio::kit::theme_css` styles only the kit's classes**: the
   tokens and the kit's controls, as aio's `<UiStyles/>`. The look of plain
   elements (a centred `button`, a boxed `kbd`, headings, tables) and the
