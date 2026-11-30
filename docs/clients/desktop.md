@@ -541,7 +541,7 @@ AIORT_ELECTRON_ARGS="--disable-dev-shm-usage --disable-gpu" ax dev notes
 
 | Allowed | Refused, and the way instead |
 |---|---|
-| `disable-gpu`, `disable-gpu-compositing`, `disable-software-rasterizer`, `use-gl`, `use-angle`, `enable-unsafe-swiftshader`, `ignore-gpu-blocklist`, `force-device-scale-factor`, `force-color-profile`, `disable-lcd-text`, `disable-smooth-scrolling`, `disable-dev-shm-usage`, `ozone-platform`, `ozone-platform-hint`, the three background-throttling switches, `lang`, `enable-logging`, `log-level` | `remote-debugging-port` (`AIORT_CDP=<port>`, an `ax dev` build's only), `no-sandbox` (aio-rs decides, `AIORT_SANDBOX=1` keeps it strict), `disable-web-security`, `ignore-certificate-errors`, `proxy-server`, `load-extension`, `user-data-dir`, `js-flags`, `disable-features`… |
+| `disable-gpu`, `disable-gpu-compositing`, `disable-software-rasterizer`, `use-gl`, `use-angle`, `enable-unsafe-swiftshader`, `ignore-gpu-blocklist`, `disable-gpu-vsync` and `disable-frame-rate-limit` (the latter: `requestAnimationFrame` as fast as the GPU draws, to measure a 3D page), `force-device-scale-factor`, `force-color-profile`, `disable-lcd-text`, `disable-smooth-scrolling`, `disable-dev-shm-usage`, `ozone-platform`, `ozone-platform-hint`, the three background-throttling switches, `lang`, `enable-logging`, `log-level` | `remote-debugging-port` (`AIORT_CDP=<port>`, an `ax dev` build's only), `no-sandbox` (aio-rs decides, `AIORT_SANDBOX=1` keeps it strict), `disable-web-security`, `ignore-certificate-errors`, `proxy-server`, `load-extension`, `user-data-dir`, `js-flags`, `disable-features`… |
 
 - A Linux kernel that forbids unprivileged user namespaces (and a
   `chrome-sandbox` that isn't setuid root) can't run Chromium's sandbox:

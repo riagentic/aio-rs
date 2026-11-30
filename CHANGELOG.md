@@ -85,6 +85,11 @@ version may break things.
 
 ### Added
 
+- `AIORT_ELECTRON_ARGS` takes `--disable-gpu-vsync` and
+  `--disable-frame-rate-limit`: a 3D page's frames as fast as the GPU
+  draws them, to measure it (the limit is what paces
+  `requestAnimationFrame`: vsync off alone kept 61 fps). They were refused
+  ([desktop](docs/clients/desktop.md#headless-hosts-vms-and-containers)).
 - `aio_shell::page::fullscreen(on)`: the app puts its window in fullscreen
   or back at run time, the window's own (as `Window { fullscreen }` opens
   it), which Escape never leaves: a game keeps Escape for its menu with

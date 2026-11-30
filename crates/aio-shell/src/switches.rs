@@ -18,6 +18,11 @@ const ALLOWED: &[&str] = &[
     "disable-accelerated-video-decode",
     "enable-unsafe-swiftshader",
     "ignore-gpu-blocklist",
+    // Frames as fast as the GPU draws them, to measure a 3D page: the
+    // frame-rate limit is what paces requestAnimationFrame (measured on
+    // Electron 44: vsync off alone kept 61 fps; no limit, past 16 000).
+    "disable-gpu-vsync",
+    "disable-frame-rate-limit",
     "use-gl",
     "use-angle",
     "force-device-scale-factor",
@@ -178,6 +183,9 @@ mod tests {
         assert!(why("--toString").contains("not one of"), "no reason nobody wrote");
         assert!(why("x").contains("not a switch") && why("--a\u{0}b").contains("not a switch"));
         assert_eq!(from_env("", true), (vec![], vec![]));
+        // A frame rate past the display's, to measure a game's.
+        let (ok, no) = from_env("--ignore-gpu-blocklist --disable-gpu-vsync --disable-frame-rate-limit", false);
+        assert!(ok.len() == 3 && no.is_empty(), "{no:?}");
         // A fake camera and microphone for an agent's run (ax dev, ax start) only,
         // and never the switch that would grant them past the window.
         let fake = "--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=/tmp/a.wav \
