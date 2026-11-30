@@ -340,7 +340,7 @@ aio_shell::run(app::App, aio_shell::Window { width: 900, height: 640, ..aio_shel
 
 ### The shared runtime
 
-The window is drawn by a pinned Electron (the same version aio pins),
+The window is drawn by a pinned Electron (the newest release of aio's major),
 shared by every aio-rs and aio app on the machine: one copy per version, in
 aio's Electron store (`~/.local/share/aio/electron/`, `~/Library/Application
 Support/aio/electron/`, `%LOCALAPPDATA%\aio\electron\`).

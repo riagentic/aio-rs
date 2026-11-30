@@ -145,8 +145,9 @@ app on the phone can open one, with any text after the scheme. So:
 
 ## The shared runtime
 
-aio-rs pins one Electron version (`ax setup` names it; the same
-release aio ships). The app never chooses it; an aio-rs upgrade moves it.
+aio-rs pins one Electron version (`ax setup` names it; the newest
+release of the Electron major aio ships). The app never chooses it; an aio-rs
+upgrade moves it.
 
 Where the window's runtime comes from, first match wins:
 

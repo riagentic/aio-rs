@@ -10,19 +10,19 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// The pinned version, the same as aio's (proven on the same apps).
+/// The pinned version: the newest release of aio's Electron major.
 pub const VERSION: &str = aio::electron_version!();
 
 /// The SHA-256 of each platform's zip of [`VERSION`] (`<slug>=<hex>`), as
 /// aio's online build pins them from the release's `SHASUMS256.txt`.
 macro_rules! electron_sha256 {
     () => {
-        "darwin-arm64=4af51382278d00291dfcda265eddd9bab6e98cebb09f46aadc8438bf606de162 \
-         darwin-x64=451363b59bb7d2c1c9e0c4baa99106004eaabe724aa21a0c6b4c87469293531a \
-         linux-arm64=8e70d53d920d84db869023280e5a1fbda82ecc58fea4443748e58309a3c80238 \
-         linux-x64=6e7fd2d450d442507b846ace4ae6e2bd17e1b1653e86a033b5231abfc23e6df4 \
-         win32-arm64=66662802d00c2626a203f8909467dab3504def4ce8615c152135b994a5cec220 \
-         win32-x64=41a1ffa0541cb0f2c9b9fe920dd2cef1793ad0ea2ada1a9582958880f4d1b23c"
+        "darwin-arm64=f92c65506d697687d958ded5c1049272b664e032eb58e3b1f384cce3e3edbc1c \
+         darwin-x64=d9458c5a75594fb2aac080b783cf7100290158b6ac9fbdb0e147cec3a591c81d \
+         linux-arm64=8fdd6410c1cc6650caa007c179dfb7b895e12e63eb50493f4f5a62bc7d71be2b \
+         linux-x64=0852ee34438a1f9590e1cd9641dcd7e81073f480eb540bb1f192838916e5fcde \
+         win32-arm64=95008a9aeb34a5f6c6e633d44242575cfd0eb17c3bdfd5bdd3ae037755a8c116 \
+         win32-x64=bad2e25648b1365c48a22dab323db22bf5147891ddc0be1ff3ca08234d28d8f9"
     };
 }
 
@@ -1468,14 +1468,14 @@ mod tests {
 
     #[test]
     fn pins_are_the_releases_and_travel_in_the_binary() {
-        // Electron's v44.9.3 SHASUMS256.txt, the list aio's build pins from.
+        // Electron's v44.11.6 SHASUMS256.txt, the list aio's build pins from.
         assert_eq!(
             sha_for(electron_sha256!(), "linux-x64").as_deref(),
-            Some("6e7fd2d450d442507b846ace4ae6e2bd17e1b1653e86a033b5231abfc23e6df4")
+            Some("0852ee34438a1f9590e1cd9641dcd7e81073f480eb540bb1f192838916e5fcde")
         );
         assert_eq!(
             sha_for(electron_sha256!(), "win32-x64").as_deref(),
-            Some("41a1ffa0541cb0f2c9b9fe920dd2cef1793ad0ea2ada1a9582958880f4d1b23c")
+            Some("bad2e25648b1365c48a22dab323db22bf5147891ddc0be1ff3ca08234d28d8f9")
         );
         assert_eq!(sha_for(electron_sha256!(), "linux-ia32"), None);
         assert_eq!(pinned_sha("1.0.0"), None, "only the version this build pins");

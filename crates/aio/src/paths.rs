@@ -186,7 +186,7 @@ pub fn real_tool_home() -> PathBuf {
 #[macro_export]
 macro_rules! electron_version {
     () => {
-        "44.9.3"
+        "44.11.6"
     };
 }
 

@@ -31,6 +31,12 @@ version may break things.
   only it (it never ran a release of the second) could not follow any
   later roster. Each retired key is kept now (`<id>.previous.2.key`, …)
   and `ax release` signs the roster with every one of them.
+- Electron 44.9.3 -> 44.11.6, the newest 44 release: six rounds of
+  Chromium, V8, ANGLE, Dawn, Skia, PDFium, FFmpeg and WebRTC security
+  fixes (44.10.1 to 44.11.5), Node.js 24.22.3, and the kit's
+  high-contrast tokens now follow the system (`prefers-contrast` ignored
+  it before 44.11.6). Every platform's SHA-256 is pinned from its
+  `SHASUMS256.txt`; the first start of an upgraded app fetches it once.
 - Windows: a folder made private before (`data/` and `logs/` of an older
   version, under `C:\ProgramData`) got its DACL, but what was in it kept
   the parent's: every local user could read `sync.token`, the app's full
