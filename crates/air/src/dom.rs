@@ -823,9 +823,11 @@ fn boxed<T: FromRaw>(mut f: Box<dyn FnMut(Event<T>)>) -> Handler {
     Rc::new(RefCell::new(move |r: &Raw, flow: &Rc<Flow>| f(Event::with_flow(T::from_raw(r), flow.clone()))))
 }
 
-/// What a handler closure returns: nothing, or work to run (`async move
-/// { … }`: spawned under the component that drew the element, so it ends
-/// with that component, not with a branch or a row of it drawn again).
+/// What a handler closure returns: nothing, what a call that logs its own
+/// refusal gave (an `Option`: aio's `act!(add(1))`, dropped), or work to run
+/// (`async move { … }`: spawned under the component that drew the element,
+/// so it ends with that component, not with a branch or a row of it drawn
+/// again).
 #[doc(hidden)]
 pub trait HandlerReturn<M> {
     fn run(self);
@@ -837,6 +839,10 @@ pub struct Plain;
 pub struct Async;
 
 impl HandlerReturn<Plain> for () {
+    fn run(self) {}
+}
+
+impl<T> HandlerReturn<Plain> for Option<T> {
     fn run(self) {}
 }
 

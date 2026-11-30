@@ -473,7 +473,7 @@ fn App() -> View {
     let n = part(|s| &s.unread);
     rsx! {
         p { "data-t": "badge", "{n} unread" }
-        button { disabled: n.get() == 0, onclick: move |_| _ = act!(read_all()), "Mark all read" }
+        button { disabled: n.get() == 0, onclick: move |_| act!(read_all()), "Mark all read" }
         button { onclick: move |_| *SHOW_ALL.write() = true, "Show all" }
     }
 }
@@ -575,8 +575,8 @@ fn App() -> View {
     let yes = part(|v| &v.yes);
     rsx! {
         p { "data-t": "yes", "{yes}" }
-        button { onclick: move |_| _ = act!(vote()), "Vote" }
-        button { onclick: move |_| _ = act!(reset()), "Reset" }
+        button { onclick: move |_| act!(vote()), "Vote" }
+        button { onclick: move |_| act!(reset()), "Reset" }
     }
 }
 

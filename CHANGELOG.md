@@ -571,6 +571,10 @@ version may break things.
   starts at the first warning, not a screen of boot lines. A tool that
   matched them by their start (`[aio] boot`) skips the level word first
   ([production](docs/debugging/production.md#what-an-app-says-at-start)).
+- A handler may return what `act!` gives: `onclick: move |_| act!(add(1))`
+  (was `_ = act!(add(1))`, which still builds); the templates and the
+  guide write it so.
+
 - A synced copy keeps up to 5000 calls waiting for the server
   (`PENDING_MAX`, was 500, as aio's; the JS client's too), and a long
   queue no longer slows each call: a call made offline is shown from what

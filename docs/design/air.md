@@ -143,8 +143,8 @@ pub fn app() -> View {
     rsx! {
         main {
             h1 { "data-t": "count", "{n}" }
-            button { class: aio::ui::btn("primary"), onclick: move |_| _ = act!(add(1)), "Add" }
-            button { class: aio::ui::btn("ghost"), disabled: n.get() == 0, onclick: move |_| _ = act!(reset()), "Reset" }
+            button { class: aio::ui::btn("primary"), onclick: move |_| act!(add(1)), "Add" }
+            button { class: aio::ui::btn("ghost"), disabled: n.get() == 0, onclick: move |_| act!(reset()), "Reset" }
         }
     }
 }

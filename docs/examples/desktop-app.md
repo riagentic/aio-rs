@@ -305,7 +305,7 @@ fn Sidebar() -> View {
         nav {
             button { "data-t": "new", onclick: |_| new_note(), "New note" }
             input { "data-t": "search", r#type: "search", placeholder: "Search", value: "{search}",
-                oninput: move |e| _ = act!(find(e.value())) }
+                oninput: move |e| act!(find(e.value())) }
             for (id, title) in shown.get().to_vec() {
                 Link { key: "{id}", to: Page::Note { id }.href(), "{title}" }
             }
@@ -339,7 +339,7 @@ fn Editor(id: Uuid) -> View {
             p { "data-t": "gone", "This note is gone." }
         } else {
             header {
-                input { "data-t": "title", value: "{title}", oninput: move |e| _ = act!(rename(id, e.value())) }
+                input { "data-t": "title", value: "{title}", oninput: move |e| act!(rename(id, e.value())) }
                 Menu { label: "Note", trigger: rsx! { "⋯" },
                     items: vec![
                         MenuItem::new("export", "Export…"),
@@ -356,7 +356,7 @@ fn Editor(id: Uuid) -> View {
                     },
                 }
             }
-            textarea { "data-t": "body", value: "{body}", oninput: move |e| _ = act!(edit(id, e.value())) }
+            textarea { "data-t": "body", value: "{body}", oninput: move |e| act!(edit(id, e.value())) }
         }
     }
 }
@@ -381,8 +381,8 @@ pub mod updates {
             {open.get().map(|o| rsx! {
                 div { role: "status", "data-t": "update",
                     "Version {o.version} is ready. {o.notes} "
-                    button { r#type: "button", onclick: |_| _ = act!(apply()), "Restart to update" }
-                    button { r#type: "button", onclick: |_| _ = act!(dismiss()), "Not now" }
+                    button { r#type: "button", onclick: |_| act!(apply()), "Restart to update" }
+                    button { r#type: "button", onclick: |_| act!(dismiss()), "Not now" }
                 }
             })}
         }

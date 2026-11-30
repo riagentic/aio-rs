@@ -106,7 +106,7 @@ pub fn App() -> View {
                 onmounted: move |e| *canvas.write() = Some(e.data()) }
             div { class: "row",
                 button { r#type: "button", class: aio::ui::btn("primary"), "data-t": "toggle",
-                    onclick: move |_| _ = act!(toggle()),
+                    onclick: move |_| act!(toggle()),
                     if paused.get() { "Play" } else { "Pause" }
                 }
                 span { "data-t": "bodies", {format!("{} bodies", balls.with(Vec::len))} }

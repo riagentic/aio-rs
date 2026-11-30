@@ -108,10 +108,10 @@ pub fn App() -> View {
                 for t in items.get().into_iter().filter(|t| FILTER.get().shows(t)) {
                     li { key: "{t.id}", class: "row", "data-t": "item-{t.id}",
                         input { r#type: "checkbox", "data-t": "done-{t.id}", checked: t.done,
-                            "aria-label": "Toggle {t.text}", onchange: move |_| _ = act!(toggle(t.id)) }
+                            "aria-label": "Toggle {t.text}", onchange: move |_| act!(toggle(t.id)) }
                         span { style: if t.done { "flex:1;text-decoration:line-through" } else { "flex:1" }, "{t.text}" }
                         button { r#type: "button", class: aio::ui::btn("ghost"), "data-t": "remove-{t.id}",
-                            "aria-label": "Remove {t.text}", onclick: move |_| _ = act!(remove(t.id)), "×" }
+                            "aria-label": "Remove {t.text}", onclick: move |_| act!(remove(t.id)), "×" }
                     }
                 }
             }
@@ -126,7 +126,7 @@ pub fn App() -> View {
                         }
                     }
                     button { r#type: "button", class: aio::ui::btn("ghost"), "data-t": "clear",
-                        onclick: move |_| _ = act!(clear_done()), "Clear done" }
+                        onclick: move |_| act!(clear_done()), "Clear done" }
                 }
             }
         }

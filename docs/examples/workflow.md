@@ -489,7 +489,7 @@ fn Cart() -> View {
     let phase = part(|c| &c.phase);
     let shopping = memo(move || phase.get() == Phase::Shopping);
     rsx! {
-        button { "data-t": "add-tea", disabled: !shopping.get(), onclick: move |_| _ = act!(add("tea".into(), 1, 450)), "Add tea" }
+        button { "data-t": "add-tea", disabled: !shopping.get(), onclick: move |_| act!(add("tea".into(), 1, 450)), "Add tea" }
         ul { "data-t": "lines",
             for l in lines.get() {
                 li { key: "{l.item}", "{l.qty} × {l.item} ",
@@ -510,15 +510,15 @@ fn Pay() -> View {
         {match phase.get() {
             Phase::Shopping => rsx! {
                 button { "data-t": "pay", class: aio::ui::btn("primary"), disabled: total.get() == 0,
-                    onclick: move |_| _ = act!(checkout()), "Pay " {money(total.get())} }
+                    onclick: move |_| act!(checkout()), "Pay " {money(total.get())} }
             },
-            Phase::Paying => rsx! { button { "data-t": "cancel", onclick: move |_| _ = act!(cancel()), "Cancel" } },
+            Phase::Paying => rsx! { button { "data-t": "cancel", onclick: move |_| act!(cancel()), "Cancel" } },
             Phase::Failed => rsx! {
                 p { "data-t": "error", role: "alert", {why.get().unwrap_or_default()} }
-                button { "data-t": "retry", onclick: move |_| _ = act!(checkout()), "Try again" }
-                button { "data-t": "edit", onclick: move |_| _ = act!(edit()), "Change the cart" }
+                button { "data-t": "retry", onclick: move |_| act!(checkout()), "Try again" }
+                button { "data-t": "edit", onclick: move |_| act!(edit()), "Change the cart" }
             },
-            Phase::Paid => rsx! { button { "data-t": "again", onclick: move |_| _ = act!(start_over()), "New order" } },
+            Phase::Paid => rsx! { button { "data-t": "again", onclick: move |_| act!(start_over()), "New order" } },
         }}
     }
 }

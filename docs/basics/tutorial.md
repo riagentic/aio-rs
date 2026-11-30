@@ -455,7 +455,7 @@ fn NewTask() -> View {
     rsx! {
         form { onsubmit: move |e| { e.prevent_default(); _ = act!(add()); },
             input { "data-t": "title", placeholder: "What needs doing?", value: "{draft}",
-                oninput: move |e| _ = act!(type_draft(e.value())) }
+                oninput: move |e| act!(type_draft(e.value())) }
             button { r#type: "submit", class: aio::ui::btn("primary"), disabled: draft.with(|d| d.trim().is_empty()), "Add" }
         }
     }

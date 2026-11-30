@@ -642,3 +642,18 @@ fn a_keyed_rows_component_keeps_its_state_through_reorder_insert_and_remove() {
     p.click("back");
     assert_eq!(p.text("list"), "a0b2", "a row that left comes back afresh");
 }
+
+/// A handler may return an `Option` (what aio's `act!` gives, a refusal
+/// logged by it): dropped, as `()` is.
+#[test]
+fn a_handler_may_return_an_option() {
+    let mut p = TestPage::mount(|| {
+        let n = signal(|| 0);
+        rsx! {
+            button { "data-t": "add", onclick: move |_| { n += 1; Some(()) }, "add" }
+            p { "data-t": "n", "{n}" }
+        }
+    });
+    p.click("add");
+    assert_eq!(p.text("n"), "1");
+}

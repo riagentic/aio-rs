@@ -126,8 +126,8 @@ fn App() -> View {
     let items = part(|t| &t.items);
     let shown = move || items.get().into_iter().filter(|(_, done)| !OPEN_ONLY.get() || !done);
     rsx! {
-        button { "data-t": "add", onclick: move |_| _ = act!(add("tea".into())), "Add" }
-        button { "data-t": "finish", onclick: move |_| _ = act!(finish(0)), "Finish first" }
+        button { "data-t": "add", onclick: move |_| act!(add("tea".into())), "Add" }
+        button { "data-t": "finish", onclick: move |_| act!(finish(0)), "Finish first" }
         label { input { r#type: "checkbox", "data-t": "open", checked: OPEN_ONLY.get(),
             onchange: move |e| *OPEN_ONLY.write() = e.checked() } "Open only" }
         ul { "data-t": "list", for (i, (text, _)) in shown().enumerate() { li { key: "{i}", "{text}" } } }

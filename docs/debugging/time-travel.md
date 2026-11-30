@@ -186,7 +186,7 @@ pub fn App() -> View {
         GlobalKeys {
             main {
                 p { "data-t": "count", "{n}" }
-                button { onclick: move |_| _ = act!(add()), "Add" }
+                button { onclick: move |_| act!(add()), "Add" }
             }
             // Shown open here; in an app leave `open` out: Ctrl+. shows it.
             TimeTravelPanel { timeline: tl.get(), open: true, onask: move |ask| _ = time_travel(ask) }

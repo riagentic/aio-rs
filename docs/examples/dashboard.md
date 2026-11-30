@@ -297,7 +297,7 @@ fn Cards() -> View {
             Card { label: "Memory", value: format!("{mem} MB") }
             Card { label: "Requests", value: requests.get().to_string() }
         }
-        button { class: aio::ui::btn("primary"), onclick: move |_| _ = act!(record_request()), "Count a request" }
+        button { class: aio::ui::btn("primary"), onclick: move |_| act!(record_request()), "Count a request" }
     }
 }
 

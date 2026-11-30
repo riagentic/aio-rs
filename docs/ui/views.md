@@ -61,7 +61,7 @@ fn Draft() -> View {
     rsx! {
         form { onsubmit: move |e| { e.prevent_default(); _ = act!(add()); },
             input { "data-t": "draft", value: "{draft}",
-                oninput: move |e| _ = act!(type_draft(e.value())) }
+                oninput: move |e| act!(type_draft(e.value())) }
             button { r#type: "submit", disabled: draft.with(|d| d.trim().is_empty()), "Add" }
         }
     }
@@ -168,7 +168,7 @@ mod page {
     pub fn Page() -> View {
         use_live();
         let n = part(|c| &c.count);
-        rsx! { button { "data-t": "add", onclick: move |_| _ = act!(add()), "{n}" } }
+        rsx! { button { "data-t": "add", onclick: move |_| act!(add()), "{n}" } }
     }
 }
 
@@ -200,7 +200,9 @@ readers told when that value changes.
   field: `name().field.clone()` already is one call, and a hole reads
   `part(|c| &c.title)`, which follows the field and clones it for you.
 - `act!(method(args))` calls the method; a refusal is logged and gives
-  `None`, an answer `Some(value)`. It needs only the client's `Ui` in
+  `None`, an answer `Some(value)`. A handler may return it as it is
+  (`move |_| act!(add(1))`): a handler returns nothing, an `Option`
+  (dropped) or a future (run). It needs only the client's `Ui` in
   scope (`use crate::prelude::*;` in another module), never the
   `<Cell>Calls` trait. A view's call shows at once; commits
   from effects, schedules and other threads reach the views at most once
@@ -390,7 +392,7 @@ markup without a build.
 
 | Handler | Gets | Typical |
 |---|---|---|
-| `onclick`, `ondoubleclick`, `oncontextmenu` | `MouseEvent` | `move \|_\| _ = act!(save())` |
+| `onclick`, `ondoubleclick`, `oncontextmenu` | `MouseEvent` | `move \|_\| act!(save())` |
 | `oninput`, `onchange` | `FormEvent`: `e.value()`, `e.checked()` | a field |
 | `onsubmit` | `FormEvent` | `e.prevent_default()`, then the call |
 | `onkeydown`, `onkeyup` | `KeyboardEvent`: `e.key()`, `e.modifiers()` | a field's Enter |
@@ -699,7 +701,7 @@ fn App() -> View {
     let saved = part(|d| &d.saved);
     rsx! {
         aio::kit::ConnectionStatus { status: status.get() }
-        button { "data-t": "save", r#type: "button", disabled: busy.get() > 0, onclick: move |_| _ = act!(save()),
+        button { "data-t": "save", r#type: "button", disabled: busy.get() > 0, onclick: move |_| act!(save()),
             if busy.get() > 0 { "Saving…" } else { "Save" }
         }
         p { "data-t": "saved", "{saved}" }

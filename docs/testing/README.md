@@ -181,7 +181,7 @@ fn App() -> View {
     let n = part(|c| &c.count);
     rsx! {
         h1 { "data-t": "count", "{n}" }
-        button { onclick: move |_| _ = act!(add(1)), "Add" }
+        button { onclick: move |_| act!(add(1)), "Add" }
     }
 }
 

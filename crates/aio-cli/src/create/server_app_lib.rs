@@ -38,9 +38,9 @@ pub fn App() -> View {
         style { {aio::use_css!(aio::ui::scheme(), &theme; "assets/style.css")} }
         main { class: "container",
             h1 { "data-t": "count", "{n}" }
-            button { class: aio::ui::btn("primary"), onclick: move |_| _ = act!(add(1)), "Add" }
-            button { class: aio::ui::btn("ghost"), onclick: move |_| _ = act!(add(-1)), "Subtract" }
-            button { class: aio::ui::btn("ghost"), disabled: n.get() == 0, onclick: move |_| _ = act!(reset()), "Reset" }
+            button { class: aio::ui::btn("primary"), onclick: move |_| act!(add(1)), "Add" }
+            button { class: aio::ui::btn("ghost"), onclick: move |_| act!(add(-1)), "Subtract" }
+            button { class: aio::ui::btn("ghost"), disabled: n.get() == 0, onclick: move |_| act!(reset()), "Reset" }
         }
     }
 }

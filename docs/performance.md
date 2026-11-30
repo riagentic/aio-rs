@@ -657,7 +657,7 @@ fn Label() -> View {
 #[component]
 fn Count() -> View {
     let n = part(|c| &c.n);
-    rsx! { button { "data-t": "inc", r#type: "button", onclick: move |_| _ = act!(inc()), "{n}" } }
+    rsx! { button { "data-t": "inc", r#type: "button", onclick: move |_| act!(inc()), "{n}" } }
 }
 
 #[component]
