@@ -229,6 +229,13 @@ only costs time: the next boot replays more of the log. A kill (SIGKILL,
 power loss) loses at most a `#[coalesce]` run still held (100 ms); every
 other acknowledged call is in the log.
 
+**The WAL** (`state.db-wal`, where commits land first) is copied into the
+file by a thread of its own every 1000 pages (4 MB), off the calls. Once
+the calls pause for a second it is cut to nothing; when it starts over it
+keeps at most 4 MB. Under calls without a pause, a disk that can't sync as
+fast as they write would let it grow by every call: past 64 MB the call
+that crosses it waits for the copy instead, which bounds it there.
+
 **Boot**, for each persist cell, in order:
 
 1. One boot at a time per process; the store's folder is the app's own

@@ -705,6 +705,39 @@ fn a_store_deleted_or_replaced_while_running_refuses_writes() {
     assert!(h2.add("two").unwrap_err().why.contains("deleted or replaced"));
 }
 
+#[cell(persist)]
+pub struct Tally {
+    n: u64,
+}
+
+#[methods]
+impl Tally {
+    pub fn bump(&mut self) {
+        self.n += 1;
+    }
+}
+
+/// Once the calls pause, the WAL is cut to nothing: it is not kept at its
+/// high-water mark (tens of MB after a burst) until the store closes.
+#[test]
+fn the_wal_is_cut_once_the_calls_pause() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("state.db");
+    let h = Handle::<Tally>::open(&p).unwrap();
+    // Past a checkpoint's 1000 pages.
+    for _ in 0..2_000 {
+        h.bump().unwrap();
+    }
+    let wal = || std::fs::metadata(d.path().join("state.db-wal")).map_or(0, |m| m.len());
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while wal() > 0 && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert_eq!(wal(), 0, "the WAL after a pause");
+    h.bump().unwrap();
+    assert_eq!(h.state().n, 2_001);
+}
+
 #[test]
 fn a_call_returns_only_once_its_event_is_in_the_log_file() {
     let d = tempfile::tempdir().unwrap();

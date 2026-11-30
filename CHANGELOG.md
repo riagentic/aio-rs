@@ -617,6 +617,15 @@ version may break things.
 
 ### Fixed
 
+- A store's WAL grew by every call under calls without a pause (40 000
+  one-number calls: 40-345 MB, varying with the disk) and stayed at its
+  high-water mark until the store closed: the checkpoint thread's disk
+  sync could not end while the WAL kept growing, and a commit's own try
+  found it busy. A commit past 64 MB now waits its turn and checkpoints
+  (the WAL starts over: at most 64 MB), the WAL is cut to nothing after a
+  second without calls, and it keeps at most 4 MB when it starts over
+  (`journal_size_limit`).
+
 - `ax start` (and `restart`, `watch`) built the app without its build
   steps, so it started a stale page bundle: an edit under an island's
   sources never showed. `ax test` ran only the `[build.islands]` steps.
