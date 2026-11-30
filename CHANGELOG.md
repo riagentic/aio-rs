@@ -676,6 +676,9 @@ version may break things.
   resort. The WAL is cut to nothing after a second without calls, and it
   keeps at most 4 MB when it starts over (`journal_size_limit`).
 
+- A download's progress said a file under 1 MB was "0 MB": `ax build`
+  fetching the AppImage runtime printed `runtime-x86_64: 10% of 0 MB`.
+  It says `923 KB` now, and tenths of a MB below 10 MB.
 - `ax start` (and `restart`, `watch`) built the app without its build
   steps, so it started a stale page bundle: an edit under an island's
   sources never showed. `ax test` ran only the `[build.islands]` steps.

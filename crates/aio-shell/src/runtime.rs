@@ -438,7 +438,7 @@ impl Fetch {
                         }
                         if let Some(t) = total.filter(|t| got * 10 / t > said) {
                             said = got * 10 / t;
-                            eprintln!("INFO  [aio] {name}: {}% of {} MB", said * 10, t >> 20);
+                            eprintln!("INFO  [aio] {name}: {}% of {}", said * 10, amount(t));
                         }
                     }
                 }
@@ -456,12 +456,22 @@ impl Fetch {
             if idle >= TRIES {
                 return Err(io::Error::new(e.kind(), format!("{e} ({TRIES} tries in a row brought nothing)")));
             }
-            eprintln!("WARN  [aio] {e}; asking again from {} MB", got >> 20);
+            eprintln!("WARN  [aio] {e}; asking again from {}", amount(got));
             // A host that brought nothing is given a little longer each time.
             std::thread::sleep(pause * idle);
         }
         f.sync_all()?;
         Ok(aio::sha256::hex(&hash.finalize()))
+    }
+}
+
+/// `n` bytes as a download's progress says them (pure): whole MB from
+/// 10 MB, tenths below, KB under 1 MB (an AppImage runtime is 923 KB).
+fn amount(n: u64) -> String {
+    match n {
+        n if n >= 10 << 20 => format!("{} MB", n >> 20),
+        n if n >= 1 << 20 => format!("{:.1} MB", n as f64 / f64::from(1 << 20)),
+        n => format!("{} KB", n.div_ceil(1024)),
     }
 }
 
@@ -1464,6 +1474,16 @@ mod tests {
         .unwrap_err();
         assert_eq!((e.0.kind(), asked), (io::ErrorKind::Interrupted, 3));
         assert!(!dir.exists());
+    }
+
+    #[test]
+    fn a_downloads_progress_names_a_small_files_size() {
+        // ax build's AppImage runtime was "10% of 0 MB".
+        assert_eq!(amount(944_632), "923 KB");
+        assert_eq!(amount(1), "1 KB");
+        assert_eq!(amount(1 << 20), "1.0 MB");
+        assert_eq!(amount(5 * (1 << 20) + (1 << 19)), "5.5 MB");
+        assert_eq!(amount(115_343_360), "110 MB");
     }
 
     #[test]
