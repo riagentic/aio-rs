@@ -9,6 +9,7 @@
 //! `AIO_TEST_JOBS`) runs n side by side, each one's output shown whole as
 //! it ends, and opens at most n UI tests' pages at once on the machine.
 use std::io::BufRead;
+use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
 /// The name the app's package gives aio (`aio = { package = "aio-rs" }`).
@@ -62,11 +63,12 @@ pub fn tail(filter: Option<&str>, pass: &[&str]) -> Vec<String> {
 }
 
 /// The target selections that run each of the packages' test targets
-/// by itself (pure): each one `cargo test` runs (`test = true`: a
-/// library, binaries, integration tests), and the libraries' doc tests.
+/// by itself (pure but for `docs`): each one `cargo test` runs (`test =
+/// true`: a library, binaries, integration tests), and the libraries' doc
+/// tests when `docs` says its source (the lib's `src_path`) may have one.
 /// Each is run with every package selected, as the build was: cargo then
 /// unifies the same features and builds nothing again.
-pub fn targets(meta: &serde_json::Value, pkgs: &[String]) -> Vec<Vec<String>> {
+pub fn targets(meta: &serde_json::Value, pkgs: &[String], docs: &dyn Fn(&Path) -> bool) -> Vec<Vec<String>> {
     let mut out: Vec<Vec<String>> = Vec::new();
     let mut add = |t: Vec<String>| {
         if !out.contains(&t) {
@@ -86,11 +88,37 @@ pub fn targets(meta: &serde_json::Value, pkgs: &[String]) -> Vec<Vec<String>> {
         if t["test"] == true {
             add(flag);
         }
-        if lib && t["doctest"] == true {
+        if lib && t["doctest"] == true && docs(Path::new(t["src_path"].as_str().unwrap_or_default())) {
             add(vec!["--doc".into()]);
         }
     }
     out
+}
+
+/// Whether Rust source `text` may hold a doc test (pure): a code fence, or
+/// a `doc = …` attribute (an included README, a macro's docs). Without
+/// one, rustdoc's pass over the crate finds none: 0.1 s of every warm `ax
+/// test` of the template saved.
+pub fn may_doctest(text: &str) -> bool {
+    text.contains("```") || text.contains("doc = ") || text.contains("doc=")
+}
+
+/// [`may_doctest`] for any `.rs` file in the folder of the library at
+/// `lib` (its `src_path`), or in a folder under it.
+pub fn has_docs(lib: &Path) -> bool {
+    fn any(d: &Path) -> bool {
+        std::fs::read_dir(d).into_iter().flatten().flatten().any(|e| {
+            let p = e.path();
+            match p.is_dir() {
+                true => any(&p),
+                false => {
+                    p.extension().is_some_and(|x| x == "rs")
+                        && std::fs::read_to_string(&p).is_ok_and(|t| may_doctest(&t))
+                }
+            }
+        })
+    }
+    lib.parent().is_none_or(any)
 }
 
 /// How many test binaries run at once (and pages open on the machine),
@@ -233,7 +261,7 @@ pub fn run(
     env.extend(scheme.map(|s| ("AIO_TEST_VIDEO_SCHEME", s.to_string())));
     // Each target as `cargo test` runs it: its folder, its variables.
     let features = video.map_or(vec![], |_| vec!["--features".to_string(), format!("{aio}/video")]);
-    let runs = targets(&meta, &all).into_iter().map(|t| {
+    let runs = targets(&meta, &all, &has_docs).into_iter().map(|t| {
         [args(&all, &aio, None, false), t, features.clone(), crate::dev::layout(), tail(filter, pass)].concat()
     });
     let runs: Vec<_> = runs.collect();
@@ -301,15 +329,33 @@ mod tests {
     /// example or a bench that isn't a test.
     #[test]
     fn each_test_target_runs_by_itself() {
-        let t = |kind: &str, name: &str, test: bool| json!({ "kind": [kind], "name": name, "test": test, "doctest": kind == "lib" });
+        let t = |kind: &str, name: &str, test: bool| json!({ "kind": [kind], "name": name, "test": test, "doctest": kind == "lib", "src_path": format!("/w/{name}/src/lib.rs") });
         let meta = json!({ "packages": [
             { "name": "notes", "targets": [t("lib", "notes", true), t("test", "ui", true), t("custom-build", "build-script-build", false), t("example", "demo", false), t("bench", "speed", false)] },
             { "name": "notes-app", "targets": [t("bin", "notes-app", true)] },
             { "name": "other", "targets": [t("lib", "other", true)] },
         ]});
-        let got = targets(&meta, &["notes-app".into(), "notes".into()]);
+        let got = targets(&meta, &["notes-app".into(), "notes".into()], &|_| true);
         let want: Vec<Vec<&str>> = vec![vec!["--lib"], vec!["--doc"], vec!["--test", "ui"], vec!["--bin", "notes-app"]];
         assert_eq!(got, want);
+        // A library whose source has no doc test: rustdoc isn't run for nothing.
+        let got = targets(&meta, &["notes".into()], &|lib| lib != Path::new("/w/notes/src/lib.rs"));
+        assert_eq!(got, [vec!["--lib"], vec!["--test", "ui"]]);
+    }
+
+    #[test]
+    fn only_source_that_may_hold_a_doc_test_runs_rustdoc() {
+        assert!(!may_doctest("/// Adds one.\nfn add() {}\n#[doc(hidden)]\npub mod x {}\n"));
+        assert!(may_doctest("/// ```\n/// assert!(true);\n/// ```\nfn f() {}\n"));
+        assert!(may_doctest("#![doc = include_str!(\"../README.md\")]\n"));
+        assert!(may_doctest("#[doc=concat!(\"x\")]\n"));
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(d.path().join("src/ui")).unwrap();
+        std::fs::write(d.path().join("src/lib.rs"), "mod ui;\n").unwrap();
+        std::fs::write(d.path().join("src/ui/mod.rs"), "//! UI.\n").unwrap();
+        assert!(!has_docs(&d.path().join("src/lib.rs")));
+        std::fs::write(d.path().join("src/ui/mod.rs"), "/// ```\n/// x();\n/// ```\n").unwrap();
+        assert!(has_docs(&d.path().join("src/lib.rs")), "found in a module's folder");
     }
 
     #[test]

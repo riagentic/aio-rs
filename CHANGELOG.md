@@ -596,6 +596,9 @@ version may break things.
   made before is kept (the installs need it), and each release build
   says what it costs, with the fix while the app has no users yet
   ([signing](docs/build/targets.md#identity-and-signing)).
+- `ax test` runs a library's doc tests only when its source may hold one
+  (a code fence or a `doc = …` attribute): rustdoc's pass over a crate
+  with none took 0.11 s of each warm run of the template's tests.
 - An `ax build` that takes 15 s or more (the template's fat-LTO release
   after a one-line edit: 30 s) names `ax build --quick`, a release to try
   in ~2 s after an edit; `ax agent` says it too. The release profile
