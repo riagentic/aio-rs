@@ -2798,35 +2798,54 @@ async fn views(w: &mut Sock, wait: Duration) -> Vec<serde_json::Value> {
     got
 }
 
+/// The next view a link is sent (a minute at most: a failure, never a
+/// measure; what is held for a window of an hour never comes).
+async fn next_view(w: &mut Sock) -> serde_json::Value {
+    // One deadline: the server's pings come between views.
+    let until = tokio::time::Instant::now() + Duration::from_secs(60);
+    loop {
+        let m = tokio::time::timeout_at(until, w.next()).await.expect("a view").unwrap().unwrap();
+        if let Message::Text(t) = m {
+            let v: serde_json::Value = serde_json::from_str(&t).unwrap();
+            if matches!(v["t"].as_str(), Some("state" | "patch")) {
+                return v;
+            }
+        }
+    }
+}
+
+/// Nothing here is a measure of time: a window of an hour holds what it
+/// holds past the test, and each change is waited for before the next.
 #[tokio::test(flavor = "multi_thread")]
 async fn background_changes_are_paced_and_a_persons_go_at_once() {
-    let (h, addr) =
-        limited(aio::sync::Limits { sync_interval: Duration::from_millis(200), ..Default::default() }).await;
+    let hour = Duration::from_secs(3600);
+    let (h, addr) = limited(aio::sync::Limits { sync_interval: hour, ..Default::default() }).await;
     let (mut w, _) = raw_link(&addr).await;
-    // A schedule's burst: the first at once, the rest folded into one patch.
+    // A schedule's burst: the first at once, the rest held for the window.
     let tick = h.by(By::Schedule("tick".into()));
     for i in 0..20 {
         tick.add(format!("t{i}")).unwrap();
     }
-    let got = views(&mut w, Duration::from_millis(600)).await;
-    assert!((1..=3).contains(&got.len()), "{} views for 20 changes", got.len());
-    assert_eq!(got.last().unwrap()["seq"], h.snapshot().0);
-    // A person's changes skip the window, each one.
+    let first = next_view(&mut w).await;
+    assert!(first["seq"].as_u64().unwrap() >= 1);
+    // A person's change skips the window, and takes what it held along:
+    // the next view is the whole state, 20 ticks and it.
     let ana = h.by(By::User("ana".into()));
-    for i in 0..5 {
+    ana.add("a0".into()).unwrap();
+    assert_eq!(next_view(&mut w).await["seq"], h.snapshot().0, "one view for the held ticks and the person's");
+    // Each of a person's changes goes at once, each in a view of its own.
+    for i in 1..5 {
         ana.add(format!("a{i}")).unwrap();
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert_eq!(next_view(&mut w).await["seq"], h.snapshot().0);
     }
-    assert_eq!(views(&mut w, Duration::from_millis(300)).await.len(), 5);
-    // 0: every change at once.
+    // 0: every change at once, a schedule's too (a window would hold them).
     let (h, addr) = limited(aio::sync::Limits { sync_interval: Duration::ZERO, ..Default::default() }).await;
     let (mut w, _) = raw_link(&addr).await;
     let tick = h.by(By::Schedule("tick".into()));
     for i in 0..10 {
         tick.add(format!("t{i}")).unwrap();
-        tokio::time::sleep(Duration::from_millis(10)).await;
+        assert_eq!(next_view(&mut w).await["seq"], h.snapshot().0);
     }
-    assert_eq!(views(&mut w, Duration::from_millis(300)).await.len(), 10);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -3427,15 +3446,38 @@ async fn a_frame_past_the_limit_is_refused_before_it_is_read() {
 
 /// A call's round trip is the network's, not Nagle's: the server's small
 /// answers go at once instead of waiting for the client's delayed ACK
-/// (40 ms each on Linux).
+/// (40 ms each on Linux). Its socket says so, `TCP_NODELAY`, whatever a
+/// loaded machine does to the time a call takes.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_call_s_round_trip_is_never_held_for_an_ack() {
     let (_h, addr) = server().await;
-    let link = aio::sync::Link { addr, token: "secret".into(), root: None };
+    let link = aio::sync::Link { addr: addr.clone(), token: "secret".into(), root: None };
     let mut tool = aio::sync::Live::connect(&link, "board", "me").await.unwrap();
-    let t = std::time::Instant::now();
-    for i in 0..20 {
-        tool.call("add", serde_json::json!([format!("n{i}")])).await.unwrap();
-    }
-    assert!(t.elapsed() < Duration::from_millis(400), "20 calls took {:?}", t.elapsed());
+    tool.call("add", serde_json::json!(["n"])).await.unwrap();
+    // The server's end of the link: a socket of this process at `addr`, connected.
+    let at: std::net::SocketAddr = addr.parse().unwrap();
+    let ends: Vec<bool> = sockets()
+        .filter_map(|s| (s.local_addr().ok()? == at && s.peer_addr().is_ok()).then(|| s.nodelay().ok()).flatten())
+        .collect();
+    assert!(!ends.is_empty() && ends.iter().all(|&n| n), "the server's ends, TCP_NODELAY: {ends:?}");
+}
+
+/// This process's TCP sockets, looked at, never closed: each descriptor
+/// (a socket handle, on Windows) tried. One that isn't a TCP socket, or
+/// is closed meanwhile, fails the reads made of it.
+fn sockets() -> impl Iterator<Item = std::mem::ManuallyDrop<std::net::TcpStream>> {
+    #[cfg(unix)]
+    let all = (0..4096).map(|fd| {
+        use std::os::fd::FromRawFd;
+        // SAFETY: only read (addresses, an option), never closed: ManuallyDrop
+        // leaves the descriptor its owner's.
+        std::mem::ManuallyDrop::new(unsafe { std::net::TcpStream::from_raw_fd(fd) })
+    });
+    #[cfg(windows)]
+    let all = (1..1 << 16).map(|h| {
+        use std::os::windows::io::FromRawSocket;
+        // SAFETY: as on unix; a handle that isn't a socket fails the reads.
+        std::mem::ManuallyDrop::new(unsafe { std::net::TcpStream::from_raw_socket(h * 4) })
+    });
+    all
 }
