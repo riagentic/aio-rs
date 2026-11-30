@@ -735,8 +735,51 @@ const MOVED: &[(&str, &str)] = &[
     ("publish", "ax release <app> [--channel c] [--dir d] [--notes t] [--key file] [--app-version v]"),
     ("migrate", "ax lint <app> --from <version> [--tests]: what a newer aio-rs retired that the app still uses"),
     ("link", "ax pin <app> <dir>: the app's aio-rs from that checkout (ax pin <app> <version>: a release)"),
+    (
+        "port",
+        "an aio app moves to aio-rs by the migration guide (docs/migration/README.md: verb by verb, \
+         construct by construct); its state.db stays: [app] port_of (docs/migration/data.md)",
+    ),
+    ("am", "ax upgrade: this ax from its latest release; ax uninstall: ax and what it installed"),
     ("new", "ax create <name> [--template t]: a new app in ./<name> (ax help create)"),
     ("init", "ax create <name> [--template t]: a new app in ./<name> (ax help create)"),
+];
+
+/// aio's flags that ax spells otherwise, by verb, and the ax form an
+/// unknown one names instead of the nearest spelling.
+const AIO_FLAGS: &[(&str, &str, &str)] = &[
+    ("logs", "--lines", "--last N"),
+    ("errors", "--lines", "--last N"),
+    ("timeline", "--lines", "--last N"),
+    ("logs", "--filter", "a word: ax logs <app> <word>"),
+    ("state", "--offline", "none: a stopped app's state is read from its store"),
+    ("state", "--wait", "--watch: a line now and after each change"),
+    (
+        "state",
+        "--prod",
+        "none: a release build's door (ax start, an installed app) answers as a client; --as <user>: one user's view",
+    ),
+    ("state", "--ui", "--as <user>: what that user's client is shown; ax surface <app>: the window's"),
+    ("create", "--client", "--template app|cli|service, --target a,b"),
+    ("create", "--mirror", "--aio <dir>: an aio-rs checkout"),
+    ("create", "--jsr", "none: aio-rs comes from git at a release (--aio-version v)"),
+    ("ui", "--client", "--browser or --window"),
+    ("build", "--all-platforms", "--platforms all"),
+    ("backup", "--force", "none: a backup is safe while the app runs"),
+    ("preview", "--export", "a word: ax preview <app> <component>"),
+    ("preview", "--props", "a word: ax preview <app> <component> <props>"),
+    ("surface", "--path", "a word: ax surface <app> <path>"),
+    ("shot", "--out", "a word: ax shot <app> <file>"),
+    (
+        "kill",
+        "--port",
+        "ax kill <app>, or --stale: an app's orphans; a port's holder is the OS's to name (ss, lsof, netstat)",
+    ),
+    ("cost", "--cell", "a word: ax cost <app> <cell>"),
+    ("agent", "--task", "a word: ax agent <section>"),
+    ("pin", "--latest", "a word: ax pin <app> latest"),
+    ("lab", "--version", "--os-version v"),
+    ("tables", "--tables", "none: ax tables <app> lists them, as ax sql <app> --tables"),
 ];
 
 /// Other spellings of a verb: these words, then this flag, read as that
@@ -952,7 +995,9 @@ fn read_one(args: &[String], here: &dyn Fn() -> Result<String, String>) -> Resul
     if let Some((_, to)) = MOVED.iter().find(|(m, _)| *m == first) {
         return Err((*to).into());
     }
-    if matches!(first, "--version" | "-V") || (asked(&["--version", "-V"]) && first != "dev") {
+    // An aio flag of this verb that ax takes for its own (`lab --version`): named, not run.
+    let aios = |f: &str| AIO_FLAGS.iter().any(|(v, a, _)| *v == first && *a == f);
+    if matches!(first, "--version" | "-V") || (asked(&["--version", "-V"]) && first != "dev" && !aios("--version")) {
         return Ok(Ask::Say(version()));
     }
     if matches!(first, "--help" | "-h") {
@@ -1019,11 +1064,14 @@ fn read_one(args: &[String], here: &dyn Fn() -> Result<String, String>) -> Resul
         }
         let valued = match s.flags.iter().find(|(f, _)| *f == name) {
             Some((_, valued)) => *valued,
-            None => match global(name) {
+            None => match global(name).filter(|_| !aios(name)) {
                 Some(valued) => valued,
                 None => {
                     let pool = s.flags.iter().map(|(f, _)| *f).chain(GLOBAL.iter().filter_map(|g| g.split(' ').next()));
-                    let hint = aio::cli::near(name, pool).map_or(String::new(), |n| format!(" (did you mean {n}?)"));
+                    let hint = match AIO_FLAGS.iter().find(|(v, f, _)| *v == verb.name && *f == name) {
+                        Some((.., ax)) => format!(" (aio's; ax: {ax})"),
+                        None => aio::cli::near(name, pool).map_or(String::new(), |n| format!(" (did you mean {n}?)")),
+                    };
                     let own: Vec<_> = s.flags.iter().map(|(f, _)| *f).collect();
                     let takes = if own.is_empty() { "no flags of its own".into() } else { own.join(" ") };
                     return Err(format!(
@@ -1147,6 +1195,27 @@ mod tests {
         // A one-dash flag is a typo too; a negative number is a word.
         assert!(r("state app notes -w").unwrap_err().contains("unknown flag -w"));
         assert_eq!(run("call app c m -3 -x"), ["call", "--", "app", "c", "m", "-3", "-x"]);
+        // aio's own flag names: the ax form, not the nearest spelling.
+        for (line, ax) in [
+            ("logs app --lines 5", "unknown flag --lines (aio's; ax: --last N)"),
+            ("errors app --lines=5", "--last N"),
+            ("logs app --filter x", "ax logs <app> <word>"),
+            ("state app notes --offline", "read from its store"),
+            ("state app notes --prod", "--as <user>"),
+            ("build app --all-platforms", "--platforms all"),
+            ("shot app --out a.png", "ax shot <app> <file>"),
+            ("cost app --cell notes", "ax cost <app> <cell>"),
+            ("pin app --latest", "ax pin <app> latest"),
+            ("agent --task ui", "ax agent <section>"),
+            ("tables app --tables", "ax tables <app> lists them"),
+        ] {
+            assert!(r(line).unwrap_err().contains(ax), "{line}: {:?}", r(line));
+        }
+        // Every row names a verb there is, and a flag it hasn't.
+        for (v, f, _) in AIO_FLAGS {
+            let verb = find(v).unwrap_or_else(|| panic!("{v}"));
+            assert!(!shape(verb.usage).flags.iter().any(|(n, _)| n == f), "{v} {f}");
+        }
         // Unknown command: did you mean.
         assert!(r("evnts app").unwrap_err().contains("did you mean events?"));
         assert!(r("dispatch notes:set x").unwrap_err().contains("ax call"));
@@ -1166,6 +1235,7 @@ mod tests {
             ("dispatch", "call"),
             ("fix", "pin"),
             ("theme", "theme adopt"),
+            ("am", "upgrade"),
         ] {
             let e = r(&format!("{am} app")).unwrap_err();
             assert!(e.contains(&format!("ax {ax}")) && find(ax).is_some(), "{am}: {e}");
@@ -1175,6 +1245,8 @@ mod tests {
             "a verb now"
         );
         assert!(r("publish app").unwrap_err().starts_with("ax release <app>"));
+        // Not the nearest spelling (`cost`): where moving an aio app is said.
+        assert!(r("port ../notes").unwrap_err().contains("docs/migration/README.md"));
         // cargo's and the scaffolders' word for a new app: not `dev`, the nearest spelling.
         for new in ["new notes", "init notes"] {
             assert!(r(new).unwrap_err().starts_with("ax create <name>"), "{new}");
@@ -1275,7 +1347,8 @@ mod tests {
             run("surface app --component row --depth 1 --full")[..5],
             ["surface", "--component", "row", "--depth", "1"]
         );
-        assert!(r("lab app linux --version 2").is_ok_and(|a| matches!(a, Ask::Say(_))), "--version stays ax's own");
+        assert!(r("lab app linux --version 2").unwrap_err().contains("(aio's; ax: --os-version v)"), "aio's, named");
+        assert_eq!(said("logs app --version"), version(), "--version stays ax's own elsewhere");
         assert_eq!(run("lab app windows --boot --os-version 10")[..4], ["lab", "--boot", "--os-version", "10"]);
     }
 

@@ -134,6 +134,16 @@ version may break things.
   scripts/proof` marks a row BEHIND once its target's files changed
   after it, and says how to prove each target with no row yet
   ([when to use aio-rs](docs/basics/when.md#how-proven-each-part-is)).
+- `ax` names the `ax` form of an `am` flag it spells otherwise, not the
+  nearest spelling: `logs <app> --lines 5` says `unknown flag --lines
+  (aio's; ax: --last N)`. One table holds them: `--lines`, `logs
+  --filter`, `state --offline`/`--prod`/`--ui`/`--wait`, `create
+  --client`/`--mirror`/`--jsr`, `ui --client`, `build --all-platforms`,
+  `backup --force`, `preview --export`/`--props`, `surface --path`, `shot
+  --out`, `cost --cell`, `agent --task`, `pin --latest`, `lab --version`,
+  `tables --tables`.
+  The verb `port` points at the migration guide (it was "did you mean
+  cost?"), `am` at `ax upgrade` and `ax uninstall`.
 - `AIORT_ELECTRON_ARGS` takes `--disable-gpu-vsync` and
   `--disable-frame-rate-limit`: a 3D page's frames as fast as the GPU
   draws them, to measure it (the limit is what paces

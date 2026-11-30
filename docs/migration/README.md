@@ -380,6 +380,16 @@ byte-identical with `aio::compat::js`, where Rust's `{:.1}` would differ
 | `upgrade <app>` | `ax install <app>`; `ax update <app>` for a signed release |
 | `upgrade` (am itself), `uninstall` | rebuild or remove `ax` the way it was installed ([setup](../basics/setup.md)) |
 
+`am` flags `ax` spells otherwise: `--lines N` is `--last N`; `logs
+--filter x`, `surface --path p`, `shot --out f`, `cost --cell c`,
+`preview --export C --props P` and `agent --task t` are words (`ax logs
+<app> x`); `build --all-platforms` is `--platforms all`; `pin --latest` is
+`ax pin <app> latest`; `create --mirror` is `--aio <dir>`; `state
+--offline` and `--prod` need nothing (a stopped app's state is read from
+its store, a release build's as a dev one's), `--ui` is `--as <user>`.
+Typed from habit, each is refused with its `ax` form ([how the command
+line is read](../clients/ax.md#how-the-command-line-is-read)).
+
 `ax` has these without an `am` twin: `keygen`, `release`, `update`, `smoke`,
 `install`, `lint`, `test`, `events`, `call`, `components`, `adopt`,
 `import`, `runtime`, `setup`.

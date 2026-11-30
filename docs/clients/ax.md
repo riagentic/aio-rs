@@ -133,9 +133,19 @@ is refused with exit 2 and the right usage, never guessed or dropped:
   `ax build`, `watch` `ax dev`, `actions` `ax events`, `client` `ax
   components`, `migrate` `ax lint --from`, `link` `ax pin <app> <dir>`,
   `dispatch` `ax call`, a bare `theme` `ax theme adopt`; cargo's `new`
-  (and `init`) `ax create`. `check` is `ax
+  (and `init`) `ax create`; `port` the migration guide; `am` (aio's
+  self-update) `ax upgrade`. `check` is `ax
   check`: aio's static checks, and the rest of what CI runs; `where` is
   `ax where`.
+- An `am` flag that `ax` spells otherwise is refused with the `ax` form,
+  not the nearest spelling: `logs: unknown flag --lines (aio's; ax: --last
+  N)`. So are `--lines` of `errors` and `timeline`, `logs --filter` (a
+  word), `state --offline`, `--prod`, `--ui` and `--wait`, `create
+  --client`, `--mirror` and `--jsr`, `ui --client`, `build
+  --all-platforms` (`--platforms all`), `backup --force`, `preview
+  --export` and `--props`, `surface --path`, `shot --out`, `cost --cell`,
+  `agent --task`, `pin --latest` (`ax pin <app> latest`), `lab --version`
+  (`--os-version`) and `tables --tables`.
 
 ### Output and exit codes
 
