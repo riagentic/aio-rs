@@ -1192,6 +1192,14 @@ version may break things.
   (`CARGO_TRIM_PATHS_*` is set to none for every build script) and a
   `CFLAGS` prefix map would rerun every C build on another machine;
   MSVC has none.
+- Linux: the first start's "Getting ready" window and its Retry / Quit
+  question are drawn by the app itself over GTK 3, as aio draws them: a
+  bold heading, the app's colours on the bar and the buttons, Cancel its
+  one button, centred on the app's window, grouped under the app's icon.
+  They were zenity's, with a dead, greyed-out OK button and zenity's
+  icon, and a desktop without zenity or yad (KDE, a minimal install) got
+  a browser page instead. zenity, yad, then the page, only where GTK
+  can't draw, said once in the log. The template's binary grows ~40 KB.
 - `ax build --web` on Windows shipped the machine's cargo folder (the
   user's name) in its module, and refused it: cargo passes a crate with
   many features (web-sys) to rustc as a response file (`@file`), and ax

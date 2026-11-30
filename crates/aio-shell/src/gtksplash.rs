@@ -7,15 +7,20 @@
 //! entry, where the app's window will open, never takes focus; the image at
 //! its point size (`@2x` halved) or fitted to `size`, the text and the bar
 //! placed as Windows and macOS place them ([`crate::presplash::frame`]), in
-//! the splash's font and colours; a ✕ cancels a download.
+//! the splash's font and colours; a ✕ cancels a download. The same thread
+//! draws the first start's download window and its Retry / Quit question
+//! ([`dialog`], aio's `gtkProgress` and `gtkAsk`) for every app, a splash
+//! or none: titled, in the app's colours, over its window.
 //!
 //! GTK is touched from one thread only, for the process's life: it starts
 //! once (GTK initialises once per process) and draws one window at a time.
 //! The library is never closed: GTK leaves threads and callbacks running
 //! its code after its window is gone (aio measured the segfault).
-use crate::presplash::{Open, Status, fit_rect, frame, origin, rounded_rows};
+use crate::firstrun::Status;
+#[cfg(any(test, feature = "native-splash"))]
+use crate::presplash::{Open, fit_rect, frame, origin, rounded_rows};
 use std::ffi::{CString, c_char, c_int, c_void};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -34,17 +39,28 @@ macro_rules! gtk_fns {
             /// signature written here.
             unsafe fn load(h: P) -> Result<Self, String> {
                 Ok(Self { $($name: {
-                    // SAFETY: `h` is a live dlopen handle (`load`'s contract) and the name a NUL-terminated literal.
-                    let p = unsafe { libc::dlsym(h, concat!(stringify!($name), "\0").as_ptr().cast()) };
-                    if p.is_null() {
-                        return Err(format!("libgtk-3.so.0 has no {}", stringify!($name)));
-                    }
+                    // SAFETY: `h` is a live dlopen handle (`load`'s contract).
+                    let p = unsafe { sym(h, concat!(stringify!($name), "\0")) }?;
                     // SAFETY: `p` is the non-null address of the C function named, whose signature is the one written (`load`'s contract); fn pointers and data pointers have one size here.
                     unsafe { std::mem::transmute::<P, unsafe extern "C" fn($($a),*) $(-> $r)?>(p) }
                 },)* })
             }
         }
     };
+}
+
+/// `name` (NUL-terminated) in the library `h`, or why not: one copy of
+/// the lookup for every symbol.
+///
+/// # Safety
+/// `h` is a live `dlopen` handle.
+unsafe fn sym(h: P, name: &str) -> Result<P, String> {
+    // SAFETY: `h` is live (the contract) and `name` ends in NUL.
+    let p = unsafe { libc::dlsym(h, name.as_ptr().cast()) };
+    match p.is_null() {
+        true => Err(format!("libgtk-3.so.0 has no {}", name.trim_end_matches('\0'))),
+        false => Ok(p),
+    }
 }
 
 gtk_fns! {
@@ -122,15 +138,46 @@ gtk_fns! {
     g_object_unref: fn(P);
     g_free: fn(P);
     g_signal_connect_data: fn(P, S, P, P, P, c_int) -> u64;
+    g_set_prgname: fn(S);
+    gtk_window_set_icon_from_file: fn(P, S, P) -> c_int;
+    gtk_container_set_border_width: fn(P, u32);
+    gtk_box_pack_start: fn(P, P, c_int, c_int, u32);
+    gtk_widget_set_halign: fn(P, c_int);
+    gtk_widget_grab_focus: fn(P);
+    gtk_widget_get_preferred_size: fn(P, *mut [c_int; 2], *mut [c_int; 2]);
+    gtk_label_set_line_wrap: fn(P, c_int);
+    gtk_label_set_max_width_chars: fn(P, c_int);
+    gtk_progress_bar_new: fn() -> P;
+    gtk_progress_bar_set_fraction: fn(P, f64);
+    gtk_progress_bar_pulse: fn(P);
+}
+
+/// A dialog: the download window (`heading` set: it, the detail `text`
+/// under it, a bar, and `buttons`, its Cancel) or the question (the
+/// message `text` and `buttons`, left to right, the last one focused), in
+/// `colors` (`[light, dark]`, each background, text, bar, track), centred
+/// on `at` (the app's window's middle; none: the screen's), wearing `icon`.
+pub(crate) struct Dialog {
+    pub(crate) title: String,
+    pub(crate) heading: Option<String>,
+    pub(crate) text: String,
+    pub(crate) buttons: Vec<String>,
+    pub(crate) colors: [[String; 4]; 2],
+    pub(crate) at: Option<(i32, i32)>,
+    pub(crate) icon: Option<std::path::PathBuf>,
 }
 
 enum Cmd {
+    #[cfg(any(test, feature = "native-splash"))]
     Open(Box<Open>, Arc<Mutex<Status>>),
+    Dialog(Box<Dialog>, Arc<Mutex<Status>>),
     Update(Option<u64>, String),
+    #[cfg(any(test, feature = "native-splash"))]
     Move([i32; 4]),
-    /// Clicks the ✕ through GTK's own "clicked" signal (tests: no pointer).
+    /// Clicks the ✕ (`None`) or a dialog's button through GTK's own
+    /// "clicked" signal (tests: no pointer).
     #[cfg(test)]
-    Click,
+    Click(Option<usize>),
     /// Fades out over this many ms, then goes.
     Close(u64, SyncSender<()>),
 }
@@ -144,12 +191,17 @@ impl Window {
     pub(crate) fn update(&self, pct: Option<u64>, text: &str) {
         _ = self.tx.send(Cmd::Update(pct, text.into()));
     }
+    #[cfg(any(test, feature = "native-splash"))]
     pub(crate) fn move_to(&self, r: [i32; 4]) {
         _ = self.tx.send(Cmd::Move(r));
     }
     #[cfg(test)]
     pub(crate) fn click(&self) {
-        _ = self.tx.send(Cmd::Click);
+        _ = self.tx.send(Cmd::Click(None));
+    }
+    #[cfg(test)]
+    pub(crate) fn press(&self, button: usize) {
+        _ = self.tx.send(Cmd::Click(Some(button)));
     }
     /// Fades it out and waits until it is gone (2 s at most past the fade).
     pub(crate) fn close(self, fade_ms: u64) {
@@ -170,10 +222,21 @@ const INIT: Duration = Duration::from_secs(if cfg!(test) { 20 } else { 5 });
 
 /// Open the splash: `Err` says why GTK cannot draw here (no library, no
 /// display); the window's news comes in `status`.
+#[cfg(any(test, feature = "native-splash"))]
 pub(crate) fn open(o: Open, status: Arc<Mutex<Status>>) -> Result<Window, String> {
+    send(Cmd::Open(Box::new(o), status))
+}
+
+/// Open the dialog `d`, as [`open`]: its news (a button, the close as a
+/// cancel) comes in `status`.
+pub(crate) fn dialog(d: Dialog, status: Arc<Mutex<Status>>) -> Result<Window, String> {
+    send(Cmd::Dialog(Box::new(d), status))
+}
+
+fn send(cmd: Cmd) -> Result<Window, String> {
     let tx =
         THREAD.get_or_init(start).as_ref().map_err(Clone::clone)?.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    tx.send(Cmd::Open(Box::new(o), status)).map_err(|_| "GTK's thread is gone".to_string())?;
+    tx.send(cmd).map_err(|_| "GTK's thread is gone".to_string())?;
     Ok(Window { tx })
 }
 
@@ -217,6 +280,13 @@ fn init() -> Result<Gtk, String> {
         // The app's process keeps its C locale: GTK's own setlocale would
         // change it for every thread.
         (g.gtk_disable_setlocale)();
+        // The windows' class is the app's binary's name, its id (as its
+        // Electron window's), never an AppImage's file name: set before GTK
+        // starts, which reads it once. The taskbar shows them under the
+        // app's icon.
+        if let Some(name) = std::env::current_exe().ok().and_then(|e| Some(e.file_stem()?.to_str()?.to_owned())) {
+            (g.g_set_prgname)(z(&name).as_ptr());
+        }
         // GTK initialises once per process: after a failed start a second
         // gtk_init_check says yes with no display behind it, so the display
         // is what is checked, and opened when an earlier try could not.
@@ -251,6 +321,13 @@ unsafe extern "C" fn on_click(_: P, _: P) {
     DISMISSED.store(true, Ordering::Relaxed);
 }
 
+/// A dialog's button pressed: its index (`usize::MAX`: none yet).
+static PRESSED: AtomicUsize = AtomicUsize::new(usize::MAX);
+
+unsafe extern "C" fn on_button(_: P, index: P) {
+    PRESSED.store(index as usize, Ordering::Relaxed);
+}
+
 fn z(s: &str) -> CString {
     CString::new(s.replace('\0', "")).unwrap_or_default()
 }
@@ -264,6 +341,11 @@ struct Drawn {
     close: P,
     bw: i32,
     bp: i32,
+    /// A dialog's: its bar (pulsing while the size is unknown), its buttons.
+    bar: P,
+    pulsing: bool,
+    buttons: Vec<P>,
+    #[cfg_attr(not(any(test, feature = "native-splash")), allow(dead_code))] // where a splash moves to
     size: (i32, i32),
     status: Arc<Mutex<Status>>,
     t0: Instant,
@@ -289,6 +371,7 @@ fn serve(g: &Gtk, rx: &Receiver<Cmd>) {
         // SAFETY: every call below is on this, GTK's only, thread.
         unsafe {
             match cmd {
+                #[cfg(any(test, feature = "native-splash"))]
                 Some(Cmd::Open(o, status)) => {
                     if let Some(d) = cur.take() {
                         destroy(g, d.win);
@@ -299,22 +382,32 @@ fn serve(g: &Gtk, rx: &Receiver<Cmd>) {
                         Err(why) => lock(&status).lost = Some(why),
                     }
                 }
+                Some(Cmd::Dialog(o, status)) => {
+                    if let Some(d) = cur.take() {
+                        destroy(g, d.win);
+                    }
+                    DISMISSED.store(false, Ordering::Relaxed);
+                    PRESSED.store(usize::MAX, Ordering::Relaxed);
+                    cur = Some(build_dialog(g, &o, status));
+                }
                 Some(Cmd::Update(pct, text)) => {
-                    if let Some(d) = &cur {
+                    if let Some(d) = &mut cur {
                         update(g, d, pct, &text);
                     }
                 }
+                #[cfg(any(test, feature = "native-splash"))]
                 Some(Cmd::Move(r)) => {
                     if let Some(d) = &cur {
                         let (screens, primary) = screens(g);
-                        let o = crate::presplash::onto(r, &screens, primary.unwrap_or(rect(r)), d.size);
+                        let o = crate::place::onto(r, &screens, primary.unwrap_or(rect(r)), d.size);
                         (g.gtk_window_move)(d.win, o.0, o.1);
                     }
                 }
                 #[cfg(test)]
-                Some(Cmd::Click) => {
-                    if let Some(d) = cur.as_ref().filter(|d| !d.close.is_null()) {
-                        (g.gtk_button_clicked)(d.close);
+                Some(Cmd::Click(i)) => {
+                    let b = cur.as_ref().and_then(|d| i.map_or(Some(d.close), |i| d.buttons.get(i).copied()));
+                    if let Some(b) = b.filter(|b| !b.is_null()) {
+                        (g.gtk_button_clicked)(b);
                     }
                 }
                 Some(Cmd::Close(fade_ms, done)) => {
@@ -375,6 +468,21 @@ unsafe fn tick(g: &Gtk, d: &mut Drawn) -> bool {
         if DISMISSED.load(Ordering::Relaxed) {
             lock(&d.status).cancelled = true;
         }
+        if let Some(i) = Some(PRESSED.load(Ordering::Relaxed)).filter(|&i| i != usize::MAX) {
+            lock(&d.status).answer = Some(i);
+        }
+        if d.shown && !d.bar.is_null() {
+            // A dialog: its own window, raised by nothing; a bar of unknown
+            // length pulses.
+            d.ticks += 1;
+            if d.pulsing && d.ticks.is_multiple_of(6) {
+                (g.gtk_progress_bar_pulse)(d.bar);
+            }
+            return true;
+        }
+        if d.shown && !d.buttons.is_empty() {
+            return true;
+        }
         if d.shown {
             // Back on top of the app's window, which shows under it: keep-above
             // is a request a window manager may ignore (and with none, nothing
@@ -403,11 +511,17 @@ unsafe fn tick(g: &Gtk, d: &mut Drawn) -> bool {
     }
 }
 
-unsafe fn update(g: &Gtk, d: &Drawn, pct: Option<u64>, text: &str) {
+unsafe fn update(g: &Gtk, d: &mut Drawn, pct: Option<u64>, text: &str) {
     // SAFETY: `update`'s contract: on GTK's thread; `d`'s widgets are live (each null one skipped); `z` keeps the text's CString alive for the call.
     unsafe {
         if !d.label.is_null() {
             (g.gtk_label_set_text)(d.label, z(text).as_ptr());
+        }
+        if !d.bar.is_null() {
+            d.pulsing = pct.is_none();
+            if let Some(p) = pct {
+                (g.gtk_progress_bar_set_fraction)(d.bar, p.min(100) as f64 / 100.0);
+            }
         }
         if d.track.is_null() {
             return;
@@ -486,6 +600,7 @@ unsafe fn theme_dark(g: &Gtk) -> bool {
 }
 
 /// One colour mode's style sheet (aio's `gtkSplashCss`). Pure.
+#[cfg(any(test, feature = "native-splash"))]
 pub(crate) fn css([bg, text, bar, track]: &[String; 4], o: &Open) -> String {
     let l = &o.look;
     let family = o
@@ -513,6 +628,149 @@ pub(crate) fn css([bg, text, bar, track]: &[String; 4], o: &Open) -> String {
     )
 }
 
+/// A dialog's style sheet in one colour mode (aio's `gtkDialogCss`): the
+/// app's background and text, the bar's fill and track, buttons on the
+/// track, the heading bold. Pure.
+pub(crate) fn dialog_css([bg, text, bar, track]: &[String; 4]) -> String {
+    let flat = "background-image:none;box-shadow:none;text-shadow:none;";
+    format!(
+        "#aio-dialog{{background-color:{bg};color:{text};}}#aio-dialog label{{color:{text};}}\
+         #aio-dialog-heading{{font-weight:bold;}}\
+         #aio-dialog progressbar trough{{{flat}background-color:{track};border:none;border-radius:3px;min-height:6px;}}\
+         #aio-dialog progressbar progress{{{flat}background-color:{bar};border:none;border-radius:3px;min-height:6px;}}\
+         #aio-dialog button{{{flat}background-color:{track};color:{text};border:1px solid {track};}}\
+         #aio-dialog button:hover,#aio-dialog button:focus{{border-color:{bar};}}\
+         #aio-dialog button label{{color:{text};}}"
+    )
+}
+
+/// Draw the dialog `o` (aio's `dialogWindow`, `openProgress`, `openAsk`).
+unsafe fn build_dialog(g: &Gtk, o: &Dialog, status: Arc<Mutex<Status>>) -> Drawn {
+    // SAFETY: `build_dialog`'s contract: on GTK's thread with the table loaded; every C string passed is a CString kept alive past its call; the buttons' index rides as their signal's data.
+    unsafe {
+        let dark = theme_dark(g);
+        let css_src = z(&dialog_css(&o.colors[dark as usize]));
+        let provider = (g.gtk_css_provider_new)();
+        (g.gtk_css_provider_load_from_data)(provider, css_src.as_ptr(), -1, std::ptr::null_mut());
+        (g.gtk_style_context_add_provider_for_screen)((g.gdk_screen_get_default)(), provider, 601);
+        (g.g_object_unref)(provider);
+
+        let progress = o.heading.is_some();
+        let box_ = (g.gtk_box_new)(1, if progress { 8 } else { 16 }); // GTK_ORIENTATION_VERTICAL
+        if let Some(h) = &o.heading {
+            let head = (g.gtk_label_new)(z(h).as_ptr());
+            (g.gtk_widget_set_name)(head, c"aio-dialog-heading".as_ptr());
+            (g.gtk_label_set_xalign)(head, 0.0);
+            (g.gtk_box_pack_start)(box_, head, 0, 0, 0);
+        }
+        let label = (g.gtk_label_new)(z(&o.text).as_ptr());
+        (g.gtk_label_set_xalign)(label, 0.0);
+        let bar = match progress {
+            true => {
+                (g.gtk_label_set_ellipsize)(label, 3); // PANGO_ELLIPSIZE_END
+                (g.gtk_box_pack_start)(box_, label, 0, 0, 0);
+                let bar = (g.gtk_progress_bar_new)();
+                (g.gtk_widget_set_size_request)(bar, 424, -1);
+                (g.gtk_box_pack_start)(box_, bar, 0, 0, 0);
+                bar
+            }
+            false => {
+                (g.gtk_label_set_line_wrap)(label, 1);
+                (g.gtk_label_set_max_width_chars)(label, 60);
+                (g.gtk_box_pack_start)(box_, label, 1, 1, 0);
+                std::ptr::null_mut()
+            }
+        };
+        let row = (g.gtk_box_new)(0, 8); // GTK_ORIENTATION_HORIZONTAL
+        (g.gtk_widget_set_halign)(row, 2); // GTK_ALIGN_END
+        let buttons: Vec<P> = (o.buttons.iter().enumerate())
+            .map(|(i, text)| {
+                let b = (g.gtk_button_new_with_label)(z(text).as_ptr());
+                let (on, data): (P, P) = match progress {
+                    true => (on_click as *const () as P, std::ptr::null_mut()), // the Cancel
+                    false => (on_button as *const () as P, i as P),
+                };
+                (g.g_signal_connect_data)(b, c"clicked".as_ptr(), on, data, std::ptr::null_mut(), 0);
+                (g.gtk_box_pack_start)(row, b, 0, 0, 0);
+                b
+            })
+            .collect();
+        if !buttons.is_empty() {
+            (g.gtk_box_pack_start)(box_, row, 0, 0, 0);
+        }
+
+        let win = (g.gtk_window_new)(0); // GTK_WINDOW_TOPLEVEL
+        (g.gtk_widget_set_name)(win, c"aio-dialog".as_ptr());
+        (g.gtk_window_set_title)(win, z(&o.title).as_ptr());
+        if let Some(icon) = o.icon.as_ref().and_then(|p| p.to_str()) {
+            (g.gtk_window_set_icon_from_file)(win, z(icon).as_ptr(), std::ptr::null_mut());
+        }
+        (g.gtk_window_set_resizable)(win, 0);
+        (g.gtk_container_set_border_width)(win, 18);
+        (g.gtk_container_add)(win, box_);
+        // The window manager's close: a cancel, or the question's Quit.
+        (g.g_signal_connect_data)(
+            win,
+            c"delete-event".as_ptr(),
+            on_delete as *const () as P,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            0,
+        );
+        // Its size before it maps, so it opens where it belongs (no jump).
+        (g.gtk_widget_show_all)(box_);
+        let (mut min, mut nat) = ([0; 2], [0; 2]);
+        (g.gtk_widget_get_preferred_size)(win, &mut min, &mut nat);
+        let size = (nat[0], nat[1]);
+        let (all, primary) = screens(g);
+        let primary = primary.unwrap_or(crate::place::Rect { x: 0, y: 0, width: size.0, height: size.1 });
+        let (x, y) = match o.at {
+            Some((x, y)) => crate::place::onto([x, y, 0, 0], &all, primary, size),
+            None => crate::place::onto(
+                [primary.x + primary.width / 2, primary.y + primary.height / 2, 0, 0],
+                &all,
+                primary,
+                size,
+            ),
+        };
+        (g.gtk_window_move)(win, x, y);
+        (g.gtk_widget_show_all)(win);
+        if let Some(&last) = buttons.last().filter(|_| !progress) {
+            (g.gtk_widget_grab_focus)(last);
+        }
+        let what = format!(
+            "shown dialog size={}x{} dark={} colors={}",
+            size.0,
+            size.1,
+            dark as u8,
+            o.colors[dark as usize].join(",")
+        );
+        Drawn {
+            win,
+            label,
+            track: std::ptr::null_mut(),
+            fill: std::ptr::null_mut(),
+            close: if progress {
+                buttons.first().copied().unwrap_or(std::ptr::null_mut())
+            } else {
+                std::ptr::null_mut()
+            },
+            bw: 0,
+            bp: 0,
+            bar,
+            pulsing: true,
+            buttons,
+            size,
+            status,
+            t0: Instant::now(),
+            shown: false,
+            ticks: 0,
+            what,
+        }
+    }
+}
+
+#[cfg(any(test, feature = "native-splash"))]
 unsafe fn build(g: &Gtk, o: &Open, status: Arc<Mutex<Status>>) -> Result<Drawn, String> {
     let l = &o.look;
     let (w, h) = (l.w as i32, l.h as i32);
@@ -694,6 +952,9 @@ unsafe fn build(g: &Gtk, o: &Open, status: Arc<Mutex<Status>>) -> Result<Drawn, 
             close,
             bw: f.bw,
             bp,
+            bar: std::ptr::null_mut(),
+            pulsing: false,
+            buttons: vec![],
             size: (w, f.th),
             status,
             t0: Instant::now(),

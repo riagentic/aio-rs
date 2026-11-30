@@ -2,9 +2,10 @@
 //! with a bar, what comes down and a Cancel while Electron downloads, and a
 //! Retry / Quit question when that fails (aio's `runtime-dialog.ts`). Electron
 //! can't draw it (it is what is coming), so each OS draws it with what it
-//! always has: Linux zenity, else yad; macOS JavaScript for Automation over
-//! Cocoa; Windows PowerShell's Windows Forms; a Linux desktop with neither
-//! zenity nor yad, a page in the default browser (`firstpage`,
+//! always has: Linux GTK 3, drawn by the app itself (`gtksplash`), else
+//! zenity, else yad; macOS JavaScript for Automation over Cocoa; Windows
+//! PowerShell's Windows Forms; a Linux desktop where neither GTK, zenity
+//! nor yad draws, a page in the default browser (`firstpage`,
 //! `AIORT_DIALOG=browser` forces it). With no desktop (a service, an
 //! ssh session, `AIORT_DIALOG=none`) the log alone carries it and a failure
 //! ends the start.
@@ -117,6 +118,10 @@ fn gtk_config(look: &Look) -> io::Result<PathBuf> {
 /// How this machine draws the windows.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Backend {
+    /// GTK 3, drawn by the app (Linux); `fallback` where GTK cannot draw.
+    Gtk {
+        fallback: Option<Box<Backend>>,
+    },
     /// zenity, or yad (`yad`), at `bin`.
     Zenity {
         bin: PathBuf,
@@ -130,8 +135,9 @@ pub(crate) enum Backend {
     },
 }
 
-/// The backend for `os`, or `None`: no desktop to draw on, or Linux with
-/// neither zenity, yad nor `xdg-open` (`find`: a program on PATH).
+/// The backend for `os`, or `None`: no desktop to draw on. On Linux GTK,
+/// with zenity, yad or the page (`xdg-open`) behind it (`find`: a program
+/// on PATH).
 pub(crate) fn here(
     os: &str,
     env: &dyn Fn(&str) -> Option<String>,
@@ -148,10 +154,11 @@ pub(crate) fn here(
             if env("AIORT_DIALOG").is_some_and(|v| v == "browser") {
                 return browser();
             }
-            ["zenity", "yad"]
+            let fallback = ["zenity", "yad"]
                 .iter()
                 .find_map(|b| Some(Backend::Zenity { bin: find(b)?, yad: *b == "yad" }))
-                .or_else(browser)
+                .or_else(browser);
+            Some(Backend::Gtk { fallback: fallback.map(Box::new) })
         }
     }
 }
@@ -376,6 +383,20 @@ pub(crate) enum Shown {
     Lost(String),
 }
 
+/// A window's news, written by what draws it, read by the start: the
+/// splash's (`presplash`) and, on Linux, the GTK download window's and
+/// question's.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))] // elsewhere the splash's alone
+#[derive(Debug, Default)]
+pub(crate) struct Status {
+    /// On screen: what was drawn (the helper's own line).
+    pub(crate) shown: Option<String>,
+    pub(crate) cancelled: bool,
+    pub(crate) lost: Option<String>,
+    /// The question's button pressed, by its index.
+    pub(crate) answer: Option<usize>,
+}
+
 /// A download window that is showing; it closes when dropped.
 pub(crate) struct Progress {
     /// The program drawing it; none for a page.
@@ -389,6 +410,8 @@ pub(crate) struct Progress {
 }
 
 enum Feed {
+    #[cfg(target_os = "linux")]
+    Gtk(Option<crate::gtksplash::Window>, std::sync::Arc<std::sync::Mutex<Status>>),
     Stdin(String),
     Files(PathBuf),
     Page(crate::firstpage::Page),
@@ -397,6 +420,18 @@ enum Feed {
 impl Progress {
     /// Show `pct` (None: unknown) and `detail`, unless the window is gone.
     pub(crate) fn show(&mut self, pct: Option<u64>, detail: &str) -> Shown {
+        #[cfg(target_os = "linux")]
+        if let Feed::Gtk(Some(w), st) = &self.feed {
+            let st = st.lock().unwrap_or_else(|e| e.into_inner());
+            if st.cancelled {
+                return Shown::Cancelled;
+            }
+            if let Some(why) = &st.lost {
+                return Shown::Lost(why.clone());
+            }
+            w.update(pct, detail);
+            return Shown::On;
+        }
         if let Feed::Page(p) = &self.feed {
             if p.closed() {
                 return Shown::Cancelled;
@@ -430,7 +465,7 @@ impl Progress {
                 }
                 // A skipped frame is all a failed write costs: the next one writes again.
                 Feed::Files(dir) => _ = std::fs::write(dir.join("progress"), &line),
-                Feed::Page(_) => {}
+                _ => {}
             }
             self.last = line;
         }
@@ -440,6 +475,10 @@ impl Progress {
 
 impl Drop for Progress {
     fn drop(&mut self) {
+        #[cfg(target_os = "linux")]
+        if let Feed::Gtk(w, _) = &mut self.feed {
+            _ = w.take().map(|w| w.close(0));
+        }
         // A page closes as it drops.
         let Some(child) = self.child.as_mut() else { return };
         match &self.feed {
@@ -448,7 +487,7 @@ impl Drop for Progress {
                 drop(child.stdin.take());
             }
             Feed::Files(dir) => _ = std::fs::write(dir.join("progress"), "close"),
-            Feed::Page(_) => {}
+            _ => {}
         }
         let until = Instant::now() + Duration::from_secs(2);
         while matches!(child.try_wait(), Ok(None)) && Instant::now() < until {
@@ -533,6 +572,15 @@ impl Backend {
     pub(crate) fn progress(&self, title: &str, heading: &str, look: &Look) -> io::Result<Progress> {
         let mut css = None;
         let (child, feed) = match self {
+            Backend::Gtk { fallback } => {
+                return match gtk_progress(title, heading, look) {
+                    Ok(p) => Ok(p),
+                    Err(why) => fallback.as_deref().map_or(Err(io::Error::other(why.clone())), |b| {
+                        gtk_said(&why, b);
+                        b.progress(title, heading, look)
+                    }),
+                };
+            }
             Backend::Zenity { bin, yad } => {
                 let mut cmd = quiet(Command::new(bin));
                 if let Ok(d) = gtk_config(look) {
@@ -616,6 +664,16 @@ impl Backend {
     pub(crate) fn ask(&self, title: &str, message: &str, previous: bool, look: &Look) -> Answer {
         let [light, dark] = look.env();
         let asked = match self {
+            Backend::Gtk { fallback } => match gtk_ask(title, message, previous, look) {
+                Ok(a) => Ok(a),
+                Err(why) => match fallback.as_deref() {
+                    Some(b) => {
+                        gtk_said(&why, b);
+                        return b.ask(title, message, previous, look);
+                    }
+                    None => Err(io::Error::other(why)),
+                },
+            },
             Backend::Zenity { bin, yad } => {
                 let mut cmd = quiet(Command::new(bin));
                 let css = gtk_config(look).ok();
@@ -669,6 +727,95 @@ impl Backend {
             Answer::Quit
         })
     }
+}
+
+/// GTK could not draw: said once, with what draws instead.
+fn gtk_said(why: &str, instead: &Backend) {
+    static SAID: std::sync::Once = std::sync::Once::new();
+    let by = match instead {
+        Backend::Zenity { yad: true, .. } => "yad",
+        Backend::Zenity { .. } => "zenity",
+        _ => "a page in the browser",
+    };
+    SAID.call_once(|| {
+        eprintln!("INFO  [aio] runtime: the download window is drawn by {by}: GTK could not draw it ({why})")
+    });
+}
+
+/// The question's buttons, left to right (the last one focused), and what
+/// each answers. Pure.
+#[cfg(target_os = "linux")]
+pub(crate) fn gtk_buttons(previous: bool) -> Vec<(&'static str, Answer)> {
+    let mut b = vec![("Quit", Answer::Quit)];
+    if previous {
+        b.push((PREVIOUS, Answer::Previous));
+    }
+    b.push(("Retry", Answer::Retry));
+    b
+}
+
+/// The GTK dialog of `look`: `heading` set, the download window; else the question.
+#[cfg(target_os = "linux")]
+fn gtk_dialog(
+    title: &str,
+    heading: Option<&str>,
+    text: &str,
+    buttons: Vec<String>,
+    look: &Look,
+) -> Result<(crate::gtksplash::Window, std::sync::Arc<std::sync::Mutex<Status>>), String> {
+    let st = std::sync::Arc::new(std::sync::Mutex::new(Status::default()));
+    let d = crate::gtksplash::Dialog {
+        title: title.into(),
+        heading: heading.map(Into::into),
+        text: text.into(),
+        buttons,
+        colors: look.colors.clone().map(|c| c.map(|x| hex6(&x))),
+        at: look.at,
+        icon: look.icon.map(Into::into),
+    };
+    crate::gtksplash::dialog(d, st.clone()).map(|w| (w, st))
+}
+
+#[cfg(target_os = "linux")]
+fn gtk_progress(title: &str, heading: &str, look: &Look) -> Result<Progress, String> {
+    let cancel = if words().cancel { vec!["Cancel".to_string()] } else { vec![] };
+    let (w, st) = gtk_dialog(title, Some(heading), "", cancel, look)?;
+    Ok(Progress { child: None, feed: Feed::Gtk(Some(w), st), last: String::new(), css: None })
+}
+
+/// Asks over GTK and waits for the answer (the window closed: Quit); `Err`:
+/// GTK could not show it.
+#[cfg(target_os = "linux")]
+fn gtk_ask(title: &str, message: &str, previous: bool, look: &Look) -> Result<Answer, String> {
+    let buttons = gtk_buttons(previous);
+    let (w, st) = gtk_dialog(title, None, message, buttons.iter().map(|(b, _)| b.to_string()).collect(), look)?;
+    let answer = loop {
+        {
+            let st = st.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(i) = st.answer {
+                break Ok(buttons.get(i).map_or(Answer::Quit, |(_, a)| *a));
+            }
+            if st.cancelled {
+                break Ok(Answer::Quit);
+            }
+            if let Some(why) = &st.lost {
+                break Err(why.clone());
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    w.close(0);
+    answer
+}
+
+#[cfg(not(target_os = "linux"))]
+fn gtk_progress(_: &str, _: &str, _: &Look) -> Result<Progress, String> {
+    Err("GTK draws on Linux only".into())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn gtk_ask(_: &str, _: &str, _: bool, _: &Look) -> Result<Answer, String> {
+    Err("GTK draws on Linux only".into())
 }
 
 /// Before each Windows helper: Forms loaded, the process DPI aware (sharp
@@ -1078,21 +1225,25 @@ mod tests {
                 _ => None,
             }
         };
+        let gtk = |b: Option<Backend>| Some(Backend::Gtk { fallback: b.map(Box::new) });
         let yad_only = |b: &str| (b == "yad").then(|| PathBuf::from("/usr/bin/yad"));
         let zenity = Backend::Zenity { bin: "/usr/bin/zenity".into(), yad: false };
-        assert_eq!(here("linux", &env(true, ""), &|b| Some(PathBuf::from("/usr/bin").join(b))), Some(zenity));
+        // Linux: GTK, drawn by the app; zenity, yad or the page where it can't.
+        assert_eq!(here("linux", &env(true, ""), &|b| Some(PathBuf::from("/usr/bin").join(b))), gtk(Some(zenity)));
         assert_eq!(
             here("linux", &env(true, ""), &yad_only),
-            Some(Backend::Zenity { bin: "/usr/bin/yad".into(), yad: true })
+            gtk(Some(Backend::Zenity { bin: "/usr/bin/yad".into(), yad: true }))
         );
-        // Neither: a page in the browser; asked for: the page even so.
         let opener = |b: &str| (b == "xdg-open").then(|| PathBuf::from("/usr/bin/xdg-open"));
-        let page = Some(Backend::Browser { opener: "/usr/bin/xdg-open".into() });
-        assert_eq!(here("linux", &env(true, ""), &opener), page);
-        assert_eq!(here("linux", &env(true, "browser"), &|b| Some(PathBuf::from("/usr/bin").join(b))), page);
-        // No display, no helper, or turned off: the log alone.
+        let page = Backend::Browser { opener: "/usr/bin/xdg-open".into() };
+        assert_eq!(here("linux", &env(true, ""), &opener), gtk(Some(page.clone())));
+        // Asked for: the page even so.
+        assert_eq!(here("linux", &env(true, "browser"), &|b| Some(PathBuf::from("/usr/bin").join(b))), Some(page));
+        // A desktop with no helper program: GTK alone.
+        assert_eq!(here("linux", &env(true, ""), &|_| None), gtk(None));
+        // No display, or turned off: the log alone.
         assert_eq!(here("linux", &env(false, ""), &yad_only), None);
-        assert_eq!(here("linux", &env(true, ""), &|_| None), None);
+        assert_eq!(here("linux", &env(true, "none"), &yad_only), None);
         assert_eq!(here("macos", &env(false, "none"), &|_| None), None);
         assert_eq!(here("macos", &env(false, ""), &|_| None), Some(Backend::Cocoa));
         assert_eq!(here("windows", &env(false, ""), &|_| None), Some(Backend::Forms));
@@ -1361,5 +1512,86 @@ mod tests {
         drop(w);
         let fed = std::fs::read_to_string(d.path().join("fed")).unwrap();
         assert!(fed.ends_with("100\n"), "closed with 100 (auto-close): {fed}");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_gtk_question_has_quit_left_and_retry_last() {
+        let names = |p| gtk_buttons(p).iter().map(|(n, a)| (*n, *a)).collect::<Vec<_>>();
+        assert_eq!(names(false), [("Quit", Answer::Quit), ("Retry", Answer::Retry)]);
+        assert_eq!(names(true), [("Quit", Answer::Quit), (PREVIOUS, Answer::Previous), ("Retry", Answer::Retry)]);
+    }
+
+    /// GTK in a private Xvfb (a child test process, its own display), no
+    /// zenity or yad needed: the download window shows in the app's
+    /// colours with its bar, its Cancel cancels, and the question answers
+    /// by its buttons.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn gtk_draws_the_download_window_and_asks() {
+        if std::env::var_os("AIO_GTK_CHILD").is_some() {
+            return gtk_dialog_child();
+        }
+        let Some(xvfb) = on_path("Xvfb") else {
+            return eprintln!("skipped: no Xvfb");
+        };
+        use std::io::BufRead;
+        let mut x = Command::new(xvfb)
+            .args(["-displayfd", "1", "-nolisten", "tcp", "-screen", "0", "1280x800x24"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut n = String::new();
+        io::BufReader::new(x.stdout.take().unwrap()).read_line(&mut n).unwrap();
+        let out = Command::new(std::env::current_exe().unwrap())
+            .args(["firstrun::tests::gtk_draws_the_download_window_and_asks", "--exact", "--nocapture"])
+            .env("AIO_GTK_CHILD", "1")
+            .env("DISPLAY", format!(":{}", n.trim()))
+            .env_remove("WAYLAND_DISPLAY")
+            .output()
+            .unwrap();
+        _ = x.kill();
+        _ = x.wait();
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{said}\n{}", String::from_utf8_lossy(&out.stdout));
+        assert!(said.contains("drawn: shown dialog size=") && said.contains("answered: Retry"), "{said}");
+    }
+
+    #[cfg(target_os = "linux")]
+    fn gtk_dialog_child() {
+        let until = |what: &str, ok: &mut dyn FnMut() -> bool| {
+            let t = Instant::now();
+            while !ok() {
+                assert!(t.elapsed() < Duration::from_secs(20), "never {what}");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        let c = [
+            ["#fafafa".into(), "#111111".into(), "#3355ee".into(), "#dddddd".into()],
+            ["#141414".into(), "#eeeeee".into(), "#6688ff".into(), "#333333".into()],
+        ];
+        let look = Look { colors: &c, at: Some((640, 400)), icon: None, image: None };
+        let b = Backend::Gtk { fallback: None };
+        let mut w = b.progress("Notes", "Getting Notes ready", &look).unwrap();
+        let Feed::Gtk(Some(_), st) = &w.feed else { panic!("not drawn by GTK") };
+        let st = st.clone();
+        assert_eq!(w.show(Some(40), "Downloading Electron — 40 / 100 MB"), Shown::On);
+        until("shown", &mut || st.lock().unwrap().shown.is_some());
+        let what = st.lock().unwrap().shown.clone().unwrap();
+        assert!(what.starts_with("shown dialog size=") && what.contains("#fafafa,#111111,#3355ee,#dddddd"), "{what}");
+        eprintln!("drawn: {what}");
+        let Feed::Gtk(Some(win), _) = &w.feed else { unreachable!() };
+        win.click();
+        until("cancelled", &mut || w.show(Some(50), "x") == Shown::Cancelled);
+        drop(w);
+        // The question: Quit, Retry; Retry pressed.
+        let names = gtk_buttons(false).iter().map(|(n, _)| n.to_string()).collect();
+        let (q, st) = gtk_dialog("Notes", None, "It could not be downloaded.", names, &look).unwrap();
+        until("asked", &mut || st.lock().unwrap().shown.is_some());
+        q.press(1);
+        until("answered", &mut || st.lock().unwrap().answer == Some(1));
+        eprintln!("answered: {:?}", gtk_buttons(false)[1].1);
+        q.close(0);
     }
 }

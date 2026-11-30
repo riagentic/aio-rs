@@ -20,7 +20,7 @@
 //!
 //! [`gtksplash`]: crate::gtksplash
 use crate::firstrun::Shown;
-use crate::place::Rect;
+use crate::place::{Rect, centred_on, screen_at};
 use crate::splash::Target;
 use aio::config::{Align, BarPosition, BarStyle, Fit, Splash, SplashPosition, TextPosition};
 use serde::Serialize;
@@ -178,36 +178,6 @@ pub(crate) fn rounded_rows(w: i32, h: i32, r: i32) -> Vec<Rect> {
     rows
 }
 
-/// The top-left of a `w`×`h` window centred on `r`, kept
-/// [`crate::place::EDGE_MARGIN`] inside the screen `s` (one wider than that
-/// sits at the margin). Pure.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))] // GTK's; the helpers place themselves
-pub(crate) fn centred_on(r: Rect, s: Rect, (w, h): (i32, i32)) -> (i32, i32) {
-    let m = crate::place::EDGE_MARGIN;
-    let (mx, my) = (m.min(s.width / 8), m.min(s.height / 8));
-    let fit = |v: i32, lo: i32, n: i32, span: i32| v.min(lo + (span - n).max(0)).max(lo);
-    (
-        fit(
-            (f64::from(r.x) + f64::from(r.width) / 2.0 - f64::from(w) / 2.0).round() as i32,
-            s.x + mx,
-            w,
-            s.width - 2 * mx,
-        ),
-        fit(
-            (f64::from(r.y) + f64::from(r.height) / 2.0 - f64::from(h) / 2.0).round() as i32,
-            s.y + my,
-            h,
-            s.height - 2 * my,
-        ),
-    )
-}
-
-/// The screen holding `p`, else `primary`.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))] // GTK's; the helpers place themselves
-fn screen_at(screens: &[Rect], primary: Rect, (x, y): (i32, i32)) -> Rect {
-    *screens.iter().find(|s| x >= s.x && y >= s.y && x < s.x + s.width && y < s.y + s.height).unwrap_or(&primary)
-}
-
 /// The top-left of the `size` splash (aio's `splashOrigin`): `window`,
 /// centred where the app's window opens (`place::place` of its target; none:
 /// the primary's centre); `pointer`, the centre of the screen under it;
@@ -238,14 +208,6 @@ pub(crate) fn origin(
         }
         _ => centred_on(primary, primary, size),
     }
-}
-
-/// The top-left of the `size` splash centred on the app's window where it
-/// really is (`[x, y, w, h]`), only its screen chosen. Pure.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))] // GTK's; the helpers place themselves
-pub(crate) fn onto([x, y, w, h]: [i32; 4], screens: &[Rect], primary: Rect, size: (i32, i32)) -> (i32, i32) {
-    let r = Rect { x, y, width: w, height: h };
-    centred_on(r, screen_at(screens, primary, (x + w / 2, y + h / 2)), size)
 }
 
 // ── the lifetime ───────────────────────────────────────────────────────────
@@ -375,14 +337,7 @@ pub(crate) struct Open {
     pub(crate) bold: bool,
 }
 
-/// The window's news, written by its helper's side, read by the session.
-#[derive(Debug, Default)]
-pub(crate) struct Status {
-    /// On screen: what was drawn (the helper's own line).
-    pub(crate) shown: Option<String>,
-    pub(crate) cancelled: bool,
-    pub(crate) lost: Option<String>,
-}
+pub(crate) use crate::firstrun::Status;
 
 /// A splash helper process (Cocoa, Forms) and its files: `progress`
 /// (`<pct>\t<text>`, `-1` hides the bar, or `close`), `shown` (the ack,
@@ -1507,6 +1462,7 @@ function run(argv) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::place::onto;
     use aio::config::SplashShow;
 
     fn splash(w: u32, h: u32) -> Splash {

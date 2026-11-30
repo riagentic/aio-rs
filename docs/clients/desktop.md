@@ -165,8 +165,10 @@ Where the window's runtime comes from, first match wins:
   unpacked beside its entry, fused and renamed into place, so a half-done
   download is never used. Meanwhile a "Getting ready" window
   shows progress and Cancel; a failure asks Retry or Quit. That window is
-  drawn with what each OS always has (zenity or yad on Linux, Cocoa on
-  macOS, Windows Forms on Windows, else a page in the default browser).
+  drawn with what each OS always has (GTK 3 on Linux, drawn by the app,
+  the library Electron needs too; Cocoa on macOS; Windows Forms on
+  Windows), in the app's colours over its window; zenity, yad, then a
+  page in the default browser only where GTK can't draw.
   `[build.download_window]` sets its heading, text, question, colours and
   whether it has a Cancel button; with a `[build.splash]` it draws the
   splash's image above its bar (yad, Cocoa, Windows Forms, the page;

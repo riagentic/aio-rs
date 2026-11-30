@@ -44,6 +44,45 @@ pub const EDGE_MARGIN: i32 = 64;
 /// to see, so the declared size is used instead.
 pub const MIN_SAVED: (i32, i32) = (200, 150);
 
+/// The top-left of a `w`×`h` window centred on `r`, kept
+/// [`EDGE_MARGIN`] inside the screen `s` (one wider than that
+/// sits at the margin). Pure.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))] // GTK's; the helpers place themselves
+pub(crate) fn centred_on(r: Rect, s: Rect, (w, h): (i32, i32)) -> (i32, i32) {
+    let m = EDGE_MARGIN;
+    let (mx, my) = (m.min(s.width / 8), m.min(s.height / 8));
+    let fit = |v: i32, lo: i32, n: i32, span: i32| v.min(lo + (span - n).max(0)).max(lo);
+    (
+        fit(
+            (f64::from(r.x) + f64::from(r.width) / 2.0 - f64::from(w) / 2.0).round() as i32,
+            s.x + mx,
+            w,
+            s.width - 2 * mx,
+        ),
+        fit(
+            (f64::from(r.y) + f64::from(r.height) / 2.0 - f64::from(h) / 2.0).round() as i32,
+            s.y + my,
+            h,
+            s.height - 2 * my,
+        ),
+    )
+}
+
+/// The screen holding `p`, else `primary`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))] // GTK's; the helpers place themselves
+pub(crate) fn screen_at(screens: &[Rect], primary: Rect, (x, y): (i32, i32)) -> Rect {
+    *screens.iter().find(|s| x >= s.x && y >= s.y && x < s.x + s.width && y < s.y + s.height).unwrap_or(&primary)
+}
+
+/// The top-left of a `size` window (a splash, a dialog) centred on the
+/// app's window where it really is (`[x, y, w, h]`), only its screen
+/// chosen. Pure.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))] // GTK's; the helpers place themselves
+pub(crate) fn onto([x, y, w, h]: [i32; 4], screens: &[Rect], primary: Rect, size: (i32, i32)) -> (i32, i32) {
+    let r = Rect { x, y, width: w, height: h };
+    centred_on(r, screen_at(screens, primary, (x + w / 2, y + h / 2)), size)
+}
+
 /// The window for declared size `dw`×`dh`, the `saved` state (if any) and
 /// the `screens` (`primary` first when there are none). A saved size is kept
 /// while the declared size is unchanged and at least [`MIN_SAVED`]; a saved position inside a screen

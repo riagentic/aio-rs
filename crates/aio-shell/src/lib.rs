@@ -148,7 +148,7 @@ mod firstrun;
 mod fresh;
 #[doc(hidden)]
 pub mod fuses;
-#[cfg(all(target_os = "linux", any(test, feature = "native-splash")))]
+#[cfg(target_os = "linux")]
 mod gtksplash;
 pub mod guest;
 #[cfg(all(test, target_os = "linux"))]
