@@ -9,6 +9,14 @@ version may break things.
 
 ### Security
 
+- A `.deb` with `runtime = "bundled"` runs Chromium's sandbox on Ubuntu
+  23.10 and later: it installs an AppArmor profile that lets its runtime
+  alone make user namespaces, as Ubuntu's own profiles for browsers do,
+  where AppArmor 4 reads it (its removal takes it away), and the runtime
+  finds it loaded instead of starting with `--no-sandbox`. No setuid-root
+  helper is made. `aio_shell::runtime::sandbox_missing` takes whether one
+  is loaded (`apparmor_profiled`).
+
 - **Breaking:** the window's and the web build's page load images and
   media only from the app's own files, `data:`, `blob:`, this machine and
   the hosts of `[capabilities] network`, as the app's other requests

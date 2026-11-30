@@ -553,9 +553,13 @@ AIORT_ELECTRON_ARGS="--disable-dev-shm-usage --disable-gpu" ax dev notes
   unprivileged programs (AppArmor), and the runtime aio-rs shares per user
   (or an AppImage's, on a `nosuid` mount) can't have a setuid helper, so a
   required sandbox would be no window at all on most Linux desktops (aio's
-  default is the same). An app that shows content it doesn't control (a
-  `kit::Browser` of any site, mail) sets `Window { require_sandbox: true }`
-  and is installed where the sandbox can run.
+  default is the same). A `.deb` with the runtime bundled installs the
+  AppArmor profile that opens user namespaces to its runtime alone, so
+  its sandbox runs on Ubuntu 23.10+
+  ([targets](../build/targets.md#linux)). An app that shows content it
+  doesn't control (a `kit::Browser` of any site, mail) sets
+  `Window { require_sandbox: true }` and ships that `.deb`, or is
+  installed where the sandbox can run.
 - An X server with too few client slots left would show the window
   empty: the app says so instead of opening.
 - A machine with no display at all needs one: `ax dev --display isolated`

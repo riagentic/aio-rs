@@ -782,20 +782,25 @@ impl Drop for Downloaded {
 /// Debian's switch, a zero namespace cap, a container's seccomp), it needs
 /// its `chrome-sandbox` helper setuid root, which an unprivileged download
 /// can't be, and refuses to start at all. `read`: a sysctl's text; `probe`:
-/// can this process make a user namespace; `helper`: its (uid, mode).
+/// can this process make a user namespace; `profiled`: does an AppArmor
+/// profile let the runtime make them (a `.deb`'s, [`apparmor_profiled`]);
+/// `helper`: its (uid, mode).
 pub fn sandbox_missing(
     read: impl Fn(&str) -> String,
     probe: impl FnOnce() -> bool,
+    profiled: impl FnOnce() -> bool,
     helper: Option<(u32, u32)>,
 ) -> Option<String> {
     let sysctl = |p: &str| read(p).trim().to_string();
-    let closed = if sysctl("/proc/sys/kernel/apparmor_restrict_unprivileged_userns") == "1" {
+    let apparmor = sysctl("/proc/sys/kernel/apparmor_restrict_unprivileged_userns") == "1";
+    let closed = if apparmor && !profiled() {
         Some("AppArmor restricts unprivileged user namespaces")
     } else if sysctl("/proc/sys/kernel/unprivileged_userns_clone") == "0" {
         Some("unprivileged user namespaces are switched off")
     } else if sysctl("/proc/sys/user/max_user_namespaces") == "0" {
         Some("user namespaces are capped at 0")
-    } else if !probe() {
+    } else if !apparmor && !probe() {
+        // Under AppArmor's rule this process's own try says nothing of the runtime's.
         Some("making a user namespace is refused (a container?)")
     } else {
         None
@@ -833,9 +838,24 @@ pub fn sandbox_for(#[cfg_attr(not(unix), allow(unused))] dir: &Path, require: bo
     };
     #[cfg(not(unix))]
     let helper = None;
-    let missing = sandbox_missing(|p| std::fs::read_to_string(p).unwrap_or_default(), probe, helper);
+    let missing = sandbox_missing(
+        |p| std::fs::read_to_string(p).unwrap_or_default(),
+        probe,
+        || apparmor_profiled(&exe(dir)),
+        helper,
+    );
     let by_env = std::env::var_os("AIORT_SANDBOX").is_some_and(|v| v == "1");
     no_sandbox(missing, require, by_env).map_err(|e| io::Error::new(io::ErrorKind::PermissionDenied, e))
+}
+
+/// Is an AppArmor profile named `exe`'s path loaded: the one a `.deb` with
+/// the runtime bundled installs (`ax build --deb`), which lets it make user
+/// namespaces where AppArmor restricts them, as Ubuntu's own profiles for
+/// browsers do. The kernel's list, readable by all.
+pub fn apparmor_profiled(exe: &Path) -> bool {
+    let Ok(all) = std::fs::read_dir("/sys/kernel/security/apparmor/policy/profiles") else { return false };
+    let want = exe.to_string_lossy();
+    all.flatten().any(|p| std::fs::read_to_string(p.path().join("name")).is_ok_and(|n| n.trim_end() == want))
 }
 
 /// The runtime's switches for a host whose sandbox is `missing` (why it
@@ -1229,17 +1249,21 @@ mod tests {
             }
         };
         // Namespaces open: Chromium never needs the helper.
-        assert_eq!(sandbox_missing(host("0"), || true, Some((1000, 0o755))), None);
+        let no = || false;
+        assert_eq!(sandbox_missing(host("0"), || true, no, Some((1000, 0o755))), None);
         // Closed, helper unprivileged (a download): no window without --no-sandbox.
-        let why = sandbox_missing(host("1\n"), || true, Some((1000, 0o755))).unwrap();
+        let why = sandbox_missing(host("1\n"), || true, no, Some((1000, 0o755))).unwrap();
         assert!(why.contains("AppArmor") && why.contains("not setuid root"), "{why}");
         // Closed, but the helper is set up properly, or absent.
-        assert_eq!(sandbox_missing(host("1"), || true, Some((0, 0o104755))), None);
-        assert_eq!(sandbox_missing(host("1"), || true, None), None);
+        assert_eq!(sandbox_missing(host("1"), || true, no, Some((0, 0o104755))), None);
+        assert_eq!(sandbox_missing(host("1"), || true, no, None), None);
+        // Closed, but a profile (a .deb's) opens them to the runtime: this
+        // process's own try, refused by the same rule, is not asked.
+        assert_eq!(sandbox_missing(host("1"), || false, || true, Some((1000, 0o755))), None);
         // A container: every sysctl says yes, the syscall says no.
-        assert!(sandbox_missing(host(""), || false, Some((1000, 0o755))).unwrap().contains("container"));
+        assert!(sandbox_missing(host(""), || false, no, Some((1000, 0o755))).unwrap().contains("container"));
         let off = |p: &str| if p.ends_with("unprivileged_userns_clone") { "0".into() } else { String::new() };
-        assert!(sandbox_missing(off, || true, Some((1000, 0o755))).is_some());
+        assert!(sandbox_missing(off, || true, || true, Some((1000, 0o755))).is_some());
     }
 
     /// aio's requireSandbox: a host that can't sandbox stops the app, with

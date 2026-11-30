@@ -119,6 +119,7 @@ aio_shell::runtime::Identity.icon: Option<&'a std::path::Path>
 aio_shell::runtime::Identity.id: &'a str
 aio_shell::runtime::Identity.name: &'a str
 aio_shell::runtime::Identity.version: &'a str
+aio_shell::runtime::apparmor_profiled: fn apparmor_profiled(exe: &std::path::Path) -> bool
 aio_shell::runtime::bundle: fn bundle(into: &std::path::Path, slug: &str, cache: &std::path::Path, extras: bool) -> io::Result<Vec<String>>
 aio_shell::runtime::carries_runtime: fn carries_runtime(dir: &std::path::Path) -> bool
 aio_shell::runtime::dir: fn dir() -> std::path::PathBuf
@@ -137,7 +138,7 @@ aio_shell::runtime::prefetch: fn prefetch(version: &str, sha: Option<&str>, step
 aio_shell::runtime::root: fn root() -> std::path::PathBuf
 aio_shell::runtime::sandbox_args: fn sandbox_args(dir: &std::path::Path) -> Vec<String>
 aio_shell::runtime::sandbox_for: fn sandbox_for(dir: &std::path::Path, require: bool) -> io::Result<Vec<String>>
-aio_shell::runtime::sandbox_missing: fn sandbox_missing(read: impl Fn(&str) -> String, probe: impl FnOnce() -> bool, helper: Option<(u32, u32)>) -> Option<String>
+aio_shell::runtime::sandbox_missing: fn sandbox_missing(read: impl Fn(&str) -> String, probe: impl FnOnce() -> bool, profiled: impl FnOnce() -> bool, helper: Option<(u32, u32)>) -> Option<String>
 aio_shell::runtime::set_plist: fn set_plist(plist: &str, key: &str, value: &str) -> String
 aio_shell::runtime::sha_for: fn sha_for(list: &str, slug: &str) -> Option<String>
 aio_shell::runtime::sha_in: fn sha_in(binary: &[u8], version: &str) -> Option<String>

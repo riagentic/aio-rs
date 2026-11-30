@@ -44,13 +44,15 @@ const DEPENDS: &str = "libgtk-3-0t64 | libgtk-3-0, libnss3, libgbm1, libasound2t
                        libatspi2.0-0t64 | libatspi2.0-0, libsecret-1-0, xdg-utils";
 
 /// `DEBIAN/control`; `window`: the app opens one, so it needs the
-/// runtime's libraries (a server or a CLI needs none of them).
-pub fn deb_control(app: &App, arch: &str, maintainer: &str, installed_kb: u64, window: bool) -> String {
-    let (depends, runtime) = match window {
-        true => {
+/// runtime's libraries (a server or a CLI needs none of them); `bundled`:
+/// its runtime comes with it.
+pub fn deb_control(app: &App, arch: &str, maintainer: &str, installed_kb: u64, window: bool, bundled: bool) -> String {
+    let (depends, runtime) = match (window, bundled) {
+        (true, false) => {
             (format!("Depends: {DEPENDS}\n"), " Its runtime (Electron) is fetched once per machine, on first start.")
         }
-        false => (String::new(), ""),
+        (true, true) => (format!("Depends: {DEPENDS}\n"), " Its runtime (Electron) comes with it."),
+        (false, _) => (String::new(), ""),
     };
     let name = app.name.replace('\n', " ");
     format!(
@@ -60,6 +62,65 @@ pub fn deb_control(app: &App, arch: &str, maintainer: &str, installed_kb: u64, w
         deb_version(&app.version),
         deb_arch(arch),
     )
+}
+
+/// The AppArmor profile of a `.deb`'s bundled runtime (`/usr/lib/<id>/`
+/// [`aio_shell::runtime::BUNDLED`]): its file under `/etc/apparmor.d` (named
+/// as Ubuntu names its own: the path, dots for slashes) and its text. It lets
+/// Chromium's sandbox make the user namespaces AppArmor restricts on Ubuntu
+/// 23.10 and later, as Ubuntu's own profiles for browsers do, and confines
+/// nothing (`unconfined`): the setuid-root helper, the other way, is never
+/// made. The runtime finds it loaded ([`aio_shell::runtime::apparmor_profiled`]).
+pub fn apparmor_profile(id: &str) -> (String, String) {
+    let exe = format!("/usr/lib/{id}/{}/electron", aio_shell::runtime::BUNDLED);
+    let file = exe[1..].replace('/', ".");
+    let text = format!(
+        r#"# Lets Chromium's sandbox in this app's runtime make user namespaces where
+# AppArmor restricts them, as Ubuntu's own profiles for browsers do.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile {exe} flags=(unconfined) {{
+  userns,
+
+  include if exists <local/{file}>
+}}
+"#
+    );
+    (file, text)
+}
+
+/// `DEBIAN/postinst` and `DEBIAN/postrm` of a `.deb` with the runtime
+/// bundled: the profile (shipped as `/usr/lib/<id>/apparmor-profile`) goes
+/// into `/etc/apparmor.d` only where AppArmor's parser takes it (4.0 and
+/// later; an older one, as Debian 12's, would fail on it at boot), loaded at
+/// once unless in a chroot; removal unloads and deletes it.
+pub fn deb_scripts(id: &str) -> (String, String) {
+    let (file, _) = apparmor_profile(id);
+    let dst = format!("/etc/apparmor.d/{file}");
+    let postinst = format!(
+        r#"#!/bin/sh
+set -e
+if [ "$1" = configure ] && command -v apparmor_parser >/dev/null 2>&1 \
+  && apparmor_parser --skip-kernel-load --skip-cache /usr/lib/{id}/apparmor-profile >/dev/null 2>&1; then
+  cp /usr/lib/{id}/apparmor-profile {dst}
+  if [ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null)" = Y ] \
+    && ! {{ command -v ischroot >/dev/null 2>&1 && ischroot; }}; then
+    apparmor_parser --replace {dst} >/dev/null 2>&1 || true
+  fi
+fi
+"#
+    );
+    let postrm = format!(
+        r#"#!/bin/sh
+set -e
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+  if [ -f {dst} ]; then apparmor_parser --remove {dst} >/dev/null 2>&1 || true; fi
+  rm -f {dst} /var/cache/apparmor/*/{file}
+fi
+"#
+    );
+    (postinst, postrm)
 }
 
 fn sh(cmd: &mut Command) -> Result<(), String> {
@@ -133,6 +194,13 @@ pub fn deb(b: &Built) -> Result<PathBuf, String> {
         let (id, window) = (&app.id, b.cfg.app.mode.has_window());
         put(&root.join(format!("usr/lib/{id}/{id}")), &std::fs::read(&b.binary).map_err(|e| e.to_string())?, 0o755)?;
         crate::build::put_runtime(b, &root.join(format!("usr/lib/{id}")))?;
+        // Its runtime's sandbox where AppArmor restricts user namespaces.
+        if b.runtime.is_some() {
+            put(&root.join(format!("usr/lib/{id}/apparmor-profile")), apparmor_profile(id).1.as_bytes(), 0o644)?;
+            let (postinst, postrm) = deb_scripts(id);
+            put(&root.join("DEBIAN/postinst"), postinst.as_bytes(), 0o755)?;
+            put(&root.join("DEBIAN/postrm"), postrm.as_bytes(), 0o755)?;
+        }
         std::fs::create_dir_all(root.join("usr/bin")).map_err(|e| e.to_string())?;
         std::os::unix::fs::symlink(format!("../lib/{id}/{id}"), root.join(format!("usr/bin/{id}")))
             .map_err(|e| e.to_string())?;
@@ -155,7 +223,7 @@ pub fn deb(b: &Built) -> Result<PathBuf, String> {
         if let Some(rules) = aio_config::capabilities::udev_rules(id, &b.cfg.capabilities.usb) {
             put(&root.join(format!("usr/lib/udev/rules.d/70-{id}.rules")), rules.as_bytes(), 0o644)?;
         }
-        let control = deb_control(app, b.platform.arch, maintainer, dir_kb(&root), window);
+        let control = deb_control(app, b.platform.arch, maintainer, dir_kb(&root), window, b.runtime.is_some());
         put(&root.join("DEBIAN/control"), control.as_bytes(), 0o644)?;
         open_dirs(&root)?;
         let out =
@@ -271,7 +339,7 @@ mod tests {
         assert_eq!(deb_version("1.2.0-rc.1+b7"), "1.2.0~rc.1", "a prerelease sorts before its release");
         let app =
             App { id: "notes".into(), name: "Notes".into(), version: "1.2.0".into(), icon: None, schemes: vec![] };
-        let c = deb_control(&app, "aarch64", "Ann <ann@example.org>", 9000, true);
+        let c = deb_control(&app, "aarch64", "Ann <ann@example.org>", 9000, true, false);
         assert!(c.starts_with("Package: notes\nVersion: 1.2.0\nArchitecture: arm64\n"), "{c}");
         assert_eq!(deb_arch("x86_64"), "amd64");
         assert!(
@@ -314,6 +382,72 @@ mod tests {
             assert_eq!(out(&["-c"]).contains("usr/share/applications/notes.desktop"), windowed, "{mode}");
             assert_eq!(out(&["-f"]).contains("Depends: libgtk-3-0"), windowed, "{mode}");
             assert!(out(&["-c"]).contains("./usr/bin/notes"), "{mode}: on PATH either way");
+        }
+    }
+
+    /// Ubuntu 23.10+ restricts user namespaces through AppArmor: a `.deb`
+    /// with the runtime bundled installs the profile that opens them to it
+    /// alone (where the parser takes it), and its removal takes it away.
+    #[test]
+    fn a_deb_with_the_runtime_bundled_lets_its_sandbox_start_under_apparmor() {
+        let (file, text) = apparmor_profile("notes");
+        assert_eq!(file, "usr.lib.notes.electron.electron");
+        assert!(
+            text.contains("\nprofile /usr/lib/notes/electron/electron flags=(unconfined) {\n  userns,\n"),
+            "{text}"
+        );
+        let (postinst, postrm) = deb_scripts("notes");
+        assert!(
+            postinst.contains("cp /usr/lib/notes/apparmor-profile /etc/apparmor.d/usr.lib.notes.electron.electron")
+        );
+        assert!(postrm.contains("rm -f /etc/apparmor.d/usr.lib.notes.electron.electron "), "{postrm}");
+        let d = tempfile::tempdir().unwrap();
+        for (name, body) in [("profile", &text), ("postinst", &postinst), ("postrm", &postrm)] {
+            std::fs::write(d.path().join(name), body).unwrap();
+        }
+        for script in ["postinst", "postrm"] {
+            let ok = std::process::Command::new("sh").arg("-n").arg(d.path().join(script)).status().unwrap();
+            assert!(ok.success(), "{script} is valid sh");
+        }
+        // The parser of AppArmor 4 (Ubuntu 24.04), where there is one.
+        let parsed = std::process::Command::new("apparmor_parser")
+            .args(["--skip-kernel-load", "--skip-cache", "--quiet"])
+            .arg(d.path().join("profile"))
+            .output();
+        match parsed {
+            Ok(o) if Path::new("/etc/apparmor.d/abi/4.0").exists() => {
+                assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr))
+            }
+            _ => eprintln!("skipped: no AppArmor 4 parser here"),
+        }
+        if std::process::Command::new("dpkg-deb").arg("--version").output().is_err() {
+            return eprintln!("skipped: no dpkg-deb on this machine");
+        }
+        std::fs::write(d.path().join("notes"), "#!/bin/sh\n").unwrap();
+        std::fs::create_dir(d.path().join("rt")).unwrap();
+        std::fs::write(d.path().join("rt/electron"), "").unwrap();
+        let cfg = "[app]\nid = \"notes\"\nmaintainer = \"Ann <ann@notes.dev>\"\n";
+        let built = |runtime: Option<PathBuf>| Built {
+            app: App { id: "notes".into(), name: "Notes".into(), version: "1.2.0".into(), icon: None, schemes: vec![] },
+            cfg: aio::config::Config::parse(cfg).unwrap(),
+            binary: d.path().join("notes"),
+            dist: d.path().join(if runtime.is_some() { "bundled" } else { "shared" }),
+            platform: crate::platform::host().unwrap(),
+            runtime,
+            look: Default::default(),
+        };
+        for runtime in [Some(d.path().join("rt")), None] {
+            let deb = deb(&built(runtime.clone())).unwrap();
+            let out = |args: &[&str]| {
+                let o = std::process::Command::new("dpkg-deb").args(args).arg(&deb).output().unwrap();
+                String::from_utf8_lossy(&o.stdout).into_owned()
+            };
+            let bundled = runtime.is_some();
+            assert_eq!(out(&["-c"]).contains("./usr/lib/notes/electron/electron"), bundled);
+            assert_eq!(out(&["-c"]).contains("./usr/lib/notes/apparmor-profile"), bundled);
+            let info = out(&["-I"]);
+            assert_eq!(info.contains(" postinst") && info.contains(" postrm"), bundled, "{info}");
+            assert_eq!(info.contains("Its runtime (Electron) comes with it."), bundled, "{info}");
         }
     }
 

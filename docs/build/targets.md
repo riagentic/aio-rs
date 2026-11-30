@@ -393,7 +393,14 @@ Support/aio/electron/`, `%LOCALAPPDATA%\aio\electron\`).
 - Chromium's sandbox: where unprivileged user namespaces are restricted
   (Ubuntu 23.10+, some containers), the window starts with `--no-sandbox`
   and says so; `AIORT_SANDBOX=1` refuses instead
-  ([troubleshooting](../debugging/troubleshooting.md#linux)).
+  ([troubleshooting](../debugging/troubleshooting.md#linux)). A `.deb`
+  with `runtime = "bundled"` installs an AppArmor profile that lets its
+  runtime (`/usr/lib/<id>/electron/electron`) make user namespaces, as
+  Ubuntu's own profiles for browsers do, and confines nothing else
+  (`/etc/apparmor.d/usr.lib.<id>.electron.electron`, put there by its
+  `postinst` only where AppArmor 4 reads it, loaded at once, taken away
+  by its removal): the sandbox runs there on Ubuntu 23.10+. No setuid-root
+  helper is ever made.
 
 ### Windows
 
