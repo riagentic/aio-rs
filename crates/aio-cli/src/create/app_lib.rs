@@ -81,6 +81,19 @@ mod tests {
     use super::*;
     use aio::testing::TestUi;
 
+    /// The cell alone, no window: its methods as the app calls them, in
+    /// memory (milliseconds; a refused call is a value to assert on).
+    #[test]
+    fn the_count_adds_and_resets() {
+        let h = aio::Handle::<Counter>::memory();
+        h.add(2).unwrap();
+        h.add(-1).unwrap();
+        assert_eq!(h.state().count, 1);
+        h.reset().unwrap();
+        assert_eq!(h.state().count, 0);
+    }
+
+    /// The window, drawn in the engine the app's window runs.
     #[test]
     fn the_buttons_count_and_reset() {
         let mut ui = TestUi::new(App);

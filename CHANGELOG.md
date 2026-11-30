@@ -289,6 +289,16 @@ version may break things.
   by its SHA-256) installed over the APK release, its data kept. Then
   it presses Back: the app's own `aio::kit::use_back_button` handler
   must take it ([ci](docs/build/ci.md#the-android-gate)).
+- A warm `ax test`: the UI tests' browser is kept warm between runs on
+  Linux and macOS (one per user, runtime, flags and aio-rs version, on a
+  socket in a folder only that user may enter; each test's pages closed
+  when it ends; it quits after 5 minutes with no test; `AIO_TEST_WARM=0`
+  starts one per test binary). The template's two tests after an edit:
+  0.68 s, was 1.65 s (median of 7); on Windows the whole `ax test`
+  1.7 s, was 2.1-2.7 s. The browser starts holding none of the test's
+  handles (`ax test` reads cargo until the last one closes). The
+  template has a cell test too,
+  in memory (`ax test <app> the_count`: 0.34 s).
 - `ax add <app> page <name> --from src/ui/x.rs`: an existing view module
   (and its folder of submodules) becomes the page: its paths into the
   library name the core crate, its `mod` line becomes `use ::<name> as x;`

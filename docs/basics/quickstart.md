@@ -201,9 +201,11 @@ fn main() -> std::io::Result<()> {
 }
 ```
 
-## The test
+## The tests
 
-The template's test drives the real page headless, in the pinned runtime:
+The template has two: one of its cell alone, in memory (a warm `ax test`
+of it alone: `ax test notes the_count`), and one that drives the real
+page headless, in the pinned runtime:
 
 ```rust,ignore
 // ax create's template (src/lib.rs), compiled by ax's own tests:
@@ -222,8 +224,8 @@ fn the_buttons_count_and_reset() {
 ```
 
 `ResetButton` is the name the button's text gives it; `data-t` pins a name
-that survives a reworded label (`"count"`). A cell alone is tested with no
-page at all:
+that survives a reworded label (`"count"`). The cell alone is tested with
+no page at all:
 
 ```rust
 # #[aio::cell(id = "counter")]

@@ -7,7 +7,11 @@
 // screenshot) and `{id, close}` in on stdin; `{id, result}` or `{id, error}`, and the
 // page's warnings and errors `{page, console}`, its refused requests
 // `{page, refused}` and the ones a test answers `{page, paused}`, out on stdout. Stdin's end
-// quits, and the folder this runs from goes with it.
+// quits, and the folder this runs from goes with it. Kept warm
+// (`AIO_TEST_SERVE`: a socket in a folder only its user may enter, or a
+// named pipe whose DACL the first test makes its user's alone): the
+// same lines with each test process that connects, its pages closed when
+// it goes, and it quits after `AIO_TEST_IDLE` seconds with none.
 const { app, BrowserWindow, protocol, session } = require('electron')
 const fs = require('fs')
 const net = require('net')
@@ -18,7 +22,8 @@ app.setPath('userData', path.join(__dirname, 'data'))
 if (process.platform === 'darwin') app.setActivationPolicy('accessory')
 protocol.registerSchemesAsPrivileged([{ scheme: 'aio', privileges: { standard: true, secure: true } }])
 const PAGE = fs.readFileSync(path.join(__dirname, 'page.html'))
-const out = (m) => process.stdout.write(JSON.stringify(m) + '\n')
+const SERVE = process.env.AIO_TEST_SERVE
+// Each page with the output of the test that opened it.
 const windows = new Map()
 let next = 0
 
@@ -31,7 +36,7 @@ const reaches = (url, hosts) => {
   return !/^(https?|wss?):$/.test(u.protocol) || LOCAL.test(u.hostname) || hosts.includes('*') || hosts.includes(u.hostname)
 }
 
-async function open({ width, height, network = [] }) {
+async function open({ width, height, network = [] }, out, mine) {
   const id = ++next
   // In memory and per page: one test's storage never reaches another's.
   const s = session.fromPartition(`aio-test-${id}`)
@@ -66,44 +71,73 @@ async function open({ width, height, network = [] }) {
     if (method === 'Fetch.requestPaused') out({ page: id, paused: params })
   })
   windows.set(id, w)
+  mine.add(id)
   await w.loadURL('aio://app/')
   return { page: id }
 }
 
-function handle(m) {
-  if (m.open) return open(m.open)
+function handle(m, out, mine) {
+  if (m.open) return open(m.open, out, mine)
   const w = windows.get(m.page ?? m.shot ?? m.close)
   if (!w) return Promise.reject(new Error(`no page ${m.page ?? m.shot ?? m.close}`))
   if (m.shot) return w.webContents.capturePage(undefined, { stayHidden: true }).then((i) => ({ png: i.toPNG().toString('base64') }))
   if (m.close) {
     windows.delete(m.close)
+    mine.delete(m.close)
     w.destroy()
     return Promise.resolve({})
   }
   return w.webContents.debugger.sendCommand(m.method, m.params || {})
 }
 
-app.whenReady().then(() => {
+// One test's lines: read from `input`, answered with `write`; when it
+// ends its pages close and `gone` runs.
+function attach(input, write, gone) {
+  const out = (m) => write(JSON.stringify(m) + '\n')
+  const mine = new Set()
   let buf = ''
-  // fd 0 as a socket, not `process.stdin`: on Windows that is an empty
-  // stream in Electron (it ends at once), the pipe behind it is not.
-  const input = new net.Socket({ fd: 0, readable: true, writable: false })
   input.setEncoding('utf8')
   input.on('data', (d) => {
     buf += d
     for (let i; (i = buf.indexOf('\n')) >= 0; buf = buf.slice(i + 1)) {
       const m = JSON.parse(buf.slice(0, i))
-      handle(m).then((result) => out({ id: m.id, result }), (e) => out({ id: m.id, error: String((e && e.message) || e) }))
+      handle(m, out, mine).then((result) => out({ id: m.id, result }), (e) => out({ id: m.id, error: String((e && e.message) || e) }))
     }
   })
-  input.on('end', () => app.quit())
+  input.on('error', () => {})
+  input.on('close', () => {
+    for (const id of mine) windows.get(id)?.destroy()
+    for (const id of mine) windows.delete(id)
+    gone()
+  })
   out({ ready: true })
+}
+
+app.whenReady().then(() => {
+  if (SERVE) {
+    let live = 0
+    let idle
+    const quiet = () => (idle = setTimeout(() => app.quit(), Number(process.env.AIO_TEST_IDLE || 300) * 1000))
+    const server = net.createServer((c) => {
+      clearTimeout(idle)
+      live++
+      attach(c, (s) => c.writable && c.write(s), () => --live || quiet())
+    })
+    server.on('error', () => app.quit())
+    server.listen(SERVE, quiet)
+    return
+  }
+  // fd 0 as a socket, not `process.stdin`: on Windows that is an empty
+  // stream in Electron (it ends at once), the pipe behind it is not.
+  const input = new net.Socket({ fd: 0, readable: true, writable: false })
+  attach(input, (s) => process.stdout.write(s), () => app.quit())
 })
 app.on('window-all-closed', () => {})
 // On Windows the runtime's own files are still open here: the next
 // browser takes the folder away (`electron.rs`).
 process.on('exit', () => {
   try {
+    if (SERVE && process.platform !== 'win32') fs.rmSync(SERVE, { force: true })
     fs.rmSync(__dirname, { recursive: true, force: true })
   } catch {}
 })

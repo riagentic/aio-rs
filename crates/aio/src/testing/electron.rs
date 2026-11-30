@@ -1,9 +1,12 @@
 // The browser `TestUi` draws in: the pinned Electron runtime (the engine
-// the app's window runs), headless, one per test binary, a hidden page per
-// TestUi. It runs `electron.js` from a folder of its own (removed when it
-// quits) and is driven over its stdin and stdout, so no port is opened and
-// nothing but the standard library carries it. The test process ending
-// closes its stdin, which quits it.
+// the app's window runs), headless, a hidden page per TestUi. It runs
+// `electron.js` from a folder of its own (removed when it quits), kept
+// warm between test runs ([`warm`]): one per user, runtime, flags and test
+// page, each test process its client on a socket in a folder only the user
+// may enter (a named pipe only the user may open, on Windows), quitting
+// after 5 minutes with none. With `AIO_TEST_WARM=0`, or none to be had,
+// one per test binary, driven over its stdin and stdout: the test process
+// ending closes its stdin, which quits it. No port is opened either way.
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, Write};
@@ -129,7 +132,7 @@ pub(crate) type Stub = Arc<dyn Fn(&Asked) -> Answered + Send + Sync>;
 type ById<T> = Arc<Mutex<HashMap<u64, T>>>;
 
 pub(crate) struct Browser {
-    stdin: Mutex<std::process::ChildStdin>,
+    stdin: Mutex<Box<dyn Write + Send>>,
     asks: ById<mpsc::Sender<Answer>>,
     /// Each page's warnings and errors, newest last.
     console: ById<Vec<String>>,
@@ -141,7 +144,8 @@ pub(crate) struct Browser {
     stubs: ById<Vec<(String, Stub)>>,
     stderr: Arc<Mutex<VecDeque<String>>>,
     next: AtomicU64,
-    _child: Arc<Mutex<std::process::Child>>,
+    /// The process it is, when this test started it for itself (a warm one is its own).
+    _child: Option<Arc<Mutex<std::process::Child>>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -247,28 +251,24 @@ fn start(page: String) -> Result<Browser, String> {
             exe.display()
         ));
     }
-    let tmp = std::env::temp_dir();
-    sweep(&tmp);
-    let dir = tmp.join(format!("{LEFT}{}-{}", std::process::id(), crate::uuid_v4().simple()));
-    let files = [
-        ("main.js", include_str!("electron.js")),
-        ("package.json", r#"{"name":"aio-test-browser","main":"main.js"}"#),
-        ("page.html", page.as_str()),
-    ];
-    std::fs::create_dir_all(&dir)
-        .and_then(|_| files.iter().try_for_each(|(f, s)| std::fs::write(dir.join(f), s)))
-        .map_err(|e| format!("[TestUi] {}: {e}", dir.display()))?;
-    // A HOME of its own in its folder: Chromium's NSS store, caches and
-    // crash settings never reach the person's home (`TestBrowser`'s rule).
-    let home = super::browser::own_home(&dir, std::env::consts::OS, &|k| std::env::var(k).ok())
-        .inspect_err(|_| _ = std::fs::remove_dir_all(&dir))?;
     let gpu = match std::env::var("AIORT_GPU") {
         Ok(g) if g.trim() == "hardware" => "hardware",
         _ => "software",
     };
+    let args = flags(std::env::consts::OS, crate::gpu::switches(Some(gpu), crate::gpu::usable));
+    if std::env::var("AIO_TEST_WARM").map_or(true, |v| v.trim() != "0") {
+        match warm::connect(&exe, &args, &page) {
+            Ok((write, read)) => return driven(write, read, None, Arc::default()),
+            Err(e) => eprintln!("[TestUi] no warm browser ({e}): one of this test's own"),
+        }
+    }
+    let tmp = std::env::temp_dir();
+    sweep(&tmp);
+    let dir = tmp.join(format!("{LEFT}{}-{}", std::process::id(), crate::uuid_v4().simple()));
+    let home = folder(&dir, &page)?;
     let spawned = std::process::Command::new(&exe)
         .arg(&dir)
-        .args(flags(std::env::consts::OS, crate::gpu::switches(Some(gpu), crate::gpu::usable)))
+        .args(&args)
         .envs(home)
         .env_remove("ELECTRON_RUN_AS_NODE")
         .stdin(std::process::Stdio::piped())
@@ -298,6 +298,38 @@ fn start(page: String) -> Result<Browser, String> {
             t.push_back(line);
         }
     });
+    driven(Box::new(stdin), Box::new(stdout), Some(child.clone()), tail.clone()).inspect_err(|_| {
+        _ = lock(&child).kill();
+        _ = lock(&child).wait();
+        _ = std::fs::remove_dir_all(&dir);
+    })
+}
+
+/// The browser's folder at `dir`: its script, its test `page`, and a HOME
+/// of its own in it (Chromium's NSS store, caches and crash settings never
+/// reach the person's home: `TestBrowser`'s rule), whose variables it gives.
+fn folder(dir: &std::path::Path, page: &str) -> Result<Vec<(String, String)>, String> {
+    let files = [
+        ("main.js", include_str!("electron.js")),
+        ("package.json", r#"{"name":"aio-test-browser","main":"main.js"}"#),
+        ("page.html", page),
+    ];
+    std::fs::create_dir_all(dir)
+        .and_then(|_| files.iter().try_for_each(|(f, s)| std::fs::write(dir.join(f), s)))
+        .map_err(|e| format!("[TestUi] {}: {e}", dir.display()))?;
+    super::browser::own_home(dir, std::env::consts::OS, &|k| std::env::var(k).ok())
+        .inspect_err(|_| _ = std::fs::remove_dir_all(dir))
+}
+
+/// A browser driven over `write` and `read` (its lines), once it says it
+/// is ready; `child`, the process when this test started it, `tail` what it
+/// said last on stderr.
+fn driven(
+    write: Box<dyn Write + Send>,
+    stdout: Box<dyn std::io::Read + Send>,
+    child: Option<Arc<Mutex<std::process::Child>>>,
+    tail: Arc<Mutex<VecDeque<String>>>,
+) -> Result<Browser, String> {
     let asks: ById<mpsc::Sender<Answer>> = Default::default();
     let (console, refused): (ById<Vec<String>>, ById<Vec<String>>) = Default::default();
     let threw: ById<Vec<String>> = Default::default();
@@ -335,25 +367,24 @@ fn start(page: String) -> Result<Browser, String> {
             }
         }
         // It went: every call waiting fails, saying how and what it said last.
-        let code = (0..20)
-            .find_map(|_| {
-                let s = lock(&gone).try_wait().ok().flatten();
-                s.is_none().then(|| std::thread::sleep(Duration::from_millis(50)));
-                s
-            })
-            .map_or("still running, its output closed".into(), |s| s.to_string());
+        let code = gone.map_or("the warm browser closed its socket".into(), |gone| {
+            (0..20)
+                .find_map(|_| {
+                    let s = lock(&gone).try_wait().ok().flatten();
+                    s.is_none().then(|| std::thread::sleep(Duration::from_millis(50)));
+                    s
+                })
+                .map_or("still running, its output closed".into(), |s| s.to_string())
+        });
         let why = format!("the test browser exited ({code}): {}", Vec::from(lock(&t).clone()).join("\n"));
         lock(&a).drain().for_each(|(_, to)| _ = to.send(Err(why.clone())));
     });
     if up.recv_timeout(wait()).is_err() {
-        _ = lock(&child).kill();
-        _ = lock(&child).wait();
-        _ = std::fs::remove_dir_all(&dir);
         let said = Vec::from(lock(&tail).clone()).join("\n");
-        return Err(format!("[TestUi] {} did not come up in {:?}: {said}", exe.display(), wait()));
+        return Err(format!("[TestUi] the browser did not come up in {:?}: {said}", wait()));
     }
     Ok(Browser {
-        stdin: Mutex::new(stdin),
+        stdin: Mutex::new(write),
         asks,
         console,
         refused,
@@ -363,6 +394,406 @@ fn start(page: String) -> Result<Browser, String> {
         next: AtomicU64::new(0),
         _child: child,
     })
+}
+
+/// A browser kept warm between test runs: one per user and key (the
+/// runtime, its flags, the test page and its script: another aio-rs or
+/// runtime starts its own), serving each test process on a socket
+/// (`<key>.sock` in `aio-test-browsers-<uid>` of the temp dir, a folder
+/// only the user may enter) or, on Windows, a named pipe whose DACL admits
+/// only the user (as an app's door's), checked before a byte is sent. It
+/// quits after [`IDLE`] seconds with no test; a test's pages close when it
+/// ends. One test at a time starts it (a lock in that folder).
+mod warm {
+    use std::io::{Read, Write};
+    use std::path::Path;
+    use std::time::Duration;
+
+    /// Seconds a warm browser waits for the next test before it quits.
+    pub(super) const IDLE: u64 = 300;
+
+    /// What the page reads of the environment it starts in: a test run
+    /// with another time zone or language gets a browser of its own.
+    const READ: [&str; 5] = ["TZ", "LANG", "LANGUAGE", "LC_ALL", "LC_TIME"];
+
+    /// A connection: what writes to it, what reads from it.
+    pub(super) type Conn = (Box<dyn Write + Send>, Box<dyn Read + Send>);
+
+    /// The key of a warm browser (pure, given `env`).
+    pub(super) fn key(exe: &Path, args: &[&str], page: &str, env: &dyn Fn(&str) -> Option<String>) -> String {
+        let vars: Vec<String> = READ.iter().map(|k| format!("{k}={}", env(k).unwrap_or_default())).collect();
+        let text = format!(
+            "{}\n{}\n{}\n{page}\n{}",
+            exe.display(),
+            args.join(" "),
+            vars.join(" "),
+            include_str!("electron.js")
+        );
+        crate::sha256::hex(&crate::sha256::Sha256::digest(text.as_bytes()))[..16].to_string()
+    }
+
+    /// A connection to this key's warm browser, started first if none answers.
+    pub(super) fn connect(exe: &Path, args: &[&str], page: &str) -> Result<Conn, String> {
+        #[cfg(unix)]
+        // SAFETY: getuid has no preconditions.
+        let dir = std::env::temp_dir().join(format!("aio-test-browsers-{}", unsafe { libc::getuid() }));
+        // Windows: the temp dir is the user's own.
+        #[cfg(windows)]
+        let dir = std::env::temp_dir().join("aio-test-browsers");
+        crate::paths::private_dir(&dir).map_err(|e| e.to_string())?;
+        let k = key(exe, args, page, &|k| std::env::var(k).ok());
+        let at = addr(&dir, &k)?;
+        if let Ok(c) = open(&at) {
+            return Ok(c);
+        }
+        let lock = std::fs::File::create(dir.join(format!("{k}.lock"))).map_err(|e| e.to_string())?;
+        lock.lock().map_err(|e| e.to_string())?;
+        // Another test started it while this one waited.
+        if let Ok(c) = open(&at) {
+            return Ok(c);
+        }
+        if cfg!(unix) {
+            _ = std::fs::remove_file(&at);
+        }
+        let folder = dir.join(&k);
+        let home = super::folder(&folder, page)?;
+        let mut cmd = std::process::Command::new(exe);
+        cmd.arg(&folder)
+            .args(args)
+            .envs(home)
+            .env("AIO_TEST_SERVE", &at)
+            .env("AIO_TEST_IDLE", IDLE.to_string())
+            .env_remove("ELECTRON_RUN_AS_NODE")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        // Its own group: a Ctrl-C at the test's terminal is the test's, not its.
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+        // No console, its own group, and out of the job cargo kills its
+        // tests with, if it may.
+        #[cfg(windows)]
+        let spawned = detached::spawn(&cmd, 0x8 | 0x200 | 0x0100_0000).or_else(|_| detached::spawn(&cmd, 0x8 | 0x200));
+        #[cfg(unix)]
+        let spawned = cmd.spawn();
+        let mut child = spawned.map_err(|e| format!("{} did not start: {e}", exe.display()))?;
+        let until = std::time::Instant::now() + super::wait();
+        loop {
+            if let Ok(c) = open(&at) {
+                // Reaped by a thread, as it outlives this test (its parent).
+                std::thread::spawn(move || child.wait());
+                return Ok(c);
+            }
+            if child.try_wait().ok().flatten().is_some() || std::time::Instant::now() > until {
+                _ = child.kill();
+                _ = child.wait();
+                _ = std::fs::remove_dir_all(&folder);
+                return Err("it did not come up".into());
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// Windows: a browser started with no handle of this test's. `std`
+    /// would pass it every inheritable one, among them the pipe `ax test`
+    /// reads cargo through (cargo's own stdout, inherited down to the test),
+    /// and `ax test` would wait for the browser to quit.
+    #[cfg(windows)]
+    mod detached {
+        use std::ffi::OsStr;
+        use std::io;
+        use std::os::windows::ffi::OsStrExt;
+        use std::process::Command;
+        use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
+        use windows_sys::Win32::System::Threading::{
+            CREATE_UNICODE_ENVIRONMENT, CreateProcessW, INFINITE, PROCESS_INFORMATION, STARTUPINFOW, TerminateProcess,
+            WaitForSingleObject,
+        };
+
+        pub struct Proc(HANDLE);
+        // SAFETY: a kernel process handle, usable from any thread.
+        unsafe impl Send for Proc {}
+
+        impl Proc {
+            pub fn try_wait(&mut self) -> io::Result<Option<()>> {
+                // SAFETY: this live handle.
+                Ok((unsafe { WaitForSingleObject(self.0, 0) } == WAIT_OBJECT_0).then_some(()))
+            }
+            pub fn kill(&mut self) -> io::Result<()> {
+                // SAFETY: this live handle.
+                unsafe { TerminateProcess(self.0, 1) };
+                Ok(())
+            }
+            pub fn wait(&mut self) -> io::Result<()> {
+                // SAFETY: this live handle.
+                unsafe { WaitForSingleObject(self.0, INFINITE) };
+                Ok(())
+            }
+        }
+
+        impl Drop for Proc {
+            fn drop(&mut self) {
+                // SAFETY: closed once, here.
+                unsafe { CloseHandle(self.0) };
+            }
+        }
+
+        /// One argument as the C runtime reads it back (pure).
+        pub(super) fn quote(a: &OsStr) -> Vec<u16> {
+            let a: Vec<u16> = a.encode_wide().collect();
+            let (q, bs) = (u16::from(b'"'), u16::from(b'\\'));
+            if !a.is_empty() && !a.iter().any(|&c| c == q || c == u16::from(b' ') || c == u16::from(b'\t')) {
+                return a;
+            }
+            let (mut out, mut run) = (vec![q], 0);
+            for &c in &a {
+                if c == bs {
+                    run += 1;
+                } else {
+                    // Backslashes before a quote are doubled, and the quote escaped.
+                    out.extend(std::iter::repeat_n(bs, if c == q { run * 2 + 1 } else { run }));
+                    out.push(c);
+                    run = 0;
+                }
+            }
+            out.extend(std::iter::repeat_n(bs, run * 2));
+            out.push(q);
+            out
+        }
+
+        pub fn spawn(cmd: &Command, flags: u32) -> io::Result<Proc> {
+            let mut line = quote(cmd.get_program());
+            for a in cmd.get_args() {
+                line.push(u16::from(b' '));
+                line.extend(quote(a));
+            }
+            line.push(0);
+            let mut vars: std::collections::BTreeMap<String, (std::ffi::OsString, std::ffi::OsString)> =
+                std::env::vars_os().map(|(k, v)| (k.to_string_lossy().to_uppercase(), (k, v))).collect();
+            for (k, v) in cmd.get_envs() {
+                let key = k.to_string_lossy().to_uppercase();
+                match v {
+                    Some(v) => vars.insert(key, (k.to_owned(), v.to_owned())),
+                    None => vars.remove(&key),
+                };
+            }
+            let mut block: Vec<u16> = vec![];
+            for (k, v) in vars.values() {
+                block.extend(k.encode_wide().chain([u16::from(b'=')]).chain(v.encode_wide()).chain([0]));
+            }
+            block.push(0);
+            // SAFETY: zeroed is a valid empty STARTUPINFOW and PROCESS_INFORMATION.
+            let (mut si, mut pi): (STARTUPINFOW, PROCESS_INFORMATION) =
+                unsafe { (std::mem::zeroed(), std::mem::zeroed()) };
+            si.cb = std::mem::size_of::<STARTUPINFOW>() as u32;
+            // SAFETY: NUL-ended line and block that outlive the call; no handle inherited.
+            let ok = unsafe {
+                CreateProcessW(
+                    std::ptr::null(),
+                    line.as_mut_ptr(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    0,
+                    flags | CREATE_UNICODE_ENVIRONMENT,
+                    block.as_ptr().cast(),
+                    std::ptr::null(),
+                    &si,
+                    &mut pi,
+                )
+            };
+            if ok == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            // SAFETY: the new thread's handle, not used.
+            unsafe { CloseHandle(pi.hThread) };
+            Ok(Proc(pi.hProcess))
+        }
+
+        #[test]
+        fn an_argument_reads_back_as_it_was() {
+            let q = |a: &str| String::from_utf16(&quote(OsStr::new(a))).unwrap();
+            assert_eq!(q(r"C:\a\b.exe"), r"C:\a\b.exe");
+            assert_eq!(q(""), r#""""#);
+            assert_eq!(q(r"C:\a b\"), r#""C:\a b\\""#);
+            assert_eq!(q(r#"say "hi"\"#), r#""say \"hi\"\\""#);
+            assert_eq!(q(r#"a\"b"#), r#""a\\\"b""#);
+        }
+    }
+
+    #[cfg(unix)]
+    fn addr(dir: &Path, k: &str) -> Result<String, String> {
+        Ok(dir.join(format!("{k}.sock")).display().to_string())
+    }
+
+    #[cfg(unix)]
+    fn open(at: &str) -> Result<Conn, String> {
+        let s = std::os::unix::net::UnixStream::connect(at).map_err(|e| e.to_string())?;
+        let read = s.try_clone().map_err(|e| e.to_string())?;
+        Ok((Box::new(s), Box::new(read)))
+    }
+
+    /// The pipe's name: global, so the user's SID (hashed) in it.
+    #[cfg(windows)]
+    fn addr(_: &Path, k: &str) -> Result<String, String> {
+        let me = crate::ipc::win::user_sid().map_err(|e| e.to_string())?;
+        let who = &crate::sha256::hex(&crate::sha256::Sha256::digest(me.as_bytes()))[..12];
+        Ok(format!(r"\\.\pipe\aio-test-browser-{who}-{k}"))
+    }
+
+    /// A connection to the pipe `at`, once it is known to be this user's
+    /// alone: its owner this user, its DACL [`crate::ipc::win::private_sddl`]
+    /// (set on a pipe the browser just made). Overlapped, on a thread of
+    /// its own: a read waiting never holds up a write.
+    #[cfg(windows)]
+    fn open(at: &str) -> Result<Conn, String> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (ready, up) = std::sync::mpsc::channel();
+        let at = at.to_string();
+        std::thread::spawn(move || {
+            let rt = match tokio::runtime::Builder::new_current_thread().enable_io().build() {
+                Ok(rt) => rt,
+                Err(e) => {
+                    _ = ready.send(Err(e.to_string()));
+                    return;
+                }
+            };
+            rt.block_on(async move {
+                let client = match tokio::net::windows::named_pipe::ClientOptions::new().open(&at) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        _ = ready.send(Err(e.to_string()));
+                        return;
+                    }
+                };
+                if let Err(e) = pipe::owned(&at, std::os::windows::io::AsRawHandle::as_raw_handle(&client)) {
+                    _ = ready.send(Err(e));
+                    return;
+                }
+                let (to, mut sent) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
+                let (got, from) = std::sync::mpsc::channel::<Vec<u8>>();
+                _ = ready.send(Ok((to, from)));
+                let (mut r, mut w) = tokio::io::split(client);
+                tokio::spawn(async move {
+                    while let Some(b) = sent.recv().await {
+                        if w.write_all(&b).await.is_err() {
+                            break;
+                        }
+                    }
+                });
+                let mut b = vec![0u8; 1 << 16];
+                while let Ok(n @ 1..) = r.read(&mut b).await {
+                    if got.send(b[..n].to_vec()).is_err() {
+                        break;
+                    }
+                }
+            });
+        });
+        let (to, from) = up.recv().map_err(|e| e.to_string())??;
+        Ok((Box::new(pipe::Out(to)), Box::new(pipe::In(from, vec![], 0))))
+    }
+
+    #[cfg(windows)]
+    mod pipe {
+        use crate::ipc::win::{Private, dacl_text, owner_sid, private_sddl, sid_text, user_sid};
+        use std::ptr::null_mut;
+        use windows_sys::Win32::Foundation::{HANDLE, LocalFree};
+        use windows_sys::Win32::Security::Authorization::{GetSecurityInfo, SE_KERNEL_OBJECT, SetSecurityInfo};
+        use windows_sys::Win32::Security::{
+            ACL, DACL_SECURITY_INFORMATION, GetSecurityDescriptorDacl, OWNER_SECURITY_INFORMATION,
+            PROTECTED_DACL_SECURITY_INFORMATION, PSID,
+        };
+
+        /// The owner and DACL of the kernel object `h`, as text.
+        fn security(h: HANDLE) -> Result<(String, String), String> {
+            let (mut owner, mut sd): (PSID, _) = (null_mut(), null_mut());
+            let info = OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
+            // SAFETY: an open handle; the descriptor is freed once, after both are read.
+            unsafe {
+                let e =
+                    GetSecurityInfo(h, SE_KERNEL_OBJECT, info, &mut owner, null_mut(), null_mut(), null_mut(), &mut sd);
+                if e != 0 {
+                    return Err(std::io::Error::from_raw_os_error(e as i32).to_string());
+                }
+                let read = sid_text(owner).and_then(|o| dacl_text(sd).map(|d| (o, d)));
+                LocalFree(sd);
+                read.map_err(|e| e.to_string())
+            }
+        }
+
+        /// Is the pipe `h` is open on this user's alone? A new one (its
+        /// owner this user, its DACL the default) is made so first, through
+        /// a handle of its own that may change its DACL.
+        pub(super) fn owned(at: &str, h: std::os::windows::io::RawHandle) -> Result<(), String> {
+            let me = user_sid().map_err(|e| e.to_string())?;
+            let mine = private_sddl(&me, "");
+            let (owner, dacl) = security(h as HANDLE)?;
+            if owner != me && owner_sid().ok().as_deref() != Some(owner.as_str()) {
+                return Err(format!("{at} is another user's ({owner})"));
+            }
+            if dacl != mine {
+                use std::os::windows::fs::OpenOptionsExt;
+                use std::os::windows::io::AsRawHandle;
+                // READ_CONTROL | WRITE_DAC.
+                let f = std::fs::OpenOptions::new().access_mode(0x0002_0000 | 0x0004_0000).open(at);
+                let f = f.map_err(|e| e.to_string())?;
+                let p = Private::new().map_err(|e| e.to_string())?;
+                let (mut present, mut acl, mut defaulted): (i32, *mut ACL, i32) = (0, null_mut(), 0);
+                let info = DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION;
+                // SAFETY: a valid descriptor that outlives the calls; an open handle.
+                let e = unsafe {
+                    GetSecurityDescriptorDacl(p.descriptor(), &mut present, &mut acl, &mut defaulted);
+                    SetSecurityInfo(
+                        f.as_raw_handle() as HANDLE,
+                        SE_KERNEL_OBJECT,
+                        info,
+                        null_mut(),
+                        null_mut(),
+                        acl,
+                        std::ptr::null(),
+                    )
+                };
+                if e != 0 {
+                    return Err(std::io::Error::from_raw_os_error(e as i32).to_string());
+                }
+                let (_, now) = security(h as HANDLE)?;
+                if now != mine {
+                    return Err(format!("{at}'s DACL is {now}, not this user's alone"));
+                }
+            }
+            Ok(())
+        }
+
+        /// The writing end: each write handed to the pipe's thread.
+        pub(super) struct Out(pub(super) tokio::sync::mpsc::UnboundedSender<Vec<u8>>);
+
+        impl std::io::Write for Out {
+            fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+                self.0.send(b.to_vec()).map_err(|_| std::io::ErrorKind::BrokenPipe)?;
+                Ok(b.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+
+        /// The reading end: what the pipe's thread read, in order; ended with it.
+        pub(super) struct In(pub(super) std::sync::mpsc::Receiver<Vec<u8>>, pub(super) Vec<u8>, pub(super) usize);
+
+        impl std::io::Read for In {
+            fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
+                if self.2 == self.1.len() {
+                    match self.0.recv() {
+                        Ok(next) => (self.1, self.2) = (next, 0),
+                        Err(_) => return Ok(0),
+                    }
+                }
+                let n = b.len().min(self.1.len() - self.2);
+                b[..n].copy_from_slice(&self.1[self.2..self.2 + n]);
+                self.2 += n;
+                Ok(n)
+            }
+        }
+    }
 }
 
 /// The host of `url` (`https://api.example.org:8443/x`: `api.example.org`; pure).
@@ -556,11 +987,19 @@ mod tests {
     fn the_browser_writes_in_a_home_of_its_own() {
         let _page = Page::open(10, 10, &[]);
         let mine = format!("{LEFT}{}-", std::process::id());
-        let homes: Vec<_> = std::fs::read_dir(std::env::temp_dir())
-            .unwrap()
-            .flatten()
-            .filter(|e| e.file_name().to_string_lossy().starts_with(&mine))
-            .map(|e| e.path().join("aio-home"))
+        let tmp = std::env::temp_dir();
+        // A warm one's: its folder beside its socket or pipe's lock.
+        #[cfg(unix)]
+        // SAFETY: getuid has no preconditions.
+        let warm = tmp.join(format!("aio-test-browsers-{}", unsafe { libc::getuid() }));
+        #[cfg(windows)]
+        let warm = tmp.join("aio-test-browsers");
+        let own =
+            std::fs::read_dir(&tmp).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with(&mine));
+        let homes: Vec<_> = own
+            .map(|e| e.path())
+            .chain(std::fs::read_dir(warm).into_iter().flatten().flatten().map(|e| e.path()))
+            .map(|d| d.join("aio-home"))
             .collect();
         // On Linux it writes its cache there at once: HOME was taken.
         let wrote =
@@ -599,6 +1038,19 @@ mod tests {
              fewer at once (ax test --jobs 1, or AIO_TEST_JOBS=1) or a longer wait (AIO_TEST_TIMEOUT=60, in seconds)"
         );
         assert!(!unanswered(Duration::from_secs(5), 1, 1, None, 4).contains("load"));
+    }
+
+    #[test]
+    fn a_warm_browser_is_another_for_another_runtime_flags_page_or_time_zone() {
+        let env = |k: &str| (k == "TZ").then(|| "UTC".to_string());
+        let exe = std::path::Path::new("/r/electron");
+        let k = warm::key(exe, &["--a"], "<p>", &env);
+        assert_eq!(k.len(), 16);
+        assert_eq!(k, warm::key(exe, &["--a"], "<p>", &env), "the same test run finds the same browser");
+        assert_ne!(k, warm::key(std::path::Path::new("/s/electron"), &["--a"], "<p>", &env));
+        assert_ne!(k, warm::key(exe, &["--b"], "<p>", &env));
+        assert_ne!(k, warm::key(exe, &["--a"], "<q>", &env));
+        assert_ne!(k, warm::key(exe, &["--a"], "<p>", &|_| None), "another time zone");
     }
 
     #[test]

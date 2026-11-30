@@ -74,8 +74,15 @@ cargo test -p notes --lib          # plain cargo works too
   `AIO_TEST_JOBS=n`) runs n side by side, each one's output shown whole
   as it ends, and opens at most n UI pages at once.
 - UI tests need the pinned Electron runtime: `ax setup` fetches it once.
-  They run headless, in parallel like any test (one browser per test
-  binary, a hidden page per `TestUi`). A page draws on the CPU (WebGL
+  They run headless, in parallel like any test (a hidden page per
+  `TestUi`). The browser is kept warm between runs: one per user (its
+  socket in a folder only that user may enter; on Windows a named pipe
+  whose DACL admits only that user, as an app's door's, checked before
+  a test sends a byte), per runtime, flags and aio-rs version, each
+  test's pages closed when it ends, and it quits after 5 minutes with no
+  test, so a run after an edit starts no browser (the template's two
+  tests: ~0.7 s, ~1.6 s with a browser of their own; `AIO_TEST_WARM=0`
+  starts one per test binary). A page draws on the CPU (WebGL
   too), so the pages open at once on the machine, across test binaries
   and runs, are as many as there were CPUs free when the first opened
   (or `ax test`'s `--jobs`, `AIO_TEST_JOBS`): more at once than there is
