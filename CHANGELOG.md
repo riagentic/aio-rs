@@ -606,6 +606,22 @@ version may break things.
   `#[mode(parallel)]`. The migration guides said aio's default was
   `queue`.
 
+- aio apps call an aio-rs app with aio's own `peer()`, unchanged (feature
+  `compat`): until now an aio caller reached the app's lock record and
+  socket, then timed out, as the socket answered only `am`. The socket
+  now serves aio's protocol 3 to a `peer()` caller (state, `subscribe`,
+  calls, async methods acked at their end), so a desktop app
+  (`standalone`, no port) is reachable; a served app files its plain TCP
+  port in its record, where aio's `peer()` goes instead. The caller is
+  proven as aio proves it (`x-aio-peer` on `/ws`, the identity hello on
+  the socket: its lock record, pid and `control.key`), and
+  `Http::resolve_peer` makes its `Caller`; a proof that doesn't verify
+  is refused, never taken as anonymous. `stream()` gets each `cx.part` as
+  a chunk before the answer, `describe()` what this caller may call, and
+  `Http::peer_types(ts)` is aio's `peerTypes` (`am peer <app>
+  --types=<file>`). `on_link` hears these links with the resolved user (a
+  socket link with `door_links(true)`, aio's `localConnectHooks`).
+
 ### Changed
 
 - `aio::peer` is in every native build: an app that only calls other apps

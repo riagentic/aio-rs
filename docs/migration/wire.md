@@ -10,14 +10,21 @@ spelled exactly so.
 | Who talks | aio | aio-rs |
 |---|---|---|
 | the app's window | a Unix socket or named pipe (NDJSON envelopes), the page over `aio://` | IPC through the Electron runtime's preload; no socket, no port |
-| this user's tools (`am`, `ax`), other apps on the machine | the same local socket, `x-aio-peer` on TCP | the local door: a Unix socket in a private dir (`$XDG_RUNTIME_DIR/aio-rt/…`) or a named pipe, length-prefixed frames carrying `/ws`'s JSON. A release build's door has a client's rights, a debug build's the operator's |
+| this user's tools (`am`, `ax`), other apps on the machine | the same local socket, `x-aio-peer` on TCP | the local door: a Unix socket in a private dir (`$XDG_RUNTIME_DIR/aio-rt/…`) or a named pipe, length-prefixed frames carrying `/ws`'s JSON. A release build's door has a client's rights, a debug build's the operator's. With `compat`, aio's local socket too: `am`'s control plane and aio apps' `peer()`, proven, and `x-aio-peer` on `/ws` |
 | clients over the network | WebSocket `/ws` (`--expose`, HTTPS) | WebSocket `/ws` (`[server] listen`, `--expose`), wire 2; aio's protocol 3 too with `compat` |
 | a browser or another service | TCP only when a port is named | only in `client-server`/`server` mode |
 
 So aio's pages, `am` and aio apps reach an aio-rs app over `/ws`, on a
-served app built with `compat`; aio's local socket and its NDJSON framing
-are not spoken by aio-rs's door. A desktop-only aio-rs app (`standalone`)
-has no port at all, as an aio desktop app has none.
+served app built with `compat`, and `am` and aio apps over aio's local
+socket on any app built with it (aio-rs's own door keeps its framing). A
+desktop-only aio-rs app (`standalone`) has no port at all, as an aio
+desktop app has none: aio's `peer()` reaches it on the socket.
+
+| Direction | How | |
+|---|---|---|
+| an aio-rs app → an aio app | `AioLink` (`/ws`), `AioPeer` (the local socket, proven) | ✅ |
+| aio pages, `am`, aio tools → an aio-rs app | protocol 3 on `/ws`; `am` on the local socket | ✅ |
+| an aio app's `peer()` → an aio-rs app | the local socket (port 0) or `/ws` (port filed), proven, `resolve_peer`'s `Caller` | ✅ |
 
 ## aio-rs's feature `compat`
 
@@ -26,6 +33,7 @@ has no port at all, as an aio desktop app has none.
   - `crdt`: aio's offline sync (`op`, `sync-req`) on aio-rs's event log: an op is a synced call (its id made from the op's id and stamp, so a re-send is acked again, never run twice), `serverTs` its event's seq; every catch-up is a snapshot at the cell's seq (aio's answer after a compaction); no `push` frames (aio's client asks again when state frames differ). aio's own client proves it: `AIO_DENO_SRC=<copy of aio>/src cargo test -p aio-rs --all-features --test compat_wire` (needs deno); `./ci.sh test` runs it against the aio commit it pins.
   - `AioLink`: an aio-rs app as a client of an aio app (proto, state, patches, action/ack, server fns).
   - `local`: aio's lock record (`<lock dir>/<key>.lock`, aio's folder and key) and aio's local socket (NDJSON lines of aio's envelope, `ctl` → `ctlr`), so `am instances` lists a running aio-rs app and `am state`, `am dispatch` reach it through its doors, a debug build's only (aio's trojan is dev-only); `/__aio/health` on any build. No `server` needed. [ax](../clients/ax.md#what-am-sees-of-an-aio-rs-app)
+  - With `server`, the socket serves aio's `peer()` callers protocol v3 too (`proto`, `state`, `boot`, `subs`, `patches`, `action` → `ack`, an async method acked at its end): a connection whose first frame is `type {kind: "control"}` or `ctl` is `am`'s; any other is a caller's, its identity hello judged before anything else runs (below). Unlike aio's socket, it speaks once the caller has (every aio client speaks first): an identity hello's `ack`, then `proto`, `state`, `boot`. Each socket link keeps the app's `[server.limits]` (aio applies its `wsLimits` there too; `clients` counts socket links on their own). A served app files its plain TCP port in the record (`port`, `host`), where aio's `peer()` goes instead (`x-aio-peer` on `/ws`); a TLS port isn't filed, nor any record where `local_peers = false` closes a release build's door. `stream: true` sends each `cx.part` as `chunk {cid, value}` before the `ack` (1 MiB at most, 64 waiting for a slow caller, past that dropped, never the ack), and `$aio:describe` answers aio's `PeerDescription` (each cell's methods this caller may call with any arguments, `async` each; no `args` counts) with `Http::peer_types`' text as `types`. aio's own app proves it, both doors and a restart: `AIO_DENO_SRC=<copy of aio>/src cargo test -p aio-rs --all-features --test compat_serve` (needs deno); `./ci.sh test` runs it against the aio commit it pins.
   - `AioPeer`: an aio app on this machine called as this app, proven (aio's `peer()`): found by its lock record, reached on its local socket (a named pipe on Windows), aio's identity hello first, its verdict (`ack`) taken before or after the server's `proto` (aio's order, and an aio-rs app's); aio's socket sends no `boot`, so its first `state` ends the hello there. aio's own app proves it: `AIO_DENO_SRC=<copy of aio>/src cargo test -p aio-rs --all-features --test compat_peer` (needs deno); `./ci.sh test` runs it against the aio commit it pins.
   - `scatter`: aio's one-time move of a scattered layout into the home ([data](data.md) 7).
   - `#[on_aio]`: a cell's hook on what aio changed in its `state.db`.
@@ -77,6 +85,7 @@ has no port at all, as an aio desktop app has none.
 - **`control.key`:** 32 random bytes as hex plus a newline, mode 0600, minted each boot.
 - Local, non-proxied addresses only, on `/ws` and `/__aio/blobs*`.
 - **Over UDS:** the first frame is `{"v":2,"t":"type","d":{"kind":"peer","proof":"…","cid":"<uuid>"}}`, answered with `ack`.
+- **Checked** (aio's `provePeer`, an aio-rs app with `compat` the same): the caller is a started, live instance in aio's lock folder with that pid, its `<home>/data/control.key` only this user's, and the MAC is the one that key makes for this app's id and pid. Only with `resolvePeer` (`Http::resolve_peer`): without it the header and hello mean nothing (anonymous). A proof that doesn't verify is refused with aio's plain `Unauthorized` (`/ws`: 401, counted as a wrong key; the socket: `ack {ok: false, error}`, then closed), the reason in the app's log only, never taken as anonymous; a proof from `::ffff:127.0.0.1` (a dual-stack `[::]` listener's IPv4 loopback) is from this machine; one the hook makes `None` of is anonymous on the socket, and on `/ws` the key decides.
 
 ## Envelope and protocol v3 (`protocol/envelope.ts`, `protocol/protocol-version.ts`)
 

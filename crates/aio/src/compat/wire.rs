@@ -29,6 +29,12 @@
 //! cell, as aio's pages expect; `subs {subs, exact: true}` (aio-rs's, which
 //! aio never sends) holds only the parts the paths name, and their patches.
 //!
+//! An `action` with `stream: true` sends the async method's pieces
+//! (`cx.part`) as `chunk {cid, value}` before its ack, at most
+//! [`crate::answer::PARTS_WAITING`] waiting for a slow caller (past it one
+//! is dropped, never the ack: aio's `emitChunk`). `$aio:describe` is
+//! answered with what this caller may call (aio's `peer().describe()`).
+//!
 //! aio's offline CRDT sync (`op`, `sync-req`) is [`super::crdt`].
 use crate::link::{Sock, View, next_ax, send_ax};
 use crate::patch::{Op, Step};
@@ -346,11 +352,48 @@ async fn travel<T: Cell>(h: &Handle<T>, ask: Option<crate::TimeAsk>) -> Result<V
     tl.map(|tl| tt_state(T::ID, &tl)).map_err(|e| e.why)
 }
 
+/// aio's `describe` action (`peer().describe()`).
+const DESCRIBE: &str = "$aio:describe";
+
+/// The methods of `st` that `who` may call with any arguments, each with
+/// whether it is async (aio's `PeerDescription` cell; pure). One whose
+/// rule reads its arguments is left out: describe never claims a call it
+/// can't vouch for.
+pub(crate) fn methods_for(st: &dyn crate::kind::AnyCell, who: &crate::Caller) -> Value {
+    let k = st.kind();
+    let methods = k.methods.iter().filter(|m| st.allow(who, m, &Value::Null).is_ok());
+    let methods: serde_json::Map<String, Value> =
+        methods.map(|m| (m.to_string(), json!({ "async": (k.async_mode)(m).is_some() }))).collect();
+    json!({ "methods": methods })
+}
+
+/// aio's `PeerDescription` of `cells` (each cell's [`methods_for`]; one
+/// with none left out) and `types`, the app's published ones (pure).
+fn description(cells: Vec<(&str, Value)>, types: Option<&str>) -> Value {
+    let about = crate::report::about();
+    let cells: serde_json::Map<String, Value> = cells
+        .into_iter()
+        .filter(|(_, c)| c["methods"].as_object().is_some_and(|m| !m.is_empty()))
+        .map(|(id, c)| (id.to_string(), c))
+        .collect();
+    let mut d = json!({
+        "app": super::local::app_id().unwrap_or_default(),
+        "version": about.map(|a| a.version).unwrap_or_default(),
+        "aio": crate::BUILT_BY,
+        "cells": cells,
+    });
+    if let Some(t) = types {
+        d["types"] = t.into();
+    }
+    d
+}
+
 /// One aio client, until it leaves.
 /// `gate`: what it may call. `signed`: the user its session proved (else
 /// everyone is `peer`). `link`: its id and who it is, for health. `beside`:
 /// the app's other shared cells, each seen, patched and called as its own
-/// rules say (time travel and aio's CRDT sync are the app cell's).
+/// rules say (time travel and aio's CRDT sync are the app cell's). `types`:
+/// the app's published types (`describe`'s, [`crate::http::Http::peer_types`]).
 #[allow(clippy::too_many_arguments)]
 pub async fn session<T: Cell>(
     h: Handle<T>,
@@ -361,6 +404,7 @@ pub async fn session<T: Cell>(
     signed: Option<By>,
     calls: crate::fns::Served,
     (link, who): (u64, String),
+    types: Option<std::sync::Arc<str>>,
 ) -> Result<(), String> {
     // What the page says is degraded on its side (`cdiag`), by name.
     let mut down = std::collections::BTreeMap::<String, Value>::new();
@@ -397,6 +441,9 @@ pub async fn session<T: Cell>(
     // An async method's ack, once its end comes (aio acks on completion),
     // and the other cell it ran on.
     let (ends_tx, mut ends) = tokio::sync::mpsc::unbounded_channel::<(Value, Option<usize>)>();
+    // Streamed calls' pieces, in order, all before their acks.
+    let (parts_tx, mut parts) = tokio::sync::mpsc::channel::<Value>(crate::answer::PARTS_WAITING);
+    let chunk = |p: Value| enc("chunk", json!({ "cid": p["op"], "value": p["c"] }));
     // Time travel: shown after each change (`sub`; unsaid until it says or
     // drives it), to whom it is the operator's.
     let (mut tt_sub, mut greeted) = (None::<bool>, false);
@@ -407,7 +454,11 @@ pub async fn session<T: Cell>(
         tokio::select! {
             Some(Ok(answer)) = running.join_next(), if !running.is_empty() => send_ax(&mut w, &answer).await?,
             Some(m) = held.recv() => send_ax(&mut w, &m).await?,
+            Some(p) = parts.recv() => send_ax(&mut w, &chunk(p)).await?,
             Some((ack, other)) = ends.recv() => {
+                while let Ok(p) = parts.try_recv() {
+                    send_ax(&mut w, &chunk(p)).await?;
+                }
                 while events.try_recv().is_ok() {}
                 if let Some(i) = other {
                     others.moved[i] = true;
@@ -579,6 +630,12 @@ pub async fn session<T: Cell>(
                             send_ax(&mut w, &f).await?;
                         }
                     }
+                    "action" if d["type"] == DESCRIBE => {
+                        let mut cells = vec![(T::ID, methods_for(&*h.raw.state(), &seer))];
+                        cells.extend(others.cells.iter().map(|c| (c.id(), c.aio_methods(&seer))));
+                        let value = description(cells, types.as_deref());
+                        send_ax(&mut w, &enc("ack", json!({ "cid": d["cid"], "ok": true, "value": value }))).await?;
+                    }
                     "action" => {
                         let cid = d["cid"].clone();
                         let kind = d["type"].as_str().unwrap_or_default();
@@ -593,6 +650,9 @@ pub async fn session<T: Cell>(
                             Some(i) => others.cells[*i].is_async(m),
                         });
                         let on = method.as_ref().and_then(|(i, _)| *i);
+                        // Its pieces to this caller, when it streams the call (aio's `stream: true` beside a `cid`).
+                        let streamed = is_async && d["stream"] == true && cid.as_str().is_some_and(|c| !c.is_empty());
+                        let pieces = streamed.then(|| crate::answer::Parts { tx: parts_tx.clone(), op: cid.clone() });
                         let r = match method {
                             None => Err(crate::Rejected::coded(crate::Code::ActionRefused, format!("unknown action {kind}"))),
                             Some((i, m)) => {
@@ -601,8 +661,8 @@ pub async fn session<T: Cell>(
                                 let args = d["payload"]["args"].clone();
                                 let args = if args.is_null() { json!([]) } else { args };
                                 let r = tokio::task::spawn_blocking(move || match other {
-                                    None => gate.ask(&hh.raw, &by, req.as_ref(), &m, args, None, None),
-                                    Some(o) => o.ask(&gate, &by, req.as_ref(), &m, args),
+                                    None => gate.ask(&hh.raw, &by, req.as_ref(), &m, args, None, pieces),
+                                    Some(o) => o.ask(&gate, &by, req.as_ref(), &m, args, pieces),
                                 });
                                 r.await.map_err(|e| e.to_string())?
                             }

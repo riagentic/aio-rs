@@ -998,6 +998,7 @@ aio::http::Http::oidc: fn oidc(self, p: crate::auth::oidc::Oidc) -> Self
 aio::http::Http::on_link: fn on_link(self, f: impl Fn(&Presence) + Send + Sync + 'static) -> Self
 aio::http::Http::paint: fn paint(self, f: impl Fn(&Viewer) -> Paint + Send + Sync + 'static) -> Self
 aio::http::Http::painted: fn painted(self, app: fn() -> crate::ui::View) -> Self
+aio::http::Http::peer_types: fn peer_types(self, ts: impl Into<String>) -> Self
 aio::http::Http::public_dir: fn public_dir(self, prefix: &str, dir: impl Into<PathBuf>) -> Self
 aio::http::Http::resolve_peer: fn resolve_peer(self, f: impl Fn(&str) -> Option<crate::Caller> + Send + Sync + 'static) -> Self
 aio::http::Http::route: fn route(self, r: Route) -> Self

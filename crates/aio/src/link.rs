@@ -42,6 +42,10 @@ pub(crate) enum Sock {
     /// One link of a socket that carries several ([`crate::mux`]).
     #[cfg(server)]
     Chan(crate::mux::Chan),
+    /// aio's local socket: a JSON frame a line ([`crate::compat::local`]),
+    /// and a line read before the session began, its first.
+    #[cfg(all(feature = "compat", server))]
+    Lines(tokio_util::codec::Framed<crate::ipc::Stream, tokio_util::codec::LinesCodec>, Option<String>),
 }
 
 impl Sock {
@@ -77,6 +81,11 @@ impl Sock {
             }
             #[cfg(server)]
             Self::Chan(c) => c.recv().await,
+            #[cfg(all(feature = "compat", server))]
+            Self::Lines(f, first) => match first.take() {
+                Some(t) => Some(Msg::Text(t)),
+                None => futures_util::StreamExt::next(f).await?.ok().map(Msg::Text),
+            },
         }
     }
 
@@ -97,14 +106,26 @@ impl Sock {
             }
             #[cfg(server)]
             Self::Chan(c) => c.send(m).await,
+            // Lines carry text only; the socket closing is the link's end.
+            #[cfg(all(feature = "compat", server))]
+            Self::Lines(f, _) => match m {
+                Msg::Text(t) => futures_util::SinkExt::send(f, t).await.map_err(std::io::Error::other),
+                Msg::Close(..) => futures_util::SinkExt::<String>::close(f).await.map_err(std::io::Error::other),
+                Msg::Ping(_) | Msg::Pong(_) => Ok(()),
+            },
         }
     }
 
     /// Does this side ping the client? A WebSocket does (a silent link is
-    /// dead within `DEAD`); the door doesn't need to: a process that goes
-    /// away closes its socket, and a copy there pings, answered.
+    /// dead within `DEAD`); the door and aio's socket don't need to: a
+    /// process that goes away closes its socket, and a copy there pings, answered.
     fn pings(&self) -> bool {
-        !matches!(self, Self::Door(_))
+        match self {
+            Self::Door(_) => false,
+            #[cfg(all(feature = "compat", server))]
+            Self::Lines(..) => false,
+            _ => true,
+        }
     }
 }
 
@@ -168,7 +189,8 @@ pub(crate) trait Beside: Send + Sync {
     fn aio_method(&self, cell: &str, method: &str) -> Option<String>;
     #[cfg(feature = "compat")]
     fn is_async(&self, method: &str) -> bool;
-    /// `method` called by `by` through `gate` (blocking), followed to its end.
+    /// `method` called by `by` through `gate` (blocking), followed to its
+    /// end; its pieces to `parts`, when the caller streams it.
     #[cfg(feature = "compat")]
     fn ask(
         &self,
@@ -177,7 +199,11 @@ pub(crate) trait Beside: Send + Sync {
         from: Option<&Arc<crate::Request>>,
         method: &str,
         args: Value,
+        parts: Option<crate::answer::Parts>,
     ) -> crate::Result<(Option<Value>, crate::Answer)>;
+    /// What `seer` may call of it ([`crate::compat::wire::methods_for`]).
+    #[cfg(feature = "compat")]
+    fn aio_methods(&self, seer: &crate::Caller) -> Value;
     #[cfg(feature = "compat")]
     fn closing(&self) -> bool;
 }
@@ -244,8 +270,14 @@ impl<U: Cell> Beside for Handle<U> {
         from: Option<&Arc<crate::Request>>,
         method: &str,
         args: Value,
+        parts: Option<crate::answer::Parts>,
     ) -> crate::Result<(Option<Value>, crate::Answer)> {
-        gate.ask(&self.raw.by(by.clone()), by, from, method, args, None, None)
+        gate.ask(&self.raw.by(by.clone()), by, from, method, args, None, parts)
+    }
+
+    #[cfg(feature = "compat")]
+    fn aio_methods(&self, seer: &crate::Caller) -> Value {
+        crate::compat::wire::methods_for(&*self.raw.state(), seer)
     }
 
     #[cfg(feature = "compat")]
@@ -256,7 +288,7 @@ impl<U: Cell> Beside for Handle<U> {
 
 /// The caller `f` makes of peer app `app`; a hook that panics is said and
 /// makes no one in particular.
-fn resolve(f: &Peers, app: &str) -> Option<crate::Caller> {
+pub(crate) fn resolve(f: &Peers, app: &str) -> Option<crate::Caller> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(app))).unwrap_or_else(|_| {
         eprintln!("WARN  [aio] sync: the resolve_peer hook panicked for app {app}; it is no one in particular");
         None

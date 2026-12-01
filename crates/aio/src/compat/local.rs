@@ -5,7 +5,12 @@
 //! The record is `<lock dir>/<key>.lock` as aio writes it (`appId`, `pid`,
 //! `port`, `socketPath`, `home`, `startToken`…), removed at a clean stop;
 //! one a crash leaves is aio's to judge dead and remove, by its pid and
-//! start stamp. The socket answers aio's control plane (`ctl` → `ctlr`):
+//! start stamp. With feature `server` the socket serves aio's `peer()`
+//! callers a protocol v3 session (aio's `/ws` session, on lines), its
+//! first frame optionally aio's identity hello (`type {kind: "peer", proof,
+//! cid}`, answered by an `ack` before anything else runs). A connection
+//! that says `type {kind: "control"}` or `ctl` first is aio's control
+//! plane only (`ctl` → `ctlr`):
 //! `/__aio/health`, and on a debug build (aio's trojan is dev-only)
 //! `/__aio/trojan/state`, `client-cells` and `dispatch`, each behind the
 //! `X-Aio-Control` key aio's `am` reads from `<home>/data/control.key`.
@@ -16,12 +21,39 @@ use crate::link::Msg;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
 
 /// The cells this process serves, each with its door.
 static CELLS: Mutex<Vec<(&'static str, String)>> = Mutex::new(Vec::new());
 /// This run as aio sees it: its control key and lock record ([`Me`]).
 static ME: Mutex<Option<Me>> = Mutex::new(None);
+/// What the socket serves `peer()` callers ([`serve_peers`]).
+#[cfg(server)]
+static PEERS: OnceLock<Peers> = OnceLock::new();
+
+/// The app's cell, its aio session, its HTTP side (its other cells, server
+/// fns, `resolve_peer`, `on_link`), its `[server.limits]` (aio applies its
+/// `wsLimits` to its socket too) and the callers linked now.
+#[cfg(server)]
+struct Peers {
+    h: crate::handle::Raw,
+    session: crate::sync::AioSession,
+    http: crate::http::Http,
+    limits: crate::sync::Limits,
+    open: std::sync::atomic::AtomicUsize,
+}
+
+/// Serve aio's `peer()` callers on the socket (opened by [`serve`]): a v3
+/// session on cell `h`, its other cells, server fns and hooks `http`'s,
+/// each link as `limits` say. The first app to ask is served.
+#[cfg(server)]
+pub(crate) fn serve_peers(
+    h: crate::handle::Raw,
+    session: crate::sync::AioSession,
+    http: crate::http::Http,
+    limits: crate::sync::Limits,
+) {
+    _ = PEERS.set(Peers { h, session, http, limits, open: Default::default() });
+}
 static STARTED: OnceLock<()> = OnceLock::new();
 
 /// aio's `hash8`: FNV-1a over UTF-16 code units, as 8 hex digits (pure).
@@ -175,18 +207,19 @@ pub(crate) fn start_token(pid: u32) -> Option<String> {
 
 /// The record aio reads (pure, but for the pid and clock passed in). No
 /// socket: listed by `am instances`, reached by nothing (an app that only
-/// calls aio apps, [`super::AioPeer`]).
+/// calls aio apps, [`super::AioPeer`]). `port`: where it serves `/ws` over
+/// plain TCP too (`host:port`), which aio's `peer()` then takes.
 pub(crate) fn record(
     id: &str,
     home: &Path,
-    socket: Option<&str>,
+    (socket, port): (Option<&str>, Option<(u16, &str)>),
     profile: Option<&str>,
     (pid, at): (u32, i64),
 ) -> Value {
     let mut r = json!({
         "appId": id,
         "pid": pid,
-        "port": 0,
+        "port": port.map_or(0, |(p, _)| p),
         "startedAt": at,
         "status": "started",
         "cwd": std::env::current_dir().unwrap_or_default(),
@@ -196,6 +229,9 @@ pub(crate) fn record(
     });
     if let Some(s) = socket {
         r["socketPath"] = s.into();
+    }
+    if let Some((_, host)) = port {
+        r["host"] = host.into();
     }
     if let Some(p) = profile {
         r["profile"] = p.into();
@@ -246,6 +282,9 @@ struct Me {
     profile: Option<String>,
     control: String,
     record: Option<(PathBuf, String)>,
+    /// Its socket's path, and the TCP `host:port` its `/ws` is on.
+    socket: Option<String>,
+    port: Option<(u16, String)>,
 }
 
 /// This run's control key, made and written to `<data>/control.key` (0600)
@@ -254,16 +293,24 @@ fn me<'a>(slot: &'a mut Option<Me>, id: &str, data: &Path, profile: Option<&str>
     if slot.is_none() {
         let control = hex(&crate::random_bytes::<32>());
         crate::paths::write_atomic(&data.join("control.key"), format!("{control}\n").as_bytes(), true)?;
-        *slot =
-            Some(Me { id: id.into(), data: data.into(), profile: profile.map(String::from), control, record: None });
+        *slot = Some(Me {
+            id: id.into(),
+            data: data.into(),
+            profile: profile.map(String::from),
+            control,
+            record: None,
+            socket: None,
+            port: None,
+        });
     }
     Ok(slot.as_mut().expect("set above"))
 }
 
-/// Write `me`'s record (with its socket, if it has one) in aio's lock folder.
-fn write_record(me: &mut Me, socket: Option<&str>) -> std::io::Result<PathBuf> {
+/// Write `me`'s record (with its socket and port, if it has them) in aio's lock folder.
+fn write_record(me: &mut Me) -> std::io::Result<PathBuf> {
     let (home, k, dir) = place(&me.id, &me.data, me.profile.as_deref())?;
-    let text = record(&me.id, &home, socket, me.profile.as_deref(), (std::process::id(), now_ms())).to_string();
+    let at = (me.socket.as_deref(), me.port.as_ref().map(|(p, h)| (*p, h.as_str())));
+    let text = record(&me.id, &home, at, me.profile.as_deref(), (std::process::id(), now_ms())).to_string();
     let file = dir.join(format!("{k}.lock"));
     crate::paths::write_atomic(&file, text.as_bytes(), true)?;
     me.record = Some((file.clone(), text));
@@ -305,7 +352,23 @@ fn open(id: &str, data: &Path, profile: Option<&str>) -> std::io::Result<PathBuf
     let mut slot = lock(&ME);
     let me = me(&mut slot, id, data, profile)?;
     crate::rt().spawn(accept(l, me.control.clone()));
-    write_record(me, Some(&at))
+    me.socket = Some(at);
+    write_record(me)
+}
+
+/// App `id` (data folder `data`, `profile`) serves its `/ws` on plain TCP
+/// at `host:port` too: filed in its record, so aio's `peer()` reaches it
+/// there (it prefers a port to the socket). Said, never fatal.
+#[cfg(server)]
+pub(crate) fn listening(id: &str, data: &Path, profile: Option<&str>, port: u16, host: &str) {
+    let mut slot = lock(&ME);
+    let filed = me(&mut slot, id, data, profile).and_then(|me| {
+        me.port = Some((port, host.into()));
+        write_record(me)
+    });
+    if let Err(e) = filed {
+        eprintln!("WARN  [aio] aio's peer() can't find this app's port: {e}");
+    }
 }
 
 /// This app as an aio app on this machine: its id and control key, its
@@ -317,7 +380,7 @@ pub(crate) fn identity() -> std::io::Result<(String, String)> {
     let mut slot = lock(&ME);
     let me = me(&mut slot, &dirs.id, &dirs.data, dirs.profile.as_deref())?;
     if me.record.is_none() {
-        write_record(me, None)?;
+        write_record(me)?;
     }
     Ok((me.id.clone(), me.control.clone()))
 }
@@ -363,25 +426,134 @@ async fn accept(mut l: crate::ipc::Listener, control: String) {
 /// aio's longest line on its socket.
 const MAX_LINE: usize = 10 << 20;
 
-/// One aio client: each `ctl` line answered by a `ctlr` line; `type`,
-/// `proto` and pings needn't any.
+/// The socket's lines, one JSON frame each.
+type Lines = tokio_util::codec::Framed<crate::ipc::Stream, tokio_util::codec::LinesCodec>;
+
+/// One aio client. Its first frame says what it is: aio's control plane
+/// (`type {kind: "control"}` or `ctl`; each `ctl` answered by a `ctlr`),
+/// else (with `server`) a `peer()` caller, served a v3 session.
+#[cfg_attr(not(server), allow(unused_assignments, unused_variables))]
 async fn lines(s: crate::ipc::Stream, control: &str) -> std::io::Result<()> {
-    let (r, mut w) = tokio::io::split(s);
-    let mut r = tokio::io::BufReader::new(r);
-    let mut line = Vec::new();
-    loop {
-        line.clear();
-        if (&mut r).take(MAX_LINE as u64).read_until(b'\n', &mut line).await? == 0 {
-            return Ok(());
-        }
-        let Ok(m) = serde_json::from_slice::<Value>(&line) else { continue };
-        if m["v"] != 2 || m["t"] != "ctl" {
+    use futures_util::{SinkExt, StreamExt};
+    let mut f = Lines::new(s, tokio_util::codec::LinesCodec::new_with_max_length(MAX_LINE));
+    let mut tool = false;
+    while let Some(line) = f.next().await {
+        let line = line.map_err(std::io::Error::other)?;
+        let Ok(m) = serde_json::from_str::<Value>(&line) else { continue };
+        if m["v"] != 2 {
             continue;
         }
-        let d = &m["d"];
-        let (status, body) = ctl(d, control).await;
-        let reply = json!({ "v": 2, "t": "ctlr", "d": { "id": d["id"], "status": status, "body": body.to_string() } });
-        w.write_all(format!("{reply}\n").as_bytes()).await?;
+        match m["t"].as_str() {
+            Some("ctl") => {
+                tool = true;
+                let d = &m["d"];
+                let (status, body) = ctl(d, control).await;
+                let reply =
+                    json!({ "v": 2, "t": "ctlr", "d": { "id": d["id"], "status": status, "body": body.to_string() } });
+                f.send(reply.to_string()).await.map_err(std::io::Error::other)?;
+            }
+            Some("type") if m["d"]["kind"] == "control" => tool = true,
+            #[cfg(server)]
+            _ if !tool && let Some(p) = PEERS.get() => {
+                return peer(p, f, line, &m).await.map_err(std::io::Error::other);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// This app's id as its lock record files it, once it has one.
+#[cfg(server)]
+pub(crate) fn app_id() -> Option<String> {
+    lock(&ME).as_ref().map(|m| m.id.clone())
+}
+
+/// The aio app `proof` (an `x-aio-peer` value) proves to this run, as
+/// filed in aio's lock folder, or why not (blocking: it reads the caller's
+/// record and key).
+#[cfg(server)]
+pub(crate) fn prove(proof: &str) -> Result<String, String> {
+    let me = app_id().ok_or("this app has no lock record to be proven to")?;
+    super::peer::verify(&lock_dir().map_err(|e| e.to_string())?, proof, &me, std::process::id())
+}
+
+/// A `peer()` caller's session; `first` its first line (`m`). An identity
+/// hello is judged first, as aio's `provePeer` does: without `resolve_peer`
+/// the caller is anonymous, proven or not; with it a proof that doesn't
+/// verify is refused (an `ack` saying only "Unauthorized", the reason the
+/// log's; the socket closed), never taken as anonymous, and a verified one
+/// is the caller the hook makes of its app (`None`: anonymous). Past
+/// `[server.limits] clients` callers linked at once, one is turned away.
+#[cfg(server)]
+async fn peer(p: &Peers, mut f: Lines, first: String, m: &Value) -> Result<(), String> {
+    use crate::link::{Gate, Known};
+    use futures_util::SinkExt;
+    use std::sync::atomic::Ordering;
+    let hooks = p.http.door_hooks();
+    let hello = (m["t"] == "type" && m["d"]["kind"] == "peer").then_some(&m["d"]);
+    let mut caller = None;
+    if let Some(d) = hello {
+        let verdict = match (&hooks.peers, d["proof"].as_str()) {
+            (None, _) => Ok(None),
+            (Some(_), None) => Err("malformed peer proof".to_string()),
+            (Some(resolve), Some(proof)) => {
+                let proof = proof.to_string();
+                let app = tokio::task::spawn_blocking(move || prove(&proof)).await.map_err(|e| e.to_string())?;
+                app.map(|app| crate::link::resolve(resolve, &app))
+            }
+        };
+        match verdict {
+            Err(why) => {
+                _ = f.send(ack(Err("Unauthorized"), &d["cid"]).to_string()).await;
+                return Err(format!("a peer connection refused: {why}"));
+            }
+            Ok(c) => caller = c,
+        }
+    }
+    if p.open.fetch_add(1, Ordering::SeqCst) >= p.limits.clients {
+        p.open.fetch_sub(1, Ordering::SeqCst);
+        let why = format!("too many clients (the limit is {}): try again later", p.limits.clients);
+        if let Some(d) = hello {
+            _ = f.send(ack(Err(&why), &d["cid"]).to_string()).await;
+        }
+        return Err(format!("a peer connection refused: {why}"));
+    }
+    if let Some(d) = hello
+        && let Err(e) = f.send(ack(Ok(()), &d["cid"]).to_string()).await
+    {
+        p.open.fetch_sub(1, Ordering::SeqCst);
+        return Err(e.to_string());
+    }
+    let gate = match caller.as_ref().and_then(|c| c.role.clone()) {
+        Some(role) => Gate::Known(Known::fixed(role)),
+        None => Gate::Key,
+    };
+    let viewer = caller.as_ref().map(|c| c.by.clone());
+    let user = match &viewer {
+        Some(crate::By::User(u)) => u.clone(),
+        _ => "peer".into(),
+    };
+    let calls =
+        crate::fns::Served { fns: std::sync::Arc::new(p.http.fns.clone()), known: caller, ..crate::link::no_calls() };
+    // aio's `localConnectHooks`: a socket link is heard with `door_links`.
+    let _heard = crate::link::Heard::new(hooks.on_link, &user, "door");
+    let who = format!("{user} on aio's socket (aio)");
+    let listed = crate::link::Listed::new(crate::link::Client::new(p.h.kind().id, user, "aio", "door".into()));
+    let w = crate::link::Sock::Lines(f, hello.is_none().then_some(first));
+    let beside = std::sync::Arc::new(p.http.beside.clone());
+    let types = p.http.types.clone();
+    let r = (p.session)(p.h.clone(), beside, w, p.limits, gate, viewer, calls, (listed.0, who), types).await;
+    p.open.fetch_sub(1, Ordering::SeqCst);
+    r
+}
+
+/// The `ack` of identity hello `cid`: taken, or refused saying `why` (pure).
+#[cfg(server)]
+fn ack(ok: Result<(), &str>, cid: &Value) -> Value {
+    match ok {
+        Ok(()) => json!({ "v": 2, "t": "ack", "d": { "cid": cid, "ok": true } }),
+        Err(why) => json!({ "v": 2, "t": "ack", "d": { "cid": cid, "ok": false, "error": why } }),
     }
 }
 
@@ -431,7 +603,7 @@ async fn ctl(d: &Value, control: &str) -> (u16, Value) {
 }
 
 /// Equal, in time that doesn't depend on where they differ.
-fn same(a: &[u8], b: &[u8]) -> bool {
+pub(crate) fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0
 }
 
@@ -549,8 +721,10 @@ mod tests {
         assert_eq!(key("notes", hex, None, u, None), "notes@ad998c91");
         assert!(profile_name("dev") && profile_name("test-2") && !profile_name("Dev") && !profile_name("-x"));
         assert!(!profile_name("default") && !profile_name("0badf00d") && !profile_name(&"a".repeat(33)));
-        let sock = record("notes", apps, None, None, (42, 7));
+        let sock = record("notes", apps, (None, None), None, (42, 7));
         assert!(sock.get("socketPath").is_none() && sock["port"] == 0, "a record no tool reaches: {sock}");
+        let tcp = record("notes", apps, (Some("/r/n.sock"), Some((8080, "127.0.0.1"))), None, (42, 7));
+        assert_eq!((tcp["port"].as_u64(), tcp["host"].as_str()), (Some(8080), Some("127.0.0.1")), "{tcp}");
     }
 
     #[cfg(unix)]
@@ -576,7 +750,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn the_record_carries_what_aio_judges_it_by() {
-        let r = record("notes", Path::new("/u/.notes"), Some("/r/aio/notes.sock"), Some("work"), (42, 7));
+        let r = record("notes", Path::new("/u/.notes"), (Some("/r/aio/notes.sock"), None), Some("work"), (42, 7));
         assert_eq!((r["appId"].as_str(), r["pid"].as_u64(), r["port"].as_u64()), (Some("notes"), Some(42), Some(0)));
         assert_eq!(
             (r["status"].as_str(), r["socketPath"].as_str(), r["profile"].as_str()),

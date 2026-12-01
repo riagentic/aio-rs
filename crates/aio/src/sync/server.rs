@@ -361,6 +361,8 @@ pub(crate) struct Admitted {
     from: String,
     ip: Option<std::net::IpAddr>,
     headers: axum::http::HeaderMap,
+    /// A proven aio app, as `resolve_peer` made it (`x-aio-peer`).
+    peer: Option<crate::Caller>,
 }
 
 /// What a socket of `/ws` is: a WebSocket, or a polled one ([`crate::poll`]).
@@ -384,6 +386,11 @@ pub(crate) struct Doors {
     on_link: Option<crate::http::OnLink>,
     beside: Arc<Vec<Arc<dyn crate::link::Beside>>>,
     open_links: Arc<std::sync::atomic::AtomicUsize>,
+    /// Who a proven aio app is ([`crate::http::Http::resolve_peer`]), the
+    /// proxy whose relayed requests are from elsewhere, and the app's
+    /// published types.
+    #[cfg(feature = "compat")]
+    peers: (Option<crate::link::Peers>, Option<String>, Option<Arc<str>>),
 }
 
 impl Doors {
@@ -413,7 +420,16 @@ impl Doors {
         let mut known = None;
         // A user known by token: the socket re-checks it while open.
         let mut recheck = None;
+        #[cfg(feature = "compat")]
+        let peer = match self.prove(&headers, ip).await {
+            Ok(c) => c,
+            // aio's plain word: the reason (which apps run, their keys' paths) is the log's.
+            Err(_) => return Err(refuse(true, "Unauthorized")),
+        };
+        #[cfg(not(feature = "compat"))]
+        let peer: Option<crate::Caller> = None;
         let signed = match &self.auth {
+            _ if peer.is_some() => None,
             None => {
                 // A page in the browser shows its cookie, as on `/__aio/ui`.
                 // With users, the signed-in cookie outranks a `?token=`:
@@ -468,6 +484,9 @@ impl Doors {
         let from = ext.get::<ConnectInfo<Peer>>().map_or("door".into(), |c| c.0.0.to_string());
         // A known user's role follows their token's re-check, live.
         let (gate, push) = match (&self.auth, &signed, &known, &creds.key) {
+            _ if let Some(role) = peer.as_ref().and_then(|c| c.role.clone()) => {
+                (Gate::Known(crate::link::Known::fixed(role)), None)
+            }
             (Some(a), Some((_, t)), ..) => (Gate::Signed(a.clone(), t.clone()), None),
             (_, _, Some((_, role)), _) => {
                 let (k, push) = crate::link::Known::live(role.clone());
@@ -476,7 +495,36 @@ impl Doors {
             // Never the door's rights over the network.
             _ => (Gate::Key, None),
         };
-        Ok(Admitted { signed, known, recheck, gate, push, from, ip, headers })
+        Ok(Admitted { signed, known, recheck, gate, push, from, ip, headers, peer })
+    }
+
+    /// The caller a proven aio app is (aio's `provePeer` on `x-aio-peer`),
+    /// with `resolve_peer`; without it, or without the header, none (the
+    /// other credentials decide). A proof is taken from this machine only,
+    /// never through a proxy; one that doesn't verify is refused (and
+    /// counted as a wrong key), never taken as anonymous.
+    #[cfg(feature = "compat")]
+    async fn prove(
+        &self,
+        headers: &axum::http::HeaderMap,
+        ip: Option<std::net::IpAddr>,
+    ) -> std::result::Result<Option<crate::Caller>, String> {
+        let (Some(f), Some(proof)) = (&self.peers.0, headers.get(crate::compat::PEER_HEADER)) else { return Ok(None) };
+        let here = ip.is_some_and(loopback) && !crate::gate::relayed(headers, self.peers.1.as_deref());
+        let proof = proof.to_str().unwrap_or_default().to_string();
+        let proven = match here {
+            false => Err("a peer proof from off this machine".to_string()),
+            true => tokio::task::spawn_blocking(move || crate::compat::local::prove(&proof))
+                .await
+                .map_err(|e| e.to_string())?,
+        };
+        match proven {
+            Ok(app) => Ok(crate::link::resolve(f, &app)),
+            Err(why) => {
+                eprintln!("WARN  [aio] auth: peer connection refused: {why}");
+                Err(why)
+            }
+        }
     }
 
     /// Serve admitted client `a` on `s` until it ends, then give back its
@@ -490,15 +538,21 @@ impl Doors {
         #[cfg_attr(not(feature = "compat"), allow(unused_variables))] wire2: bool,
     ) {
         #[cfg(feature = "compat")]
-        let aio = self.aio;
+        let (aio, types) = (self.aio, self.peers.2.clone());
         let Self { h, auth, limits, fns, on_link, beside, open_links, .. } = self;
-        let Admitted { signed, known, recheck, gate, push, from, ip, headers } = a;
-        let viewer = signed.as_ref().or(known.as_ref()).map(|(by, _)| by.clone());
+        let Admitted { signed, known, recheck, gate, push, from, ip, headers, peer } = a;
+        let viewer = signed
+            .as_ref()
+            .or(known.as_ref())
+            .map(|(by, _)| by.clone())
+            .or_else(|| peer.as_ref().map(|c| c.by.clone()));
         let account = auth.clone().zip(signed.as_ref().map(|(_, t)| t.clone()));
-        let caller = known.map(|(by, role)| match by {
-            By::User(_) => crate::Caller { by, role: Some(role) },
-            _ => crate::Caller::default(),
-        });
+        let caller = known
+            .map(|(by, role)| match by {
+                By::User(_) => crate::Caller { by, role: Some(role) },
+                _ => crate::Caller::default(),
+            })
+            .or(peer);
         let calls = crate::fns::Served { fns, account, known: caller, from: (ip, fn_headers(headers)) };
         let slots = open_links.clone();
         let run = async {
@@ -538,7 +592,7 @@ impl Doors {
                 let who = format!("{user} from {from} (aio)");
                 let listed = Listed::new(Client::new(h.kind().id, user, "aio", from));
                 let link = (listed.0, who);
-                aio(h, beside, Sock::Ws(s), limits, gate, viewer, calls, link).await
+                aio(h, beside, Sock::Ws(s), limits, gate, viewer, calls, link, types).await
             };
             r
         };
@@ -762,11 +816,7 @@ pub async fn serve_with<T: Cell>(h: Handle<T>, listener: TcpListener, opts: Opti
     #[cfg(feature = "kit")]
     let opts = Options { http: opts.http.paint_cells(&h), ..opts };
     #[cfg(feature = "compat")]
-    let aio: AioSession = |h, beside, w, limits, gate, viewer, calls, link| {
-        Box::pin(async move {
-            crate::compat::wire::session(Handle::<T>::of(h), &beside, w, limits, gate, viewer, calls, link).await
-        })
-    };
+    let aio = aio_session::<T>();
     serve_raw(
         h.raw,
         #[cfg(feature = "compat")]
@@ -780,16 +830,47 @@ pub async fn serve_with<T: Cell>(h: Handle<T>, listener: TcpListener, opts: Opti
 /// An aio client's session on a served cell ([`crate::compat::wire::session`]).
 #[cfg(feature = "compat")]
 #[allow(clippy::type_complexity)]
-type AioSession = fn(
-    Raw,
-    Arc<Vec<Arc<dyn crate::link::Beside>>>,
-    Sock,
-    Limits,
-    Gate,
-    Option<By>,
-    crate::fns::Served,
-    (u64, String),
-) -> std::pin::Pin<Box<dyn std::future::Future<Output = std::result::Result<(), String>> + Send>>;
+pub(crate) type AioSession =
+    fn(
+        Raw,
+        Arc<Vec<Arc<dyn crate::link::Beside>>>,
+        Sock,
+        Limits,
+        Gate,
+        Option<By>,
+        crate::fns::Served,
+        (u64, String),
+        Option<Arc<str>>,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = std::result::Result<(), String>> + Send>>;
+
+/// [`AioSession`] of cell `T`.
+#[cfg(feature = "compat")]
+pub(crate) fn aio_session<T: Cell>() -> AioSession {
+    |h, beside, w, limits, gate, viewer, calls, link, types| {
+        Box::pin(async move {
+            crate::compat::wire::session(Handle::<T>::of(h), &beside, w, limits, gate, viewer, calls, link, types).await
+        })
+    }
+}
+
+/// This machine's address, an IPv4 one as a dual-stack (`[::]`) listener
+/// sees it too (`::ffff:127.0.0.1`), as aio's `_isLoopbackAddr` takes it (pure).
+#[cfg(feature = "compat")]
+fn loopback(ip: std::net::IpAddr) -> bool {
+    ip.to_canonical().is_loopback()
+}
+
+#[cfg(all(test, feature = "compat"))]
+#[test]
+fn a_peer_proof_is_from_this_machine_on_either_stack() {
+    let at = |a: &str| loopback(a.parse().unwrap());
+    for here in ["127.0.0.1", "::1", "::ffff:127.0.0.1"] {
+        assert!(at(here), "{here}");
+    }
+    for away in ["::ffff:10.0.0.1", "10.0.0.1"] {
+        assert!(!at(away), "{away}");
+    }
+}
 
 /// [`serve_with`], the cell's type erased: made once, not once per cell.
 async fn serve_raw(
@@ -873,6 +954,8 @@ async fn serve_raw(
             on_link: http.on_link.clone(),
             beside,
             open_links: Default::default(),
+            #[cfg(feature = "compat")]
+            peers: (http.peers.clone(), trust_proxy.clone(), http.types.clone()),
         };
         app = app.route("/ws", ws(doors.clone())).route("/__aio/poll", crate::poll::route(doors));
     }

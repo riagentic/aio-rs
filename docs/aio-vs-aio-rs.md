@@ -98,6 +98,14 @@ talk to each other, so an app can move one piece at a time.
   `call` waits as long as the aio app takes (aio's `ackTimeoutMs: 0`).
   An aio app reachable only on a TCP port is refused, said
   ([sync](state/sync.md#other-apps-other-machines)).
+- **An aio app → an aio-rs app, as itself.** An aio app's
+  `peer("<id>")` reaches an aio-rs app built with `compat` unchanged: on
+  aio's local socket (a desktop app), or on its plain TCP port, which a
+  served app files in its record. Its proof is checked as aio checks it,
+  `Http::resolve_peer` makes its `Caller`, and `call`, `stream`,
+  `subscribe`, `describe()` and `onStatus` across a restart work as
+  against an aio app; `Http::peer_types` is aio's `peerTypes`
+  ([sync](state/sync.md#other-apps-other-machines)).
 - **Always in aio's formats** (no feature): LAN discovery (UDP 8099),
   pairing (plain PIN and CPace), the same-machine `x-aio-peer` proof, and
   blobs (`/__aio/blobs`).
@@ -545,6 +553,7 @@ row is missing; what aio still has is [above](#what-aio-has-that-aio-rs-doesnt).
 | Peer identity, door hooks | `resolvePeer`, `localConnectHooks` | `Http::resolve_peer`, `Http::door_links` | ✅ |
 | Pairing, discovery, peers | PIN, CPace, UDP 8099 on every interface's broadcast, one machine listed once, a probe nobody took an error (macOS's Local Network named), `x-aio-peer` | the same | ✅ |
 | Calling another app | `peer()`, `call`, `stream()`, an app-wide `describe()` | `Peer::find`, `AioLink`, `AioPeer` (proven as this app); `Remote::stream` with `cx.part` in the method; `describe(cell)` and the app-wide `describe_all()` | ✅ |
+| Called by an aio app | `peer()` callers on the socket or TCP, `resolvePeer`, `peerTypes` | with `compat`: the same callers, unchanged, on aio's socket or the filed port; `Http::resolve_peer`, `Http::peer_types` | ✅ |
 | Server limits | `maxConnections`, `wsLimits` | `[server.limits]` | ✅ |
 
 **Auth and security**

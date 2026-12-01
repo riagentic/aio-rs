@@ -332,6 +332,10 @@ required-features = ["kit"]
 name = "compat_peer"
 required-features = ["net", "compat"]
 
+[[test]]
+name = "compat_serve"
+required-features = ["net", "compat"]
+
 [lints]
 workspace = true
 

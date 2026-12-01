@@ -106,6 +106,59 @@ fn proof(key: &str, me: &str, pid: u32, target: &str, target_pid: u32) -> String
     format!("v1 {me} {pid} {}", mac(key, me, pid, target, target_pid))
 }
 
+/// An `x-aio-peer` value's parts (aio's `verifyPeer` shape check): `v1
+/// <app> <pid> <mac>`, the MAC 64 lowercase hex digits (pure).
+fn parse_proof(h: &str) -> Option<(&str, u32, &str)> {
+    let mut p = h.trim().split(' ');
+    let (v, app, pid, mac) = (p.next()?, p.next()?, p.next()?, p.next()?);
+    let pid = pid.parse::<u32>().ok().filter(|p| *p > 0)?;
+    let hex = mac.len() == 64 && mac.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+    (v == "v1" && app_id_ok(app) && hex && p.next().is_none()).then_some((app, pid, mac))
+}
+
+/// The aio app a proof `h` (an `x-aio-peer` value, or a socket's identity
+/// hello) proves, addressed to this boot of app `me` (pid `my_pid`), or why
+/// not, in aio's words (its `verifyPeer`): the caller must be a started
+/// instance in aio's lock folder `dir`, with that pid, whose `control.key`
+/// (only this user's to read) makes the same MAC.
+pub(crate) fn verify(dir: &std::path::Path, h: &str, me: &str, my_pid: u32) -> Result<String, String> {
+    let (app, pid, mac) = parse_proof(h).ok_or("malformed peer proof")?;
+    let up = started(dir, app).map_err(|e| e.to_string())?;
+    let live = up.iter().find(|r| r["pid"].as_u64() == Some(pid.into()));
+    let home = live.ok_or_else(|| format!("no started instance of \"{app}\" with pid {pid}"))?["home"]
+        .as_str()
+        .ok_or_else(|| format!("{app}'s lock record names no home"))?;
+    let key = control_key(&std::path::Path::new(home).join("data").join("control.key"))?;
+    match local::same(mac.as_bytes(), self::mac(&key, app, pid, me, my_pid).as_bytes()) {
+        true => Ok(app.into()),
+        false => Err("peer proof does not verify".into()),
+    }
+}
+
+/// A control key, as aio's `readControlKey` takes one: this user's file,
+/// no one else may read it, not empty.
+fn control_key(path: &std::path::Path) -> Result<String, String> {
+    let m = std::fs::metadata(path).map_err(|_| format!("no local control credential at {}", path.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if m.mode() & 0o077 != 0 {
+            return Err(format!("{} is mode {:o}: other local users can read it", path.display(), m.mode() & 0o777));
+        }
+        // SAFETY: getuid has no preconditions.
+        if m.uid() != unsafe { libc::getuid() } {
+            return Err(format!("{} is owned by uid {}, not by you", path.display(), m.uid()));
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = m;
+    let key = std::fs::read_to_string(path).map_err(|e| format!("cannot read {} ({e})", path.display()))?;
+    match key.trim() {
+        "" => Err(format!("{} is empty", path.display())),
+        k => Ok(k.into()),
+    }
+}
+
 /// An app id as aio takes one: `[A-Za-z0-9_.-]{1,200}` (pure).
 fn app_id_ok(id: &str) -> bool {
     (1..=200).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
@@ -127,14 +180,10 @@ struct Target {
     socket: String,
 }
 
-/// The ONE started instance of `app` (`None`: none), from aio's lock folder.
-fn target(app: &str) -> io::Result<Option<Target>> {
-    if !app_id_ok(app) {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("not an aio app id: {app:?}")));
-    }
-    let dir = local::lock_dir()?;
+/// The started instances of `app` in aio's lock folder `dir`: their records.
+fn started(dir: &std::path::Path, app: &str) -> io::Result<Vec<Value>> {
     let mut up = vec![];
-    for e in std::fs::read_dir(&dir)? {
+    for e in std::fs::read_dir(dir)? {
         let name = e?.file_name().to_string_lossy().into_owned();
         let Some(key) = name.strip_suffix(".lock") else { continue };
         if key.rsplit_once('@').map_or(key, |(id, _)| id) != app {
@@ -144,17 +193,24 @@ fn target(app: &str) -> io::Result<Option<Target>> {
         else {
             continue;
         };
-        // In the test world, none without a home of its own there.
-        let home = std::path::Path::new(rec["home"].as_str().unwrap_or_default());
-        if rec["appId"] == app
-            && rec["status"] == "started"
-            && rec.get("maintenance").is_none()
-            && !stale(&rec)
-            && crate::paths::reachable(home)
-        {
+        if rec["appId"] == app && rec["status"] == "started" && !stale(&rec) {
             up.push(rec);
         }
     }
+    Ok(up)
+}
+
+/// The ONE started instance of `app` (`None`: none), from aio's lock folder.
+fn target(app: &str) -> io::Result<Option<Target>> {
+    if !app_id_ok(app) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("not an aio app id: {app:?}")));
+    }
+    let mut up = started(&local::lock_dir()?, app)?;
+    // In the test world, none without a home of its own there.
+    up.retain(|r| {
+        r.get("maintenance").is_none()
+            && crate::paths::reachable(std::path::Path::new(r["home"].as_str().unwrap_or_default()))
+    });
     let rec = match up.len() {
         0 => return Ok(None),
         1 => up.remove(0),
@@ -217,6 +273,52 @@ mod tests {
         assert_eq!(mac(key, "notes", 4242, "models", 3_896_373), want);
         assert_eq!(proof(key, "notes", 4242, "models", 3_896_373), format!("v1 notes 4242 {want}"));
         assert_ne!(mac(key, "notes", 4242, "models", 3_896_374), want, "bound to the target's boot");
+    }
+
+    #[test]
+    fn proofs_are_parsed_as_aio_parses_them() {
+        let mac = "a".repeat(64);
+        assert_eq!(parse_proof(&format!(" v1 notes 42 {mac}\n")), Some(("notes", 42, mac.as_str())));
+        for bad in [
+            format!("v2 notes 42 {mac}"),
+            format!("v1 no/tes 42 {mac}"),
+            format!("v1 notes 0 {mac}"),
+            format!("v1 notes -1 {mac}"),
+            format!("v1 notes 42 {}", "A".repeat(64)),
+            format!("v1 notes 42 {}", "a".repeat(63)),
+            format!("v1 notes 42 {mac} more"),
+            format!("v1 notes  42 {mac}"),
+            "v1 notes 42".into(),
+        ] {
+            assert_eq!(parse_proof(&bad), None, "{bad}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_proof_verifies_by_the_callers_record_and_key() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let (dir, home) = (d.path().join("aio"), d.path().join(".caller"));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(home.join("data")).unwrap();
+        let key = home.join("data/control.key");
+        std::fs::write(&key, "k1\n").unwrap();
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let me = std::process::id();
+        let rec = json!({ "appId": "caller", "pid": me, "status": "started", "home": home });
+        std::fs::write(dir.join("caller.lock"), rec.to_string()).unwrap();
+        let ok = proof("k1", "caller", me, "svc", 7);
+        assert_eq!(verify(&dir, &ok, "svc", 7), Ok("caller".into()));
+        let says = |h: &str, to: &str, pid| verify(&dir, h, to, pid).unwrap_err();
+        assert_eq!(says(&ok, "svc", 8), "peer proof does not verify", "another boot of the target");
+        assert_eq!(says(&ok, "other", 7), "peer proof does not verify", "another target");
+        assert_eq!(says(&proof("k2", "caller", me, "svc", 7), "svc", 7), "peer proof does not verify");
+        assert!(says(&proof("k1", "caller", 1, "svc", 7), "svc", 7).starts_with("no started instance"));
+        assert!(says(&proof("k1", "nobody", me, "svc", 7), "svc", 7).starts_with("no started instance"));
+        assert_eq!(says("v1 caller", "svc", 7), "malformed peer proof");
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(says(&ok, "svc", 7).contains("other local users can read it"));
     }
 
     #[test]

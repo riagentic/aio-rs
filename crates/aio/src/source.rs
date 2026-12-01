@@ -52,6 +52,8 @@ impl<T: Cell> Source<T> {
             open_aio: |path, app| Handle::<T>::open_aio(path, app).map(|h| h.raw),
             #[cfg(server)]
             serve: |h, l, opts| Box::pin(crate::sync::serve_with(Handle::<T>::of(h), l, opts)),
+            #[cfg(all(feature = "compat", server))]
+            aio: crate::sync::aio_session::<T>(),
         }
     }
 
@@ -360,6 +362,9 @@ struct Opener {
     open_aio: fn(&std::path::Path, &str) -> Result<Raw, crate::Error>,
     #[cfg(server)]
     serve: Serve,
+    /// An aio client's session on the cell (aio's local socket).
+    #[cfg(all(feature = "compat", server))]
+    aio: crate::sync::AioSession,
 }
 
 /// [`crate::sync::serve_with`] of the cell's typed handle.
@@ -435,7 +440,7 @@ fn boot(
         }
         // `[server] local_peers = false`: a release build opens no door, in memory too.
         if cfg.server.local_peers || crate::door::OPERATOR {
-            serve_door(&s, dirs, &door);
+            serve_door(&s, op, cfg, dirs, &door);
         }
         return Ok(s);
     }
@@ -486,7 +491,7 @@ fn boot(
     }
     // `[server] local_peers = false`: a release build opens no door.
     if cfg.server.local_peers || crate::door::OPERATOR {
-        serve_door(&s, dirs, &door);
+        serve_door(&s, op, cfg, dirs, &door);
     }
     Ok(s)
 }
@@ -591,6 +596,14 @@ fn serve_app(
     let port = serve(h.clone(), op.serve, listen, opts)?;
     let serving = serde_json::to_string(&crate::sync::Serving { port, ..serving }).map_err(std::io::Error::other)?;
     crate::paths::write_atomic(&dirs.data.join("serving.json"), serving.as_bytes(), false)?;
+    // aio's `peer()` callers: over plain TCP only (a TLS port's own
+    // certificate is no aio client's to trust); else they take the socket.
+    // Filed only where local peers are let in, as the door's record is.
+    #[cfg(feature = "compat")]
+    if !tls && (cfg.server.local_peers || crate::door::OPERATOR) {
+        let host = listen.rsplit_once(':').map_or("127.0.0.1", |(h, _)| h.trim_matches(['[', ']']));
+        crate::compat::local::listening(&dirs.id, &dirs.data, dirs.profile.as_deref(), port, host);
+    }
     let bound = format!("{}:{port}", listen.rsplit_once(':').map_or(listen, |(h, _)| h));
     let bound = crate::config::Listen { addr: bound, ..decided.clone() };
     // Plain HTTP open to the network is a warning (listen_says says why).
@@ -639,7 +652,13 @@ fn serve_app(
 /// reach the running app (`ax state`, `ax call`) and other apps it as
 /// a peer (`aio::peer`, `http`'s server functions too). A door that
 /// can't open is said, never fatal: the app works without it.
-fn serve_door(h: &Raw, dirs: &crate::paths::AppDirs, http: &Http) {
+fn serve_door(
+    h: &Raw,
+    #[cfg_attr(not(all(feature = "compat", server)), allow(unused_variables))] op: &Opener,
+    #[cfg_attr(not(all(feature = "compat", server)), allow(unused_variables))] cfg: &crate::config::Config,
+    dirs: &crate::paths::AppDirs,
+    http: &Http,
+) {
     let (h, id) = (h.clone(), h.kind().id);
     let _in = crate::rt().enter();
     let addr = crate::door::at(&dirs.id, &dirs.data, id);
@@ -656,6 +675,9 @@ fn serve_door(h: &Raw, dirs: &crate::paths::AppDirs, http: &Http) {
     // aio's tools see the app too (`am instances`, `am state`).
     #[cfg(feature = "compat")]
     if let (Ok(a), Ok(_)) = (&addr, &l) {
+        // aio's `peer()` callers too: a v3 session on its socket.
+        #[cfg(server)]
+        crate::compat::local::serve_peers(h.clone(), op.aio, http.clone(), cfg.server.limits);
         crate::compat::local::serve(&dirs.id, &dirs.data, dirs.profile.as_deref(), id, a.clone());
     }
     #[cfg(server)]

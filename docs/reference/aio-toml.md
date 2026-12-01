@@ -968,7 +968,7 @@ see [views](../ui/views.md) and the tables in
 | `key` | the app's key file and `AIORT_TOKEN`; `key: false` is `[server] open` |
 | `pairing` | `[server] pairing` |
 | `resolveUser` | `aio::auth::Users::resolve(f)` |
-| `resolvePeer`, `peerTypes` | `Http::resolve_peer(f)`: the `Caller` (user, role) a peer app on this machine is; `aio::peer::Peer` calls one (`describe` lists what it may call); the contract is a crate both apps use, not text |
+| `resolvePeer`, `peerTypes` | `Http::resolve_peer(f)`: the `Caller` (user, role) a peer app on this machine is, an aio app calling with `peer()` too (feature `compat`); `aio::peer::Peer` calls one (`describe` lists what it may call); the contract is a crate both apps use, not text; aio callers get `Http::peer_types(ts)` |
 | `db` | `#[table(...)]` fields, `aio::db::Db` |
 | `perfCheck`, `perfBudget` | `[perf]` |
 | `budgets` | `[budgets]` |

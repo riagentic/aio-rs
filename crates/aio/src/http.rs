@@ -752,7 +752,9 @@ pub struct Http {
     #[cfg(feature = "kit")]
     view: Option<fn() -> crate::ui::View>,
     door_links: bool,
-    peers: Option<crate::link::Peers>,
+    pub(crate) peers: Option<crate::link::Peers>,
+    /// What an aio caller's `describe()` says of the app's types ([`Self::peer_types`]).
+    pub(crate) types: Option<Arc<str>>,
     pub(crate) beside: Vec<Arc<dyn crate::link::Beside>>,
     /// Hosts the plugins add to `[server] hosts` ([`crate::plugin::Plugin::allowed_origins`]).
     pub(crate) hosts: Vec<String>,
@@ -777,6 +779,7 @@ impl Default for Http {
             view: None,
             door_links: false,
             peers: None,
+            types: None,
             beside: Vec::new(),
             hosts: Vec::new(),
         }
@@ -809,6 +812,15 @@ impl Http {
     /// no role. A hook that panics is said and makes no one in particular.
     pub fn resolve_peer(mut self, f: impl Fn(&str) -> Option<crate::Caller> + Send + Sync + 'static) -> Self {
         self.peers = Some(Arc::new(f));
+        self
+    }
+
+    /// The types this app publishes to aio callers (aio's `aio.run({
+    /// peerTypes })`): TypeScript source text, which their `describe()`
+    /// carries and `am peer <app> --types=<file>` saves, so a caller gets
+    /// typed calls without this app's source (feature `compat`).
+    pub fn peer_types(mut self, ts: impl Into<String>) -> Self {
+        self.types = Some(ts.into().into());
         self
     }
 

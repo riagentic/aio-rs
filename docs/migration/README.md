@@ -79,7 +79,7 @@ cell flags, launch flags or nothing (built in). "None" says what to do instead.
 | `users`, `key` | the app's key (`AIORT_TOKEN`, else `data/sync.token`), `[server] open`; per-user tokens: `[accounts]` ([accounts](../auth/README.md)) |
 | `pairing` | `[server] pairing`, `ax pair <app>` (the code), `ax pair <app> <host:port> <code>` |
 | `resolveUser`, `sessions`, `auth` | `[accounts]` (users, roles, sessions, TOTP, OIDC) |
-| `resolvePeer`, `peerTypes` | `Http::resolve_peer(\|app\| ..)`: the `Caller` a peer app is here; `aio::peer::Peer::find(app, ..)` calls one; `ax peer <app>` prints what it may call, as Rust signatures (the contract is a crate both apps use) |
+| `resolvePeer`, `peerTypes` | `Http::resolve_peer(\|app\| ..)`: the `Caller` a peer app is here, aio callers' too (feature `compat`); `aio::peer::Peer::find(app, ..)` calls one; `ax peer <app>` prints what it may call, as Rust signatures (the contract is a crate both apps use); `Http::peer_types(ts)` publishes `peerTypes` to aio callers |
 | `db` | `#[table("name")]` fields, `aio::db::Db` ([SQL](../persistence/sql.md)) |
 | `perfCheck`, `perfBudget` | `[perf]`, `[perf.methods]`, `[perf.effects]` |
 | `budgets`, `memory`, `vitals`, `renderBudget` | `[budgets]`, `[memory]`, `[vitals]` (`render`, `transport`, `loop`, `queue`) |

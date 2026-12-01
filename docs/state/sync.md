@@ -566,6 +566,20 @@ session instead and the user is the session's ([accounts](../auth/README.md)).
   many calls (state, leases). On its first use the app files an aio lock record and a
   per-boot `control.key` (0600) for aio to check the proof with;
   `aio::shutdown` takes both back. On Windows it reaches aio's named pipe.
+- **Called by aio apps**: an aio app's `peer("<this app>")` reaches an
+  aio-rs app built with `compat` unchanged, a desktop one
+  (`standalone`, no port) on aio's local socket, a served one on its
+  plain TCP port (filed in its lock record; aio prefers a port), in both
+  cases proven as itself: `Http::resolve_peer` makes its `Caller` (its
+  `cx.by()`, `#[client]` rules and `visible`), a proof that doesn't
+  verify is refused, never anonymous, and without the hook every aio
+  caller is anonymous (aio's rule). Its `call`, `stream` (each `cx.part`
+  a chunk before the answer), `subscribe` and `describe()` work as
+  against an aio app; `Http::peer_types(ts)` is the TypeScript its
+  callers' `am peer <app> --types=<file>` saves (aio's `peerTypes`).
+  `on_link` hears a socket link with `door_links(true)` (aio's
+  `localConnectHooks`), a `/ws` link always; its `user` is the
+  `Caller`'s.
 
 ## Merging
 

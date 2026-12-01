@@ -142,7 +142,7 @@ else
   echo "$js_skip" >&2
 fi
 # aio's own code against aio-rs (compat_wire's sync client, compat_peer's
-# app, prune_aio's store): aio's src at the commit scripts/aio-src pins,
+# app, compat_serve's caller, prune_aio's store): aio's src at the commit scripts/aio-src pins,
 # fetched once, or AIO_DENO_SRC's. Without deno or the copy they are
 # skipped, said here and last (with AIO_CI_WEB set they fail).
 aio_skip=""
