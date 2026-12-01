@@ -120,6 +120,8 @@ fn aio_rs_app() {
         })
         .door_links(true)
         .peer_types(TYPES);
+    // What an app's boot reports it as (`aio::boot::begin`): its version.
+    aio::report::init(aio::report::About { id: "svc".into(), version: "1.2.3".into(), ..Default::default() });
     let _s = aio::Source::<Svc>::for_app_with(&cfg, &dirs, http).unwrap();
     println!("ready");
     _ = std::io::stdin().read_to_end(&mut Vec::new());
@@ -183,7 +185,7 @@ fn aio_apps_call_it(mode: &str) {
     let lead = relay["lead"].as_i64().unwrap();
     assert!(lead >= 450, "the first piece came while its work ran, {lead} ms before the answer");
     let d = step("describe");
-    assert_eq!((&d["app"], &d["types"]), (&json!("svc"), &json!(TYPES)), "{d}");
+    assert_eq!((&d["app"], &d["version"], &d["types"]), (&json!("svc"), &json!("1.2.3"), &json!(TYPES)), "{d}");
     let callable = json!({
         "add": { "async": false }, "who": { "async": false }, "chat": { "async": true },
         "opt": { "async": false }, "pause": { "async": false }, "relay": { "async": true },
