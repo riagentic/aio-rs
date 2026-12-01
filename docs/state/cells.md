@@ -71,7 +71,11 @@ assert_eq!(h.state().items.len(), 1, "a refusal changes nothing");
   the log replays and how `ax call` reaches it.
 - A method takes `&mut self` and plain arguments (`&str`, `&[T]` and `&T`
   are decoded for you) and returns nothing, `aio::Result` or
-  `aio::Result<T>`. `ensure!(cond, "why")` and `reject!("why")` refuse:
+  `aio::Result<T>`. A call by name may leave trailing arguments out, as
+  aio's callers do (`call("models")` for `models(task?)`): each missing
+  `Option` is `None`, a missing value refuses (`2 expected (from, to), 1
+  given`); more than it takes are dropped, said (aio drops them too).
+  `ensure!(cond, "why")` and `reject!("why")` refuse:
   the state stays as it was and the caller gets an `aio::Rejected` with
   that reason.
 

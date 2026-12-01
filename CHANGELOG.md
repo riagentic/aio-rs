@@ -622,6 +622,11 @@ version may break things.
   --types=<file>`). `on_link` hears these links with the resolved user (a
   socket link with `door_links(true)`, aio's `localConnectHooks`).
 
+- A call by name may leave trailing arguments out, as aio's callers do
+  (`p.call("broker", "models")` for `models(task?)`): each missing
+  `Option` is `None`; a missing value refuses saying how many the method
+  takes; extra ones are dropped, said, as aio drops them.
+
 ### Changed
 
 - `aio::peer` is in every native build: an app that only calls other apps

@@ -48,7 +48,7 @@ aio::Typed::calls: fn calls<P: Door<Self>>(door: P) -> <Self as >::Calls
 aio::Visible::show: fn show(&self, s: &S, who: &Caller) -> S
 aio::allowed: fn allowed(method: &str, rule: &str, f: impl FnOnce() -> bool) -> Result
 aio::args: fn args<A: DeserializeOwned>(v: serde_json::Value) -> Result<A>
-aio::args_named: fn args_named<A: DeserializeOwned>(v: serde_json::Value, names: &[&str]) -> Result<A>
+aio::args_named: fn args_named<A: DeserializeOwned>(v: serde_json::Value, method: &str, names: &[&str]) -> Result<A>
 aio::big::differs: fn differs(cell: &'static str, field: &'static str, differs: impl FnOnce() -> bool) -> bool
 aio::call_key: fn call_key(cx: &crate::Cx, method: &str, args: &serde_json::Value) -> crate::Result<String>
 aio::cell_field: fn cell_field<T: CellField>()

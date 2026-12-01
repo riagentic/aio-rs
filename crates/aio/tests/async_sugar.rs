@@ -835,3 +835,36 @@ async fn a_named_method_is_its_name_on_the_wire_and_in_the_log() {
     let names: Vec<String> = h.store(|s| s.events().unwrap()).into_iter().map(|e| e.method).collect();
     assert_eq!(names, ["start", "start", "travel", "travel.1"]);
 }
+
+/// aio's callers leave trailing optional arguments out (`call("m")` for
+/// `m(x?)`): a shorter list is padded with `null`, a longer one cut.
+mod short_calls {
+    use super::*;
+
+    #[cell]
+    pub struct Lister {
+        pub n: u32,
+    }
+
+    #[methods]
+    impl Lister {
+        pub fn models(&mut self, task: Option<String>, limit: Option<u32>) -> Result<String> {
+            Ok(format!("{task:?} {limit:?}"))
+        }
+
+        pub fn rename(&mut self, from: String, to: String) -> Result<String> {
+            Ok(format!("{from}>{to}"))
+        }
+    }
+
+    #[test]
+    fn missing_trailing_options_are_none_and_a_missing_value_refuses() {
+        let h = Handle::<Lister>::memory();
+        let call = |m: &str, a: serde_json::Value| h.call(m, a);
+        assert_eq!(call("models", serde_json::json!([])).unwrap(), "None None");
+        assert_eq!(call("models", serde_json::json!(["chat"])).unwrap(), "Some(\"chat\") None");
+        assert_eq!(call("rename", serde_json::json!(["a", "b", "c"])).unwrap(), "a>b", "the rest dropped, as aio does");
+        let why = call("rename", serde_json::json!(["a"])).unwrap_err().why;
+        assert_eq!(why, "bad arguments: 2 expected (from, to), 1 given");
+    }
+}

@@ -1056,7 +1056,8 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
         };
         // Decoded as one tuple; a refusal names the argument.
         let labels: Vec<String> = vars.iter().map(|v| v.to_string()).collect();
-        let decode = |args: Tokens| quote!(let (#(#vars,)*): (#(#des,)*) = ::aio::args_named(#args, &[#(#labels),*])?;);
+        let decode =
+            |args: Tokens| quote!(let (#(#vars,)*): (#(#des,)*) = ::aio::args_named(#args, #mname, &[#(#labels),*])?;);
         let decoded = decode(quote!(args));
         arms.push(quote! {
             #mname => {

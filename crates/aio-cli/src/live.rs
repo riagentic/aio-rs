@@ -852,9 +852,9 @@ mod tests {
         assert_eq!(h.state().host, "192.168.1.9");
         call(&link, "conn", "hop", call_args(&["7"], None).unwrap(), "ops").unwrap();
         assert_eq!(call(&link, "conn", "set_host", json!([""]), "ops"), Err("refused: no host".into()));
-        // Words too many or too few are refused, nothing applied (aio ran the
-        // call and only warned).
-        let wrong = [call(&link, "conn", "hop", json!([7, 8]), "ops"), call(&link, "conn", "hop", Value::Null, "ops")];
+        // A missing value is refused, nothing applied (a missing Option is
+        // None, and words past the method's are dropped, as aio does).
+        let wrong = [call(&link, "conn", "hop", json!([]), "ops"), call(&link, "conn", "hop", Value::Null, "ops")];
         assert!(wrong.iter().all(|r| r.as_ref().is_err_and(|e| e.starts_with("refused: "))), "{wrong:?}");
         assert_eq!(h.state().hops, [7]);
         // The door is the app's own (only this OS user reaches it): a method

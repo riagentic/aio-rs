@@ -52,6 +52,12 @@ impl Svc {
         Ok(format!("{q} done"))
     }
 
+    /// aio's callers leave a trailing optional argument out.
+    #[client]
+    pub fn opt(&mut self, x: Option<i64>) -> Result<i64> {
+        Ok(x.unwrap_or(-1))
+    }
+
     /// Not a caller's: never in its `describe()`.
     pub fn reset(&mut self) {
         self.n = 0;
@@ -143,9 +149,15 @@ fn aio_apps_call_it(mode: &str) {
         json!({ "chunks": ["a", "b", "c"], "result": "hi done" }),
         "pieces in order, then the answer"
     );
+    assert_eq!(step("opt"), -1, "a left-out Option is None");
+    let short = step("short");
+    assert!(short.as_str().is_some_and(|s| s.contains("1 expected (x), 0 given")), "{short}");
     let d = step("describe");
     assert_eq!((&d["app"], &d["types"]), (&json!("svc"), &json!(TYPES)), "{d}");
-    let callable = json!({ "add": { "async": false }, "who": { "async": false }, "chat": { "async": true } });
+    let callable = json!({
+        "add": { "async": false }, "who": { "async": false }, "chat": { "async": true },
+        "opt": { "async": false },
+    });
     assert_eq!(d["cells"], json!({ "svc": { "methods": callable } }), "only what it may call");
     assert_eq!(step("subscribe"), 12, "a patch reached its subscriber");
     let forged = step("forged");

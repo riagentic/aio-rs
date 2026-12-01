@@ -1512,30 +1512,53 @@ pub fn args<A: DeserializeOwned>(v: Value) -> Result<A> {
     serde_json::from_value(v).map_err(|e| Rejected::new(format!("bad arguments: {}", bad_value(&e))))
 }
 
-/// A method's arguments as sent (`[a, b]`; none: `null` or `[]`), one per
-/// name in `names`, decoded as the tuple `A`: a refusal names the argument.
+/// Method `method`'s arguments as sent (`[a, b]`; none: `null` or `[]`),
+/// one per name in `names`, decoded as the tuple `A`: a refusal names the
+/// argument. As aio takes a call, a shorter list is padded with `null`
+/// (aio's callers leave trailing optional ones out: an `Option` is `None`;
+/// a missing value refuses, saying how many it takes), and a longer one is
+/// cut to `names` (aio's methods drop the rest), said.
 #[doc(hidden)]
-pub fn args_named<A: DeserializeOwned>(v: Value, names: &[&str]) -> Result<A> {
-    let (list, mut at) = (arg_list(v, names)?, 0);
-    A::deserialize(Args { list, at: &mut at }).map_err(|e| bad_arg(names, at, e))
+pub fn args_named<A: DeserializeOwned>(v: Value, method: &str, names: &[&str]) -> Result<A> {
+    let (list, given) = arg_list(v, method, names)?;
+    let mut at = 0;
+    A::deserialize(Args { list, at: &mut at }).map_err(|e| match at >= given {
+        true => too_few(names, given),
+        false => bad_arg(names, at, e),
+    })
 }
 
-/// The arguments, checked to be one per name (not generic, as [`bad_arg`]:
-/// one copy for all methods, a web build's size).
-fn arg_list(v: Value, names: &[&str]) -> Result<std::vec::IntoIter<Value>> {
+/// The arguments, one per name, and how many were given (not generic, as
+/// [`bad_arg`]: one copy for all methods, a web build's size).
+fn arg_list(v: Value, method: &str, names: &[&str]) -> Result<(std::vec::IntoIter<Value>, usize)> {
     match v {
-        Value::Null if names.is_empty() => Ok(vec![].into_iter()),
-        Value::Array(a) if a.len() == names.len() => Ok(a.into_iter()),
-        // Not `{v}`: Display of a `Value` would add its own serializer to a web build.
-        v => {
-            let got = match v {
-                Value::Array(a) => format!("{} given", a.len()),
-                Value::Null => "none given".into(),
-                _ => "not in an array".into(),
-            };
-            Err(Rejected::new(format!("bad arguments: {} expected ({}), {got}", names.len(), names.join(", "))))
+        Value::Null if names.is_empty() => Ok((vec![].into_iter(), 0)),
+        Value::Array(mut a) => {
+            let given = a.len();
+            if given > names.len() {
+                eprintln!(
+                    "WARN  [aio] {method}: {given} arguments given, it takes {}: the rest are dropped",
+                    names.len()
+                );
+            }
+            a.resize(names.len(), Value::Null);
+            Ok((a.into_iter(), given))
         }
+        // Not `{v}`: Display of a `Value` would add its own serializer to a web build.
+        Value::Null => Err(expected(names, "none given")),
+        _ => Err(expected(names, "not in an array")),
     }
+}
+
+/// Why a call that left out an argument it needs was refused.
+fn too_few(names: &[&str], given: usize) -> Rejected {
+    expected(names, &format!("{given} given"))
+}
+
+/// `names` were expected, `got` came.
+#[inline(never)]
+fn expected(names: &[&str], got: &str) -> Rejected {
+    Rejected::new(format!("bad arguments: {} expected ({}), {got}", names.len(), names.join(", ")))
 }
 
 /// Why the argument at `at` was refused.
