@@ -853,8 +853,14 @@ pub struct Slow {
 
 #[methods]
 impl Slow {
+    /// `ms` of the method's own time. No sleep for 0: `sleep(0)` gives the
+    /// thread's time slice away (Windows' `Sleep(0)`), so a call that does
+    /// nothing could wait out other threads' turns, a quantum of 15.6 ms
+    /// or more, and its budget rightly counts that as its time.
     pub fn crawl(&mut self, ms: u64) {
-        std::thread::sleep(Duration::from_millis(ms));
+        if ms > 0 {
+            std::thread::sleep(Duration::from_millis(ms));
+        }
         self.n += 1;
     }
 }
@@ -866,7 +872,8 @@ fn a_call_over_the_test_s_budget_is_a_failure() {
     let slow = t.cell::<Slow>();
     t.budget::<Slow>("crawl", Duration::from_millis(15));
     slow.crawl(0).unwrap();
-    assert!(t.failures().is_empty(), "within it");
+    let f = t.failures();
+    assert!(f.is_empty(), "within it: {f:?}");
     slow.crawl(40).unwrap();
     let f = t.failures();
     assert!(f.len() == 1 && f[0].contains("crawl") && f[0].contains("> 15ms"), "{f:?}");
