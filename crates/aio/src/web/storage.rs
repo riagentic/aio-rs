@@ -560,14 +560,17 @@ pub fn put(kv: &impl Kv, key: &str, doc: &Doc, say: impl Fn(&str)) -> Result<(),
     if !doc.pending.is_empty() {
         return Err(format!("\"{key}\": a page cell's document has no calls waiting"));
     }
-    match load_own(kv, key, say) {
-        Some(t) if !t.pending.is_empty() => Err(kept_by(key, t.pending.len(), &t.user, &doc.user)),
-        // A synced copy's (it has a user): its calls kept beside it.
-        Some(t) if !t.user.is_empty() && !call_keys(kv, key).is_empty() => {
-            Err(kept_by(key, call_keys(kv, key).len(), &t.user, &doc.user))
-        }
+    let theirs = load_own(kv, key, say);
+    // A synced copy's (it has a user): its calls kept beside it, or inside.
+    let (n, by) = match &theirs {
+        Some(t) if !t.pending.is_empty() => (t.pending.len(), t.user.as_str()),
+        Some(t) if !t.user.is_empty() => (call_keys(kv, key).len(), t.user.as_str()),
+        _ => (0, ""),
+    };
+    match n {
         // None to write: a page with no synced copy links none of their writing.
-        _ => kv.set(key, &doc.write(|_| Value::Null)),
+        0 => kv.set(key, &doc.write(|_| Value::Null)),
+        n => Err(kept_by(key, n, by, &doc.user)),
     }
 }
 
