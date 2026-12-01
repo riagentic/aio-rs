@@ -7,15 +7,30 @@ version may break things.
 
 ## [Unreleased]
 
-### Security
+## [0.6.0] - 2026-12-01
 
-- A `.deb` with `runtime = "bundled"` runs Chromium's sandbox on Ubuntu
-  23.10 and later: it installs an AppArmor profile that lets its runtime
-  alone make user namespaces, as Ubuntu's own profiles for browsers do,
-  where AppArmor 4 reads it (its removal takes it away), and the runtime
-  finds it loaded instead of starting with `--no-sandbox`. No setuid-root
-  helper is made. `aio_shell::runtime::sandbox_missing` takes whether one
-  is loaded (`apparmor_profiled`).
+Feedback from real app ports, an outside review measured against aio, and
+a regret hunt that used aio and aio-rs side by side and fixed each place
+aio still did better. New: aio apps call aio-rs apps with their own
+`peer()`, unchanged, so apps move over one at a time; `#[mode(parallel)]`
+(aio's default for async methods); a `server-app` template, a light `peer`
+client for command-line tools, form rules on a par with Zod, Valibot and ArkType,
+cancellable workers, TOTP recovery codes, `ax pair <app> <code>` over the
+LAN, `aio::fetch`, `#[default(v)]` on a cell's field, Android App Bundles
+(`ax build --aab`), and `ax release --aio-key`, which moves aio's own
+users to a port through aio's updater. Faster: prebuilt aio-rs packs make
+a new app's first `ax test` and `ax release` compile only the app's own
+crates on any machine, a warm test browser, a web first visit of 121 KB,
+and an offline queue whose cost no longer grows with its length. Safer:
+retired signing keys kept, page media held to the app's network list, a
+strict check that no machine path reaches a build, and a start error shown
+to the person instead of nothing. A newcomer's compile errors name the
+fix. This release breaks the API in places: `ax pin` and
+`ax lint --from 0.5.0 --fix` rewrite what they can, and the
+[0.5 to 0.6 migration guide](docs/migration/0.5-to-0.6.md) lists every
+change with its before and after.
+
+### Security
 
 - **Breaking:** the window's and the web build's page load images and
   media only from the app's own files, `data:`, `blob:`, this machine and
@@ -25,6 +40,14 @@ version may break things.
   said in the log with the line to add; `"lan"` or `"*"` in the list
   keeps any. `aio::page::policy` and `sealed` take the image sources
   (`aio::page::media`), and `aio::page::WEB` is `aio::page::web(media)`.
+
+- A `.deb` with `runtime = "bundled"` runs Chromium's sandbox on Ubuntu
+  23.10 and later: it installs an AppArmor profile that lets its runtime
+  alone make user namespaces, as Ubuntu's own profiles for browsers do,
+  where AppArmor 4 reads it (its removal takes it away), and the runtime
+  finds it loaded instead of starting with `--no-sandbox`. No setuid-root
+  helper is made. `aio_shell::runtime::sandbox_missing` takes whether one
+  is loaded (`apparmor_profiled`).
 
 - `ax keygen <app> --rotate` run a second time overwrote
   `<id>.previous.key`: the first key was gone, and a copy that trusted
@@ -485,11 +508,6 @@ version may break things.
   `ui.pointer("sheet").at(40.0, 25.0).button(MouseButton::Auxiliary).down().move_to(90.0, 25.0).up()`.
 - `ax test --jobs n`: how many test binaries run at once, and UI pages
   open at once on the machine (default: the CPUs free; `AIO_TEST_JOBS`).
-- `TestUi::pointer(t)`: the mouse over an element for what `click` and
-  `drag_by` don't say: another button (`MouseButton::Secondary`,
-  `Auxiliary`), keys held, a point in px from its box's top left, a
-  press, moves and a release apart, the wheel at a point:
-  `ui.pointer("sheet").at(40.0, 25.0).button(MouseButton::Auxiliary).down().move_to(90.0, 25.0).up()`.
 - `Mount::saved()` and `TestUi::restart()`: a UI test quits its app and
   starts it again from the cells' store, as a person closing and opening
   the window (a held `#[coalesce]` run saved at the quit): "still there
@@ -634,21 +652,76 @@ version may break things.
 
 ### Changed
 
-- `aio::peer` is in every native build: an app that only calls other apps
-  on this machine (`Peer::find`, `call`, `describe`, `blobs`) no longer
-  needs feature `server` (axum, hyper, tungstenite: 39 crates; a fresh
-  debug build of aio-rs 61 s → 44 s, 730 → 540 MB). `Peer::cell`, a
-  typed copy, still needs it. `aio::sync::{Live, Link, CALL_TIMEOUT}` are
-  the same items.
-
-- The runtime's routine log lines carry a level: the start and boot
-  report, `window ready`, a stop (`WARN` when it aborted work), a kept
-  server's note, the runtime's download, its DevTools port, the
-  suppressed-noise notes and a missing spellcheck dictionary are `INFO`
-  (a dictionary that failed to fetch is `WARN`), so `ax logs --level warn`
-  starts at the first warning, not a screen of boot lines. A tool that
-  matched them by their start (`[aio] boot`) skips the level word first
-  ([production](docs/debugging/production.md#what-an-app-says-at-start)).
+- **Breaking:** `aio::web::storage::{Doc, Queued, Due}` no longer
+  implement serde's `Serialize`/`Deserialize`: `Doc::parse` and
+  `Doc::text` read and write the same JSON.
+- **Breaking:** `client!`'s reader (`todo()`) gives the state with the
+  views' door (`aio::ui::Current`), not an `Arc`: it derefs to the state's
+  `Arc`, and a method of the cell called on it is a call through `Ui`, as
+  aio's `cell.add(x)`: `todo().add(x)` gives the method's `Result` (it was
+  E0596, "cannot borrow data in an `Arc` as mutable"). Fix: `let s:
+  Arc<Todo> = todo();` becomes `let s = Arc::clone(&todo());` (or `let s =
+  todo();` where no `Arc` is asked for), and so does an argument of type
+  `Arc<Todo>`; `todo().clone()` is the handle now. `&todo()` still passes
+  as `&Arc<Todo>` and as `&Todo`, and a `#[derived]` value stays cached.
+- **Breaking:** `aio::paths::FLAGS` is `[&str; 22]`: aio's updater's
+  `--__aio-relaunch-after=` is a launch flag a port takes (an app's own
+  parser never sees it). `&aio::paths::FLAGS[..]` fits either.
+- **Breaking:** `aio::page::KEYS` is gone: the page script that copied a
+  key pressed on `<body>` to the app root (air routes it now, above).
+- **Breaking:** `compat::AioPeer::call` waits up to `CALL_TIMEOUT` for its
+  answer, as `AioLink::call` and a native `Peer::call` do; it waited
+  forever. `call_for(.., None)` waits as long as the aio app takes (a
+  queued request).
+- **Breaking:** six helpers the kit's controls use inside are private:
+  `aio::kit::tab_step`, `progress_pct`, `conn_note`, `initials`,
+  `avatar_hue` and `page_window`. They were public by accident, named in
+  no docs, and bound the controls' insides.
+- **Breaking:** air's node ids are 64-bit: `Mounted.nodes` is
+  `Option<(u64, u64)>` and `Raw.ids` a `Vec<u64>`. The `u32` counter,
+  never reused, wrapped after 2^32 ids (some six days of a dashboard
+  replacing 8000 nodes a second) and its edits landed on other nodes. Ids
+  go to the page as LEB128: edit frames are a quarter smaller (1000 rows
+  made: 49.9 kB to 37.7 kB), air's `dom_speed` unchanged, the web build
+  0.8 kB bigger.
+- **Breaking:** `Chart`'s accessible name is `label`, as every other
+  component's is (`title` is a visible one elsewhere): write
+  `Chart { label: "Load", .. }` for `Chart { title: "Load", .. }`.
+- **Breaking:** `toast_view` gives the `Toast`, as `toast_handle` does, so
+  a markup toast can be dismissed early too. A handler or match arm that
+  ended in `toast_view(..)` ends in `toast_view(..);` now.
+- **Breaking:** `video::plan` returns a `Result`: a frame name with a line
+  break is refused with a clear error. ffmpeg's concat list is read a line
+  at a time and has no escape for one (ffmpeg 6.1: "unknown keyword" for
+  the raw, quoted and backslashed forms), so the encode failed with
+  ffmpeg's own message about a list line.
+- **Breaking:** air's script ids are 64-bit as well:
+  `TestPage.scripts` is a `Vec<(u64, String)>` and `TestPage::answer`
+  takes a `u64`. Past 2^32 scripts the `u32` counter wrapped to 0, the id
+  of a script that keeps no reply. They go to the page as LEB128 and come
+  back as an `f64`, as node ids do; the web build is 155 bytes smaller.
+- **Breaking:** public types grew. `aio_shell::guest::PERMISSIONS` is a
+  `[&str; 15]` (`"camera"` and `"microphone"` added): code that names its
+  length writes `&[&str]`. A struct literal naming every field of
+  `aio_shell::Window` (`always_on_top`, `fullscreen`, `unthrottled`),
+  `aio::config::Build` (`islands`), `aio::config::AndroidBuild`
+  (`microphone`) or `air::Raw` (`presses`) adds them, or ends with
+  `..Default::default()` so a field added later breaks nothing.
+- **Breaking: `aio::kit::theme_css` styles only the kit's classes**: the
+  tokens and the kit's controls, as aio's `<UiStyles/>`. The look of plain
+  elements (a centred `button`, a boxed `kbd`, headings, tables) and the
+  layout classes are `aio::kit::theme::LOOK`, which a page takes after it:
+  a port that brings its own CSS looks as it did, with the kit's components
+  styled. The `ax create` templates pass both; an app made from one adds
+  `aio::kit::theme::LOOK` to its `use_css!` to keep its look. `UiStyles`
+  and `aio::kit::CSS` are the kit's alone too.
+- **Breaking:** a `TestUi` test fails on an exception its page didn't
+  catch, as on a refusal nobody took: `page threw: Uncaught
+  ReferenceError: s is not defined (aio-island/src/game.rs-L12.js:2) ×3`
+  (where it was thrown, a repeat counted); `ui.failures()` takes them. A
+  test that mounts an island and lets it run catches a typo in its
+  JavaScript, which no compiler sees
+  ([islands](docs/ui/islands.md#checking-the-script)).
 - A newcomer's mistakes in views and cells name their fix: a cell's field
   of a type without `#[aio::data]` says so before serde's errors do (whose
   hint, a `serde` derive, would need a dependency the app hasn't); a
@@ -754,26 +827,11 @@ version may break things.
   templates and regular expressions; lines stay lines), no longer only
   indentation and comment lines. `scripts/dx-metrics` gates the first visit (`web_visit_gz`)
   at 124,000 B on any machine, under aio's 127,093 B.
-- **Breaking:** `aio::web::storage::{Doc, Queued, Due}` no longer
-  implement serde's `Serialize`/`Deserialize`: `Doc::parse` and
-  `Doc::text` read and write the same JSON.
 - `ax create --aio <dir>` (and `ax pin <app> <dir>`) take a relative
   `dir` that names no checkout from the current folder from the app's
   folder (`--aio ../aio-rs` meant beside the app), and `ax create` prints
   the checkout it found: the `Cargo.toml` path, named from the app, has
   another count of `../` than the one typed.
-- **Breaking:** `client!`'s reader (`todo()`) gives the state with the
-  views' door (`aio::ui::Current`), not an `Arc`: it derefs to the state's
-  `Arc`, and a method of the cell called on it is a call through `Ui`, as
-  aio's `cell.add(x)`: `todo().add(x)` gives the method's `Result` (it was
-  E0596, "cannot borrow data in an `Arc` as mutable"). Fix: `let s:
-  Arc<Todo> = todo();` becomes `let s = Arc::clone(&todo());` (or `let s =
-  todo();` where no `Arc` is asked for), and so does an argument of type
-  `Arc<Todo>`; `todo().clone()` is the handle now. `&todo()` still passes
-  as `&Arc<Todo>` and as `&Todo`, and a `#[derived]` value stays cached.
-- **Breaking:** `aio::paths::FLAGS` is `[&str; 22]`: aio's updater's
-  `--__aio-relaunch-after=` is a launch flag a port takes (an app's own
-  parser never sees it). `&aio::paths::FLAGS[..]` fits either.
 - A form checks its values once per change, not once per hole that shows
   an error, and a `Schema::json` reads again only the fields that changed:
   a keystroke in a 40-field form of email patterns, every error shown,
@@ -840,79 +898,9 @@ version may break things.
   a hint), at its `[package]` line, saying how to split it: `ax add <app>
   page <name>`, then a view module's code moved into the page. `# aio-ok(perf):
   <why>` above `[package]` keeps one crate on purpose.
-- **Breaking:** `aio::page::KEYS` is gone: the page script that copied a
-  key pressed on `<body>` to the app root (air routes it now, above).
-- A dev build's problems badge shrinks to a dot 5 s after the last new
-  problem (its count on hover, a click opens the list; a repeat keeps it
-  small, a new problem shows it whole): it sat on a fullscreen game's HUD
-  corner and in every screenshot. `AIORT_DEV_OVERLAY=off` leaves it out
-  of a window's run ([errors](docs/debugging/errors.md#in-the-window)).
-- **Breaking:** `compat::AioPeer::call` waits up to `CALL_TIMEOUT` for its
-  answer, as `AioLink::call` and a native `Peer::call` do; it waited
-  forever. `call_for(.., None)` waits as long as the aio app takes (a
-  queued request).
-
-- `Tabs` and `NavList` move the focus in the page, inside the key event
-  (`data-aio-roving`): an arrow no longer waits for a round trip to the
-  app before the focus moves, so keys pressed fast never start from the
-  old item. Keys, focus, selection and right to left work as before.
-- One typed page script: an element's `e.data().eval(js)` hands values as
-  serde types (`.recv::<T>()`, `.recv_bytes()`, `.send(v)`, `.join::<T>()`),
-  as `eval(js)` does; it gave JSON text. Both are `Eval` now, typed by `EvalExt`.
-  **Breaking:** only for code that calls them without the prelude's glob
-  (`use aio::ui::prelude::*`): it takes `aio::ui::EvalExt` in its `use`.
-- **Breaking:** six helpers the kit's controls use inside are private:
-  `aio::kit::tab_step`, `progress_pct`, `conn_note`, `initials`,
-  `avatar_hue` and `page_window`. They were public by accident, named in
-  no docs, and bound the controls' insides.
-- **Breaking:** air's node ids are 64-bit: `Mounted.nodes` is
-  `Option<(u64, u64)>` and `Raw.ids` a `Vec<u64>`. The `u32` counter,
-  never reused, wrapped after 2^32 ids (some six days of a dashboard
-  replacing 8000 nodes a second) and its edits landed on other nodes. Ids
-  go to the page as LEB128: edit frames are a quarter smaller (1000 rows
-  made: 49.9 kB to 37.7 kB), air's `dom_speed` unchanged, the web build
-  0.8 kB bigger.
-- **Breaking:** `Chart`'s accessible name is `label`, as every other
-  component's is (`title` is a visible one elsewhere): write
-  `Chart { label: "Load", .. }` for `Chart { title: "Load", .. }`.
-- **Breaking:** `toast_view` gives the `Toast`, as `toast_handle` does, so
-  a markup toast can be dismissed early too. A handler or match arm that
-  ended in `toast_view(..)` ends in `toast_view(..);` now.
-- **Breaking:** `video::plan` returns a `Result`: a frame name with a line
-  break is refused with a clear error. ffmpeg's concat list is read a line
-  at a time and has no escape for one (ffmpeg 6.1: "unknown keyword" for
-  the raw, quoted and backslashed forms), so the encode failed with
-  ffmpeg's own message about a list line.
-- **Breaking:** air's script ids are 64-bit as well:
-  `TestPage.scripts` is a `Vec<(u64, String)>` and `TestPage::answer`
-  takes a `u64`. Past 2^32 scripts the `u32` counter wrapped to 0, the id
-  of a script that keeps no reply. They go to the page as LEB128 and come
-  back as an `f64`, as node ids do; the web build is 155 bytes smaller.
 - `aio::patch::js_number` is `aio::compat::js::number`. The old path
   still builds through 0.6, deprecated (its warning names the new one;
   `ax pin` and `ax lint --from 0.5.0 --fix` rewrite it), and goes in 0.7.0.
-- **Breaking:** public types grew. `aio_shell::guest::PERMISSIONS` is a
-  `[&str; 15]` (`"camera"` and `"microphone"` added): code that names its
-  length writes `&[&str]`. A struct literal naming every field of
-  `aio_shell::Window` (`always_on_top`, `fullscreen`, `unthrottled`),
-  `aio::config::Build` (`islands`), `aio::config::AndroidBuild`
-  (`microphone`) or `air::Raw` (`presses`) adds them, or ends with
-  `..Default::default()` so a field added later breaks nothing.
-- **Breaking: `aio::kit::theme_css` styles only the kit's classes**: the
-  tokens and the kit's controls, as aio's `<UiStyles/>`. The look of plain
-  elements (a centred `button`, a boxed `kbd`, headings, tables) and the
-  layout classes are `aio::kit::theme::LOOK`, which a page takes after it:
-  a port that brings its own CSS looks as it did, with the kit's components
-  styled. The `ax create` templates pass both; an app made from one adds
-  `aio::kit::theme::LOOK` to its `use_css!` to keep its look. `UiStyles`
-  and `aio::kit::CSS` are the kit's alone too.
-- **Breaking:** a `TestUi` test fails on an exception its page didn't
-  catch, as on a refusal nobody took: `page threw: Uncaught
-  ReferenceError: s is not defined (aio-island/src/game.rs-L12.js:2) ×3`
-  (where it was thrown, a repeat counted); `ui.failures()` takes them. A
-  test that mounts an island and lets it run catches a typo in its
-  JavaScript, which no compiler sees
-  ([islands](docs/ui/islands.md#checking-the-script)).
 - Every line the runtime writes to the log carries a level: `INFO` for
   routine ones (the start and boot report, `window ready`, a stop, an
   update's steps, the DevTools port), `WARN` for a part that degraded or
@@ -941,7 +929,6 @@ version may break things.
   canvas"`) and `ax trigger <app> window press F1`, and says events an
   `ax eval` dispatches are untrusted (a game ignores them), so an agent
   drives a game with real input instead.
-
 - `aio::peer` is in every native build: an app that only calls other apps
   on this machine (`Peer::find`, `call`, `describe`, `blobs`) no longer
   needs feature `server` (axum, hyper, tungstenite: 39 crates; a fresh
@@ -1000,33 +987,6 @@ version may break things.
   over a frame (16 ms) more than 10 times a second (a cursor step on a
   key held down), naming `#[coalesce]`; the budget still leaves the
   commit out.
-- **Breaking:** six helpers the kit's controls use inside are private:
-  `aio::kit::tab_step`, `progress_pct`, `conn_note`, `initials`,
-  `avatar_hue` and `page_window`. They were public by accident, named in
-  no docs, and bound the controls' insides.
-- **Breaking:** air's node ids are 64-bit: `Mounted.nodes` is
-  `Option<(u64, u64)>` and `Raw.ids` a `Vec<u64>`. The `u32` counter,
-  never reused, wrapped after 2^32 ids (some six days of a dashboard
-  replacing 8000 nodes a second) and its edits landed on other nodes. Ids
-  go to the page as LEB128: edit frames are a quarter smaller (1000 rows
-  made: 49.9 kB to 37.7 kB), air's `dom_speed` unchanged, the web build
-  0.8 kB bigger.
-- **Breaking:** `Chart`'s accessible name is `label`, as every other
-  component's is (`title` is a visible one elsewhere): write
-  `Chart { label: "Load", .. }` for `Chart { title: "Load", .. }`.
-- **Breaking:** `toast_view` gives the `Toast`, as `toast_handle` does, so
-  a markup toast can be dismissed early too. A handler or match arm that
-  ended in `toast_view(..)` ends in `toast_view(..);` now.
-- **Breaking:** `video::plan` returns a `Result`: a frame name with a line
-  break is refused with a clear error. ffmpeg's concat list is read a line
-  at a time and has no escape for one (ffmpeg 6.1: "unknown keyword" for
-  the raw, quoted and backslashed forms), so the encode failed with
-  ffmpeg's own message about a list line.
-- **Breaking:** air's script ids are 64-bit as well:
-  `TestPage.scripts` is a `Vec<(u64, String)>` and `TestPage::answer`
-  takes a `u64`. Past 2^32 scripts the `u32` counter wrapped to 0, the id
-  of a script that keeps no reply. They go to the page as LEB128 and come
-  back as an `f64`, as node ids do; the web build is 155 bytes smaller.
 - A disk store thins its old snapshots, off the calls, at most hourly
   while it is written: all of the last day stay, then one per hour for
   the week before, then one per day. Every event still travels back
@@ -1073,36 +1033,9 @@ version may break things.
   still in its place without a hash lookup: a swap, a removal or an update
   of some rows takes about a third less of air's work (`air`'s
   `dom_speed` example).
-- **Breaking:** six helpers the kit's controls use inside are private:
-  `aio::kit::tab_step`, `progress_pct`, `conn_note`, `initials`,
-  `avatar_hue` and `page_window`. They were public by accident, named in
-  no docs, and bound the controls' insides.
 - A `Table` cell of a start-aligned column with no set width carries no
   inline style (`text-align:start` came on every cell): a 1000-row,
   3-column table sends 16% fewer bytes to the page (427 kB to 360 kB).
-- **Breaking:** air's node ids are 64-bit: `Mounted.nodes` is
-  `Option<(u64, u64)>` and `Raw.ids` a `Vec<u64>`. The `u32` counter,
-  never reused, wrapped after 2^32 ids (some six days of a dashboard
-  replacing 8000 nodes a second) and its edits landed on other nodes. Ids
-  go to the page as LEB128: edit frames are a quarter smaller (1000 rows
-  made: 49.9 kB to 37.7 kB), air's `dom_speed` unchanged, the web build
-  0.8 kB bigger.
-- **Breaking:** `Chart`'s accessible name is `label`, as every other
-  component's is (`title` is a visible one elsewhere): write
-  `Chart { label: "Load", .. }` for `Chart { title: "Load", .. }`.
-- **Breaking:** `toast_view` gives the `Toast`, as `toast_handle` does, so
-  a markup toast can be dismissed early too. A handler or match arm that
-  ended in `toast_view(..)` ends in `toast_view(..);` now.
-- **Breaking:** `video::plan` returns a `Result`: a frame name with a line
-  break is refused with a clear error. ffmpeg's concat list is read a line
-  at a time and has no escape for one (ffmpeg 6.1: "unknown keyword" for
-  the raw, quoted and backslashed forms), so the encode failed with
-  ffmpeg's own message about a list line.
-- **Breaking:** air's script ids are 64-bit as well:
-  `TestPage.scripts` is a `Vec<(u64, String)>` and `TestPage::answer`
-  takes a `u64`. Past 2^32 scripts the `u32` counter wrapped to 0, the id
-  of a script that keeps no reply. They go to the page as LEB128 and come
-  back as an `f64`, as node ids do; the web build is 155 bytes smaller.
 - The desktop window's runtime runs on two worker threads instead of one
   per core: 30 fewer threads and 0.5 MB less memory in the app's process
   on a 32-core machine; boot time unchanged.
@@ -1123,15 +1056,6 @@ version may break things.
   build.
 - `ax smoke` and `ax build --smoke` end as soon as nothing of the app runs
   after its stop, up to 3 s sooner each.
-- **Breaking:** `aio::patch::js_number` is `aio::compat::js::number`.
-- **Breaking: `aio::kit::theme_css` styles only the kit's classes**: the
-  tokens and the kit's controls, as aio's `<UiStyles/>`. The look of plain
-  elements (a centred `button`, a boxed `kbd`, headings, tables) and the
-  layout classes are `aio::kit::theme::LOOK`, which a page takes after it:
-  a port that brings its own CSS looks as it did, with the kit's components
-  styled. The `ax create` templates pass both; an app made from one adds
-  `aio::kit::theme::LOOK` to its `use_css!` to keep its look. `UiStyles`
-  and `aio::kit::CSS` are the kit's alone too.
 - A panic in a view's code (its body, a hole, a handler or `onmounted`,
   an effect, a task, a cleanup) is caught as a view's error is: the
   nearest `ErrorBoundary` shows its fallback with the panic's message,
@@ -1140,14 +1064,12 @@ version may break things.
   aborts on a panic (`panic = "abort"`, and a wasm32 build always) still
   ends there. A boundary shows its first error, not what ending its views
   throws after it.
-
 - An island's new props reach its running script as a message (its
   `update` gets them parsed from the wire), no longer as a fresh `blob:`
   script per change: an island fed live by a cell (a ticker, a cursor, a
   game's state) no longer compiles a script for each update. 1000 updates
   of a 64-number prop, in the page: 1001 scripts → 1, task time 744 → 261
   ms, script time 74 → 2.5 ms, heap churn 5.3 → 2.2 MB.
-
 - The app's log folds a page line said again and again (an island that
   throws every frame): said once, then `(×n more)` at most every 5 s,
   where it took a line each time.
@@ -1156,13 +1078,6 @@ version may break things.
   round trips later. The template's first visit to its first paint, at
   150 ms and 1.6 Mbit/s: 1.63 → 1.22 s.
 
-- **Breaking:** a `TestUi` test fails on an exception its page didn't
-  catch, as on a refusal nobody took: `page threw: Uncaught
-  ReferenceError: s is not defined (aio-island/src/game.rs-L12.js:2) ×3`
-  (where it was thrown, a repeat counted); `ui.failures()` takes them. A
-  test that mounts an island and lets it run catches a typo in its
-  JavaScript, which no compiler sees
-  ([islands](docs/ui/islands.md#checking-the-script)).
 - A `#[redact]` call's event keeps the change it made to the saved state
   (`{"$redacted": {"$patch": <ops>}}`), not the whole state: a field set
   in a 40 KB cell logs ~80 bytes instead of 40 KB. Replay puts it on the
@@ -1758,19 +1673,58 @@ version may break things.
 - A page script still running when its view ended (a listener that never
   returns: `use_dark`'s, an island's) was dropped by the views alone: the
   page kept it and went on sending what it heard. The page is told now
-  (air's new `EVAL_END` edit): it holds nothing of it, and it sends nothing.
-  page went on sending what it heard. The page is told now (air's new
-  `EVAL_END` edit): what such a script sends goes nowhere.
+  (air's new `EVAL_END` edit): what such a script sends goes nowhere.
 - `Root::event` said a script's reply was taken (`true`) even once the
   script had ended; it says `false` now, as for any frame nothing took.
-### Changed
-
-- The desktop window's runtime runs on two worker threads instead of one
-  per core: 30 fewer threads and 0.5 MB less memory in the app's process
-  on a 32-core machine; boot time unchanged.
-
-### Fixed
-
+- A store's recovery from its good copy moved the damaged file aside
+  before the copy was in place: a failed copy (or a crash between the two
+  renames) left no store, and the next boot started empty. `ax restore`
+  had the same window. The new file is made whole first and replaces the
+  old one in one rename; the old one is kept aside as before.
+- The copy of a store kept before an upgrade (`state.db.v<old>-<seq>.bak`)
+  was written at its final name: a full disk or a crash left a half file
+  there, and the next boot migrated without making it again. It is made
+  under a temp name and renamed in once whole and checked.
+- A failed `Db::snapshot`, good copy or backup left its half copy taking
+  the disk; a timed backup a crash cut short stayed in the backups folder;
+  a killed temp database's `-wal` and `-shm` stayed beside the store. All
+  are removed now.
+- `shrink::css` ended a comment at the `*` of its own `/*` (`/*/ … */`).
+- `fmt::bytes` printed a size just under a unit as `1024.0 KB`; it is
+  `1.0 MB` now.
+- A cell's shutdown could deadlock with an effect's call still running
+  at its deadline when other cells react to it: the last snapshot took the
+  cell's lock before the file's turn, the call the other way round.
+- A burst of quick calls parked behind a `#[cell(transaction(serialize))]`
+  call started each next one from inside the last: 50 000 overflowed the
+  stack. They start one after another now.
+- A synced copy whose saved file failed to read was read again for 315 ms
+  on the async thread opening it, stalling its runtime; it is read on a
+  blocking thread now.
+- A new instance removes the `health.json` a crash left: until it wrote its
+  own, `ax status` called it started and `ax stop` signalled the old pid.
+- `ax shot` and the window verbs used the port of an earlier `--cdp`
+  launch after the app was started another way; a closed port is passed
+  over for the app's own door now.
+- `ax dev`: a watched folder made after it started (`assets/`) is watched
+  once it appears; the watcher folders a killed `ax dev` left in the temp
+  folder are removed by the next one; a binary with a hyphen in its name
+  is rebuilt after a library's patch (its cargo fingerprint was kept).
+- `ax dev` on Linux x86_64 patched code that read or wrote a static in
+  place (a `static mut`, or a static of another file) at a wrong address;
+  such an edit is a rebuild now.
+- `ax pin` wrote `Cargo.toml` in place: a kill midway left it cut short.
+  It is written whole and renamed over.
+- Two first Android builds at once could keep a signing key whose
+  password file was the other build's: no update could be signed again.
+- `Chart`: an `Axis::range` given backwards (or a set end past the data's
+  other end) put NaN in its ticks and path; it is the same range now.
+- `QrScanner`'s note came with its `role="status"` region, so a screen
+  reader could miss "No camera found"; the region stays now.
+- `shrink::js` took the indentation off a string continued onto the next
+  line with a `\`, and dropped such a line starting with `//`.
+- A `[build] css` step naming an npm tool (`npx`, `tailwindcss`) was
+  "program not found" on Windows: npm's tools are `.cmd` scripts.
 - Closing an app's window while a child window (`open_window`) was open
   left the runtime running with no window of the app's, and the app
   waiting on it: the app now ends with its window.
@@ -1858,8 +1812,6 @@ version may break things.
   machine fetches the runtime instead of failing with "no runtime".
 - A page reloaded (a crashed renderer's) no longer leaves a hot-reload
   sender behind for the rest of the run.
-### Fixed
-
 - `ax dev`: its watcher could lock up for good when a save came while it
   added the build's files; a `Cargo.toml` saved by renaming a new copy over
   it (vim, JetBrains, `sed -i`) was heard once only; with the build folder
@@ -1886,30 +1838,6 @@ version may break things.
   inner attributes; `server` adds to a native table that exists; its
   writes are all or nothing. `ax pin` to a checkout finds air's and
   hotpatch's folders.
-
-### Changed
-
-- `ax dev` with nothing changed since the last build runs it without a
-  cargo run first.
-- `ax upgrade` runs a release's files from a new folder only its user can
-  write; it used a predictable name in the shared temp folder, where
-  another user could swap the install script between its check and its run.
-- An app bundle's `install.sh` and `uninstall.sh` say `[app] name` as
-  written: `$`, backticks or `$(…)` in it no longer run, or stop the
-  install halfway.
-- An app's Android signing key is made with keytool reading its password
-  from the key's file, never its command line.
-- A release web build whose wasm holds the build machine's home path is
-  refused, as the desktop binary already was.
-
-### Changed
-
-- ax reads, scales and writes PNGs itself (an app's icon and splash, `ax
-  shot`'s screenshots): the `image` crate is gone, 10 crates fewer in ax's
-  build.
-
-### Fixed
-
 - aio-rs's `install.sh` renames `ax` into place: an install cut short no
   longer leaves no `ax` or half of one.
 - Bundles (`.tar.gz`, zips, `.deb`, AppImage) are made under a name of
@@ -1930,8 +1858,6 @@ version may break things.
 - `ax dev --web`: a markup edit after a hot patch reaches the page; an edit
   to another workspace crate, a build script or a test rebuilds instead of
   being patched away; a failed build keeps the last site served.
-### Fixed
-
 - A store in memory (`Handle::memory()`, a `#[cell(persist = false)]`
   cell in an app) keeps its newest 1024 calls (and at most a snapshot's
   256 more) and folds the older ones: its log grew in memory for as long
@@ -2015,9 +1941,6 @@ version may break things.
   text, so a keyboard user moving through the cells heard nothing. The
   value is read out from a live region that stays; the visible tip is
   hidden from screen readers.
-
-### Fixed
-
 - `ax record` no longer panics on a cell id with two underscores in a row
   (`struct Foo_Bar`), one ending in `_`, or one starting with a letter
   outside ASCII.
@@ -2090,11 +2013,6 @@ version may break things.
 - A macOS app's page that asked for the camera or the microphone ended
   the app: its bundle's `Info.plist`, in whose name macOS asks, had no
   usage text for them. It has both now.
-
-### Changed
-
-- `ax smoke` and `ax build --smoke` end as soon as nothing of the app runs
-  after its stop, up to 3 s sooner each.
 
 ## [0.5.0] - 2026-11-26
 
@@ -5784,6 +5702,7 @@ a time ([migration guide](docs/migration/README.md)).
 - The prebuilt archives and app bundles are not OS-signed yet: Windows
   SmartScreen and macOS Gatekeeper warn on first start.
 
+[0.6.0]: https://github.com/riagentic/aio-rs/releases/tag/v0.6.0
 [0.5.0]: https://github.com/riagentic/aio-rs/releases/tag/v0.5.0
 [0.4.2]: https://github.com/riagentic/aio-rs/releases/tag/v0.4.2
 [0.4.1]: https://github.com/riagentic/aio-rs/releases/tag/v0.4.1
