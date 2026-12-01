@@ -690,8 +690,8 @@ async fn a_form_post_navigation_to_a_client_route_gets_the_shell_and_nothing_run
     assert_eq!((s, body.as_str()), (200, "<html>shell</html>"));
     // A fetch is no navigation; a route, a file and aio's paths never take a form.
     let cors = [("Sec-Fetch-Mode", "cors"), ("Sec-Fetch-Dest", "empty")];
-    assert_eq!(fetch(&addr, "POST", "/checkout/done", &[KEY, form, cors[0], cors[1]], "x").await.0, 415);
-    assert_eq!(fetch(&addr, "POST", "/checkout/done", &[KEY, form, ("Accept", "*/*")], "x").await.0, 415);
+    assert_eq!(fetch(&addr, "POST", "/checkout/done", &[form, cors[0], cors[1]], "x").await.0, 415);
+    assert_eq!(fetch(&addr, "POST", "/checkout/done", &[form, ("Accept", "*/*")], "x").await.0, 415);
     let (s, _, body) = fetch(&addr, "POST", "/api/pay", &[form, nav, dest], "x").await;
     assert_eq!((s, body.contains("ran")), (415, false));
     assert_eq!(fetch(&addr, "POST", "/notes.txt", &[KEY, form, nav, dest], "x").await.0, 405);
@@ -1100,4 +1100,35 @@ async fn a_body_that_stops_coming_is_cut() {
             assert!(got.starts_with(b"HTTP/1.1 408"), "{}", String::from_utf8_lossy(&got));
         }
     }
+}
+
+/// aio's routes read raw bytes (`POST /upload`): a request with the bearer
+/// key sends any body; one with a cookie or nothing still sends JSON (CSRF).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bearer_keyed_post_sends_raw_bytes_and_a_cookied_one_json() {
+    let h = Handle::<Hooks>::memory();
+    let http =
+        Http::default().route(Route::post("/upload", |r| async move { Reply::text(r.body().len().to_string()) }));
+    let addr = serve(h, http).await;
+    let bytes = ("Content-Type", "application/octet-stream");
+    let (s, _, body) = fetch(&addr, "POST", "/upload", &[KEY, bytes], "\u{1}raw bytes").await;
+    assert_eq!((s, body.as_str()), (200, "10"));
+    let (s, _, body) = fetch(&addr, "POST", "/upload", &[KEY], "no type at all").await;
+    assert_eq!((s, body.as_str()), (200, "14"));
+    assert_eq!(fetch(&addr, "POST", "/upload", &[bytes], "x").await.0, 415, "no key");
+    assert_eq!(
+        fetch(&addr, "POST", "/upload", &[("Cookie", "aio_key_hooks=secret"), bytes], "x").await.0,
+        415,
+        "a cookie only"
+    );
+    assert_eq!(
+        fetch(&addr, "POST", "/upload", &[("Authorization", "Bearer "), bytes], "x").await.0,
+        415,
+        "no key in it"
+    );
+    assert_eq!(
+        fetch(&addr, "POST", "/upload", &[("Authorization", "Bearer nope"), bytes], "x").await.0,
+        401,
+        "the key is still checked"
+    );
 }

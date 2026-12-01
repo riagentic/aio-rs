@@ -833,9 +833,13 @@ Every request passes one gate before any route, file or socket:
   check).
 - **POST bodies are JSON**: a cross-site form can't send
   `application/json` without a CORS preflight, which nothing answers, so
-  a forged form post never runs a route. One exception: a browser
+  a forged form post never runs a route. Exceptions: a request with
+  `Authorization: Bearer <key>` sends any body (an upload's raw bytes,
+  as aio's routes take them: no page can set that header cross-site
+  without a preflight either; the key is still checked); and a browser
   navigating by a form POST to a client route (a payment's return page,
-  a `form_post` response) gets the app's page, and nothing runs.
+  a `form_post` response) gets the app's page, and nothing runs. A
+  cookie alone never lifts the rule.
 - Cookies are `SameSite=Strict`; a header credential (`Authorization`)
   is never attached by a browser on its own.
 - `[server] hosts` is also the list of sites that may frame the app

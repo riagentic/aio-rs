@@ -1385,13 +1385,14 @@ async fn answer_in(http: &Http, key: &Key, req: axum::extract::Request, ip: IpAd
         None => find(&http.routes, &method, &path).or_else(|| find(&http.plugin_routes, &method, &path)),
     };
     // Let through by the gate: a browser navigating by a form POST. Only a
-    // client route answers it (the shell); a route never sees a form body.
+    // client route answers it (the shell); a route never sees a form body,
+    // but takes any body with a bearer key (aio's raw-bytes routes).
     let json = asked
         .get("content-type")
         .and_then(|v| v.to_str().ok())
         .is_some_and(|c| c.split(';').next().is_some_and(|m| m.trim().eq_ignore_ascii_case("application/json")));
     let form_nav = method == "POST" && !json;
-    if form_nav && found.is_some() {
+    if form_nav && found.is_some() && !crate::gate::bearer(&asked) {
         return plain(415, "send the body as Content-Type: application/json").into_response();
     }
     // A file is public in a public dir, or in the shell when there are

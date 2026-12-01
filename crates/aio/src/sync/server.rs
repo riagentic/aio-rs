@@ -1345,7 +1345,11 @@ async fn gated(
         let head = |k: header::HeaderName| req.headers().get(k).and_then(|v| v.to_str().ok());
         // HTTP/1.1 names the host in `Host`; HTTP/2 in the URI's authority.
         let host = head(header::HOST).or_else(|| req.uri().authority().map(|a| a.as_str()));
-        let post = req.method() == axum::http::Method::POST;
+        // A body may be raw bytes (aio's routes read any) when a bearer key
+        // rides along: no cross-site form or script can set `Authorization`
+        // without a CORS preflight nothing here answers. A cookie or nothing
+        // still needs JSON (CSRF).
+        let post = req.method() == axum::http::Method::POST && !crate::gate::bearer(req.headers());
         let upgrade = head(header::UPGRADE).is_some_and(|u| u.eq_ignore_ascii_case("websocket"));
         let need_origin = guard.strict_origin && upgrade;
         let refused = crate::gate::refusal(

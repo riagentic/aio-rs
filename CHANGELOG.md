@@ -1170,6 +1170,11 @@ version may break things.
   replay. `ax replay` and `ax record` no longer call a redacted event
   again with its stand-in arguments.
 
+- A POST with `Authorization: Bearer <key>` may send any body (raw
+  bytes to an app's `POST /upload`, as aio's routes take): no page can
+  set that header cross-site without a CORS preflight. A cookie or no
+  credential still needs `application/json` (415 otherwise).
+
 ### Fixed
 
 - `aio::secrets` on macOS with no screen to ask on (an SSH session, a

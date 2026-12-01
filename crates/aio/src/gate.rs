@@ -9,7 +9,9 @@
 //!   With `strict_origin`, a socket upgrade to an app open to the network must
 //!   say it (an origin-stripping proxy or sandbox would skip the check).
 //! - **POST** bodies must be JSON: a cross-site form can't send that without a
-//!   CORS preflight, which nothing here answers (CSRF). One exception: a
+//!   CORS preflight, which nothing here answers (CSRF). Exceptions: a request
+//!   with `Authorization: Bearer` (no page can set it cross-site without a
+//!   preflight either) sends any body, as aio's routes take raw bytes; and a
 //!   browser navigating by a form POST ([`navigation`]: a payment's return
 //!   page, a `form_post`) to a client route gets the shell, and nothing runs.
 //! - **Proxy**: behind a reverse proxy every client is the proxy's address.
@@ -61,6 +63,14 @@ pub fn refusal(
         return Some((415, "send the body as Content-Type: application/json".into()));
     }
     None
+}
+
+/// The request carries `Authorization: Bearer <something>`: no page can
+/// set that cross-site without a CORS preflight, so its body may be any
+/// bytes (see the module's POST rule).
+pub(crate) fn bearer(headers: &HeaderMap) -> bool {
+    let auth = headers.get(axum::http::header::AUTHORIZATION).and_then(|v| v.to_str().ok());
+    auth.is_some_and(|v| v.len() > 7 && v[..7].eq_ignore_ascii_case("bearer "))
 }
 
 /// A browser navigating to a page by a form POST: its fetch metadata says
