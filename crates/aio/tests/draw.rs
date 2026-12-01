@@ -150,9 +150,14 @@ fn a_heatmap_is_one_bitmap_of_its_cells_in_its_palette() {
     eprintln!("[bench] 256x256 heatmap first paint: {:.2} ms", paint_ms(&mut ui, "heat"));
     let mut times = vec![];
     for _ in 0..10 {
+        let before = pixel(&mut ui, "heat", 0, 0);
         let t0 = std::time::Instant::now();
         ui.click("shift");
-        ui.until("repainted", || true);
+        // The canvas paints a frame after the render: a slow machine reads it late.
+        while pixel(&mut ui, "heat", 0, 0) == before {
+            assert!(t0.elapsed() < Duration::from_secs(5), "a shift repaints the heat map");
+            ui.until("repainted", || true);
+        }
         times.push((t0.elapsed().as_secs_f64() * 1e3, paint_ms(&mut ui, "heat")));
     }
     assert_eq!(pixel(&mut ui, "heat", 0, 0), low, "an even number of shifts: back where it was");
