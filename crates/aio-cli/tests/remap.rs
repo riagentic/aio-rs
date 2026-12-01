@@ -39,7 +39,8 @@ fn names_its_folder(dir: &Path, target: &Path, wrapper: Option<(&str, &Path)>) -
 #[test]
 fn a_target_rustflags_setting_cannot_turn_the_remap_off() {
     let d = tempfile::tempdir().unwrap();
-    let dir = d.path().join("tiny");
+    // The real path, as cargo gives rustc (macOS's temp dir is under the /var link).
+    let dir = d.path().canonicalize().unwrap().join("tiny");
     std::fs::create_dir_all(dir.join("src")).unwrap();
     std::fs::create_dir_all(dir.join(".cargo")).unwrap();
     std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"tiny\"\nversion = \"0.1.0\"\nedition = \"2024\"\n")

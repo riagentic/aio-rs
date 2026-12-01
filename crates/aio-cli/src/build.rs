@@ -515,15 +515,30 @@ pub fn remaps(home: Option<&Path>, cargo_home: Option<&Path>, root: &Path) -> Ve
         .collect()
 }
 
-/// `cargo` told [`remaps`] for the workspace at `root`, after the flags
+/// [`remaps`] of this machine's home, cargo's home and `root`, then of
+/// their real paths where a symlink leads elsewhere: rustc sees the real
+/// one (macOS's `/var` is `/private/var`, a temp dir's or a linked home's).
+fn remaps_here(root: &Path) -> Vec<String> {
+    let (home, cargo_home) = (std::env::home_dir(), cargo_home());
+    let real = |p: &Path| p.canonicalize().ok();
+    let mut flags = remaps(home.as_deref(), cargo_home.as_deref(), root);
+    let (home, cargo_home) = (home.as_deref().and_then(real), cargo_home.as_deref().and_then(real));
+    for f in remaps(home.as_deref(), cargo_home.as_deref(), &real(root).unwrap_or_else(|| root.into())) {
+        if !flags.contains(&f) {
+            flags.push(f);
+        }
+    }
+    flags
+}
+
+/// `cargo` told [`remaps_here`] for the workspace at `root`, after the flags
 /// it already has: `CARGO_ENCODED_RUSTFLAGS` or `RUSTFLAGS` when one is
 /// set (each wins over the config's), else the config's `build.rustflags`;
 /// and ax as rustc's wrapper ([`crate::prebuilt::hook`]), which adds them
 /// to a call that lacks them: cargo drops `build.rustflags` wherever a
 /// `[target] rustflags` applies. The person's own `RUSTC_WRAPPER` still runs.
 pub fn remap(cargo: &mut Command, root: &Path) {
-    let (home, cargo_home) = (std::env::home_dir(), cargo_home());
-    let ours = remaps(home.as_deref(), cargo_home.as_deref(), root);
+    let ours = remaps_here(root);
     // Only ax answers as the wrapper (a test's binary would run its tests).
     // Then the flags are the wrapper's alone: cargo never sees this
     // machine's paths, so its libraries are any machine's (`crate::prebuilt`).
@@ -557,8 +572,13 @@ pub fn remap(cargo: &mut Command, root: &Path) {
 /// home: its user's name would ship with it.
 pub fn no_home_paths(bin: &[u8], at: &Path) -> Result<(), String> {
     let Some(home) = std::env::home_dir().filter(|h| h.components().count() > 1) else { return Ok(()) };
-    let home = home.display().to_string();
-    let n = bin.windows(home.len()).filter(|w| *w == home.as_bytes()).count();
+    // Its real path too, where the home is a symlink.
+    let real = home.canonicalize().ok().filter(|r| *r != home);
+    let count = |p: &Path| {
+        let p = p.display().to_string();
+        (bin.windows(p.len()).filter(|w| *w == p.as_bytes()).count(), p)
+    };
+    let (n, home) = [Some(home), real].into_iter().flatten().map(|p| count(&p)).max().unwrap_or_default();
     match n {
         0 => Ok(()),
         n => Err(format!(
@@ -1708,6 +1728,19 @@ mod tests {
         remap(&mut c, root);
         let said = format!("{:?} {:?}", c.get_args().collect::<Vec<_>>(), c.get_envs().collect::<Vec<_>>());
         assert!(said.contains("=/build"), "{said}");
+        // A folder reached through a symlink: its real path is remapped too.
+        #[cfg(unix)]
+        {
+            let d = tempfile::tempdir().unwrap();
+            std::fs::create_dir(d.path().join("real")).unwrap();
+            std::os::unix::fs::symlink(d.path().join("real"), d.path().join("link")).unwrap();
+            let real = d.path().join("real").canonicalize().unwrap();
+            let flags = remaps_here(&d.path().join("link"));
+            for p in [d.path().join("link"), real] {
+                let f = format!("--remap-path-prefix={}=/build", p.display());
+                assert!(flags.contains(&f), "{f} in {flags:?}");
+            }
+        }
         // The build's own check: a binary that still holds the home is refused.
         let home = std::env::home_dir().unwrap().display().to_string();
         let bin = [b"\x00panicked at ".as_slice(), home.as_bytes(), b"/.cargo/registry/src/x.rs\x00"].concat();

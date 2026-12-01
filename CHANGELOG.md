@@ -15,6 +15,11 @@ version may break things.
   incremental whatever the shell says, and a patch whose code still
   reaches a thread-local that way asks for a rebuild instead.
 
+- A release build in a folder reached through a symlink (a macOS temp
+  folder: `/var` is `/private/var`) kept the folder's real path in its
+  binary: the real paths of the home, cargo's home and the workspace are
+  remapped too, and the check for the home reads its real path as well.
+
 ## [0.6.0] - 2026-12-01
 
 Feedback from real app ports, an outside review measured against aio, and
