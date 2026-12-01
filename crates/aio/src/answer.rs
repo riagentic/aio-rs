@@ -30,8 +30,9 @@ pub(crate) struct Slot {
     to: Mutex<Vec<Tx>>,
     /// Run once the call is gone (a transaction's end, [`Reply::on_drop`]).
     gone: Mutex<Option<Box<dyn FnOnce() + Send>>>,
-    /// Where its pieces go, when its caller asked for them ([`Parts`]).
-    parts: Mutex<Option<Parts>>,
+    /// Where its pieces go, when its caller asked for them ([`Pieces`]),
+    /// until it ends.
+    parts: Mutex<Option<Pieces>>,
     /// A part of the call let go of it as it panicked: whichever part goes
     /// last, its effect panicked.
     panicked: std::sync::atomic::AtomicBool,
@@ -48,9 +49,38 @@ impl Drop for Reply {
 /// Where an async method's pieces go (`cx.part`): frames of call `op` on
 /// its caller's link, at most [`PARTS_WAITING`] waiting there.
 #[derive(Clone, Debug)]
-pub(crate) struct Parts {
+pub(crate) struct Pieces {
     pub(crate) tx: tokio::sync::mpsc::Sender<Value>,
     pub(crate) op: Value,
+}
+
+/// An async method's pieces from anywhere in its work: what it awaits, a
+/// task it spawns (`cx.parts()`). [`Parts::send`] is `cx.part` from there:
+/// each piece goes to the caller at once, before the answer. It doesn't
+/// keep the call going, and nothing it sends is logged.
+#[derive(Clone, Debug, Default)]
+pub struct Parts(Option<Weak<Slot>>);
+
+impl Parts {
+    /// Send `piece` to the caller that streams this call, now: whether it
+    /// went. `false` for any other caller, once the call has answered or
+    /// ended, for a piece dropped for a slow caller, and for one over
+    /// 1 MiB or not JSON (said).
+    pub fn send(&self, piece: impl serde::Serialize) -> bool {
+        let Some(slot) = self.0.as_ref().and_then(Weak::upgrade) else { return false };
+        let v = match serde_json::to_value(piece) {
+            Ok(v) if v.to_string().len() <= PART_MAX => v,
+            Ok(_) => return said(&slot.method, "a piece over 1 MiB is dropped (bytes go through blobs)"),
+            Err(e) => return said(&slot.method, &format!("a piece isn't JSON: {e}")),
+        };
+        Reply(slot).part(v)
+    }
+}
+
+/// `why`, said of method `m`'s piece: not sent.
+fn said(m: &str, why: &str) -> bool {
+    eprintln!("WARN  [aio] {m}: {why}");
+    false
 }
 
 /// How many pieces may wait for a slow caller: past it a piece is dropped
@@ -126,14 +156,23 @@ impl Reply {
     }
 
     /// Its pieces go to `parts` (its caller streams it).
-    pub(crate) fn stream_to(&self, parts: Parts) {
+    pub(crate) fn stream_to(&self, parts: Pieces) {
         *self.0.parts.lock().unwrap_or_else(|e| e.into_inner()) = Some(parts);
     }
 
     /// Send `piece` to the caller that streams this call: whether it went.
+    /// Sent under the lock [`Self::send`] closes it with: a piece is queued
+    /// before the answer, or not at all.
     pub(crate) fn part(&self, piece: Value) -> bool {
-        let parts = self.0.parts.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        parts.is_some_and(|p| p.tx.try_send(serde_json::json!({ "t": "part", "op": p.op, "c": piece })).is_ok())
+        let parts = self.0.parts.lock().unwrap_or_else(|e| e.into_inner());
+        parts
+            .as_ref()
+            .is_some_and(|p| p.tx.try_send(serde_json::json!({ "t": "part", "op": p.op, "c": piece })).is_ok())
+    }
+
+    /// Where its work's pieces go ([`Parts`]).
+    pub(crate) fn parts(&self) -> Parts {
+        Parts(Some(Arc::downgrade(&self.0)))
     }
 
     /// The method called (a lost link's error names it).
@@ -142,8 +181,10 @@ impl Reply {
         &self.0.method
     }
 
-    /// Send the end to whoever waits (once: later sends are dropped).
+    /// Send the end to whoever waits (once: later sends are dropped). Its
+    /// pieces end first: none comes after the answer.
     pub(crate) fn send(&self, r: Result<Value>) {
+        self.0.parts.lock().unwrap_or_else(|e| e.into_inner()).take();
         for tx in std::mem::take(&mut *self.0.to.lock().unwrap_or_else(|e| e.into_inner())) {
             _ = tx.send(r.clone());
         }

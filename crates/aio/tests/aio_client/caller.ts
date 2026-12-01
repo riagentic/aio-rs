@@ -51,6 +51,11 @@ async function run() {
   say("opt", await p.call("svc", "opt"));
   say("short", await p.call("svc", "add").then(String, (e: Error) => e.message));
   say("pause", await p.call("svc", "pause", true));
+  const r = p.stream("svc", "relay");
+  const seen: [unknown, number][] = [];
+  for await (const c of r) seen.push([c, Date.now()]);
+  const result = await r.result;
+  say("relay", { chunks: seen.map(([c]) => c), result, lead: Date.now() - seen[0][1] });
   say("describe", await p.describe());
   const patched = new Promise((r) => {
     const off = p.subscribe((st: { svc?: { n: number } }) => {

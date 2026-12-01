@@ -485,6 +485,47 @@ async fn ask(remote: aio::sync::Remote<Chat>) -> Result<serde_json::Value> {
   `cx.part` refuses, for every caller. Bytes go through blobs.
 - Pieces come from the server's run only: the copy's prediction sends
   none. A call queued offline still streams once it reaches the server.
+- From the work it awaits (a model's tokens as they come, a voice
+  pipeline): `let tx = cx.parts();` hands it an `aio::Parts` (`Clone +
+  Send + 'static`), and `tx.send(piece)` from there sends each piece at
+  once, with `cx.part`'s rules (`bool`: `false` for a dropped or 1 MiB+
+  piece, another caller, or once the call has answered; it never keeps
+  the call going):
+
+```rust,no_run
+use aio::prelude::*;
+
+#[cell(shared)]
+pub struct Chat {
+    pub chats: u32,
+}
+
+async fn generate(tx: aio::Parts, prompt: String) -> String {
+    let mut reply = String::new();
+    for token in prompt.split(' ') {
+        tx.send(token);
+        reply.push_str(token);
+    }
+    reply
+}
+
+#[methods]
+impl Chat {
+    #[client]
+    #[redact]
+    pub async fn chat(&mut self, cx: &Cx, prompt: String) -> Result<String> {
+        let reply: String = generate(cx.parts(), prompt).await;
+        self.chats += 1;
+        Ok(reply)
+    }
+}
+# fn main() {}
+```
+
+- Pieces are never logged, `cx.part`'s nor `cx.parts()`'s. What an
+  await gave is (its step's arguments: replay needs it), as the call's
+  arguments are: `#[redact]` keeps both out of the log and `ax events`
+  (the event keeps the state instead), as above.
 
 ## Schedules
 

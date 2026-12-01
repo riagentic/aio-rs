@@ -199,7 +199,7 @@ pub(crate) trait Beside: Send + Sync {
         from: Option<&Arc<crate::Request>>,
         method: &str,
         args: Value,
-        parts: Option<crate::answer::Parts>,
+        parts: Option<crate::answer::Pieces>,
     ) -> crate::Result<(Option<Value>, crate::Answer)>;
     /// What `seer` may call of it ([`crate::compat::wire::methods_for`]).
     #[cfg(feature = "compat")]
@@ -270,7 +270,7 @@ impl<U: Cell> Beside for Handle<U> {
         from: Option<&Arc<crate::Request>>,
         method: &str,
         args: Value,
-        parts: Option<crate::answer::Parts>,
+        parts: Option<crate::answer::Pieces>,
     ) -> crate::Result<(Option<Value>, crate::Answer)> {
         gate.ask(&self.raw.by(by.clone()), by, from, method, args, None, parts)
     }
@@ -798,7 +798,7 @@ impl Gate {
         method: &str,
         args: Value,
         op: Option<&str>,
-        parts: Option<crate::answer::Parts>,
+        parts: Option<crate::answer::Pieces>,
     ) -> Result<(Option<Value>, crate::Answer)> {
         let role = match self {
             Gate::Door => return h.ask_by(None, None, method, args, op, parts),
@@ -1082,7 +1082,7 @@ pub(crate) trait Linked: Send + Sync {
         method: &str,
         args: Value,
         op: Option<&str>,
-        parts: Option<crate::answer::Parts>,
+        parts: Option<crate::answer::Pieces>,
     ) -> Result<(Option<Value>, crate::Answer)>;
     /// Time travel as `by` ([`Handle::travel`]).
     fn travel(&self, by: &By, ask: Option<crate::TimeAsk>) -> Result<crate::Timeline>;
@@ -1139,7 +1139,7 @@ impl Linked for Raw {
         method: &str,
         args: Value,
         op: Option<&str>,
-        parts: Option<crate::answer::Parts>,
+        parts: Option<crate::answer::Pieces>,
     ) -> Result<(Option<Value>, crate::Answer)> {
         gate.ask(self, viewer, from, method, args, op, parts)
     }
@@ -1475,7 +1475,7 @@ async fn linked(
                         let is_async = h.is_async(&method);
                         // Its pieces (`cx.part`) go to this caller, when it streams the call.
                         let parts = (is_async && msg["stream"] == true)
-                            .then(|| crate::answer::Parts { tx: parts_tx.clone(), op: msg["op"].clone() });
+                            .then(|| crate::answer::Pieces { tx: parts_tx.clone(), op: msg["op"].clone() });
                         let r = tokio::task::spawn_blocking(move || hh.ask(&g, &by, req.as_ref(), &method, args, op.as_deref(), parts))
                             .await
                             .map_err(|e| e.to_string())?;

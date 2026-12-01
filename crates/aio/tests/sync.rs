@@ -3071,6 +3071,135 @@ mod streamed {
         assert!(r.stream("nope", serde_json::json!([]), |_: String| {}).is_err());
     }
 
+    /// The work it awaits is still running (`Relay::relay`).
+    static WORKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    /// `Relay::relay`'s sender, kept past its call.
+    static KEPT: Mutex<Option<aio::Parts>> = Mutex::new(None);
+
+    #[cell(shared)]
+    pub struct Relay {
+        /// What each `send` from the awaited work answered, in order.
+        pub sent: Vec<bool>,
+    }
+
+    /// A model's tokens, each sent as it comes: before the work ends.
+    async fn tokens(tx: aio::Parts) -> Vec<bool> {
+        WORKING.store(true, std::sync::atomic::Ordering::SeqCst);
+        let mut sent = vec![tx.send("a")];
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        sent.push(tx.send("b"));
+        sent.push(tx.send("x".repeat(2 << 20)));
+        *KEPT.lock().unwrap() = Some(tx);
+        WORKING.store(false, std::sync::atomic::Ordering::SeqCst);
+        sent
+    }
+
+    #[methods]
+    impl Relay {
+        #[client]
+        pub async fn relay(&mut self, cx: &Cx) -> Result<String> {
+            let tx = cx.parts();
+            let sent: Vec<bool> = tokens(tx).await;
+            self.sent.extend(sent);
+            Ok("done".into())
+        }
+    }
+
+    /// `cx.parts()`: the work an async method awaits streams its caller
+    /// each piece at once, in order, before the answer; after it, or to a
+    /// caller that didn't ask, a piece goes nowhere.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_work_an_async_method_awaits_streams_its_pieces_at_once() {
+        use std::sync::atomic::Ordering;
+        let h = Handle::<Relay>::memory();
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap().to_string();
+        tokio::spawn(serve(h.clone(), l, "secret".into()));
+        let r = Remote::<Relay>::connect(&addr, "secret", "ann").await.unwrap();
+        let got = Arc::new(Mutex::new(Vec::<(String, bool)>::new()));
+        let g = got.clone();
+        let end = r.stream("relay", serde_json::json!([]), move |p: String| {
+            g.lock().unwrap().push((p, WORKING.load(Ordering::SeqCst)));
+        });
+        assert_eq!(end.unwrap().await.unwrap(), "done");
+        let got = got.lock().unwrap().clone();
+        assert_eq!(got.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(), ["a", "b"], "in order, before the answer");
+        assert!(got[0].1, "the first came while its work still ran (200 ms before the next)");
+        assert_eq!(h.state().sent, [true, true, false], "a piece over 1 MiB is dropped");
+        assert!(!KEPT.lock().unwrap().take().unwrap().send("late"), "the call has answered");
+        // A plain call, and the app's own: the pieces go nowhere.
+        r.relay().unwrap().await.unwrap();
+        h.relay().unwrap().await.unwrap();
+        assert_eq!(h.state().sent[3..], [false; 6]);
+    }
+
+    #[cell(shared, persist)]
+    pub struct Diary {
+        pub calls: u32,
+    }
+
+    /// What a model answers: a step's arguments, logged unless `#[redact]`.
+    async fn answer(tx: aio::Parts, words: String) -> String {
+        tx.send(format!("token-{words}"));
+        format!("answer-{words}")
+    }
+
+    #[methods]
+    impl Diary {
+        #[client]
+        #[redact]
+        pub async fn whisper(&mut self, cx: &Cx, words: String) -> Result<String> {
+            cx.part(format!("piece-{words}"))?;
+            let said: String = answer(cx.parts(), words).await;
+            self.calls += 1;
+            Ok(said)
+        }
+
+        #[client]
+        pub async fn murmur(&mut self, cx: &Cx, words: String) -> Result<String> {
+            cx.part(format!("piece-{words}"))?;
+            let said: String = answer(cx.parts(), words).await;
+            self.calls += 1;
+            Ok(said)
+        }
+    }
+
+    /// Pieces are never logged, `cx.part`'s nor `cx.parts()`'s; a
+    /// `#[redact]` method keeps its arguments and what its awaits gave out
+    /// too (an unredacted one logs those: they replay it).
+    #[tokio::test(flavor = "multi_thread")]
+    async fn streamed_pieces_never_reach_the_log() {
+        let d = tempfile::tempdir().unwrap();
+        let h = Handle::<Diary>::open(d.path().join("diary.db")).unwrap();
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap().to_string();
+        tokio::spawn(serve(h.clone(), l, "secret".into()));
+        let r = Remote::<Diary>::connect(&addr, "secret", "ann").await.unwrap();
+        for (m, words) in [("whisper", "hushed"), ("murmur", "plain")] {
+            let got = Arc::new(Mutex::new(Vec::<String>::new()));
+            let g = got.clone();
+            let end = r.stream(m, serde_json::json!([words]), move |p: String| g.lock().unwrap().push(p)).unwrap();
+            assert_eq!(end.await.unwrap(), format!("answer-{words}"));
+            assert_eq!(*got.lock().unwrap(), [format!("piece-{words}"), format!("token-{words}")]);
+        }
+        let ev = h.store(|s| s.events().unwrap());
+        assert_eq!(
+            ev.iter().map(|e| e.method.as_str()).collect::<Vec<_>>(),
+            ["whisper", "whisper.1", "murmur", "murmur.1"]
+        );
+        drop((r, h));
+        let holds = |needle: &str| {
+            std::fs::read_dir(d.path())
+                .unwrap()
+                .flatten()
+                .any(|e| std::fs::read(e.path()).is_ok_and(|b| b.windows(needle.len()).any(|w| w == needle.as_bytes())))
+        };
+        for gone in ["hushed", "piece-plain", "token-plain"] {
+            assert!(!holds(gone), "{gone}: not in the database, its journal or its WAL");
+        }
+        assert!(holds("answer-plain") || holds("\"plain\""), "an unredacted call's arguments are kept: they replay it");
+    }
+
     /// A streamed call that never runs (dropped from a full queue, or
     /// refused at a sign-out) lets go of its piece handler.
     #[tokio::test(flavor = "multi_thread")]

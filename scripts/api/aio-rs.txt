@@ -102,6 +102,7 @@ aio::Cx::made: fn made(&self) -> i64
 aio::Cx::now: fn now(&self) -> i64
 aio::Cx::on: fn on<O: crate::Cell>(&self) -> On<'_>
 aio::Cx::part: fn part(&self, piece: impl Serialize) -> crate::Result<bool>
+aio::Cx::parts: fn parts(&self) -> crate::Parts
 aio::Cx::rand: fn rand(&self) -> u64
 aio::Cx::role: fn role(&self) -> Option<&str>
 aio::Cx::run: fn run<T: crate::Cell>(&self, effect: crate::Effect<T>)
@@ -192,6 +193,8 @@ aio::On::after: fn after(&self, key: &str, ms: i64, method: &str, args: impl Ser
 aio::On::at: fn at(&self, key: &str, at: i64, method: &str, args: impl Serialize) -> crate::Result
 aio::On::cron: fn cron(&self, key: &str, expr: &str, method: &str, args: impl Serialize) -> crate::Result
 aio::On::every: fn every(&self, key: &str, ms: i64, method: &str, args: impl Serialize) -> crate::Result
+aio::Parts(_)
+aio::Parts::send: fn send(&self, piece: impl serde::Serialize) -> bool
 aio::Plan::Cancel(String)
 aio::Plan::Set { key: String, due: i64, every: Option<i64>, cron: Option<String>, method: String, args: serde_json::Value }
 aio::Position.at: u64
@@ -2052,6 +2055,7 @@ aio::prelude::Cx::made: fn made(&self) -> i64
 aio::prelude::Cx::now: fn now(&self) -> i64
 aio::prelude::Cx::on: fn on<O: crate::Cell>(&self) -> On<'_>
 aio::prelude::Cx::part: fn part(&self, piece: impl Serialize) -> crate::Result<bool>
+aio::prelude::Cx::parts: fn parts(&self) -> crate::Parts
 aio::prelude::Cx::rand: fn rand(&self) -> u64
 aio::prelude::Cx::role: fn role(&self) -> Option<&str>
 aio::prelude::Cx::run: fn run<T: crate::Cell>(&self, effect: crate::Effect<T>)
@@ -3280,6 +3284,7 @@ impl Clone for PaginationProps
 impl Clone for Paint
 impl Clone for Palette
 impl Clone for Part
+impl Clone for Parts
 impl Clone for Patch
 impl Clone for PatchList
 impl Clone for Patches
@@ -3556,6 +3561,7 @@ impl Debug for Page
 impl Debug for Paint
 impl Debug for Palette
 impl Debug for Part
+impl Debug for Parts
 impl Debug for Patch
 impl Debug for PatchList
 impl Debug for Patches
@@ -3692,6 +3698,7 @@ impl Default for Page
 impl Default for Paint
 impl Default for Pairing
 impl Default for Palette
+impl Default for Parts
 impl Default for Patches
 impl Default for Phase
 impl Default for Phases
@@ -4558,6 +4565,7 @@ struct aio::Hidden<T>
 struct aio::Inputs
 struct aio::Moment
 struct aio::On<'a>
+struct aio::Parts
 struct aio::Position
 struct aio::Reads<T>
 struct aio::Recovered

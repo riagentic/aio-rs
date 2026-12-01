@@ -266,6 +266,17 @@ impl Cx {
         Ok(self.reply().is_some_and(|r| r.part(v)))
     }
 
+    /// Where this call's pieces go from the work it awaits (aio's
+    /// `emitChunk` from anywhere in the call): `let tx = cx.parts();
+    /// let r = run(tx).await?;`, `tx.send(token)` in `run` going to the
+    /// caller at once, in order, before the answer. Its rules are
+    /// [`Self::part`]'s; once the call has answered, `send` is `false`.
+    /// Pieces are never logged (nor are `cx.part`'s): only the call's
+    /// arguments and what its awaits gave are, unless it is `#[redact]`.
+    pub fn parts(&self) -> crate::Parts {
+        self.reply().map(|r| r.parts()).unwrap_or_default()
+    }
+
     /// An async method ended with `v`: sent to its caller once the call
     /// commits, and kept for its `#[ttl]`.
     pub(crate) fn answer(&self, value: Value, ttl: Option<(String, i64)>) {

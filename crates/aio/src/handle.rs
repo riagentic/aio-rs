@@ -1093,7 +1093,7 @@ impl Raw {
         method: &str,
         args: Value,
         op: Option<&str>,
-        parts: Option<crate::answer::Parts>,
+        parts: Option<crate::answer::Pieces>,
     ) -> Result<(Option<Value>, crate::Answer)> {
         let k = self.inner.kind;
         self.open_for_calls()?;
@@ -1450,7 +1450,7 @@ impl Raw {
         method: &str,
         args: Value,
         op: Option<&str>,
-        parts: Option<crate::answer::Parts>,
+        parts: Option<crate::answer::Pieces>,
     ) -> Result<(Option<Value>, crate::Answer)> {
         self.enter(who, from, method, args, op, parts)
     }

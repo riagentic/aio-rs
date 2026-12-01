@@ -627,6 +627,11 @@ version may break things.
   `Option` is `None`; a missing value refuses saying how many the method
   takes; extra ones are dropped, said, as aio drops them.
 
+- `cx.parts()`: an `aio::Parts` the work an async method awaits streams
+  pieces with, each at once (aio's `emitChunk` from anywhere in the
+  call), with `cx.part`'s rules; `false` once the call has answered.
+  Pieces are never logged.
+
 ### Changed
 
 - `aio::peer` is in every native build: an app that only calls other apps

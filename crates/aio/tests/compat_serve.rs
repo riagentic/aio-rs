@@ -65,10 +65,28 @@ impl Svc {
         Ok(on)
     }
 
+    /// Its awaited work streams each piece at once (`cx.parts()`).
+    #[client]
+    pub async fn relay(&mut self, cx: &Cx) -> Result<String> {
+        let tx = cx.parts();
+        let n: u8 = work(tx).await;
+        Ok(format!("relayed {n}"))
+    }
+
     /// Not a caller's: never in its `describe()`.
     pub fn reset(&mut self) {
         self.n = 0;
     }
+}
+
+/// Two pieces, 300 ms apart, then 300 ms more.
+async fn work(tx: aio::Parts) -> u8 {
+    let mut n = 0;
+    for p in ["a", "b"] {
+        n += u8::from(tx.send(p));
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    n
 }
 
 const TYPES: &str = "export interface Svc { add(x: number): Promise<number> }\n";
@@ -160,11 +178,15 @@ fn aio_apps_call_it(mode: &str) {
     let short = step("short");
     assert!(short.as_str().is_some_and(|s| s.contains("1 expected (x), 0 given")), "{short}");
     assert_eq!(step("pause"), true, "called by its wire name");
+    let relay = step("relay");
+    assert_eq!((&relay["chunks"], &relay["result"]), (&json!(["a", "b"]), &json!("relayed 2")), "{relay}");
+    let lead = relay["lead"].as_i64().unwrap();
+    assert!(lead >= 450, "the first piece came while its work ran, {lead} ms before the answer");
     let d = step("describe");
     assert_eq!((&d["app"], &d["types"]), (&json!("svc"), &json!(TYPES)), "{d}");
     let callable = json!({
         "add": { "async": false }, "who": { "async": false }, "chat": { "async": true },
-        "opt": { "async": false }, "pause": { "async": false },
+        "opt": { "async": false }, "pause": { "async": false }, "relay": { "async": true },
     });
     assert_eq!(d["cells"], json!({ "svc": { "methods": callable } }), "only what it may call");
     assert_eq!(step("subscribe"), 12, "a patch reached its subscriber");

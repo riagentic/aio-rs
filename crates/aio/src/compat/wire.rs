@@ -652,7 +652,7 @@ pub async fn session<T: Cell>(
                         let on = method.as_ref().and_then(|(i, _)| *i);
                         // Its pieces to this caller, when it streams the call (aio's `stream: true` beside a `cid`).
                         let streamed = is_async && d["stream"] == true && cid.as_str().is_some_and(|c| !c.is_empty());
-                        let pieces = streamed.then(|| crate::answer::Parts { tx: parts_tx.clone(), op: cid.clone() });
+                        let pieces = streamed.then(|| crate::answer::Pieces { tx: parts_tx.clone(), op: cid.clone() });
                         let r = match method {
                             None => Err(crate::Rejected::coded(crate::Code::ActionRefused, format!("unknown action {kind}"))),
                             Some((i, m)) => {
