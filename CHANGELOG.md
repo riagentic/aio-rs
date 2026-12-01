@@ -7,6 +7,14 @@ version may break things.
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-01
+
+A fix release from 0.6.0's first run on GitHub's runners: `ax dev`'s
+hot-patch kept a library's thread-locals only when builds were
+incremental, a release build in a symlinked folder kept the folder's real
+path, an AppImage runtime download gave up at a short answer, and
+curve25519-dalek moves past RUSTSEC-2026-0620. No API change.
+
 ### Security
 
 - curve25519-dalek 5.1, past RUSTSEC-2026-0620 (a wrong scalar product
