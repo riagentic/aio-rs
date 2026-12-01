@@ -713,8 +713,8 @@ fn ok_type(r: &ReturnType) -> syn::Result<Option<Type>> {
 /// `#[invariant] fn …(&self) -> Result` runs after every method; `#[client]`
 /// marks the methods clients may call over the network (see `client_rule`:
 /// `role = "admin"`, `allow = f`, `predict = false`); `#[redact]` keeps a
-/// method's arguments off disk and out of `ax events` (its resulting state
-/// is logged instead) and its cell's state out of problem reports;
+/// method's arguments off disk and out of `ax events` (the change it made
+/// to the state is logged instead) and its cell's state out of problem reports;
 /// `#[name("start")]` is a method's name in the log and on the wire, its fn
 /// named otherwise (`start_cad`: `Handle` has a `start`; a fn renamed);
 /// `#[coalesce]` logs a run of a method's calls as one event (a cursor's

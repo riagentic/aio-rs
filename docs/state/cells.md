@@ -255,7 +255,7 @@ or the pairs `api_key`, `private_key`, `secret_key`, `access_token`,
 | `#[client]`, `#[client(role = "admin", allow = f, predict = false)]` | the network may call it ([sync.md](sync.md)) |
 | `#[coalesce]` | this method's calls are written as one run (a cursor) |
 | `#[skip_travel]` | time travel steps over its events and its timeline leaves them out (aio's `skipActions`: a tick, a hover); they stay in the log |
-| `#[redact]` | its arguments are never kept (a passphrase); its event keeps the state instead |
+| `#[redact]` | its arguments are never kept (a passphrase); its event keeps the change it made to the state instead |
 | `#[name("pause")]` | the name it is called by (the wire, `describe`, `ax call`, `ax peer`, the log) when its Rust name can't be that one (`pause` is `Handle::pause`): `pub fn pause_player(..)`, typed as `h.pause_player(..)` |
 | `#[every("5m")]`, `#[cron("0 9 * * 1")]` | a schedule ([scheduling](scheduling.md)) |
 | `#[ttl("1m")]` | an async method's answer reused for the same arguments |

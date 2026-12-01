@@ -14,11 +14,17 @@ const REWIND: &str = "$rewind";
 /// A boot's repair of the saved state (`restored`), logged so replay and
 /// synced copies follow it.
 const RESTORE: &str = "$restore";
-/// A `#[redact]` call's logged arguments: `{REDACTED: <the state it made>}`
-/// (without its `#[transient]` fields), in place of its own
-/// (`Cell::REDACTED`). No method's own arguments are an object (always a
-/// tuple or null), so none can pose as one.
+/// A `#[redact]` call's logged arguments, in place of its own
+/// (`Cell::REDACTED`): `{REDACTED: {PATCH: <ops>}}`, the change it made to
+/// the saved state (without its `#[transient]` fields) as [`crate::patch`]
+/// ops from the state before it, which replay holds there. A log written
+/// before keeps `{REDACTED: <the state it made>}`, replayed as that. No
+/// method's own arguments are an object (always a tuple or null), so none
+/// can pose as one.
 pub const REDACTED: &str = "$redacted";
+/// A `#[redact]` event's patch (see [`REDACTED`]). No state's field is
+/// named so: a `$` can't start a Rust field's name.
+const PATCH: &str = "$patch";
 /// A transaction's logged arguments (`#[cell(transaction)]`): `{TX: <the
 /// state it left>, "args": <its call's arguments>}`, replayed as that state
 /// (without its `#[transient]` fields), as a `#[redact]` call's is.
@@ -1263,8 +1269,19 @@ pub fn apply_event<T: Cell>(st: &T, ev: &Event) -> Result<T, String> {
 /// [`apply_event`], its cell's type erased.
 pub(crate) fn replayed(st: &dyn AnyCell, ev: &Event) -> Result<St, String> {
     let k = st.kind();
-    if let Some(made) = made(&ev.args) {
-        return unredacted(st, made, ev.v);
+    match made(&ev.args) {
+        Some(Made::State(m)) => return unredacted(st, m, ev.v),
+        Some(Made::Patch(ops)) => {
+            let left = patched(st, ops)?;
+            let next = unredacted(st, &left, k.version)?;
+            let mut back = json(&*next).map_err(|e| e.0)?;
+            unsaved_out(k, &mut back);
+            if back != left {
+                return Err(format!("its patch left a state this build reads otherwise (written by v{})", ev.v));
+            }
+            return Ok(next);
+        }
+        None => {}
     }
     if ev.method == REWIND {
         return decode(k, &ev.args["state"].to_string(), ev.v).map(repaired).map_err(|e| e.0);
@@ -1306,8 +1323,9 @@ pub(crate) fn machine_ok(k: &Kind) -> Result<(), Error> {
 }
 
 /// What a `#[redact]` method's event keeps instead of its arguments: the
-/// state it left, without its `#[transient]` fields, which it may therefore
-/// not change (replay could not bring them back). `None`: not redacted.
+/// change it made to the state, without its `#[transient]` fields, which
+/// it may therefore not change (replay could not bring them back): bytes
+/// for a field it set, never the whole state. `None`: not redacted.
 fn redacted(method: &str, before: &dyn AnyCell, after: &dyn AnyCell) -> Result<Option<Value>> {
     let k = after.kind();
     // An async method's steps (`unlock.1`) carry what it awaited: theirs too.
@@ -1324,13 +1342,36 @@ fn redacted(method: &str, before: &dyn AnyCell, after: &dyn AnyCell) -> Result<O
         "{}.{method} is #[redact] and can't change what isn't saved (#[transient], persist(include, exclude)): its arguments aren't kept, so replay couldn't bring it back",
         k.id
     );
-    Ok(Some(serde_json::json!({ REDACTED: kept })))
+    let mut was_kept = was;
+    unsaved_out(k, &mut was_kept);
+    Ok(Some(serde_json::json!({ REDACTED: { PATCH: crate::patch::diff(&was_kept, &kept) } })))
 }
 
-/// The state a `#[redact]` event's args keep (see [`REDACTED`]).
-fn made(args: &Value) -> Option<&Value> {
+/// What a `#[redact]` or transaction event's args keep (see [`REDACTED`],
+/// [`TX`]): the state it left, or the change it made to the one before.
+enum Made<'a> {
+    State(&'a Value),
+    Patch(&'a Value),
+}
+
+fn made(args: &Value) -> Option<Made<'_>> {
     let a = args.as_object()?;
-    a.get(REDACTED).or_else(|| a.get(TX))
+    let m = a.get(REDACTED).or_else(|| a.get(TX))?;
+    match m.as_object().and_then(|o| o.get(PATCH).filter(|_| o.len() == 1)) {
+        Some(ops) => Some(Made::Patch(ops)),
+        None => Some(Made::State(m)),
+    }
+}
+
+/// The saved state a patch event leaves: its ops put on `st`'s (as the
+/// event's own build saw it, so it is checked to read back the same).
+fn patched(st: &dyn AnyCell, ops: &Value) -> Result<Value, String> {
+    let k = st.kind();
+    let ops: Vec<crate::patch::Op> = serde_json::from_value(ops.clone()).map_err(|e| format!("its patch: {e}"))?;
+    let mut v = json(st).map_err(|e| e.0)?;
+    unsaved_out(k, &mut v);
+    crate::patch::apply(&mut v, &ops).map_err(|e| format!("its patch doesn't fit the state before it: {e}"))?;
+    Ok(v)
 }
 
 /// A `#[redact]` event replayed: the state it left, with the `#[transient]`
@@ -1397,7 +1438,9 @@ fn read_log(
         let inputs: Inputs = serde_json::from_str(&inputs).map_err(|e| bad(e.to_string()))?;
         // The caller, as the method saw it (`Cx::by`).
         let by: By = serde_json::from_str(&by).map_err(|e| bad(e.to_string()))?;
-        let older = (upgrading && v < version && method != REWIND && made(&args).is_none()).then_some(v);
+        // An older event that keeps no whole state runs on the migrated one.
+        let whole = matches!(made(&args), Some(Made::State(_)));
+        let older = (upgrading && v < version && method != REWIND && !whole).then_some(v);
         let ev = Event {
             seq: seq as u64,
             method: method.clone(),

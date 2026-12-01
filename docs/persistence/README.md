@@ -80,7 +80,7 @@ Everything in the cell, unless you say otherwise. Five tools shape it:
 | `#[cell(persist(exclude = ["feeds.*.busy"]))]`, `persist(include = ["name", "profile.email"])` | paths into the state left out, or the only ones written (aio's `persist: { include, exclude }`) | a flag inside each row of a map or list, a token inside a profile |
 | `#[cell(restore = f)]`, `fn(Self) -> Self` | runs on the state on every boot and every rewind | clearing a "busy" flag a crash left set |
 | `#[cell(save = f)]`, `fn(&Self) -> Self` | shapes what is written (the state in memory stays whole) | dropping rows that are only shown, trimming a list to its last 100 |
-| `#[redact]` on a method | logs the state the call made, never its arguments | a passphrase, a token: anything the log must not keep |
+| `#[redact]` on a method | logs the change the call made to the state, never its arguments | a passphrase, a token: anything the log must not keep |
 
 ```rust
 use aio::prelude::*;

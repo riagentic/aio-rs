@@ -1163,6 +1163,12 @@ version may break things.
   test that mounts an island and lets it run catches a typo in its
   JavaScript, which no compiler sees
   ([islands](docs/ui/islands.md#checking-the-script)).
+- A `#[redact]` call's event keeps the change it made to the saved state
+  (`{"$redacted": {"$patch": <ops>}}`), not the whole state: a field set
+  in a 40 KB cell logs ~80 bytes instead of 40 KB. Replay puts it on the
+  state before it, exactly; logs written before (the whole state) still
+  replay. `ax replay` and `ax record` no longer call a redacted event
+  again with its stand-in arguments.
 
 ### Fixed
 

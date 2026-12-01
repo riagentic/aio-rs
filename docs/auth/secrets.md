@@ -133,21 +133,26 @@ h.try_pin("482913".into()).unwrap();
 assert!(h.state().open && h.state().fails == 1);
 
 let events = h.store(|s| s.events().unwrap());
-assert!(events.iter().all(|e| e.args.get(aio::REDACTED).is_some()), "each keeps the state it left");
+assert!(events.iter().all(|e| e.args.get(aio::REDACTED).is_some()), "each keeps the change it made");
 assert!(!serde_json::to_string(&events).unwrap().contains("482913"), "never the PIN");
 # }
 ```
 
 
-- Its event keeps the state the call left instead of the arguments
-  (`{"$redacted": <state>}`, `aio::REDACTED`), so replay, time
-  travel and synced copies still work.
+- Its event keeps the change the call made to the saved state instead of
+  the arguments (`{"$redacted": {"$patch": <ops>}}`, `aio::REDACTED`):
+  bytes for a field it set, never the whole state, so a big cell's log
+  stays small. Replay puts the change on the state before it, so replay,
+  time travel, snapshots and synced copies still work. A log written
+  before keeps each such call's whole state (`{"$redacted": <state>}`)
+  and still replays.
 - Wherever events are shown (`ax events`, `ax ui`'s timeline, `ax
-  record`) it says `[redacted]`.
+  record`) it says `[redacted]`; `ax replay` and `ax record` don't call
+  it again (its arguments are gone).
 - The cell's state never reaches a problem report: the report names the
   cell as withheld.
-- Since the state it left is what is kept, that state is in the log:
-  `#[redact]` hides the arguments, not what the method stored. A secret
+- Since what it changed is kept, that is in the log: `#[redact]` hides
+  the arguments, not what the method stored. A secret
   stored as it came in is in that event; store what is derived from it
   (a hash, a ciphertext), or keep the secret out of the cell (above).
 - It can't change a `#[transient]` field (replay couldn't bring it back):

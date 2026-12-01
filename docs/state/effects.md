@@ -525,7 +525,8 @@ impl Chat {
 - Pieces are never logged, `cx.part`'s nor `cx.parts()`'s. What an
   await gave is (its step's arguments: replay needs it), as the call's
   arguments are: `#[redact]` keeps both out of the log and `ax events`
-  (the event keeps the state instead), as above.
+  (the event keeps the change it made to the saved state instead), as
+  above.
 
 ## Schedules
 

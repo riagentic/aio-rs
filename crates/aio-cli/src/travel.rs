@@ -171,6 +171,8 @@ pub fn skip(row: &Row, declared: Option<u64>) -> Option<String> {
     let caused = ["System", "Schedule", "Effect"].iter().any(|k| row.by == *k || row.by.get(k).is_some());
     if row.method.starts_with('$') {
         Some("time travel or a restore: a state put back, not a call".into())
+    } else if row.args.get(aio::REDACTED).is_some() {
+        Some("#[redact]: its arguments were never kept".into())
     } else if caused {
         Some("caused by a schedule, an effect or the boot: the running app makes it again".into())
     } else if declared.is_some_and(|d| d != row.v) {
@@ -385,6 +387,10 @@ mod tests {
         assert_eq!(*sent.borrow(), [1, 7]);
         // Not running: no version to hold it to.
         assert!(skip(&rows[5], None).is_none());
+        // A #[redact] call has no arguments to send again.
+        let sealed =
+            Row { args: json!({ aio::REDACTED: { "$patch": [] } }), ..row(8, "seal", json!({ "User": "ana" }), 1) };
+        assert!(skip(&sealed, None).is_some_and(|w| w.contains("#[redact]")));
         let refuse = |r: &Row| if r.seq == 1 { Err("refused: no".to_string()) } else { Ok("2".into()) };
         let e = replay(&rows, &|_| Some(1), &refuse, false).unwrap_err();
         assert!(e.contains("refused: no") && e.contains("→ 2") && e.contains("1 refused"), "{e}");
