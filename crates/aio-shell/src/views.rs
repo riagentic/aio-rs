@@ -258,7 +258,11 @@ pub(crate) mod on_air {
                         total,
                     )));
                 }
-                to_page.send(edits).await.map_err(|_| "the page is gone".to_string())?;
+                // The page went while its frame was on the way: the end,
+                // as when its reads end (never an error to say).
+                if to_page.send(edits).await.is_err() {
+                    return Ok(());
+                }
             }
             // The key's span is kept before its answer's end goes.
             #[cfg(feature = "dev")]
@@ -270,8 +274,8 @@ pub(crate) mod on_air {
                 }
                 k.push_back(key_span(&key, at, (event, flush), &calls, &ran));
             }
-            if std::mem::take(&mut asked) {
-                to_page.send(air::ANSWERED.to_vec()).await.map_err(|_| "the page is gone".to_string())?;
+            if std::mem::take(&mut asked) && to_page.send(air::ANSWERED.to_vec()).await.is_err() {
+                return Ok(());
             }
             if sent {
                 // What rows that left held is dropped while the page applies the frame.
@@ -370,6 +374,40 @@ mod tests {
         assert_eq!(next(&mut page).await, air::ANSWERED);
         drop(page);
         window.await.unwrap().unwrap();
+    }
+
+    /// A page that goes while its edits are on the way ends the views as
+    /// one whose reads end: a window closed, never an error said (a dev
+    /// build's audit asks the page each second, whenever it closes).
+    #[tokio::test]
+    async fn a_page_gone_while_its_edits_go_ends_the_views_cleanly() {
+        use aio::ui::prelude::*;
+        use futures_util::SinkExt;
+        use tokio_util::codec::{Framed, LengthDelimitedCodec};
+        let _turn = crate::WINDOW_TURN.lock().await;
+        let (ours, page) = tokio::io::duplex(1 << 20);
+        let app = || {
+            let n = signal(|| 0u32);
+            rsx! { p { onkeydown: move |_| n += 1, "pressed {n}" } }
+        };
+        let window = tokio::spawn(async move { Views::new().launch(Box::new(ours), app).await });
+        let codec = LengthDelimitedCodec::builder().max_frame_length(256 << 20).new_codec();
+        let mut page = Framed::new(page, codec);
+        let first = next(&mut page).await;
+        let at = first.windows(7).position(|w| w == b"keydown").unwrap();
+        let raw = air::Raw {
+            ids: vec![u64::from(first[at - 5])],
+            name: "keydown".into(),
+            key: "a".into(),
+            ..Default::default()
+        };
+        let mut key = raw.encode();
+        key[0] = air::ASKED;
+        // Its key read after it went (what's sent stays to be read): the
+        // edits and the answer have no page to go to.
+        page.send(bytes::Bytes::from(key)).await.unwrap();
+        drop(page);
+        assert_eq!(window.await.unwrap(), Ok(()));
     }
 
     #[test]

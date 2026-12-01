@@ -1131,6 +1131,11 @@ version may break things.
 
 ### Fixed
 
+- A window or browser tab that closed while its views were sending it a
+  frame (a dev build's page audit asks the page each second) ended with
+  "the page is gone", said as `ERROR [aio-shell] window` on Android and
+  as a warning for a tab. A page that goes is the end, however it is
+  noticed.
 - `ax setup`'s and `ax create`'s builds ahead were made with the Rust of
   the folder ax ran in (rustup's default) into that toolchain's build
   folder, not with the app's pinned one into the folder its `cargo
