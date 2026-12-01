@@ -35,6 +35,7 @@ ssh "$@" "$host" "Remove-Item -Recurse -Force -ErrorAction Ignore $dir; New-Item
 # shellcheck disable=SC2046
 scp -q "$@" $(cat "$out/win-tests") "$out/electron/$zip" "$host:$dir/"
 # Every program runs, even after a failure; the count of failed ones is the
-# exit code. Their temp files stay in the run's folder; it goes once the last
+# exit code. Its output goes through a pipe, as on GitHub's runners (a test
+# that probed every handle hung there, never on a console). Their temp files stay in the run's folder; it goes once the last
 # browser (quitting as its test ended) is gone.
-ssh "$@" "$host" "cd $dir; \$here = (Resolve-Path .).Path; New-Item -ItemType Directory electron, tmp | Out-Null; tar -xf $zip -C electron; Remove-Item $zip; \$env:AIORT_RUNTIME = \"\$here\\electron\"; \$env:TEMP = \$env:TMP = \"\$here\\tmp\"; \$failed = 0; foreach (\$t in Get-ChildItem *.exe) { & \$t.FullName -q; if (\$LASTEXITCODE) { \$failed++; Write-Output \"FAILED: \$(\$t.Name)\" } }; cd ..; Get-Process | Where-Object { \$_.Path -like \"\$here\\*\" } | Stop-Process -Force -ErrorAction Ignore; Start-Sleep 1; Remove-Item -Recurse -Force $dir; exit \$failed"
+ssh "$@" "$host" "cd $dir; \$here = (Resolve-Path .).Path; New-Item -ItemType Directory electron, tmp | Out-Null; tar -xf $zip -C electron; Remove-Item $zip; \$env:AIORT_RUNTIME = \"\$here\\electron\"; \$env:TEMP = \$env:TMP = \"\$here\\tmp\"; \$failed = 0; foreach (\$t in Get-ChildItem *.exe) { & \$t.FullName -q | Out-Host; if (\$LASTEXITCODE) { \$failed++; Write-Output \"FAILED: \$(\$t.Name)\" } }; cd ..; Get-Process | Where-Object { \$_.Path -like \"\$here\\*\" } | Stop-Process -Force -ErrorAction Ignore; Start-Sleep 1; Remove-Item -Recurse -Force $dir; exit \$failed"
