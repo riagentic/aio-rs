@@ -868,12 +868,23 @@ impl Slow {
 /// aio's `perfBudget`, for one test: a call over it fails the test.
 #[test]
 fn a_call_over_the_test_s_budget_is_a_failure() {
-    let mut t = TestCells::new();
-    let slow = t.cell::<Slow>();
-    t.budget::<Slow>("crawl", Duration::from_millis(15));
-    slow.crawl(0).unwrap();
-    let f = t.failures();
-    assert!(f.is_empty(), "within it: {f:?}");
+    let budgeted = || {
+        let mut t = TestCells::new();
+        let slow = t.cell::<Slow>();
+        t.budget::<Slow>("crawl", Duration::from_millis(15));
+        (t, slow)
+    };
+    // A call that does nothing is within it. A busy machine may pause the
+    // thread past 15 ms (a Windows VM's 19 ms once): one of three will do.
+    let mut seen = vec![];
+    let within = (0..3).any(|_| {
+        let (mut t, slow) = budgeted();
+        slow.crawl(0).unwrap();
+        seen = t.failures();
+        seen.is_empty()
+    });
+    assert!(within, "within it: {seen:?}");
+    let (mut t, slow) = budgeted();
     slow.crawl(40).unwrap();
     let f = t.failures();
     assert!(f.len() == 1 && f[0].contains("crawl") && f[0].contains("> 15ms"), "{f:?}");
