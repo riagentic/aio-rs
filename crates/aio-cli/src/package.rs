@@ -252,13 +252,26 @@ fn appimage_runtime(arch: &str) -> Result<Vec<u8>, String> {
     eprintln!("ax build: fetching the AppImage runtime (once): {url}");
     std::fs::create_dir_all(cache.parent().ok_or("no cache dir")?).map_err(|e| e.to_string())?;
     let tmp = cache.with_extension(format!("partial-{}", std::process::id()));
-    let got = aio_shell::runtime::download(&url, &tmp, &mut |_, _| true).map_err(|e| e.to_string());
-    let r = match got {
-        Ok(sha) if sha == want => std::fs::rename(&tmp, &cache).map_err(|e| e.to_string()),
-        Ok(sha) => Err(format!("{url}: SHA-256 {sha}, expected {want}: not the pinned runtime")),
-        Err(e) => Err(e),
-    };
-    _ = std::fs::remove_file(&tmp);
+    // A host may answer 200 with a short page (a rate limit, a hiccup):
+    // a wrong body is asked for again, twice, before it is an error.
+    let mut r = Err(String::new());
+    for attempt in 1..=3 {
+        let got = aio_shell::runtime::download(&url, &tmp, &mut |_, _| true).map_err(|e| e.to_string());
+        let size = std::fs::metadata(&tmp).map_or(0, |m| m.len());
+        r = match got {
+            Ok(sha) if sha == want => std::fs::rename(&tmp, &cache).map_err(|e| e.to_string()),
+            Ok(sha) => Err(format!("{url}: {size} bytes, SHA-256 {sha}, expected {want}: not the pinned runtime")),
+            Err(e) => Err(e),
+        };
+        _ = std::fs::remove_file(&tmp);
+        match &r {
+            Err(e) if attempt < 3 && e.contains("not the pinned runtime") => {
+                eprintln!("WARN  ax build: {e}; asking again");
+                std::thread::sleep(std::time::Duration::from_secs(2 * attempt));
+            }
+            _ => break,
+        }
+    }
     r?;
     std::fs::read(&cache).map_err(|e| e.to_string())
 }

@@ -25,6 +25,10 @@ version may break things.
   binary: the real paths of the home, cargo's home and the workspace are
   remapped too, and the check for the home reads its real path as well.
 
+- `ax build --appimage`: a host that answered the runtime's download with
+  a short page (GitHub's runners got 1 KB once) failed the build at once.
+  A wrong body is asked for again twice, and the error says its size.
+
 ## [0.6.0] - 2026-12-01
 
 Feedback from real app ports, an outside review measured against aio, and
