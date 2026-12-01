@@ -200,7 +200,9 @@ fn aio_apps_call_it(mode: &str) {
     );
     assert!(!forged.contains("does not verify"), "why is the log's, never the caller's: {forged}");
     if mode == "tcp" {
-        assert_eq!(refusal(records(root)[0]["port"].as_u64().unwrap()), "Unauthorized", "aio's plain word");
+        // aio's caller keeps a record too (port 0): the folder's order differs by OS.
+        let rec = records(root).into_iter().find(|r| r["appId"] == "svc").expect("svc's record");
+        assert_eq!(refusal(rec["port"].as_u64().unwrap()), "Unauthorized", "aio's plain word");
     }
     // The aio-rs app restarts: aio finds it again by its record.
     step("restart");
