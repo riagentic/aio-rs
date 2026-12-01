@@ -7,6 +7,11 @@ version may break things.
 
 ## [Unreleased]
 
+### Security
+
+- curve25519-dalek 5.1, past RUSTSEC-2026-0620 (a wrong scalar product
+  in its AVX-512 backend), for pairing's CPace (feature `tls`).
+
 ### Fixed
 
 - `ax dev`'s hot-patch: with `CARGO_INCREMENTAL=0` in the shell (as CI

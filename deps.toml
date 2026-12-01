@@ -230,6 +230,7 @@ allow = [
 # The older versions kept beside a newer one, until their users move on.
 skip = [
     { crate = "base64@0.22.1", reason = "older, wanted by axum 0.8.9 (its latest; the WebSocket handshake), so server sets only; ureq and pem are on 0.23 with aio" },
+    { crate = "cpufeatures@0.2.17", reason = "older, wanted by sha1 and sha2; curve25519-dalek 5.1 (RUSTSEC-2026-0620 fixed) is on 0.3" },
     { crate = "getrandom@0.2.17", reason = "older, wanted by ring 0.17.14, its latest" },
     { crate = "getrandom@0.3.4", reason = "older, wanted by rand_core 0.9: tungstenite's rand (tokio-tungstenite 0.29) and imbl" },
     { crate = "jni-sys@0.3.1", reason = "older, wanted by jni" },
@@ -273,7 +274,7 @@ skip = [
 "app kit" = 76
 "app kit,net" = 120
 "aio-rs-cli" = 136
-"workspace all (dev+build)" = 158
+"workspace all (dev+build)" = 159
 
 # Features an app's graph (`app kit`) must keep on, for its size: `scripts/slim-metrics --check`
 # fails when one is off. "<crate>/<feature>" = why.
