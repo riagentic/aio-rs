@@ -312,20 +312,30 @@ pub(crate) mod on_air {
 mod tests {
     use super::*;
 
-    /// A key the page waits on gets its edits, then `air::ANSWERED`; a
-    /// key sent plainly gets its edits alone.
+    /// The page's next frame, but a dev build's page audit: it asks the
+    /// page on a timer of its own, a second after the views start and
+    /// then each second (`aio::ui::audit::watch_page`), whatever the keys.
     async fn next(
         page: &mut tokio_util::codec::Framed<tokio::io::DuplexStream, tokio_util::codec::LengthDelimitedCodec>,
     ) -> Vec<u8> {
         use futures_util::StreamExt;
-        let f = tokio::time::timeout(std::time::Duration::from_secs(10), page.next()).await.unwrap();
-        f.unwrap().unwrap().to_vec()
+        loop {
+            let f = tokio::time::timeout(std::time::Duration::from_secs(10), page.next()).await.unwrap();
+            let f = f.unwrap().unwrap().to_vec();
+            if !f.windows(10).any(|w| w == b"__aioAudit") {
+                return f;
+            }
+        }
     }
 
+    /// A key the page waits on gets its edits, then `air::ANSWERED`; a
+    /// key sent plainly gets its edits alone: the next key's frames come
+    /// next, nothing between (no window of time: a loaded machine's
+    /// frames come late, never out of order).
     #[tokio::test]
     async fn an_asked_key_is_answered_after_its_edits() {
         use aio::ui::prelude::*;
-        use futures_util::{SinkExt, StreamExt};
+        use futures_util::SinkExt;
         use tokio_util::codec::{Framed, LengthDelimitedCodec};
         let _turn = crate::WINDOW_TURN.lock().await;
         let (ours, page) = tokio::io::duplex(1 << 20);
@@ -336,7 +346,7 @@ mod tests {
         let window = tokio::spawn(async move { Views::new().launch(Box::new(ours), app).await });
         let codec = LengthDelimitedCodec::builder().max_frame_length(256 << 20).new_codec();
         let mut page = Framed::new(page, codec);
-        let first = page.next().await.unwrap().unwrap();
+        let first = next(&mut page).await;
         // The `p`'s node id, in its listen edit: 8, the id (one byte under
         // 128), the name's length, "keydown".
         let at = first.windows(7).position(|w| w == b"keydown").unwrap();
@@ -354,10 +364,10 @@ mod tests {
         let plain = key(1);
         page.send(bytes::Bytes::from(plain)).await.unwrap();
         assert!(String::from_utf8_lossy(&next(&mut page).await).contains("pressed 2"));
-        assert!(
-            tokio::time::timeout(std::time::Duration::from_millis(300), page.next()).await.is_err(),
-            "nothing more for a plain key"
-        );
+        page.send(bytes::Bytes::from(key(air::ASKED))).await.unwrap();
+        let after = next(&mut page).await;
+        assert!(String::from_utf8_lossy(&after).contains("pressed 3"), "nothing more for a plain key: {after:?}");
+        assert_eq!(next(&mut page).await, air::ANSWERED);
         drop(page);
         window.await.unwrap().unwrap();
     }
