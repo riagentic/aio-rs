@@ -1138,6 +1138,11 @@ version may break things.
   it, or ask the user each time") at once. Such a process tells the
   Keychain to ask nothing; an app in a logged-in session asks as before.
 
+- `aio::testing::TestBrowser` refuses a browser that opens its DevTools
+  port but never answers on it (Brave 157 headless on macOS), saying to
+  run `ax setup` for the pinned headless shell or set `CHROMIUM_BIN`,
+  instead of handing back one whose first call hangs.
+
 - A window or browser tab that closed while its views were sending it a
   frame (a dev build's page audit asks the page each second) ended with
   "the page is gone", said as `ERROR [aio-shell] window` on Android and

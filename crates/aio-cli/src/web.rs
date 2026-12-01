@@ -1819,9 +1819,10 @@ pub(crate) mod browser {
             aio::testing::TestBrowser::open(url).map(Self).map_err(|e| eprintln!("{e}")).ok()
         }
 
-        /// The sessions of its tabs on `url` once there are `n`.
+        /// The sessions of its tabs on `url` once there are `n` (10 s at most).
         pub(crate) async fn tabs(&self, url: &str, n: usize) -> Vec<crate::cdp::Session> {
-            for _ in 0..200 {
+            let end = std::time::Instant::now() + Duration::from_secs(10);
+            while std::time::Instant::now() < end {
                 let ts = crate::cdp::targets(self.0.port()).unwrap_or_default();
                 let pages: Vec<&str> = ts
                     .iter()

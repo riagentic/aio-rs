@@ -83,7 +83,15 @@ impl TestBrowser {
         while Instant::now() < end {
             if let Some(p) = std::fs::read_to_string(&file).ok().as_deref().and_then(port_of) {
                 b.port = p;
-                return Ok(b);
+                // An open port is not a browser that answers on it: refused
+                // now, said, not a test that hangs on its first call.
+                if answers(p, Duration::from_secs(10)) {
+                    return Ok(b);
+                }
+                return Err(format!(
+                    "[testBrowser] {bin} opened its DevTools port but does not answer on it (headless): \
+                     run `ax setup` for the pinned headless shell, or set CHROMIUM_BIN"
+                ));
             }
             if let Ok(Some(s)) = b.child.try_wait() {
                 return Err(format!("[testBrowser] {bin} exited ({s}) before it opened its DevTools port"));
@@ -147,6 +155,20 @@ pub fn headless_shell_at(tool_home: &Path, os: &str, arch: &str) -> Option<PathB
     let p = headless_shell_platform(os, arch)?;
     let exe = if os == "windows" { "chrome-headless-shell.exe" } else { "chrome-headless-shell" };
     Some(tool_home.join(format!("tools/chrome-headless-shell-{HEADLESS_SHELL}/chrome-headless-shell-{p}/{exe}")))
+}
+
+/// Whether the DevTools endpoint on `127.0.0.1:<port>` answers
+/// `GET /json/version` within `wait` (a started browser answers in
+/// milliseconds; Brave 157 headless on macOS never does).
+fn answers(port: u16, wait: Duration) -> bool {
+    use std::io::{Read, Write};
+    let at = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let Ok(mut s) = std::net::TcpStream::connect_timeout(&at, wait) else { return false };
+    let mut head = [0; 12];
+    s.set_read_timeout(Some(wait)).is_ok()
+        && write!(s, "GET /json/version HTTP/1.1\r\nHost: {at}\r\nConnection: close\r\n\r\n").is_ok()
+        && s.read_exact(&mut head).is_ok()
+        && head.starts_with(b"HTTP/1.1 200")
 }
 
 /// The port in a `DevToolsActivePort` file, once whole: the port, then the
@@ -374,6 +396,26 @@ mod tests {
 
     fn env<'a>(vars: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
         move |k| vars.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string())
+    }
+
+    /// A port that takes the connection but never answers (Brave 157
+    /// headless on macOS) is no browser; one that answers is.
+    #[test]
+    fn a_devtools_port_that_never_answers_is_refused() {
+        use std::io::{Read, Write};
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        assert!(!answers(silent.local_addr().unwrap().port(), Duration::from_millis(200)));
+        let up = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = up.local_addr().unwrap().port();
+        let t = std::thread::spawn(move || {
+            let (mut s, _) = up.accept().unwrap();
+            let mut req = [0; 16];
+            s.read_exact(&mut req).unwrap();
+            assert_eq!(&req, b"GET /json/versio");
+            s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}").unwrap();
+        });
+        assert!(answers(port, Duration::from_secs(10)));
+        t.join().unwrap();
     }
 
     #[test]
