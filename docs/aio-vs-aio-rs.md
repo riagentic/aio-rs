@@ -489,7 +489,7 @@ row is missing; what aio still has is [above](#what-aio-has-that-aio-rs-doesnt).
 | Feature | aio | aio-rs | Status |
 |---|---|---|---|
 | Async methods | `async` on a draft; `await cell.method()` gives its value or throw | `async fn`, split at its awaits (in branches and loops too); `h.m(..)?.await` gives its end | ✅ |
-| Effects and modes | `$do`, `concurrency` (`first` joins a call with the same arguments) | `cx.run(Effect::new(..))`, `Mode`; `#[mode(newest \| first)]` on async methods (`first` joins a running call with the same arguments, and a network caller only their own) | ✅ |
+| Effects and modes | `$do`, `concurrency` (`first` joins a call with the same arguments) | `cx.run(Effect::new(..))`, `Mode`; `#[mode(newest \| first \| parallel)]` on async methods (`parallel`: aio's default) (`first` joins a running call with the same arguments, and a network caller only their own) | ✅ |
 | `ttl`, `long`, a method's own await timeout | `ttl` reuses an answer for every caller | `#[ttl("1m")]`, an answer kept per network caller, never handed to another; `#[long]`, `#[long(ms)]`; no `"warn"` (a ceiling cuts off) | 🔄 |
 | Retries, timeouts | `call({ timeoutMs, retries })` | `aio::effect::retry`, `Effect::timeout`, `cx.backoff` | ✅ |
 | Schedules | `every`, `cron` (UTC), `after`, `backoff`, another cell's action | `#[every]`, `#[cron]` (UTC; `[app] tz = "local"`), `cx.after`, `cx.backoff`, `cx.on::<Other>()` | ✅ |

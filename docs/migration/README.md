@@ -224,8 +224,9 @@ assert_eq!(h.state().people[0].note, None);
 | `async save(s) { s.x = ..; await io(); s.y = .. }` | `pub async fn save(&mut self, ..) -> Result<R>` with `let v: T = io().await;` anywhere a statement goes (split into atomic steps) |
 | `await cell.method()` (the async method's value or throw) | `h.method(..)?.await` ([`aio::Answer`](../state/effects.md#async-methods)) |
 | `s.$do(effect)` | `cx.run(Effect::new("key", move \|h\| async move { .. h.done(v) }))` |
-| `concurrency: "newest" / "first" / "queue"` on a method | `#[mode(newest)]` / `#[mode(first)]` (the second caller shares the first's answer) / the default |
-| `concurrency` of an effect | `.mode(Mode::Newest / First / Queue)` |
+| `concurrency: "newest" / "first" / "queue"` on a method | `#[mode(newest)]` / `#[mode(first)]` (the second caller shares the first's answer) / the default (`#[mode(queue)]`) |
+| an async method without `concurrency` (aio runs overlapping calls side by side) | `#[mode(parallel)]`: aio-rs's default queues them |
+| `concurrency` of an effect | `.mode(Mode::Newest / First / Queue / Parallel)` |
 | `effectTimeoutMs` | `[perf] call_ceiling` (ms); `#[long]` lifts it |
 | `cancelOn: { m: ["self", "cell:stop"] }`, `s.$signal` | `#[mode(newest)]` on `m` (`"self"`); `cx.abort("m")` in `stop` (each other method named); the walk or loop under the await: `aio::effect::blocking(key, \|cancel\| ..)`, checking `cancel.cancelled()` as aio checked `$signal.aborted` |
 | `ttl` | `#[ttl("1m")]` (a span, or ms) |

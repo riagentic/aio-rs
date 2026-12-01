@@ -534,6 +534,9 @@ pub enum Mode {
     /// the second is skipped (a refresh already running); its caller may
     /// wait for the first with `Handle::done` and read what it left.
     First,
+    /// both run, side by side (aio's default for an async method: a
+    /// broker's many calls in flight at once).
+    Parallel,
 }
 
 /// Asked by `Cx::abort`: stop the running effects with this key.

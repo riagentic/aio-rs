@@ -84,7 +84,7 @@ assert_eq!(h.state().n, 2); // the refused call changed nothing
 
 | Item | What it is |
 |---|---|
-| `aio::effect` (`Effect`, `Mode`, `retry`) | I/O a method asks for; its result comes back as a call. `Mode::Queue`, `Newest`, `First` decide a second run with the same key |
+| `aio::effect` (`Effect`, `Mode`, `retry`) | I/O a method asks for; its result comes back as a call. `Mode::Queue`, `Newest`, `First`, `Parallel` decide a second run with the same key |
 | `aio::Backoff`, `aio::Plan`, `aio::Inputs` | retries and their spacing |
 | `aio::cron` | cron expressions, in UTC or local time (`[app] tz`) |
 | `aio::time` | `sleep`, `sleep_until`, `timeout`, `Instant` for async methods and effects |

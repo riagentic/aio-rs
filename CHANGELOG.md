@@ -597,6 +597,15 @@ version may break things.
   built an agent and ran it in `spawn_blocking`. `aio::ureq` is that client
   for any other request ([effects](docs/state/effects.md#async-methods)).
 
+- `#[mode(parallel)]` (`Mode::Parallel`): overlapping calls of an async
+  method run their awaits side by side, each step still atomic and
+  logged; `cx.abort`, the call ceiling, `#[long]`, pending counts and
+  replay work as for the other modes. It is aio's default for an async
+  method without `concurrency`; aio-rs's default stays `queue`, so a port
+  of a method many callers wait on at once (a broker's) says
+  `#[mode(parallel)]`. The migration guides said aio's default was
+  `queue`.
+
 ### Changed
 
 - `aio::peer` is in every native build: an app that only calls other apps

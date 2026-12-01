@@ -84,8 +84,9 @@ Two effects with the same key, the second asked for while the first runs:
 | `Queue` (default) | waits for the first; nothing lost, nothing cancelled | saves, uploads in order |
 | `Newest` | cancels the first | search as you type |
 | `First` | is skipped; its caller may `h.done(key).await` and read what the first left | a refresh already running |
+| `Parallel` | runs beside the first | independent requests (a broker's calls) |
 
-(An async method takes these as `#[mode(newest)]` / `#[mode(first)]`, below.)
+(An async method takes these as `#[mode(newest)]` / `#[mode(first)]` / `#[mode(parallel)]`, below.)
 
 `.per(&args)` keys the effect by its arguments too (`aio::effect::key`),
 so `scan("/a")` and `scan("/b")` neither cancel, skip nor wait for each
@@ -285,8 +286,10 @@ assert_eq!(end.now(), Some(Ok(())), "and its caller has the end");
   `#[mode(first)]`: while one runs, a new call with the same arguments
   runs nothing and shares its answer; other arguments run beside it
   (aio's `concurrency: "first"`). `cx.abort("scan")` stops every call of
-  `scan`. Without one, overlapping calls'
-  awaits run in turn.
+  `scan`. `#[mode(parallel)]`: overlapping calls run their awaits side by
+  side, each step still atomic and logged (aio's default, without a
+  `concurrency`); `cx.abort` stops them all. Without a mode, overlapping
+  calls' awaits run in turn.
 - `#[ttl("1m")]` answers a repeated call with the same arguments within
   `ms` of a finished one with its kept answer, without running it again
   (aio's `ttl`); its effects are keyed by the arguments. A network

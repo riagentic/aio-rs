@@ -182,6 +182,7 @@ aio::Inputs.role: Option<String>
 aio::Inputs::is_empty: fn is_empty(&self) -> bool
 aio::Mode::First
 aio::Mode::Newest
+aio::Mode::Parallel
 aio::Mode::Queue
 aio::Moment.at: i64
 aio::Moment.method: String
@@ -800,6 +801,7 @@ aio::effect::Effect::per: fn per(self, args: &impl serde::Serialize) -> crate::R
 aio::effect::Effect::timeout: fn timeout(self, d: Duration) -> Self
 aio::effect::Mode::First
 aio::effect::Mode::Newest
+aio::effect::Mode::Parallel
 aio::effect::Mode::Queue
 aio::effect::blocking: async fn blocking<R: Send + 'static>(key: &str, f: impl FnOnce(&Cancel) -> R + Send + 'static) -> crate::Result<R>
 aio::effect::busy: fn busy() -> Vec<String>
@@ -2098,6 +2100,7 @@ aio::prelude::Hidden::new: fn new(value: T) -> Self
 aio::prelude::Hidden::withheld: fn withheld() -> Self
 aio::prelude::Mode::First
 aio::prelude::Mode::Newest
+aio::prelude::Mode::Parallel
 aio::prelude::Mode::Queue
 aio::prelude::Rejected.code: Option<Code>
 aio::prelude::Rejected.why: String

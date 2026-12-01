@@ -87,7 +87,7 @@ struct Lower {
     r: Type,
     ttl: Option<Tokens>,
     long: Ceiling,
-    newest: bool,
+    mode: Option<Tokens>,
     awaits: usize,
     joins: usize,
     loops: Vec<Frame>,
@@ -529,7 +529,7 @@ impl Lower {
             Ceiling::None => None,
             Ceiling::Ms(ms) => Some(quote!(.timeout(::std::time::Duration::from_millis(#ms)))),
         };
-        let mode = self.newest.then(|| quote!(.mode(::aio::Mode::Newest)));
+        let mode = self.mode.as_ref().map(|m| quote!(.mode(#m)));
         let io = &a.io;
         Ok(quote! {
             let __aio_io = #io;
@@ -781,15 +781,16 @@ impl VisitMut for Rewrite<'_> {
 /// Lower `pub async fn m(&mut self, cx: &Cx, …) -> Result<R>` (`f`, its
 /// answer type `r`) into its first part (`m` itself, now a plain fn) and
 /// hidden steps and joins, with their `apply` arms. `#[ttl(ms)]` keys its
-/// effects by the arguments; `long`: its call ceiling (`#[long]` lifts it); `newest`:
-/// `#[mode(newest)]`, a new call aborts the running one's await.
+/// effects by the arguments; `long`: its call ceiling (`#[long]` lifts it); `mode`:
+/// its effects' `Mode` when not `Queue` (`#[mode(newest)]`: a new call aborts
+/// the running one's await; `#[mode(parallel)]`: they run side by side).
 pub(crate) fn lower(
     f: &mut ImplItemFn,
     name: &str,
     r: Type,
     ttl: Option<Tokens>,
     long: Ceiling,
-    newest: bool,
+    mode: Option<Tokens>,
     join: bool,
 ) -> syn::Result<Lowered> {
     let m = f.sig.ident.clone();
@@ -820,7 +821,7 @@ pub(crate) fn lower(
         r: r.clone(),
         ttl,
         long,
-        newest,
+        mode,
         awaits: 0,
         joins: 0,
         loops: vec![],

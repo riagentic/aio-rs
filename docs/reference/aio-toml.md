@@ -910,7 +910,7 @@ see [views](../ui/views.md) and the tables in
 | `methods` | `#[methods] impl Cell { pub fn m(&mut self, …) -> Result }`; types in arguments are `#[aio::data]` |
 | `scope: "client"` | a cell neither `persist` nor `shared`, in the view's module, or an `aio::ui::Global` |
 | `cancelOn` | `cx.abort("key")` from the method that should cancel ([effects](../state/effects.md)) |
-| `concurrency` | `#[mode(newest)]`, `#[mode(first)]` on a `pub async fn` (`first` joins a running call with the same arguments); per effect, `.mode(Mode::Newest / Queue / First)`; calls are always one at a time per cell |
+| `concurrency` | `#[mode(newest)]`, `#[mode(first)]`, `#[mode(parallel)]` on a `pub async fn` (`first` joins a running call with the same arguments; `parallel` is aio's default, aio-rs's is `queue`); per effect, `.mode(Mode::Newest / Queue / First / Parallel)`; each step is one at a time per cell |
 | `ttl` | `#[ttl("1m")]` on a `pub async fn` |
 | `long` | `#[long]` on a `pub async fn` |
 | `selectors` | `#[derived] fn f(&self) -> T`; `#[derived(reads = [a, b])]` for a memo kept while those fields stay the same |

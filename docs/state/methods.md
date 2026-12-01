@@ -421,9 +421,10 @@ assert_eq!((h.state().free, h.state().held, h.state().sold), (5, 0, 1));
   await it for the end. Count calls in flight with
   `h.pending(Some("sell"))`, and in a view with `use_pending`.
 - Overlapping calls of one async method run their awaits in turn, the
-  second after the first; `#[mode(newest)]` lets a new call supersede
-  the running one, `#[mode(first)]` shares the answer of a running one with the same
-  arguments, and
+  second after the first; `#[mode(parallel)]` runs them side by side
+  (aio's default: many callers waiting at once), `#[mode(newest)]` lets a
+  new call supersede the running one, `#[mode(first)]` shares the answer
+  of a running one with the same arguments, and
   `#[ttl("1m")]` keys them by the arguments.
 - A refusal in a later part refuses that part only. What earlier parts
   committed stays, so a later part must leave the state whole on its
@@ -577,7 +578,8 @@ stay apart, chain the calls and make each step undoable:
 | `args` schema | the argument types, then `ensure!` |
 | `transaction: true` / `{ serialize: true }` / `{ conflict: "warn" }`, `s.$commit()`, `s.$commit(ms)`, `s.$live`, `TX_CONFLICT` | `#[cell(transaction)]` / `transaction(serialize)` / `transaction(conflict = "warn")`, `cx.commit()`, `cx.commit_every(ms)`, `cx.live_state::<Self>()`, `Code::TxConflict`; reads found in the method's body ([transactions](#transactions)) |
 | `cancelOn`, `s.$signal` | `cx.abort(key)`; an aborted await's later parts never run |
-| `concurrency: "newest" / "first" / "queue"`, `ttl` | `#[mode(newest)]` / `#[mode(first)]` / the default; `#[ttl("1m")]`; `Mode` on an effect |
+| `concurrency: "newest" / "first" / "queue"`, `ttl` | `#[mode(newest)]` / `#[mode(first)]` / the default (`#[mode(queue)]`); `#[ttl("1m")]`; `Mode` on an effect |
+| no `concurrency` (aio runs overlapping calls side by side) | `#[mode(parallel)]` (aio-rs's default is `queue`) |
 | `long: [...]`, `effectTimeoutMs`, a method's own timeout | `#[long]`; `[perf] call_ceiling`; `#[long("2m")]` |
 | `blocking(id, fn)`, `blocking.cancel(id)` | `aio::effect::blocking(key, f)`, `cancel_blocking(key)` |
 | `cell.$pending()` | `h.pending(Some("m"))`, `use_pending` |

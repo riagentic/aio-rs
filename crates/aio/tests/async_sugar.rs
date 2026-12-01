@@ -581,6 +581,72 @@ mod modes {
             tokio::time::timeout(t, c).await.unwrap().is_err() && tokio::time::timeout(t, d).await.unwrap().is_err()
         );
     }
+
+    /// aio's default for an async method: overlapping calls side by side.
+    #[cell]
+    pub struct Broker {
+        pub log: Vec<String>,
+    }
+
+    #[methods]
+    impl Broker {
+        #[mode(parallel)]
+        pub async fn chat(&mut self, who: String, ms: u64) -> Result<String> {
+            self.log.push(format!("{who} asked"));
+            let hits: String = find(who, ms).await;
+            self.log.push(hits.clone());
+            Ok(hits)
+        }
+
+        pub fn stop(&mut self, cx: &Cx) {
+            cx.abort("chat");
+        }
+    }
+
+    #[cfg(feature = "testing")]
+    #[test]
+    fn parallel_calls_run_their_awaits_side_by_side() {
+        let mut t = aio::testing::TestCells::new();
+        let h = t.cell::<Broker>();
+        let mut slow = h.chat("a".into(), 100).unwrap();
+        let mut fast = h.chat("b".into(), 10).unwrap();
+        assert_eq!(h.state().log, ["a asked", "b asked"], "each first part committed at once");
+        t.settle();
+        assert_eq!((slow.now(), fast.now()), (Some(Ok("hits for a".into())), Some(Ok("hits for b".into()))));
+        // Queued, `a`'s end would come first: `b` waited for nothing.
+        assert_eq!(h.state().log, ["a asked", "b asked", "hits for b", "hits for a"]);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn parallel_calls_are_counted_and_aborted_together() {
+        let h = Handle::<Broker>::memory();
+        let (c, d) = (h.chat("c".into(), 5_000).unwrap(), h.chat("d".into(), 5_000).unwrap());
+        assert_eq!(h.pending(Some("chat")), 2, "both in flight");
+        h.stop().unwrap();
+        let t = Duration::from_secs(2);
+        assert!(
+            tokio::time::timeout(t, c).await.unwrap().is_err() && tokio::time::timeout(t, d).await.unwrap().is_err()
+        );
+        assert_eq!(h.state().log, ["c asked", "d asked"], "their later parts never ran");
+        assert_eq!(h.pending(Some("chat")), 0);
+    }
+
+    #[test]
+    fn interleaved_parallel_calls_replay_exactly() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("b.db");
+        let live = {
+            let rt = tokio::runtime::Runtime::new().unwrap();
+            let h = Handle::<Broker>::open(&p).unwrap();
+            rt.block_on(async {
+                let (a, b) = (h.chat("a".into(), 60).unwrap(), h.chat("b".into(), 5).unwrap());
+                assert_eq!((a.await, b.await), (Ok("hits for a".into()), Ok("hits for b".into())));
+            });
+            h.state()
+        };
+        assert_eq!(live.log, ["a asked", "b asked", "hits for b", "hits for a"]);
+        assert_eq!(Handle::<Broker>::open(&p).unwrap().state(), live, "the log replays the interleaving");
+    }
 }
 
 /// A network call its `#[client]` rule refuses touches nothing: no kept

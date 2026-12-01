@@ -180,7 +180,7 @@ impl Inflight {
     /// `Newest`, it is the one whose steps go on from now on.
     pub(crate) fn enter(&self, mode: crate::Mode, key: String, reply: &Reply) -> Option<Answer> {
         let map = match mode {
-            crate::Mode::Queue => return None,
+            crate::Mode::Queue | crate::Mode::Parallel => return None,
             crate::Mode::First => &self.first,
             crate::Mode::Newest => &self.newest,
         };

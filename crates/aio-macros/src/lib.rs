@@ -723,7 +723,7 @@ fn ok_type(r: &ReturnType) -> syn::Result<Option<Type>> {
 /// `<Name>Derived` per state, or with `#[derived(reads = [rows, prices])]`
 /// while those fields stay the same (aio's `memoLast`). A `pub async fn`
 /// awaits I/O inline (see `lower`), `#[ttl("1m")]` reuses its answer, and
-/// `#[mode(newest)]` / `#[mode(first)]` say what a second call does while one runs.
+/// `#[mode(newest)]` / `#[mode(first)]` / `#[mode(parallel)]` say what a second call does while one runs.
 /// `#[every("5m")]` or `#[cron("0 9 * * 1")]` (`, skip_if_running`) on a
 /// method without arguments runs it on that schedule (`aio::Declared`).
 /// `aio::Handle`'s own `&self` methods (native and web): a cell method
@@ -893,7 +893,13 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
                 "newest" => quote!(::aio::Mode::Newest),
                 "first" => quote!(::aio::Mode::First),
                 "queue" => quote!(::aio::Mode::Queue),
-                _ => return Err(syn::Error::new(a.span(), "#[mode(newest)], #[mode(first)] or #[mode(queue)]")),
+                "parallel" => quote!(::aio::Mode::Parallel),
+                _ => {
+                    return Err(syn::Error::new(
+                        a.span(),
+                        "#[mode(newest)], #[mode(first)], #[mode(queue)] or #[mode(parallel)]",
+                    ));
+                }
             },
             None => quote!(::aio::Mode::Queue),
         };
@@ -984,8 +990,9 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
                     "an async method returns aio::Result<T>: a step after an await may refuse",
                 ));
             };
-            let (newest, first) = (mode.to_string().contains("Newest"), mode.to_string().contains("First"));
-            let l = lower::lower(f, &mname, r, ttl.clone(), ceiling, newest, first)?;
+            let named = mode.to_string();
+            let effect = ["Newest", "Parallel"].iter().any(|m| named.contains(m)).then(|| mode.clone());
+            let l = lower::lower(f, &mname, r, ttl.clone(), ceiling, effect, named.contains("First"))?;
             steps.extend(l.fns.into_iter().map(ImplItem::Fn));
             arms.extend(l.arms);
             asyncs.push(quote!((#mname, #mode)));
