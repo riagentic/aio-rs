@@ -7,6 +7,14 @@ version may break things.
 
 ## [Unreleased]
 
+### Fixed
+
+- `ax dev`'s hot-patch: with `CARGO_INCREMENTAL=0` in the shell (as CI
+  sets it), a patched library reached its thread-locals through dynamic
+  TLS, a fresh copy each: a counter started over. Hot-patch builds are
+  incremental whatever the shell says, and a patch whose code still
+  reaches a thread-local that way asks for a rebuild instead.
+
 ## [0.6.0] - 2026-12-01
 
 Feedback from real app ports, an outside review measured against aio, and

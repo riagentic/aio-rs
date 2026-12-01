@@ -1051,6 +1051,10 @@ fn cargo(req: &Request, rustc_dir: &Path, link_file: &Path, msvc: bool) -> Resul
         .arg(format!("-Clinker={}", req.ax.display()))
         .current_dir(&req.dir)
         .envs(req.envs.iter().cloned())
+        // Incremental whatever the shell says (CI's CARGO_INCREMENTAL=0):
+        // without it a library's thread-local is reached through
+        // __tls_get_addr, which a patch can't point at the running copy.
+        .env("CARGO_INCREMENTAL", "1")
         .env("RUSTC_WORKSPACE_WRAPPER", &req.ax)
         .env(RUSTC_ENV, rustc_dir)
         .env(LINK_ENV, link_file);
@@ -1752,8 +1756,9 @@ fn members(rlib: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 fn rewrite_object(path: &Path, symbols: &Symbols, dir: &Path) -> Result<Option<PathBuf>, String> {
     use object::elf::{
-        R_X86_64_GOTPCREL, R_X86_64_GOTPCRELX, R_X86_64_GOTTPOFF, R_X86_64_PC32, R_X86_64_REX_GOTPCRELX,
-        R_X86_64_TPOFF32, SHN_UNDEF, SHT_RELA, SHT_SYMTAB, STB_GLOBAL, STT_SECTION,
+        R_X86_64_GOTPC32_TLSDESC, R_X86_64_GOTPCREL, R_X86_64_GOTPCRELX, R_X86_64_GOTTPOFF, R_X86_64_PC32,
+        R_X86_64_REX_GOTPCRELX, R_X86_64_TLSDESC_CALL, R_X86_64_TLSGD, R_X86_64_TLSLD, R_X86_64_TPOFF32, SHN_UNDEF,
+        SHT_RELA, SHT_SYMTAB, STB_GLOBAL, STT_SECTION,
     };
     let fail = |e: &dyn std::fmt::Display| format!("hot-patch: {}: {e}", path.display());
     let orig = std::fs::read(path).map_err(|e| fail(&e))?;
@@ -1962,6 +1967,17 @@ fn rewrite_object(path: &Path, symbols: &Symbols, dir: &Path) -> Result<Option<P
                 // The relocation becomes R_X86_64_NONE, its symbol kept.
                 d[r + 8..r + 16].copy_from_slice(&(r_info & !0xffff_ffff).to_le_bytes());
                 continue;
+            }
+
+            // Code reaching a thread-local through dynamic TLS (__tls_get_addr,
+            // a TLS descriptor) gets the patch's own block, a fresh copy:
+            // refused, never a silent reset. (Debug info names them too.)
+            let dynamic = [R_X86_64_TLSGD, R_X86_64_TLSLD, R_X86_64_GOTPC32_TLSDESC, R_X86_64_TLSDESC_CALL];
+            if in_text && dynamic.contains(&kind) {
+                return Err(format!(
+                    "hot-patch: thread-local {} is reached through dynamic TLS, which a patch can't share: rebuild",
+                    sym_name(symidx)
+                ));
             }
 
             if !in_text {
