@@ -2,6 +2,11 @@
 //! secret: its service `aio-rs:<app id>:<home>`, its account the secret's
 //! name, its label `<app id>: <name>` (what Keychain Access shows). The
 //! app that made an item opens it freely; another is asked about.
+//!
+//! With no screen to ask on (an SSH session, a daemon), the Keychain is
+//! told to ask nothing: a locked Keychain, or none at all (a home with no
+//! `Library/Keychains`), is said at once, where macOS would wait forever
+//! for a dialog no one sees.
 use super::{Secret, no_biometric, unsupported};
 use std::ffi::{c_char, c_void};
 use std::io;
@@ -46,6 +51,8 @@ unsafe extern "C" {
     fn SecItemUpdate(query: Ref, attributes: Ref) -> i32;
     fn SecItemDelete(query: Ref) -> i32;
     fn SecCopyErrorMessageString(status: i32, reserved: *const c_void) -> Ref;
+    fn SessionGetInfo(session: u32, id: *mut u32, attributes: *mut u32) -> i32;
+    fn SecKeychainSetUserInteractionAllowed(allowed: u8) -> i32;
 }
 
 const UTF8: u32 = 0x0800_0100;
@@ -55,6 +62,27 @@ const AUTH_FAILED: i32 = -25293;
 const INTERACTION_NOT_ALLOWED: i32 = -25308;
 const NO_SUCH_KEYCHAIN: i32 = -25294;
 const NOT_AVAILABLE: i32 = -25291;
+const NO_DEFAULT_KEYCHAIN: i32 = -25307;
+/// `callerSecuritySession` and `sessionHasGraphicAccess` (AuthSession.h).
+const CALLER_SESSION: u32 = u32::MAX;
+const GRAPHIC_ACCESS: u32 = 0x10;
+
+/// This process's session has no screen to ask on: from then on the
+/// Keychain asks nothing (process-wide, and once: nothing could be shown).
+fn headless() -> bool {
+    static HEADLESS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *HEADLESS.get_or_init(|| {
+        let (mut id, mut attrs) = (0, 0);
+        // SAFETY: two out-parameters, written by the call.
+        let headless =
+            unsafe { SessionGetInfo(CALLER_SESSION, &mut id, &mut attrs) } != 0 || attrs & GRAPHIC_ACCESS == 0;
+        if headless {
+            // SAFETY: a plain flag of the Security framework.
+            unsafe { SecKeychainSetUserInteractionAllowed(0) };
+        }
+        headless
+    })
+}
 
 /// A Core Foundation object this code owns: released when dropped.
 struct Cf(Ref);
@@ -101,11 +129,13 @@ fn failed(status: i32, what: &str) -> io::Error {
     };
     let said = format!("the Keychain failed {what}: {said} (OSStatus {status})");
     match status {
-        USER_CANCELED | AUTH_FAILED => io::Error::new(io::ErrorKind::PermissionDenied, said),
-        // Locked, and no one to ask (an SSH session, a daemon); or no keychain at all.
-        INTERACTION_NOT_ALLOWED | NO_SUCH_KEYCHAIN | NOT_AVAILABLE => {
+        // Locked, and no one to ask (an SSH session, a daemon: told to ask
+        // nothing, a locked one fails as unauthorized); or no keychain at all.
+        INTERACTION_NOT_ALLOWED | NO_SUCH_KEYCHAIN | NO_DEFAULT_KEYCHAIN | NOT_AVAILABLE => {
             unsupported(format!("{said}: unlock it, or ask the user each time"))
         }
+        AUTH_FAILED if headless() => unsupported(format!("{said}: unlock it, or ask the user each time")),
+        USER_CANCELED | AUTH_FAILED => io::Error::new(io::ErrorKind::PermissionDenied, said),
         _ => io::Error::other(said),
     }
 }
@@ -117,6 +147,7 @@ pub(super) struct Os {
 
 impl Os {
     pub(super) fn new(id: &str, data: &std::path::Path) -> Self {
+        headless();
         Os { service: format!("aio-rs:{id}:{}", super::home_of(data)), id: id.into() }
     }
 

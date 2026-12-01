@@ -58,7 +58,7 @@ without remembering:
 
 | Kind | When | What the app does |
 |---|---|---|
-| `Unsupported` | no store here: a browser or passkey without PRF, a page not on https (or `localhost`) or on an IP, a worker; Linux with no session bus or no Secret Service on it (a server, a bare window manager); a locked Keychain with no one to ask (an SSH session); DPAPI in a logon without the user's password (a service, an SSH key's); `set_biometric` off Android and the web, or with no fingerprint or face enrolled | ask the user each time; offer no "remember me" |
+| `Unsupported` | no store here: a browser or passkey without PRF, a page not on https (or `localhost`) or on an IP, a worker; Linux with no session bus or no Secret Service on it (a server, a bare window manager); a locked Keychain, or none in the home, with no one to ask (an SSH session, a launchd daemon); DPAPI in a logon without the user's password (a service, an SSH key's); `set_biometric` off Android and the web, or with no fingerprint or face enrolled | ask the user each time; offer no "remember me" |
 | `PermissionDenied` | the user said no: a cancelled fingerprint, keyring or passkey prompt, a passkey not verified; on the web also a passkey no longer on this device (the browser can't tell the page which) | ask again later, or the other way |
 | `InvalidData` | it can't be opened here any more: another user's or machine's file, a fingerprint enrolled since (Android invalidates the key), a passkey made since or a stored copy changed (the web) | `delete` it and ask again |
 | `InvalidInput` | the name is not 1 to 64 of `a-z 0-9 - _` | fix the name |

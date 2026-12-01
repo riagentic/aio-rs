@@ -1131,6 +1131,13 @@ version may break things.
 
 ### Fixed
 
+- `aio::secrets` on macOS with no screen to ask on (an SSH session, a
+  launchd daemon) no longer waits forever for a Keychain dialog no one
+  sees: with no keychain in the home (macOS hung there even when told to
+  fail rather than ask) or a locked one, it says `Unsupported` ("unlock
+  it, or ask the user each time") at once. Such a process tells the
+  Keychain to ask nothing; an app in a logged-in session asks as before.
+
 - A window or browser tab that closed while its views were sending it a
   frame (a dev build's page audit asks the page each second) ended with
   "the page is gone", said as `ERROR [aio-shell] window` on Android and
