@@ -3583,30 +3583,29 @@ async fn a_call_s_round_trip_is_never_held_for_an_ack() {
     let link = aio::sync::Link { addr: addr.clone(), token: "secret".into(), root: None };
     let mut tool = aio::sync::Live::connect(&link, "board", "me").await.unwrap();
     tool.call("add", serde_json::json!(["n"])).await.unwrap();
-    // The server's end of the link: a socket of this process at `addr`, connected.
-    let at: std::net::SocketAddr = addr.parse().unwrap();
-    let ends: Vec<bool> = sockets()
-        .filter_map(|s| (s.local_addr().ok()? == at && s.peer_addr().is_ok()).then(|| s.nodelay().ok()).flatten())
-        .collect();
-    assert!(!ends.is_empty() && ends.iter().all(|&n| n), "the server's ends, TCP_NODELAY: {ends:?}");
+    // The server's end of the link: a socket of this process at `addr`,
+    // connected. (Unix: Windows' handles can't be probed safely, see `sockets`.)
+    #[cfg(unix)]
+    {
+        let at: std::net::SocketAddr = addr.parse().unwrap();
+        let ends: Vec<bool> = sockets()
+            .filter_map(|s| (s.local_addr().ok()? == at && s.peer_addr().is_ok()).then(|| s.nodelay().ok()).flatten())
+            .collect();
+        assert!(!ends.is_empty() && ends.iter().all(|&n| n), "the server's ends, TCP_NODELAY: {ends:?}");
+    }
 }
 
 /// This process's TCP sockets, looked at, never closed: each descriptor
-/// (a socket handle, on Windows) tried. One that isn't a TCP socket, or
-/// is closed meanwhile, fails the reads made of it.
+/// tried. One that isn't a TCP socket, or is closed meanwhile, fails the
+/// reads made of it. Unix only: on Windows a Winsock call on a pipe handle
+/// another thread reads (a test's piped output) waits for that read, and
+/// the tests beside it hung for hours.
+#[cfg(unix)]
 fn sockets() -> impl Iterator<Item = std::mem::ManuallyDrop<std::net::TcpStream>> {
-    #[cfg(unix)]
-    let all = (0..4096).map(|fd| {
+    (0..4096).map(|fd| {
         use std::os::fd::FromRawFd;
         // SAFETY: only read (addresses, an option), never closed: ManuallyDrop
         // leaves the descriptor its owner's.
         std::mem::ManuallyDrop::new(unsafe { std::net::TcpStream::from_raw_fd(fd) })
-    });
-    #[cfg(windows)]
-    let all = (1..1 << 16).map(|h| {
-        use std::os::windows::io::FromRawSocket;
-        // SAFETY: as on unix; a handle that isn't a socket fails the reads.
-        std::mem::ManuallyDrop::new(unsafe { std::net::TcpStream::from_raw_socket(h * 4) })
-    });
-    all
+    })
 }
