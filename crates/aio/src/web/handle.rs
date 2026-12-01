@@ -284,25 +284,30 @@ impl<T: Cell> Handle<T> {
     }
 
     /// A call, followed to its end when it is an async method's; one with
-    /// a `#[ttl]` answer still good is answered without running.
-    fn enter(&self, method: &str, args: Value) -> Result<(Value, crate::Answer)> {
+    /// a `#[ttl]` answer still good is answered without running. Its
+    /// [`crate::Answer`] only when `ASK`ed (`ask`): `call` makes none, and
+    /// none is dropped (`Door::call` links no answer's dropping).
+    fn enter<const ASK: bool>(&self, method: &str, args: Value) -> Result<(Value, Option<crate::Answer>)> {
+        let done = |v: Value| match ASK {
+            true => (v.clone(), Some(crate::Answer::ready(Ok(v)))),
+            false => (v, None),
+        };
         if asks::<T>()
             && !lock(&self.inner.asked.answered).is_empty()
             && let Some(v) = lock(&self.inner.asked.answered).get(method, &args, None, super::now_ms())
         {
-            return Ok((v.clone(), crate::Answer::ready(Ok(v))));
+            return Ok(done(v));
         }
         let Some(mode) = T::async_mode(method) else {
-            let v = self.run(method, args, None)?;
-            return Ok((v.clone(), crate::Answer::ready(Ok(v))));
+            return self.run(method, args, None).map(done);
         };
         let (reply, answer) = crate::Reply::new(method);
         let key = crate::answer::key_of(T::TTL, T::async_mode(method), method, &args, None);
         if let Some(shared) = self.inner.asked.inflight.enter(mode, key, &reply) {
-            return Ok((Value::Null, shared));
+            return Ok((Value::Null, ASK.then_some(shared)));
         }
         match self.run(method, args, Some(reply.clone())) {
-            Ok(v) => Ok((v, answer)),
+            Ok(v) => Ok((v, ASK.then_some(answer))),
             Err(e) => {
                 reply.send(Err(e.clone()));
                 Err(e)
@@ -448,11 +453,15 @@ impl<T: Cell> Handle<T> {
 
 impl<T: Cell> Door<T> for Handle<T> {
     fn call(&self, method: &str, args: Value) -> Result<Value> {
-        self.enter(method, args).map(|(v, _)| v)
+        self.enter::<false>(method, args).map(|(v, none)| {
+            // Always None un-`ASK`ed: forgotten, so no answer's drop is linked.
+            std::mem::forget(none);
+            v
+        })
     }
 
     fn ask(&self, method: &str, args: Value) -> Result<crate::Answer> {
-        self.enter(method, args).map(|(_, a)| a)
+        self.enter::<true>(method, args).map(|(_, a)| a.expect("an ASKed call's answer"))
     }
 
     fn read<R>(&self, f: impl FnOnce(&T) -> R) -> R {
