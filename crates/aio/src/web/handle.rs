@@ -51,17 +51,19 @@ thread_local! {
     static WAKE: std::cell::RefCell<HashMap<usize, wasm_bindgen::closure::Closure<dyn FnMut()>>> = Default::default();
 }
 
-/// The last handle dropped: its timer stops, its callback goes.
+/// The last handle dropped: its timer stops, its callback goes (only a
+/// cell that [`asks`] arms one).
 impl<T: Cell> Drop for Inner<T> {
     fn drop(&mut self) {
+        if !asks::<T>() {
+            return;
+        }
         if let (Some(id), Some(w)) = (lock(&self.timer).take(), web_sys::window()) {
             w.clear_timeout_with_handle(id);
         }
         WAKE.with_borrow_mut(|m| m.remove(&(self as *const Self as usize)));
-        if asks::<T>() {
-            // SAFETY: dropped once, here, as the cell goes; never used after.
-            unsafe { std::mem::ManuallyDrop::drop(&mut self.asked) }
-        }
+        // SAFETY: dropped once, here, as the cell goes; never used after.
+        unsafe { std::mem::ManuallyDrop::drop(&mut self.asked) }
     }
 }
 
