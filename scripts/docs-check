@@ -176,12 +176,12 @@ for page in pages:
 # The release the README installs is the workspace's (bumped with it).
 VERSION = re.search(r'^version = "([^"]+)"', (ROOT / "Cargo.toml").read_text(), re.M).group(1)
 CURRENT = [
-    (ROOT / "README.md", r"<code>(\d+\.\d+\.\d+)</code> · <b>early"),
-    (ROOT / "README.md", r"early ALPHA\*\* \((\d+\.\d+\.\d+)"),
+    (ROOT / "README.md", r"<code>(\d+\.\d+\.\d+)</code> · <b>ALPHA API"),
+    (ROOT / "README.md", r"API is ALPHA\*\* \((\d+\.\d+\.\d+)"),
     (ROOT / "README.md", r"--branch v(\d+\.\d+\.\d+)"),
     (ROOT / "README.md", r"# ax (\d+\.\d+\.\d+)"),
     (ROOT / "README.md", r"releases/(?:tag|download)/v(\d+\.\d+\.\d+)"),
-    (DOCS / "aio-vs-aio-rs.md", r"early alpha, \w+ release \((\d+\.\d+\.\d+)\)"),
+    (DOCS / "aio-vs-aio-rs.md", r"runtime beta-grade; \w+ release \((\d+\.\d+\.\d+)\)"),
 ]
 # An app's aio-rs line in the guide takes this release (the migration
 # guide's take the releases they migrate between).

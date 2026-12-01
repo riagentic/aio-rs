@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <code>0.6.0</code> · <b>early ALPHA</b> · <a href="LICENSE">MIT</a> ·
+  <code>0.6.0</code> · <b>ALPHA API</b>, beta-grade runtime · <a href="LICENSE">MIT</a> ·
   <a href="docs/README.md">Docs</a> ·
   <a href="docs/basics/quickstart.md">Quickstart</a> ·
   <a href="CHANGELOG.md">Changelog</a>
@@ -18,8 +18,13 @@
 
 ---
 
-**aio-rs is early ALPHA** (0.6.0, its eighth release); until 1.0.0 a
-minor version may break things ([versions](docs/basics/versioning.md)).
+**aio-rs's API is ALPHA** (0.6.0, its eighth release): it changes on
+purpose while it gets better, so until 1.0.0 a minor version may break
+things; `ax lint --from <old> --fix` rewrites what it can and the
+[migration guide](docs/migration/README.md) says the rest
+([versions](docs/basics/versioning.md)). **Its runtime is beta-grade:**
+every release passes the same gates on Linux, Windows, macOS and Android
+(what is gated and what is not: *Honestly*, below).
 
 **Read first: [when to use aio-rs, and when not](docs/basics/when.md).**
 Yes for an app with a window and state; no for SEO pages, a CDN or the
@@ -34,7 +39,7 @@ surface, builds in seconds with no compiler to install, an edit in one
 big app under 2 s, and a smaller web page. Pick **aio-rs** for Rust:
 types checked at compile time from the cell to the view, a measured
 faster UI with about half the memory, one native binary per app, a
-package 5-10× smaller; it is early alpha and still changes. Both read
+package 5-10× smaller; its API is alpha and still changes. Both read
 the same app data (`state.db`) and speak the same wire, so an app can
 move one piece at a time: [aio and aio-rs compared](docs/aio-vs-aio-rs.md)
 (where each is ahead), [the migration guide](docs/migration/README.md).
@@ -174,8 +179,10 @@ plain Rust: [why aio-rs](docs/basics/why.md).
 
 ## 🎯 Honestly
 
-- 🧊 **Early ALPHA.** A minor version may break things until 1.0.0; the
-  [changelog](CHANGELOG.md) says how to move. Every change to the public
+- 🧊 **ALPHA API, beta-grade runtime.** The API still changes for the
+  better: a minor version may break things until 1.0.0; the
+  [changelog](CHANGELOG.md) says how to move and `ax lint --fix` rewrites
+  what it can. What runs is held to the release gates below. Every change to the public
   API shows in review: `./ci.sh` checks it against a committed snapshot.
 - 📏 **What is gated, what is not.** Every release passes `./ci.sh` on
   Linux (fmt, dependency and docs checks, clippy for every feature set,

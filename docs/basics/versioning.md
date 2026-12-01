@@ -75,8 +75,8 @@ hand, `--dry` shows the diff. Each release's rewrites are a table in
   CI) fails on any change, additive or not, so a marker would classify
   nothing. aio's marker only turned a removal into an additive change
   for its gate, and aio's own policy has no experimental items left.
-- No release phases or freeze: aio froze its surface before its 1.0; aio-rs
-  is early alpha, and a minor version may break things.
+- No release phases or freeze: aio froze its surface before its 1.0;
+  aio-rs's API is alpha, and a minor version may break things.
 
 ## Your app's version
 
