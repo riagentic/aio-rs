@@ -23,18 +23,26 @@ struct Inner<T: Cell> {
     listeners: Mutex<Vec<Listener<T>>>,
     watchers: Mutex<Vec<Arc<dyn Fn() + Send + Sync>>>,
     owned: Mutex<HashMap<String, Box<dyn Any + Send>>>,
+    /// Dropped only by a cell that [`asks`]: one that never does fills
+    /// none of it, and links no dropping of it.
+    asked: std::mem::ManuallyDrop<Asked>,
+    ran: AtomicU64,
+    /// Its schedules, and the page's timer for the next one.
+    sched: Mutex<Vec<storage::Due>>,
+    timer: Mutex<Option<i32>>,
+}
+
+/// What a cell that [`asks`] keeps of its effects and answers.
+#[derive(Default)]
+struct Asked {
     /// The effects running (or queued) per key, each with its number.
     running: Mutex<HashMap<String, Vec<(u64, AbortHandle)>>>,
     /// Per key, the end of the last queued effect: the next one waits for it.
     tails: Mutex<HashMap<String, tokio::sync::oneshot::Receiver<()>>>,
-    ran: AtomicU64,
     /// The `#[mode(first)]` and `#[mode(newest)]` calls in flight.
     inflight: crate::answer::Inflight,
     /// `#[ttl]` calls answered.
     answered: Mutex<crate::answer::Cache>,
-    /// Its schedules, and the page's timer for the next one.
-    sched: Mutex<Vec<storage::Due>>,
-    timer: Mutex<Option<i32>>,
 }
 
 thread_local! {
@@ -50,6 +58,10 @@ impl<T: Cell> Drop for Inner<T> {
             w.clear_timeout_with_handle(id);
         }
         WAKE.with_borrow_mut(|m| m.remove(&(self as *const Self as usize)));
+        if asks::<T>() {
+            // SAFETY: dropped once, here, as the cell goes; never used after.
+            unsafe { std::mem::ManuallyDrop::drop(&mut self.asked) }
+        }
     }
 }
 
@@ -94,11 +106,8 @@ impl<T: Cell> Handle<T> {
             listeners: Mutex::default(),
             watchers: Mutex::default(),
             owned: Mutex::default(),
-            running: Mutex::default(),
-            tails: Mutex::default(),
+            asked: Default::default(),
             ran: AtomicU64::new(0),
-            inflight: Default::default(),
-            answered: Mutex::default(),
             sched: Mutex::new(sched),
             timer: Mutex::default(),
         };
@@ -155,12 +164,12 @@ impl<T: Cell> Handle<T> {
     /// Effects of async method `method` running or queued (`None`: all).
     pub fn pending(&self, method: Option<&str>) -> usize {
         let of = |k: &str| method.is_none_or(|m| k.strip_prefix(m).is_some_and(|r| r.is_empty() || r.starts_with(':')));
-        lock(&self.inner.running).iter().filter(|(k, _)| of(k)).map(|(_, rs)| rs.len()).sum()
+        lock(&self.inner.asked.running).iter().filter(|(k, _)| of(k)).map(|(_, rs)| rs.len()).sum()
     }
 
     /// Is an effect with this key still running?
     pub fn busy(&self, key: &str) -> bool {
-        lock(&self.inner.running).contains_key(key)
+        lock(&self.inner.asked.running).contains_key(key)
     }
 
     /// Run one call atomically; an async method's end goes to `reply`.
@@ -258,7 +267,9 @@ impl<T: Cell> Handle<T> {
                 || (d.key.strip_prefix('@') == Some(m)
                     && T::SCHEDULES.iter().any(|s| s.skip_if_running && s.method == m));
             let skips = flagged
-                && lock(&self.inner.running).keys().any(|k| crate::answer::aborts(T::async_mode(m).is_some(), m, k));
+                && lock(&self.inner.asked.running)
+                    .keys()
+                    .any(|k| crate::answer::aborts(T::async_mode(m).is_some(), m, k));
             if skips {
                 continue;
             }
@@ -276,8 +287,8 @@ impl<T: Cell> Handle<T> {
     /// a `#[ttl]` answer still good is answered without running.
     fn enter(&self, method: &str, args: Value) -> Result<(Value, crate::Answer)> {
         if asks::<T>()
-            && !lock(&self.inner.answered).is_empty()
-            && let Some(v) = lock(&self.inner.answered).get(method, &args, None, super::now_ms())
+            && !lock(&self.inner.asked.answered).is_empty()
+            && let Some(v) = lock(&self.inner.asked.answered).get(method, &args, None, super::now_ms())
         {
             return Ok((v.clone(), crate::Answer::ready(Ok(v))));
         }
@@ -287,7 +298,7 @@ impl<T: Cell> Handle<T> {
         };
         let (reply, answer) = crate::Reply::new(method);
         let key = crate::answer::key_of(T::TTL, T::async_mode(method), method, &args, None);
-        if let Some(shared) = self.inner.inflight.enter(mode, key, &reply) {
+        if let Some(shared) = self.inner.asked.inflight.enter(mode, key, &reply) {
             return Ok((Value::Null, shared));
         }
         match self.run(method, args, Some(reply.clone())) {
@@ -303,7 +314,7 @@ impl<T: Cell> Handle<T> {
     pub(crate) fn resume(&self, method: &str, args: Value, reply: Option<crate::Reply>) -> Result<Value> {
         let base = method.split_once('.').map_or(method, |(m, _)| m);
         if let (Some(Mode::Newest), Some(r), By::Effect(key)) = (T::async_mode(base), &reply, &self.by)
-            && !self.inner.inflight.current(key, r)
+            && !self.inner.asked.inflight.current(key, r)
         {
             crate::reject!("{}.{base}: superseded by a newer call (#[mode(newest)])", T::ID);
         }
@@ -352,7 +363,7 @@ impl<T: Cell> Handle<T> {
                             Ok(a) => {
                                 a.reply.iter().for_each(|r| r.send(Ok(a.value.clone())));
                                 if let Some((key, ms)) = a.ttl {
-                                    lock(&self.inner.answered).keep(key, super::now_ms(), ms, a.value);
+                                    lock(&self.inner.asked.answered).keep(key, super::now_ms(), ms, a.value);
                                 }
                             }
                             Err(_) => super::say(&format!("{}: an effect for another cell was dropped", T::ID)),
@@ -371,7 +382,7 @@ impl<T: Cell> Handle<T> {
     }
 
     fn abort(&self, key: &str) {
-        let running = lock(&self.inner.running);
+        let running = lock(&self.inner.asked.running);
         running
             .iter()
             .filter(|(k, _)| crate::answer::aborts(T::async_mode(key).is_some(), key, k))
@@ -383,7 +394,7 @@ impl<T: Cell> Handle<T> {
     /// cancels the running ones, `Queue` waits for the one asked before.
     fn spawn(&self, e: Effect<T>) {
         let (next, after) = {
-            let mut running = lock(&self.inner.running);
+            let mut running = lock(&self.inner.asked.running);
             let busy = running.contains_key(&e.key);
             match e.mode {
                 Mode::First if busy => return,
@@ -394,7 +405,7 @@ impl<T: Cell> Handle<T> {
             let (next, after) = match e.mode {
                 Mode::Queue => {
                     let (tx, rx) = tokio::sync::oneshot::channel();
-                    (Some(tx), lock(&self.inner.tails).insert(e.key.clone(), rx))
+                    (Some(tx), lock(&self.inner.asked.tails).insert(e.key.clone(), rx))
                 }
                 _ => (None, None),
             };
@@ -421,7 +432,7 @@ impl<T: Cell> Handle<T> {
                 }
             }
             {
-                let mut running = lock(&h.inner.running);
+                let mut running = lock(&h.inner.asked.running);
                 if let Some(rs) = running.get_mut(&key) {
                     rs.retain(|(i, _)| *i != id);
                     if rs.is_empty() {
