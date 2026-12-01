@@ -58,6 +58,13 @@ impl Svc {
         Ok(x.unwrap_or(-1))
     }
 
+    /// Called `pause` (a `Handle` method's name in Rust).
+    #[client]
+    #[name("pause")]
+    pub fn pause_svc(&mut self, on: bool) -> Result<bool> {
+        Ok(on)
+    }
+
     /// Not a caller's: never in its `describe()`.
     pub fn reset(&mut self) {
         self.n = 0;
@@ -152,11 +159,12 @@ fn aio_apps_call_it(mode: &str) {
     assert_eq!(step("opt"), -1, "a left-out Option is None");
     let short = step("short");
     assert!(short.as_str().is_some_and(|s| s.contains("1 expected (x), 0 given")), "{short}");
+    assert_eq!(step("pause"), true, "called by its wire name");
     let d = step("describe");
     assert_eq!((&d["app"], &d["types"]), (&json!("svc"), &json!(TYPES)), "{d}");
     let callable = json!({
         "add": { "async": false }, "who": { "async": false }, "chat": { "async": true },
-        "opt": { "async": false },
+        "opt": { "async": false }, "pause": { "async": false },
     });
     assert_eq!(d["cells"], json!({ "svc": { "methods": callable } }), "only what it may call");
     assert_eq!(step("subscribe"), 12, "a patch reached its subscriber");

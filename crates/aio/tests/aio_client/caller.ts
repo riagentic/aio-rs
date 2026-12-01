@@ -50,6 +50,7 @@ async function run() {
   say("stream", { chunks, result: await s.result });
   say("opt", await p.call("svc", "opt"));
   say("short", await p.call("svc", "add").then(String, (e: Error) => e.message));
+  say("pause", await p.call("svc", "pause", true));
   say("describe", await p.describe());
   const patched = new Promise((r) => {
     const off = p.subscribe((st: { svc?: { n: number } }) => {

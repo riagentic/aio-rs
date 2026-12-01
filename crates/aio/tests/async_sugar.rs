@@ -836,6 +836,55 @@ async fn a_named_method_is_its_name_on_the_wire_and_in_the_log() {
     assert_eq!(names, ["start", "start", "travel", "travel.1"]);
 }
 
+/// `#[name("…")]`: a method called by a name its Rust name can't be (a
+/// `Handle` method's, `pause`), everywhere a call names it.
+mod wire_names {
+    use super::*;
+
+    #[cell]
+    pub struct Player {
+        pub paused: bool,
+        pub played: u32,
+    }
+
+    async fn track() -> u32 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        7
+    }
+
+    #[methods]
+    impl Player {
+        #[client]
+        #[name("pause")]
+        pub fn pause_player(&mut self, on: bool) -> Result<bool> {
+            self.paused = on;
+            Ok(on)
+        }
+
+        #[name("play")]
+        pub async fn play_track(&mut self) -> Result<u32> {
+            let n: u32 = track().await;
+            self.played += n;
+            Ok(self.played)
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_method_is_called_by_its_wire_name() {
+        assert_eq!(Player::METHODS, ["pause", "play"]);
+        assert_eq!(Player::CLIENT, ["pause"]);
+        assert!(Player::SIGNATURES[0].starts_with("pause(on: bool)"), "{:?}", Player::SIGNATURES);
+        assert!(Player::async_mode("play").is_some() && Player::async_mode("play_track").is_none());
+        let h = Handle::<Player>::memory();
+        assert_eq!(h.call("pause", serde_json::json!([true])).unwrap(), serde_json::json!(true));
+        assert!(h.call("pause_player", serde_json::json!([false])).is_err(), "its Rust name is no wire name");
+        assert!(!h.pause_player(false).unwrap(), "typed by its Rust name");
+        assert_eq!(h.play_track().unwrap().await.unwrap(), 7);
+        let ev = h.store(|s| s.events().unwrap());
+        assert_eq!(ev.iter().map(|e| e.method.as_str()).collect::<Vec<_>>(), ["pause", "pause", "play", "play.1"]);
+    }
+}
+
 /// aio's callers leave trailing optional arguments out (`call("m")` for
 /// `m(x?)`): a shorter list is padded with `null`, a longer one cut.
 mod short_calls {
