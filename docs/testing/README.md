@@ -9,7 +9,7 @@ makes an app whose template already has a cell test and a UI test:
 
 ```toml
 [dev-dependencies]
-aio = { package = "aio-rs", git = "https://github.com/riagentic/aio-rs", tag = "v0.6.2", features = ["testing"] }
+aio = { package = "aio-rs", git = "https://github.com/riagentic/aio-rs", tag = "v0.6.3", features = ["testing"] }
 ```
 
 Tests that use `aio::testing` without it don't build; `ax lint` names the

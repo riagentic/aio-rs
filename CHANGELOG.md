@@ -7,6 +7,21 @@ version may break things.
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-02
+
+A fix release from 0.6.2's run on GitHub's Windows runner: a store's fold
+could fail with "database is locked" when its background thinning
+committed at the same moment. No API change.
+
+### Fixed
+
+- A fold (`Store::fold_before`, and `[history] keep`'s, run every 256
+  commits) read whether its snapshot was still there before it wrote: in
+  WAL mode that read pins the file as it was, so a thinning of old
+  snapshots that committed in between failed the fold with "database is
+  locked" instead of waiting for it. The fold now writes first, waiting
+  for the lock, and then reads the file as it is.
+
 ## [0.6.2] - 2026-12-02
 
 A fix release from 0.6.1's run on GitHub's runners and on cargo 1.100: a
@@ -5762,6 +5777,7 @@ a time ([migration guide](docs/migration/README.md)).
 - The prebuilt archives and app bundles are not OS-signed yet: Windows
   SmartScreen and macOS Gatekeeper warn on first start.
 
+[0.6.3]: https://github.com/riagentic/aio-rs/releases/tag/v0.6.3
 [0.6.2]: https://github.com/riagentic/aio-rs/releases/tag/v0.6.2
 [0.6.1]: https://github.com/riagentic/aio-rs/releases/tag/v0.6.1
 [0.6.0]: https://github.com/riagentic/aio-rs/releases/tag/v0.6.0
