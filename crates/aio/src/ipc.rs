@@ -414,6 +414,14 @@ pub(crate) mod win {
         format!("D:P(A;{inherit};FA;;;{me})(A;{inherit};FA;;;SY)(A;{inherit};FA;;;BA)")
     }
 
+    /// [`private_sddl`] for this user as Windows writes it back, a
+    /// well-known account in short (the built-in Administrator, GitHub's
+    /// runners' user, is `LA`): what a DACL read as text is compared to.
+    pub(crate) fn private_text(inherit: &str) -> io::Result<String> {
+        // SAFETY: the descriptor of a `Private` alive for the call.
+        unsafe { dacl_text(Private::with(inherit)?.descriptor()) }
+    }
+
     /// A descriptor's DACL as text (SDDL).
     ///
     /// # Safety

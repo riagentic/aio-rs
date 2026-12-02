@@ -14,6 +14,11 @@ version may break things.
   build: on Windows' 1 MB main thread a program that connected from
   `main` overflowed it. The handshake's futures are boxed: about 100 KB.
 
+- `aio::testing`'s browser, run as Windows' built-in Administrator
+  (GitHub's runners' user): its pipe was refused as "not this user's
+  alone", the DACL Windows writes back (`LA`) compared with one written
+  with the full SID. Both are now as Windows writes them.
+
 ## [0.6.1] - 2026-12-01
 
 A fix release from 0.6.0's first run on GitHub's runners: `ax dev`'s

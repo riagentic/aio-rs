@@ -559,7 +559,7 @@ mod warm {
 
     #[cfg(windows)]
     mod pipe {
-        use crate::ipc::win::{Private, dacl_text, owner_sid, private_sddl, sid_text, user_sid};
+        use crate::ipc::win::{Private, dacl_text, owner_sid, private_text, sid_text, user_sid};
         use std::ptr::null_mut;
         use windows_sys::Win32::Foundation::{HANDLE, LocalFree};
         use windows_sys::Win32::Security::Authorization::{GetSecurityInfo, SE_KERNEL_OBJECT, SetSecurityInfo};
@@ -590,7 +590,7 @@ mod warm {
         /// a handle of its own that may change its DACL.
         pub(super) fn owned(at: &str, h: std::os::windows::io::RawHandle) -> Result<(), String> {
             let me = user_sid().map_err(|e| e.to_string())?;
-            let mine = private_sddl(&me, "");
+            let mine = private_text("").map_err(|e| e.to_string())?;
             let (owner, dacl) = security(h as HANDLE)?;
             if owner != me && owner_sid().ok().as_deref() != Some(owner.as_str()) {
                 return Err(format!("{at} is another user's ({owner})"));

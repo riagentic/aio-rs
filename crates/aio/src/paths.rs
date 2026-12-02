@@ -1378,7 +1378,7 @@ mod tests {
     #[test]
     fn a_private_file_is_this_users_alone_on_windows_too() {
         let d = tempfile::tempdir().unwrap();
-        let only_me = crate::ipc::win::private_sddl(&crate::ipc::win::user_sid().unwrap(), "");
+        let only_me = crate::ipc::win::private_text("").unwrap();
         write_private(&d.path().join("control.key"), b"k").unwrap();
         write_atomic(&d.path().join("a.lock"), b"r", true).unwrap();
         for f in ["control.key", "a.lock"] {
@@ -1393,22 +1393,20 @@ mod tests {
     #[test]
     fn a_private_folder_is_this_users_alone_on_windows_too() {
         let d = tempfile::tempdir().unwrap();
-        let sid = crate::ipc::win::user_sid().unwrap();
+        let (folder, file) =
+            (crate::ipc::win::private_text("OICI").unwrap(), crate::ipc::win::private_text("").unwrap());
+        // What a file made inside takes: the file's entries, inherited.
+        let inside = file.split_once('(').unwrap().1.replace("A;;FA", "A;ID;FA");
         // Made new (with its parent), and made before as its parent had it.
         let (new, old) = (d.path().join("a").join("b"), d.path().join("old"));
         std::fs::create_dir(&old).unwrap();
         for p in [&new, &old] {
             private_dir(p).unwrap();
-            assert!(super::same_dacl(&dacl(p), &crate::ipc::win::private_sddl(&sid, "OICI")), "{}", dacl(p));
+            assert!(super::same_dacl(&dacl(p), &folder), "{}", dacl(p));
             // What is made inside is this user's too (`AI` in a folder set after it was made).
             std::fs::write(p.join("f"), b"f").unwrap();
             let aces = dacl(&p.join("f")).split_once('(').map(|(_, a)| a.to_string());
-            assert_eq!(
-                aces.as_deref(),
-                Some(&*format!("A;ID;FA;;;{sid})(A;ID;FA;;;SY)(A;ID;FA;;;BA)")),
-                "{}",
-                p.display()
-            );
+            assert_eq!(aces.as_deref(), Some(&*inside), "{}", p.display());
         }
         // Not a folder of its own: a file, a junction (to a folder of ours).
         let (file, junction) = (d.path().join("file"), d.path().join("j"));
