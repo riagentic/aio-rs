@@ -7,6 +7,14 @@ version may break things.
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-02
+
+A fix release from 0.6.1's run on GitHub's runners and on cargo 1.100: a
+sync connect overflowed Windows' 1 MB main thread in a debug build, the
+test browser refused its pipe to Windows' built-in Administrator, a copy
+could come back from `connect` not yet online on a busy machine, and
+`ax dev`'s hot-patch missed cargo 1.100's fingerprints. No API change.
+
 ### Fixed
 
 - A sync copy's connect (`Remote::connect`, `Source::connect`,
@@ -5754,6 +5762,8 @@ a time ([migration guide](docs/migration/README.md)).
 - The prebuilt archives and app bundles are not OS-signed yet: Windows
   SmartScreen and macOS Gatekeeper warn on first start.
 
+[0.6.2]: https://github.com/riagentic/aio-rs/releases/tag/v0.6.2
+[0.6.1]: https://github.com/riagentic/aio-rs/releases/tag/v0.6.1
 [0.6.0]: https://github.com/riagentic/aio-rs/releases/tag/v0.6.0
 [0.5.0]: https://github.com/riagentic/aio-rs/releases/tag/v0.5.0
 [0.4.2]: https://github.com/riagentic/aio-rs/releases/tag/v0.4.2
