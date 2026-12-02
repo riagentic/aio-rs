@@ -1093,9 +1093,21 @@ async fn a_body_that_stops_coming_is_cut() {
             "POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{{"
         );
         s.write_all(head.as_bytes()).await.unwrap();
-        let mut got = Vec::new();
-        let read = tokio::time::timeout(std::time::Duration::from_secs(600), s.read_to_end(&mut got)).await;
-        assert!(read.is_ok(), "{path}: a body that never ends");
+        // A second at a time: the paused clock jumps to the next timer when
+        // nothing is ready, and on a busy machine the server's 30 s may not
+        // be set yet: one 600 s wait was passed at once.
+        let (mut got, mut buf, mut ended) = (Vec::new(), [0u8; 1024], false);
+        for _ in 0..600 {
+            match tokio::time::timeout(std::time::Duration::from_secs(1), s.read(&mut buf)).await {
+                Ok(Ok(0) | Err(_)) => {
+                    ended = true;
+                    break;
+                }
+                Ok(Ok(n)) => got.extend_from_slice(&buf[..n]),
+                Err(_) => {}
+            }
+        }
+        assert!(ended, "{path}: a body that never ends");
         if path == "/hooks/pay" {
             assert!(got.starts_with(b"HTTP/1.1 408"), "{}", String::from_utf8_lossy(&got));
         }
