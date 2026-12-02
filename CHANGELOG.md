@@ -7,6 +7,13 @@ version may break things.
 
 ## [Unreleased]
 
+### Fixed
+
+- A sync copy's connect (`Remote::connect`, `Source::connect`,
+  `TestServer::client`, `Sim::start`) took 600-800 KB of stack in a debug
+  build: on Windows' 1 MB main thread a program that connected from
+  `main` overflowed it. The handshake's futures are boxed: about 100 KB.
+
 ## [0.6.1] - 2026-12-01
 
 A fix release from 0.6.0's first run on GitHub's runners: `ax dev`'s

@@ -946,7 +946,7 @@ async fn dial_now(link: &Link, wire2: bool) -> std::io::Result<Wire> {
         };
     }
     #[cfg(server)]
-    return Ok(Box::new(msgs(network(link, wire2).await?)));
+    return Ok(Box::new(msgs(Box::pin(network(link, wire2)).await?)));
     #[cfg(not(server))]
     Err(crate::left_out("server", "a link over the network"))
 }

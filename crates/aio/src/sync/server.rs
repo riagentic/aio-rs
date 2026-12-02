@@ -1732,16 +1732,18 @@ pub(crate) async fn network(link: &Link, wire2: bool) -> std::io::Result<Ws> {
     }
     crate::capabilities::check("sync", &link.addr)?;
     if !wire2 {
-        return Ok(socket(link, false, scheme, connector).await?.0);
+        return Ok(Box::pin(socket(link, false, scheme, connector)).await?.0);
     }
     // Every link to this server on one socket: a WebSocket, or polled.
-    let polled = async { Ok((crate::poll::dial(link).await?, true)) };
+    // Boxed: a handshake's future is large, and on a 1 MB stack (Windows'
+    // main thread) a debug build's nested copies of it overflowed.
+    let polled = Box::pin(async { Ok((crate::poll::dial(link).await?, true)) });
     match transport() {
-        Transport::Ws => crate::mux::link(link, socket(link, true, scheme, connector)).await,
+        Transport::Ws => crate::mux::link(link, Box::pin(socket(link, true, scheme, connector))).await,
         Transport::Poll => crate::mux::link(link, polled).await,
         Transport::Auto => {
             let either = async {
-                match socket(link, true, scheme, connector).await {
+                match Box::pin(socket(link, true, scheme, connector)).await {
                     // Refused, or nothing listens: polling would be too.
                     Err(e) if blocked(&e) => match polled.await {
                         Ok(w) => {
@@ -1756,7 +1758,7 @@ pub(crate) async fn network(link: &Link, wire2: bool) -> std::io::Result<Ws> {
                     r => r,
                 }
             };
-            crate::mux::link(link, either).await
+            crate::mux::link(link, Box::pin(either)).await
         }
     }
 }
