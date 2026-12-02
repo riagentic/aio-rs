@@ -588,6 +588,10 @@ pub(crate) fn reached(step: &str) {
     if std::env::var("AIO_TEST_KILL_AT").is_ok_and(|s| s == step) {
         // SAFETY: a signal to this very process.
         unsafe { libc::kill(libc::getpid(), libc::SIGKILL) };
+        // macOS may return from the kill before it lands: nothing past the step runs.
+        loop {
+            std::thread::park();
+        }
     }
 }
 
