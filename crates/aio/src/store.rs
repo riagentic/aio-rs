@@ -3021,6 +3021,10 @@ impl Core {
         };
         let c = self.db.conn();
         let tx = Atomic::new(&c)?;
+        // A write first: it waits for the write lock and then reads the file
+        // as it is. A read first would pin the file as it was, and a thinning
+        // committed meanwhile would fail the write ("database is locked").
+        let n = tx.execute("DELETE FROM log WHERE cell = ?1 AND seq <= ?2", params![k.id, cut])?;
         match text {
             Some(text) => {
                 _ = tx.execute(
@@ -3028,8 +3032,7 @@ impl Core {
                     params![k.id, cut, k.version, text],
                 )?
             }
-            // Thinned since it was read: no fold (read in this transaction,
-            // so a thinning after it fails the fold's writes instead).
+            // Thinned since it was read: no fold (the delete rolls back).
             None if !tx.query_row(
                 "SELECT EXISTS (SELECT 1 FROM snap WHERE cell = ?1 AND seq = ?2)",
                 params![k.id, cut],
@@ -3040,7 +3043,6 @@ impl Core {
             }
             None => {}
         }
-        let n = tx.execute("DELETE FROM log WHERE cell = ?1 AND seq <= ?2", params![k.id, cut])?;
         tx.execute("DELETE FROM snap WHERE cell = ?1 AND seq < ?2", params![k.id, cut])?;
         // Call ids expire with the folded history, but never before a re-send
         // of them would be refused anyway (`Op::MAX_AGE_MS`).
@@ -3469,6 +3471,28 @@ mod tests {
         assert!(s.recovered().is_some());
         assert_eq!(s.state().rows.len(), 2000);
         exact(&s, floor);
+    }
+
+    /// A thinning that commits while a fold waits for the write lock: the
+    /// fold waits it out and goes on, never "database is locked".
+    #[test]
+    fn a_fold_waits_out_a_thinning_that_commits_meanwhile() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.db");
+        let mut s = Store::<Cursor>::open(&path).unwrap();
+        for i in 0..2 * SNAP_EVERY {
+            s.call(&By::Test, "add", serde_json::json!([format!("r{i}")])).unwrap();
+        }
+        let c = Connection::open(&path).unwrap();
+        c.execute("UPDATE log SET at = seq * 1000", []).unwrap();
+        let at: i64 = c.query_row("SELECT MIN(seq) * 1000 FROM snap WHERE seq > 0", [], |r| r.get(0)).unwrap();
+        c.execute_batch("BEGIN IMMEDIATE; INSERT INTO snap (cell, seq, v, state) VALUES ('other', 1, 1, '0')").unwrap();
+        let t = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            c.execute_batch("COMMIT").unwrap();
+        });
+        assert!(s.fold_before(at + 1).unwrap() > 0);
+        t.join().unwrap();
     }
 
     #[test]
