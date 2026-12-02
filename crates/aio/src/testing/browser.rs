@@ -409,9 +409,16 @@ mod tests {
         let port = up.local_addr().unwrap().port();
         let t = std::thread::spawn(move || {
             let (mut s, _) = up.accept().unwrap();
-            let mut req = [0; 16];
-            s.read_exact(&mut req).unwrap();
-            assert_eq!(&req, b"GET /json/versio");
+            // The whole request read: Windows resets a socket closed with
+            // bytes unread, and the reset can beat the answer to the reader.
+            let mut req = Vec::new();
+            let mut b = [0; 256];
+            while !req.ends_with(b"\r\n\r\n") {
+                let n = s.read(&mut b).unwrap();
+                assert!(n > 0, "the request ended early");
+                req.extend_from_slice(&b[..n]);
+            }
+            assert!(req.starts_with(b"GET /json/version "));
             s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}").unwrap();
         });
         assert!(answers(port, Duration::from_secs(10)));
