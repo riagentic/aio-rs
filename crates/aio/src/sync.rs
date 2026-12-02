@@ -1212,7 +1212,9 @@ impl RawRemote {
         let r = Self { inner, _handles: handles };
         // Saved from the start, so the next run can open offline.
         r.update(|_| {});
-        for _ in 0..if connected { 200 } else { 0 } {
+        // Up to 10 s: a busy machine may start the pump late, and a copy
+        // that connected is online when it is returned.
+        for _ in 0..if connected { 2000 } else { 0 } {
             if r.online() {
                 break;
             }

@@ -19,6 +19,10 @@ version may break things.
   alone", the DACL Windows writes back (`LA`) compared with one written
   with the full SID. Both are now as Windows writes them.
 
+- A copy that connected could come back not yet `online()` on a busy
+  machine (its link task started past the 1 s waited for): `connect`
+  now waits up to 10 s, returning as soon as the link is up.
+
 ## [0.6.1] - 2026-12-01
 
 A fix release from 0.6.0's first run on GitHub's runners: `ax dev`'s
