@@ -1015,15 +1015,19 @@ fn stamp_of(file: &Path) -> Option<String> {
 }
 
 /// Make cargo rebuild the binary `exe` and libraries `libs`: their
-/// fingerprints (in the profile's `.fingerprint`, a binary's by its own
-/// name, hyphens kept) removed.
+/// fingerprints (a binary's by its own name, hyphens kept) removed, in
+/// either of cargo's layouts: `<profile>/.fingerprint/<unit>/`, or (cargo
+/// 1.100's) `<profile>/build/<package>/<unit>/fingerprint/`.
 fn bust(exe: &Path, libs: &[String]) {
     let bin = exe.file_stem().unwrap_or_default().to_string_lossy();
     let mut marks = vec![format!("bin-{bin}")];
     marks.extend(libs.iter().map(|l| format!("lib-{l}")));
-    for e in std::fs::read_dir(exe.with_file_name(".fingerprint")).into_iter().flatten().flatten() {
-        if marks.iter().any(|m| e.path().join(m).is_file()) {
-            let _ = std::fs::remove_dir_all(e.path());
+    let dirs = |p: &Path| std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| e.path()).collect::<Vec<_>>();
+    let profile = exe.parent().unwrap_or(Path::new("."));
+    let units = dirs(&profile.join("build")).into_iter().flat_map(|p| dirs(&p)).map(|u| u.join("fingerprint"));
+    for fp in dirs(&profile.join(".fingerprint")).into_iter().chain(units) {
+        if marks.iter().any(|m| fp.join(m).is_file()) {
+            let _ = std::fs::remove_dir_all(fp);
         }
     }
 }
@@ -3204,6 +3208,16 @@ mod tests {
         assert!(!fp.join("my-app-1").exists(), "the binary's, named as cargo names it (not my_app)");
         assert!(!fp.join("dep-2").exists());
         assert!(fp.join("other-3").exists(), "others' kept");
+        // Cargo 1.100's layout: each unit's fingerprint in its own folder.
+        let unit = |pkg: &str, mark: &str| {
+            let fp = d.path().join("build").join(pkg).join("0123").join("fingerprint");
+            std::fs::create_dir_all(&fp).unwrap();
+            std::fs::write(fp.join(mark), "").unwrap();
+            fp
+        };
+        let (app, dep, other) = (unit("my-app", "bin-my-app"), unit("dep", "lib-dep"), unit("other", "lib-other"));
+        bust(&d.path().join(exe_name("my-app")), &["dep".into()]);
+        assert!(!app.exists() && !dep.exists() && other.exists(), "the same, in the new layout");
     }
 
     #[test]

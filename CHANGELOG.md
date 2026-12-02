@@ -23,6 +23,12 @@ version may break things.
   machine (its link task started past the 1 s waited for): `connect`
   now waits up to 10 s, returning as soon as the link is up.
 
+- `ax dev`'s hot-patch with cargo 1.100, whose build folder keeps each
+  unit's fingerprint in `build/<package>/<unit>/fingerprint` (no
+  `.fingerprint`): the patched library's and binary's fingerprints were
+  not found, and cargo could trust a patch's build as its own. Both
+  layouts are read.
+
 ## [0.6.1] - 2026-12-01
 
 A fix release from 0.6.0's first run on GitHub's runners: `ax dev`'s

@@ -364,9 +364,11 @@ fn a_running_app_takes_patches_of_its_crate_and_of_a_library() {
     }
 
     // The library's rlib is the patch's: cargo builds it again next time.
-    let fingerprints = fat.exe.with_file_name(".fingerprint");
-    let lib_fresh =
-        std::fs::read_dir(&fingerprints).unwrap().flatten().any(|e| e.path().join("lib-fixture_lib").is_file());
+    // Cargo's layout before 1.100, then its own: either has no fingerprint left.
+    let dirs = |p: std::path::PathBuf| std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| e.path());
+    let old = dirs(fat.exe.with_file_name(".fingerprint"));
+    let new = dirs(fat.exe.with_file_name("build")).flat_map(dirs).map(|u| u.join("fingerprint"));
+    let lib_fresh = old.chain(new).any(|f| f.join("lib-fixture_lib").is_file());
     assert!(!lib_fresh, "the patched library's fingerprint is left for cargo to trust");
 
     // The next start's build brought up to date behind the running app (at
@@ -389,11 +391,12 @@ fn a_running_app_takes_patches_of_its_crate_and_of_a_library() {
 
     // The app crate's temporary bitcode, objects (macOS keeps those: its
     // debug info) and rustc's folders (`-Csave-temps`) are gone once linked.
-    let deps = fat.exe.with_file_name("deps");
-    let temps: Vec<_> = std::fs::read_dir(&deps)
-        .unwrap()
-        .flatten()
-        .map(|e| e.file_name().to_string_lossy().into_owned())
+    // In `deps`, or (cargo 1.100's layout) each unit's `out`.
+    let outs = dirs(fat.exe.with_file_name("build")).flat_map(dirs).map(|u| u.join("out"));
+    let temps: Vec<_> = std::iter::once(fat.exe.with_file_name("deps"))
+        .chain(outs)
+        .flat_map(dirs)
+        .map(|p| p.file_name().unwrap_or_default().to_string_lossy().into_owned())
         .filter(|n| {
             let app = n.starts_with("fixture_app-") && n.contains(".rcgu.");
             (app && !(cfg!(target_os = "macos") && n.ends_with(".rcgu.o"))) || (n.starts_with("rmeta") && n.len() == 11)
