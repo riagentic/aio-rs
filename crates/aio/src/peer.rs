@@ -183,3 +183,20 @@ pub async fn blob(link: &crate::sync::Link, id: &str, start: u64, end: u64) -> s
     .await
     .map_err(Error::other)?
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Never run: it only has to compile, as an app awaiting a call in a
+    /// `Send` future (a cell method, `tokio::spawn`) needs.
+    #[test]
+    fn calls_are_send() {
+        fn send<T: Send>(_: T) {}
+        let _ = |p: &Peer| {
+            send(p.call("c", "m", serde_json::json!([])));
+            send(p.describe("c"));
+            send(p.describe_all());
+        };
+    }
+}

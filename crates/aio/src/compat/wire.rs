@@ -906,7 +906,7 @@ impl AioLink {
         args: Value,
         wait: Option<std::time::Duration>,
     ) -> crate::Result<Value> {
-        self.act(cell, method, args, wait, None).await
+        self.act(cell, method, args, wait, None::<fn(Value)>).await
     }
 
     /// Call a method that streams (aio's `peer().stream()`, `emitChunk`;
@@ -920,9 +920,9 @@ impl AioLink {
         method: &str,
         args: Value,
         wait: Option<std::time::Duration>,
-        mut on_part: impl FnMut(Value),
+        on_part: impl FnMut(Value),
     ) -> crate::Result<Value> {
-        self.act(cell, method, args, wait, Some(&mut on_part)).await
+        self.act(cell, method, args, wait, Some(on_part)).await
     }
 
     async fn act(
@@ -931,7 +931,7 @@ impl AioLink {
         method: &str,
         args: Value,
         wait: Option<std::time::Duration>,
-        mut on_part: Option<&mut dyn FnMut(Value)>,
+        mut on_part: Option<impl FnMut(Value)>,
     ) -> crate::Result<Value> {
         let gone = |e: std::io::Error| {
             crate::Rejected::lost(format!("{cell}.{method}: the link dropped ({e}); it may have run"))

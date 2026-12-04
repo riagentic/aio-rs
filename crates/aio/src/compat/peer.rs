@@ -265,6 +265,25 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// Never run: it only has to compile, as an app awaiting a call in a
+    /// `Send` future (a cell method, `tokio::spawn`) needs.
+    #[test]
+    fn calls_are_send() {
+        fn send<T: Send>(_: T) {}
+        let _ = |p: &AioPeer, l: &mut AioLink| {
+            send(p.link());
+            send(p.call("c", "m", json!([])));
+            send(p.call_for("c", "m", json!([]), None));
+            send(p.stream("c", "m", json!([]), None, |_| {}));
+            send(l.subscribe(&["c"]));
+            send(l.changed());
+            send(l.call("c", "m", json!([])));
+            send(l.call_for("c", "m", json!([]), None));
+            send(l.stream("c", "m", json!([]), None, |_| {}));
+            send(l.run("ns", "f", json!([])));
+        };
+    }
+
     #[test]
     fn the_mac_is_aios() {
         // aio's `tag()` (server/peer-proof.ts), run in deno on these inputs.

@@ -7,6 +7,14 @@ version may break things.
 
 ## [Unreleased]
 
+### Fixed
+
+- `AioLink::call`, `call_for` and `stream`, and `AioPeer`'s, returned a
+  future that wasn't `Send` (it held its streamed pieces' callback as a
+  `dyn FnMut` across its awaits), so an app couldn't await one in a cell
+  method or `tokio::spawn`, only on a thread of its own. They are `Send`
+  now (`stream` when its `on_part` is).
+
 ## [0.6.3] - 2026-12-02
 
 A fix release from 0.6.2's run on GitHub's Windows runner: a store's fold
