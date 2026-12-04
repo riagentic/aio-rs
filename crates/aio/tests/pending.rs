@@ -67,3 +67,52 @@ async fn a_count_per_method_and_for_the_cell_told_to_watchers_and_released_on_re
     assert_eq!(h.state().done, 3);
     assert_eq!(seen.lock().unwrap().last(), Some(&0), "and the watcher saw it fall");
 }
+
+#[cell]
+pub struct Echo {
+    pub n: u32,
+}
+
+async fn one() -> u32 {
+    1
+}
+
+#[methods]
+impl Echo {
+    pub async fn fetch(&mut self) -> Result<u32> {
+        let n: u32 = one().await;
+        Ok(n)
+    }
+
+    pub fn bump(&mut self) {
+        self.n += 1;
+    }
+}
+
+/// A watcher may use its cell (read it, count, call it): told as a call
+/// ends, it never runs inside that call's commit.
+#[test]
+fn a_watcher_may_read_count_and_call_its_cell() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    // A thread of its own: a watcher stuck in a commit fails the test, never hangs it.
+    std::thread::spawn(move || {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let h = Handle::<Echo>::memory();
+        let seen = Arc::new(Mutex::new(vec![]));
+        let (s, h2) = (seen.clone(), h.clone());
+        h.on_pending(move || {
+            let n = h2.pending(Some("fetch"));
+            if n == 0 {
+                h2.bump().unwrap();
+            }
+            s.lock().unwrap().push((n, h2.state().n));
+        });
+        let r = rt.block_on(async { h.fetch().unwrap().await });
+        _ = tx.send((r, h.pending(None), h.state().n, seen.lock().unwrap().clone()));
+    });
+    let (r, pending, n, seen) =
+        rx.recv_timeout(std::time::Duration::from_secs(10)).expect("a watcher that uses its cell got stuck");
+    assert_eq!((r, pending), (Ok(1), 0), "answered and counted out");
+    // Its start may be told once it already ended: then it calls again.
+    assert!(n >= 1 && seen.last().is_some_and(|&(p, m)| p == 0 && m >= 1), "it saw the end and called its cell");
+}

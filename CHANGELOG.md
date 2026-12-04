@@ -41,6 +41,11 @@ version may break things.
   body (0.2: a body runs once) is not found: it is also how a value is
   read once on purpose; the dev build's `[hint]` names each place
   ([migration](docs/migration/README.md#a-body-runs-once)).
+- An async method's caller could have its answer, or hear it was
+  aborted, before the call left `Handle::pending`: read at once on
+  another thread, `pending` still counted it (seen on GitHub's Windows
+  runner). Its effect now leaves the calls in flight just before its end
+  is sent.
 
 ## [0.6.3] - 2026-12-02
 

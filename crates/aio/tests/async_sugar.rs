@@ -631,6 +631,23 @@ mod modes {
         assert_eq!(h.pending(Some("chat")), 0);
     }
 
+    /// Its caller has the answer only once the call left `pending`: on
+    /// another thread, a caller that read it at once saw the call counted.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_answered_or_aborted_call_is_no_longer_pending() {
+        let h = Handle::<Broker>::memory();
+        for _ in 0..200 {
+            assert_eq!(h.chat("x".into(), 0).unwrap().await, Ok("hits for x".into()));
+            assert_eq!(h.pending(Some("chat")), 0, "answered");
+        }
+        for _ in 0..50 {
+            let c = h.chat("y".into(), 5_000).unwrap();
+            h.stop().unwrap();
+            assert!(tokio::time::timeout(Duration::from_secs(2), c).await.unwrap().is_err());
+            assert_eq!(h.pending(Some("chat")), 0, "aborted");
+        }
+    }
+
     #[test]
     fn interleaved_parallel_calls_replay_exactly() {
         let d = tempfile::tempdir().unwrap();

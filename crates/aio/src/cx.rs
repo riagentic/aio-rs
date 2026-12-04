@@ -234,6 +234,8 @@ impl Cx {
     /// An async method's part goes on after `effect` (its await).
     #[doc(hidden)]
     pub fn then<T: crate::Cell>(&self, effect: crate::Effect<T>) {
+        #[cfg(not(target_arch = "wasm32"))]
+        let effect = crate::Effect { reply: self.reply(), ..effect };
         let mut es = self.effects.borrow_mut();
         self.then.set(Some(es.len()));
         es.push(effect.asked());

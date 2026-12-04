@@ -153,6 +153,9 @@ struct Shown {
     changed: bool,
     acting: Vec<crate::Acted>,
     wake: bool,
+    /// The async calls it ended, answered once its locks are let go: the
+    /// `on_pending` watchers their ends tell may use the cell.
+    answered: Vec<(crate::answer::Reply, Value)>,
 }
 
 /// Calls a cell by name, as a schedule of another cell fires it.
@@ -770,7 +773,7 @@ impl Raw {
         let telling = Telling::new();
         // In the file's turn: never a joint commit's state before it commits.
         let hold = self.inner.file.call();
-        let (started, done, changed, acting) = {
+        let (started, done, changed, acting, answered) = {
             // Another thread's commit may take these first: whoever takes
             // them sends and starts them before the next taker, so events
             // and queued effects keep commit order.
@@ -794,6 +797,7 @@ impl Raw {
                 events.into_iter().for_each(|e| _ = tx.send(e));
             }
             let started = !effects.is_empty();
+            let mut answered = vec![];
             #[cfg(feature = "testing")]
             let mut asked = vec![];
             #[cfg(feature = "testing")]
@@ -828,7 +832,7 @@ impl Raw {
                                 self.say(*t)
                             }
                             Err(e) => match e.downcast::<crate::answer::Answered>() {
-                                Ok(a) => self.answer(*a),
+                                Ok(a) => answered.extend(self.answer(*a)),
                                 #[cfg(feature = "testing")]
                                 Err(e) if e.is::<crate::Plan>() => {
                                     note(crate::testing::AskedFor::Schedule(*e.downcast().expect("a plan")))
@@ -844,15 +848,15 @@ impl Raw {
                 static STAMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
                 *lock(&self.inner.last_held) = (STAMP.fetch_add(1, Ordering::Relaxed) + 1, asked);
             }
-            (started, done, changed, acting)
+            (started, done, changed, acting, answered)
         };
         drop(hold);
-        Shown { telling, started, done, changed, acting, wake }
+        Shown { telling, started, done, changed, acting, wake, answered }
     }
 
     fn tell_committed(&self, s: Shown) {
         let k = self.inner.kind;
-        let Shown { telling, started, done, changed, acting, wake } = s;
+        let Shown { telling, started, done, changed, acting, wake, answered } = s;
         // A call that changed nothing (a cursor already at the end) tells nobody.
         if changed {
             self.inner.in_order.tell(|| tell_all(&self.inner.listeners, &self.state()));
@@ -865,6 +869,7 @@ impl Raw {
         if started {
             tell(&self.inner);
         }
+        answered.into_iter().for_each(|(r, v)| r.send(Ok(v)));
         if wake {
             self.inner.wake.notify_one();
         }
@@ -1033,15 +1038,27 @@ impl Raw {
         };
         let id = self.inner.ran.fetch_add(1, Ordering::Relaxed);
         let counted = crate::effect::Running::new(format!("effect {}.{}", k.id, e.key));
-        let end = Ended { inner: self.inner.clone(), key: e.key.clone(), id, _next: next, _running: counted };
+        let end = Arc::new(Mutex::new(Some(Ended {
+            inner: self.inner.clone(),
+            key: e.key.clone(),
+            id,
+            _next: next,
+            _running: counted,
+        })));
+        // It ends as its call answers, before the caller hears: one that has
+        // its answer never counts it in `pending`.
+        if let Some(r) = &e.reply {
+            let end = Arc::downgrade(&end);
+            r.on_end(move || drop(end.upgrade().and_then(|e| lock(&e).take())));
+        }
         let (h, timeout) = (self.by(By::Effect(e.key.clone())), e.timeout);
         let me = self.clone();
-        let (mut run, key) = ((e.run)(h), e.key.clone());
+        let (mut run, key, name) = ((e.run)(h), e.key.clone(), e.key.clone());
         // Each step timed against the effect budget (`perf`).
         let fut = std::future::poll_fn(move |cx| crate::perf::step(k.id, &key, || run.as_mut().poll(cx)));
         let waiting = after.is_some().then(crate::vitals::Waiting::new);
         let task = rt.spawn(async move {
-            let end = end;
+            let _end = end;
             if let Some(rx) = after {
                 // The one before ended (or was aborted): its turn is over.
                 _ = rx.await;
@@ -1050,7 +1067,7 @@ impl Raw {
             let Some(d) = timeout else { return fut.await };
             let mut run = Box::pin(tokio::time::timeout(d, fut));
             if run.as_mut().await.is_err() {
-                let msg = format!("{}: effect `{}` timed out after {d:?}", k.id, end.key);
+                let msg = format!("{}: effect `{name}` timed out after {d:?}", k.id);
                 eprintln!("WARN  [aio] {msg}");
                 me.problem("effect:timeout", &msg);
                 // Its call, if it waits, hears why (aio's EFFECT_TIMEOUT).
@@ -1061,15 +1078,14 @@ impl Raw {
         running.entry(e.key).or_default().push((id, task.abort_handle()));
     }
 
-    /// An async call ended and committed: tell its caller, and keep a
-    /// `#[ttl]` answer for its key.
-    fn answer(&self, a: crate::answer::Answered) {
-        if let Some(r) = &a.reply {
-            r.send(Ok(a.value.clone()));
+    /// An async call ended and committed: keep a `#[ttl]` answer for its
+    /// key; its caller is told what it returns ([`Self::tell_committed`]).
+    fn answer(&self, a: crate::answer::Answered) -> Option<(crate::answer::Reply, Value)> {
+        if let Some((key, ms)) = a.ttl {
+            let now = lock(&self.inner.store).now();
+            lock(&self.inner.answered).keep(key, now, ms, a.value.clone());
         }
-        let Some((key, ms)) = a.ttl else { return };
-        let now = lock(&self.inner.store).now();
-        lock(&self.inner.answered).keep(key, now, ms, a.value);
+        a.reply.map(|r| (r, a.value))
     }
 
     /// This call's answer, when one within its ttl has it: it needn't run again.
@@ -1665,8 +1681,9 @@ fn fire_on(cell: &str, dir: Option<&Dir>, due: Vec<crate::Due>) -> Vec<(By, Stri
 }
 
 /// Held by an effect's task and dropped when it ends, however it ends (a
-/// panic or an abort drops it too): takes it off `running`, lets the next
-/// queued one start, and tells `done` and `shutdown`.
+/// panic or an abort drops it too), or just before its call's end is sent:
+/// takes it off `running`, lets the next queued one start, and tells `done`
+/// and `shutdown`.
 struct Ended {
     inner: Arc<Inner>,
     key: String,

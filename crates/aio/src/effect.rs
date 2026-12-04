@@ -584,8 +584,11 @@ pub struct Effect<T: Cell> {
     pub(crate) timeout: Option<Duration>,
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) run: Run,
+    /// The async call it awaits for, if any (`Cx::then`).
     #[cfg(not(target_arch = "wasm32"))]
-    cell: std::marker::PhantomData<T>,
+    pub(crate) reply: Option<crate::answer::Reply>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) cell: std::marker::PhantomData<T>,
     #[cfg(target_arch = "wasm32")]
     pub(crate) run: Run<T>,
 }
@@ -599,6 +602,7 @@ pub(crate) struct Erased {
     pub mode: Mode,
     pub timeout: Option<Duration>,
     pub run: Run,
+    pub reply: Option<crate::answer::Reply>,
 }
 
 impl<T: Cell> Effect<T> {
@@ -619,6 +623,8 @@ impl<T: Cell> Effect<T> {
             timeout: None,
             run,
             #[cfg(not(target_arch = "wasm32"))]
+            reply: None,
+            #[cfg(not(target_arch = "wasm32"))]
             cell: std::marker::PhantomData,
         }
     }
@@ -632,6 +638,7 @@ impl<T: Cell> Effect<T> {
             mode: self.mode,
             timeout: self.timeout,
             run: self.run,
+            reply: self.reply,
         };
         #[cfg(target_arch = "wasm32")]
         let me = self;

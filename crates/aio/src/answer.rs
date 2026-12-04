@@ -30,6 +30,9 @@ pub(crate) struct Slot {
     to: Mutex<Vec<Tx>>,
     /// Run once the call is gone (a transaction's end, [`Reply::on_drop`]).
     gone: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// Run just before its end is sent: its effect leaves the calls in
+    /// flight first, so a caller that has its answer never counts it.
+    ends: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// Where its pieces go, when its caller asked for them ([`Pieces`]),
     /// until it ends.
     parts: Mutex<Option<Pieces>>,
@@ -100,6 +103,15 @@ pub(crate) fn cut_off(why: Rejected, f: impl FnOnce()) {
     CUT.set(None);
 }
 
+impl Slot {
+    fn end(&self) {
+        let f = self.ends.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Some(f) = f {
+            f();
+        }
+    }
+}
+
 impl Drop for Slot {
     fn drop(&mut self) {
         if let Some(f) = self.gone.get_mut().unwrap_or_else(|e| e.into_inner()).take() {
@@ -118,6 +130,7 @@ impl Drop for Slot {
             );
             Rejected::coded(crate::Code::DispatchAborted, why)
         });
+        self.end();
         for tx in std::mem::take(&mut *self.to.lock().unwrap_or_else(|e| e.into_inner())) {
             _ = tx.send(Err(why.clone()));
         }
@@ -132,6 +145,7 @@ impl Reply {
                 method: method.into(),
                 to: Mutex::new(vec![tx]),
                 gone: Mutex::default(),
+                ends: Mutex::default(),
                 parts: Mutex::default(),
                 panicked: Default::default(),
             })),
@@ -153,6 +167,12 @@ impl Reply {
     /// or its await was aborted or cut off).
     pub(crate) fn on_drop(&self, f: impl FnOnce() + Send + 'static) {
         *self.0.gone.lock().unwrap_or_else(|e| e.into_inner()) = Some(Box::new(f));
+    }
+
+    /// Run `f` just before its end is sent (replacing the one before: the
+    /// effect awaiting for it now).
+    pub(crate) fn on_end(&self, f: impl FnOnce() + Send + 'static) {
+        *self.0.ends.lock().unwrap_or_else(|e| e.into_inner()) = Some(Box::new(f));
     }
 
     /// Its pieces go to `parts` (its caller streams it).
@@ -185,6 +205,7 @@ impl Reply {
     /// pieces end first: none comes after the answer.
     pub(crate) fn send(&self, r: Result<Value>) {
         self.0.parts.lock().unwrap_or_else(|e| e.into_inner()).take();
+        self.0.end();
         for tx in std::mem::take(&mut *self.0.to.lock().unwrap_or_else(|e| e.into_inner())) {
             _ = tx.send(r.clone());
         }
