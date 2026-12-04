@@ -18,6 +18,12 @@ version may break things.
   changed" and put the Cargo.toml files back, but not a Cargo.lock cargo
   had already written. Cargo.lock is put back too.
 
+- `ax pin <version>` of an app that took aio-rs from a checkout (a
+  `path` dependency) failed: `cargo update -p aio-rs` matched nothing,
+  the lock's checkout crates no longer named in Cargo.toml. Moved off a
+  checkout, Cargo.lock now takes what is new (`cargo update
+  --workspace`), the rest kept.
+
 ## [0.6.3] - 2026-12-02
 
 A fix release from 0.6.2's run on GitHub's Windows runner: a store's fold

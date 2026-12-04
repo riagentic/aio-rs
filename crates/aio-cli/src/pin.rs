@@ -1028,20 +1028,29 @@ pub(crate) fn rust_files(root: &Path) -> Vec<std::path::PathBuf> {
     out
 }
 
-/// Cargo.lock after `ax pin` moved aio-rs: only the aio-rs crates
-/// re-resolved (`cargo update -p`); offline, from what cargo has (a
-/// release or checkout it built before), said; a tag or branch that isn't
-/// there fails here.
-pub fn relock(root: &Path, to: &Aio) -> Result<Option<String>, String> {
-    let lock = std::fs::read_to_string(root.join("Cargo.lock")).ok();
-    let mut names: Vec<String> = lock.as_deref().map(locked).unwrap_or_default().into_iter().map(|l| l.name).collect();
+/// How cargo re-resolves Cargo.lock `lock` after `ax pin` moved aio-rs
+/// (pure): only the aio-rs crates (`update -p`); a checkout's crates,
+/// which `-p` can't name once Cargo.toml no longer does, by what is new
+/// (`update --workspace`); no lock, a new one.
+pub fn relock_args(lock: Option<&str>) -> Vec<String> {
+    let Some(lock) = lock else { return vec!["generate-lockfile".into()] };
+    let mut names: Vec<String> =
+        locked(lock).into_iter().filter(|l| !matches!(l.src, Src::Path(_))).map(|l| l.name).collect();
     names.dedup();
+    match names.is_empty() {
+        true => vec!["update".into(), "--workspace".into()],
+        false => std::iter::once("update".into()).chain(names.into_iter().flat_map(|n| ["-p".into(), n])).collect(),
+    }
+}
+
+/// Cargo.lock after `ax pin` moved aio-rs ([`relock_args`]); offline,
+/// from what cargo has (a release or checkout it built before), said; a
+/// tag or branch that isn't there fails here.
+pub fn relock(root: &Path, to: &Aio) -> Result<Option<String>, String> {
+    let args = relock_args(std::fs::read_to_string(root.join("Cargo.lock")).ok().as_deref());
     let cargo = |offline: bool| {
         let mut c = std::process::Command::new("cargo");
-        match &lock {
-            Some(_) => _ = c.args(["update", "--quiet"]).args(names.iter().flat_map(|n| ["-p", n])),
-            None => _ = c.args(["generate-lockfile", "--quiet"]),
-        }
+        c.args(&args).arg("--quiet");
         if offline {
             c.arg("--offline");
         }
@@ -1169,6 +1178,13 @@ version = "0.1.0"
         assert_eq!(l[0].commit.as_deref(), Some("ab0cadaf226da601cd4f2745f80125d9fa64182d"));
         let path = locked("[[package]]\nname = \"aio-rs\"\nversion = \"0.2.0\"\n");
         assert_eq!(path[0].src, Src::Path(String::new()));
+        assert_eq!(relock_args(Some(LOCK)), ["update", "-p", "aio-rs", "-p", "aio-rs-shell"]);
+        // Moved off a checkout: `-p aio-rs` matches nothing cargo still has.
+        assert_eq!(
+            relock_args(Some("[[package]]\nname = \"aio-rs\"\nversion = \"0.2.0\"\n")),
+            ["update", "--workspace"]
+        );
+        assert_eq!(relock_args(None), ["generate-lockfile"]);
         let reg = locked(
             "[[package]]\nname = \"aio-rs\"\nversion = \"0.2.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
         );
