@@ -14,6 +14,9 @@ version may break things.
   `dyn FnMut` across its awaits), so an app couldn't await one in a cell
   method or `tokio::spawn`, only on a thread of its own. They are `Send`
   now (`stream` when its `on_part` is).
+- `ax pin`, when cargo couldn't resolve the move: it said "nothing
+  changed" and put the Cargo.toml files back, but not a Cargo.lock cargo
+  had already written. Cargo.lock is put back too.
 
 ## [0.6.3] - 2026-12-02
 

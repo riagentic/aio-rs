@@ -510,12 +510,19 @@ pub fn pin(
     let write = |f: &Path, t: &str| {
         aio::paths::write_atomic(f, t.as_bytes(), false).map_err(|e| format!("{}: {e}", f.display()))
     };
+    let undo = || {
+        for (f, _, old, _) in &was {
+            _ = write(f, old);
+        }
+        match &lock_was {
+            Some(l) => _ = write(&root.join("Cargo.lock"), l),
+            None => _ = std::fs::remove_file(root.join("Cargo.lock")),
+        }
+    };
     let note = match was.iter().try_for_each(|(f, _, _, new)| write(f, new)).and_then(|()| relock(root, to)) {
         Ok(n) => n,
         Err(e) => {
-            for (f, _, old, _) in &was {
-                _ = write(f, old);
-            }
+            undo();
             return Err(format!("{e}\nnothing changed"));
         }
     };
@@ -560,13 +567,7 @@ pub fn pin(
     let moved: Vec<_> = rewritten.iter().map(|r| file_item(r)).collect();
     gone.retain(|g| !moved.contains(&file_item(g)));
     if !gone.is_empty() && !force {
-        for (f, _, old, _) in &was {
-            _ = write(f, old);
-        }
-        match &lock_was {
-            Some(l) => _ = write(&root.join("Cargo.lock"), l),
-            None => _ = std::fs::remove_file(root.join("Cargo.lock")),
-        }
+        undo();
         return Err(format!(
             "{to} removed what the app uses:\n{}{}\nnothing changed: move those first, or --force (cargo check then names each)",
             gone.join("\n"),
@@ -1498,19 +1499,15 @@ version = "0.1.0"
         assert_eq!(j["recordedIn"], json!(["Cargo.toml", "app/Cargo.toml"]));
         // Cargo refuses the move (no such tag, no network): every file as it was.
         let before = std::fs::read_to_string(root.join("app/Cargo.toml")).unwrap();
-        let e = pin(
-            &root,
-            "x",
-            &Aio::Branch("gone".into()),
-            None,
-            |_, _| Err("no branch gone".into()),
-            no_api,
-            false,
-            false,
-        )
-        .unwrap_err();
+        std::fs::write(root.join("Cargo.lock"), "the lock\n").unwrap();
+        let half = |r: &Path, _: &Aio| {
+            std::fs::write(r.join("Cargo.lock"), "half written\n").unwrap();
+            Err("no branch gone".to_string())
+        };
+        let e = pin(&root, "x", &Aio::Branch("gone".into()), None, half, no_api, false, false).unwrap_err();
         assert_eq!(e, "no branch gone\nnothing changed");
         assert_eq!(std::fs::read_to_string(root.join("app/Cargo.toml")).unwrap(), before);
+        assert_eq!(std::fs::read_to_string(root.join("Cargo.lock")).unwrap(), "the lock\n", "Cargo.lock too");
         // An app's other crates are its own: a dot folder or build output is never read.
         std::fs::create_dir_all(root.join("target/x")).unwrap();
         std::fs::write(root.join("target/x/Cargo.toml"), r#"a = { package = "aio-rs", path = "/p" }"#).unwrap();
