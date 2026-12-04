@@ -35,7 +35,9 @@ version may break things.
   `view: None`), `scroll_to(true)` / `scroll_to(false)` (0.5:
   `ScrollBehavior::Smooth` / `Instant`) and a number of ms given to
   `TestCells`' `advance`, `settle_for` and `budget` (0.5:
-  `Duration::from_millis(ms)`; `advance(-ms)` a TODO, `rewind`).
+  `Duration::from_millis(ms)`; `advance(-ms)` a TODO, `rewind`), and leave
+  a TODO above an `rsx!` `main` without `class: "container"` (0.5: a bare
+  `main` lost the theme's centred column).
 
 ## [0.6.3] - 2026-12-02
 

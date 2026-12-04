@@ -54,6 +54,9 @@ pub enum Fix {
     /// file that names the method's type (another type's method takes
     /// the number); a negative one is a TODO.
     Ms,
+    /// No rewrite: a TODO above each `rsx!` element `item` whose `class`
+    /// doesn't name this one.
+    Class(&'static str),
 }
 
 /// Every release with breaks, oldest first.
@@ -140,6 +143,11 @@ pub const RELEASES: &[Release] = &[
                 item: "aio::testing::TestCells::budget",
                 fix: Fix::Ms,
                 note: "`TestCells::budget` takes a `Duration`",
+            },
+            Break {
+                item: "main",
+                fix: Fix::Class("container"),
+                note: "a bare `main` is no longer the kit theme's centred, padded column: `class: \"container\"` keeps it",
             },
         ],
     },
@@ -301,6 +309,7 @@ fn rewrite_in(
         f.paths_of(r, b, &mut out);
         match b.fix {
             Fix::Arg(_) | Fix::Ms => f.methods_of(r, b, &mut out),
+            Fix::Class(class) => f.elements_of(r, b, class, &mut out),
             _ => {}
         }
         if let Fix::Reader = b.fix {
@@ -1441,6 +1450,42 @@ impl<'a> Scan<'a> {
             }
         }
     }
+
+    /// A TODO above each `rsx!` element `b.item` (`main { .. }`) whose own
+    /// `class` doesn't name `class`.
+    fn elements_of(&self, r: &Release, b: &'static Break, class: &str, out: &mut Out) {
+        let rsx: Vec<(usize, usize)> = (2..self.toks.len())
+            .filter(|&o| self.punct(o - 1, '!') && self.ident(o - 2) == Some("rsx"))
+            .filter_map(|o| Some((o, *self.close.get(&o)?)))
+            .collect();
+        for i in 1..self.toks.len() {
+            let element = self.ident(i) == Some(b.item)
+                && !self.punct(i - 1, ':')
+                && matches!(self.toks.get(i + 1).map(|t| &t.tok), Some(Tok::Open(Delimiter::Brace)))
+                && rsx.iter().any(|&(o, c)| o < i && i < c);
+            if !element {
+                continue;
+            }
+            let mut depth = 0;
+            let has = (i + 2..self.close[&(i + 1)]).any(|j| {
+                match self.toks[j].tok {
+                    Tok::Open(_) => depth += 1,
+                    Tok::Close(_) => depth -= 1,
+                    _ => {}
+                }
+                depth == 0
+                    && self.ident(j) == Some("class")
+                    && self.punct(j + 1, ':')
+                    && !self.colons(j + 1)
+                    && self.toks.get(j + 2).is_some_and(|t| {
+                        t.tok == Tok::Lit && self.text[t.at..t.end].split(['"', ' ']).any(|w| w == class)
+                    })
+            });
+            if !has {
+                self.todo(out, self.toks[i].at, r, b, b.note, self.line(self.toks[i].at));
+            }
+        }
+    }
 }
 
 /// `use` at `v[i]` starts a `use` item (not `impl Trait + use<..>`).
@@ -1905,5 +1950,18 @@ mod tests {
         // Another type's `advance` takes the number: a file that never names `TestCells`.
         let buf = "fn f(b: &mut Bytes) {\n    b.advance(4);\n}\n";
         assert_eq!(moved(buf, "0.4.2", "0.5.0"), buf);
+    }
+
+    #[test]
+    fn a_bare_main_is_a_todo_line() {
+        let line = "// TODO(aio-rs 0.5.0): a bare `main` is no longer the kit theme's centred, padded column: `class: \"container\"` keeps it (https://github.com/riagentic/aio-rs/blob/main/docs/migration/0.4-to-0.5.md)";
+        let t = "fn main() {\n    let main = 1;\n    rsx! {\n        main { div { class: \"container\" } }\n        main { class: \"app container\", \"x\" }\n    };\n}\n";
+        assert_eq!(
+            moved(t, "0.4.2", "0.5.0"),
+            format!(
+                "fn main() {{\n    let main = 1;\n    rsx! {{\n        {line}\n        main {{ div {{ class: \"container\" }} }}\n        main {{ class: \"app container\", \"x\" }}\n    }};\n}}\n"
+            )
+        );
+        assert!(between("0.5.0", None).iter().all(|(r, _)| r.version != "0.5.0"), "a move from 0.5 says nothing of it");
     }
 }
