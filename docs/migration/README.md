@@ -1067,7 +1067,10 @@ A state read at the top of the body still compiles: it shows the value
 as the view mounted and never changes. Read state where it is shown
 (`"{n}"`, `.get()` inside `rsx!`) or in a `memo`; keep `once` for
 one-time setup and `effect` / `watch` for work that follows state
-([views](../ui/views.md#common-mistakes)).
+([views](../ui/views.md#common-mistakes)). Neither the compiler nor `ax
+lint --from` / `ax pin` finds such a read (a value read once on purpose,
+a signal's first value, looks the same); run the app under `ax dev`: its
+log's `[hint]` line names each body that reads a whole cell.
 
 ### The test kit is a dev-dependency in 0.2
 

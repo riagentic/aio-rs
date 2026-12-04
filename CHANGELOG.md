@@ -37,7 +37,10 @@ version may break things.
   `TestCells`' `advance`, `settle_for` and `budget` (0.5:
   `Duration::from_millis(ms)`; `advance(-ms)` a TODO, `rewind`), and leave
   a TODO above an `rsx!` `main` without `class: "container"` (0.5: a bare
-  `main` lost the theme's centred column).
+  `main` lost the theme's centred column). A state read at the top of a
+  body (0.2: a body runs once) is not found: it is also how a value is
+  read once on purpose; the dev build's `[hint]` names each place
+  ([migration](docs/migration/README.md#a-body-runs-once)).
 
 ## [0.6.3] - 2026-12-02
 
