@@ -24,6 +24,12 @@ version may break things.
   checkout, Cargo.lock now takes what is new (`cargo update
   --workspace`), the rest kept.
 
+- `ax pin` of an app in a workspace whose crates take aio-rs from its
+  `[workspace.dependencies]` (`aio.workspace = true`) said "no aio-rs
+  dependency": it read the app's folder alone. It now reads and moves the
+  workspace's Cargo.toml files and Cargo.lock; so does `ax lint --from`'s
+  pin.
+
 ## [0.6.3] - 2026-12-02
 
 A fix release from 0.6.2's run on GitHub's Windows runner: a store's fold

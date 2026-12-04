@@ -1084,6 +1084,18 @@ pub fn root_of(word: Option<&str>) -> Result<std::path::PathBuf, String> {
     }
 }
 
+/// The workspace the app at `app` is in: the nearest folder at or above it
+/// whose Cargo.toml has a `[workspace]` (its `[workspace.dependencies]`
+/// and its Cargo.lock are the app's), else the app's.
+pub fn workspace_root(app: &Path) -> std::path::PathBuf {
+    let has = |d: &Path| {
+        std::fs::read_to_string(d.join("Cargo.toml")).is_ok_and(|t| {
+            t.lines().any(|l| l.trim_start().starts_with("[workspace]") || l.trim_start().starts_with("[workspace."))
+        })
+    };
+    app.ancestors().find(|d| has(d)).unwrap_or(app).to_path_buf()
+}
+
 /// `ax pin [app] [target] [--major]`.
 pub fn run(
     app: Option<&str>,
@@ -1091,7 +1103,7 @@ pub fn run(
     (cross, force): (bool, bool),
     json: bool,
 ) -> Result<String, String> {
-    let root = root_of(app)?;
+    let root = workspace_root(&root_of(app)?);
     let tags = || create::tags();
     let now = info(&root, tags)?;
     let Some(target) = target else {
@@ -1538,5 +1550,41 @@ version = "0.1.0"
                 .unwrap_err()
                 .contains("no aio-rs dependency")
         );
+    }
+
+    #[test]
+    fn an_app_in_a_workspace_moves_its_workspace_dependencies() {
+        let d = tempfile::tempdir().unwrap();
+        let ws = d.path();
+        let git = r#"git = "https://github.com/riagentic/aio-rs""#;
+        std::fs::write(
+            ws.join("Cargo.toml"),
+            format!(
+                "[workspace]\nmembers = [\"agent\", \"master\"]\n\n[workspace.dependencies]\naio = {{ package = \"aio-rs\", {git}, tag = \"v0.5.0\" }}\n"
+            ),
+        )
+        .unwrap();
+        for (app, dep) in
+            [("agent", "aio.workspace = true"), ("master", "aio = { workspace = true, features = [\"kit\"] }")]
+        {
+            std::fs::create_dir_all(ws.join(app)).unwrap();
+            std::fs::write(
+                ws.join(app).join("Cargo.toml"),
+                format!("[package]\nname = \"{app}\"\n\n[dependencies]\n{dep}\n"),
+            )
+            .unwrap();
+            std::fs::write(ws.join(app).join("aio.toml"), "").unwrap();
+        }
+        let root = workspace_root(&ws.join("agent"));
+        assert_eq!(root, ws);
+        let now = info(&root, || Err("x".into())).unwrap();
+        assert_eq!(now.pinned(), Some(&Src::Tag("v0.5.0".into())));
+        let no_lock = |_: &Path, _: &Aio| Ok(None);
+        let to = Aio::Tag("v0.6.0".into());
+        let said = pin(&root, "0.6.0", &to, now.pinned(), no_lock, no_api, false, false).unwrap();
+        assert!(said.contains("recorded in Cargo.toml\n"), "{said}");
+        assert!(std::fs::read_to_string(ws.join("Cargo.toml")).unwrap().contains(&format!("{git}, tag = \"v0.6.0\"")));
+        assert!(std::fs::read_to_string(ws.join("master/Cargo.toml")).unwrap().contains("aio = { workspace = true"));
+        assert_eq!(workspace_root(&ws.join("master/src")), ws, "from inside a member too");
     }
 }

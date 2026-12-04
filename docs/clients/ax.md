@@ -390,7 +390,7 @@ files that disagree, a `[patch]` that swaps aio-rs for another source
 behind the newest it is, and what to type next.
 
 With a version, every aio-rs dependency of every `Cargo.toml` (workspace
-dependencies too) moves there, and `Cargo.lock` follows (`cargo update -p`
+dependencies too; an app in a workspace: the workspace's) moves there, and `Cargo.lock` follows (`cargo update -p`
 for the aio-rs crates only; from a checkout, `--workspace`: what is new;
 offline, from what cargo has, said); a
 `[patch]` stays as it is; a move cargo can't resolve changes nothing:
