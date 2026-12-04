@@ -29,6 +29,13 @@ version may break things.
   dependency": it read the app's folder alone. It now reads and moves the
   workspace's Cargo.toml files and Cargo.lock; so does `ax lint --from`'s
   pin.
+- `ax lint --from` and `ax pin` rewrote only 0.6's breaks: an app moved
+  from 0.2, 0.3 or 0.4 met the older ones in `cargo check` or a failing
+  test. They now rewrite an `Opt { .. }` literal without `view` (0.3:
+  `view: None`), `scroll_to(true)` / `scroll_to(false)` (0.5:
+  `ScrollBehavior::Smooth` / `Instant`) and a number of ms given to
+  `TestCells`' `advance`, `settle_for` and `budget` (0.5:
+  `Duration::from_millis(ms)`; `advance(-ms)` a TODO, `rewind`).
 
 ## [0.6.3] - 2026-12-02
 

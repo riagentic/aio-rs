@@ -45,6 +45,15 @@ pub enum Fix {
     /// `client!(T, reader)`'s reader gives what derefs to the state's
     /// `Arc`: where an `Arc` is wanted, `Arc::clone(&reader())`.
     Reader,
+    /// A struct gained a field, `(name, value)`: a literal without it or
+    /// `..` names it. A pattern is left to the compiler.
+    Field(&'static str, &'static str),
+    /// A method's one argument, written as `old`, is `new`: `(old, new)` pairs.
+    Arg(&'static [(&'static str, &'static str)]),
+    /// A method's last argument, a number of ms, is a `Duration`, in a
+    /// file that names the method's type (another type's method takes
+    /// the number); a negative one is a TODO.
+    Ms,
 }
 
 /// Every release with breaks, oldest first.
@@ -93,6 +102,44 @@ pub const RELEASES: &[Release] = &[
                 item: "aio::fns::Caller",
                 fix: Fix::Path("aio::fns::Req"),
                 note: "`aio::fns::Caller` is `aio::fns::Req`: its user and role are `req.who` (`req.who.user()`, `req.who.role`), a Caller",
+            },
+        ],
+    },
+    Release {
+        version: "0.3.0",
+        page: "README",
+        breaks: &[Break {
+            item: "aio::kit::Opt",
+            fix: Fix::Field("view", "None"),
+            note: "`Opt` has `view` (what a radio shows beside it): a literal names it, `view: None`",
+        }],
+    },
+    Release {
+        version: "0.5.0",
+        page: "0.4-to-0.5",
+        breaks: &[
+            Break {
+                item: "aio::ui::prelude::MountedData::scroll_to",
+                fix: Fix::Arg(&[
+                    ("true", "aio::ui::prelude::ScrollBehavior::Smooth"),
+                    ("false", "aio::ui::prelude::ScrollBehavior::Instant"),
+                ]),
+                note: "`scroll_to` takes a `ScrollBehavior`: `Smooth` for `true`, `Instant` for `false`",
+            },
+            Break {
+                item: "aio::testing::TestCells::advance",
+                fix: Fix::Ms,
+                note: "`TestCells::advance` takes a `Duration`; a step back is `rewind(d)`",
+            },
+            Break {
+                item: "aio::testing::TestCells::settle_for",
+                fix: Fix::Ms,
+                note: "`TestCells::settle_for` takes a `Duration`",
+            },
+            Break {
+                item: "aio::testing::TestCells::budget",
+                fix: Fix::Ms,
+                note: "`TestCells::budget` takes a `Duration`",
             },
         ],
     },
@@ -252,6 +299,10 @@ fn rewrite_in(
     for &&(r, b) in &breaks {
         f.leaves_of(r, b, &mut out);
         f.paths_of(r, b, &mut out);
+        match b.fix {
+            Fix::Arg(_) | Fix::Ms => f.methods_of(r, b, &mut out),
+            _ => {}
+        }
         if let Fix::Reader = b.fix {
             let mut names = f.readers();
             names.extend(readers.iter().cloned());
@@ -961,6 +1012,7 @@ impl<'a> Scan<'a> {
                 Fix::Prop(old, new) if exact => self.prop(out, r, b, end, (old, new), line),
                 Fix::Unit if exact => self.unit(out, r, b, start, end, line),
                 Fix::Append(what) if exact => self.append(out, r, b, start, end, what, line),
+                Fix::Field(name, value) if exact => self.field(out, r, b, start, end, (name, value), line),
                 _ => {}
             }
         }
@@ -1242,6 +1294,153 @@ impl<'a> Scan<'a> {
         }
         out.changes.push(Change { line, item: b.item, version: r.version, done: true });
     }
+
+    /// The close of the group that holds token `i`.
+    fn holder(&self, i: usize) -> Option<usize> {
+        (0..i).rev().filter_map(|o| self.close.get(&o)).copied().find(|&c| c > i)
+    }
+
+    /// `Item { .. }`, a literal that names neither `name` nor `..`:
+    /// `name: value` after its last field. A type (`-> Item {`, `impl ..
+    /// for Item {`) is left alone, and so is a pattern: what follows it,
+    /// out of the groups and lists it ends, binds (`=`, `=>`, `|`, `:`,
+    /// `if`, `in`); the compiler names a pattern's missing `..`.
+    #[allow(clippy::too_many_arguments)]
+    fn field(
+        &self,
+        out: &mut Out,
+        r: &Release,
+        b: &'static Break,
+        start: usize,
+        at: usize,
+        (name, value): (&str, &str),
+        line: usize,
+    ) {
+        if !matches!(self.toks.get(at + 1).map(|t| &t.tok), Some(Tok::Open(Delimiter::Brace))) {
+            return;
+        }
+        let mut k = start;
+        while k > 0
+            && (self.punct(k - 1, '&') || self.ident(k - 1) == Some("mut") || (k > 1 && self.punct(k - 2, '\'')))
+        {
+            k -= if self.punct(k - 1, '&') || self.ident(k - 1) == Some("mut") { 1 } else { 2 };
+        }
+        let typed = k > 0
+            && ((self.punct(k - 1, '>') && k > 1 && self.punct(k - 2, '-'))
+                || matches!(self.ident(k - 1), Some("impl" | "for" | "dyn")));
+        let (open, close) = (at + 1, self.close[&(at + 1)]);
+        let mut depth = 0;
+        let mut named = false;
+        for i in open + 1..close {
+            match &self.toks[i].tok {
+                Tok::Open(_) => depth += 1,
+                Tok::Close(_) => depth -= 1,
+                Tok::Ident(n) if depth == 0 && n == name && (i == open + 1 || self.punct(i - 1, ',')) => named = true,
+                Tok::Punct('.', Spacing::Joint) if depth == 0 && self.punct(i + 1, '.') => named = true,
+                _ => {}
+            }
+        }
+        let mut j = close + 1;
+        while j < self.toks.len() {
+            match self.toks[j].tok {
+                Tok::Close(_) => j += 1,
+                Tok::Punct(',', _) => j = self.holder(j).map_or(self.toks.len(), |c| c + 1),
+                _ => break,
+            }
+        }
+        let joint =
+            |j: usize, c: char| matches!(self.toks[j].tok, Tok::Punct(_, Spacing::Joint)) && self.punct(j + 1, c);
+        let pattern = j < self.toks.len()
+            && ((self.punct(j, '=') && !joint(j, '='))
+                || (self.punct(j, '|') && !joint(j, '|'))
+                || (self.punct(j, ':') && !self.colons(j))
+                || matches!(self.ident(j), Some("if" | "in")));
+        if typed || named || pattern || close == open + 1 {
+            return;
+        }
+        let last = &self.toks[close - 1];
+        let new = match self.punct(close - 1, ',') {
+            true if self.line(self.toks[close].at) > self.line(last.at) => {
+                let start = self.lines[self.line(last.at) - 1];
+                let indent: String = self.text[start..].chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+                format!("{}{indent}{name}: {value},", self.eol())
+            }
+            true => format!(" {name}: {value},"),
+            false => format!(", {name}: {value}"),
+        };
+        out.edits.push(Edit { at: last.end, end: last.end, new, first: false });
+        out.changes.push(Change { line, item: b.item, version: r.version, done: true });
+    }
+
+    /// Break `b` on each call of its method, `.name(..)` (`.name::<T>(..)`).
+    fn methods_of(&self, r: &Release, b: &'static Break, out: &mut Out) {
+        let mut seg = segs(b.item);
+        let (Some(name), Some(&ty)) = (seg.pop(), seg.last()) else { return };
+        if b.fix == Fix::Ms && !self.toks.iter().any(|t| matches!(&t.tok, Tok::Ident(n) if n == ty)) {
+            return;
+        }
+        for i in 1..self.toks.len() {
+            if !self.punct(i - 1, '.') || self.ident(i) != Some(name) {
+                continue;
+            }
+            let mut open = i + 1;
+            if self.colons(open) && self.punct(open + 2, '<') {
+                let mut angle = 0;
+                open += 2;
+                while open < self.toks.len() {
+                    angle += i32::from(self.punct(open, '<')) - i32::from(self.punct(open, '>'));
+                    open += 1;
+                    if angle == 0 {
+                        break;
+                    }
+                }
+            }
+            if !matches!(self.toks.get(open).map(|t| &t.tok), Some(Tok::Open(Delimiter::Parenthesis))) {
+                continue;
+            }
+            let close = self.close[&open];
+            let line = self.line(self.toks[i].at);
+            match b.fix {
+                Fix::Arg(pairs) if close == open + 2 => {
+                    let t = &self.toks[open + 1];
+                    if let Some((_, new)) = pairs.iter().find(|(old, _)| self.ident(open + 1) == Some(old)) {
+                        out.edits.push(Edit { at: t.at, end: t.end, new: (*new).into(), first: false });
+                        out.changes.push(Change { line, item: b.item, version: r.version, done: true });
+                    }
+                }
+                Fix::Ms => {
+                    // The last argument: after the last comma at the call's own depth.
+                    let mut depth = 0;
+                    let mut from = open + 1;
+                    for (j, t) in self.toks.iter().enumerate().take(close).skip(open + 1) {
+                        match t.tok {
+                            Tok::Open(_) => depth += 1,
+                            Tok::Close(_) => depth -= 1,
+                            Tok::Punct(',', _) if depth == 0 => from = j + 1,
+                            _ => {}
+                        }
+                    }
+                    let int = |j: usize| {
+                        let t = &self.text[self.toks[j].at..self.toks[j].end];
+                        self.toks[j].tok == Tok::Lit
+                            && t.starts_with(|c: char| c.is_ascii_digit())
+                            && t.split(['i', 'u'])
+                                .next()
+                                .is_some_and(|n| n.bytes().all(|c| c.is_ascii_digit() || c == b'_'))
+                    };
+                    if close == from + 1 && int(from) {
+                        let t = &self.toks[from];
+                        let new = format!("std::time::Duration::from_millis({})", &self.text[t.at..t.end]);
+                        out.edits.push(Edit { at: t.at, end: t.end, new, first: false });
+                        out.changes.push(Change { line, item: b.item, version: r.version, done: true });
+                    } else if close == from + 2 && self.punct(from, '-') && int(from + 1) {
+                        self.todo(out, self.toks[i].at, r, b, b.note, line);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
 }
 
 /// `use` at `v[i]` starts a `use` item (not `impl Trait + use<..>`).
@@ -1426,6 +1625,17 @@ mod tests {
                 // A macro, unlisted.
                 Fix::Todo | Fix::Reader => {}
                 _ => assert!(api.contains(b.item), "{}", b.item),
+            }
+        }
+        // What an older release's rewrite writes is this aio-rs's API too.
+        for b in RELEASES.iter().flat_map(|r| r.breaks) {
+            match b.fix {
+                Fix::Field(name, _) => assert!(api.contains(&format!("{}.{name}", b.item)), "{}", b.item),
+                Fix::Arg(pairs) => {
+                    pairs.iter().for_each(|(_, new)| assert!(api.contains(new.rsplit_once("::").unwrap().0), "{new}"))
+                }
+                Fix::Ms => assert!(api.contains(b.item), "{}", b.item),
+                _ => {}
             }
         }
         // Releases oldest first, each newer than the one before.
@@ -1632,5 +1842,68 @@ mod tests {
             r.diff
         );
         assert!(r.diff.contains("@@ -3,1 +4,2 @@\n-    let s"), "{}", r.diff);
+    }
+
+    /// `text` rewritten by the rows of `from`'s next release alone, twice to no change.
+    fn moved(text: &str, from: &str, to: &str) -> String {
+        let r = rewrite(text, &between(from, Some(to))).unwrap();
+        assert_eq!(rewrite(&r.text, &between(from, Some(to))).unwrap().text, r.text, "a second run changes nothing");
+        r.text
+    }
+
+    #[test]
+    fn an_opt_literal_names_its_view_and_a_pattern_is_left_alone() {
+        let opt =
+            |t: &str| moved(&format!("use aio::kit::*;\n{t}"), "0.2.0", "0.3.0").replace("use aio::kit::*;\n", "");
+        assert_eq!(
+            opt("fn f() -> Vec<Opt> {\n    vec![Opt { value: v(), label: l(), disabled: false }]\n}\n"),
+            "fn f() -> Vec<Opt> {\n    vec![Opt { value: v(), label: l(), disabled: false, view: None }]\n}\n"
+        );
+        assert_eq!(
+            opt("fn f() -> Opt {\n    Opt {\n        value,\n        label,\n        disabled: false,\n    }\n}\n"),
+            "fn f() -> Opt {\n    Opt {\n        value,\n        label,\n        disabled: false,\n        view: None,\n    }\n}\n"
+        );
+        assert_eq!(
+            moved(
+                "fn f() {\n    rsx! { Select { options: vec![aio::kit::Opt { value: v(), label: l(), disabled: false, }], } };\n}\n",
+                "0.2.0",
+                "0.3.0"
+            ),
+            "fn f() {\n    rsx! { Select { options: vec![aio::kit::Opt { value: v(), label: l(), disabled: false, view: None, }], } };\n}\n"
+        );
+        for t in [
+            "fn f() -> Opt {\n    Opt { value: v(), ..Opt::from(\"a\") }\n}\n",
+            "fn f() -> Opt {\n    Opt { value: v(), label: l(), disabled: false, view: None }\n}\n",
+            "fn f(o: Opt) {\n    let Opt { value, label, disabled } = o;\n}\n",
+            "fn f(o: Option<Opt>) {\n    match o {\n        Some(Opt { value, label, disabled }) => {}\n        None => {}\n    }\n}\n",
+            "fn f(Opt { value, label, disabled }: Opt) {}\n",
+            "fn f(o: &[Opt]) {\n    for Opt { value, label, disabled } in o {}\n}\n",
+            "struct Opt { value: u8 }\nfn f() -> Opt {\n    Opt { value: 1 }\n}\n",
+        ] {
+            assert_eq!(moved(&format!("use aio::kit::*;\n{t}"), "0.2.0", "0.3.0"), format!("use aio::kit::*;\n{t}"));
+        }
+    }
+
+    #[test]
+    fn a_scroll_and_a_test_clock_take_their_types() {
+        let page = "https://github.com/riagentic/aio-rs/blob/main/docs/migration/0.4-to-0.5.md";
+        assert_eq!(
+            moved(
+                "fn f(e: E) {\n    e.scroll_to(true);\n    e.data().scroll_to(false);\n    e.scroll_to(smooth);\n}\n",
+                "0.4.2",
+                "0.5.0"
+            ),
+            "fn f(e: E) {\n    e.scroll_to(aio::ui::prelude::ScrollBehavior::Smooth);\n    e.data().scroll_to(aio::ui::prelude::ScrollBehavior::Instant);\n    e.scroll_to(smooth);\n}\n"
+        );
+        let t = "fn f(t: &mut TestCells) {\n    t.advance(60_000);\n    t.settle_for(500);\n    t.budget::<Todo>(\"add\", 15);\n    t.advance(-1000);\n    t.advance(ms);\n}\n";
+        assert_eq!(
+            moved(t, "0.4.2", "0.5.0"),
+            format!(
+                "fn f(t: &mut TestCells) {{\n    t.advance(std::time::Duration::from_millis(60_000));\n    t.settle_for(std::time::Duration::from_millis(500));\n    t.budget::<Todo>(\"add\", std::time::Duration::from_millis(15));\n    // TODO(aio-rs 0.5.0): `TestCells::advance` takes a `Duration`; a step back is `rewind(d)` ({page})\n    t.advance(-1000);\n    t.advance(ms);\n}}\n"
+            )
+        );
+        // Another type's `advance` takes the number: a file that never names `TestCells`.
+        let buf = "fn f(b: &mut Bytes) {\n    b.advance(4);\n}\n";
+        assert_eq!(moved(buf, "0.4.2", "0.5.0"), buf);
     }
 }
