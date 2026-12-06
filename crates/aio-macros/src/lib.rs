@@ -28,6 +28,7 @@ struct Flags {
     unsaved: bool,
     coalesce: bool,
     redact: bool,
+    log_changes: bool,
     machine: Option<Ident>,
     /// `persist(include = [...])`, `persist(exclude = [...])`: saved paths.
     include: Vec<LitStr>,
@@ -43,6 +44,7 @@ struct Flags {
 /// `diagnostics = false` keeps its calls out of the timeline and reports;
 /// `coalesce` makes every plain method `#[coalesce]` (aio's debounced writes);
 /// `redact` makes every method `#[redact]` (aio's `redactActions: ["cell:*"]`);
+/// `log_changes` logs what each call changed of the saved state, not its arguments;
 /// `machine = field` guards methods by an `aio::machine!` field;
 /// `visible = f` (`fn(&Self, &By) -> Self`, or `fn(&Self, &Caller) -> Self`
 /// for who with their role) filters what a viewer gets, and
@@ -135,6 +137,8 @@ pub fn cell(attr: TokenStream, item: TokenStream) -> TokenStream {
             f.coalesce = true;
         } else if m.path.is_ident("redact") {
             f.redact = true;
+        } else if m.path.is_ident("log_changes") {
+            f.log_changes = true;
         } else if m.path.is_ident("machine") {
             f.machine = Some(m.value()?.parse()?);
         } else if m.path.is_ident("diagnostics") {
@@ -159,7 +163,7 @@ pub fn cell(attr: TokenStream, item: TokenStream) -> TokenStream {
             }
         } else {
             return Err(m.error(
-                "unknown cell flag: expected persist, shared, version, id, migrate, visible, save, restore, retire, machine, diagnostics, coalesce, redact, transaction or custom_default",
+                "unknown cell flag: expected persist, shared, version, id, migrate, visible, save, restore, retire, machine, diagnostics, coalesce, redact, log_changes, transaction or custom_default",
             ));
         }
         Ok(())
@@ -434,6 +438,11 @@ pub fn cell(attr: TokenStream, item: TokenStream) -> TokenStream {
             const COALESCE: bool = true;
         )
     });
+    let log_changes = f.log_changes.then(|| {
+        quote!(
+            const LOG_CHANGES: bool = true;
+        )
+    });
     let unsaved = f.unsaved.then(|| {
         quote!(
             const SAVED: bool = false;
@@ -546,6 +555,7 @@ pub fn cell(attr: TokenStream, item: TokenStream) -> TokenStream {
             #quiet
             #unsaved
             #coalesce
+            #log_changes
             #redact
             #machine
             #migrate

@@ -27,7 +27,8 @@ pub const REDACTED: &str = "$redacted";
 const PATCH: &str = "$patch";
 /// A transaction's logged arguments (`#[cell(transaction)]`): `{TX: <the
 /// state it left>, "args": <its call's arguments>}`, replayed as that state
-/// (without its `#[transient]` fields), as a `#[redact]` call's is.
+/// (without its `#[transient]` fields), as a `#[redact]` call's is. A
+/// `#[cell(log_changes)]` call's are `{TX: {PATCH: <ops>}}`.
 pub const TX: &str = "$tx";
 
 mod shared;
@@ -1347,8 +1348,17 @@ fn redacted(method: &str, before: &dyn AnyCell, after: &dyn AnyCell) -> Result<O
     Ok(Some(serde_json::json!({ REDACTED: { PATCH: crate::patch::diff(&was_kept, &kept) } })))
 }
 
-/// What a `#[redact]` or transaction event's args keep (see [`REDACTED`],
-/// [`TX`]): the state it left, or the change it made to the one before.
+/// The change from `before` to `after` in what is saved of them.
+fn saved_change(before: &dyn AnyCell, after: &dyn AnyCell) -> Result<Vec<crate::patch::Op>> {
+    let k = after.kind();
+    let (mut was, mut left) = (crate::kind::json(before)?, crate::kind::json(after)?);
+    unsaved_out(k, &mut was);
+    unsaved_out(k, &mut left);
+    Ok(crate::patch::diff(&was, &left))
+}
+
+/// What a `#[redact]`, transaction or `log_changes` event's args keep (see
+/// [`REDACTED`], [`TX`]): the state it left, or the change it made to the one before.
 enum Made<'a> {
     State(&'a Value),
     Patch(&'a Value),
@@ -2234,7 +2244,8 @@ impl Core {
         }
         let last = h.calls.len() - 1;
         let (method, args, at) = &h.calls[last];
-        let alone = w.alone;
+        // Its event is the run's whole change ([`saved_change`] from `base`).
+        let alone = w.alone || self.kind.log_changes;
         let earlier = if alone { &[][..] } else { &h.calls[..last] };
         // The state shown all along stays the same `Arc`: the views have
         // nothing new to draw, the caches keyed on it hold.
@@ -2339,7 +2350,16 @@ impl Core {
             }
         }
         // A #[redact] call keeps the state it made, never its arguments.
-        let kept = redacted(method, &*self.state, &*next)?;
+        // Nor does a `log_changes` cell's: its arguments may be all live facts.
+        let mut same_saved = false;
+        let kept = match redacted(method, &*self.state, &*next)? {
+            None if k.log_changes && method != REWIND && method != RESTORE => {
+                let ops = saved_change(&*self.state, &*next)?;
+                same_saved = ops.is_empty() && k.tables.is_empty() && k.aio_cells.is_empty() && next.save().is_none();
+                Some(serde_json::json!({ TX: { PATCH: ops } }))
+            }
+            kept => kept,
+        };
         let args = kept.as_ref().unwrap_or(args);
         let text = |r: serde_json::Result<String>| r.map_err(|e| Rejected::new(format!("unserializable: {e}")));
         let (inputs_text, by_text) = (text(serde_json::to_string(&asks.inputs))?, text(serde_json::to_string(by))?);
@@ -2349,7 +2369,7 @@ impl Core {
             None => json(st),
         };
         // aio-rs's own file keeps its bound tables too.
-        let bound = self.aio_kv.is_some() || !k.tables.is_empty();
+        let bound = (self.aio_kv.is_some() || !k.tables.is_empty()) && !same_saved;
         let quick = match (self.aio_kv.is_some() && !k.aio_cells.is_empty(), self.saved.take()) {
             (true, Some(prev)) => quick_saved(&*next, &*self.state, prev).map_err(|prev| self.saved = Some(prev)).ok(),
             (_, prev) => {
@@ -2712,7 +2732,8 @@ impl Core {
     /// `SNAP_EVERY` events later).
     fn snap(&mut self, exact: bool) -> Result<(), Error> {
         let k = self.kind;
-        let Some(text) = snapshot(&*self.state, exact)? else { return Ok(()) };
+        // `log_changes`: the events after it need only what is saved.
+        let Some(text) = snapshot(&*self.state, exact && !k.log_changes)? else { return Ok(()) };
         let (v, text) = match &self.ahead {
             None => (k.version, text),
             Some((v, newer)) => {
@@ -3010,6 +3031,8 @@ impl Core {
             // fold there, not replay up to a day's events on a call.
             Some((s, _)) if s == cut || self.events_past(s, cut, 2 * SNAP_EVERY)? => None,
             _ if older => None,
+            // Its snapshots are kept as it commits: the newest is the cut.
+            _ if k.log_changes => None,
             // No cut can be exact while live fields hold something: without
             // this, each fold replays the whole log to find that out.
             _ if snapshot(&*self.state, true)?.is_none() => None,

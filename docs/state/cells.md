@@ -220,6 +220,7 @@ Arguments, results, refusals and `cx` in full: [methods](methods.md).
 |---|---|
 | `persist` | saved, one event per call; needed for `#[transient]`, `#[table]`, `save`, `restore`, `retire` and a web page's storage ([persistence](../persistence/README.md)) |
 | `redact` | every method is `#[redact]`: no call's arguments are kept (aio's `redactActions: ["cell:*"]`) ([secrets](../auth/secrets.md)) |
+| `log_changes` | an event keeps what its call changed of the saved state, not its arguments (which `ax events` then can't show, nor a reaction read): a cell that mostly holds `#[transient]` live facts (probes, progress) logs next to nothing for them, and `[history] keep` always folds it |
 | `coalesce` | every plain method shows its state at once and is written within `aio::PERSIST_DEBOUNCE` (100 ms) ([performance](../performance.md)) |
 | `shared` | synced to clients ([sync.md](sync.md)) |
 | `id = "name"` | the cell's name (default: the struct's name in snake_case) |

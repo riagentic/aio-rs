@@ -330,7 +330,7 @@ moved = [{ from = "$XDG_DATA_HOME/notes", files = ["data/vault.db", "data/cache.
 
 | Key | Type | Default | What it is |
 |---|---|---|---|
-| `keep` | span | `"90d"` | How long the event log keeps every step before older steps fold into a snapshot. Replay, `ax events` and time travel reach back this far. Folded at boot and every 256 commits (at a day's kept snapshot past a week: up to a day more is kept). Old snapshots thin to one per hour past a day and one per day past a week; every step stays exact. |
+| `keep` | span | `"90d"` | How long the event log keeps every step before older steps fold into a snapshot. Replay, `ax events` and time travel reach back this far. Folded at boot and every 256 commits (at a day's kept snapshot past a week: up to a day more is kept). Old snapshots thin to one per hour past a day and one per day past a week; every step stays exact. A cell whose `#[transient]` fields hold something can't fold between boots unless it is `#[cell(log_changes)]`: its events replay on those fields. |
 | `max_events` | number | `10000000` | The store's newest events kept at most, all its cells together (one row each, about 65 bytes and the call's arguments): older ones fold as past `keep`, so an app making a million calls a day keeps about 10 days, not 90 days' gigabytes. At least 1. |
 | `travel` | bool | `true` | Time travel may step through the history (aio's `diagnostics.dev.timeTravel`). `false` refuses every step (`ax timetravel`, the panel); the history is kept the same. |
 

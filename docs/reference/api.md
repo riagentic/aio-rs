@@ -28,7 +28,7 @@ Most apps need one line: `use aio::prelude::*;`.
 | Item | What it is |
 |---|---|
 | `aio::prelude` | `By`, `Caller`, `Cell`, `CellData`, `Code`, `Cx`, `Door`, `Effect`, `Handle`, `Mode`, `Rejected`, `Result`, `Store`, `Uuid`, and the macros `act!`, `call!`, `cell`, `data`, `ensure!`, `methods`, `reject!` |
-| `#[aio::cell]` | a struct becomes a cell; flags `persist`, `shared`, `id = "…"`, `version = n`, `migrate = f`, `visible = f`, `machine = field`, `coalesce`, `diagnostics = false`, `save`, `restore`, `retire`; field attributes `#[server]`, `#[transient]`, `#[table]` ([cells](../state/cells.md)) |
+| `#[aio::cell]` | a struct becomes a cell; flags `persist`, `shared`, `id = "…"`, `version = n`, `migrate = f`, `visible = f`, `machine = field`, `coalesce`, `log_changes`, `diagnostics = false`, `save`, `restore`, `retire`; field attributes `#[server]`, `#[transient]`, `#[table]` ([cells](../state/cells.md)) |
 | `#[aio::methods]` | its `impl` becomes its methods, typed (`<Name>Calls`) and by name; method attributes `#[client]` (`role`, `allow`, `predict`), `#[invariant]`, `#[derived]`, `#[every]`, `#[cron]`, `#[ttl]`, `#[on_start]`, `#[on_stop]`, `#[on_aio]` |
 | `#[aio::data]` | serde and the usual derives for your own types a cell holds |
 | `aio::Handle<T>` | a cell in this process: `memory()`, `open(store)`, `state()`, typed calls, `call(name, args)`, `watch`, `listen`, `events`, `travel`, `done`, `shutdown` |

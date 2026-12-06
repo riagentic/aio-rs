@@ -619,6 +619,12 @@ pub trait CellData: Clone + Default + PartialEq + Serialize + DeserializeOwned +
     /// every plain method is `#[coalesce]` (see `Cell::COALESCED`).
     #[doc(hidden)]
     const COALESCE: bool = false;
+    /// `#[cell(log_changes)]`: an event keeps what its call changed of the
+    /// saved state, not its arguments, so replay needs no `#[transient]`
+    /// field: a cell that mostly holds live facts (probes, progress) logs
+    /// next to nothing for them, and its history folds whatever they hold.
+    #[doc(hidden)]
+    const LOG_CHANGES: bool = false;
     /// `#[cell(redact)]` (aio's `redactActions: ["vault:*"]`): every method
     /// is `#[redact]` (see `Cell::REDACTED`).
     #[doc(hidden)]
