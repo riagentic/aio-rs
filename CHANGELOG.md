@@ -7,6 +7,14 @@ version may break things.
 
 ## [Unreleased]
 
+### Added
+
+- `aio_shell::page::cover(on)`: every other screen covered, or uncovered.
+  On each display but the window's, a blank window in the app's
+  background, fullscreen and above all, that takes no focus and can't be
+  closed; a screen plugged in while covered is covered too. With
+  `fullscreen(true)`, an app holds every screen (a break, a kiosk).
+
 ### Fixed
 
 - `AioLink::call`, `call_for` and `stream`, and `AioPeer`'s, returned a

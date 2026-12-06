@@ -113,6 +113,15 @@ pub fn fullscreen(on: bool) {
     crate::tell_runtime(if on { "fullscreen" } else { "windowed" }.into());
 }
 
+/// Every other screen covered, or uncovered: on each display but the
+/// window's, a blank window in the app's background, fullscreen and above
+/// all, that takes no focus and can't be closed (a break, a kiosk, a
+/// presentation's other screens). A screen plugged in while covered is
+/// covered too. With [`fullscreen`] the window takes its own screen.
+pub fn cover(on: bool) {
+    crate::tell_runtime(if on { "cover" } else { "uncover" }.into());
+}
+
 /// The window hidden (it stays in the tray and the app runs).
 pub fn hide() {
     crate::tell_runtime("hide".into());
@@ -345,6 +354,7 @@ mod tests {
             assert!(js.contains(&format!("if (l === '{line}') {does}")), "{line}");
         }
         assert!(js.contains("if (l === 'focus' || l === 'show') forward()"));
+        assert!(js.contains("if (l === 'cover' || l === 'uncover') cover(l === 'cover')"));
         assert!(js.contains("app.on('activate', forward)"));
         assert!(js.contains(
             "ipcMain.on('aio:close', (e) => { if (w && !w.isDestroyed() && e.sender === w.webContents) w.close() })"

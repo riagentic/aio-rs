@@ -616,6 +616,7 @@ app.whenReady().then(() => {
       if (l === 'hide') w.hide()
       if (l === 'fullscreen' || l === 'windowed') w.setFullScreen(l === 'fullscreen')
     }
+    if (l === 'cover' || l === 'uncover') cover(l === 'cover')
     // CSS backgrounds and colours printed too (aio's printBackground).
     if (l === 'print' && w && !w.isDestroyed()) {
       w.webContents.print({ silent: false, printBackground: true }, (ok, why) => { if (!ok && why !== 'Print job canceled') console.error(`WARN  [aio-shell] print: ${why}`) })
@@ -846,6 +847,33 @@ app.whenReady().then(() => {
     w.show()
     w.focus()
   }
+  // The other screens covered (page::cover): on every display but the
+  // window's, a blank window, fullscreen and above all, that takes no
+  // focus and can't be closed, until uncovered; a screen plugged in or
+  // taken away meanwhile is covered anew. Told back as {"t":"covered","n"}.
+  let covers = null
+  function cover(on) {
+    for (const c of covers || []) if (!c.isDestroyed()) c.destroy()
+    covers = on ? [] : null
+    if (on) {
+      const [light, dark] = (arg('bg') || '#f3f5f9|#0d1016').split('|')
+      const mine = w && !w.isDestroyed() ? screen.getDisplayMatching(w.getBounds()).id : screen.getPrimaryDisplay().id
+      for (const d of screen.getAllDisplays().filter((d) => d.id !== mine)) {
+        const c = new BrowserWindow({
+          ...d.bounds, show: false, frame: false, closable: false, minimizable: false, movable: false,
+          resizable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true,
+          backgroundColor: nativeTheme.shouldUseDarkColors ? dark : light,
+          webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+        })
+        c.setAlwaysOnTop(true, 'screen-saver')
+        c.showInactive()
+        c.setFullScreen(true)
+        covers.push(c)
+      }
+    }
+    tell({ t: 'covered', n: covers ? covers.length : 0 })
+  }
+  for (const ev of ['display-added', 'display-removed']) screen.on(ev, () => { if (covers) cover(true) })
   // macOS: opening the running app again (its Dock icon, Finder, `open`)
   // only activates it; a window hidden to the tray or minimized comes back.
   app.on('activate', forward)

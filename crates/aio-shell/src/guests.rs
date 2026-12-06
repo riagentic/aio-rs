@@ -1097,6 +1097,33 @@ async fn the_app_puts_its_window_in_fullscreen_and_back() {
     _ = sh.child.kill().await;
 }
 
+/// The app covers every other screen and uncovers them (`page::cover`),
+/// told back each time; the window's own screen is never covered. (Xvfb
+/// shows Electron one screen, whatever its Xinerama or RandR monitors say:
+/// a second screen's cover is a person's to see.)
+#[tokio::test(flavor = "multi_thread")]
+async fn the_app_covers_the_other_screens_and_uncovers_them() {
+    let _turn = crate::WINDOW_TURN.lock().await;
+    if !runtime::exe(&runtime::dir()).exists() {
+        return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
+    }
+    let Some((_x, display)) = xvfb() else { return eprintln!("skipped: no Xvfb") };
+    let win = Window { title: "cover", ..Default::default() };
+    let (mut sh, _d) = open_on(&win, || rsx! { p { id: "p", "break" } }, Some(&display)).await;
+    sh.until("document.getElementById('p') !== null").await;
+    for (line, n) in [("cover", 0), ("uncover", 0)] {
+        sh.ctl.write_all(format!("{line}\n").as_bytes()).await.unwrap();
+        loop {
+            let v = tokio::time::timeout(PATIENCE, sh.heard.recv()).await.unwrap().unwrap();
+            if v["t"] == "covered" {
+                assert_eq!(v["n"], n, "{line}");
+                break;
+            }
+        }
+    }
+    _ = sh.child.kill().await;
+}
+
 /// A dev build's page audit (`aio::ui::audit::watch_page`) sends its 35 KB
 /// reader into the page once, not each second: a page that changes every
 /// frame (a game's HUD) parses no large script while it runs.
