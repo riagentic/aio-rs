@@ -7,6 +7,12 @@ version may break things.
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-06
+
+A window that holds every screen (`page::cover`), and fixes: `AioLink`'s
+and `AioPeer`'s call futures are `Send`, `ax pin` in a workspace and off a
+checkout, `ax lint --from`'s rewrites.
+
 ### Added
 
 - `aio_shell::page::cover(on)`: every other screen covered, or uncovered.
@@ -5825,6 +5831,7 @@ a time ([migration guide](docs/migration/README.md)).
 - The prebuilt archives and app bundles are not OS-signed yet: Windows
   SmartScreen and macOS Gatekeeper warn on first start.
 
+[0.6.4]: https://github.com/riagentic/aio-rs/releases/tag/v0.6.4
 [0.6.3]: https://github.com/riagentic/aio-rs/releases/tag/v0.6.3
 [0.6.2]: https://github.com/riagentic/aio-rs/releases/tag/v0.6.2
 [0.6.1]: https://github.com/riagentic/aio-rs/releases/tag/v0.6.1
