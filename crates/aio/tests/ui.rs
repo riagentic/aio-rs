@@ -82,6 +82,9 @@ fn app() -> View {
 fn a_view_re_renders_only_when_its_part_changes() {
     let mut ui = TestUi::new(app);
     let counts = || (LEFT.load(SeqCst), RIGHT.load(SeqCst), WHOLE.load(SeqCst));
+    // The live copy's first state runs every hole once more, a moment after
+    // mounting (later on a busy machine): count from there.
+    ui.until("the first state is shown", || WHOLE.load(SeqCst) >= 2);
     let (l, r, w) = counts();
     ui.run(|| act!(bump_left()));
     ui.settle();
