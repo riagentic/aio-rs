@@ -3010,6 +3010,9 @@ impl Core {
             // fold there, not replay up to a day's events on a call.
             Some((s, _)) if s == cut || self.events_past(s, cut, 2 * SNAP_EVERY)? => None,
             _ if older => None,
+            // No cut can be exact while live fields hold something: without
+            // this, each fold replays the whole log to find that out.
+            _ if snapshot(&*self.state, true)?.is_none() => None,
             _ => snapshot(&*self.state_at(cut as u64)?, true)?,
         };
         // What is saved of that state can't bring it back whole: fold at the
