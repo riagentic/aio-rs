@@ -7,6 +7,29 @@ version may break things.
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-09
+
+A cell that mostly holds live facts folds its history again: two fixes
+from the 0.5 compat line, brought to 0.6.
+
+### Added
+
+- `#[cell(log_changes)]`: an event keeps what its call changed of the
+  saved state (`{"$tx": {"$patch": ops}}`), not its arguments. A cell
+  whose `#[transient]` fields hold probes or progress logs next to nothing
+  for them, writes no saved state on a live-only call, and `[history]
+  keep` always folds it, at the newest snapshot, without replay.
+- `#[name = "start"]` reads as `#[name("start")]` (the 0.5 compat line's
+  spelling), so an app ported on it builds unchanged.
+
+### Fixed
+
+- A history fold no exact snapshot can make is skipped before it replays:
+  with a `#[transient]` field holding something, every fold replayed the
+  whole log since the last snapshot inside the cell's call and then gave
+  up — an app whose cells always hold live facts froze for tens of
+  seconds, more often as the log grew, and the log never shrank.
+
 ## [0.6.4] - 2026-12-06
 
 A window that holds every screen (`page::cover`), and fixes: `AioLink`'s
@@ -5831,6 +5854,7 @@ a time ([migration guide](docs/migration/README.md)).
 - The prebuilt archives and app bundles are not OS-signed yet: Windows
   SmartScreen and macOS Gatekeeper warn on first start.
 
+[0.6.5]: https://github.com/riagentic/aio-rs/releases/tag/v0.6.5
 [0.6.4]: https://github.com/riagentic/aio-rs/releases/tag/v0.6.4
 [0.6.3]: https://github.com/riagentic/aio-rs/releases/tag/v0.6.3
 [0.6.2]: https://github.com/riagentic/aio-rs/releases/tag/v0.6.2
