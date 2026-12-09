@@ -850,10 +850,17 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
         let inv = take(&mut f.attrs, "invariant").is_some();
         // `#[name("start")]`: its name on the wire and in the log, the fn's own
         // aside (a port keeps aio's names, also those `Handle` has).
+        // `#[name = "start"]` (0.5's compat branch) reads the same.
         let named = take(&mut f.attrs, "name");
         let mname = match &named {
             Some(a) => {
-                let n: LitStr = a.parse_args()?;
+                let n: LitStr = match &a.meta {
+                    syn::Meta::NameValue(nv) => match &nv.value {
+                        syn::Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(s), .. }) => s.clone(),
+                        v => return Err(syn::Error::new(v.span(), "#[name(\"…\")]: a string")),
+                    },
+                    _ => a.parse_args()?,
+                };
                 if n.value().is_empty() || n.value().starts_with('$') || n.value().contains('.') {
                     return Err(syn::Error::new(n.span(), "a method's name is not empty and has no `$` or `.`"));
                 }

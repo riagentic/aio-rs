@@ -878,7 +878,8 @@ mod wire_names {
             Ok(on)
         }
 
-        #[name("play")]
+        // 0.5's compat spelling reads the same
+        #[name = "play"]
         pub async fn play_track(&mut self) -> Result<u32> {
             let n: u32 = track().await;
             self.played += n;
