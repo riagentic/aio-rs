@@ -301,6 +301,9 @@ pub struct Pkg {
     /// `updates` for an `[updates] url`): every dev build takes them, so the
     /// `updates` cell works under `ax dev` as in the release.
     pub features: Vec<String>,
+    /// Its aio-rs-shell and what it has (`build::shell_of`): the features
+    /// above are only ones it has, whatever aio-rs the app is on.
+    pub shell: Option<crate::build::Shell>,
 }
 
 impl Pkg {
@@ -315,7 +318,6 @@ impl Pkg {
     /// It with [`Pkg::features`] as its aio.toml says them now: a build in
     /// an `ax dev` session takes an `[updates]` added since it began.
     fn now(&self) -> Pkg {
-        let shell = self.dev_feature.as_deref().and_then(|f| f.strip_suffix("/dev"));
         let cfg = self
             .dirs
             .first()
@@ -323,7 +325,7 @@ impl Pkg {
             .and_then(|f| std::fs::read_to_string(f).ok())
             .and_then(|t| aio::config::Config::parse(&t).ok());
         match cfg {
-            Some(c) => Pkg { features: crate::build::features_of(shell, &c, false), ..self.clone() },
+            Some(c) => Pkg { features: crate::build::features_of(self.shell.as_ref(), &c, false), ..self.clone() },
             None => self.clone(),
         }
     }
@@ -437,47 +439,15 @@ fn pkg_with(meta: &serde_json::Value, name: &str, kind: &str) -> Option<Pkg> {
     }
     let pkg_name = pkg["name"].as_str().unwrap_or(name).to_string();
     let version = pkg["version"].as_str().unwrap_or("0.0.0").to_string();
-    let dev_feature = shell_dev_feature(pkg);
-    let door_feature = shell_door_feature(meta, pkg, dev_feature.as_deref());
+    let shell = crate::build::shell_of(meta, pkg);
+    let dev_feature = shell.as_ref().and_then(|s| s.feature("dev"));
+    let door_feature = shell.as_ref().and_then(|s| s.feature("door"));
     let cfg = aio_config::config::find(&dirs[0])
         .and_then(|f| std::fs::read_to_string(f).ok())
         .and_then(|t| aio::config::Config::parse(&t).ok());
-    let features = cfg.map(|c| crate::build::shell_features(meta, &pkg_name, &c, false)).unwrap_or_default();
+    let features = cfg.map(|c| crate::build::features_of(shell.as_ref(), &c, false)).unwrap_or_default();
     let bin = dev_bin(Path::new(target), name);
-    Some(Pkg { name: pkg_name, dirs, bin, version, dev_feature, door_feature, features })
-}
-
-/// The `dev` feature of package `pkg`'s aio-shell dependency, by the name
-/// its manifest gives it (`aio-shell/dev`), if it has one (pure).
-pub fn shell_dev_feature(pkg: &serde_json::Value) -> Option<String> {
-    let deps = pkg["dependencies"].as_array()?;
-    let shell = deps.iter().find(|d| d["name"] == "aio-rs-shell" && d["kind"].is_null())?;
-    let named = shell["rename"].as_str().or(shell["name"].as_str())?;
-    Some(format!("{named}/dev"))
-}
-
-/// The `door` feature beside `dev` (`aio-shell/door`), when the aio-rs-shell
-/// package `pkg` builds with has one ([`has_door`]; reads its manifest, or
-/// the workspace's Cargo.lock).
-fn shell_door_feature(meta: &serde_json::Value, pkg: &serde_json::Value, dev: Option<&str>) -> Option<String> {
-    let shell = dev?.strip_suffix("/dev")?;
-    let dep = pkg["dependencies"].as_array()?.iter().find(|d| d["name"] == "aio-rs-shell" && d["kind"].is_null())?;
-    let read = |p: PathBuf| std::fs::read_to_string(p).ok();
-    let manifest = dep["path"].as_str().and_then(|p| read(Path::new(p).join("Cargo.toml")));
-    let lock = meta["workspace_root"].as_str().and_then(|w| read(Path::new(w).join("Cargo.lock")));
-    has_door(manifest.as_deref(), lock.as_deref()).then(|| format!("{shell}/door"))
-}
-
-/// Whether the app's aio-rs-shell has the `door` feature (pure): a path
-/// dependency's own manifest (a checkout) says; else the version
-/// Cargo.lock holds, 0.5.0 on (cargo refuses a feature a package lacks).
-pub fn has_door(manifest: Option<&str>, lock: Option<&str>) -> bool {
-    match manifest {
-        Some(m) => m.lines().any(|l| l.trim_start().starts_with("door = ")),
-        None => crate::pin::locked(lock.unwrap_or_default()).iter().any(|l| {
-            l.name == "aio-rs-shell" && aio::update::parse_version(&l.version).is_some_and(|(v, _)| v >= vec![0, 5, 0])
-        }),
-    }
+    Some(Pkg { name: pkg_name, dirs, bin, version, dev_feature, door_feature, features, shell })
 }
 
 /// Binary `name` of a debug build into `target` ([`layout`]).
@@ -2452,26 +2422,45 @@ mod tests {
 
     #[test]
     fn the_dev_feature_is_named_as_the_manifest_names_aio_shell() {
+        let meta = serde_json::json!({});
         let pkg = |deps: serde_json::Value| serde_json::json!({ "dependencies": deps });
+        let dev = |p: &serde_json::Value| crate::build::shell_of(&meta, p).and_then(|s| s.feature("dev"));
         let renamed = pkg(serde_json::json!([{ "name": "aio-rs-shell", "rename": "aio-shell", "kind": null }]));
-        assert_eq!(shell_dev_feature(&renamed).as_deref(), Some("aio-shell/dev"));
+        assert_eq!(dev(&renamed).as_deref(), Some("aio-shell/dev"));
         let plain = pkg(serde_json::json!([{ "name": "aio-rs-shell", "rename": null, "kind": null }]));
-        assert_eq!(shell_dev_feature(&plain).as_deref(), Some("aio-rs-shell/dev"));
+        assert_eq!(dev(&plain).as_deref(), Some("aio-rs-shell/dev"));
         // A service or a CLI app: no window shell, nothing to patch (no feature to ask cargo for).
         let none = pkg(serde_json::json!([{ "name": "aio-rs", "rename": "aio", "kind": null }]));
-        assert_eq!(shell_dev_feature(&none), None);
+        assert_eq!(dev(&none), None);
         let dev_only = pkg(serde_json::json!([{ "name": "aio-rs-shell", "rename": null, "kind": "dev" }]));
-        assert_eq!(shell_dev_feature(&dev_only), None);
-        // The window's door: only from an aio-rs-shell that has the feature.
-        let lock = |v: &str| {
-            format!("[[package]]\nname = \"aio-rs-shell\"\nversion = \"{v}\"\nsource = \"git+https://x?tag=v{v}#c\"\n")
-        };
-        assert!(has_door(None, Some(&lock("0.5.0"))) && has_door(None, Some(&lock("0.6.1"))));
-        assert!(!has_door(None, Some(&lock("0.4.2"))), "aio-rs before 0.5.0: cargo would refuse the feature");
-        assert!(!has_door(None, None), "no lock yet: as before");
-        let checkout = "[features]\ndev = [\"door\", \"dep:aio-hotpatch\"]\ndoor = []\n";
-        assert!(has_door(Some(checkout), Some(&lock("0.4.2"))), "a checkout: its manifest, whatever its version");
-        assert!(!has_door(Some("[features]\ndev = []\n"), Some(&lock("0.5.0"))));
+        assert_eq!(dev(&dev_only), None);
+    }
+
+    /// An app on an older aio-rs builds and starts under this ax: ax asks
+    /// cargo only for the shell features the app's own aio-rs-shell has.
+    #[test]
+    fn an_app_on_an_older_aio_rs_gets_only_the_features_its_shell_has() {
+        let d = tempfile::tempdir().unwrap();
+        let w = d.path();
+        let port = "[app]\nid = \"old\"\nport_of = \"ex-old\"\n";
+        std::fs::create_dir_all(w.join("app")).unwrap();
+        std::fs::write(w.join("app/aio.toml"), port).unwrap();
+        let lock =
+            "[[package]]\nname = \"aio-rs-shell\"\nversion = \"0.4.2\"\nsource = \"git+https://x?tag=v0.4.2#c\"\n";
+        std::fs::write(w.join("Cargo.lock"), lock).unwrap();
+        let meta = serde_json::json!({ "workspace_root": w, "target_directory": w.join("target"), "packages": [{
+            "name": "old", "manifest_path": w.join("app/Cargo.toml"),
+            "targets": [{ "name": "old", "kind": ["bin"] }],
+            "dependencies": [{ "name": "aio-rs-shell", "rename": "aio-shell", "kind": null,
+                "source": "git+https://x?tag=v0.4.2" }]
+        }]});
+        let old = locate(&meta, "old").unwrap();
+        assert_eq!(build_features(&old, true), ["--features", "aio-shell/dev"], "no door, no port before 0.5/0.6");
+        assert!(build_features(&old, false).is_empty(), "ax start: no door to ask for");
+        // The same app moved to 0.6.4: the door and the port.
+        std::fs::write(w.join("Cargo.lock"), lock.replace("0.4.2", "0.6.4")).unwrap();
+        let new = locate(&meta, "old").unwrap();
+        assert_eq!(build_features(&new, false), ["--features", "aio-shell/door,aio-shell/port"]);
     }
 
     #[test]
@@ -2772,6 +2761,7 @@ mod tests {
             dev_feature: None,
             door_feature: None,
             features: vec![],
+            shell: None,
         };
         assert_eq!(watched(&pkg, Path::new("/w"), &Watching::Off), Vec::<PathBuf>::new());
         assert!(build_features(&pkg, true).is_empty());

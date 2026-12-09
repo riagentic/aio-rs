@@ -2572,6 +2572,7 @@ mod tests {
             dev_feature: None,
             door_feature: None,
             features: vec![],
+            shell: None,
         };
         let home = d.path().join("home");
         let plan = aio::paths::Plan {

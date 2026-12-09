@@ -681,29 +681,151 @@ pub fn release_binary(
     Ok(bin)
 }
 
-/// The shell features a build of `pkg` takes from the app's aio.toml,
-/// by the name `pkg` gives the shell (pure): `updates` for an `[updates]
-/// url` (the updater, which `ax create`'s templates leave off), in a
-/// `desktop` release build `native-splash` for a `[build.splash]` (ax
-/// dev's window and Android draw theirs), and `port` for a port (aio's
-/// updater's handover). None without the shell.
-pub fn shell_features(meta: &serde_json::Value, pkg: &str, cfg: &aio::config::Config, desktop: bool) -> Vec<String> {
-    let shell = meta["packages"].as_array().and_then(|ps| ps.iter().find(|p| p["name"] == pkg)).and_then(|p| {
-        let deps = p["dependencies"].as_array()?;
-        let d = deps.iter().find(|d| d["name"] == "aio-rs-shell" && d["kind"].is_null())?;
-        Some(d["rename"].as_str().unwrap_or("aio-rs-shell").to_string())
-    });
-    features_of(shell.as_deref(), cfg, desktop)
+/// The aio-rs-shell features ax turns on and the aio-rs release that first
+/// had each: cargo refuses a feature a package lacks, so an app on an older
+/// aio-rs builds without one its release didn't have (as that release's ax
+/// built it). A feature ax starts passing goes here (a test holds the list to
+/// aio-shell's manifest).
+pub const SHELL_SINCE: &[(&str, &str)] = &[
+    ("dev", "0.1.0"),
+    ("web", "0.1.0"),
+    ("native-splash", "0.2.0"),
+    ("updates", "0.3.0"),
+    ("door", "0.5.0"),
+    ("port", "0.6.0"),
+];
+
+/// The aio-rs-shell an app builds with: the name its manifest gives it
+/// (`aio-shell`) and what says which features it has.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shell {
+    pub name: String,
+    pub has: Has,
 }
 
-/// [`shell_features`], by the name the package gives the shell (pure).
-pub fn features_of(shell: Option<&str>, cfg: &aio::config::Config, desktop: bool) -> Vec<String> {
+/// Which features an app's aio-rs-shell has.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Has {
+    /// A checkout's (a path dependency): its manifest's `[features]`, whatever its version.
+    Declared(Vec<String>),
+    /// A release's: the version Cargo.lock (else the manifest's tag or
+    /// requirement) names, against [`SHELL_SINCE`].
+    Version(Vec<u64>),
+    /// Nothing says: this ax's own aio-rs (every feature it knows).
+    Unknown,
+}
+
+impl Shell {
+    /// Whether it has `feature` (pure).
+    pub fn has(&self, feature: &str) -> bool {
+        match &self.has {
+            Has::Declared(fs) => fs.iter().any(|f| f == feature),
+            Has::Version(v) => SHELL_SINCE
+                .iter()
+                .find(|(f, _)| *f == feature)
+                .and_then(|(_, since)| aio::update::parse_version(since))
+                .is_none_or(|(since, _)| *v >= since),
+            Has::Unknown => true,
+        }
+    }
+
+    /// `<its name>/<feature>` when it has it (pure).
+    pub fn feature(&self, feature: &str) -> Option<String> {
+        self.has(feature).then(|| format!("{}/{feature}", self.name))
+    }
+}
+
+/// The aio-rs-shell package `pkg` (`cargo metadata --no-deps`'s entry)
+/// builds with, None without one: a path dependency by its manifest, else by
+/// the version the workspace's Cargo.lock holds, else by its manifest's git
+/// tag or version requirement (a clone before its first build).
+pub fn shell_of(meta: &serde_json::Value, pkg: &serde_json::Value) -> Option<Shell> {
+    let dep = pkg["dependencies"].as_array()?.iter().find(|d| d["name"] == "aio-rs-shell" && d["kind"].is_null())?;
+    let name = dep["rename"].as_str().unwrap_or("aio-rs-shell").to_string();
+    let read = |p: PathBuf| std::fs::read_to_string(p).ok();
+    let manifest = dep["path"].as_str().and_then(|p| read(Path::new(p).join("Cargo.toml")));
+    let lock = meta["workspace_root"].as_str().and_then(|w| read(Path::new(w).join("Cargo.lock")));
+    let hint = dep["source"].as_str().and_then(tag_of).or_else(|| dep["req"].as_str().and_then(req_of));
+    Some(Shell { name, has: has_of(manifest.as_deref(), lock.as_deref(), hint.as_deref()) })
+}
+
+/// [`Has`] from a checkout's manifest, Cargo.lock and a version hint (pure).
+pub fn has_of(manifest: Option<&str>, lock: Option<&str>, hint: Option<&str>) -> Has {
+    if let Some(features) = manifest.and_then(declared) {
+        return Has::Declared(features);
+    }
+    let locked = crate::pin::locked(lock.unwrap_or_default())
+        .into_iter()
+        .filter(|l| l.name == "aio-rs-shell")
+        .filter_map(|l| aio::update::parse_version(&l.version).map(|(v, _)| v))
+        .min();
+    match locked.or_else(|| hint.and_then(aio::update::parse_version).map(|(v, _)| v)) {
+        Some(v) => Has::Version(v),
+        None => Has::Unknown,
+    }
+}
+
+/// A manifest's `[features]` names; None: not a manifest (pure).
+fn declared(manifest: &str) -> Option<Vec<String>> {
+    let t: toml::Table = toml::from_str(manifest).ok()?;
+    Some(t.get("features").and_then(|f| f.as_table()).map(|f| f.keys().cloned().collect()).unwrap_or_default())
+}
+
+/// The tag of a git source (`git+https://…?tag=v0.5.0`), pure.
+fn tag_of(source: &str) -> Option<String> {
+    let q = source.split('#').next()?.split_once('?')?.1;
+    q.split('&').find_map(|kv| kv.strip_prefix("tag=")).map(String::from)
+}
+
+/// The lowest version a requirement (`^0.4.2`, `=0.5.0`, `0.6`) allows; None: `*` (pure).
+fn req_of(req: &str) -> Option<String> {
+    let first = req.split(',').next()?.trim().trim_start_matches(['^', '=', '~', '>']).trim();
+    aio::update::parse_version(first).map(|_| first.to_string())
+}
+
+/// The shell features a build of `pkg` takes from the app's aio.toml,
+/// by the name `pkg` gives the shell (pure but for its shell's manifest
+/// and the lock): `updates` for an `[updates] url` (the updater, which
+/// `ax create`'s templates leave off), in a `desktop` release build
+/// `native-splash` for a `[build.splash]` (ax dev's window and Android draw
+/// theirs), and `port` for a port (aio's updater's handover); each only when
+/// the app's aio-rs-shell has it. None without the shell.
+pub fn shell_features(meta: &serde_json::Value, pkg: &str, cfg: &aio::config::Config, desktop: bool) -> Vec<String> {
+    let shell =
+        meta["packages"].as_array().and_then(|ps| ps.iter().find(|p| p["name"] == pkg)).and_then(|p| shell_of(meta, p));
+    features_of(shell.as_ref(), cfg, desktop)
+}
+
+/// [`shell_features`] for the app's shell: what its aio.toml asks for and
+/// the shell has; one it lacks is said once (on stderr) and left out.
+pub fn features_of(shell: Option<&Shell>, cfg: &aio::config::Config, desktop: bool) -> Vec<String> {
     let wanted = [
         ("updates", cfg.updates.url.is_some()),
         ("native-splash", desktop && cfg.build.splash.is_some()),
         ("port", cfg.app.port_of.is_some()),
     ];
-    shell.map_or_else(Vec::new, |s| wanted.iter().filter(|w| w.1).map(|(f, _)| format!("{s}/{f}")).collect())
+    let Some(shell) = shell else { return vec![] };
+    let mut out = vec![];
+    for (f, _) in wanted.iter().filter(|w| w.1) {
+        match shell.feature(f) {
+            Some(on) => out.push(on),
+            None => lacks(f),
+        }
+    }
+    out
+}
+
+/// Says once per run that the app's aio-rs-shell has no `feature`.
+fn lacks(feature: &str) {
+    static SAID: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
+    if !said.iter().any(|s| s == feature) {
+        said.push(feature.into());
+        let since = SHELL_SINCE.iter().find(|(f, _)| *f == feature).map_or("a later aio-rs", |(_, v)| v);
+        eprintln!(
+            "ax: note: this app's aio-rs has no `{feature}` (aio-rs {since} on): built as its own release builds it, without; `ax pin` moves it"
+        );
+    }
 }
 
 /// The name the monogram draws: the app's, else its id.
@@ -1605,6 +1727,55 @@ mod tests {
         assert!(shell_features(&meta, "cli", &fed, true).is_empty(), "no shell, nothing to turn on");
     }
 
+    /// What says which features an app's aio-rs-shell has: a checkout's
+    /// manifest, else the locked version, else its tag or requirement, else
+    /// this ax's own (everything).
+    #[test]
+    fn an_apps_shell_has_the_features_of_its_own_aio_rs() {
+        let lock = |v: &str| {
+            format!("[[package]]\nname = \"aio-rs-shell\"\nversion = \"{v}\"\nsource = \"git+https://x?tag=v{v}#c\"\n")
+        };
+        let shell = |has| Shell { name: "aio-shell".into(), has };
+        let at = |v: &str| shell(has_of(None, Some(&lock(v)), None));
+        assert!(at("0.5.0").has("door") && !at("0.5.0").has("port"), "aipro on 0.5.0: no port");
+        assert!(at("0.6.0").has("port") && at("0.6.4").has("door"));
+        assert!(!at("0.4.2").has("door") && at("0.4.2").has("updates") && !at("0.2.0").has("updates"));
+        assert!(at("0.1.0").has("dev") && !at("0.1.0").has("native-splash"));
+        assert!(at("0.1.0").has("air"), "a feature ax doesn't pass: not its to judge");
+        assert_eq!(at("0.4.2").feature("door"), None);
+        assert_eq!(at("0.6.4").feature("port").as_deref(), Some("aio-shell/port"));
+        // A checkout: its manifest, whatever version it says.
+        let checkout = "[package]\nname = \"aio-rs-shell\"\nversion = \"0.6.4\"\n[features]\ndev = []\ndoor = []\n";
+        let c = shell(has_of(Some(checkout), Some(&lock("0.6.4")), None));
+        assert!(c.has("door") && !c.has("port") && !c.has("updates"));
+        // No lock yet: the manifest's tag, a registry's requirement; nothing: this ax's.
+        assert_eq!(has_of(None, None, tag_of("git+https://x?tag=v0.4.2").as_deref()), Has::Version(vec![0, 4, 2]));
+        assert_eq!(has_of(None, None, req_of("^0.5").as_deref()), Has::Version(vec![0, 5, 0]));
+        assert_eq!(req_of("*"), None);
+        assert_eq!(has_of(None, None, None), Has::Unknown);
+        assert!(shell(Has::Unknown).has("port"));
+        // A port on 0.5.0 builds without the handover rather than not at all.
+        let port = aio::config::Config::parse("[app]\nid = \"notes\"\nport_of = \"ex-notes\"").unwrap();
+        assert!(features_of(Some(&at("0.5.0")), &port, true).is_empty());
+        assert_eq!(features_of(Some(&at("0.6.4")), &port, true), ["aio-shell/port"]);
+    }
+
+    /// Every shell feature ax passes is in [`SHELL_SINCE`], and this
+    /// workspace's aio-shell has each: a new one can't reach an old app unsaid.
+    #[test]
+    fn the_shell_features_ax_passes_are_dated_by_the_release_that_added_them() {
+        let manifest = include_str!("../../aio-shell/Cargo.toml");
+        let Has::Declared(here) = has_of(Some(manifest), None, None) else { panic!("aio-shell's manifest") };
+        let this = aio::update::parse_version(env!("CARGO_PKG_VERSION")).unwrap().0;
+        for (f, since) in SHELL_SINCE {
+            assert!(here.iter().any(|h| h == f), "aio-shell has no `{f}`");
+            assert!(aio::update::parse_version(since).unwrap().0 <= this, "{f}: {since}");
+        }
+        for f in ["updates", "native-splash", "port", "door", "dev"] {
+            assert!(SHELL_SINCE.iter().any(|(s, _)| *s == f), "`{f}` isn't dated in SHELL_SINCE");
+        }
+    }
+
     #[test]
     fn each_platform_bundles_electrons_build_for_it_and_says_what_went_short() {
         let slug = |n: &str| electron_slug(crate::platform::ALL.iter().find(|p| p.name == n).unwrap());
@@ -1896,6 +2067,7 @@ mod tests {
             dev_feature: None,
             door_feature: None,
             features: vec![],
+            shell: None,
         };
         let (app, _) = app_of(&pkg).unwrap();
         assert_eq!(app.name, "notes", "never `.app`, `Name=` or an empty title");

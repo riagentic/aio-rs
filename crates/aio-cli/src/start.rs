@@ -631,6 +631,7 @@ mod tests {
             dev_feature: None,
             door_feature: None,
             features: vec![],
+            shell: None,
         };
         let server = crate::target::Target { pkg: Some(pkg), ..target_of(&p) };
         assert_eq!(window_of(&server), Some(false), "its aio.toml says so");
