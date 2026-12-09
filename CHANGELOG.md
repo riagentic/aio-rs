@@ -7,6 +7,21 @@ version may break things.
 
 ## [Unreleased]
 
+## [0.6.6] - 2026-12-09
+
+`ax` starts an app on an older aio-rs, the one it was built against, as old aio does.
+
+### Fixed
+
+- `ax` no longer asks cargo for an aio-rs-shell feature the app's own aio-rs
+  lacks (`port` for a `[app] port_of`, `door`, `updates`, `native-splash`).
+  An app on aio-rs before that feature (aipro on the 0.5.0 compat line, a
+  port) failed before compiling: `depends on aio-rs-shell with feature port
+  but aio-rs-shell does not have that feature`. It now builds as its own
+  release's ax builds it, and ax says once which feature it left out.
+  What the app's shell has is read from a path checkout's manifest, else
+  Cargo.lock, else its git tag; `build::SHELL_SINCE` dates each feature.
+
 ## [0.6.5] - 2026-12-09
 
 A cell that mostly holds live facts folds its history again: two fixes
@@ -5854,6 +5869,7 @@ a time ([migration guide](docs/migration/README.md)).
 - The prebuilt archives and app bundles are not OS-signed yet: Windows
   SmartScreen and macOS Gatekeeper warn on first start.
 
+[0.6.6]: https://github.com/riagentic/aio-rs/releases/tag/v0.6.6
 [0.6.5]: https://github.com/riagentic/aio-rs/releases/tag/v0.6.5
 [0.6.4]: https://github.com/riagentic/aio-rs/releases/tag/v0.6.4
 [0.6.3]: https://github.com/riagentic/aio-rs/releases/tag/v0.6.3
