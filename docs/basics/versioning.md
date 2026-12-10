@@ -165,12 +165,13 @@ and warns. Bump the minor first (`0.2.5` > `0.1.52`).
 
 ### Android
 
-`versionCode` is `major × 1 000 000 + minor × 1 000 + build`, the stage
-dropped: `1.2.3` is `1002003`, and `1.2.3-rc` has the same code, so
-promote an rc on a later commit. Limits: minor and build at most 999,
-major at most 2000; past that the Android build is refused with the
-reason. The build is the repository's commit count, so a repository past 999
-commits can't build for Android with a derived version: pin `M.m.p`.
+`versionCode` is `major × 100 000 000 + minor × 1 000 000 + build`, the
+stage dropped: `1.2.3` is `102000003`, and `1.2.3-rc` has the same code, so
+promote an rc on a later commit. Limits: major at most 20, minor at most
+99, build at most 999 999; past that the Android build is refused with
+the reason. The build is the repository's commit count, so a repository
+past 999 999 commits can't build for Android with a derived version: pin
+`M.m.p`.
 
 ## Common mistakes
 
