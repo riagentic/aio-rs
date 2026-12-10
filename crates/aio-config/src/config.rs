@@ -2213,6 +2213,16 @@ impl Config {
         {
             return Err(format!("aio.toml: {key} must be at least 1s"));
         }
+        // A per-method timeout names "cell.method": a key that names no
+        // method silently waits the default, so a typo is refused.
+        let names_a_method = |k: &String| match k.split_once('.') {
+            // A cell's id may hold a dot itself: the method is after its last part.
+            Some((cell, method)) => !cell.is_empty() && !method.is_empty(),
+            None => false,
+        };
+        if let Some(k) = c.client.timeouts.keys().find(|k| !names_a_method(k)) {
+            return Err(format!("aio.toml: [client.timeouts] {k:?} is \"cell.method\" (\"notes.import\")"));
+        }
         if c.history.max_events == 0 {
             return Err("aio.toml: [history] max_events must be at least 1".into());
         }

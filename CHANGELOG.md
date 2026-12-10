@@ -45,6 +45,8 @@ version may break things.
   the `--`, so the app read such a word as its own `--home`).
 - `ax --app=name` is read as `--app name` (it was passed to the app as a
   word).
+- `[client.timeouts]` refuses a key that is not `cell.method` (`pay`,
+  `.pay`, `notes.`): it named no method, so it silently waited the default.
 - `ax build` refuses two kinds at once (`--web --android` built only the
   web page, silently); `--list` and `--sizes` stand alone.
 - `ax watch --wait` now governs its first start too (it waited 30 s);

@@ -646,6 +646,8 @@ mod tests {
         // A retention it can't honour speaks (aio used to fall back to 4h).
         assert!(c("retention = \"7days\"").unwrap_err().contains("7days"));
         assert!(c("[client.timeouts]\n\"t.pay\" = \"1 min\"").unwrap_err().contains("t.pay"));
+        assert!(c("[client.timeouts]\n\"pay\" = \"60s\"").unwrap_err().contains("cell.method"));
+        assert!(c("[client.timeouts]\n\".pay\" = \"60s\"").unwrap_err().contains("cell.method"));
     }
 
     #[test]
