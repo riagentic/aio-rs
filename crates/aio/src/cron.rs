@@ -156,8 +156,10 @@ impl Cron {
     /// The first matching wall-clock minute after `t`.
     fn next_wall(&self, t: Wall) -> Option<Wall> {
         let mut t = t + 1;
-        // Five years is past any match a valid expression has (Feb 29 + a weekday).
-        let end = t + 5 * 366 * DAY;
+        // Nine years is past any match a valid expression has: the longest
+        // wait for one is the leap day's, eight years (2096 to 2104), and a
+        // day that never comes (Feb 30) still ends it.
+        let end = t + 9 * 366 * DAY;
         while t < end {
             let (day, minute) = (t.div_euclid(DAY), t.rem_euclid(DAY));
             let (y, m, _) = civil::date(day);
@@ -321,6 +323,8 @@ mod tests {
         assert_eq!(next("0 9 * * 1", "2026-10-28T10:00:00Z"), "2026-11-02 09:00 Mon");
         assert_eq!(next("*/15 * * * *", "2026-10-28T10:07:30Z"), "2026-10-28 10:15 Wed");
         assert_eq!(next("0 0 29 2 *", "2026-03-01T00:00:00Z"), "2028-02-29 00:00 Tue");
+        // The leap day's longest wait: 2096 to 2104, eight years.
+        assert_eq!(next("0 0 29 2 *", "2096-03-01T00:00:00Z"), "2104-02-29 00:00 Fri");
         // Both days given: either matches (the 1st, or a Friday).
         assert_eq!(next("0 12 1 * fri", "2026-10-28T13:00:00Z"), "2026-10-30 12:00 Fri");
         // Never the same minute again: strictly after.

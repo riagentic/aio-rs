@@ -17,11 +17,10 @@ version may break things.
   build now boots from the snapshot, skips those calls, and saves no
   snapshot itself (not even at a checkpoint), so a roll-forward still
   finds them in the log and replays them.
-- A page timer longer than 24.8 days (`aio::web::sleep`, an effect's
-  `within`) fired at once instead of late: `setTimeout` takes an `i32`
-  and the wrapped value was negative. It is held at the most an `i32`
-  takes. The page scheduler's wait no longer overflows on a `due` a
-  document or a hand set far away.
+- A cron schedule's next run was searched five years ahead, less than
+  the longest wait a valid one has: a leap day schedule (`0 0 29 2 *`)
+  found no run between 2096 and 2104 and never fired. It searches nine
+  years now, and a day that never comes (Feb 30) still ends it.
 - A serialized transaction call whose caller aborted its await while it
   waited for its turn ran anyway when the turn freed, committing work
   nobody waited for. It is dropped instead; the queue is bounded
