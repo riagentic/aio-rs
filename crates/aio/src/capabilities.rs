@@ -216,6 +216,10 @@ mod tests {
         assert!(allows(&list, "10.0.0.5", Some(8443)) && !allows(&list, "10.0.0.5", Some(22)), "the port it names");
         assert!(allows(&list, "a.b.cdn.example", None) && !allows(&list, "cdn.example", None));
         assert!(!allows(&list, "xcdn.example", None), "a subdomain, not a suffix");
+        let ported = n(&["*.cdn.example:443"]);
+        assert!(allows(&ported, "a.b.cdn.example", Some(443)), "a wildcard names a port too");
+        assert!(!allows(&ported, "a.b.cdn.example", Some(80)), "only the port it names");
+        assert!(!allows(&ported, "cdn.example", Some(443)));
         let lan_ = n(&["lan"]);
         for h in ["192.168.1.9", "10.1.2.3", "172.16.0.1", "169.254.1.1", "fd00::1", "fe80::1", "nas.local"] {
             assert!(allows(&lan_, h, None), "{h} is this network");

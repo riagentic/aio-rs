@@ -159,7 +159,12 @@ pub mod capabilities {
                     "*" => true,
                     "lan" => lan(host),
                     _ => match e.strip_prefix("*.") {
-                        Some(d) => host.strip_suffix(d).is_some_and(|sub| sub.ends_with('.')),
+                        Some(d) => {
+                            // A port on the wildcard narrows it, as on a host.
+                            let (d, p) = host_port(d);
+                            host.strip_suffix(&d).is_some_and(|sub| sub.ends_with('.'))
+                                && p.is_none_or(|p| Some(p) == port)
+                        }
                         // A port that isn't one names no host: it never widens
                         // the entry to every port.
                         None if written_port(&e).is_some_and(|p| p.is_empty() || p.parse::<u16>().is_err()) => false,

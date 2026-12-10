@@ -35,6 +35,10 @@ version may break things.
 - A `[capabilities] network` entry whose port isn't one (`api.example.org:80x`,
   `api.example.org:`) was read as the host alone, letting every port
   through. It is refused now, and such an entry in a list lets nothing.
+- A wildcard `[capabilities] network` entry with a port
+  (`*.cdn.example:443`) was accepted but matched nothing, since the port
+  was read as part of the suffix: the port now narrows the wildcard, as
+  it does a host.
 - A cron schedule's next run was searched five years ahead, less than
   the longest wait a valid one has: a leap day schedule (`0 0 29 2 *`)
   found no run between 2096 and 2104 and never fired. It searches nine
