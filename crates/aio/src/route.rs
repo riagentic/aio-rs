@@ -65,17 +65,20 @@ impl std::fmt::Display for Loc {
 /// query too, `..` goes up. `None` when `to` leaves the app: a scheme
 /// (`https:`, `mailto:`) or another host (`//host`, `/\host`).
 pub fn resolve(to: &str, from: &Loc) -> Option<Loc> {
-    let to = to.trim().replace('\\', "/");
-    let scheme = to.split_once(':').is_some_and(|(s, _)| {
+    let to = to.trim();
+    let (rest, hash) = to.split_once('#').unwrap_or((to, ""));
+    let (path, query) = rest.split_once('?').map_or((rest, None), |(p, q)| (p, Some(q)));
+    // A `\` is a `/` in a path, as a browser reads a special URL's; in a
+    // query or a fragment it is data (`?path=C:\dir` keeps its `\`).
+    let path = path.replace('\\', "/");
+    let scheme = path.split_once(':').is_some_and(|(s, _)| {
         s.starts_with(|c: char| c.is_ascii_alphabetic())
             && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-'))
     });
-    if scheme || to.starts_with("//") {
+    if scheme || path.starts_with("//") {
         return None;
     }
-    let (rest, hash) = to.split_once('#').unwrap_or((&to, ""));
-    let (path, query) = rest.split_once('?').map_or((rest, None), |(p, q)| (p, Some(q)));
-    let (path, query) = match path {
+    let (path, query) = match path.as_str() {
         "" => (from.path.clone(), query.map_or(from.query.clone(), String::from)),
         p if p.starts_with('/') => (p.to_string(), query.unwrap_or("").to_string()),
         p => (format!("{}{p}", &from.path[..from.path.rfind('/').map_or(0, |i| i + 1)]), query.unwrap_or("").into()),
@@ -1050,6 +1053,11 @@ mod tests {
         assert_eq!(r("?p=2").as_deref(), Some("/docs/x?p=2"));
         assert_eq!(r("#top").as_deref(), Some("/docs/x?q=1#top"));
         assert_eq!(r("/a/../../b").as_deref(), Some("/b"));
+        // A `\` is a `/` in a path only: a query's or fragment's data keeps it.
+        assert_eq!(r("/a\\b?p=C:\\dir").as_deref(), Some("/a/b?p=C:\\dir"));
+        assert_eq!(r("?p=C:\\dir").as_deref(), Some("/docs/x?p=C:\\dir"));
+        assert_eq!(r("#a\\b").as_deref(), Some("/docs/x?q=1#a\\b"));
+        assert_eq!(Loc::parse("/s?p=C:\\dir").unwrap().query("p").as_deref(), Some("C:\\dir"));
         for out in
             ["https://example.com/x", "mailto:a@b.c", "//evil.com/x", "/\\evil.com", "\\\\evil.com", " javascript:x"]
         {

@@ -9,6 +9,10 @@ version may break things.
 
 ### Fixed
 
+- A link's query or fragment with a `\` (`/files?path=C:\dir`, `#a\b`) had
+  it read as a path separator and turned into `/`, so the app saw
+  `C:/dir`: a `\` is a `/` in a path only, as a browser reads a special
+  URL, and the rest keeps it as data.
 - An async method's branchy awaited `let` that ends its block (`if … {
   let x: T = match … { … await … }; }`) expanded to a call of a join
   method never defined: it didn't compile.
