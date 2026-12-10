@@ -559,11 +559,23 @@ impl Size {
 pub fn brief(task: Option<&str>, size: Size, list: bool, json: bool) -> Result<String, String> {
     let slugs: Vec<&str> = SECTIONS.iter().map(|s| s.slug).chain(["verbs"]).collect();
     if list {
-        let rows = SECTIONS
+        let rows: Vec<(String, &str, String)> = SECTIONS
             .iter()
-            .map(|s| format!("  {:<8}  {:<4}  {}", s.slug, if s.deep { "deep" } else { "page" }, s.title));
-        let verbs = format!("  {:<8}  {:<4}  VERBS: every ax command", "verbs", "page");
-        return Ok(rows.chain([verbs]).collect::<Vec<_>>().join("\n"));
+            .map(|s| (s.slug.to_string(), if s.deep { "deep" } else { "page" }, s.title.to_string()))
+            .chain([("verbs".to_string(), "page", "VERBS: every ax command".to_string())])
+            .collect();
+        if json {
+            let sections: Vec<_> = rows
+                .iter()
+                .map(|(slug, size, title)| serde_json::json!({ "task": slug, "size": size, "title": title }))
+                .collect();
+            return Ok(serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "sections": sections }).to_string());
+        }
+        return Ok(rows
+            .iter()
+            .map(|(slug, size, title)| format!("  {slug:<8}  {size:<4}  {title}"))
+            .collect::<Vec<_>>()
+            .join("\n"));
     }
     if let Some(t) = task
         && !slugs.contains(&t)
@@ -600,6 +612,17 @@ mod tests {
 
     fn all(size: Size) -> String {
         brief(None, size, false, false).unwrap()
+    }
+
+    #[test]
+    fn the_list_is_text_or_the_same_rows_as_json() {
+        let text = brief(None, Size::Page, true, false).unwrap();
+        assert!(text.lines().last().unwrap().contains("verbs"));
+        let json: serde_json::Value = serde_json::from_str(&brief(None, Size::Page, true, true).unwrap()).unwrap();
+        let rows = json["sections"].as_array().unwrap();
+        assert_eq!(rows.len(), SECTIONS.len() + 1);
+        assert_eq!(rows[0]["task"].as_str(), Some(SECTIONS[0].slug));
+        assert_eq!(rows.last().unwrap()["task"].as_str(), Some("verbs"));
     }
 
     #[test]

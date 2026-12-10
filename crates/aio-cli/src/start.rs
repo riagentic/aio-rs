@@ -183,7 +183,7 @@ pub fn run(t: &crate::target::Target, bin: &Path, args: &[String], asked: Option
     let window = opens == Some(true);
     let health = || std::fs::read(plan.data.join("health.json")).ok().and_then(|b| serde_json::from_slice(&b).ok());
     // Up: never started twice. Starting or stopping: waited for (aio attach).
-    let end = Instant::now() + wait;
+    let end = Instant::now().checked_add(wait).unwrap_or_else(|| Instant::now() + Duration::from_secs(86_400));
     let mut waited = false;
     while aio::paths::running(&plan.data) {
         if let Some(Ok(line)) = verdict(None, true, health().as_ref(), 0, now_ms()) {
@@ -217,6 +217,9 @@ pub fn run(t: &crate::target::Target, bin: &Path, args: &[String], asked: Option
     let since = now_ms();
     // `--cdp` is aio's: the app gets its port, not the flag (the record keeps it for a restart).
     let (app_args, cdp) = crate::cdp::take_flag(args)?;
+    // The record is the launch's split form (flags, `--`, the app's own
+    // words): a restart replaces its words whole. The app gets the `--`
+    // too: after it nothing is its flag (a link an OS hands over is data).
     let (mut cmd, out) = command(bin, &app_args, &log, display)?;
     if let Some(n) = nested.as_mut() {
         // No private bus: handed to the app, it would outlive it.
@@ -488,9 +491,13 @@ mod tests {
     /// health and runs until ended. Run any other way, it does nothing.
     #[test]
     fn fake_app() {
-        let Some(home) = std::env::args().next_back().map(PathBuf::from).filter(|h| h.join(FAKE).exists()) else {
+        let home = std::env::args().skip(1).map(PathBuf::from).find(|h| h.join(FAKE).exists());
+        let Some(home) = home else {
             return;
         };
+        // What it was started with: the launch's flags and the `--` that
+        // keeps its own words from being read as flags.
+        std::fs::write(home.join("args.txt"), std::env::args().skip(1).collect::<Vec<_>>().join("\n")).unwrap();
         // Its window: connected before it is up, and held.
         #[cfg(target_os = "linux")]
         let _window = home.join(X11).exists().then(|| x_hello().expect("the window connects"));
@@ -600,6 +607,30 @@ mod tests {
         assert_eq!(said, "in", "a later X client of the app");
         let cookie = std::fs::metadata(p.logs.join("display.auth")).unwrap();
         assert_eq!(std::os::unix::fs::PermissionsExt::mode(&cookie.permissions()) & 0o077, 0, "the user's alone");
+    }
+
+    /// The app's own words stay behind the `--` they were typed after: the
+    /// app reads them as data, never as its `--home` and the like.
+    #[test]
+    fn a_starts_words_after_a_bare_dashdash_reach_the_app_as_words() {
+        let t = tempfile::tempdir().unwrap();
+        std::fs::write(t.path().join(FAKE), "").unwrap();
+        let p = plan(t.path());
+        let exe = std::env::current_exe().unwrap();
+        let home = t.path().to_string_lossy().into_owned();
+        let args = s(&["start::tests::fake_app", "--nocapture", "--test-threads=1", "--", &home, "--home=/evil"]);
+        run(&target_of(&p), &exe, &args, None, WAIT).unwrap();
+        let end = std::time::Instant::now() + Duration::from_secs(20);
+        while !t.path().join("args.txt").exists() && std::time::Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let target = crate::target::Target { name: "notes".into(), id: "notes".into(), plan: p.clone(), pkg: None };
+        crate::stop::one("notes", &target, true, Duration::ZERO).unwrap();
+        let got: Vec<String> =
+            std::fs::read_to_string(t.path().join("args.txt")).unwrap().lines().map(String::from).collect();
+        assert_eq!(got.get(3).map(String::as_str), Some("--"), "the bare `--` is the app's: {got:?}");
+        assert_eq!(got.get(5).map(String::as_str), Some("--home=/evil"), "after it, only words: {got:?}");
+        assert_eq!(aio::paths::Ask::parse(&got).unwrap().home, None, "an app word is no aio flag");
     }
 
     /// A start that times out leaves the app running on its display: a
@@ -771,12 +802,10 @@ mod tests {
         assert!(home_args(&aio::paths::Ask::default()).is_empty());
     }
 
-    #[cfg(unix)]
     fn target_of(p: &aio::paths::Plan) -> crate::target::Target {
         crate::target::Target { name: "notes".into(), id: "notes".into(), plan: p.clone(), pkg: None }
     }
 
-    #[cfg(unix)]
     fn plan(home: &Path) -> aio::paths::Plan {
         aio::paths::Plan {
             data: home.join("data"),

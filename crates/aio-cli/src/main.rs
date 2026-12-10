@@ -441,11 +441,16 @@ fn call_wait(s: Option<&str>) -> Result<Option<std::time::Duration>, String> {
         s.parse::<f64>()
             .ok()
             .filter(|s| *s > 0.0 && s.is_finite())
-            .map(std::time::Duration::from_secs_f64)
+            .and_then(|s| std::time::Duration::try_from_secs_f64(s).ok())
+            .map(|d| d.min(MAX_WAIT))
             .ok_or(format!("--wait {s}: seconds, more than 0"))
     })
     .transpose()
 }
+
+/// The longest a verb waits: a day is past what anyone waits, and every
+/// timer that adds a `--wait` to an `Instant` stays in its range.
+const MAX_WAIT: std::time::Duration = std::time::Duration::from_secs(86_400);
 
 /// A `--wait` in seconds (`0.5`; 0: no wait), else `default` (pure): never
 /// negative, endless or past what a `Duration` holds.
@@ -455,6 +460,7 @@ fn secs(v: Option<&str>, default: std::time::Duration) -> Result<std::time::Dura
             .parse()
             .ok()
             .and_then(|n| std::time::Duration::try_from_secs_f64(n).ok())
+            .map(|d| d.min(MAX_WAIT))
             .ok_or(format!("--wait {s}: seconds, 0 or more")),
         None => Ok(default),
     }
@@ -1114,9 +1120,10 @@ fn run(args: &[String]) -> Result<String, Fail> {
     let t = |app: &str| target::of(app, &ask);
     // `--wait <s>`: how long a stopping app is given before SIGTERM.
     let wait = || match value("--wait") {
-        Some(s) => {
-            s.parse().map(std::time::Duration::from_secs).map_err(|_| usage(format!("--wait {s}: a number of seconds")))
-        }
+        Some(s) => s
+            .parse()
+            .map(|n| std::time::Duration::from_secs(n).min(MAX_WAIT))
+            .map_err(|_| usage(format!("--wait {s}: a number of seconds"))),
         None => Ok(std::time::Duration::from_secs(15)),
     };
     // `--window <n>`: which of the app's windows (0, the first).
@@ -1259,7 +1266,10 @@ fn run(args: &[String]) -> Result<String, Fail> {
             Ok(made.said(json))
         }
         ("add", [app, "page", name]) => add::page(&pin::root_of(Some(app))?, name, value("--from"), has("--yes"), json),
-        ("add", [app, kind, name]) => add::run(&pin::root_of(Some(app))?, add::Kind::of(kind)?, name, json),
+        ("add", [app, kind, name]) => {
+            let kind = add::Kind::of(kind).map_err(usage)?;
+            add::run(&pin::root_of(Some(app))?, kind, name, json)
+        }
         ("pin", [w]) if pin::is_target(w) => pin::run(None, Some(w), (has("--major"), has("--force")), json),
         ("pin", [app, rest @ ..]) if rest.len() <= 1 => {
             pin::run(Some(app), rest.first().copied(), (has("--major"), has("--force")), json)
@@ -1386,6 +1396,18 @@ fn run(args: &[String]) -> Result<String, Fail> {
                 true => smoke::windows(file, id, smoke::Wait::Window),
                 false => smoke::run(file, id, smoke::Wait::Window),
             }
+        }
+        ("build", [_])
+            if {
+                let kinds = usize::from(has("--web"))
+                    + usize::from(has("--android") || has("--aab"))
+                    + usize::from(has("--ios"));
+                kinds > 1 || ((has("--list") || has("--sizes")) && (kinds > 0 || has("--targets") || has("--debug")))
+            } =>
+        {
+            return Err(usage(
+                "one build at a time: --web, --android (or --aab) or --ios; --list and --sizes stand alone",
+            ));
         }
         ("build", [app]) if has("--list") => build::list(app),
         ("build", [app]) if has("--sizes") => build::sizes_of(app),
@@ -1653,7 +1675,7 @@ fn run(args: &[String]) -> Result<String, Fail> {
             start::watch(
                 &saves,
                 aio::paths::running(&t.plan.data),
-                &|| start::run(&t, &app_bin(&t, &typed, "watch")?, &typed, value("--display"), start::WAIT),
+                &|| start::run(&t, &app_bin(&t, &typed, "watch")?, &typed, value("--display"), wait),
                 &|| start::restart(app, &t, &|a| app_bin(&t, a, "watch"), &typed, wait),
                 &said,
                 &root,
@@ -1671,8 +1693,13 @@ fn run(args: &[String]) -> Result<String, Fail> {
                 None => start::WAIT,
             };
             let mut typed = start::home_args(&ask);
-            typed.extend(words.iter().map(|w| w.to_string()));
             typed.extend(has("--cdp").then(|| "--cdp".to_string()));
+            // The app's own words after a bare `--`: a restart's replace the
+            // recorded ones whole, never mixing with its flags (merge).
+            if !words.is_empty() {
+                typed.push("--".into());
+                typed.extend(words.iter().map(|w| w.to_string()));
+            }
             let line = match args[0].as_str() {
                 "restart" => start::restart(app, &t, &|a| app_bin(&t, a, "restart"), &typed, wait)?,
                 _ => {
@@ -1785,7 +1812,8 @@ fn run(args: &[String]) -> Result<String, Fail> {
                     s.parse()
                         .ok()
                         .filter(|s: &f64| *s > 0.0 && s.is_finite())
-                        .map(std::time::Duration::from_secs_f64)
+                        .and_then(|s| std::time::Duration::try_from_secs_f64(s).ok())
+                        .map(|d| d.min(MAX_WAIT))
                         .ok_or_else(|| usage(format!("--duration {s}: seconds, more than 0")))?,
                 ),
                 None => None,
@@ -1824,7 +1852,8 @@ fn run(args: &[String]) -> Result<String, Fail> {
                     .parse()
                     .ok()
                     .filter(|s: &f64| *s > 0.0 && s.is_finite())
-                    .map(std::time::Duration::from_secs_f64)
+                    .and_then(|s| std::time::Duration::try_from_secs_f64(s).ok())
+                    .map(|d| d.min(MAX_WAIT))
                     .ok_or_else(|| usage(format!("{s}: seconds to profile, more than 0")))?,
                 None => std::time::Duration::from_secs(5),
             };
@@ -1838,7 +1867,10 @@ fn run(args: &[String]) -> Result<String, Fail> {
             let within = value("--wait").map(|_| wait()).transpose()?.unwrap_or(cdp::WAIT);
             eval::run(&at, window()?, expr, within)
         }
-        ("surface", [app]) if has("--headless") => {
+        ("surface", [app, path @ ..]) if path.len() <= 1 && has("--headless") => {
+            if !path.is_empty() {
+                return Err(usage("--headless reads the app's views drawn offscreen: it takes no path"));
+            }
             let (lib, dir) = app_lib(app)?;
             let t = t(app)?;
             headless::run(&lib, &dir, value("--root").unwrap_or("App"), &t.id, &t.plan.data, &user(None))
@@ -2020,14 +2052,16 @@ fn run(args: &[String]) -> Result<String, Fail> {
                 Some(s) => s
                     .parse::<f64>()
                     .ok()
-                    .filter(|s| *s > 0.0 && s.is_finite())
+                    .filter(|s: &f64| *s > 0.0 && s.is_finite())
+                    .and_then(|s| std::time::Duration::try_from_secs_f64(s).ok())
+                    .map(|d| d.min(MAX_WAIT))
                     .ok_or(format!("{s}: seconds, more than 0"))?,
-                None => 2.0,
+                None => std::time::Duration::from_secs(2),
             };
             // A top view: again every `every` s, until stopped.
             loop {
                 println!("{}\n{}\n", aio::log::stamp(now_ms()), now()?);
-                std::thread::sleep(std::time::Duration::from_secs_f64(every));
+                std::thread::sleep(every);
             }
         }
         ("schedules", [app]) => schedules(&open(&t(app)?.store())?, json),
@@ -2256,6 +2290,7 @@ fn run(args: &[String]) -> Result<String, Fail> {
         ("theme adopt", [app]) => theme::run(app, has("--force")),
         ("prune", []) => {
             let f: Vec<&str> = flags.iter().map(String::as_str).collect();
+            prune::days(&f).map_err(usage)?;
             aio_shell::runtime::migrate();
             let now = std::time::SystemTime::now();
             let said = prune::run(&aio_shell::runtime::root(), &f, now)?;
@@ -2970,6 +3005,16 @@ mod tests {
         outcome(verbs::read(&line.split(' ').filter(|w| !w.is_empty()).map(String::from).collect::<Vec<_>>(), &here))
     }
 
+    /// A command line that can't mean anything is usage (2), not a failed
+    /// run (1): a bad value, a kind that isn't one, two kinds at once.
+    #[test]
+    fn a_bad_command_line_exits_two() {
+        assert_eq!(cli("prune --days x").0, 2);
+        assert_eq!(cli("add no-such-app-0a1b widget x").0, 2);
+        assert_eq!(cli("build no-such-app-0a1b --web --android").0, 2);
+        assert_eq!(cli("build no-such-app-0a1b --list --android").0, 2);
+    }
+
     #[test]
     fn json_is_one_object_with_the_exit_code() {
         assert_eq!(as_json(0, &Ok("{\"a\":1}".into())), r#"{"ok":true,"value":{"a":1}}"#);
@@ -3084,6 +3129,11 @@ mod tests {
         for bad in ["-1", "inf", "NaN", "1e30", "x"] {
             assert_eq!(secs(Some(bad), zero), Err(format!("--wait {bad}: seconds, 0 or more")), "{bad}");
         }
+        // Past a day is held at it: an `Instant` or a timer's sum stays in range.
+        let day = std::time::Duration::from_secs(86_400);
+        assert_eq!(secs(Some("1e18"), zero), Ok(day));
+        assert_eq!(call_wait(Some("1e18")), Ok(Some(day)));
+        assert!(call_wait(Some("1e300")).unwrap_err().contains("--wait 1e300"));
         assert_eq!(cli("expect no-such-app-0a1b c p eq 1 --wait -1").0, 2, "bad usage, no panic");
         assert_eq!(cli("expect-ui no-such-app-0a1b p smash").0, 2);
         assert!(cli("expect-ui no-such-app-0a1b p eq").1.unwrap_err().contains("eq needs a text"));

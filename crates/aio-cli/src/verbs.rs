@@ -906,9 +906,11 @@ pub fn shape(usage: &'static str) -> Shape {
         } else if w.starts_with('<') {
             s.app |= s.need == 0 && s.optional == 0 && w == "<app>";
             s.need += 1;
-        } else {
+        } else if w.starts_with('[') {
             s.optional += 1;
         }
+        // Else: prose between alternatives (`| release … (aio-rs's own)`),
+        // not a word the command line may hold.
     }
     s
 }
@@ -1043,11 +1045,14 @@ fn read_one(args: &[String], here: &dyn Fn() -> Result<String, String>) -> Resul
     let see = format!("\n  ax {}\n  ax help {}", verb.usage, verb.name);
     // `dev` hands what follows the app to the app (`--app <name>` its
     // name, a flag first: the app of the folder left out); `lint` reads its own.
-    let flag_first = |a: &String| a.starts_with('-') && !["--app", "--help", "-h"].contains(&a.as_str());
+    let flag_first = |a: &String| {
+        a.starts_with('-') && !(a == "--app" || a.starts_with("--app=") || ["--help", "-h"].contains(&a.as_str()))
+    };
     let left_out = verb.name == "dev" && args.get(1).is_some_and(flag_first);
     let own = match verb.name {
         "dev" if left_out => 1,
         "dev" if args.get(1).is_some_and(|a| a == "--app") => args.len().min(3),
+        "dev" if args.get(1).is_some_and(|a| a.starts_with("--app=")) => args.len().min(2),
         "dev" => args.len().min(2),
         "lint" => return Ok(Ask::Run(args.to_vec())),
         _ => end,
@@ -1401,6 +1406,7 @@ mod tests {
         // In the app's folder, its name left out; or named by --app.
         assert_eq!(run("dev --web --port 8080"), ["dev", "--", "here-app", "--web", "--port", "8080"]);
         assert_eq!(run("dev --app notes --web"), ["dev", "--", "notes", "--web"]);
+        assert_eq!(run("dev --app=notes --web"), ["dev", "--", "notes", "--web"], "--app=name also names it");
     }
 
     #[test]
@@ -1415,6 +1421,8 @@ mod tests {
             ["surface", "--component", "row", "--depth", "1"]
         );
         assert!(r("lab app linux --version 2").unwrap_err().contains("(aio's; ax: --os-version v)"), "aio's, named");
+        // Prose after an alternative (`| keygen [--aio] (aio-rs's own)`) is no word.
+        assert!(r("keygen app extra").unwrap_err().contains("one word too many: extra"));
         assert_eq!(said("logs app --version"), version(), "--version stays ax's own elsewhere");
         assert_eq!(run("lab app windows --boot --os-version 10")[..4], ["lab", "--boot", "--os-version", "10"]);
     }

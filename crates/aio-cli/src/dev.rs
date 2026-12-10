@@ -1268,19 +1268,19 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
         }
         return warm(&pkg, name, plan.as_ref().map(|p| p.logs.as_path()));
     }
-    let fresh = args.iter().any(|a| a == "--fresh");
+    let fresh = mine.iter().any(|a| a == "--fresh");
     // aio's `--verbose`: the app's log at debug, its boot report says so.
     let verbose = mine.iter().any(|a| a == "--verbose");
     // `--display <d>` is aio's, like `--fresh`: neither reaches the app.
-    let at = args.iter().position(|a| a == "--display");
-    let asked = at.and_then(|i| args.get(i + 1)).cloned().or_else(|| std::env::var("AIORT_DISPLAY").ok());
-    if at.is_some_and(|i| i + 1 >= args.len()) {
+    let at = mine.iter().position(|a| a == "--display");
+    let asked = at.and_then(|i| mine.get(i + 1)).cloned().or_else(|| std::env::var("AIORT_DISPLAY").ok());
+    if at.is_some_and(|i| i + 1 >= mine.len()) {
         return Err("--display needs a value: auto, isolated, current or :N".into());
     }
     // `--size WxH`: the window's size for this run (its saved one untouched).
-    let sz = args.iter().position(|a| a == "--size");
+    let sz = mine.iter().position(|a| a == "--size");
     let size = match sz {
-        Some(i) => Some(crate::shot::size(args.get(i + 1).map_or("", String::as_str))?),
+        Some(i) => Some(crate::shot::size(mine.get(i + 1).map_or("", String::as_str))?),
         None => None,
     };
     // aio's `--title=X`: the window's title for this run.
@@ -1293,7 +1293,7 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
     let args: &[String] = &args
         .iter()
         .enumerate()
-        .filter(|(_, a)| *a != "--fresh")
+        .filter(|(i, a)| *i >= end || *a != "--fresh")
         .filter(|(i, a)| *i >= end || (*a != "--verbose" && !a.starts_with("--title=")))
         .filter(|(i, _)| !ours(*i))
         .map(|(_, a)| a.clone())

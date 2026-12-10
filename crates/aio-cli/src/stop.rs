@@ -23,7 +23,8 @@ pub enum How {
 
 /// Wait until `alive` says no, at most `budget`; whether it did.
 fn gone(alive: &dyn Fn() -> bool, budget: Duration) -> bool {
-    let end = Instant::now() + budget;
+    // A caller's budget past what an `Instant` holds waits a day, not panics.
+    let end = Instant::now().checked_add(budget).unwrap_or_else(|| Instant::now() + Duration::from_secs(86_400));
     loop {
         if !alive() {
             return true;
