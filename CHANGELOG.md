@@ -17,6 +17,9 @@ version may break things.
   build now boots from the snapshot, skips those calls, and saves no
   snapshot itself (not even at a checkpoint), so a roll-forward still
   finds them in the log and replays them.
+- `[perf.methods]` checked its keys against a cell's methods by splitting at
+  the first dot, so a cell whose id holds one (`a.b`) never had its typos
+  found, and a valid key for it was reported as another cell's typo.
 - A wasm build with the views (`kit`) but without `web` failed on internal
   paths (`crate::held`, `notify`): a UI library can build for the page on
   its own now (the app's page still adds `web`).

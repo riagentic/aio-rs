@@ -518,6 +518,10 @@ mod tests {
         let b: Budgets =
             toml::from_str("[methods]\n\"builds.compile\" = 1\n\"builds.compil\" = 1\n\"hw.x\" = 1").unwrap();
         assert_eq!(b.unknown("builds", &["compile", "list"]), ["builds.compil"]);
+        // A cell's id may hold a dot: `a.b.c` is `a.b`'s `c`, never `a`'s.
+        let b: Budgets = toml::from_str("[methods]\n\"a.b.c\" = 1\n\"a.b.x\" = 1").unwrap();
+        assert_eq!(b.unknown("a", &["b"]), Vec::<String>::new());
+        assert_eq!(b.unknown("a.b", &["c"]), ["a.b.x"]);
     }
 
     #[test]

@@ -66,9 +66,15 @@ impl Budgets {
     }
 
     /// The `[perf.methods]` keys for `cell` that name none of its `methods`:
-    /// a typo would budget nothing.
+    /// a typo would budget nothing. A cell's id may hold a dot, so the
+    /// method is what follows the id whole (`a.b.c` is `a.b`'s `c`).
     pub fn unknown(&self, cell: &str, methods: &[&str]) -> Vec<String> {
-        let mine = self.methods.keys().filter(|k| k.split_once('.').is_some_and(|(c, _)| c == cell));
-        mine.filter(|k| !methods.contains(&&k[cell.len() + 1..])).cloned().collect()
+        let prefix = format!("{cell}.");
+        self.methods
+            .keys()
+            .filter_map(|k| Some((k, k.strip_prefix(&prefix)?)).filter(|(_, m)| !m.contains('.')))
+            .filter(|(_, m)| !methods.contains(m))
+            .map(|(k, _)| k.clone())
+            .collect()
     }
 }
