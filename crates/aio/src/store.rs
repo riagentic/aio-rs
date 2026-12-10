@@ -231,6 +231,9 @@ pub(crate) struct Core {
     /// stamped with that version (never lowered: rolling forward again
     /// migrates nothing twice).
     ahead: Option<(u32, Value)>,
+    /// A rollback skipped a newer build's events after the snapshot: this
+    /// run saves no snapshot, which would end before them for that build.
+    pinned: bool,
     /// Why its log no longer replays ([`Store::quarantined`]).
     quarantined: Option<String>,
     /// `#[cell(transaction)]`: its async calls in flight.
@@ -1399,9 +1402,10 @@ fn unredacted(st: &dyn AnyCell, made: &Value, v: u32) -> Result<St, String> {
 /// (boot after a version bump): events an older build wrote after its last
 /// snapshot (a crash left them unsnapped) run with this build's code on the
 /// migrated state; one that no longer applies refuses the boot (D10).
-fn replay(db: &Connection, st: &mut St, from: u64, to: u64, upgrading: bool) -> Result<(), Error> {
+fn replay(db: &Connection, st: &mut St, from: u64, to: u64, upgrading: bool, downgrading: bool) -> Result<usize, Error> {
     let k = st.kind();
-    read_log(db, k.id, k.version, from, to, upgrading, &mut |ev, older| {
+    let mut skipped = 0;
+    read_log(db, k.id, k.version, from, to, upgrading, downgrading, &mut skipped, &mut |ev, older| {
         *st = replayed(&**st, &ev).map_err(|e| match older {
             Some(v) => format!(
                 "written by v{v}, it doesn't apply to v{}: {e}; open the data once with the v{v} build to finish its log, then upgrade",
@@ -1410,14 +1414,20 @@ fn replay(db: &Connection, st: &mut St, from: u64, to: u64, upgrading: bool) -> 
             None => e,
         })?;
         Ok(())
-    })
+    })?;
+    Ok(skipped)
 }
 
 /// Cell `id`'s logged events `from..=to`, each read and handed to `apply`
 /// in order, with the version an older build wrote it at when `upgrading`
 /// runs it at `version` (see [`replay`]); an event that doesn't read or
-/// apply stops it, said with its seq and method. The cell type's part is
-/// `apply` alone: this is in the binary once, not once per cell.
+/// apply stops it, said with its seq and method. With `downgrading` (a
+/// rollback onto a newer build's snapshot), a newer build's method event
+/// is left for it (`skipped` counts them): this build can't run that
+/// method, and the snapshot already holds what came before it. The cell
+/// type's part is `apply` alone: this is in the binary once, not once per
+/// cell.
+#[allow(clippy::too_many_arguments)]
 fn read_log(
     db: &Connection,
     id: &str,
@@ -1425,6 +1435,8 @@ fn read_log(
     from: u64,
     to: u64,
     upgrading: bool,
+    downgrading: bool,
+    skipped: &mut usize,
     apply: &mut dyn FnMut(Event, Option<u32>) -> Result<(), String>,
 ) -> Result<(), Error> {
     let mut q = db.prepare(
@@ -1450,6 +1462,11 @@ fn read_log(
         let by: By = serde_json::from_str(&by).map_err(|e| bad(e.to_string()))?;
         // An older event that keeps no whole state runs on the migrated one.
         let whole = matches!(made(&args), Some(Made::State(_)));
+        // A newer build's method event (a rollback): left for that build.
+        if downgrading && v > version && method != REWIND && !whole && !matches!(made(&args), Some(Made::Patch(_))) {
+            *skipped += 1;
+            continue;
+        }
         let older = (upgrading && v < version && method != REWIND && !whole).then_some(v);
         let ev = Event {
             seq: seq as u64,
@@ -1732,6 +1749,7 @@ impl Core {
             coalesce: PERSIST_DEBOUNCE,
             journal_wm: None,
             ahead: None,
+            pinned: false,
             quarantined: None,
         };
         s.snap(true).expect("in-memory snapshot");
@@ -1782,8 +1800,9 @@ impl Core {
         });
         let last = last.max(from);
         let at_snapshot = st.clone();
-        let quarantined = match replay(&c, &mut st, from, last, true) {
-            Ok(()) => None,
+        let downgrading = ahead.is_some();
+        let (skipped, quarantined) = match replay(&c, &mut st, from, last, true, downgrading) {
+            Ok(skipped) => (skipped, None),
             Err(e) if QUARANTINE.load(std::sync::atomic::Ordering::Relaxed) => {
                 eprintln!(
                     "ERROR [aio] {}: QUARANTINED: {e}. It runs at its last snapshot (event {from}) and refuses calls; its \
@@ -1792,10 +1811,17 @@ impl Core {
                 );
                 crate::report::problem("quarantined", &format!("{}: {e}", k.id));
                 st = at_snapshot;
-                Some(e.0)
+                (0, Some(e.0))
             }
             Err(e) => return Err(e),
         };
+        if skipped > 0 {
+            eprintln!(
+                "WARN  [aio] {}: {skipped} event(s) after its snapshot are a newer build's: it runs from the snapshot, and \
+                 they stay in the log for that build (roll forward to apply them)",
+                k.id
+            );
+        }
         drop(c);
         let back = restored(&st)?;
         let back = match &recovered {
@@ -1837,6 +1863,7 @@ impl Core {
             coalesce: PERSIST_DEBOUNCE,
             journal_wm: None,
             ahead,
+            pinned: skipped > 0,
             quarantined,
         };
         // Quarantined: the snapshot's state, repaired as any boot's, at its
@@ -1846,6 +1873,8 @@ impl Core {
             return Ok(s);
         }
         // A failed snapshot only costs time: the next boot replays the log.
+        // A rollback that skipped a newer build's calls writes none: see
+        // `snap` (they stay in the log for that build).
         if (migrated || last > from)
             && let Err(e) = s.snap(true)
         {
@@ -2729,9 +2758,14 @@ impl Core {
     }
 
     /// Snapshot the state (`exact`: only if it comes back whole, else
-    /// `SNAP_EVERY` events later).
+    /// `SNAP_EVERY` events later). A rollback that kept a newer build's
+    /// events saves none: one at its end leaves them out, and would be the
+    /// state that build rolls forward from, without its own calls.
     fn snap(&mut self, exact: bool) -> Result<(), Error> {
         let k = self.kind;
+        if self.pinned {
+            return Ok(());
+        }
         // `log_changes`: the events after it need only what is saved.
         let Some(text) = snapshot(&*self.state, exact && !k.log_changes)? else { return Ok(()) };
         let (v, text) = match &self.ahead {
@@ -2846,7 +2880,7 @@ impl Core {
             }
             None => (0, (k.default)()),
         };
-        replay(&self.db.conn(), &mut st, from, seq, false)?;
+        replay(&self.db.conn(), &mut st, from, seq, false, false)?;
         Ok(st)
     }
 

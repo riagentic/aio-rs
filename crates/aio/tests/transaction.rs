@@ -252,6 +252,18 @@ fn an_aborted_serialized_call_gives_the_next_its_turn() {
     _ = t.failures();
 }
 
+#[test]
+fn an_aborted_parked_call_never_runs() {
+    let mut t = TestCells::new();
+    let h = t.cell::<Ledger>();
+    let mut first = h.bump().unwrap();
+    let second = h.mark().unwrap(); // waits for the first's turn
+    drop(second); // its await is gone: it must not run when the turn frees
+    t.settle();
+    assert_eq!(first.now().unwrap().unwrap(), 1);
+    assert_eq!(h.state().other, 0, "the cancelled call wrote nothing");
+}
+
 #[cell(transaction(conflict = "warn"))]
 pub struct Loose {
     pub n: i64,

@@ -114,6 +114,45 @@ impl NoteV2 {
     pub fn paint(&mut self, text: String, color: String) {
         (self.text, self.color) = (text, color);
     }
+
+    /// The rollback's own call, replayed after a roll-forward.
+    pub fn edit(&mut self, text: String) {
+        self.text = text;
+    }
+}
+
+#[cell(persist, id = "pad", version = 1)]
+pub struct PadV1 {
+    nums: Vec<u32>,
+}
+
+#[methods]
+impl PadV1 {
+    pub fn add(&mut self, n: u32) {
+        self.nums.push(n);
+    }
+}
+
+fn pad_up(old: Value, _: u32) -> Result<PadV2, String> {
+    Ok(PadV2 { nums: serde_json::from_value(old["nums"].clone()).map_err(|e| e.to_string())?, note: String::new() })
+}
+
+#[cell(persist, id = "pad", version = 2, migrate = pad_up)]
+pub struct PadV2 {
+    nums: Vec<u32>,
+    note: String,
+}
+
+#[methods]
+impl PadV2 {
+    pub fn add(&mut self, n: u32) {
+        self.nums.push(n);
+    }
+
+    /// A call only the newer build knows: a rollback leaves it in the log.
+    pub fn note(&mut self, note: String) {
+        self.note = note;
+    }
 }
 
 #[cell(persist, id = "note", version = 9)]
@@ -156,6 +195,51 @@ fn an_older_build_boots_on_newer_data_and_keeps_what_it_doesnt_know() {
     drop(s);
     let e = Store::<NoteV1>::open(&p).err().unwrap().0;
     assert!(e.contains("data from a newer build (v9 > v1) doesn't fit this build"), "{e}");
+}
+
+#[test]
+fn a_rollback_on_a_crash_after_a_newer_snapshot_boots_and_leaves_its_events() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("state.db");
+    let mut s = Store::<NoteV2>::open(&p).unwrap();
+    s.call(&By::Test, "paint", json!(["a", "red"])).unwrap();
+    s.checkpoint().unwrap(); // a snapshot of v2
+    s.call(&By::Test, "paint", json!(["b", "blue"])).unwrap();
+    std::mem::forget(s); // a crash: that call has no snapshot
+    // The older build cannot run the newer call: it boots at the snapshot,
+    // which it reads, and lives (a dead, quarantined cell would be worse).
+    let mut s = Store::<NoteV1>::open(&p).unwrap();
+    assert_eq!(s.state().text, "a");
+    s.call(&By::Test, "edit", json!(["c"])).unwrap();
+    std::mem::forget(s); // this one crashes too: nothing re-snapshotted
+    // Rolled forward, both calls are still in the log and land.
+    let s = Store::<NoteV2>::open(&p).unwrap();
+    assert_eq!((s.state().text.as_str(), s.state().color.as_str()), ("c", "blue"));
+}
+
+#[test]
+fn a_rollback_that_runs_and_crashes_replays_its_own_calls_once() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("state.db");
+    let mut s = Store::<PadV2>::open(&p).unwrap();
+    s.call(&By::Test, "add", json!([1])).unwrap();
+    s.checkpoint().unwrap();
+    s.call(&By::Test, "note", json!(["newer"])).unwrap();
+    std::mem::forget(s); // a crash: that call has no snapshot
+    // The old build boots at the snapshot, skips the newer call, and its own
+    // add is kept in the log only (no snapshot goes past the skipped one).
+    let mut s = Store::<PadV1>::open(&p).unwrap();
+    assert_eq!(s.state().nums, [1]);
+    s.call(&By::Test, "add", json!([2])).unwrap();
+    s.checkpoint().unwrap(); // no snapshot: it would end before the newer call
+    drop(s);
+    // Its add replays once, not twice: the snapshot still ends before it.
+    let s = Store::<PadV1>::open(&p).unwrap();
+    assert_eq!(s.state().nums, [1, 2], "its own call replayed once");
+    std::mem::forget(s);
+    // Rolled forward, the newer build's call was kept and lands after the old one.
+    let s = Store::<PadV2>::open(&p).unwrap();
+    assert_eq!((s.state().nums.clone(), s.state().note.as_str()), (vec![1, 2], "newer"));
 }
 
 #[test]

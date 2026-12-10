@@ -79,12 +79,20 @@ pub(crate) fn now_ms() -> i64 {
     js_sys::Date::now() as i64
 }
 
+/// A page timer's delay: `setTimeout` takes an `i32`, and a delay past it
+/// (24.8 days) is not shorter but one the browser fires at once (its own
+/// clamp of an overflowed value): held at the most it takes instead.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))] // natively only the test tells it
+pub(crate) fn timer_ms(ms: u32) -> i32 {
+    ms.min(i32::MAX as u32) as i32
+}
+
 /// Wait `ms` on the page's timer.
 #[cfg(target_arch = "wasm32")]
 pub async fn sleep(ms: u32) {
     let p = js_sys::Promise::new(&mut |done, _| {
         if let Some(w) = web_sys::window() {
-            _ = w.set_timeout_with_callback_and_timeout_and_arguments_0(&done, ms as i32);
+            _ = w.set_timeout_with_callback_and_timeout_and_arguments_0(&done, timer_ms(ms));
         }
     });
     _ = wasm_bindgen_futures::JsFuture::from(p).await;
@@ -486,6 +494,13 @@ mod tests {
     fn a_page_links_its_own_server_as_an_aio_rs_copy_with_its_key_if_its_address_has_one() {
         assert_eq!(super::ws_url("http:", "127.0.0.1:8080", ""), "ws://127.0.0.1:8080/ws?wire=2");
         assert_eq!(super::ws_url("https:", "app.example", "?a=1&token=K&b=2"), "wss://app.example/ws?wire=2&token=K");
+    }
+
+    #[test]
+    fn a_page_timer_past_an_i32_waits_the_most_one_can() {
+        assert_eq!(super::timer_ms(0), 0);
+        assert_eq!(super::timer_ms(60_000), 60_000);
+        assert_eq!(super::timer_ms(u32::MAX), i32::MAX, "not a wrapped, negative delay fired at once");
     }
 
     #[test]

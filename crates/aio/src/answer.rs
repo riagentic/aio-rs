@@ -163,6 +163,12 @@ impl Reply {
         Arc::downgrade(&self.0)
     }
 
+    /// Whether anyone still waits for its answer (a caller that aborted its
+    /// await is gone, its receiver closed).
+    pub(crate) fn wanted(&self) -> bool {
+        self.0.to.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|tx| !tx.is_closed())
+    }
+
     /// Run `f` once nothing holds this call any more (its last part ran,
     /// or its await was aborted or cut off).
     pub(crate) fn on_drop(&self, f: impl FnOnce() + Send + 'static) {

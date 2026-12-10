@@ -236,7 +236,9 @@ impl<T: Cell> Handle<T> {
             w.clear_timeout_with_handle(id);
         }
         let Some(next) = lock(&self.inner.sched).iter().map(|d| d.due).min() else { return };
-        let wait = (next - super::now_ms()).clamp(0, 60_000) as i32;
+        // `due` is the page's document's (a `localStorage` key a tab or a
+        // hand can set): a far one wraps the subtraction otherwise.
+        let wait = next.saturating_sub(super::now_ms()).clamp(0, 60_000) as i32;
         let f = WAKE.with_borrow_mut(|m| {
             let weak = Arc::downgrade(&self.inner);
             let f = m.entry(Arc::as_ptr(&self.inner) as usize).or_insert_with(|| {

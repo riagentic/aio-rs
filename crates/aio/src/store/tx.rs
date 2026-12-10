@@ -35,6 +35,10 @@ pub(super) struct Tx {
     published: Option<i64>,
 }
 
+/// How many serialized calls may wait for their turn: past it one is
+/// refused (its args held in a queue, never dropped quietly).
+pub(super) const PARKED_MAX: usize = 100_000;
+
 /// A serialized call waiting for the one before it to end.
 pub(super) struct Parked {
     by: By,
@@ -139,6 +143,13 @@ impl Core {
         let tx = match method.split_once('.') {
             None => {
                 if cfg.serialize && self.txs.turn.is_some_and(|t| t != id) {
+                    if self.txs.parked.len() >= PARKED_MAX {
+                        crate::reject!(
+                            "{}.{method}: {} calls wait for their turn at most: too many at once",
+                            self.kind.id,
+                            PARKED_MAX
+                        );
+                    }
                     let (who, from) = (cx.caller().cloned(), cx.from().cloned());
                     let (method, op) = (method.to_string(), op.map(String::from));
                     self.txs.parked.push_back(Parked { by: by.clone(), who, from, method, args, op, reply });
@@ -325,6 +336,10 @@ impl Core {
         while self.txs.turn.is_none()
             && let Some(p) = self.txs.parked.pop_front()
         {
+            // Its caller aborted its await while it waited: it never runs.
+            if !p.reply.wanted() {
+                continue;
+            }
             ran = true;
             let r = p.reply.clone();
             if let Err(e) =
