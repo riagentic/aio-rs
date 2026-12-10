@@ -83,6 +83,9 @@ version may break things.
 - Every browser session (a guest, a child window) fetches spell-check
   dictionaries from where `[app] spellcheck` says, not Chromium's CDN.
 - `aio://app/file/…` refuses a `..` step and a NUL byte.
+- A whole backup restored on Windows whose file list held `\` or a drive
+  prefix (`..\..\evil`, `C:evil`) wrote outside the app's data dir: such a
+  step is refused, as `/`, `.` and `..` already were.
 - `aio::http::set_cookie` with an `expires` before 1970 or past year 9999
   panicked (`httpdate` writes neither), taking the answer down with it: an
   earlier date is 1970 (already expired) and a later one 9999's last second.

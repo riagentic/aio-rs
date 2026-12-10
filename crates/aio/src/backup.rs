@@ -262,6 +262,15 @@ pub(crate) fn set_aside(f: &Path, mark: &str, new: Option<&Path>) -> io::Result<
     Ok(had.then_some(aside))
 }
 
+/// Whether a whole backup's relative `path` must not be written: a step
+/// that is empty, `.` or `..`, a left-out file, or (where `windows`) a step
+/// holding `\` or `:` — a separator or a drive prefix there, so a path made
+/// elsewhere would leave the data dir.
+fn bad_path(p: &str, windows: bool) -> bool {
+    let step = |c: &str| c.is_empty() || c == "." || c == ".." || (windows && (c.contains('\\') || c.contains(':')));
+    p.split('/').any(step) || left_out(p)
+}
+
 /// Put backup `file` in place of app `id`'s store at `store`. The app must
 /// not run (`dirs` is its instance lock); the store it replaces is kept as
 /// `<store>.replaced-<ms>`. Returns that path, if there was a store.
@@ -284,8 +293,7 @@ pub fn restore(id: &str, file: &Path, store: &Path, _dirs: &crate::paths::AppDir
         Err(_) => (false, Vec::new()),
     };
     // Never a path out of the data dir, whatever the file says.
-    if let Some(bad) = files.iter().find(|p| p.split('/').any(|c| c.is_empty() || c == "." || c == "..") || left_out(p))
-    {
+    if let Some(bad) = files.iter().find(|p| bad_path(p, cfg!(windows))) {
         drop(db);
         _ = std::fs::remove_file(&incoming);
         return Err(io::Error::new(io::ErrorKind::InvalidData, format!("{} holds a bad path: {bad}", file.display())));
@@ -418,6 +426,23 @@ mod tests {
             db.query_row("SELECT count(*) FROM sqlite_master WHERE name LIKE 'aio_%'", [], |r| r.get(0)).unwrap();
         assert_eq!(left, 0, "the backup's own tables go");
         assert!(!with_suffix(&store, ".restoring.tmp").exists());
+    }
+
+    /// A backup written elsewhere can name a path Windows reads as out of
+    /// the data dir (`..\..\x`, `C:x`): restore refuses it there.
+    #[test]
+    fn a_path_that_leaves_the_data_dir_on_windows_is_refused() {
+        for bad in [r"..\..\evil", r"media\..\..\evil", r"C:evil", r"media\x"] {
+            assert!(bad_path(bad, true), "{bad:?}");
+        }
+        for good in ["media/0.bin", "a/b/c.txt"] {
+            assert!(!bad_path(good, true), "{good:?}");
+        }
+        // On Unix a backslash is part of a name, not a separator.
+        assert!(!bad_path(r"media/a\b.bin", false));
+        for bad in ["../x", "a//b", "./a", "secrets/k"] {
+            assert!(bad_path(bad, false), "{bad:?}");
+        }
     }
 
     #[test]
