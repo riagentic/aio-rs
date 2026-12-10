@@ -86,14 +86,12 @@ fn literal(head: &str, m: &Map<String, Value>) -> bool {
 fn del(v: &mut Value, p: &[&str]) {
     let Some((head, rest)) = p.split_first() else { return };
     match v {
-        Value::Array(a) => {
-            for x in a {
-                del(x, p);
-                if *head == "*" && !rest.is_empty() {
-                    del(x, rest);
-                }
-            }
-        }
+        // At a list the `*` stands for the index: it reaches each item's
+        // `rest`, never the same key deeper inside an item's own children.
+        Value::Array(a) => match *head == "*" && !rest.is_empty() {
+            true => a.iter_mut().for_each(|x| del(x, rest)),
+            false => a.iter_mut().for_each(|x| del(x, p)),
+        },
         Value::Object(m) => match (rest.is_empty(), literal(head, m)) {
             (true, true) => _ = m.remove(*head),
             (true, false) => m.clear(),
@@ -112,10 +110,11 @@ fn put_back(v: &mut Value, from: &Value, p: &[&str]) {
     let Some((head, rest)) = p.split_first() else { return };
     match (v, from) {
         (Value::Array(a), Value::Array(f)) => {
+            // As in `del`: at a list the `*` is the index, rest per item.
             for (x, y) in a.iter_mut().zip(f) {
-                put_back(x, y, p);
-                if *head == "*" && !rest.is_empty() {
-                    put_back(x, y, rest);
+                match *head == "*" && !rest.is_empty() {
+                    true => put_back(x, y, rest),
+                    false => put_back(x, y, p),
                 }
             }
         }
@@ -357,6 +356,23 @@ mod tests {
         strip(&mut saved, EX);
         assert_eq!(saved, json!({ "feeds": { "*": { "k": 2 }, "z": { "busy": 3 } } }));
         assert_eq!(graft(&saved, &star, EX), star);
+    }
+
+    #[test]
+    fn a_lists_star_stops_at_the_item() {
+        // `feeds.*.busy` walks the list by index: it reaches each feed's
+        // `busy`, never the same name inside a feed's own children.
+        let st = json!({ "feeds": [{ "url": "u", "busy": true, "meta": { "busy": 1, "k": 2 } }] });
+        let mut saved = st.clone();
+        strip(&mut saved, EX);
+        assert_eq!(saved, json!({ "feeds": [{ "url": "u", "meta": { "busy": 1, "k": 2 } }] }));
+        assert_eq!(graft(&saved, &st, EX), st);
+        // A list of lists: each `*` is one list's index.
+        let grid = json!({ "feeds": [[{ "busy": 1, "deep": { "busy": 2 } }]] });
+        let mut saved = grid.clone();
+        strip(&mut saved, EX);
+        assert_eq!(saved, json!({ "feeds": [[{ "deep": { "busy": 2 } }]] }));
+        assert_eq!(graft(&saved, &grid, EX), grid);
     }
 
     #[test]

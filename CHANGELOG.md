@@ -96,6 +96,10 @@ version may break things.
 - `ax replay`/`ax record` with a range past what SQLite's sequence holds
   (`9223372036854775808`, `18446744073709551615..`) wrapped to a negative
   bound and replayed every event, not none.
+- A persist `exclude` path with a `*` over a list (`feeds.*.busy`) deleted
+  the same key inside each item's own children (`feeds[0].meta.busy`) and
+  left `feeds[0].busy` behind in some shapes: the `*` is the index there
+  now, and reaches only the item's named key.
 
 ## [0.6.6] - 2026-12-09
 
