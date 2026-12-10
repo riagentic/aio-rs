@@ -254,7 +254,14 @@ async fn click(h: &mut Hands<'_>, path: &str, b: &Value) -> Result<(), String> {
     page(h.s, "watch", json!({ "path": path })).await?;
     h.click(b, 1).await?;
     if !h.busy {
-        page(h.s, "pressed", json!({ "path": path })).await?;
+        // The press may have paused the page (a long handler, a frame's
+        // `debugger`): the click is delivered all the same, and a read that
+        // never came says it is busy, never that the trigger failed (an
+        // agent would send it again, and the page would do it twice).
+        match page(h.s, "pressed", json!({ "path": path })).await {
+            Err(e) if e.contains(crate::cdp::NO_ANSWER) => h.busy = true,
+            r => _ = r?,
+        }
     }
     Ok(())
 }

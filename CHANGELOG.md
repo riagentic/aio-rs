@@ -17,6 +17,10 @@ version may break things.
   build now boots from the snapshot, skips those calls, and saves no
   snapshot itself (not even at a checkpoint), so a roll-forward still
   finds them in the log and replays them.
+- `ax trigger <app> <path> click` reported a failure when the click was
+  delivered but the page paused before the read after it (a long handler, a
+  frame's `debugger`): an agent could send the click again, and the page do
+  it twice. It says the page is busy, as for any delivered input.
 - `ax cost --window` with a second count too big for an `i64` (`9223372036854775808`)
   multiplied with overflow and panicked in a debug build: it is over the hour
   and refused, as any other is.
