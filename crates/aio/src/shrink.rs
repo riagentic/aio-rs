@@ -74,7 +74,9 @@ pub const fn css(src: &[u8], out: &mut [u8]) -> usize {
 /// into one (`a b`, `+ +`, `/ /`, `1 .x`, `< !`, `- >`). Strings, template
 /// literals (`${}` within, over lines) and regular expressions are copied as
 /// written. A `/` starts a regular expression unless it follows a name
-/// (not a keyword such as `return`), a number, a string, `)` or `]`.
+/// (not a keyword such as `return`), a number, a string, `)` or `]` — but
+/// after a control statement's `)` (`if (a) /re/`) a statement starts, so it
+/// is a regular expression.
 /// `None`: `src` is not JavaScript this reads (an unclosed string, comment,
 /// template or regular expression): it is left as it is.
 pub const fn js(src: &[u8], out: &mut [u8]) -> Option<usize> {
@@ -84,6 +86,10 @@ pub const fn js(src: &[u8], out: &mut [u8]) -> Option<usize> {
     let (mut last, mut name) = (b'\n', (0, 0));
     // The `{` depth, and the depths at which template literals' `${` opened.
     let (mut depth, mut opened, mut nest) = (0u32, 0usize, [0u32; 16]);
+    // Which `(` opened a control statement's condition (`if (`, `while (`,
+    // ...): after its `)`, a `/` starts a regular expression, as a statement
+    // may start so. Deeper than `cond` holds, opens go uncounted (`lost`).
+    let (mut parens, mut lost, mut cond, mut stmt) = (0usize, 0usize, [false; 64], false);
     while i < src.len() {
         let c = src[i];
         let next = if i + 1 < src.len() { src[i + 1] } else { 0 };
@@ -120,6 +126,9 @@ pub const fn js(src: &[u8], out: &mut [u8]) -> Option<usize> {
             (i, space) = (j + 2, !broke);
             continue;
         }
+        // Whitespace and comments leave it too: a statement may start after them.
+        let after_cond = stmt;
+        stmt = false;
         let (j, was_name) = if c == b'"' || c == b'\'' {
             match quoted(src, i) {
                 Some(j) => (j, false),
@@ -151,7 +160,7 @@ pub const fn js(src: &[u8], out: &mut [u8]) -> Option<usize> {
                 }
             }
             (j, false)
-        } else if c == b'/' && regex_after(src, last, name) {
+        } else if c == b'/' && regex_after(src, last, name, after_cond) {
             match regex(src, i) {
                 Some(j) => (j, false),
                 None => return None,
@@ -166,6 +175,20 @@ pub const fn js(src: &[u8], out: &mut [u8]) -> Option<usize> {
             match c {
                 b'{' => depth += 1,
                 b'}' => depth = depth.saturating_sub(1),
+                b'(' => {
+                    let control = control(src, name);
+                    if parens == cond.len() {
+                        lost += 1;
+                    } else {
+                        cond[parens] = control;
+                        parens += 1;
+                    }
+                }
+                b')' if lost > 0 => lost -= 1,
+                b')' if parens > 0 => {
+                    parens -= 1;
+                    stmt = cond[parens];
+                }
                 _ => {}
             }
             (i + 1, false)
@@ -203,9 +226,14 @@ const fn apart(a: u8, b: u8) -> bool {
         || (a == b'-' && b == b'>')
 }
 
-/// Whether a `/` starts a regular expression, after `last` and the name in
-/// `src` at `name` (if the last token was one): not after a value.
-const fn regex_after(src: &[u8], last: u8, name: (usize, usize)) -> bool {
+/// Whether a `/` starts a regular expression, after `last`, the name in
+/// `src` at `name` (if the last token was one), and `stmt` (the last token
+/// closed a control statement's condition: a statement starts): not after a
+/// value.
+const fn regex_after(src: &[u8], last: u8, name: (usize, usize), stmt: bool) -> bool {
+    if stmt {
+        return true;
+    }
     if name.0 < name.1 {
         const KEYWORDS: [&[u8]; 14] = [
             b"return",
@@ -233,6 +261,20 @@ const fn regex_after(src: &[u8], last: u8, name: (usize, usize)) -> bool {
         return false;
     }
     !matches!(last, b')' | b']' | b'"' | b'\'' | b'`') && !word(last)
+}
+
+/// Whether the token at `name` is a statement keyword whose `(` opens a
+/// condition, so that after its `)` a `/` starts a regular expression.
+const fn control(src: &[u8], name: (usize, usize)) -> bool {
+    const KEYWORDS: [&[u8]; 4] = [b"if", b"while", b"for", b"with"];
+    let mut k = 0;
+    while k < KEYWORDS.len() {
+        if is(src, name, KEYWORDS[k]) {
+            return true;
+        }
+        k += 1;
+    }
+    false
 }
 
 /// Whether `src[from..to]` is `kw`.
@@ -396,6 +438,16 @@ mod tests {
         assert_eq!(js_of("r = / a [/ ] b/g.test(s)\n").unwrap(), "r=/ a [/ ] b/g.test(s)\n");
         assert_eq!(js_of("return / a /.test(s)\n").unwrap(), "return/ a /.test(s)\n", "after a keyword");
         assert_eq!(js_of("x = (a) / 2 / b\n").unwrap(), "x=(a)/2/b\n", "after a value: a division");
+        // After a control statement's `)`, a statement starts: a regex, even
+        // one holding `//` or `/*` in a class (`/[/]/`), not a comment.
+        assert_eq!(js_of("if (a) /[//]/.test(b);\n").unwrap(), "if(a)/[//]/.test(b);\n");
+        assert_eq!(js_of("while (a) /[/*]/.test(b); // c\n").unwrap(), "while(a)/[/*]/.test(b);\n");
+        assert_eq!(js_of("for (;;) /a/.test(b)\n").unwrap(), "for(;;)/a/.test(b)\n");
+        assert_eq!(js_of("x = f(a) / b; // c\n").unwrap(), "x=f(a)/b;\n", "a call is a value");
+        // Parentheses deeper than tracked lose no count of the rest.
+        let deep = format!("x = {}{} / 2; // c\n", "(".repeat(70), ")".repeat(70));
+        let want = format!("x={}{}/2;\n", "(".repeat(70), ")".repeat(70));
+        assert_eq!(js_of(&deep).unwrap(), want);
         let joined = "const s = 'a \\\n    // b';\n    // c\n";
         assert_eq!(js_of(joined).unwrap(), "const s='a \\\n    // b';\n", "a string's next line is its text");
         assert_eq!(js_of("let \\u0061 = 1\n").unwrap(), "let \\u0061=1\n", "an escape in a name is of it");

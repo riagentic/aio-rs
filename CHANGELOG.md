@@ -122,6 +122,12 @@ version may break things.
   was written: `1.0` was not the `1` a schema names, and a list holding
   both counted them as two items. Numbers compare by value there now, as
   JSON Schema says (whole numbers still exactly past 2^53).
+- The script shrinker (`aio::shrink::js`, which a web build and the kit's
+  scripts go through) read a regular expression after a control
+  statement's `)` as a division (`if (a) /[//]/.test(b)` became
+  `if(a)/[`, the rest of the line taken for a comment): a statement starts
+  there, so a `/` is a regular expression, even one holding `//` or `/*`
+  in a class, and it is kept as written now.
 
 ## [0.6.6] - 2026-12-09
 
