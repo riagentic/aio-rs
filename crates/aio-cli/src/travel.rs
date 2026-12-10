@@ -145,9 +145,11 @@ pub fn rows(db: &Connection, (lo, hi): (u64, u64)) -> Result<Vec<Row>, String> {
     let mut q = db
         .prepare("SELECT seq, cell, method, args, by, v, inputs FROM log WHERE seq >= ?1 AND seq <= ?2 ORDER BY seq")
         .map_err(|e| e.to_string())?;
-    let hi = i64::try_from(hi).unwrap_or(i64::MAX);
+    // Past what SQLite's i64 seq holds: no event is that high, so the bound
+    // is clamped, never wrapped into a negative one that matches them all.
+    let (lo, hi) = (i64::try_from(lo).unwrap_or(i64::MAX), i64::try_from(hi).unwrap_or(i64::MAX));
     let rows = q
-        .query_map(rusqlite::params![lo as i64, hi], |r| {
+        .query_map(rusqlite::params![lo, hi], |r| {
             let (args, by): (String, String) = (r.get(3)?, r.get(4)?);
             Ok(Row {
                 seq: r.get::<_, i64>(0)? as u64,
@@ -357,6 +359,23 @@ mod tests {
         for bad in ["x", "9..2", "1..x", "-1"] {
             assert!(range(Some(bad)).unwrap_err().contains("bad range"), "{bad}");
         }
+    }
+
+    /// A range past every seq SQLite holds names no event: it used to read
+    /// as a negative bound and hand back all of them.
+    #[test]
+    fn a_range_past_every_seq_reads_no_event() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE log (seq INTEGER PRIMARY KEY AUTOINCREMENT, cell TEXT NOT NULL, method TEXT NOT NULL,
+               args TEXT NOT NULL, inputs TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, v INTEGER NOT NULL);
+             INSERT INTO log (cell, method, args, inputs, by, at, v)
+               VALUES ('steps', 'inc', '[]', '{}', '\"System\"', 0, 1);",
+        )
+        .unwrap();
+        assert_eq!(rows(&db, range(None).unwrap()).unwrap().len(), 1);
+        assert!(rows(&db, range(Some("9223372036854775808")).unwrap()).unwrap().is_empty());
+        assert!(rows(&db, range(Some("18446744073709551615..")).unwrap()).unwrap().is_empty());
     }
 
     fn row(seq: u64, method: &str, by: Value, v: u64) -> Row {
