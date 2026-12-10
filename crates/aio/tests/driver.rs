@@ -759,6 +759,20 @@ fn a_hover_on_what_shows_scrolls_nothing() {
 }
 
 #[test]
+fn a_boundary_event_fires_once() {
+    static ENTERS: Global<u32> = Global::new(|| 0);
+    let mut ui = TestUi::new(|| {
+        rsx! {
+            div { "data-t": "outer", onmouseenter: move |_| *ENTERS.write() += 1,
+                span { "data-t": "inner", "x" }
+            }
+        }
+    });
+    ui.hover("inner");
+    assert_eq!(ui.read(&ENTERS), 1);
+}
+
+#[test]
 fn an_auto_name_is_no_handle() {
     let mut ui = TestUi::new(purse_like);
     assert!(ui.present("LockButton") && !ui.has_handle("LockButton"));

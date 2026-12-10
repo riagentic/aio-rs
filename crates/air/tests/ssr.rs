@@ -80,6 +80,7 @@ fn a_controls_properties_are_written_as_what_shows_them_before_any_script() {
             input { r#type: "checkbox", checked: true }
             input { r#type: "checkbox", checked: false }
             textarea { value: "a <b>" }
+            textarea { "draft <x>" }
             select { option { value: "1", "one" } option { value: "2", selected: true, "two" } }
             br {}
             div { dangerous_inner_html: "<b>bold</b>" }
@@ -92,6 +93,7 @@ fn a_controls_properties_are_written_as_what_shows_them_before_any_script() {
         "<input type=\"checkbox\" checked=\"\">",
         "<input type=\"checkbox\">",
         "<textarea>a &lt;b&gt;</textarea>",
+        "<textarea>draft &lt;x&gt;</textarea>",
         "<option value=\"2\" selected=\"\">two</option>",
         "<br>",
         "<div><b>bold</b></div>",

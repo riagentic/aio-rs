@@ -40,7 +40,12 @@
     const t = e.target
     if (typeof t.value !== 'string') return
     if (!sent.has(t)) sent.set(t, [])
-    sent.get(t).push(t.value)
+    const past = sent.get(t)
+    past.push(t.value)
+    // A field the app never writes holds what it typed for good: keep the
+    // newest few echoes to skip (an older one after a pipeline of frames),
+    // not every keystroke of a long text.
+    if (past.length > 64) past.shift()
   }, true)
 
   const frame = (parts) => {
@@ -156,9 +161,15 @@
     }])
     // A script of the page's own making where the page's policy allows no eval (aio::page RUN);
     // `js` starts on its first line, so its lines are the script's (an island's stacks).
-    const code = `(() => { const [aio, done] = window.__airEval.get(${JSON.stringify(slot)}); (async () => {${js}\n})().then((v) => done(true, v), (e) => done(false, e)); })();`
+    // Its slot is needed until it starts, and gone as its first line takes it:
+    // a script that never settles keeps no map entry (so does one whose view
+    // ended, whose load still finds its slot).
+    const key = JSON.stringify(slot)
+    const code = `(() => { const e = window.__airEval.get(${key}); window.__airEval.delete(${key}); if (!e) return; const [aio, done] = e; (async () => {${js}\n})().then((v) => done(true, v), (e) => done(false, e)); })();`
     if (window.__aioRun) return window.__aioRun(code)
     const u = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), el = document.createElement('script')
+    // A script that doesn't parse never runs its first line: its slot goes too.
+    el.onerror = () => (URL.revokeObjectURL(u), el.remove(), window.__airEval.delete(slot))
     el.src = u, el.onload = () => (URL.revokeObjectURL(u), el.remove())
     document.head.appendChild(el)
   }
@@ -229,7 +240,7 @@
     if (ticked) told.push([r, 'change'])
     else if ('checked' in v && r.checked !== v.checked) r.checked = v.checked
     for (const k of v.__airProps || []) if (!['value', 'checked', 'innerHTML'].includes(k) && r[k] !== v[k]) r[k] = v[k]
-    if (r.tagName !== 'TEXTAREA') kids(v, r, told)
+    if (r.tagName !== 'TEXTAREA' || v.childNodes.length) kids(v, r, told)
   }
   const kids = (v, r, told) => {
     const vs = [...v.childNodes], rs = built(r)
@@ -263,7 +274,7 @@
     if (set) for (const k of set) if (k !== 'innerHTML' && r[k] !== v[k]) prop(r, k, v[k])
     r.__airProps = set
     if (set && set.has('innerHTML')) return void (r.innerHTML !== v.innerHTML && (r.innerHTML = v.innerHTML))
-    if (r.tagName !== 'TEXTAREA') retakeAll(r, [...v.childNodes], [...r.childNodes])
+    if (r.tagName !== 'TEXTAREA' || v.childNodes.length) retakeAll(r, [...v.childNodes], [...r.childNodes])
   }
   // `now` in the place of the page's `was`, pair by pair.
   const retakeAll = (parent, now, was) => {
@@ -393,7 +404,13 @@
         case 12: { const id = nid(), n = document.createTextNode(str()); n.__airId = id; nodes.set(id, n); break }
         case 13: { const frag = document.createDocumentFragment(); frag.append(...range()); break }
         case 14: { const id = nid(); run(id, str()); break }
-        case 15: { const id = nid(), m = str(), e = evals.get(id); if (e) e.put(JSON.parse(m)); break }
+        case 15: {
+          const id = nid(), m = str(), e = evals.get(id)
+          // A value the app sent that is no JSON: the eval hears nothing,
+          // the rest of the frame still applies.
+          if (e) try { e.put(JSON.parse(m)) } catch (err) { console.warn('[air] an eval was sent text that is not JSON', err) }
+          break
+        }
         case 16: {
           const list = range(), k = str(), v = str(), e = list.find((n) => n.nodeType === 1)
           if (e) {

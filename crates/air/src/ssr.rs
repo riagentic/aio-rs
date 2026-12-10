@@ -279,7 +279,11 @@ impl Out {
         let value = || prop("value").or_else(|| attrs.iter().find(|(k, _)| k == "value").map(|(_, v)| v.as_str()));
         match prop("innerHTML") {
             Some(html) => self.html.push_str(html),
-            None if tag == "textarea" => escape(&mut self.html, value().unwrap_or_default(), false),
+            // A textarea's value (its property) is its text; without one,
+            // its children are, as any element's.
+            None if tag == "textarea" && value().is_some() => {
+                escape(&mut self.html, value().unwrap_or_default(), false)
+            }
             None => {
                 let raw = std::mem::replace(&mut self.raw, tag == "script" || tag == "style");
                 inner(self);
