@@ -163,7 +163,7 @@ struct Check {
     max: Option<Value>,
     xmin: Option<Value>,
     xmax: Option<Value>,
-    multiple_of: Option<f64>,
+    multiple_of: Option<Value>,
     one_of: Option<Vec<Value>>,
     items: Option<Box<Check>>,
     prefix: Vec<Check>,
@@ -264,7 +264,8 @@ fn check(s: &Value, at: &str, refs: &mut Vec<(String, String)>, u: Unicode) -> R
             "exclusiveMinimum" => c.xmin = Some(num(v, &at)?),
             "exclusiveMaximum" => c.xmax = Some(num(v, &at)?),
             "multipleOf" => {
-                c.multiple_of = Some(v.as_f64().filter(|m| *m > 0.0).ok_or_else(|| format!("{at}: more than 0"))?)
+                v.as_f64().filter(|m| *m > 0.0).ok_or_else(|| format!("{at}: more than 0"))?;
+                c.multiple_of = Some(v.clone());
             }
             "enum" => c.one_of = Some(list(v, &at)?.clone()),
             "const" => c.one_of = Some(vec![v.clone()]),
@@ -390,6 +391,43 @@ fn show(v: &Value) -> String {
     }
 }
 
+/// `n` as a whole number, exactly: `i128` holds every `i64` and `u64`, and a
+/// whole `f64` up to 2^53 (its neighbours past that aren't numbers an `f64`
+/// has).
+fn whole(n: &serde_json::Number) -> Option<i128> {
+    match (n.as_i64(), n.as_u64()) {
+        (Some(i), _) => Some(i128::from(i)),
+        (_, Some(u)) => Some(i128::from(u)),
+        _ => {
+            let f = n.as_f64()?;
+            (f.fract() == 0.0 && f.abs() <= 9_007_199_254_740_992.0).then_some(f as i128)
+        }
+    }
+}
+
+/// `a` and `b` in order: whole numbers exactly (an `f64` can't tell
+/// neighbours past 2^53 apart), others by value.
+fn order(a: &Value, b: &Value) -> Option<std::cmp::Ordering> {
+    let (Value::Number(a), Value::Number(b)) = (a, b) else { return None };
+    match (whole(a), whole(b)) {
+        (Some(a), Some(b)) => Some(a.cmp(&b)),
+        _ => a.as_f64()?.partial_cmp(&b.as_f64()?),
+    }
+}
+
+/// Whether `n` is a multiple of `by` (a number the schema kept, more than
+/// 0): whole numbers by their exact remainder, others as an `f64` says.
+fn multiple(n: &serde_json::Number, by: &Value) -> bool {
+    let Value::Number(m) = by else { return true };
+    if let (Some(a), Some(b)) = (whole(n), whole(m)) {
+        return b != 0 && a % b == 0;
+    }
+    match (n.as_f64(), m.as_f64()) {
+        (Some(f), Some(m)) if m != 0.0 => ((f / m) - (f / m).round()).abs() <= 1e-9,
+        _ => true,
+    }
+}
+
 impl Check {
     fn nullable(&self, d: &Doc) -> bool {
         self.types.contains(&Ty::Null)
@@ -424,10 +462,19 @@ fn coerce(c: &Check, v: Value) -> Result<Option<Value>, Fail> {
         Value::String(s) if wants(Ty::Text) => Some(Value::String(s)),
         Value::String(s) if s.trim().is_empty() => None,
         Value::String(s) if wants(Ty::Integer) || wants(Ty::Number) => {
-            let n: f64 = s.trim().parse().map_err(|_| wrong("A number"))?;
-            match n.fract() == 0.0 && n.abs() < 9e15 {
-                true => Some(Value::from(n as i64)),
-                false => Some(serde_json::Number::from_f64(n).map(Value::Number).ok_or_else(|| wrong("A number"))?),
+            let t = s.trim();
+            // A whole number as written is kept exactly: an `f64` rounds one
+            // past 2^53.
+            if let Ok(i) = t.parse::<i64>() {
+                Some(Value::from(i))
+            } else if let Ok(u) = t.parse::<u64>() {
+                Some(Value::from(u))
+            } else {
+                let n: f64 = t.parse().map_err(|_| wrong("A number"))?;
+                match n.fract() == 0.0 && n.abs() < 9e15 {
+                    true => Some(Value::from(n as i64)),
+                    false => Some(serde_json::Number::from_f64(n).map(Value::Number).ok_or_else(|| wrong("A number"))?),
+                }
             }
         }
         Value::String(s) if wants(Ty::Bool) => match s.trim() {
@@ -542,7 +589,6 @@ fn own(d: &Doc, c: &Check, v: Value) -> Result<Value, Fail> {
             Ok(v)
         }
         Value::Number(ref n) => {
-            let f = n.as_f64().unwrap_or_default();
             let bounds = [
                 (&c.min, "minimum", "At least"),
                 (&c.max, "maximum", "At most"),
@@ -551,19 +597,22 @@ fn own(d: &Doc, c: &Check, v: Value) -> Result<Value, Fail> {
             ];
             for (b, k, says) in bounds {
                 let Some(bv) = b else { continue };
-                let m = bv.as_f64().unwrap_or_default();
-                let broken = match k {
-                    "minimum" => f < m,
-                    "maximum" => f > m,
-                    "exclusiveMinimum" => f <= m,
-                    _ => f >= m,
+                let broken = match order(&v, bv) {
+                    Some(o) => match k {
+                        "minimum" => o.is_lt(),
+                        "maximum" => o.is_gt(),
+                        "exclusiveMinimum" => o.is_le(),
+                        _ => o.is_ge(),
+                    },
+                    None => false,
                 };
                 if broken {
                     return no(k, &show(bv), format!("{says} {}", show(bv)));
                 }
             }
-            if let Some(m) = c.multiple_of.filter(|m| ((f / m) - (f / m).round()).abs() > 1e-9) {
-                return no("multipleOf", &m, format!("A multiple of {m}"));
+            if let Some(m) = c.multiple_of.as_ref().filter(|m| !multiple(n, m)) {
+                let by = m.as_f64().unwrap_or_default();
+                return no("multipleOf", m, format!("A multiple of {by}"));
             }
             Ok(v)
         }
@@ -1003,6 +1052,25 @@ mod tests {
             .unwrap_err();
         assert_eq!(missing, vec![("age", "Required".to_string())]);
         assert_eq!(f.parse(&json!({ "name": "A", "age": "x" })).unwrap_err()[0], ("age", "A number".into()), "by name");
+    }
+
+    /// A whole-number bound or `multipleOf` holds exactly past 2^53, where an
+    /// `f64` no longer tells neighbours apart.
+    #[test]
+    fn whole_number_bounds_and_multiples_are_exact_past_an_f64() {
+        let f = fields(
+            r#"{ "type": "object", "properties": {
+          "n": { "type": "integer", "minimum": 9007199254740992, "maximum": 9007199254740992 },
+          "even": { "type": "integer", "multipleOf": 2 } } }"#,
+        )
+        .unwrap();
+        let max = 9007199254740992u64;
+        assert_eq!(f.parse(&json!({ "n": max, "even": max })), Ok(json!({ "n": max, "even": max })));
+        assert!(f.parse(&json!({ "n": max + 1, "even": max })).is_err(), "one past the maximum");
+        assert!(f.parse(&json!({ "n": max, "even": max + 1 })).is_err(), "an odd number");
+        // The form's own text, read as its whole number, is exact too.
+        assert!(f.parse(&json!({ "n": (max + 1).to_string(), "even": max.to_string() })).is_err());
+        assert!(f.parse(&json!({ "n": max.to_string(), "even": (max + 1).to_string() })).is_err());
     }
 
     /// Zod's `.nullable()` (not `.optional()`) is `required` and takes null:

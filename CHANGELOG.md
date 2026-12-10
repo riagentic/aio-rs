@@ -109,6 +109,12 @@ version may break things.
   mid-pattern `*` took the rest and ignored the segments after it. Both
   match as `aio::route` reads them now, and the plugin collision check
   erases a star's name (`/u/*` and `/u/*rest` are one route).
+- A form schema's whole-number bounds (`minimum`, `maximum`,
+  `exclusiveMinimum`, `exclusiveMaximum`) and `multipleOf` were compared as
+  an `f64`, which can't tell neighbours past 2^53 apart: a value one past a
+  `maximum` of `9007199254740992`, or an odd one under `multipleOf: 2`,
+  passed. Whole numbers are compared exactly now, and a form's text is read
+  as its whole number exactly too.
 
 ## [0.6.6] - 2026-12-09
 
