@@ -179,7 +179,9 @@ rt.block_on(async {
     assert_eq!(answer.await.unwrap().unwrap(), serde_json::json!(5), "the server's answer");
 
     ana.reset().unwrap(); // predicted; the server refuses it: not #[client]
-    until(|| ana.pending() == 0).await;
+    // Wait for the refusal itself: the call leaves `pending` just before its
+    // callback is told, so an empty queue alone doesn't mean it was heard.
+    until(|| ana.pending() == 0 && !refused.lock().unwrap().is_empty()).await;
     assert_eq!(*refused.lock().unwrap(), [("reset".to_string(), Some(Code::AccessDenied))]);
     assert_eq!(ana.state().n, 5, "the copy rolled back");
 });
