@@ -124,7 +124,9 @@ impl Window {
         let lang = cfg.app.lang.clone().map(|l| &*l.leak());
         let icon = Some(cfg.app.icon).filter(|i| !i.is_empty());
         let spellcheck = Some(&*cfg.app.spellcheck.clone().leak());
-        Self { title: cfg.app.name.clone().leak(), icon, lang, spellcheck, dir: cfg.app.dir, ..Self::default() }
+        // A config without `[app] name` still has an id: the window is
+        // titled by it, not by nothing (`App::label`, as the monogram).
+        Self { title: cfg.app.label().to_owned().leak(), icon, lang, spellcheck, dir: cfg.app.dir, ..Self::default() }
     }
 }
 

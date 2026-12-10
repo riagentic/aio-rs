@@ -2023,6 +2023,11 @@ impl Config {
             if s.min > s.max {
                 return Err("aio.toml: [build.splash] min is more than max".into());
             }
+            // Electron's timers take an i32 of ms and fire at once past it:
+            // no splash "at least" or "at most" can be that long.
+            if s.max > Duration::from_secs(3600) {
+                return Err("aio.toml: [build.splash] min and max are \"1h\" or less".into());
+            }
             if s.margin.is_some_and(|m| m > 512) {
                 return Err("aio.toml: [build.splash] margin is px, 0 to 512".into());
             }

@@ -341,7 +341,9 @@ pub fn icon_png(name: &str, hue: u16, size: u32) -> Vec<u8> {
 /// A PNG's width and height; `None`: not a PNG.
 pub fn png_size(png: &[u8]) -> Option<(u32, u32)> {
     let be = |i: usize| u32::from_be_bytes([png[i], png[i + 1], png[i + 2], png[i + 3]]);
-    (png.len() >= 24 && png.starts_with(b"\x89PNG\r\n\x1a\n") && &png[12..16] == b"IHDR").then(|| (be(16), be(20)))
+    (png.len() >= 24 && png.starts_with(b"\x89PNG\r\n\x1a\n") && &png[12..16] == b"IHDR")
+        .then(|| (be(16), be(20)))
+        .filter(|&(w, h)| w > 0 && h > 0 && w <= 65_535 && h <= 65_535)
 }
 
 #[cfg(test)]

@@ -165,10 +165,14 @@ build's other fields, stamped with the newer version (never lowered, so
 rolling forward migrates nothing twice); in an aio file the slice keeps
 them too, and a verbatim copy is parked once under `__downgraded:<cell>`.
 Fields this build declares may be misread. Data its fields can't hold
-refuses the boot, the file kept. Rolled forward again (new, old, new),
-the newer build boots on the snapshot the older one wrote and drops the
-fields only the older build declares, as aio's restore merge does; its
-own fields are as the older build left them.
+refuses the boot, the file kept. A newer build's events after its last
+snapshot (a crash left them unsaved) are skipped and stay in the log;
+the older build saves no snapshot while it holds them, so rolling
+forward still replays them, before the older build's own events. Rolled
+forward again (new, old, new), the newer build boots on the snapshot the
+older one wrote (its own, if the older one held such events and wrote
+none) and drops the fields only the older build declares, as aio's
+restore merge does; its own fields are as the older build left them.
 
 ### State export and import
 

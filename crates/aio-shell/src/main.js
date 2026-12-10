@@ -398,7 +398,9 @@ function lines(onLine) {
 function localFile(pathname, P) {
   let f
   try { f = decodeURIComponent(pathname.slice('/file'.length)) } catch { return null }
-  if (/^[\\/]{2}/.test(f)) return null
+  if (/^[\\/]{2}/.test(f) || f.includes('\0')) return null
+  // A path as `aio::ui::local_file_url` wrote it: absolute, no `..` step.
+  if (/[\\/]\.\.?([\\/]|$)/.test(f)) return null
   const win = P.sep === '\\'
   const p = P.resolve(win && /^\/[A-Za-z]:/.test(f) ? f.slice(1) : f)
   if (win && !/^[A-Za-z]:\\/.test(p)) return null
@@ -446,7 +448,14 @@ function folding(say, ms) {
 // one already in the profile's Dictionaries folder still serves. `off`:
 // no checking at all. A language left unchecked is said once, with the fix.
 const unchecked = new Set()
+// Every session fetches from where [app] spellcheck says (macOS checks
+// natively, with no such call): guests and child windows make sessions of
+// their own, and the default one is made before `whenReady`.
+const dictionaryURL = (s) => {
+  if (SHELL.dictionaries !== null && process.platform !== 'darwin') s.setSpellCheckerDictionaryDownloadURL(SHELL.dictionaries)
+}
 app.on('session-created', (s) => {
+  dictionaryURL(s)
   if (!SHELL.spellcheck) s.setSpellCheckerEnabled(false)
   s.on('spellcheck-dictionary-download-failure', (_e, lang) => {
     // Off, Chromium still looks for one (from no host): nothing to say.
@@ -462,7 +471,7 @@ app.on('session-created', (s) => {
 app.whenReady().then(() => {
   // One URL for every session (macOS checks natively, with no such call),
   // set before any session's first fetch.
-  if (SHELL.dictionaries !== null && process.platform !== 'darwin') session.defaultSession.setSpellCheckerDictionaryDownloadURL(SHELL.dictionaries)
+  dictionaryURL(session.defaultSession)
   openSplash()
   // No menu (Electron's default carries DevTools and reload), except on
   // macOS: there the standard keys are menu items (no Edit menu, no Cmd+C

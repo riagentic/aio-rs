@@ -33,6 +33,7 @@ fn the_built_literal_is_the_parsed_config() {
     assert!(bad("image = \"s.jpg\"").contains("is a .png"));
     assert!(bad("image = \"s.png\"\nbackground = [\"#fff\", \"red\"]").contains("#rgb or #rrggbb"));
     assert!(bad("image = \"s.png\"\nmin_ms = 2000\nmax = \"1s\"").contains("min is more than max"));
+    assert!(bad("image = \"s.png\"\nmax = \"2h\"").contains("\"1h\" or less"));
     let plain = Config::parse("[app]\nid = \"lit\"").unwrap();
     assert!(bad("image = \"s.png\"\nbar_height = 0").contains("bar_height is px"));
     assert!(bad("image = \"s.png\"\nmargin = 100000").contains("margin is px, 0 to 512"));

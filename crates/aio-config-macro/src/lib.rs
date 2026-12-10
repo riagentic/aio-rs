@@ -187,6 +187,14 @@ fn read(dir: &Path, asked: Option<&str>) -> Result<Read, String> {
     if let Some(p) = splash.as_ref().filter(|p| !p.is_file()) {
         return Err(format!("{shown}: [build.splash] image {} is not there", p.display()));
     }
+    // A splash that is no PNG would build and then never show, only a
+    // runtime warning: refused here as the icon is.
+    if let Some(p) = splash.as_ref() {
+        let png = std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?;
+        if aio_config::icon::png_size(&png).is_none() {
+            return Err(format!("{}: not a PNG (the splash image is a PNG)", p.display()));
+        }
+    }
     let own = at.join("assets/icon.png");
     let icon = match c.app.mode {
         Mode::Cli | Mode::Server => None,
@@ -229,6 +237,8 @@ mod tests {
         std::fs::write(d.join("aio.toml"), "[app]\nid = \"t\"\n[build.splash]\nimage = \"s.png\"\n").unwrap();
         assert!(read(&d.join("app"), None).err().unwrap().contains("[build.splash] image"));
         std::fs::write(d.join("s.png"), b"png").unwrap();
+        assert!(read(&d.join("app"), None).err().unwrap().contains("not a PNG (the splash image is a PNG)"));
+        std::fs::write(d.join("s.png"), b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x08\0\0\0\x08").unwrap();
         assert_eq!(read(&d.join("app"), None).unwrap().splash, Some(d.join("s.png")));
         std::fs::remove_dir_all(&d).unwrap();
         let none = std::env::temp_dir().join("aio-config-macro-none");
@@ -255,6 +265,19 @@ mod tests {
         assert_eq!(icon("[app]\nid = \"notes\"\nmode = \"cli\"\n").unwrap(), None);
         std::fs::write(d.join("assets/icon.png"), b"<svg/>").unwrap();
         assert!(icon("[app]\nid = \"notes\"\n").unwrap_err().ends_with("not a PNG (the window's icon is a PNG)"));
+        // The splash's image is held to the same.
+        std::fs::write(d.join("assets/icon.png"), png).unwrap();
+        let splash = |png: &[u8]| {
+            std::fs::write(
+                d.join("aio.toml"),
+                "[app]\nid = \"notes\"\n[build.splash]\nimage = \"assets/splash.png\"\n",
+            )
+            .unwrap();
+            std::fs::write(d.join("assets/splash.png"), png).unwrap();
+            read(&d, None).map(|r| r.splash)
+        };
+        assert_eq!(splash(png).unwrap(), Some(d.join("assets/splash.png")));
+        assert!(splash(b"<svg/>").unwrap_err().ends_with("not a PNG (the splash image is a PNG)"));
         std::fs::remove_dir_all(&d).unwrap();
     }
 }

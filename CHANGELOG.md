@@ -7,6 +7,61 @@ version may break things.
 
 ## [Unreleased]
 
+### Fixed
+
+- A rollback onto a newer build's data whose calls after its snapshot
+  were never saved (a crash) booted a dead, quarantined cell: the older
+  build now boots from the snapshot, skips those calls, and saves no
+  snapshot itself (not even at a checkpoint), so a roll-forward still
+  finds them in the log and replays them.
+- A page timer longer than 24.8 days (`aio::web::sleep`, an effect's
+  `within`) fired at once instead of late: `setTimeout` takes an `i32`
+  and the wrapped value was negative. It is held at the most an `i32`
+  takes. The page scheduler's wait no longer overflows on a `due` a
+  document or a hand set far away.
+- A serialized transaction call whose caller aborted its await while it
+  waited for its turn ran anyway when the turn freed, committing work
+  nobody waited for. It is dropped instead; the queue is bounded
+  (100,000 waiting calls) rather than holding their arguments without end.
+- air: an eval whose view ended kept its page slot (and its closure)
+  forever; so did a script that failed to load or never settled. The slot
+  now goes once the script ran. An eval sent text that is not JSON
+  aborted the rest of its frame; it is said and skipped. A field the app
+  never writes kept every typed value (a long text in a `textarea` grew
+  quadratically); the newest 64 are kept.
+  Server painting and hydration keep a `textarea`'s children when the
+  view sets no `value`, where the draft was lost before.
+- `ax dev`: `--fresh`, `--display` and `--size` written after a bare `--`
+  belong to the app. A `--fresh` there no longer threw away an app
+  instance's home.
+- `ax start`/`ax restart`: the launch is recorded as its flags and, after
+  `--`, the app's own words, so a restart's words replace the recorded
+  ones whole instead of appending (`ax start cli a.md`, `ax restart cli
+  b.md` ran with both). The app's own process keeps the `--` too: a word
+  after it (`--home=/evil`) is data, never an aio flag (a start dropped
+  the `--`, so the app read such a word as its own `--home`).
+- `ax --app=name` is read as `--app name` (it was passed to the app as a
+  word).
+- `ax build` refuses two kinds at once (`--web --android` built only the
+  web page, silently); `--list` and `--sizes` stand alone.
+- `ax watch --wait` now governs its first start too (it waited 30 s);
+  `ax surface <app> <path> --headless` is refused rather than ignored;
+  `ax keygen app extra` is "one word too many" at once, not a run that
+  fails later (usage prose after a `|` alternative is no word).
+- `ax agent --list --json` is JSON, as `--json` promises.
+- A `--wait` or duration past a day is held at a day, and one a
+  `Duration` can't hold is a usage error (exit 2): `--wait 1e300` and a
+  huge `ax stop --wait` panicked. `ax prune --days x` and an unknown
+  `ax add` kind exit 2 (usage), not 1.
+- The window is titled by the app's id when `[app] name` is unset (it was
+  empty). A splash `min`/`max` over an hour is refused (Electron fired it
+  at once), and the splash image must be a PNG at build, as the icon must.
+  A PNG header naming a size no real image has (over 65,535 px a side) is
+  refused, so the icon and splash sizes can't overflow.
+- Every browser session (a guest, a child window) fetches spell-check
+  dictionaries from where `[app] spellcheck` says, not Chromium's CDN.
+- `aio://app/file/…` refuses a `..` step and a NUL byte.
+
 ## [0.6.6] - 2026-12-09
 
 `ax` starts an app on an older aio-rs, the one it was built against, as old aio does.

@@ -166,25 +166,27 @@ pub fn save(file: &std::path::Path, report: &Value, dw: u32, dh: u32) -> std::io
     aio::paths::write_atomic(file, serde_json::to_string(&s)?.as_bytes(), false)
 }
 
-/// A PNG's size in pixels, from its header. `None`: not a PNG.
+/// A PNG's size in pixels, from its header. `None`: not a PNG, or a size
+/// no real one has (a 24-byte file naming `0xFFFFFFFF` px is no image, and
+/// the sizes built from it would overflow).
 pub fn png_size(png: &[u8]) -> Option<(u32, u32)> {
     if png.len() < 24 || &png[..8] != b"\x89PNG\r\n\x1a\n" || &png[12..16] != b"IHDR" {
         return None;
     }
     let be = |b: &[u8]| u32::from_be_bytes([b[0], b[1], b[2], b[3]]);
     let (w, h) = (be(&png[16..20]), be(&png[20..24]));
-    (w > 0 && h > 0).then_some((w, h))
+    (w > 0 && h > 0 && w <= 65_535 && h <= 65_535).then_some((w, h))
 }
 
 /// The size an icon is shown at: at most 256 px a side, aspect kept.
 /// `None`: not a PNG.
 pub fn icon_size(png: &[u8]) -> Option<(u32, u32)> {
     let (w, h) = png_size(png)?;
-    let big = w.max(h);
+    let big = u64::from(w.max(h));
     if big <= 256 {
         return Some((w, h));
     }
-    Some(((w * 256 / big).max(1), (h * 256 / big).max(1)))
+    Some(((u64::from(w) * 256 / big).max(1) as u32, (u64::from(h) * 256 / big).max(1) as u32))
 }
 
 #[cfg(test)]
@@ -299,5 +301,8 @@ mod tests {
         assert_eq!(icon_size(&png(1024, 1024)), Some((256, 256)));
         assert_eq!(icon_size(&png(1024, 512)), Some((256, 128)));
         assert_eq!(icon_size(b"GIF89a not a png at all"), None);
+        assert_eq!(png_size(&png(65_536, 1)), None, "no real image, and 256× it would overflow");
+        assert_eq!(png_size(&png(u32::MAX, u32::MAX)), None);
+        assert_eq!(icon_size(&png(65_535, 65_535)), Some((256, 256)));
     }
 }
