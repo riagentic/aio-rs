@@ -185,6 +185,10 @@ fn a_collision_refuses_the_boot_naming_both() {
         "ok",
         "another shape"
     );
+    let e = names(vec![route("a", "/u", &["GET"]), route("b", "/u/", &["GET"])]);
+    assert!(e.contains("claimed by both"), "a pattern's trailing slashes are one route: {e}");
+    let e = names(vec![route("a", "/", &["GET"]), route("b", "//", &["GET"])]);
+    assert!(e.contains("claimed by both"), "and the root's: {e}");
     assert_eq!(names(vec![route("a", "/u", &["GET"]), route("b", "/u", &["POST"])]), "ok", "another method");
     assert!(names(vec![route("a", "/u", &[]), route("b", "/u", &["POST"])]).contains("claimed by both"), "any method");
     assert_eq!(names(vec![route("a", "/u", &["GET"]).route(Route::get("/u", text("y")))]), "ok", "one plugin's own");

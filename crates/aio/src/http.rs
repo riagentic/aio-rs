@@ -632,10 +632,15 @@ impl Route {
     }
 
     /// Whether `o` takes requests this one takes: the same pattern with its
-    /// params' names erased (`/u/:id` is `/u/:name`, `/u/*` is `/u/*rest`),
-    /// a method both take.
+    /// params' names erased (`/u/:id` is `/u/:name`, `/u/*` is `/u/*rest`)
+    /// and its trailing slashes off (`match_route` trims them: `/u/` is
+    /// `/u`), a method both take.
     pub(crate) fn overlaps(&self, o: &Route) -> bool {
         fn shape(p: &str) -> impl Iterator<Item = &str> {
+            let p = match p.trim_end_matches('/') {
+                "" => "/",
+                p => p,
+            };
             p.split('/').map(|s| match s.starts_with(':') {
                 true => ":",
                 false => crate::route::star(s).map_or(s, |_| "*"),
@@ -2004,6 +2009,8 @@ mod tests {
         let named = noop(&[], "/u/*rest");
         assert!(star.overlaps(&named) && named.overlaps(&star));
         assert!(noop(&[], "/a/*/edit").overlaps(&noop(&[], "/a/*rest/edit")));
+        assert!(noop(&[], "/u").overlaps(&noop(&[], "/u/")), "a trailing slash is the same route");
+        assert!(noop(&[], "/").overlaps(&noop(&[], "//")), "and the root's");
         assert!(!star.overlaps(&noop(&[], "/u/:id")), "a star is not one segment");
         assert!(!noop(&[], "/u/*rest/x").overlaps(&noop(&[], "/u/*rest")), "another shape");
         assert!(!noop(&["GET"], "/u/*").overlaps(&noop(&["POST"], "/u/*rest")), "GET and POST never meet");

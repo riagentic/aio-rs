@@ -109,6 +109,9 @@ version may break things.
   mid-pattern `*` took the rest and ignored the segments after it. Both
   match as `aio::route` reads them now, and the plugin collision check
   erases a star's name (`/u/*` and `/u/*rest` are one route).
+- Two plugins on one route spelled with trailing slashes (`/u` and `/u/`,
+  or `/` and `//`) booted: the matcher trims a pattern's trailing slashes,
+  so they are one route, and the collision check says so now.
 - A form schema's whole-number bounds (`minimum`, `maximum`,
   `exclusiveMinimum`, `exclusiveMaximum`) and `multipleOf` were compared as
   an `f64`, which can't tell neighbours past 2^53 apart: a value one past a
