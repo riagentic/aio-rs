@@ -749,7 +749,7 @@ pub(crate) fn unfile_running() {
 /// a profile, `AIORT_DATA`): each one's id, data dir and socket dir, from
 /// the record it files there. In the test world, only its own apps unless
 /// it reaches out ([`reach_running_apps`]).
-pub(crate) fn instances(app: &str) -> Vec<(String, PathBuf, PathBuf)> {
+pub fn instances(app: &str) -> Vec<(String, PathBuf, PathBuf)> {
     // Both bases [`socket_dir`] picks from, whatever the id's length.
     let mut roots = vec![runtime().join("aio-rt")];
     roots.extend(uid().map(|u| PathBuf::from(format!("/tmp/aio-rt-{u}"))));

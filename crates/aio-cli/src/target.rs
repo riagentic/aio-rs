@@ -90,6 +90,35 @@ pub fn follow(own: Plan, mut running: Vec<(String, Plan)>, name: &str) -> Result
     }
 }
 
+/// Running instances `found` (id, data dir; from [`aio::paths::instances`])
+/// that aren't the own plan, each as (`--home <dir>`, plan). Every layout
+/// [`aio::paths::plan`] makes keeps the logs and the cache in the data dir's
+/// parent; the store's name is the own plan's (an installed app's `[data]
+/// store` can't be read here).
+fn beside(plan: &Plan, mut found: Vec<(String, PathBuf)>) -> Vec<(String, Plan)> {
+    found.sort();
+    found.dedup();
+    found
+        .into_iter()
+        .filter(|(_, data)| *data != plan.data)
+        .map(|(_, data)| {
+            let home = data.parent().unwrap_or(Path::new(""));
+            let flag = format!("--home {}", home.display());
+            let p = Plan {
+                logs: home.join("logs"),
+                cache: home.join("cache"),
+                store: data.join(plan.store.file_name().unwrap_or_default()),
+                data,
+                port_of: None,
+                profile: None,
+                from: "--home",
+                asked: true,
+            };
+            (flag, p)
+        })
+        .collect()
+}
+
 /// App `word` (`name@profile` names a profile), where a launch with `ask`
 /// (`--home`, `--profile`, `--instance`) has it run: by its `aio.toml` in a
 /// workspace (a ported app on its aio home), else by its id.
@@ -111,14 +140,26 @@ pub fn of(word: &str, ask: &Ask) -> Result<Target, String> {
         }
         None => (name.to_string(), None, aio::paths::plan(name, None, &ask, &env)?),
     };
+    let installed = pkg.is_none();
     let target = |plan| Target { name: word.into(), id: id.clone(), plan, pkg };
     if !matches!(plan.from, "default" | "[home] dir") || aio::paths::running(&plan.data) {
         return Ok(target(plan));
     }
     let none = aio::config::Home::default();
     let (port_of, rules) = cfg.as_ref().map_or((None, &none), |c| (c.app.port_of.as_deref(), &c.home));
-    let running: Vec<(String, Plan)> =
+    let mut running: Vec<(String, Plan)> =
         others(&id, port_of, rules, &plan).into_iter().filter(|(_, p)| aio::paths::running(&p.data)).collect();
+    // An installed app has no aio.toml here to say what it ports: its running
+    // instances' own records do, wherever they run (a ported app on aio's
+    // home, say), so a verb follows the one that runs.
+    if installed {
+        let found = beside(&plan, aio::paths::instances(&id).into_iter().map(|(id, data, _)| (id, data)).collect());
+        for (flag, p) in found {
+            if !running.iter().any(|(_, q)| q.data == p.data) {
+                running.push((flag, p));
+            }
+        }
+    }
     let (plan, said) = follow(plan, running, name)?;
     if let Some(s) = said {
         eprintln!("{s}");
@@ -167,6 +208,30 @@ mod tests {
             others("notes", None, &Default::default(), &plan).into_iter().map(|(f, _)| f).collect();
         assert!(found.contains(&"--profile dev".to_string()), "{found:?}");
         assert!(!found.iter().any(|f| f.contains("other")), "{found:?}");
+    }
+
+    #[test]
+    fn an_installed_apps_running_record_names_its_home() {
+        // aipro: installed, ported, running on aio's home while its own
+        // default one is idle (`--home` in the flag, the store named as ours).
+        let own = at("/apps/aipro");
+        let found = vec![
+            ("aipro".into(), PathBuf::from("/home/aio/data")),
+            ("aipro".into(), PathBuf::from("/home/aio/data")),
+            ("aipro".into(), own.data.clone()),
+        ];
+        let beside = beside(&own, found);
+        assert_eq!(beside.len(), 1, "{beside:?}");
+        let (flag, p) = &beside[0];
+        assert_eq!(flag, "--home /home/aio");
+        assert_eq!(p.data, PathBuf::from("/home/aio/data"));
+        assert_eq!(p.logs, PathBuf::from("/home/aio/logs"));
+        assert_eq!(p.cache, PathBuf::from("/home/aio/cache"));
+        assert_eq!(p.store, PathBuf::from("/home/aio/data/state.db"));
+        assert_eq!(p.port_of, None);
+        let (plan, said) = follow(own, beside, "aipro").unwrap();
+        assert_eq!(plan.data, PathBuf::from("/home/aio/data"));
+        assert!(said.unwrap().contains("runs from --home /home/aio"));
     }
 
     #[test]

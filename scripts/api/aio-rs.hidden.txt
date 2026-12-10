@@ -18,6 +18,7 @@ aio::CellData::AIO_CELLS: const &'static [compat::data::Slice]
 aio::CellData::COALESCE: const bool
 aio::CellData::DIAGNOSTICS: const bool
 aio::CellData::FIELDS: const &'static [Field]
+aio::CellData::LOG_CHANGES: const bool
 aio::CellData::MIGRATES: const bool
 aio::CellData::PERSIST: const bool
 aio::CellData::PERSIST_INCLUDE: const &'static [&'static str]
@@ -802,6 +803,7 @@ aio::prelude::CellData::AIO_CELLS: const &'static [compat::data::Slice]
 aio::prelude::CellData::COALESCE: const bool
 aio::prelude::CellData::DIAGNOSTICS: const bool
 aio::prelude::CellData::FIELDS: const &'static [Field]
+aio::prelude::CellData::LOG_CHANGES: const bool
 aio::prelude::CellData::MIGRATES: const bool
 aio::prelude::CellData::PERSIST: const bool
 aio::prelude::CellData::PERSIST_INCLUDE: const &'static [&'static str]

@@ -1942,6 +1942,7 @@ aio::paths::electron_store: fn electron_store() -> std::path::PathBuf
 aio::paths::electron_store_in: fn electron_store_in(os: &str, env: Env<'_>) -> std::path::PathBuf
 aio::paths::held_open: fn held_open(e: &io::Error) -> bool
 aio::paths::in_sandbox: fn in_sandbox() -> bool
+aio::paths::instances: fn instances(app: &str) -> Vec<(String, std::path::PathBuf, std::path::PathBuf)>
 aio::paths::locate: fn locate(id: &str) -> io::Result<(std::path::PathBuf, std::path::PathBuf, std::path::PathBuf)>
 aio::paths::misspelled: fn misspelled(args: &[String], declared: &[String]) -> Option<String>
 aio::paths::old_electron_store: fn old_electron_store() -> std::path::PathBuf
