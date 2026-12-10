@@ -627,7 +627,13 @@ pub(crate) fn called(cell: &str, method: &str, took: std::time::Duration, refuse
 
 /// Does `[log] suppress` name `cell.method`: none of its lines, even at debug?
 pub(crate) fn suppressed(cell: &str, method: &str) -> bool {
-    settings().suppress.iter().any(|s| s.split_once('.') == Some((cell, method)))
+    settings().suppress.iter().any(|s| names(s, cell, method))
+}
+
+/// `key` (`"a.b.c"`) names `method` (`"c"`) of `cell` (`"a.b"`): the id
+/// whole, so a cell's own dot is no split. A method's name has none.
+fn names(key: &str, cell: &str, method: &str) -> bool {
+    key.strip_prefix(cell).and_then(|r| r.strip_prefix('.')).is_some_and(|m| m == method && !m.contains('.'))
 }
 
 /// The heartbeat line (pure): `INFO  [aio] heartbeat uptime=1h 00m calls=3 errors=0`.
@@ -912,7 +918,18 @@ fn finish_by(wait: Option<std::time::Duration>) {
 
 #[cfg(test)]
 mod tests {
-    /// A line that isn't UTF-8 (a child's, a C library's) is logged as
+    /// `[log] suppress` names a cell whole: its own dot is no split.
+    #[test]
+    fn a_suppressed_call_names_the_cell_whole() {
+        use super::names as n;
+        assert!(n("builds.compile", "builds", "compile"));
+        assert!(n("a.b.c", "a.b", "c"), "a cell's id may hold a dot");
+        assert!(!n("a.b.c", "a", "b.c"), "a method's name holds none");
+        assert!(!n("a.b", "a.b", "c"));
+        assert!(!n("ab.c", "a", "b.c"));
+    }
+
+
     /// best it reads, and every line after it too: the copier never stops
     /// (stopped, its pipe closes and the next write to stderr panics).
     #[test]
