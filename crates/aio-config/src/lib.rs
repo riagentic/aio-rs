@@ -85,13 +85,25 @@ pub mod auth {
 /// `aio::capabilities`' pure half: what a `[capabilities] network` entry is
 /// and what it lets through.
 pub mod capabilities {
+    /// The port `entry` writes, if it writes one (`host:80`, `[::1]:80`),
+    /// empty or not a number included (`host:`, `host:80x`).
+    fn written_port(entry: &str) -> Option<&str> {
+        let host = entry.strip_prefix("*.").unwrap_or(entry);
+        match host.strip_prefix('[') {
+            Some(v6) => v6.split_once(']').and_then(|(_, tail)| tail.strip_prefix(':')),
+            None if host.matches(':').count() == 1 => host.split_once(':').map(|(_, p)| p),
+            None => None,
+        }
+    }
+
     /// Why `entry` can't be a `[capabilities] network` entry, or `None` (pure).
     pub fn bad_entry(entry: &str) -> Option<String> {
         let host = entry.strip_prefix("*.").unwrap_or(entry);
         let ok = !host.is_empty()
             && !host.contains("://")
             && !host.contains(['/', '?', '#', '@', ' '])
-            && (entry == "*" || !host.contains('*'));
+            && (entry == "*" || !host.contains('*'))
+            && written_port(host).is_none_or(|p| !p.is_empty() && p.parse::<u16>().is_ok());
         (!ok).then(|| {
             format!(
                 "[capabilities] network {entry:?} is not a host: \"api.example.org\", \"10.0.0.5:8443\", \
@@ -148,6 +160,9 @@ pub mod capabilities {
                     "lan" => lan(host),
                     _ => match e.strip_prefix("*.") {
                         Some(d) => host.strip_suffix(d).is_some_and(|sub| sub.ends_with('.')),
+                        // A port that isn't one names no host: it never widens
+                        // the entry to every port.
+                        None if written_port(&e).is_some_and(|p| p.is_empty() || p.parse::<u16>().is_err()) => false,
                         None => match host_port(&e) {
                             (h, None) => h == host,
                             (h, Some(p)) => h == host && Some(p) == port,

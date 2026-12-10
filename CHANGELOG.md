@@ -17,6 +17,9 @@ version may break things.
   build now boots from the snapshot, skips those calls, and saves no
   snapshot itself (not even at a checkpoint), so a roll-forward still
   finds them in the log and replays them.
+- A `[capabilities] network` entry whose port isn't one (`api.example.org:80x`,
+  `api.example.org:`) was read as the host alone, letting every port
+  through. It is refused now, and such an entry in a list lets nothing.
 - A cron schedule's next run was searched five years ahead, less than
   the longest wait a valid one has: a leap day schedule (`0 0 29 2 *`)
   found no run between 2096 and 2104 and never fired. It searches nine

@@ -223,6 +223,9 @@ mod tests {
         assert!(!allows(&lan_, "203.0.113.8", None) && !allows(&lan_, "example.org", None));
         assert!(allows(&n(&["*"]), "anything.example", None));
         assert!(allows(&n(&["API.Example.org"]), "api.example.org", None), "names ignore case");
+        // A port that isn't one is no entry, never an entry for every port.
+        assert!(!allows(&n(&["api.example.org:80x"]), "api.example.org", Some(22)));
+        assert!(!allows(&n(&["api.example.org:99999"]), "api.example.org", Some(22)));
     }
 
     #[test]
@@ -230,7 +233,17 @@ mod tests {
         for ok in ["api.example.org", "10.0.0.5:8443", "*.example.org", "lan", "*", "[::1]:80"] {
             assert_eq!(bad_entry(ok), None, "{ok}");
         }
-        for bad in ["https://api.example.org", "api.example.org/v1", "", "a*.example.org", "*.", "u@h"] {
+        for bad in [
+            "https://api.example.org",
+            "api.example.org/v1",
+            "",
+            "a*.example.org",
+            "*.",
+            "u@h",
+            "api.example.org:80x",
+            "api.example.org:99999",
+            "api.example.org:",
+        ] {
             assert!(bad_entry(bad).is_some_and(|e| e.contains("is not a host")), "{bad}");
         }
         assert!(held(None, "sync", "example.org:1").is_ok(), "not held: aio's own tools");
