@@ -12,7 +12,7 @@ pub mod storage;
 mod handle;
 #[cfg(all(target_arch = "wasm32", feature = "web"))]
 pub(crate) mod lazy;
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(target_arch = "wasm32", feature = "web"))]
 pub mod notify;
 #[cfg(target_arch = "wasm32")]
 mod source;

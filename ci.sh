@@ -95,6 +95,8 @@ cargo clippy -p aio-rs --lib --no-default-features --features web --locked --tar
 # With the kit: its views drawn by air's interpreter, its controls and the sign-in form in the page
 # (and its drawing: `draw`).
 cargo clippy -p aio-rs --lib --no-default-features --features web,kit --locked --target wasm32-unknown-unknown -- -D warnings
+# The views alone, with no page of the app's own (a wasm UI library).
+cargo clippy -p aio-rs --lib --no-default-features --features kit --locked --target wasm32-unknown-unknown -- -D warnings
 cargo clippy -p aio-rs --lib --no-default-features --features web,draw --locked --target wasm32-unknown-unknown -- -D warnings
 # USB in the page: the same API, each call `Unsupported` (aio::hw).
 cargo clippy -p aio-rs --lib --no-default-features --features web,usb --locked --target wasm32-unknown-unknown -- -D warnings

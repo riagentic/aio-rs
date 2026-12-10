@@ -17,6 +17,9 @@ version may break things.
   build now boots from the snapshot, skips those calls, and saves no
   snapshot itself (not even at a checkpoint), so a roll-forward still
   finds them in the log and replays them.
+- A wasm build with the views (`kit`) but without `web` failed on internal
+  paths (`crate::held`, `notify`): a UI library can build for the page on
+  its own now (the app's page still adds `web`).
 - A `[capabilities] network` entry whose port isn't one (`api.example.org:80x`,
   `api.example.org:`) was read as the host alone, letting every port
   through. It is refused now, and such an entry in a list lets nothing.
