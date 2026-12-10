@@ -31,8 +31,6 @@ time = { version = "0.3", optional = true }
 # X25519 for pairing's CPace (`cpace`): the curve alone, no RNG traits.
 curve25519-dalek = { version = "5", default-features = false, optional = true }
 base64 = "0.23"
-# Account ids are one key however they are typed (NFC).
-unicode-normalization = { version = "0.1", default-features = false }
 # HTTP answers compressed as the client asks (`aio::http::encoding`).
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"], optional = true }
 brotli = { version = "8", optional = true }
@@ -242,6 +240,8 @@ bytes = "1"
 # USB stack (usbfs, WinUSB, IOKit; Android's from the fd the OS hands out).
 nusb = { version = "0.2", optional = true }
 tokio-util = { version = "0.7", default-features = false, features = ["codec"] }
+# Account ids are one key however they are typed (NFC).
+unicode-normalization = { version = "0.1", default-features = false }
 # The server (`server`): none in a browser build, which takes the feature as nothing.
 axum = { version = "0.8", default-features = false, features = ["ws", "tokio", "http1"], optional = true }
 # The server's connections, as axum's `serve` makes them but with a header timeout (axum's own crates).
