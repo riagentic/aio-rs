@@ -9,6 +9,11 @@ version may break things.
 
 ### Fixed
 
+- `ax record` of a range holding a time-travel move that changed the state
+  (an undo, redo, go-to or a load) still wrote its state assertion as exact:
+  the test makes the calls again but skips the move, so that assertion could
+  never pass. The state is asserted only when the move put back the state
+  the cell already had; otherwise it is shown, not asserted.
 - A link's query or fragment with a `\` (`/files?path=C:\dir`, `#a\b`) had
   it read as a path separator and turned into `/`, so the app saw
   `C:/dir`: a `\` is a `/` in a path only, as a browser reads a special

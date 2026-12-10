@@ -16,9 +16,32 @@ pub fn type_of(cell: &str) -> String {
 }
 
 /// Can a test make the state `rows` left exactly (pure)? Not when one drew
-/// ids or random numbers, or a schedule, an effect or the boot made one.
+/// ids or random numbers, a schedule, an effect or the boot made one, or a
+/// time-travel move (undo, redo, go-to, a load) put back a state other than
+/// the one the calls had already left: the test makes the inputs again and
+/// skips that move, so it reaches the state only when the move was to where
+/// the cell already was (its target is the cell's event before it). A move
+/// that is the cell's first recorded event can't tell, and counts as changed.
 pub fn exact(rows: &[Row]) -> bool {
-    rows.iter().all(|r| !r.drew && (r.method.starts_with('$') || skip(r, None).is_none()))
+    let mut last: Vec<(&str, u64)> = Vec::new();
+    let mut exact = true;
+    for r in rows {
+        let at = last.iter().position(|(c, _)| *c == r.cell);
+        let before = at.map(|i| last[i].1);
+        match at {
+            Some(i) => last[i].1 = r.seq,
+            None => last.push((&r.cell, r.seq)),
+        }
+        if r.drew {
+            exact = false;
+        } else if r.method.starts_with('$') {
+            let back = r.args.get("to").and_then(Value::as_u64);
+            exact &= back.is_some() && back == before;
+        } else if skip(r, None).is_some() {
+            exact = false;
+        }
+    }
+    exact
 }
 
 /// `[cell] <file> [range]` (pure): a `.rs` file first records every cell
@@ -187,6 +210,29 @@ mod tests {
         assert!(inexact.contains("the state they left was:") && !inexact.contains("assert_eq!"), "{inexact}");
         assert!(exact(&rows) && !exact(&tick));
         assert!(!exact(&[Row { drew: true, ..rows[0].clone() }]), "a call that drew an id");
+    }
+
+    #[test]
+    fn a_time_travel_move_that_changed_the_state_is_not_exact() {
+        let user = json!({ "kind": "user", "name": "ops" });
+        // Two calls, an undo to the state after the first, then a third call:
+        // the test skips the undo, so the calls alone leave another state.
+        let undo = [
+            row(4, "add", json!([2, "first"]), user.clone()),
+            row(5, "add", json!([3, "second"]), user.clone()),
+            row(6, "$rewind", json!({ "to": 4, "state": { "n": 3 } }), user.clone()),
+            row(7, "add", json!([4, "third"]), user),
+        ];
+        assert!(!exact(&undo), "the undo isn't made again, so the state after it isn't reached");
+        // A move to where the cell already is puts back the same state.
+        let noop = [
+            row(4, "add", json!([2, "first"]), json!({})),
+            row(5, "$rewind", json!({ "to": 4, "state": { "n": 3 } }), json!({})),
+        ];
+        assert!(exact(&noop));
+        assert!(!exact(&noop[1..]), "a move whose cell has no earlier event here may have changed it");
+        // A load puts back a state that is no event's.
+        assert!(!exact(&[row(4, "$rewind", json!({ "load": true, "state": { "n": 9 } }), json!({}))]));
     }
 
     #[test]
