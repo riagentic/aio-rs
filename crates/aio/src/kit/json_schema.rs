@@ -405,6 +405,23 @@ fn whole(n: &serde_json::Number) -> Option<i128> {
     }
 }
 
+/// `a` and `b` as JSON Schema values (pure): numbers by their value (`1`
+/// and `1.0` are one number), lists and objects item by item (an object's
+/// keys in any order), anything else as written.
+fn same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(a), Value::Number(b)) => match (whole(a), whole(b)) {
+            (Some(a), Some(b)) => a == b,
+            _ => a.as_f64() == b.as_f64(),
+        },
+        (Value::Array(a), Value::Array(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b)),
+        (Value::Object(a), Value::Object(b)) => {
+            a.len() == b.len() && a.iter().all(|(k, v)| b.get(k).is_some_and(|w| same(v, w)))
+        }
+        _ => a == b,
+    }
+}
+
 /// `a` and `b` in order: whole numbers exactly (an `f64` can't tell
 /// neighbours past 2^53 apart), others by value.
 fn order(a: &Value, b: &Value) -> Option<std::cmp::Ordering> {
@@ -452,7 +469,7 @@ fn coerce(c: &Check, v: Value) -> Result<Option<Value>, Fail> {
         Value::String(s) if c.types.is_empty() && c.one_of.is_some() => {
             let all = c.one_of.as_deref().unwrap_or_default();
             let read = serde_json::from_str::<Value>(s.trim()).ok();
-            let spelled = |m: &&Value| m.as_str().map_or_else(|| read.as_ref() == Some(*m), |t| t == s);
+            let spelled = |m: &&Value| m.as_str().map_or_else(|| read.as_ref().is_some_and(|r| same(r, m)), |t| t == s);
             match all.iter().find(|m| m.is_string() && m.as_str() == Some(&s)).or_else(|| all.iter().find(spelled)) {
                 Some(m) => Some(m.clone()),
                 None if s.trim().is_empty() => None,
@@ -564,7 +581,7 @@ fn own(d: &Doc, c: &Check, v: Value) -> Result<Value, Fail> {
         let b = Said { keyword: "type", limit: ty_name(c.types.first()).into(), got: got(&v), plain: plain.into() };
         return Err((said(c, "type", Msg::Broke(b)), 0));
     }
-    if let Some(e) = c.one_of.as_ref().filter(|e| !e.contains(&v)) {
+    if let Some(e) = c.one_of.as_ref().filter(|e| !e.iter().any(|m| same(m, &v))) {
         let k = if e.len() == 1 { "const" } else { "enum" };
         let all = e.iter().map(show).collect::<Vec<_>>().join(", ");
         return Err((said(c, k, broke(k, &all, format!("One of: {all}"))), 1));
@@ -641,7 +658,7 @@ fn own(d: &Doc, c: &Check, v: Value) -> Result<Value, Fail> {
                     }
                 }
             }
-            if c.unique && out.iter().enumerate().any(|(i, x)| out[..i].contains(x)) {
+            if c.unique && out.iter().enumerate().any(|(i, x)| out[..i].iter().any(|y| same(y, x))) {
                 return no("uniqueItems", &"", "No item twice".into());
             }
             Ok(Value::Array(out))
@@ -1098,6 +1115,39 @@ mod tests {
         assert_eq!(f.parse(&json!({ "n": "three" })), Ok(json!({ "n": "three" })));
         assert_eq!(f.parse(&json!({ "n": "true" })), Ok(json!({ "n": true })));
         assert!(f.parse(&json!({ "n": "4" })).is_err());
+    }
+
+    /// JSON Schema numbers are values: `1` and `1.0` are one number, also
+    /// inside `enum`, `const` and the text a member spells.
+    #[test]
+    fn a_number_is_the_same_number_however_it_is_spelled() {
+        let f = fields(
+            r#"{ "type": "object", "properties": {
+                "n": { "type": "integer", "enum": [1, 2] },
+                "c": { "const": 2 },
+                "k": { "enum": [1, "one"] }
+            } }"#,
+        )
+        .unwrap();
+        for v in [json!({ "n": 1, "c": 2 }), json!({ "n": 1.0, "c": 2.0 })] {
+            assert_eq!(f.parse(&v), Ok(v), "1.0 is 1, 2.0 is 2");
+        }
+        assert_eq!(f.parse(&json!({ "n": 1, "c": 2, "k": "1.0" })), Ok(json!({ "n": 1, "c": 2, "k": 1 })));
+        assert!(f.parse(&json!({ "n": 1.5, "c": 2 })).is_err(), "1.5 is no whole number");
+        assert!(f.parse(&json!({ "n": 1, "c": 3.0 })).is_err(), "nor is 3 2");
+    }
+
+    /// A list's items are the same when their numbers are, however spelled.
+    #[test]
+    fn items_are_the_same_item_however_a_number_is_spelled() {
+        let f = fields(
+            r#"{ "type": "object", "properties": {
+                "xs": { "type": "array", "uniqueItems": true, "items": { "type": "number" } }
+            } }"#,
+        )
+        .unwrap();
+        assert!(f.parse(&json!({ "xs": [1, 1.0] })).is_err(), "1 and 1.0 are one item");
+        assert!(f.parse(&json!({ "xs": [1, 1.5] })).is_ok());
     }
 
     #[derive(Clone, PartialEq, Default, Serialize)]

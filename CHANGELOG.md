@@ -118,6 +118,10 @@ version may break things.
   `maximum` of `9007199254740992`, or an odd one under `multipleOf: 2`,
   passed. Whole numbers are compared exactly now, and a form's text is read
   as its whole number exactly too.
+- A form schema compared `enum`, `const` and `uniqueItems` by how a number
+  was written: `1.0` was not the `1` a schema names, and a list holding
+  both counted them as two items. Numbers compare by value there now, as
+  JSON Schema says (whole numbers still exactly past 2^53).
 
 ## [0.6.6] - 2026-12-09
 
