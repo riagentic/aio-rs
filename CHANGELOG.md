@@ -100,6 +100,10 @@ version may break things.
   the same key inside each item's own children (`feeds[0].meta.busy`) and
   left `feeds[0].busy` behind in some shapes: the `*` is the index there
   now, and reaches only the item's named key.
+- A static file answer with a matching strong `If-Range` (`Range:
+  bytes=…`) sent the whole file instead of the range, so a resuming client
+  re-downloaded everything: a strong tag that matches now takes the range,
+  while a weak tag, another tag or a date still sends the whole file.
 
 ## [0.6.6] - 2026-12-09
 

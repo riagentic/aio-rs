@@ -464,6 +464,20 @@ async fn static_files_take_ranges_revalidate_and_compress() {
     // A matching If-None-Match beats Range: 304, not 206.
     let (s, _, body) = fetch(&addr, "GET", "/a.txt", &[KEY, ("If-None-Match", &tag), ("Range", "bytes=0-1")], "").await;
     assert_eq!((s, body.as_str()), (304, ""));
+    // A strong If-Range that matches serves the range; one that doesn't, or a
+    // weak one, sends the whole file.
+    let ranged = |tag: &str| {
+        let addr = addr.clone();
+        let tag = tag.to_string();
+        async move {
+            let r = fetch(&addr, "GET", "/a.txt", &[KEY, ("Range", "bytes=2-4"), ("If-Range", &tag)], "").await;
+            (r.0, header(&r.1, "content-range").map(str::to_string), r.2)
+        }
+    };
+    assert_eq!(ranged(&tag).await, (206, Some("bytes 2-4/20".into()), "234".into()));
+    assert_eq!(ranged("\"0-00\"").await, (200, None, BYTES.into()));
+    let weak = format!("W/{tag}");
+    assert_eq!(ranged(&weak).await, (200, None, BYTES.into()));
     let (s, head, body) = fetch_raw(&addr, "GET", "/app.js", &[KEY, ("Accept-Encoding", "gzip")], "").await;
     assert_eq!(
         (s, header(&head, "content-encoding"), header(&head, "vary")),

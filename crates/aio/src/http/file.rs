@@ -193,7 +193,8 @@ pub(crate) fn open(path: &Path) -> std::io::Result<Option<Opened>> {
 
 /// What `f` answers a GET/HEAD with `req`'s headers: 304 when it is cached
 /// already, else 416, 206 or 200 by `Range`. `headers` go on all but a 416.
-/// A weak tag never satisfies `If-Range`: a changed file is sent whole.
+/// `If-Range` takes the `Range` only with the strong tag it names; another
+/// tag, a weak one or a date sends the whole file, never a splice.
 pub(crate) fn send(req: &HeaderMap, f: &Opened, headers: Vec<(String, String)>) -> Reply {
     let h = |n: &str| req.get(n).and_then(|v| v.to_str().ok());
     let headers = [headers, vec![("accept-ranges".into(), "bytes".into())]].concat();
@@ -208,7 +209,15 @@ pub(crate) fn send(req: &HeaderMap, f: &Opened, headers: Vec<(String, String)>) 
     if headers.iter().any(|(k, v)| k == "etag" && etag_matches(h("if-none-match"), v)) {
         return Reply { status: 304, headers, body: Vec::new(), window: None, stream: None, upgrade: None };
     }
-    let range = if req.contains_key("if-range") { Range::Whole } else { parse_range(h("range"), f.size) };
+    // RFC 9110: If-Range needs the same strong tag; a weak tag never does.
+    let tag = headers.iter().find(|(k, _)| k == "etag").map(|(_, v)| v.as_str());
+    let range = match req.get("if-range") {
+        None => parse_range(h("range"), f.size),
+        Some(v) => match v.to_str().ok().zip(tag).is_some_and(|(ir, e)| strong_match(ir, e)) {
+            true => parse_range(h("range"), f.size),
+            false => Range::Whole,
+        },
+    };
     match range {
         Range::Whole => reply(200, 0, f.size),
         Range::Part(s, e) => reply(206, s, e - s).header("content-range", &format!("bytes {s}-{}/{}", e - 1, f.size)),
@@ -217,6 +226,14 @@ pub(crate) fn send(req: &HeaderMap, f: &Opened, headers: Vec<(String, String)>) 
             .header("content-range", &format!("bytes */{}", f.size))
             .header("cache-control", "no-store"),
     }
+}
+
+/// Whether `if_range` names the strong tag `etag` exactly (`*`, a weak tag
+/// on either side, a date: no).
+fn strong_match(if_range: &str, etag: &str) -> bool {
+    let t = if_range.trim();
+    let e = etag.trim();
+    !t.starts_with("W/") && !e.starts_with("W/") && t != "*" && t == e
 }
 
 /// The type a file a route serves goes out as, from its name: only kinds a
@@ -305,6 +322,17 @@ mod tests {
             assert_eq!(&parse_range(*h, 20), want, "{h:?}");
         }
         assert_eq!(parse_range(Some("bytes=-5"), 0), Unsatisfiable);
+    }
+
+    #[test]
+    fn if_range_takes_the_range_only_for_the_strong_tag_it_names() {
+        assert!(strong_match("\"a-1\"", "\"a-1\""));
+        assert!(strong_match(" \"a-1\" ", "\"a-1\""));
+        assert!(!strong_match("W/\"a-1\"", "\"a-1\""), "a weak tag is no validator");
+        assert!(!strong_match("\"a-1\"", "W/\"a-1\""), "nor the file's own");
+        assert!(!strong_match("\"b-1\"", "\"a-1\""), "another version");
+        assert!(!strong_match("*", "\"a-1\""), "* is no entity-tag here");
+        assert!(!strong_match("Wed, 21 Oct 2015 07:28:00 GMT", "\"a-1\""), "a date");
     }
 
     #[test]
