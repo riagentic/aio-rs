@@ -725,7 +725,9 @@ fn app_bin(t: &Target, args: &[String], verb: &str) -> Result<PathBuf, String> {
 /// `ax cost --window`: seconds, or `30s`, `5m`, `1h`; an hour at most (pure).
 fn window_ms(v: &str) -> Result<i64, String> {
     let ms = match v.parse::<u64>() {
-        Ok(s) => Some(s as i64 * 1000),
+        // A second count no i64 holds (or no multiply does) is over the
+        // hour, refused below, never an overflow.
+        Ok(s) => Some(i64::try_from(s.saturating_mul(1000)).unwrap_or(i64::MAX)),
         Err(_) if v.ends_with(['s', 'm', 'h']) => logs::since(v, 0).map(|s| -s),
         Err(_) => None,
     };
@@ -2950,6 +2952,7 @@ mod tests {
         assert_eq!(window_ms("1h"), Ok(3_600_000));
         assert!(window_ms("2h").unwrap_err().contains("an hour at most"));
         assert!(window_ms("0").is_err() && window_ms("soon").unwrap_err().contains("30s, 5m"));
+        assert!(window_ms("9223372036854775808").unwrap_err().contains("an hour at most"), "no overflow");
     }
 
     #[test]

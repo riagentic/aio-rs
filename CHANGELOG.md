@@ -17,6 +17,9 @@ version may break things.
   build now boots from the snapshot, skips those calls, and saves no
   snapshot itself (not even at a checkpoint), so a roll-forward still
   finds them in the log and replays them.
+- `ax cost --window` with a second count too big for an `i64` (`9223372036854775808`)
+  multiplied with overflow and panicked in a debug build: it is over the hour
+  and refused, as any other is.
 - `[log] suppress` matched `cell.method` by splitting at the first dot, so a
   cell whose id holds one (`a.b`) had its key silently ignored.
 - `[perf.methods]` checked its keys against a cell's methods by splitting at
