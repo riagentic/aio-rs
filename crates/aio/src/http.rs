@@ -191,7 +191,7 @@ pub fn set_cookie(name: &str, value: &str, o: &CookieOpts) -> Option<String> {
         s += &format!("; Max-Age={m}");
     }
     if let Some(e) = o.expires {
-        s += &format!("; Expires={}", httpdate::fmt_http_date(e));
+        s += &format!("; Expires={}", http_date(e));
     }
     if o.http_only {
         s += "; HttpOnly";
@@ -203,6 +203,19 @@ pub fn set_cookie(name: &str, value: &str, o: &CookieOpts) -> Option<String> {
         s += &format!("; SameSite={ss:?}");
     }
     Some(s)
+}
+
+/// `e` as `httpdate` writes it: one before 1970 is 1970 (already expired),
+/// one past 9999 is its last second (far future), where it refuses with a
+/// panic that would take the answer down with it.
+fn http_date(e: std::time::SystemTime) -> String {
+    // 9999-12-31T23:59:59Z: httpdate's own limit is the year 10000.
+    const LAST: u64 = 253_402_300_799;
+    let at = match e.duration_since(std::time::UNIX_EPOCH) {
+        Ok(d) => std::time::UNIX_EPOCH + std::time::Duration::from_secs(d.as_secs().min(LAST)),
+        Err(_) => std::time::UNIX_EPOCH,
+    };
+    httpdate::fmt_http_date(at)
 }
 
 /// What a route is handed.
@@ -1999,6 +2012,19 @@ mod tests {
         assert_eq!(
             set_cookie("s", "v", &all).unwrap(),
             "s=v; Path=/a HttpOnly; Domain=x.local; Max-Age=60; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; SameSite=Strict"
+        );
+        // An expiry httpdate can't write (before 1970, past 9999) is held at
+        // its edge: a panic here took the answer down.
+        let past = std::time::UNIX_EPOCH - std::time::Duration::from_secs(1);
+        let far = std::time::UNIX_EPOCH + std::time::Duration::from_secs(253_402_300_800);
+        let expires = |e| CookieOpts { expires: Some(e), ..Default::default() };
+        assert_eq!(
+            set_cookie("s", "v", &expires(past)).unwrap(),
+            "s=v; Expires=Thu, 01 Jan 1970 00:00:00 GMT"
+        );
+        assert_eq!(
+            set_cookie("s", "v", &expires(far)).unwrap(),
+            "s=v; Expires=Fri, 31 Dec 9999 23:59:59 GMT"
         );
         for bad in ["sid; Path=/", "a=b", "sid\nSet-Cookie: x=y", "s id", "", "é"] {
             assert_eq!(set_cookie(bad, "v", &CookieOpts::default()), None, "{bad:?}");
