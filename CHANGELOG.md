@@ -9,6 +9,9 @@ version may break things.
 
 ### Fixed
 
+- An async method's branchy awaited `let` that ends its block (`if … {
+  let x: T = match … { … await … }; }`) expanded to a call of a join
+  method never defined: it didn't compile.
 - A rollback onto a newer build's data whose calls after its snapshot
   were never saved (a crash) booted a dead, quarantined cell: the older
   build now boots from the snapshot, skips those calls, and saves no

@@ -935,3 +935,35 @@ mod short_calls {
         assert_eq!(why, "bad arguments: 2 expected (from, to), 1 given");
     }
 }
+
+#[cell]
+pub struct Branch {
+    pub mode: u32,
+}
+
+#[methods]
+impl Branch {
+    /// A branchy awaited `let` ending its block: the join it goes to has
+    /// nothing after it (it expanded to a function never defined before).
+    pub async fn tail(&mut self) -> Result {
+        if self.mode == 0 {
+            let _n: u32 = match self.mode {
+                0 => {
+                    let v: u64 = quote("x".into()).await;
+                    v as u32
+                }
+                _ => 1,
+            };
+        }
+        Ok(())
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_branchy_awaited_let_that_ends_its_block_runs() {
+    let h = Handle::<Branch>::memory();
+    h.tail().unwrap();
+    until("the tail ran", || !h.busy("tail")).await;
+    let events = h.store(|s| s.events().unwrap());
+    assert!(events.iter().any(|e| e.method == "tail.1"), "{:?}", events.iter().map(|e| &e.method).collect::<Vec<_>>());
+}

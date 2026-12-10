@@ -390,9 +390,7 @@ impl Lower {
                 let mut g = guard.clone();
                 g.extend(vars.iter().map(|v| v.name.to_string()));
                 out.extend(self.construct(&init.expr, &scope, &after, &kb, &g)?);
-                let (Cont::Goto(fun, params), false) = (kb.bound(), rest.is_empty()) else {
-                    return Ok(out);
-                };
+                let Cont::Goto(fun, params) = kb.bound() else { return Ok(out) };
                 let body = self.seq(rest, params.clone(), later, k, guard)?;
                 self.hidden(&fun, &params, body);
                 return Ok(out);
