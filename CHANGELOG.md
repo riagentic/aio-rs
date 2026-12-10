@@ -104,6 +104,11 @@ version may break things.
   bytes=…`) sent the whole file instead of the range, so a resuming client
   re-downloaded everything: a strong tag that matches now takes the range,
   while a weak tag, another tag or a date still sends the whole file.
+- An HTTP route's `*name` segment, or a `*` before the last one
+  (`/a/*/edit`), never matched: `*name` was read as a literal, and a
+  mid-pattern `*` took the rest and ignored the segments after it. Both
+  match as `aio::route` reads them now, and the plugin collision check
+  erases a star's name (`/u/*` and `/u/*rest` are one route).
 
 ## [0.6.6] - 2026-12-09
 

@@ -230,7 +230,7 @@ pub fn match_path(pattern: &str, path: &str, exact: bool) -> Option<Params> {
 }
 
 /// The name a `*` segment captures under, if `seg` is one.
-fn star(seg: &str) -> Option<&str> {
+pub(crate) fn star(seg: &str) -> Option<&str> {
     let name = seg.strip_prefix('*')?;
     match name {
         "" => Some("*"),

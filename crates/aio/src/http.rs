@@ -92,31 +92,47 @@ fn decode(s: &str) -> Cow<'_, str> {
     percent_decode_str(s).decode_utf8().unwrap_or(Cow::Borrowed(s))
 }
 
-/// `pattern`'s params for `path`, or `None` when it doesn't match.
+/// `pattern`'s params for `path`, or `None` when it doesn't match. A
+/// segment is literal, `:name` (one non-empty segment), or a whole `*` /
+/// `*name` (the rest; last, it may be empty), as `route::match_path`
+/// reads one (a mid-pattern `*` then matches the rest on).
 pub fn match_route(pattern: &str, path: &str) -> Option<Params> {
     let pattern = match pattern.trim_end_matches('/') {
         "" => "/",
         p => p,
     };
     let path = path.strip_suffix('/').filter(|p| !p.is_empty()).unwrap_or(path);
+    let pat: Vec<&str> = pattern.split('/').collect();
     let segs: Vec<&str> = path.split('/').collect();
     let mut params = Params::new();
-    let mut n = 0;
-    for (i, p) in pattern.split('/').enumerate() {
-        if p == "*" {
-            params.insert("*".into(), segs.get(i..).unwrap_or_default().join("/"));
-            return Some(params);
+    route_segments(&pat, &segs, &mut params).then_some(params)
+}
+
+/// `pattern`'s segments against `path`'s, filling `out`: a literal, `:name`
+/// (one non-empty segment), or a `*` / `*name` (the rest, greedily; last, it
+/// may be empty, mid-pattern at least one segment, then the rest match on).
+fn route_segments(pat: &[&str], path: &[&str], out: &mut Params) -> bool {
+    let Some((&p, rest)) = pat.split_first() else { return path.is_empty() };
+    if let Some(name) = crate::route::star(p) {
+        let least = if rest.is_empty() { path.len() } else { 1 };
+        for k in (least..=path.len()).rev() {
+            let mut found = out.clone();
+            if route_segments(rest, &path[k..], &mut found) {
+                found.insert(name.into(), path[..k].join("/"));
+                *out = found;
+                return true;
+            }
         }
-        let u = segs.get(i)?;
-        match p.strip_prefix(':') {
-            Some(_) if u.is_empty() => return None,
-            Some(name) => _ = params.insert(name.into(), decode(u).into_owned()),
-            None if p != decode(u) => return None,
-            None => {}
-        }
-        n = i + 1;
+        return false;
     }
-    (n == segs.len()).then_some(params)
+    let Some((&s, path_rest)) = path.split_first() else { return false };
+    match p.strip_prefix(':') {
+        Some(_) if s.is_empty() => return false,
+        Some(name) => _ = out.insert(name.into(), decode(s).into_owned()),
+        None if p != decode(s) => return false,
+        None => {}
+    }
+    route_segments(rest, path_rest, out)
 }
 
 /// A literal route exactly as written, trailing slash and all.
@@ -616,10 +632,14 @@ impl Route {
     }
 
     /// Whether `o` takes requests this one takes: the same pattern with its
-    /// params' names erased (`/u/:id` is `/u/:name`), a method both take.
+    /// params' names erased (`/u/:id` is `/u/:name`, `/u/*` is `/u/*rest`),
+    /// a method both take.
     pub(crate) fn overlaps(&self, o: &Route) -> bool {
         fn shape(p: &str) -> impl Iterator<Item = &str> {
-            p.split('/').map(|s| if s.starts_with(':') { ":" } else { s })
+            p.split('/').map(|s| match s.starts_with(':') {
+                true => ":",
+                false => crate::route::star(s).map_or(s, |_| "*"),
+            })
         }
         let methods = self.methods.is_empty() || o.methods.is_empty() || self.methods.iter().any(|m| o.allows(m));
         shape(&self.pattern).eq(shape(&o.pattern)) && methods
@@ -1912,7 +1932,16 @@ mod tests {
             ("/menü/:item", "/men%C3%BC/tee", params(&[("item", "tee")])),
             ("/with space", "/with%20space", params(&[])),
             ("/a/b", "/a%2Fb", none.clone()),
-            ("/files/a%2Fb", "/files/a%2fb", none),
+            ("/files/a%2Fb", "/files/a%2fb", none.clone()),
+            // A mid-pattern `*` is the rest up to the segments after it, as
+            // `route::match_path` reads one (`aio::route`'s pattern language).
+            ("/a/*/edit", "/a/x/edit", params(&[("*", "x")])),
+            ("/a/*/edit", "/a/x/y/edit", params(&[("*", "x/y")])),
+            ("/a/*/edit", "/a/x/nope", none.clone()),
+            ("/a/*/edit", "/a/b", none.clone()),
+            ("/a/*rest/edit", "/a/x/y/edit", params(&[("rest", "x/y")])),
+            ("/a/*rest", "/a/x/y", params(&[("rest", "x/y")])),
+            ("/a/*rest", "/a", params(&[("rest", "")])),
             // A malformed escape stays as written, never fails.
             ("/users/:id", "/users/%zz", params(&[("id", "%zz")])),
         ];
@@ -1967,6 +1996,26 @@ mod tests {
         // A catch-all never takes the framework's paths.
         assert_eq!(found(&routes, "GET", "/__aio/health"), None);
         assert_eq!(found(&routes, "GET", "/ws"), None);
+    }
+
+    #[test]
+    fn a_star_route_overlaps_the_same_path_however_its_param_is_named() {
+        let star = noop(&[], "/u/*");
+        let named = noop(&[], "/u/*rest");
+        assert!(star.overlaps(&named) && named.overlaps(&star));
+        assert!(noop(&[], "/a/*/edit").overlaps(&noop(&[], "/a/*rest/edit")));
+        assert!(!star.overlaps(&noop(&[], "/u/:id")), "a star is not one segment");
+        assert!(!noop(&[], "/u/*rest/x").overlaps(&noop(&[], "/u/*rest")), "another shape");
+        assert!(!noop(&["GET"], "/u/*").overlaps(&noop(&["POST"], "/u/*rest")), "GET and POST never meet");
+        assert!(noop(&[], "/u/*").overlaps(&noop(&["POST"], "/u/*rest")), "no method takes all");
+    }
+
+    #[test]
+    fn a_route_with_a_star_before_its_end_matches_only_what_it_names() {
+        let routes = [noop(&[], "/files/*rest/view")];
+        assert_eq!(found(&routes, "GET", "/files/a/b/view"), Some(Ok("/files/*rest/view".into())));
+        assert_eq!(found(&routes, "GET", "/files/a/b"), None);
+        assert_eq!(found(&routes, "GET", "/files/a/view/edit"), None);
     }
 
     fn cookie_header(v: &str) -> HeaderMap {
