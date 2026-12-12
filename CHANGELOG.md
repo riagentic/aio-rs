@@ -189,6 +189,11 @@ version may break things.
 - A macOS build from Linux or Windows failed to link when a dependency
   is also a `cdylib` (`unsupported linker arg: -exported_symbols_list`):
   the export list of that dylib, which is never shipped, is left out.
+- `aio::app_version!()` in a plain `cargo build` reported `Cargo.toml`'s
+  version even when `aio.toml` pinned another (`[app] version = "1.4.2"`),
+  so `ax build` and a workflow's `cargo build` disagreed. A pinned version
+  is now reported as written by both. A `major.minor` one is still
+  numbered only by ax (it counts commits): pin it where a tag must match.
 - Windows: a portable copy (its home the `[home] portable` folder beside
   it) updates itself in place, as an AppImage does; only the copy in
   `%LOCALAPPDATA%\Programs\<id>` could.

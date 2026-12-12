@@ -146,6 +146,8 @@ pub use aio_config::config::span_ms as __span_ms_of;
 pub use aio_config::icon;
 #[doc(hidden)]
 pub use aio_config_macro::config as __config_lit;
+#[doc(hidden)]
+pub use aio_config_macro::plain_version as __plain_version;
 
 /// `#[every("5m")]`, `#[ttl("1m")]`, `#[long("2m")]`: the span's ms as
 /// `$t`, worked out as the app builds by `aio.toml`'s span parser; a bad
@@ -1152,14 +1154,18 @@ macro_rules! call {
 pub use aio_macros::credits;
 
 /// This app's version, as `ax build` numbered it from `[app] version`
-/// (`1.2.<commit count>`, `-dirty.<hash>` for uncommitted edits), else
-/// its package's: what it gives `aio_shell::start` and shows.
+/// (`1.2.<commit count>`, `-dirty.<hash>` for uncommitted edits): what it
+/// gives `aio_shell::start` and shows. In a build ax did not make (a plain
+/// `cargo build`): a pinned `[app] version = "1.2.3"`, as ax reports it,
+/// so both builds agree; else its package's (`Cargo.toml`), since only ax
+/// counts commits. One number for both: pin `[app] version`, or build
+/// with ax.
 #[macro_export]
 macro_rules! app_version {
     () => {
         match option_env!("AIORT_APP_VERSION") {
             Some(v) => v,
-            None => env!("CARGO_PKG_VERSION"),
+            None => $crate::__plain_version!(),
         }
     };
 }

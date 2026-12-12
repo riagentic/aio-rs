@@ -82,6 +82,36 @@ fn web_files(dir: &Path) -> Vec<(String, String)> {
     out
 }
 
+/// `aio::app_version!()` in a build `ax` did not make (a plain `cargo
+/// build`): a pinned `[app] version` (`"1.4.2"`, `"1.4.2-beta"`) of the
+/// nearest `aio.toml`, as `ax build` reports it, so both builds agree;
+/// else the package's version. A `major.minor` one is numbered from
+/// commits, which only `ax build` counts: a plain build keeps the package's.
+#[proc_macro]
+pub fn plain_version(_: TokenStream) -> TokenStream {
+    let dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default());
+    let pinned = aio_config::config::find(&dir).and_then(|file| {
+        let c = Config::parse(&std::fs::read_to_string(&file).ok()?).ok()?;
+        Some((file.to_string_lossy().into_owned(), pinned(c.app.version.as_deref())?))
+    });
+    match pinned {
+        Some((file, v)) => quote::quote!({
+            const _: &str = include_str!(#file);
+            #v
+        }),
+        None => quote::quote!(env!("CARGO_PKG_VERSION")),
+    }
+    .into()
+}
+
+/// The version a pinned `[app] version` builds as (`ax`'s
+/// `version::resolve`), `None` for a `major.minor` one or none (pure).
+fn pinned(version: Option<&str>) -> Option<String> {
+    let d = aio_config::version::declared(version?).ok()?;
+    let ((major, minor), patch) = (d.base, d.pinned?);
+    Some(format!("{major}.{minor}.{patch}{}", d.stage.map(|s| format!("-{s}")).unwrap_or_default()))
+}
+
 /// `aio::hue!()`: the app's one hue as a `u16` (`Config::hue`: `[ui] hue`,
 /// else its id's), from the nearest `aio.toml`, as `config!` finds it; a
 /// crate with none (a library of views) takes its own name's.
@@ -213,7 +243,18 @@ fn read(dir: &Path, asked: Option<&str>) -> Result<Read, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::read;
+    use super::{pinned, read};
+
+    /// A pinned version is the same in a plain cargo build and in ax's; one
+    /// numbered from commits is left to the package's there.
+    #[test]
+    fn a_pinned_version_is_used_as_written_and_a_numbered_one_is_not() {
+        assert_eq!(pinned(Some("1.4.2")).as_deref(), Some("1.4.2"));
+        assert_eq!(pinned(Some("1.4.2-beta")).as_deref(), Some("1.4.2-beta"));
+        assert_eq!(pinned(Some("1.4")), None);
+        assert_eq!(pinned(Some("1.4-rc")), None);
+        assert_eq!(pinned(None), None);
+    }
 
     #[test]
     fn the_nearest_aio_toml_is_read_and_a_mistake_is_said_as_the_build_said_it() {
