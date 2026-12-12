@@ -412,8 +412,14 @@ markup without a build.
   page before the redraw) is dropped; a dev build says so once per event
   name on the [diagnostic bus](../debugging/errors.md#hearing-problems-in-code) (`ui:stale-event`).
 - `e.stop_propagation()` keeps the event from the elements around;
-  `e.prevent_default()` from the browser, but keys in a window need
-  `data-aio-prevent` ([kit](kit.md#keys)).
+  `e.prevent_default()` keeps the page from what it does of itself. It
+  works where the page waits for the handler: a `keydown` in a desktop
+  window (while the app answers within 50 ms), and every event in a web
+  build (wasm), in the handler's own run (not after an `await`). For the
+  rest (the pointer in a window, Android, a tab served by the process, a
+  key that must hold on a slow machine) name it on the element with
+  `data-aio-prevent` ([kit](kit.md#keys)). A dev build says once
+  (`ui:prevent-default`) when a call came too late.
 - The pointer's defaults the same way: `"data-aio-prevent": "pointerdown
   wheel contextmenu auxclick"` (and `pointermove`, `pointerup`) on the
   element keeps them from the browser in the page, synchronously: no
@@ -933,7 +939,7 @@ assert_eq!(ui.value("note"), "Hello [world]");
   undoes it while the field has focus; a field without focus takes it with
   no undo step.
 - A field's own keys: `data-aio-prevent="Tab"` on the field keeps Tab in
-  it (the view's `prevent_default()` comes too late) and the view does what
+  it (surer than the view's `prevent_default()`, which waits on the app) and the view does what
   Tab means ([kit](kit.md#keys)). A code editor: the kit's
   [`CodeArea`](kit.md#code).
 
@@ -1022,8 +1028,9 @@ impl without `#[aio::methods]`).
   come from them (effects, sync, schedules).
 - CSS or anything an edit should change kept in `once`: it is made
   once, so a hot-patched edit doesn't show. Make it in a hole.
-- `e.prevent_default()` on keys in a window comes too late: put
-  `data-aio-prevent` on the element ([kit](kit.md#keys)).
+- `e.prevent_default()` on a click, a wheel or a pointer event in a window
+  comes too late (a dev build says so): put `data-aio-prevent` on the
+  element ([kit](kit.md#keys)). On a `keydown` it works.
 - A `for` row without `key:` on its first node: `rsx!` refuses it.
 - Two rows with one key (`key: "{s.line}"` where lines repeat): a test
   (`TestUi`, `TestPage`) fails, naming the component and the `for`'s

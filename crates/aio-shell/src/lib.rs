@@ -1931,6 +1931,8 @@ mod tests {
              k.answered(); k.answered(); out.sent = sent.join();
              // None owed: the next key waits again.
              e = key('e'); out.waitsAgain = !('returnValue' in e); k.answered();
+             // A handler prevented the key's default: the answer says so.
+             e = key('f'); k.held([2, 'g']); k.answered(true); out.prevented = e.returnValue;
              out.said = said;
              console.log(JSON.stringify(out));"
         );
@@ -1945,6 +1947,7 @@ mod tests {
         assert_eq!((v["ranOut"].clone(), v["atOnce"].clone()), (json!([]), json!([])), "{v}");
         assert_eq!((v["stillAtOnce"].clone(), v["sent"].clone()), (json!([]), json!("a,b,c,d")), "{v}");
         assert_eq!(v["waitsAgain"], true, "{v}");
+        assert_eq!(v["prevented"], json!([[2, "g"], [-1]]), "{v}");
         assert_eq!(
             v["said"],
             json!(["key answers take 300 ms > 50 ms: a key no longer waits while one is owed"]),
@@ -1975,13 +1978,14 @@ mod tests {
              piece(8, 3, 2, new Uint8Array([3]));
              const a = pulled(48 * 1024);
              const slim = a.slim([[1, Buffer.alloc(10)], [2, f]]);
+             const bare = pulled(48 * 1024).slim([[1, Buffer.alloc(10)], [-1]]).map(([n]) => n);
              let back = Buffer.alloc(0), n = 0;
              for (let p; (p = a.part(2, back.length)).length; n++) back = Buffer.concat([back, p]);
              const said = [];
              const huge = hugeFrames((m) => said.push(m.split(' (')[0]));
              huge(Buffer.alloc(900 * 1024), true);
              for (const kb of [255, 256, 300, 511, 512, 100]) huge(Buffer.alloc(kb * 1024));
-             console.log(JSON.stringify({{ sizes: ps.map(([at, b]) => [at, b.length, b.buffer.byteLength]), got,
+             console.log(JSON.stringify({{ bare, sizes: ps.map(([at, b]) => [at, b.length, b.buffer.byteLength]), got,
                slim: slim.map(([n, f]) => [n, typeof f === 'number' ? f : f.length, typeof f]),
                back: [Buffer.compare(back, f), n, a.part(2, 0).length, a.part(9, 0).length], said }}));",
             def(js, "pieces"),
@@ -2000,6 +2004,7 @@ mod tests {
         assert_eq!(v["got"][0], json!([7, 0]), "joined whole, another frame's pieces between: {v}");
         assert_eq!(v["got"][1][0], 8, "{v}");
         assert_eq!(v["slim"], json!([[1, 10, "object"], [2, 100000, "number"]]), "{v}");
+        assert_eq!(v["bare"], json!([1, -1]), "a prevented default crosses with no frame: {v}");
         assert_eq!(v["back"], json!([0, 3, 0, 0]), "pulled whole in 3 pieces, then forgotten: {v}");
         assert_eq!(
             v["said"],

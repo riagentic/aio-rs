@@ -272,7 +272,7 @@ pub fn render_probe(v: &crate::vitals::Vitals) -> String {
 /// page's view hydrates them (`air::ssr::stream`, `Http::painted`).
 pub const SWAP: &str = air::ssr::SWAP_JS;
 
-/// A view's `prevent_default()` reaches the page too late (the event was
+/// A view's `prevent_default()` mostly reaches the page too late (the event was
 /// sent to the app and the browser moved on: a liveview has no synchronous
 /// answer), so the page prevents keys itself: inside an element with
 /// `data-aio-prevent="ArrowUp ArrowDown PageUp PageDown Home End Tab Space"`

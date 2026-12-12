@@ -447,8 +447,9 @@ assert_eq!(ui.text("editor"), "1");
   `checkbox`, `menuitem`, `tab` or `link`) are the control's alike: a
   Space binding doesn't fire as well (`Chord::in_fields` fires there too;
   `KeyboardData::presses_control()` tells such a press).
-- `e.prevent_default()` in a handler comes too late in a window (the
-  browser moved on before the view hears the key): put
+- `e.prevent_default()` in a `keydown` handler works in a desktop window
+  while the app answers within 50 ms ([views](views.md#events)). For a key
+  that must hold always, put
   `data-aio-prevent` on the element instead (`Space` names the space
   bar: a focused button inside isn't pressed). A field keeps its own keys
   inside such an element; one it names itself (`data-aio-prevent="Tab"`
@@ -854,7 +855,7 @@ controls aio apps wrote by hand (`Tabs`' right-to-left keys, `Defer`,
 - A controlled control without its handler: `Switch { checked }` with no
   `onchange` never changes; keep the value in a signal or a cell.
 - Two `ToastHost`s or `GlobalKeys`: one each, in the root.
-- `prevent_default()` on keys in a window: use `data-aio-prevent`.
+- `prevent_default()` on a pointer or wheel event in a window: use `data-aio-prevent`.
 - A `VirtualList` with rows of different heights: it assumes
   `row_height`; window by hand with `aio::kit::window` instead.
 - A list row made of a plain `button` showing centred, with a border

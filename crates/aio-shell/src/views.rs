@@ -274,7 +274,9 @@ pub(crate) mod on_air {
                 }
                 k.push_back(key_span(&key, at, (event, flush), &calls, &ran));
             }
-            if std::mem::take(&mut asked) && to_page.send(air::ANSWERED.to_vec()).await.is_err() {
+            // A handler's `prevent_default()` goes back with the answer.
+            let answer = if root.default_prevented() { &air::PREVENTED[..] } else { &air::ANSWERED[..] };
+            if std::mem::take(&mut asked) && to_page.send(answer.to_vec()).await.is_err() {
                 return Ok(());
             }
             if sent {
@@ -344,8 +346,14 @@ mod tests {
         let _turn = crate::WINDOW_TURN.lock().await;
         let (ours, page) = tokio::io::duplex(1 << 20);
         let app = || {
-            let n = signal(|| 0u32);
-            rsx! { p { onkeydown: move |_| n += 1, "pressed {n}" } }
+            let mut n = signal(|| 0u32);
+            let press = move |e: KeyboardEvent| {
+                n += 1;
+                if e.key() == Key::Tab {
+                    e.prevent_default();
+                }
+            };
+            rsx! { p { onkeydown: press, "pressed {n}" } }
         };
         let window = tokio::spawn(async move { Views::new().launch(Box::new(ours), app).await });
         let codec = LengthDelimitedCodec::builder().max_frame_length(256 << 20).new_codec();
@@ -372,6 +380,13 @@ mod tests {
         let after = next(&mut page).await;
         assert!(String::from_utf8_lossy(&after).contains("pressed 3"), "nothing more for a plain key: {after:?}");
         assert_eq!(next(&mut page).await, air::ANSWERED);
+        // A handler that prevents the key's default: the answer says so.
+        let mut tab =
+            air::Raw { ids: vec![id], name: "keydown".into(), key: "Tab".into(), ..Default::default() }.encode();
+        tab[0] = air::ASKED;
+        page.send(bytes::Bytes::from(tab)).await.unwrap();
+        assert!(String::from_utf8_lossy(&next(&mut page).await).contains("pressed 4"));
+        assert_eq!(next(&mut page).await, air::PREVENTED);
         drop(page);
         window.await.unwrap().unwrap();
     }

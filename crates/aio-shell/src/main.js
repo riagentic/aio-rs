@@ -311,7 +311,8 @@ function asks(toApp, say, now) {
   const answer = () => {
     if (!asked) return
     clearTimeout(asked.timer)
-    asked.e.returnValue = asked.frames
+    // A handler prevented the key's default: an entry numbered -1 says so (preload.js).
+    asked.e.returnValue = asked.prevented ? [...asked.frames, [-1]] : asked.frames
     asked = null
   }
   return {
@@ -327,10 +328,11 @@ function asks(toApp, say, now) {
       if (asked) asked.frames.push(f)
       return !!asked
     },
-    // The app's end of the oldest key's answer.
-    answered() {
+    // The app's end of the oldest key's answer (`prevented`: air::PREVENTED).
+    answered(prevented) {
       const at = owed.shift()
       if (at === undefined) return
+      if (asked && !owed.length) asked.prevented = prevented
       const took = Math.round(now() - at)
       if (took > ASK_MS && !said) {
         said = true
@@ -394,13 +396,14 @@ function pieces(f, max) {
 // A key's answer (`asks`) as it crosses: a frame over `max` goes as its
 // length, and the page pulls its bytes piece by piece (`part`), each
 // under `max`, before the answer returns. `slim` forgets what the answer
-// before it left unpulled (a page that went away).
+// before it left unpulled (a page that went away). An entry with no
+// frame (`asks`: the default prevented) crosses as it is.
 function pulled(max) {
   const big = new Map()
   return {
     slim(frames) {
       big.clear()
-      return frames.map(([n, f]) => f.length <= max ? [n, f] : (big.set(n, f), [n, f.length]))
+      return frames.map(([n, f]) => !f || f.length <= max ? [n, f] : (big.set(n, f), [n, f.length]))
     },
     part(n, at) {
       const f = big.get(n)
@@ -743,7 +746,7 @@ app.whenReady().then(() => {
     const s = net.connect(arg('sock'))
     s.on('data', frames((f) => {
       if (s !== wire) return
-      if (f.length === 1 && f[0] === 0) return keys.answered()
+      if (f[0] === 0 && f.length <= 2) return keys.answered(f[1] === 1)
       if (loaded && w && !w.isDestroyed() && !w.webContents.isCrashed()) toPage(f)
       else early.push(f)
     }))

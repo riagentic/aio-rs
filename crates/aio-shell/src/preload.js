@@ -48,12 +48,18 @@ contextBridge.exposeInMainWorld('__aioWire', {
   send: (bytes) => ipcRenderer.send('aio:wire', bytes),
   // An event whose answer the page waits for (main.js `aio:ask`): its
   // frames, and those sent before it not yet here, are applied before
-  // this returns.
+  // this returns. True: a handler prevented the event's default.
   ask: (bytes) => {
+    let prevented = false
     for (const [n, f] of ipcRenderer.sendSync('aio:ask', bytes, next)) {
+      if (n < 0) {
+        prevented = true
+        continue
+      }
       const g = typeof f === 'number' ? whole(n, f) : f
       if (g) take(n, g)
     }
+    return prevented
   },
   listen: (f) => {
     onFrame = f

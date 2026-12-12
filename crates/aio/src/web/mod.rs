@@ -230,7 +230,19 @@ pub fn launch(root: fn() -> crate::ui::View) {
         on_air::with_root(|r| _ = r.event(&f));
         on_air::flush();
     });
+    // The views run inside the page's event (`sync`): every event is
+    // asked, and a handler's `prevent_default()` is its answer.
+    let ask = Closure::<dyn Fn(js_sys::Uint8Array) -> bool>::new(|f: js_sys::Uint8Array| {
+        let f = f.to_vec();
+        let mut prevented = false;
+        on_air::with_root(|r| prevented = r.event(&f) && r.default_prevented());
+        on_air::flush();
+        prevented
+    });
     let listen = Closure::<dyn Fn(JsValue)>::new(|_: JsValue| {});
+    _ = js_sys::Reflect::set(&wire, &"ask".into(), ask.as_ref());
+    _ = js_sys::Reflect::set(&wire, &"sync".into(), &true.into());
+    ask.forget();
     _ = js_sys::Reflect::set(&wire, &"send".into(), send.as_ref());
     _ = js_sys::Reflect::set(&wire, &"listen".into(), listen.as_ref());
     send.forget();

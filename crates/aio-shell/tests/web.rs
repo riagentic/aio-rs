@@ -447,3 +447,30 @@ async fn a_hot_reload_keeps_focus_scroll_and_an_islands_own_nodes() {
     })
     .await
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_wire_that_answers_at_once_carries_prevent_default_to_the_page() {
+    within(async {
+        let dir = tempfile::tempdir().unwrap();
+        let page = "<!doctype html><html><body><div id=\"main\"></div>\
+                    <script src=\"wire.js\"></script><script src=\"page.js\"></script></body></html>";
+        std::fs::write(dir.path().join("index.html"), page).unwrap();
+        // A web build's wire: the views run in the page, every event is asked.
+        let wire = "window.asked = []; window.answer = false; window.__aioWire = { sync: true, send: () => {}, \
+                    ask: (b) => (window.asked.push(b[0]), window.answer), listen: () => {} }";
+        std::fs::write(dir.path().join("wire.js"), wire).unwrap();
+        std::fs::write(dir.path().join("page.js"), air::PAGE_JS).unwrap();
+        let Some(c) = Chromium::open(&format!("file://{}", dir.path().join("index.html").display())) else {
+            return eprintln!("no Chromium: skipped");
+        };
+        let mut p = c.page().await;
+        p.until("typeof window.__airApply", json!("function")).await;
+        let root = air::Root::mount(|| rsx! { input { id: "tick", r#type: "checkbox", onclick: |_| {} } });
+        apply(&mut p, &root.take_edits()).await;
+        let click = "document.getElementById('tick').click(); [document.getElementById('tick').checked, window.asked.splice(0)]";
+        assert_eq!(p.eval(click).await, json!([true, [3]]), "asked (air::ASKED), not prevented: it ticks");
+        p.eval("window.answer = true").await;
+        assert_eq!(p.eval(click).await, json!([true, [3]]), "prevented: the box stays as it was");
+    })
+    .await
+}

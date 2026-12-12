@@ -76,8 +76,11 @@
     const form = e.type === 'submit' && t instanceof HTMLFormElement ? [...new FormData(t)] : []
     const sc = t instanceof Element ? t : document.scrollingElement || {}
     // A key is asked (air::ASKED) where the wire can wait for its answer:
-    // its edits are in before the frame is drawn.
-    const ask = e.type === 'keydown' && !reading && window.__aioWire.ask
+    // its edits are in before the frame is drawn. A wire whose views run
+    // in the page (`sync`: a web build) is asked every event. An answer
+    // of `true`: a handler prevented the event's default.
+    const wire = window.__aioWire
+    const ask = (e.type === 'keydown' || wire.sync) && !reading && wire.ask
     const parts = [['u8', ask ? 3 : 1], ['u16', ids.length], ...ids.map(f), s(e.type), s(e.key), s(e.code), ['u8', e.location || 0]]
     const flags = !!e.shiftKey | (!!e.ctrlKey << 1) | (!!e.altKey << 2) | (!!e.metaKey << 3) | (!!e.repeat << 4) |
       (!!e.isComposing << 5) | ((t.checked === true) << 6) | (!!e.isPrimary << 7) | (field(t) << 8) | (presses(t, e.key) << 9)
@@ -92,7 +95,12 @@
     const picked = e.type === 'submit' ? form.filter(([, v]) => typeof v !== 'string' && v.name)
       : (e.type === 'input' || e.type === 'change') && t instanceof HTMLInputElement && t.type === 'file' && t.files ? [...t.files].map((v) => ['', v]) : []
     const out = () => window.__aioWire.send(frame(parts))
-    if (!picked.length && !reading) return parts.push(['u16', 0]), ask ? window.__aioWire.ask(frame(parts)) : out()
+    if (!picked.length && !reading) {
+      parts.push(['u16', 0])
+      if (!ask) return out()
+      if (wire.ask(frame(parts)) === true) e.preventDefault()
+      return
+    }
     // Reading is async: the events after it wait, so the views get them in order.
     reading++
     queue = queue.then(async () => {

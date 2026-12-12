@@ -410,7 +410,7 @@ byte-identical with `aio::compat::js`, where Rust's `{:.1}` would differ
 | `onGlobalKey("mod+k", f)` | `aio::kit::use_global_key("mod+k", f)` under `GlobalKeys` |
 | a window keydown listener in capture mode | `use_key_claim("Tab", f)` |
 | `REPEATABLE_KEYS` | built in: only movement repeats; `Chord::repeating(true)` |
-| `e.preventDefault()` on arrows, Tab, Space | `"data-aio-prevent": "ArrowUp ArrowDown Tab Space"` on the element |
+| `e.preventDefault()` on arrows, Tab, Space | `e.prevent_default()` in `onkeydown` (desktop window, web build), or `"data-aio-prevent": "ArrowUp ArrowDown Tab Space"` on the element (everywhere) |
 | `e.preventDefault()` on `pointerdown`, `wheel`, `contextmenu` | `"data-aio-prevent": "pointerdown wheel contextmenu"` on the element |
 | `el.setPointerCapture(e.pointerId)` on a press | `"data-aio-capture": true` on the element |
 | `form.requestSubmit()` on Enter | built in (`page::ENTER`) |

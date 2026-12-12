@@ -948,7 +948,8 @@ assert_eq!(ui.text("palette"), "closed");
 ```
 
 - A key the browser would act on first (Tab, arrows scrolling): put
-  `data-aio-prevent` on the element; `e.prevent_default()` comes too late.
+  `data-aio-prevent` on the element, or call `e.prevent_default()` in its
+  `onkeydown` (a desktop window and a web build wait for it).
 - `ax trigger <app> window press ctrl+k` presses it in the running app.
 
 [Kit: keys](../ui/kit.md#keys).

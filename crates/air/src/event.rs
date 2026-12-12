@@ -119,6 +119,10 @@ pub(crate) const EVAL: u8 = 2;
 pub const ASKED: u8 = 3;
 /// The frame that ends the answer to an [`ASKED`] event: one byte, no edit.
 pub const ANSWERED: [u8; 1] = [0];
+/// [`ANSWERED`] for an event whose handler prevented its default
+/// ([`Root::default_prevented`](crate::Root::default_prevented)): the page
+/// prevents it.
+pub const PREVENTED: [u8; 2] = [0, 1];
 
 impl Raw {
     /// The frame the page sends (`page.js` writes the same).
@@ -254,6 +258,9 @@ pub struct Event<T> {
 pub struct Flow {
     pub(crate) stopped: Cell<bool>,
     pub(crate) prevented: Cell<bool>,
+    /// The page sent it and no longer waits for its answer: a
+    /// `prevent_default()` now reaches no one (a dev build says so).
+    pub(crate) late: Cell<bool>,
 }
 
 impl<T> Clone for Event<T> {
@@ -293,12 +300,23 @@ impl<T> Event<T> {
         self.flow.stopped.set(true)
     }
 
-    /// Asked of the page too late to matter (it has moved on when the views
-    /// hear it): a handled `submit` never navigates, a link whose click a
-    /// handler on it (or in it) hears never follows it, and keys are kept
-    /// from the page with `data-aio-prevent`. Recorded for [`default_prevented`](Self::default_prevented).
+    /// The page doesn't do what it does of itself for this event. It works
+    /// where the page waits for the views' answer: a `keydown` in a
+    /// desktop window (answered within 50 ms), and every event in a web
+    /// build (the handler runs inside the page's event), in the handler's
+    /// own run (not after an `await`). Elsewhere the page has moved on
+    /// when the views hear the event: name what it must not do on the
+    /// element, `"data-aio-prevent": "ArrowUp Tab wheel"`, which also
+    /// holds for a key answered late. A dev build says so once per call
+    /// that came too late. A handled `submit` never navigates, and a link
+    /// whose click a handler on it (or in it) hears never follows it.
+    /// Recorded for [`default_prevented`](Self::default_prevented).
+    #[track_caller]
     pub fn prevent_default(&self) {
-        self.flow.prevented.set(true)
+        self.flow.prevented.set(true);
+        if cfg!(feature = "dev") && self.flow.late.get() {
+            too_late(std::panic::Location::caller());
+        }
     }
 
     pub fn default_prevented(&self) -> bool {
@@ -314,6 +332,23 @@ impl<T> Event<T> {
     pub fn map<U>(&self, f: impl FnOnce(&T) -> U) -> Event<U> {
         Event { data: Rc::new(f(&self.data)), flow: self.flow.clone() }
     }
+}
+
+/// A `prevent_default()` the page can't hear, said once per call site.
+fn too_late(at: &std::panic::Location<'_>) {
+    thread_local!(static SAID: std::cell::RefCell<Vec<(String, u32)>> = const { std::cell::RefCell::new(vec![]) });
+    let key = (at.file().to_owned(), at.line());
+    if SAID.with_borrow(|s| s.contains(&key)) {
+        return;
+    }
+    SAID.with_borrow_mut(|s| s.push(key));
+    crate::warn(
+        "ui:prevent-default",
+        &format!(
+            "`prevent_default()` at {at} did nothing: the page had moved on when the view heard the event (only a              desktop window's `keydown`, and a web build's events, wait for the handler's own run). Name what the              page must not do on the element instead: `\"data-aio-prevent\": \"ArrowUp Tab wheel\"` (said once \
+             per call)"
+        ),
+    );
 }
 
 /// A payload made from what the page sent.

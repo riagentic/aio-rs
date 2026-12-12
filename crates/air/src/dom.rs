@@ -2106,6 +2106,8 @@ pub struct Root {
     /// The places of what runs beside the app ([`Root::beside`]): not the
     /// app's, so [`Root::hot`] leaves them be.
     besides: RefCell<Vec<Box<str>>>,
+    /// Did a handler of the last event prevent its default?
+    prevented: Cell<bool>,
 }
 
 impl Root {
@@ -2138,6 +2140,7 @@ impl Root {
             app: RefCell::default(),
             shown: Rc::default(),
             besides: RefCell::default(),
+            prevented: Cell::new(false),
         }
     }
 
@@ -2257,6 +2260,7 @@ impl Root {
 
     fn event_in(&self, frame: &[u8]) -> bool {
         crate::reactive::drop_left();
+        self.prevented.set(false);
         match frame.first() {
             Some(&EVAL) => return eval_reply(frame),
             Some(&EVENT | &ASKED) => {}
@@ -2264,6 +2268,9 @@ impl Root {
         }
         let Some(raw) = Raw::decode(frame) else { return false };
         let flow: Rc<Flow> = Rc::default();
+        // The page waits for an asked event's answer; a handled submit it prevented itself.
+        let waits = frame[0] == ASKED || raw.name == "submit";
+        flow.late.set(!waits);
         let mut took = false;
         batch(|| {
             for id in &raw.ids {
@@ -2286,10 +2293,20 @@ impl Root {
                 }
             }
         });
+        // What a handler does later (after an `await`) is past the answer.
+        flow.late.set(raw.name != "submit");
+        self.prevented.set(waits && flow.prevented.get());
         if !took && cfg!(feature = "dev") {
             stale(&raw.name, &raw.ids);
         }
         took
+    }
+
+    /// Did a handler of the last [`event`](Self::event) call
+    /// `prevent_default()` in its own run? The host answers an event the
+    /// page waits on ([`ASKED`](crate::ASKED)) with it.
+    pub fn default_prevented(&self) -> bool {
+        self.prevented.get()
     }
 
     /// The errors no boundary caught (each also said on stderr), taken.

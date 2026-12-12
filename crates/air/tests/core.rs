@@ -987,3 +987,37 @@ fn a_keyed_component_takes_new_props_and_keeps_its_state() {
     assert_eq!((p.text("data-1"), PROC_BODIES.take().len()), ("cpu 4%".into(), 5));
     assert_eq!(air::live(), live, "nothing piles up across its runs");
 }
+
+#[test]
+fn prevent_default_answers_an_event_the_page_waits_on_and_says_when_it_cannot() {
+    static HEARD: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+    air::on_warn(|k, m| HEARD.lock().unwrap().push((k.into(), m.into())));
+    let p = TestPage::mount(|| {
+        rsx! {
+            p { "data-t": "keys", onkeydown: |e| if e.key() == Key::Tab { e.prevent_default() }, "keys" }
+            form { "data-t": "form", onsubmit: |e| e.prevent_default(), "form" }
+        }
+    });
+    let key = |k: &str, kind: u8| {
+        let mut f = p.aim("keys", air::Raw { name: "keydown".into(), key: k.into(), ..air::Raw::default() }).encode();
+        f[0] = kind;
+        f
+    };
+    assert!(p.root().event(&key("Tab", air::ASKED)) && p.root().default_prevented(), "the page waits: it is told");
+    assert!(p.root().event(&key("a", air::ASKED)) && !p.root().default_prevented(), "each event its own answer");
+    let said = || HEARD.lock().unwrap().iter().filter(|(k, _)| k == "ui:prevent-default").count();
+    assert_eq!(said(), 0, "nothing to say where it works");
+    // Sent plainly, the page has moved on: not prevented, and a dev build says what to do.
+    assert!(p.root().event(&key("Tab", 1)) && !p.root().default_prevented());
+    assert!(p.root().event(&key("Tab", 1)));
+    assert_eq!(said(), usize::from(cfg!(feature = "dev")), "once per call site");
+    if cfg!(feature = "dev") {
+        let heard = HEARD.lock().unwrap();
+        let (_, m) = heard.iter().find(|(k, _)| k == "ui:prevent-default").unwrap();
+        assert!(m.contains("data-aio-prevent") && m.contains("core.rs"), "{m}");
+    }
+    // A handled submit the page prevents itself: nothing to say.
+    let submit = p.aim("form", air::Raw { name: "submit".into(), ..air::Raw::default() }).encode();
+    assert!(p.root().event(&submit));
+    assert_eq!(said(), usize::from(cfg!(feature = "dev")));
+}

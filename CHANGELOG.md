@@ -270,6 +270,12 @@ version may break things.
   ask for (aio's `theme: "auto"`). Existing apps keep what they have
   (`theme = "full"` and the longer `use_css!` form work as before); to
   move one, set `theme = "auto"` and use the short form.
+- `e.prevent_default()` works where the page waits for the handler: a
+  `keydown` in a desktop window (answered within 50 ms) and every event of
+  a web build. `data-aio-prevent` stays for the rest; a dev build says once
+  per call (`ui:prevent-default`) when a call came too late to matter.
+  `air::Root::default_prevented()` and `air::PREVENTED` carry it for a host.
+
 ### Changed
 
 - A hot reload (`ax dev`, a markup edit or a patch) keeps the page's nodes
