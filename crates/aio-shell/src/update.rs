@@ -133,7 +133,47 @@ pub fn appimage() -> Option<PathBuf> {
         return None;
     }
     let (file, mount) = (std::env::var("APPIMAGE").ok(), std::env::var("APPDIR").ok());
-    appimage_of(file.as_deref(), mount.as_deref(), &std::env::current_exe().ok()?)
+    let ran = appimage_of(file.as_deref(), mount.as_deref(), &std::env::current_exe().ok()?)?;
+    // Renamed since it started ([`follow_name`]): `$APPIMAGE` still says the old name.
+    Some(RENAMED.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or(ran))
+}
+
+/// The running AppImage's file now, once an update renamed it.
+static RENAMED: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
+/// AppImage `file`'s name once it holds version `to` instead of `from`
+/// (pure): `notes-1.2.0-x86_64.AppImage` becomes `notes-1.3.0-…`. `None`
+/// when its name does not say `from` (the user named it; `1.2.0` inside
+/// `11.2.0` or `1.2.01` is another number).
+fn renamed(file: &Path, from: &str, to: &str) -> Option<PathBuf> {
+    let name = file.file_name()?.to_str()?;
+    let at = name.match_indices(from).map(|(i, _)| i).find(|&i| {
+        let digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+        let before = name[..i].chars().next_back();
+        !digit(before) && before != Some('.') && !digit(name[i + from.len()..].chars().next())
+    })?;
+    (!from.is_empty() && from != to)
+        .then(|| file.with_file_name(format!("{}{to}{}", &name[..at], &name[at + from.len()..])))
+}
+
+/// An update is in place in the running AppImage: the file takes the new
+/// version's name (it kept its first one, so `notes-1.2.0` held 1.3.0), and
+/// the app's menu entry, where it starts the file, follows. A name that
+/// is taken, or can't be given, leaves the file as it is.
+fn follow_name(id: &str, from: &str, to: &str) {
+    let Some(live) = appimage() else { return };
+    let Some(next) = renamed(&live, from, to).filter(|n| !n.exists()) else { return };
+    if let Err(e) = std::fs::rename(&live, &next) {
+        return eprintln!("WARN  [aio] {} keeps its name ({e})", live.display());
+    }
+    *RENAMED.lock().unwrap_or_else(|e| e.into_inner()) = Some(next.clone());
+    let entry = aio::paths::xdg_data_home().join("applications").join(format!("{id}.desktop"));
+    if let (Ok(text), Some(old), Some(new)) = (std::fs::read_to_string(&entry), live.to_str(), next.to_str())
+        && text.contains(old)
+    {
+        _ = aio::paths::write_atomic(&entry, text.replace(old, new).as_bytes(), false);
+    }
+    eprintln!("INFO  [aio] the AppImage is now {}", next.display());
 }
 
 /// What this app's releases are named: `<os>-<arch>`, and `.appimage`
@@ -987,6 +1027,7 @@ pub fn confirm(id: &str, version: &str) {
             let keep = p["keep"].as_u64().map_or(KEEP, |k| k as usize);
             prune(&d, version, p["from"].as_str().unwrap_or(""), keep);
             eprintln!("INFO  [aio] update to {version} is in place");
+            follow_name(id, p["from"].as_str().unwrap_or(""), version);
         }
         // The helper gave up first: it stops this version now.
         Err(_) => eprintln!("WARN  [aio] update to {version} came too late: the helper is going back"),
@@ -3612,6 +3653,24 @@ mod tests {
         let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert_eq!(next_args(args(&["--update-now", "--profile=w", "a.md"])), ["--profile=w", "a.md"]);
         assert_eq!(next_args(args(&["x", "--", "--update-now"])), ["x", "--", "--update-now"], "data after --");
+    }
+
+    /// An updated AppImage takes the new version's name; one the user named
+    /// keeps it, and a version inside another number is not it.
+    #[test]
+    fn an_updated_appimage_is_named_after_its_new_version() {
+        let p = |s: &str| PathBuf::from(s);
+        let to = |file: &str, from: &str, to: &str| renamed(&p(file), from, to);
+        assert_eq!(
+            to("/a/notes-0.2.36-x86_64.AppImage", "0.2.36", "0.2.37"),
+            Some(p("/a/notes-0.2.37-x86_64.AppImage"))
+        );
+        assert_eq!(to("/a/Notes.AppImage", "0.2.36", "0.2.37"), None, "the user's own name");
+        assert_eq!(to("/a/notes-10.2.36.AppImage", "0.2.36", "0.2.37"), None);
+        assert_eq!(to("/a/notes-0.2.361.AppImage", "0.2.36", "0.2.37"), None);
+        assert_eq!(to("/a/notes-1.0.2.3.AppImage", "0.2.3", "0.2.4"), None);
+        assert_eq!(to("/a/notes-1.2.0.AppImage", "1.2.0", "1.2.0"), None, "the same version");
+        assert_eq!(to("/a/n-1.2.0-rc.1.AppImage", "1.2.0-rc.1", "1.2.0"), Some(p("/a/n-1.2.0.AppImage")));
     }
 
     /// "Not this release" holds with `auto` too: what was staged before the

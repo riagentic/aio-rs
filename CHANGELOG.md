@@ -178,6 +178,10 @@ version may break things.
 - A macOS build from Linux or Windows failed to link when a dependency
   is also a `cdylib` (`unsupported linker arg: -exported_symbols_list`):
   the export list of that dylib, which is never shipped, is left out.
+- An updated AppImage kept its first file name, so
+  `notes-1.2.0-x86_64.AppImage` held 1.3.0. Once the update is in place
+  the file takes the new version's name, and a menu entry that starts it
+  follows. A name the person gave stays.
 - Unix: a program started with `aio::process` kept running when the app
   ended with no stop (a crash, `kill -9`); only Windows ended it, with its
   job. A small `sh` watchdog, started with the app's first program, now
