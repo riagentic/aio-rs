@@ -1040,11 +1040,15 @@ pub struct Ask {
     /// `--transport=<auto|ws|poll>` (aio's): how a client reaches its
     /// server this launch, over `[client] transport`.
     pub transport: Option<String>,
+    /// `--update-now`: an installed app looks for a release before it
+    /// boots, stages one it is offered and installs it at once (the app
+    /// starts again as the new version); none: it boots as it is.
+    pub update_now: bool,
 }
 
 /// The flags aio takes from a launch for itself, spelled once: a flag
 /// with `=` takes a value (`--home=<dir>` or `--home <dir>`).
-pub const FLAGS: [&str; 22] = [
+pub const FLAGS: [&str; 23] = [
     "--home=",
     "--profile=",
     "--instance=",
@@ -1066,6 +1070,7 @@ pub const FLAGS: [&str; 22] = [
     "--strict-pin",
     "--client=",
     "--transport=",
+    "--update-now",
     // aio's updater starting the build it installed: the old one's pid.
     "--__aio-relaunch-after=",
 ];
@@ -1137,6 +1142,7 @@ impl Ask {
                 "--no-tls" => a.no_tls = true,
                 "--connect" => a.connect = true,
                 "--strict-pin" => a.strict_pin = true,
+                "--update-now" => a.update_now = true,
                 _ => {}
             }
             let (flag, inline) = arg.split_once('=').map_or((arg.as_str(), None), |(f, v)| (f, Some(v)));
@@ -1898,8 +1904,11 @@ mod tests {
             strict_pin: false,
             client: None,
             transport: None,
+            update_now: false,
         };
         assert_eq!(a, want);
+        assert!(Ask::parse(&args(&["--update-now"])).unwrap().update_now);
+        assert_eq!(Ask::app_args(&args(&["--update-now", "x"])), ["x"], "aio's flag, not the app's");
         let client = Ask::parse(&args(&[
             "--server-url=https://192.0.2.7:8100",
             "--connect",

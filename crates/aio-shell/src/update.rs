@@ -408,10 +408,44 @@ pub fn on_start(cfg: &aio::config::Config, version: &str, dirs: &aio::paths::App
     }
     eprintln!("INFO  [aio] installing {to} (from {version})");
     // The new version starts as this one was: same arguments.
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args = next_args(std::env::args().skip(1).collect());
     let (log, by_supervisor) = (dirs.logs.join("update.log"), supervised(cfg));
     let at = Install { id, from: version, to: &to, fresh: how == "retire", keep: cfg.updates.keep };
     install(&d, dirs, &at, || spawn_helper(&d, id, version, &to, &args, &log, (by_supervisor, None)))
+}
+
+/// `<app> --update-now` (a script's or a rehearsal's update, no click):
+/// look for a release and stage one that is offered, whatever `[updates]
+/// auto` says; the start it is called from ([`on_start`], next) installs
+/// it. What it found, in words. A copy that is not installed stages
+/// nothing: an update installs into one.
+#[doc(hidden)]
+pub fn now(cfg: &aio::config::Config, version: &str, data: &Path) -> io::Result<String> {
+    if !installed(&cfg.app.id) {
+        return Ok("this is not an installed copy of the app (a dev build?): nothing to update".into());
+    }
+    stage_now(cfg, version, data, &dir(&cfg.app.id))
+}
+
+/// [`now`]'s look and staging, in install folder `d`.
+fn stage_now(cfg: &aio::config::Config, version: &str, data: &Path, d: &Path) -> io::Result<String> {
+    match look(cfg, version, data, d)? {
+        (Found::Offer(o), Some(got)) => {
+            if !o.staged {
+                download(cfg, &got, d, version, &|_| {})?;
+            }
+            Ok(format!("{} is staged: it installs now", o.version))
+        }
+        (found, _) => Ok(said(&found)),
+    }
+}
+
+/// This launch's arguments as the next start gets them: without
+/// `--update-now` (before a bare `--`), so the new version does not ask
+/// again (pure).
+fn next_args(args: Vec<String>) -> Vec<String> {
+    let data = args.iter().position(|a| a == "--").unwrap_or(args.len());
+    args.into_iter().enumerate().filter(|(i, a)| *i >= data || a != "--update-now").map(|(_, a)| a).collect()
 }
 
 /// What a start found of an update before it, settled: a swap not made or
@@ -3551,6 +3585,33 @@ mod tests {
             assert!(staged.join("release.json").is_file() && staged.join("notes").is_file());
             assert_eq!(std::fs::read_dir(d.join("versions")).unwrap().count(), 1, "no stage left behind");
         }
+    }
+
+    /// `--update-now` stages an offered release also where updates are only
+    /// offered (`auto = false`), and the start that follows installs it; the
+    /// new version is started without the flag.
+    #[cfg(target_os = "linux")]
+    #[tokio::test(flavor = "multi_thread")]
+    async fn update_now_stages_an_offered_release_for_this_start() {
+        let _turn = TURN.lock().await;
+        let _gone = NoCell;
+        let (k, public) = up::keygen().unwrap();
+        let t = tempfile::tempdir().unwrap();
+        let bundle = tgz(t.path(), "1.5.0");
+        let m = release(&k, "1.5.0", &bundle, up::Contract::default());
+        let cfg = config(&serve(&m, &bundle), &public, "auto = false");
+        let (d, data) = (t.path().join("install"), t.path().join("data"));
+        std::fs::create_dir_all(&data).unwrap();
+        assert!(to_install(&cfg, &d, &data, "1.0.0").is_none());
+        assert_eq!(stage_now(&cfg, "1.0.0", &data, &d).unwrap(), "1.5.0 is staged: it installs now");
+        assert_eq!(to_install(&cfg, &d, &data, "1.0.0").unwrap().release.version, "1.5.0");
+        // Asked again (staged already), and from the newest version.
+        assert_eq!(stage_now(&cfg, "1.0.0", &data, &d).unwrap(), "1.5.0 is staged: it installs now");
+        assert!(!stage_now(&cfg, "1.5.0", &data, &d).unwrap().contains("staged"), "up to date, in words");
+        assert!(to_install(&cfg, &d, &data, "1.5.0").is_none());
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(next_args(args(&["--update-now", "--profile=w", "a.md"])), ["--profile=w", "a.md"]);
+        assert_eq!(next_args(args(&["x", "--", "--update-now"])), ["x", "--", "--update-now"], "data after --");
     }
 
     /// "Not this release" holds with `auto` too: what was staged before the

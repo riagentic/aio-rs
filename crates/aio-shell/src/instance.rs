@@ -357,6 +357,13 @@ fn starting(cfg: &aio::config::Config, version: &str, terminal: bool) -> io::Res
         std::process::exit(code);
     }
     #[cfg(feature = "updates")]
+    if ask.update_now {
+        match crate::update::now(cfg, version, &d.data) {
+            Ok(said) => eprintln!("INFO  [aio] --update-now: {said}"),
+            Err(e) => eprintln!("WARN  [aio] --update-now: no update ({e}); starting as it is"),
+        }
+    }
+    #[cfg(feature = "updates")]
     if let crate::update::Next::Exit = crate::update::on_start(cfg, version, &d)? {
         aio::health::stop();
         aio::log::finish();
