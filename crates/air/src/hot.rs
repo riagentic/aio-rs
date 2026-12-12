@@ -6,7 +6,8 @@
 //! name, its key or its turn among its siblings) and by call order; a
 //! view whose code changed its hooks starts afresh from the first that
 //! differs. Cells keep their state as always (it is not the views').
-//! What the page held (focus, scroll, a field's selection) is drawn anew.
+//! The page's nodes stay where the new views' are alike (`MORPH`): focus,
+//! scroll, typed text and a mounted island's own nodes are kept.
 use crate::dom::Template;
 use crate::reactive::Frame;
 use std::collections::HashMap;

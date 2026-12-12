@@ -702,8 +702,8 @@ as on air.
   Dioxus keeps 0.1's text labels and boxes until step 5 removes it.
 - **Hot patch**: both keep a view's local state across a patch; air
   keeps it by the view's place (a view moved to another place, or one
-  whose hooks changed, starts afresh). What the page held (focus, scroll,
-  a field's selection) is drawn anew on air. On Windows too (air's binds
+  whose hooks changed, starts afresh). The page's nodes are kept where
+  alike (focus, scroll, an island's own nodes). On Windows too (air's binds
   the patch to the binary's statics and thread-locals, which dx's doesn't).
 - **What stays on Dioxus inside the framework** until step 5: the
   server's first paint (dropped on air: no SSR) and, for an app on

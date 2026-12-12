@@ -2168,20 +2168,33 @@ impl Root {
 
     /// Put `app` in the page.
     pub fn show(&self, app: impl Fn() -> View + 'static) {
-        let app: Rc<dyn Fn() -> View> = Rc::new(app);
+        self.put(Rc::new(app), Range::default());
+    }
+
+    /// `app` built and put in the page: in the place of `was`, the view it
+    /// showed before, whose nodes stay where the new ones are alike
+    /// (`MORPH`), else appended.
+    fn put(&self, app: Rc<dyn Fn() -> View>, was: Range) {
         *self.app.borrow_mut() = Some(app.clone());
         let (range, shown) = (self.range.clone(), self.shown.clone());
         self.within(move || {
             let ((), owner) = scope(|| {
                 let (r, at) = slot();
                 range.set(r);
-                if let Some((a, b)) = r.0 {
-                    dom(|d| match &mut d.server {
-                        Some(s) => s.append(a),
-                        None => _ = d.op(op::APPEND).id(0).id(a).id(b),
+                let morph = was.0.is_some() && !serving();
+                if !morph && let Some((a, b)) = r.0 {
+                    dom(|d| {
+                        d.remove(was);
+                        match &mut d.server {
+                            Some(s) => s.append(a),
+                            None => _ = d.op(op::APPEND).id(0).id(a).id(b),
+                        }
                     });
                 }
                 comp_as(at, None, Body::of(move || app()));
+                if morph {
+                    dom(|d| d.morph(at, was, r));
+                }
             });
             shown.set(Some(owner));
         });
@@ -2204,8 +2217,10 @@ impl Root {
     /// Build the views again in place, each one's hooks handing back what
     /// they made (by its place among the mounted components): after a hot
     /// reload's markup ([`hot::set_markup`](crate::hot::set_markup)) or a
-    /// patch of the code (the app's body runs it). Their page is drawn anew;
-    /// what runs beside the app runs on as it was.
+    /// patch of the code (the app's body runs it). The page's nodes stay
+    /// where the new views' are alike (same kind, same place): focus,
+    /// scroll, typed text, a mounted island and its `<webview>` are kept.
+    /// What runs beside the app runs on as it was.
     pub fn hot(&self) {
         let Some(app) = self.app.borrow().clone() else { return };
         let besides = self.besides.borrow().clone();
@@ -2215,11 +2230,11 @@ impl Root {
             let mut frames = crate::tree::frames(self.id);
             frames.retain(|k, _| !beside(k));
             crate::hot::keep(frames);
-            dom(|d| d.remove(self.range.take()));
+            let was = self.range.take();
             if let Some(o) = self.shown.take() {
                 o.dispose();
             }
-            self.show(move || app());
+            self.put(app, was);
             crate::hot::end_kept();
         });
     }

@@ -402,3 +402,48 @@ async fn a_script_whose_view_ended_ends_in_the_page_too() {
     })
     .await
 }
+
+/// A page a hot reload must not disturb: a field, a scrolled box, and an
+/// island's box whose script made a node of its own.
+fn held() -> View {
+    rsx! {
+        input { id: "field" }
+        div { id: "scroller", style: "height: 40px; overflow: auto", div { style: "height: 400px", "tall" } }
+        div { id: "box", "data-aio-island": "i1", {rsx! { span { "view's" } }} }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hot_reload_keeps_focus_scroll_and_an_islands_own_nodes() {
+    within(async {
+        let dir = tempfile::tempdir().unwrap();
+        let page = "<!doctype html><html><body><div id=\"main\"></div>\
+                    <script src=\"wire.js\"></script><script src=\"page.js\"></script></body></html>";
+        std::fs::write(dir.path().join("index.html"), page).unwrap();
+        let wire = "window.sent = []; window.__aioWire = { send: (b) => window.sent.push([...b]), listen: () => {} }";
+        std::fs::write(dir.path().join("wire.js"), wire).unwrap();
+        std::fs::write(dir.path().join("page.js"), air::PAGE_JS).unwrap();
+        let Some(c) = Chromium::open(&format!("file://{}", dir.path().join("index.html").display())) else {
+            return eprintln!("no Chromium: skipped");
+        };
+        let mut p = c.page().await;
+        p.until("typeof window.__airApply", json!("function")).await;
+        let root = air::Root::mount(held);
+        apply(&mut p, &root.take_edits()).await;
+        p.eval(
+            "const f = document.getElementById('field'); f.focus(); f.value = 'typed'; \
+             document.getElementById('scroller').scrollTop = 120; \
+             window.made = document.getElementById('box').appendChild(document.createElement('canvas')); \
+             window.before = [...document.querySelectorAll('#main *')]; true",
+        )
+        .await;
+        root.hot();
+        apply(&mut p, &root.take_edits()).await;
+        let after = "[[...document.querySelectorAll('#main *')].every((n, i) => n === window.before[i]), \
+                     document.activeElement.id, document.getElementById('field').value, \
+                     document.getElementById('scroller').scrollTop, window.made.parentNode.id, \
+                     document.getElementById('box').children.length]";
+        assert_eq!(p.eval(after).await, json!([true, "field", "typed", 120, "box", 2]));
+    })
+    .await
+}

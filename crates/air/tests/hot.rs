@@ -156,3 +156,25 @@ fn markup_sent_for_a_template_replaces_it_and_the_state_stays() {
     assert_eq!(page.text("hi"), "Hello");
     assert!(page.html().contains("<span>2</span>"), "{}", page.html());
 }
+
+fn form() -> View {
+    let n = signal(|| 0u32);
+    rsx! {
+        input { "data-t": "field", oninput: |_| {} }
+        p { "data-t": "n", onclick: move |_| n += 1, "{n}" }
+    }
+}
+
+#[test]
+fn a_hot_reload_keeps_the_pages_nodes() {
+    let mut page = TestPage::mount(form);
+    // What the page holds and no view set: typed text (so focus and scroll, in a browser).
+    page.input("field", "typed");
+    page.click("n");
+    page.root().hot();
+    page.flush();
+    assert_eq!(page.attr("field", "value").as_deref(), Some("typed"), "the field is the node it was");
+    assert_eq!(page.text("n"), "1");
+    page.click("n");
+    assert_eq!(page.text("n"), "2", "the kept node hears the new view's handler");
+}

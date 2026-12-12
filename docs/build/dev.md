@@ -44,8 +44,10 @@ watcher that went deaf (no event for 60 s, a sentinel touched every
 
 A view keeps its state by its place among the mounted components (its
 name, its key, or its turn among its siblings); a view whose hooks changed
-starts afresh from the first that differs. What the page held (focus,
-scroll, a field's selection) is drawn anew.
+starts afresh from the first that differs. The page's nodes stay where
+the new view's are alike (same kind, same place): focus, scroll, typed
+text, a mounted island and its `<webview>` are kept. An element of
+another kind at a place is drawn anew, with what is in it.
 
 A backtrace (a panic's) names the functions of patched code: with MSVC
 each patch carries its PDB and the resolver learns of it; on Linux, macOS

@@ -274,11 +274,16 @@
     if (set) for (const k of set) if (k !== 'innerHTML' && r[k] !== v[k]) prop(r, k, v[k])
     r.__airProps = set
     if (set && set.has('innerHTML')) return void (r.innerHTML !== v.innerHTML && (r.innerHTML = v.innerHTML))
-    if (r.tagName !== 'TEXTAREA' || v.childNodes.length) retakeAll(r, [...v.childNodes], [...r.childNodes])
+    if (r.tagName === 'TEXTAREA' && !v.childNodes.length) return
+    const was = [...r.childNodes]
+    // An island's box: what its script put after the view's own nodes
+    // (its canvas, its <webview>) is the script's, and stays.
+    if (r.hasAttribute('data-aio-island')) while (was.length && was[was.length - 1].__airId === undefined) was.pop()
+    retakeAll(r, [...v.childNodes], was, was.length ? null : r.firstChild)
   }
   // `now` in the place of the page's `was`, pair by pair.
-  const retakeAll = (parent, now, was) => {
-    const end = was.length ? was[was.length - 1].nextSibling : null
+  const retakeAll = (parent, now, was, before = null) => {
+    const end = was.length ? was[was.length - 1].nextSibling : before
     now.forEach((v, i) => {
       const r = was[i]
       if (r && alike(v, r)) retake(v, r)

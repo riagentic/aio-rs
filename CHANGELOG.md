@@ -270,6 +270,8 @@ version may break things.
   ask for (aio's `theme: "auto"`). Existing apps keep what they have
   (`theme = "full"` and the longer `use_css!` form work as before); to
   move one, set `theme = "auto"` and use the short form.
+### Changed
+
 - A hot reload (`ax dev`, a markup edit or a patch) keeps the page's nodes
   where the new view's are alike, as aio's does: focus, scroll, typed text,
   a mounted island and a `<Browser>`'s `<webview>` survive a view edit.
