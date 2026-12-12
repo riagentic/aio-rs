@@ -143,6 +143,10 @@ pub fn settle(args: &mut [String], cwd: &Path, meta: Meta) -> (Option<PathBuf>, 
         return (None, vec![]);
     }
     let cut = args.iter().position(|a| a == "--").map_or(args.len(), |i| i + 1);
+    // `ax pin 0.7.0`: the app here's version, no app's name.
+    if verb.name == "pin" && args.len() == cut + 1 && crate::pin::is_target(&args[cut]) {
+        return (None, vec![]);
+    }
     // `stop` and `status` take apps, every other verb one.
     let n = if matches!(verb.name, "stop" | "status") { args.len() - cut } else { 1 };
     let found: Vec<Result<Found, String>> = args
@@ -330,6 +334,13 @@ mod tests {
         let (at, missed) = settle(&mut a, w, &meta);
         assert_eq!((at, &a[2..]), (None, &["notes".to_string(), "copy".to_string()][..]));
         assert!(missed.len() == 2 && missed[0].starts_with("notes: the app in "), "{missed:?}");
+        // A version or a checkout to pin to names no app: nothing missed.
+        std::fs::create_dir_all(w.join("rs/crates/aio")).unwrap();
+        std::fs::write(w.join("rs/crates/aio/Cargo.toml"), "").unwrap();
+        for target in ["0.7.0", "latest", &w.join("rs").display().to_string()] {
+            let mut a: Vec<String> = ["pin", "--", target].map(String::from).into();
+            assert_eq!(settle(&mut a, &app, &meta), (None, vec![]), "ax pin {target}");
+        }
         let mut a: Vec<String> = ["apps", "--"].map(String::from).into();
         assert_eq!(settle(&mut a, w, &meta), (None, vec![]), "a verb on no app");
     }
