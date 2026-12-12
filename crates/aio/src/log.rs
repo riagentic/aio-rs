@@ -25,63 +25,14 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const KEEP: usize = 5;
 
-/// `2026-10-27T23:01:02.123Z` for ms since the epoch.
+/// `2026-10-27T23:01:02.123Z` for ms since the epoch ([`crate::date::rfc3339`]).
 pub fn stamp(ms: i64) -> String {
-    let (secs, milli) = (ms.div_euclid(1000), ms.rem_euclid(1000));
-    let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
-    let (y, m, d) = crate::civil::date(days);
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{milli:03}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+    crate::date::rfc3339(ms)
 }
 
-/// Ms since the epoch of an RFC 3339 time: as [`stamp`] writes it, or with
-/// any fraction (to the ms) and an offset (`2026-10-27T23:01:02+01:00`).
+/// Ms since the epoch of an RFC 3339 time ([`crate::date::parse_rfc3339`]).
 pub fn parse_stamp(s: &str) -> Option<i64> {
-    let n = |at: usize, len: usize| -> Option<i64> {
-        let t = s.get(at..at + len)?;
-        t.bytes().all(|c| c.is_ascii_digit()).then(|| t.parse().ok())?
-    };
-    let sep = |at: usize, c: &[u8]| s.as_bytes().get(at).is_some_and(|b| c.contains(b));
-    if !(sep(4, b"-") && sep(7, b"-") && sep(10, b"Tt ") && sep(13, b":") && sep(16, b":")) {
-        return None;
-    }
-    let (y, mo, d, h, mi, sec) = (n(0, 4)?, n(5, 2)?, n(8, 2)?, n(11, 2)?, n(14, 2)?, n(17, 2)?);
-    let mo = u32::try_from(mo).ok().filter(|m| (1..=12).contains(m))?;
-    let d = u32::try_from(d).ok().filter(|d| (1..=crate::civil::month_len(y, mo)).contains(d))?;
-    if h > 23 || mi > 59 || sec > 59 {
-        return None;
-    }
-    let mut rest = s.get(19..)?;
-    let mut milli = 0;
-    if let Some(f) = rest.strip_prefix('.') {
-        let digits = f.bytes().take_while(u8::is_ascii_digit).count();
-        let kept = digits.min(3);
-        milli = f.get(..kept).filter(|_| digits > 0)?.parse::<i64>().ok()? * 10_i64.pow(3 - kept as u32);
-        rest = &f[digits..];
-    }
-    let east = match rest {
-        "Z" | "z" => 0,
-        _ => {
-            let sign = match rest.as_bytes().first()? {
-                b'+' => 1,
-                b'-' => -1,
-                _ => return None,
-            };
-            let o = &rest[1..];
-            if o.len() != 5 || o.as_bytes()[2] != b':' {
-                return None;
-            }
-            let at = |r: std::ops::Range<usize>| -> Option<i64> {
-                o.get(r).filter(|t| t.bytes().all(|c| c.is_ascii_digit()))?.parse().ok()
-            };
-            let (oh, om) = (at(0..2)?, at(3..5)?);
-            if oh > 23 || om > 59 {
-                return None;
-            }
-            sign * (oh * 60 + om)
-        }
-    };
-    let secs = crate::civil::days(y, mo, d) * 86_400 + h * 3600 + mi * 60 + sec - east * 60;
-    Some(secs * 1000 + milli)
+    crate::date::parse_rfc3339(s)
 }
 
 fn now_ms() -> i64 {

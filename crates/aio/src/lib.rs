@@ -94,7 +94,9 @@ pub mod auth {
 }
 mod answer;
 pub mod big;
-mod civil;
+#[path = "civil.rs"]
+pub mod date;
+pub(crate) use date as civil;
 pub use big::Big;
 pub mod colors;
 pub mod columns;
