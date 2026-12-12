@@ -1021,3 +1021,33 @@ fn prevent_default_answers_an_event_the_page_waits_on_and_says_when_it_cannot() 
     assert!(p.root().event(&submit));
     assert_eq!(said(), usize::from(cfg!(feature = "dev")));
 }
+
+#[test]
+fn a_bodys_read_that_follows_nothing_is_said_once_per_place() {
+    static HEARD: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+    air::on_warn(|k, m| HEARD.lock().unwrap().push((k.into(), m.into())));
+    let n = air::detached(|| Signal::new(1u32));
+    let said = || HEARD.lock().unwrap().iter().filter(|(k, _)| k == "ui:body-read").count();
+    // Followed, or a snapshot on purpose: nothing to say.
+    let page = TestPage::mount(move || {
+        let _first = signal(|| n.get());
+        let _doubled = memo(move || n.get() * 2);
+        let _peek = (n.get_untracked(), untrack(|| n.get()), follow(|| n.get()));
+        rsx! { p { "{n}" } span { {n.get().to_string()} } }
+    });
+    assert_eq!(said(), 0, "{:?}", HEARD.lock().unwrap());
+    drop(page);
+    // The mistake: read once in the body, shown for good.
+    let stale = move || {
+        let shown = n.get();
+        rsx! { p { "data-t": "n", "{shown}" } }
+    };
+    let (a, b) = (TestPage::mount(stale), TestPage::mount(stale));
+    assert_eq!(said(), usize::from(cfg!(feature = "dev")), "once per place, in a dev build");
+    if cfg!(feature = "dev") {
+        let heard = HEARD.lock().unwrap();
+        let (_, m) = heard.iter().find(|(k, _)| k == "ui:body-read").unwrap();
+        assert!(m.contains("core.rs") && m.contains("runs once") && m.contains("get_untracked"), "{m}");
+    }
+    drop((a, b));
+}

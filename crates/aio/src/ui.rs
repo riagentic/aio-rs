@@ -818,9 +818,13 @@ impl<T: crate::CellData, R: ?Sized, F: Fn(&T) -> &R> Part<T, R, F> {
     /// The state the views were told of and the field's stamp, the reader
     /// subscribed to that field when `track` (to every commit when the
     /// picker points outside the fields: a dev build says so).
+    #[track_caller]
     fn told(&self, track: bool) -> (std::sync::Arc<T>, u64) {
         let (st, sig) = {
             let p = self.parts.read_untracked();
+            if track {
+                p.read(self.cell);
+            }
             let st = p.shown();
             p.find((self.f)(&st))
         };
@@ -838,7 +842,9 @@ impl<T: crate::CellData, R: ?Sized, F: Fn(&T) -> &R> Part<T, R, F> {
         (st, ver)
     }
 
-    /// `g` of the part; subscribes.
+    /// `g` of the part; subscribes. In a view's body it is read once and
+    /// never follows (a dev build says so): read it in a hole.
+    #[track_caller]
     pub fn with<O>(&self, g: impl FnOnce(&R) -> O) -> O {
         g((self.f)(&self.told(true).0))
     }
@@ -847,7 +853,9 @@ impl<T: crate::CellData, R: ?Sized, F: Fn(&T) -> &R> Part<T, R, F> {
         g((self.f)(&self.told(false).0))
     }
 
-    /// The part, owned (a `str` part gives a `String`); subscribes.
+    /// The part, owned (a `str` part gives a `String`); subscribes. In a
+    /// view's body it is read once and never follows (a dev build says so).
+    #[track_caller]
     pub fn get(&self) -> R::Owned
     where
         R: ToOwned,
@@ -865,6 +873,7 @@ impl<T: crate::CellData, R: ?Sized, F: Fn(&T) -> &R> Part<T, R, F> {
     /// The field's stamp: it moves exactly when the field changes, so it is
     /// a cache key for what is made of it ([`crate::Derived`],
     /// [`crate::Cache`]; aio's array identity), never a deep compare. Subscribes.
+    #[track_caller]
     pub fn ver(&self) -> u64 {
         self.told(true).1
     }
@@ -905,14 +914,40 @@ pub struct Parts<T> {
     /// When commits off the UI thread were last told; `None`: a call from
     /// the views closed the window since, so the next one goes at once.
     told: Option<clock::Instant>,
+    /// `use_live()` ran in this root: the views hear every commit.
+    live: bool,
 }
 
 #[cfg(feature = "kit")]
 impl<T: crate::CellData> Parts<T> {
+    /// `use_live()` ran: the views hear the commits that are not their own.
+    pub fn live(&mut self) {
+        self.live = true;
+    }
+
+    /// A view reads the cell: a dev build says once per cell when no
+    /// `use_live()` ran in its root (the view then shows a commit made by
+    /// an effect, a sync or a schedule only after its own next call).
+    pub fn read(&self, cell: &'static str) {
+        static SAID: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+        if self.live || !DEV {
+            return;
+        }
+        let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
+        if !said.contains(&cell) {
+            said.push(cell);
+            crate::info!(
+                cat: "hint",
+                "a view reads {cell} but no view called use_live(): the views miss the commits that are not their \
+                 own calls (effects, sync, schedules). Call use_live() at the top of the root view"
+            );
+        }
+    }
+
     /// In the root scope (a global's constructor runs there).
     pub fn new(shown: std::sync::Arc<T>) -> Self {
         let sigs = (0..T::FIELDS.len().max(1)).map(|_| Signal::new(0)).collect();
-        Self { shown, sigs, told: None }
+        Self { shown, sigs, told: None, live: false }
     }
 
     /// The state the views were told of, and the signal of the field `at`
@@ -1166,7 +1201,8 @@ macro_rules! client {
             if $crate::ui::DEV {
                 $crate::ui::whole_read(stringify!($cell), ::std::panic::Location::caller(), false);
             }
-            let _ = (VERSION.get(), PARTS.read_untracked());
+            let _ = VERSION.get();
+            PARTS.read_untracked().read(stringify!($cell));
             <$cell as $crate::Typed>::calls($crate::ui::Current::new(HANDLE.read_untracked().state(), Ui))
         }
 
@@ -1251,7 +1287,7 @@ macro_rules! client {
                 });
             }
             let tx = $crate::ui::once(|| {
-                let _ = PARTS.read_untracked();
+                PARTS.write().live();
                 let tx = ::std::sync::Arc::new($crate::ui::Nudge::default());
                 let (first, busy) = (tx.clone(), tx.clone());
                 HANDLE.read_untracked().listen(move |_| first.send());

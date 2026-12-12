@@ -170,6 +170,27 @@ struct Rt {
     running: Option<Key>,
     /// How many memos are [`Node::dirty`]: none, and a read pulls nothing.
     waiting: u32,
+    /// Reads that follow nothing on purpose (`untrack`, a hook's first
+    /// value): a body's read under one is no mistake (a dev build's hint).
+    hushed: u32,
+}
+
+/// `rt.hushed` set for a while, then as it was (a panic unwinding too).
+struct Hush(u32);
+
+impl Hush {
+    fn new(f: impl FnOnce(u32) -> u32) -> Self {
+        rt(|rt| {
+            let now = f(rt.hushed);
+            Self(std::mem::replace(&mut rt.hushed, now))
+        })
+    }
+}
+
+impl Drop for Hush {
+    fn drop(&mut self) {
+        rt(|rt| rt.hushed = self.0);
+    }
 }
 
 enum Later {
@@ -415,15 +436,48 @@ fn reset(k: Key) {
     owned.into_iter().rev().for_each(dispose);
 }
 
+/// A dev build's hint: a signal, a memo or a cell's part read in a view's
+/// body with nothing following it. A body runs once, so what it shows of
+/// the value never changes (the docs' first common mistake). Said once per
+/// place; not for a read air makes itself or one inside a dependency (aio's
+/// kit, a library of views: no place of the app's to fix).
+fn body_read(at: &'static std::panic::Location<'static>) {
+    thread_local!(static SAID: RefCell<std::collections::HashSet<(&'static str, u32, u32)>> = RefCell::default());
+    let own = not_the_apps(at.file(), file!());
+    if own || !SAID.with_borrow_mut(|s| s.insert((at.file(), at.line(), at.column()))) {
+        return;
+    }
+    crate::warn(
+        "ui:body-read",
+        &format!(
+            "{at}: a view's body reads this once (a body runs once), so what it shows of it never changes. Read it \
+             where it is shown (`\"{{n}}\"`, `{{n.get()}}` inside rsx!), in a `memo`, or under `follow(|| …)`; a \
+             snapshot on purpose is `get_untracked()` (said once per place)"
+        ),
+    );
+}
+
+/// Is source file `at` air's own (beside `me`, this file) or a dependency's
+/// (under cargo's registry or git checkouts)? Pure.
+fn not_the_apps(at: &str, me: &str) -> bool {
+    let (at, me) = (at.replace('\\', "/"), me.replace('\\', "/"));
+    let dir = me.rsplit_once('/').map_or("", |(d, _)| d);
+    (!dir.is_empty() && at.starts_with(dir)) || at.contains("/.cargo/registry/") || at.contains("/.cargo/git/")
+}
+
 // The entries a read looked at to tell a repeat (tests: it stays linear).
 #[cfg(test)]
 thread_local!(static LOOKED: Cell<u64> = const { Cell::new(0) });
 
+#[track_caller]
 fn track(s: Key) {
+    let at = std::panic::Location::caller();
     rt(|rt| {
         let Some(e) = rt.observer else {
             if let Some(p) = &mut rt.probe {
                 *p = true;
+            } else if cfg!(feature = "dev") && rt.hushed == 0 && rt.frames.last().is_some_and(Option::is_some) {
+                body_read(at);
             }
             return;
         };
@@ -937,7 +991,7 @@ impl Drop for Batch {
 
 /// `f`'s reads subscribe nothing (AIR `untrack`).
 pub fn untrack<R>(f: impl FnOnce() -> R) -> R {
-    let _b = Unfollowed::new(None);
+    let _b = (Unfollowed::new(None), Hush::new(|h| h + 1));
     f()
 }
 
@@ -1136,7 +1190,11 @@ impl Rt {
 pub(crate) fn body<R>(frame: &Rc<Frame>, f: impl FnOnce() -> R) -> R {
     frame.at.set(0);
     let _p = push_frame(Some(frame.clone()));
-    let r = untrack(f);
+    let r = {
+        // Its reads follow nothing; said in a dev build (`body_read`).
+        let _b = (Unfollowed::new(None), Hush::new(|_| 0));
+        f()
+    };
     frame.adopted.set(false);
     r
 }
@@ -1188,7 +1246,11 @@ fn hook_any(name: &str, t: TypeId, make: &mut dyn FnMut(Owner) -> Rc<dyn Any>) -
             ),
         }
     }
-    let v = make(Owner(fr.keeper()));
+    // A hook's first value is a snapshot on purpose (`signal(|| other.get())`).
+    let v = {
+        let _h = Hush::new(|h| h + 1);
+        make(Owner(fr.keeper()))
+    };
     fr.slots.borrow_mut().push(v.clone());
     v
 }
@@ -1465,6 +1527,7 @@ impl<T: 'static> Signal<T> {
     }
 
     /// Subscribe the running code to it without reading it.
+    #[track_caller]
     pub(crate) fn track(&self) {
         track(self.key);
     }
@@ -2080,6 +2143,15 @@ pub fn live() -> Live {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_body_read_hint_is_for_the_apps_own_code() {
+        let me = "crates/air/src/reactive.rs";
+        assert!(!super::not_the_apps("src/lib.rs", me) && !super::not_the_apps("crates/notes/src/ui/list.rs", me));
+        assert!(super::not_the_apps("crates/air/src/global.rs", me), "air's own read");
+        assert!(super::not_the_apps("/home/u/.cargo/git/checkouts/aio-rs-1a2b/3c4d/crates/aio/src/kit/form.rs", me));
+        assert!(super::not_the_apps(r"C:\Users\u\.cargo\registry\src\index\aio-rs-0.7.0\src\kit\form.rs", me));
+    }
+
     use super::*;
 
     #[test]

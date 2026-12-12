@@ -1002,7 +1002,9 @@ impl without `#[aio::methods]`).
 - State read at the top of the body (`let n = part(..).get();`, `let s =
   name();`, then `"{n}"`): read once, as the view mounts, it never
   follows. Read it where it is shown (`"{n}"` with `let n = part(..)`,
-  `{name().x}`, `n.get()` inside `rsx!`) or in a `memo`.
+  `{name().x}`, `n.get()` inside `rsx!`) or in a `memo`. A dev build says
+  so once per place (`ui:body-read`: a signal, a memo or a part read in a
+  body); a snapshot on purpose is `get_untracked()`.
 - A prop that must follow state given as a plain value (`text: String`
   passed `text.get()`): props are evaluated once. Type it `Prop<T>`, or
   pass a `Signal` or a `part` handle.
@@ -1025,7 +1027,8 @@ impl without `#[aio::methods]`).
 - `part(|c| &c.rows[i])`: a reference into a list can't name its field, so
   the hole follows every commit. Pick the field, then index it.
 - Forgetting `use_live()` in the root: views then miss commits that don't
-  come from them (effects, sync, schedules).
+  come from them (effects, sync, schedules). A dev build says so once per
+  cell when a view reads it (`hint`).
 - CSS or anything an edit should change kept in `once`: it is made
   once, so a hot-patched edit doesn't show. Make it in a hole.
 - `e.prevent_default()` on a click, a wheel or a pointer event in a window

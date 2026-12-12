@@ -270,6 +270,10 @@ version may break things.
   ask for (aio's `theme: "auto"`). Existing apps keep what they have
   (`theme = "full"` and the longer `use_css!` form work as before); to
   move one, set `theme = "auto"` and use the short form.
+- Dev-build hints for silent traps: a signal, a memo or a cell's part read
+  in a view's body with nothing following it (`ui:body-read`, once per
+  place; `get_untracked()` is the snapshot on purpose), and a view reading
+  a cell when no view called `use_live()` (once per cell).
 - `e.prevent_default()` works where the page waits for the handler: a
   `keydown` in a desktop window (answered within 50 ms) and every event of
   a web build. `data-aio-prevent` stays for the rest; a dev build says once

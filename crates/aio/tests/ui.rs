@@ -1382,3 +1382,71 @@ fn a_second_device_is_a_second_testui_beside_the_first_with_its_own_cells() {
     desk.run(|| act!(bump_right()));
     assert_eq!(desk.text("door"), "2");
 }
+
+/// A part read in the body: a snapshot that never follows.
+#[component]
+fn Snapshot() -> View {
+    let left = part(|p| &p.left).get(); // the body read's line
+    let right = part(|p| &p.right);
+    rsx! { span { "data-t": "left", "{left}" } span { "data-t": "right", "{right}" } }
+}
+
+#[test]
+fn a_dev_build_says_where_a_body_reads_a_part_once() {
+    static HEARD: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+    air::on_warn(|k, m| HEARD.lock().unwrap().push((k.into(), m.replace('\\', "/"))));
+    let mut ui = TestUi::new(|| {
+        use_live();
+        rsx! { Snapshot {} }
+    });
+    ui.run(|| act!(bump_left()));
+    ui.settle();
+    assert_eq!(ui.text("left"), "0", "the mistake: read once, it never follows");
+    let line = include_str!("ui.rs").lines().position(|l| l.ends_with("// the body read's line")).unwrap();
+    let at = format!("tests/ui.rs:{}:", line + 1);
+    let heard = HEARD.lock().unwrap();
+    let said: Vec<_> = heard.iter().filter(|(k, m)| k == "ui:body-read" && m.contains(&at)).collect();
+    assert_eq!(said.len(), usize::from(cfg!(feature = "dev")), "once, at the read, in a dev build: {heard:?}");
+    assert!(!heard.iter().any(|(_, m)| m.contains("/src/")), "none for what aio reads itself: {heard:?}");
+}
+
+/// A cell of its own for the forgotten `use_live()` hint (said once per cell).
+mod lone {
+    use aio::prelude::*;
+
+    #[cell]
+    pub struct Lone {
+        pub n: u32,
+    }
+
+    #[methods]
+    impl Lone {
+        pub fn bump(&mut self) {
+            self.n += 1;
+        }
+    }
+
+    aio::client!(Lone, lone);
+}
+
+#[test]
+fn a_dev_build_says_when_views_read_a_cell_and_no_view_called_use_live() {
+    let hints = |lines: &[String]| lines.iter().filter(|l| l.contains("no view called use_live()")).count();
+    fn shown() -> View {
+        let n = lone::part(|l| &l.n);
+        rsx! { span { "data-t": "n", "{n}" } }
+    }
+    fn live() -> View {
+        lone::use_live();
+        shown()
+    }
+    let ((), lines) = aio::log::capture(|| assert_eq!(TestUi::new(live).text("n"), "0"));
+    assert_eq!(hints(&lines), 0, "live: nothing to say: {lines:?}");
+    let ((), lines) = aio::log::capture(|| {
+        for _ in 0..2 {
+            assert_eq!(TestUi::new(shown).text("n"), "0");
+        }
+    });
+    assert_eq!(hints(&lines), usize::from(cfg!(feature = "dev")), "once per cell, in a dev build: {lines:?}");
+    assert!(!cfg!(feature = "dev") || lines.iter().any(|l| l.contains("a view reads Lone")), "{lines:?}");
+}
