@@ -2758,7 +2758,8 @@ fn an_uncaught_throw_nobody_took_fails_the_test_at_its_end() {
 /// A library the app doesn't vouch for: a frame of its own, events typed.
 const PROBE: Island = Island::js(
     "return (el, p, emit) => { el.textContent = 'drawn'; let page = true; try { parent.document.title; } catch (e) { page = false; }
-       emit({ series: [p.series.length, page ? 1 : 0] }); return { update: (q) => emit({ series: q.series }) }; };",
+       emit({ series: [p.series.length, page ? 1 : 0] });
+       return { update: (q) => emit({ series: q.series }), on: (d) => emit({ series: d instanceof Uint8Array ? Array.from(d) : [d.v] }) }; };",
 )
 .sandboxed();
 
@@ -2771,13 +2772,18 @@ struct Said {
 fn sandboxed() -> View {
     let said = signal(String::new);
     let n = signal(|| 2);
+    let port = aio::kit::use_island_port();
+    let (a, b) = (port.clone(), port.clone());
     rsx! {
         WebIsland {
             island: PROBE,
             props: Chart { series: vec![0; n.get()] },
             onevent: move |s: Said| said.set(format!("{:?}", s.series)),
+            port: port,
             "data-t": "probe",
         }
+        button { "data-t": "tick", onclick: move |_| a.send(&aio::serde_json::json!({ "v": 7 })), "tick" }
+        button { "data-t": "bytes", onclick: move |_| b.send_bytes(&[4, 5]), "bytes" }
         button { "data-t": "more", onclick: move |_| n += 1, "more" }
         p { "data-t": "said", "{said}" }
     }
@@ -2790,6 +2796,48 @@ fn a_sandboxed_island_runs_in_a_frame_of_its_own_and_still_talks_through_its_pro
     assert_eq!(ui.count("[data-t=probe] iframe[sandbox=allow-scripts]"), 1, "its own frame, its own origin");
     ui.click("more");
     ui.until_text("said", "[0, 0, 0]");
+    ui.click("tick");
+    ui.until_text("said", "[7]");
+    ui.click("bytes");
+    ui.until_text("said", "[4, 5]");
+}
+
+/// An island fed by a port: it counts what it is sent and its `update`s,
+/// and says and takes what `ax` and a test ask of it.
+const FEED: Island = Island::js(
+    "return (el) => { let n = 0, sum = 0, updates = 0; const draw = () => { el.querySelector('output').textContent = n + ':' + sum + ':' + updates; };
+       el.innerHTML = '<output class=\"tally\"></output>'; draw();
+       return { update: () => { updates++; draw(); },
+         on: (d) => { n++; sum += d instanceof Uint8Array ? d.reduce((a, b) => a + b, 0) : d.v; draw(); },
+         state: () => ({ n, sum }),
+         call: (m, args) => { if (m === 'reset') { n = sum = 0; draw(); return 'done'; }
+           if (m === 'later') return Promise.resolve(args[0] * 2); throw new Error('no method ' + m); } }; };",
+);
+
+fn fed() -> View {
+    let port = use_island_port();
+    // Sent before the island mounted: it waits for it.
+    once({
+        let p = port.clone();
+        move || p.send(&aio::serde_json::json!({ "v": 1 }))
+    });
+    let (a, b) = (port.clone(), port.clone());
+    rsx! {
+        WebIsland::<Chart, ()> { island: FEED, props: Chart { series: vec![] }, port: port, "data-t": "feed" }
+        button { "data-t": "tick", onclick: move |_| a.send(&aio::serde_json::json!({ "v": 10 })), "tick" }
+        button { "data-t": "bytes", onclick: move |_| b.send_bytes(&[1, 2, 3, 250]), "bytes" }
+    }
+}
+
+#[test]
+fn a_port_hands_an_island_messages_and_bytes_and_never_touches_its_props() {
+    let mut ui = TestUi::new(fed);
+    ui.until_text("feed/css=.tally", "1:1:0");
+    ui.click("tick");
+    ui.until_text("feed/css=.tally", "2:11:0");
+    ui.click("bytes");
+    ui.until_text("feed/css=.tally", "3:267:0");
+    assert!(ui.failures().is_empty());
 }
 
 /// A version 2 code of "https://example.org/r/42", as python-qrcode drew it.

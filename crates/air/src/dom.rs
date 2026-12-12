@@ -60,6 +60,7 @@ pub(crate) mod op {
     pub const STYLE: u8 = 16;
     pub const MORPH: u8 = 17;
     pub const EVAL_END: u8 = 18;
+    pub const EVAL_BYTES: u8 = 19;
 }
 
 /// An event hole's handler: the page's event, and its flow (stop, prevent).
@@ -1827,6 +1828,21 @@ impl Eval {
         dom(|d| match d.evals.contains_key(&id) {
             true if d.server.is_some() => Ok(()),
             true => Ok(_ = d.op(op::EVAL_SEND).id(id).str(json)),
+            false => Err("the script's view ended".into()),
+        })
+    }
+
+    /// Hand the script bytes as they are (its `await aio.recv()` gives a
+    /// `Uint8Array`): no JSON, no base64. As [`send_json`](Self::send_json).
+    pub fn send_bytes(&self, bytes: &[u8]) -> Result<(), String> {
+        let id = self.held.id;
+        dom(|d| match d.evals.contains_key(&id) {
+            true if d.server.is_some() => Ok(()),
+            true => {
+                d.op(op::EVAL_BYTES).id(id).u32(bytes.len() as u32);
+                d.out.extend_from_slice(bytes);
+                Ok(())
+            }
             false => Err("the script's view ended".into()),
         })
     }

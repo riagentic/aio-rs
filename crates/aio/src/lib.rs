@@ -227,7 +227,7 @@ const _: () = assert!(BUILT_BY.len() <= 64, "aio drops a longer `ver`");
 /// one inline script (allowed by its hash) waits for the page's `mount`
 /// with the island's script, runs it as a `blob:` script of its own, and
 /// talks to the page by `postMessage` only: `mounted`, `event`, `error` out;
-/// `update` and `unmount` in.
+/// `update`, `on` and `unmount` in.
 #[doc(hidden)]
 pub const ISLAND_SANDBOX: &str = "let h = null, mount = null;
 const up = (m) => parent.postMessage(m, '*');
@@ -252,6 +252,8 @@ addEventListener('message', (e) => {
     document.head.appendChild(s);
   } else if (m.t === 'update' && h) {
     try { if (h.update) h.update(m.props); else { if (h.unmount) h.unmount(); go(m.props); } } catch (e) { up({ t: 'error', why: 'update() threw: ' + why(e) }); }
+  } else if (m.t === 'on' && h && h.on) {
+    try { h.on(m.data); } catch (e) { up({ t: 'error', why: 'on() threw: ' + why(e) }); }
   } else if (m.t === 'unmount' && h && h.unmount) {
     try { h.unmount(); } catch (e) {}
   }

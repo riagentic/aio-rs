@@ -13,6 +13,10 @@
 //! throws leaves the box as it was (its `loading`) and says which half
 //! failed in the app's log.
 //!
+//! A stream goes in by an [`IslandPort`], not by props: `port.send(&v)`
+//! and `port.send_bytes(&b)` reach the handle's `on(data)` (the JSON value,
+//! or a `Uint8Array`), one message each, nothing resent or compared.
+//!
 //! **Trust.** An island's script runs in the page itself: it shares the
 //! page's DOM and its wire to the app, so it acts with the app's rights
 //! (the page's policy still holds: no `eval`, no connection, no script from
@@ -96,6 +100,113 @@ impl Island {
     }
 }
 
+/// A channel into a mounted island, for what is no prop: a stream of
+/// ticks, frames, samples. Make one with [`use_island_port`], give it to
+/// the [`WebIsland`] (`port`), and send from a handler, an effect or a
+/// task of the view. Each message is handed to the `on(data)` of the
+/// handle the island's `mount` returned, in the order sent; props are not
+/// touched, and nothing is kept or compared. What is sent before the
+/// island mounted waits for it; an island that failed to load, or left
+/// the view, takes nothing.
+#[derive(Clone, Default)]
+pub struct IslandPort(Rc<RefCell<Port>>);
+
+/// One message of a port, as sent.
+enum Msg {
+    Json(String),
+    Bytes(Vec<u8>),
+}
+
+/// A port's island: still to mount (its messages wait), mounted, or gone.
+enum Port {
+    Waiting(Vec<Msg>),
+    Open(Eval),
+    Gone,
+}
+
+impl Default for Port {
+    fn default() -> Self {
+        Self::Waiting(vec![])
+    }
+}
+
+impl PartialEq for IslandPort {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl std::fmt::Debug for IslandPort {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("IslandPort")
+    }
+}
+
+impl IslandPort {
+    /// `v` as JSON to the island's `on(data)`: `data` is the parsed value.
+    pub fn send(&self, v: &impl Serialize) {
+        match serde_json::to_string(v) {
+            Ok(json) => self.put(Msg::Json(format!("[1,{json}]"))),
+            Err(e) => crate::warn!(cat: "ui", "[island] a message is no JSON: {e}"),
+        }
+    }
+
+    /// `bytes` as they are to the island's `on(data)`: `data` is a
+    /// `Uint8Array` of its own (no JSON, no base64).
+    pub fn send_bytes(&self, bytes: &[u8]) {
+        match &mut *self.0.borrow_mut() {
+            Port::Waiting(held) => held.push(Msg::Bytes(bytes.to_vec())),
+            Port::Open(ev) => _ = ev.send_bytes(bytes),
+            Port::Gone => {}
+        }
+    }
+
+    fn put(&self, m: Msg) {
+        match &mut *self.0.borrow_mut() {
+            Port::Waiting(held) => held.push(m),
+            Port::Open(ev) => deliver(ev, m),
+            Port::Gone => {}
+        }
+    }
+
+    /// A box starts mounting: what was sent so far waits for it.
+    fn wait(&self) {
+        let mut p = self.0.borrow_mut();
+        if !matches!(*p, Port::Waiting(_)) {
+            *p = Port::default();
+        }
+    }
+
+    /// The box mounted by `ev`: what waited goes in, in order.
+    fn open(&self, ev: &Eval) {
+        if let Port::Waiting(held) = std::mem::replace(&mut *self.0.borrow_mut(), Port::Open(ev.clone())) {
+            held.into_iter().for_each(|m| deliver(ev, m));
+        }
+    }
+
+    /// The box failed to mount, or left: what waited is dropped.
+    fn close(&self) {
+        *self.0.borrow_mut() = Port::Gone;
+    }
+
+    fn waiting(&self) -> bool {
+        matches!(*self.0.borrow(), Port::Waiting(_))
+    }
+}
+
+fn deliver(ev: &Eval, m: Msg) {
+    _ = match m {
+        Msg::Json(j) => ev.send_json(&j),
+        Msg::Bytes(b) => ev.send_bytes(&b),
+    };
+}
+
+/// A port for this view's island, kept while the view lives.
+#[track_caller]
+pub fn use_island_port() -> IslandPort {
+    once(IslandPort::default)
+}
+
 /// The islands' scripts already sent to this page (one view per page).
 #[derive(Clone, Default)]
 struct Sent(Rc<RefCell<HashSet<String>>>);
@@ -110,7 +221,8 @@ struct Shown {
 }
 
 /// A box drawn by `island`'s JS with `props` (sent as JSON; a change calls
-/// its `update`, a new script remounts it). `emit(v)` from the JS reaches
+/// its `update`, a new script remounts it). A stream goes in by `port`
+/// ([`IslandPort`]: the same one while the box lives). `emit(v)` from the JS reaches
 /// `onevent` as an `E`; one that doesn't parse as `E` is said in the log.
 /// `loading` shows until it mounted. `children` are the view's, inside the
 /// box: a script that only acts on its box (aio's `use=` actions: a tooltip,
@@ -120,6 +232,7 @@ pub fn WebIsland<P: Serialize + Clone + PartialEq + 'static, E: DeserializeOwned
     island: Prop<Island>,
     props: Prop<P>,
     #[props(default)] onevent: EventHandler<E>,
+    port: Option<IslandPort>,
     loading: Option<View>,
     #[props(default, into)] class: Prop<String>,
     #[props(extends = GlobalAttributes)] attributes: Vec<Attribute>,
@@ -138,8 +251,8 @@ pub fn WebIsland<P: Serialize + Clone + PartialEq + 'static, E: DeserializeOwned
         (island.key(), island)
     });
     let start = {
-        let (id, sent) = (id.clone(), sent.clone());
-        callback(move |()| mount(&sent, script.get_untracked(), &id, now.get_untracked(), ready, onevent))
+        let (id, sent, port) = (id.clone(), sent.clone(), port.clone());
+        callback(move |()| mount(&sent, script.get_untracked(), &id, now.get_untracked(), ready, onevent, port.clone()))
     };
     {
         let (id, shown) = (id.clone(), shown.clone());
@@ -155,7 +268,7 @@ pub fn WebIsland<P: Serialize + Clone + PartialEq + 'static, E: DeserializeOwned
                 }
                 Some(s) if s.props != now => {
                     // A message to the mounted script: no script per change.
-                    _ = s.ev.send_json(&now);
+                    _ = s.ev.send_json(&format!("[0,{now}]"));
                     s.props = now;
                 }
                 _ => {}
@@ -164,7 +277,12 @@ pub fn WebIsland<P: Serialize + Clone + PartialEq + 'static, E: DeserializeOwned
     }
     {
         let id = id.clone();
-        on_cleanup(move || ::air::exec(&unmount_js(&id)));
+        on_cleanup(move || {
+            if let Some(p) = &port {
+                p.close();
+            }
+            ::air::exec(&unmount_js(&id))
+        });
     }
     rsx! {
         div {
@@ -195,7 +313,11 @@ fn mount<E: DeserializeOwned + 'static>(
     props: String,
     ready: Signal<bool>,
     onevent: EventHandler<E>,
+    port: Option<IslandPort>,
 ) -> Shown {
+    if let Some(p) = &port {
+        p.wait();
+    }
     let js = match island.sandbox {
         true => sandbox_js(&island.module(), id, &props),
         false => {
@@ -207,7 +329,12 @@ fn mount<E: DeserializeOwned + 'static>(
     let task = spawn(async move {
         while let Ok(m) = heard.recv::<Value>().await {
             match m["t"].as_str() {
-                Some("mounted") => ready.set(true),
+                Some("mounted") => {
+                    if let Some(p) = &port {
+                        p.open(&heard);
+                    }
+                    ready.set(true)
+                }
                 Some("event") => match serde_json::from_value::<E>(m["v"].clone()) {
                     Ok(e) => onevent.call(e),
                     Err(e) => crate::warn!(
@@ -217,7 +344,13 @@ fn mount<E: DeserializeOwned + 'static>(
                         m["v"]
                     ),
                 },
-                _ => crate::warn!(cat: "ui", "[island] {}", m["why"].as_str().unwrap_or("failed")),
+                _ => {
+                    // It never mounted: nothing will take what waits.
+                    if let Some(p) = port.as_ref().filter(|p| p.waiting()) {
+                        p.close();
+                    }
+                    crate::warn!(cat: "ui", "[island] {}", m["why"].as_str().unwrap_or("failed"))
+                }
             }
         }
     });
@@ -231,12 +364,18 @@ const REG: &str = "const I = window.__aioIslands || (window.__aioIslands = { mod
 /// A script's error as text.
 const WHY: &str = "(e && e.stack || e)";
 
-/// Box `id`'s new props, each a message to the script that mounted it,
-/// to its `update`; with none, it is mounted again with them (aio actions:
-/// the cleanup, then the action anew). Ends with the box.
-const UPDATES: &str = "for (;;) { const p = await aio.recv(), h = I.live[ID]; if (!h) return;
-         try { if (h.update) h.update(p); else { if (h.unmount) h.unmount(); I.live[ID] = h.go(p); } }
-         catch (e) { aio.send({ t: 'error', why: 'update() threw: ' + (e && e.stack || e) }); } }";
+/// What the view sends box `id`, each a message to the script that
+/// mounted it: `[0, props]`, its new props, to its `update` (with none, it
+/// is mounted again with them: aio actions, the cleanup, then the action
+/// anew); `[1, value]` or bytes (a `Uint8Array`), a port's message, to its
+/// `on` (with none, said once). Ends with the box.
+const UPDATES: &str = "for (;;) { const m = await aio.recv(), h = I.live[ID]; if (!h) return;
+         const b = m instanceof Uint8Array, msg = b || m[0] === 1;
+         try {
+           if (!msg) { if (h.update) h.update(m[1]); else { if (h.unmount) h.unmount(); I.live[ID] = h.go(m[1]); } }
+           else if (h.on) h.on(b ? m : m[1]);
+           else if (!h.deaf) { h.deaf = true; aio.send({ t: 'error', why: 'it was sent a message, but its mount returned no on(data)' }); }
+         } catch (e) { aio.send({ t: 'error', why: (msg ? 'on()' : 'update()') + ' threw: ' + (e && e.stack || e) }); } }";
 
 /// Mount box `id` with `key`'s `mount` (loading it from `src` first when
 /// given), then say so, or which half failed. Its events go out on this
@@ -292,7 +431,7 @@ fn sandbox_js(src: &str, id: &str, props: &str) -> String {
          }};
          window.addEventListener('message', hear);
          f.addEventListener('load', () => to({{ t: 'mount', src: {src}, props: {props} }}), {{ once: true }});
-         I.live[ID] = {{ update: (p) => to({{ t: 'update', props: p }}),
+         I.live[ID] = {{ update: (p) => to({{ t: 'update', props: p }}), on: (d) => to({{ t: 'on', data: d }}),
            unmount: () => {{ to({{ t: 'unmount' }}); window.removeEventListener('message', hear); f.remove(); }} }};
          el.appendChild(f);
          {UPDATES}"

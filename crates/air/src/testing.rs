@@ -293,6 +293,10 @@ impl TestPage {
                     r.id();
                     r.str();
                 }
+                op::EVAL_BYTES => {
+                    r.id();
+                    r.p += r.u32() as usize;
+                }
                 op::EVAL_END => {
                     let id = r.id();
                     self.ended.push(id);

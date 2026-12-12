@@ -62,7 +62,7 @@ pub const REFUSED: &str = "document.addEventListener('securitypolicyviolation', 
 pub fn web(media: &str) -> String {
     format!(
         "default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval' \
-         'sha256-ByaE8OhSuVlfioCefIU3HhqNEy72dttF7hFp6HiJz7o='; style-src 'self' 'unsafe-inline'; \
+         'sha256-g1wfuPfrR4589lYvbEfvNfzcdxjTLdEgrmCr4/JCVR0='; style-src 'self' 'unsafe-inline'; \
          img-src {media}; media-src {media}; font-src 'self' data:; connect-src 'self'; \
          manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'"
     )

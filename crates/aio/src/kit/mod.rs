@@ -75,7 +75,7 @@ pub use forms::{Bind, FieldArray, FieldOf, Form, Problems, move_item, use_async_
 #[cfg(feature = "draw")]
 pub use heatmap::{Heatmap, Palette};
 pub use held::use_held;
-pub use island::{Island, WebIsland};
+pub use island::{Island, IslandPort, WebIsland, use_island_port};
 #[cfg(not(target_arch = "wasm32"))]
 pub use js_client::{JsCell, use_js_client};
 pub use json_schema::Said;

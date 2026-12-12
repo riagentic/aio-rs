@@ -425,6 +425,8 @@
         // a view's cleanup asks the page for its last work so), but what it
         // sends goes nowhere.
         case 18: { const id = nid(), e = evals.get(id); if (e) (e.aio.send = e.aio.sendBytes = () => {}), evals.delete(id); break }
+        // Bytes for a script (Eval::send_bytes): a copy of its own, the frame's buffer goes.
+        case 19: { const id = nid(), n = u32(), e = evals.get(id); p += n; if (e) e.put(b.slice(p - n, p)); break }
         default: throw new Error('air: unknown edit at ' + (p - 1))
       }
     }

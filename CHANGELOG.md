@@ -7,6 +7,16 @@ version may break things.
 
 ## [Unreleased]
 
+### Added
+
+- `aio::kit::IslandPort` (`use_island_port()`, `WebIsland { port }`): a
+  channel into a mounted island for what is no prop. `port.send(&v)` and
+  `port.send_bytes(&b)` reach the `on(data)` of the handle the island's
+  `mount` returned (the JSON value, or a `Uint8Array`), one message each,
+  in order: a message costs its own bytes on the wire and no `update`.
+  Sandboxed islands get them too. `air::Eval::send_bytes` carries the
+  bytes (a new edit, 19, in air's page).
+
 ### Changed
 
 - A keyed row whose item changed is still made anew, but its new view
