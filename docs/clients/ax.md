@@ -452,6 +452,8 @@ release crossed, what aio-rs gained that apps used to write themselves
 (the clipboard, a download, a client for an aio app, `[build.islands]`).
 `still done by hand` lists where this app has such code, on any release:
 the same findings as [`ax lint`'s `builtin` area](../testing/lint.md#builtin).
+The lists are each migration page's `## Retire` section
+([0.5 → 0.6](../migration/0.5-to-0.6.md#retire)).
 `--json`: `builtIn` and `byHand`.
 
 ```text

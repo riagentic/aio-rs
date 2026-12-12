@@ -1666,6 +1666,25 @@ fn a_bundler_in_build_css_is_a_hint() {
 }
 
 #[test]
+fn the_migration_pages_retire_sections_are_the_gains_ax_pin_prints() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/migration");
+    let mut pages: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+    pages.sort();
+    let mut listed = vec![];
+    for page in pages {
+        let text = std::fs::read_to_string(&page).unwrap();
+        let Some((_, retire)) = text.split_once("\n## Retire\n") else { continue };
+        let section = retire.split("\n## ").next().unwrap();
+        listed.extend(section.lines().filter_map(|l| l.strip_prefix("- **")).map(String::from));
+    }
+    let mut gains: Vec<String> =
+        builtin::GAINS.iter().flat_map(|(v, l)| l.iter().map(move |g| format!("{v}** {g}"))).collect();
+    listed.sort();
+    gains.sort();
+    assert_eq!(listed, gains, "docs/migration/*.md `## Retire` bullets (`- **<version>** …`) and lint::builtin::GAINS");
+}
+
+#[test]
 fn every_gain_names_what_this_aio_rs_has() {
     // Each `aio::…`/`aio_shell::…` path a gain or a fix names is in this release's API listings.
     let api: String = ["aio-rs", "aio-rs-shell"]

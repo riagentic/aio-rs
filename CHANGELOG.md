@@ -80,6 +80,9 @@ version may break things.
   `ureq`, a JS bundler in `[build] css`; and a warning for own update
   handover code beside `[app] port_of` (it ran twice)
   ([lint](docs/testing/lint.md#builtin)).
+- Each release's migration page ends in a `## Retire` section: the
+  workarounds it makes needless, the list `ax pin` prints. `scripts/docs-check`
+  fails a release page without one, and a test holds the pages to the list.
 - `ax lint` warns on `className` and `htmlFor` in `rsx!`: React's
   spelling, an attribute that does nothing.
 - `ax lint` hints on an app rule for a class the kit's look styles too

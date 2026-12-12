@@ -197,6 +197,12 @@ for page, pattern in CURRENT:
         if m.group(1) != VERSION:
             say(page, text.count("\n", 0, m.start()) + 1, f"{m.group(1)}: the workspace is {VERSION}")
 
+# Every release's migration page ends in what it makes needless (`ax pin`
+# prints it): "nothing told us we could delete it" keeps workarounds alive.
+for page in sorted((DOCS / "migration").glob("*-to-*.md")):
+    if not re.search(r"^## Retire$", page.read_text(), re.M):
+        say(page, 1, "no `## Retire` section (the workarounds this release makes needless, or `Nothing`)")
+
 for p in problems:
     print(p, file=sys.stderr)
 if problems:

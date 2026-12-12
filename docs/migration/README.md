@@ -1224,3 +1224,17 @@ below; the behaviors after them the compiler can't find.
 | `aio::update::Updates`, `UpdatesCalls` or `share` with `aio-shell = { .., default-features = false }` | add `features = ["updates"]` to aio-shell (it turns on aio-rs's `updates`, the cell's feature), or aio-rs's `updates` alone where no shell is used; ax turns it on by itself for an `[updates] url` |
 | `aio::http::painted(page, &paint)` | the same, and the painted `#main` is marked `data-aio-painted` and the splash hidden: a page script that waited for the splash to go sees it gone at once |
 | `ax status notes \| grep running` (text into a pipe) | `ax status notes --text \| grep running`, or `AIORT_OUTPUT=text`; or read the JSON (`\| jq`), as with aio's `am`. `dev`, `lint`, `agent`, `testgen`, `record`, `peer`, `snapshot`, `logs`, `help` and `version` stay text |
+
+## Retire
+
+Workarounds an app may still carry for what aio-rs has since built in:
+delete yours, use what replaces it. `ax pin` prints the entries of every
+release a move crosses, and `ax lint` (area `builtin`) finds most of them
+in the app's code.
+
+- **0.2.0** a page script for the clipboard (`navigator.clipboard.writeText`): `aio_shell::page::copy(text).await`
+- **0.2.0** a page script that closes the window (`window.close()`): `aio_shell::page::close()`
+- **0.2.0** `env!("CARGO_PKG_VERSION")` as the app's version: `aio::app_version!()`, the number `ax build` gave it
+- **0.4.0** an own client for a running aio app (its lock record, its socket): `aio::compat::AioPeer::find(app)`
+
+Later releases: the `## Retire` section of their own page.
