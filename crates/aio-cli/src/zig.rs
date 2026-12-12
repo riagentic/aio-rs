@@ -60,14 +60,16 @@ pub fn target(triple: &str) -> Option<&'static str> {
 
 /// The compiler arguments rustc and cc-rs give, as zig's `cc` takes them:
 /// their own target (`--target=arm64-apple-macosx`, `-target x`, `-arch x`)
-/// left out, zig's is given (pure).
+/// left out, zig's is given; a dylib's `-exported_symbols_list <file>`
+/// (rustc's, for a dependency that is also a `cdylib`) left out too: zig's
+/// linker refuses it, and that dylib is never shipped (pure).
 pub fn cc_args(args: &[OsString]) -> Vec<OsString> {
     let mut out = vec![];
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.to_str() {
-            Some("-target" | "-arch") => _ = it.next(),
-            Some(s) if s.starts_with("--target=") => {}
+            Some("-target" | "-arch" | "-exported_symbols_list" | "-Wl,-exported_symbols_list") => _ = it.next(),
+            Some(s) if s.starts_with("--target=") || s.starts_with("-Wl,-exported_symbols_list,") => {}
             _ => out.push(a.clone()),
         }
     }
@@ -225,6 +227,15 @@ mod tests {
         let given = a(&["--target=arm64-apple-macosx", "-O2", "-arch", "arm64", "-c", "x.c", "-target", "t", "-lm"]);
         assert_eq!(cc_args(&given), a(&["-O2", "-c", "x.c", "-lm"]));
         assert_eq!(cc_args(&a(&["-framework", "CoreFoundation"])), a(&["-framework", "CoreFoundation"]));
+        // A dependency that is a cdylib too: rustc links its dylib with an export list, each way cc gets it.
+        for list in [
+            &["-Wl,-exported_symbols_list", "-Wl,/t/list"][..],
+            &["-Wl,-exported_symbols_list,/t/list"],
+            &["-exported_symbols_list", "/t/list"],
+        ] {
+            let given = [&["-dynamiclib", "a.o"], list, &["-Wl,-dead_strip", "-o", "libx.dylib"]].concat();
+            assert_eq!(cc_args(&a(&given)), a(&["-dynamiclib", "a.o", "-Wl,-dead_strip", "-o", "libx.dylib"]));
+        }
         assert_eq!(target("aarch64-apple-darwin"), Some("aarch64-macos.11.0"));
         assert_eq!(target("x86_64-apple-darwin"), Some("x86_64-macos.11.0"));
         assert_eq!(target("x86_64-unknown-linux-gnu"), None);

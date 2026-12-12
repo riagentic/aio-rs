@@ -59,6 +59,9 @@ version may break things.
   those boxes do not cut: a click on a fixed dialog inside a short
   `overflow: hidden` root failed as "cut off from view". Only the boxes
   that contain it count now.
+- A macOS build from Linux or Windows failed to link when a dependency
+  is also a `cdylib` (`unsupported linker arg: -exported_symbols_list`):
+  the export list of that dylib, which is never shipped, is left out.
 - `ax record` of a range holding a time-travel move that changed the state
   (an undo, redo, go-to or a load) still wrote its state assertion as exact:
   the test makes the calls again but skips the move, so that assertion could
