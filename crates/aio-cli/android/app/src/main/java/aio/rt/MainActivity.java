@@ -503,6 +503,8 @@ public final class MainActivity extends Activity {
         if (i != null && Intent.ACTION_VIEW.equals(i.getAction()) && i.getDataString() != null) {
             Host.link(i.getDataString());
         }
+        // A tapped notification: the library goes to its route.
+        Host.opened(i);
     }
 
     /** A link while the app runs: singleTask brings this activity forward. */
@@ -526,6 +528,8 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        // What the library asked for (Host.request).
+        if (Host.permissionsResult(code, results)) return;
         if (code != MEDIA || pendingMedia == null) return;
         PermissionRequest r = pendingMedia;
         pendingMedia = null;
@@ -573,6 +577,8 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
+        // An activity the library started for its result (Host.startFor).
+        if (Host.activityResult(code, result, data)) return;
         List<Uri> uris = new ArrayList<>();
         if (result == RESULT_OK && data != null) {
             if (data.getClipData() != null) {

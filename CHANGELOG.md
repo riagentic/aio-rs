@@ -114,6 +114,17 @@ version may break things.
   (`-----BEGIN PRIVATE KEY-----`), as PKCS#8 without its public key (as openssl
   writes it) and as a JWK, beside the base64 PKCS#8 `ax keygen` writes;
   a file that is none of them is told the forms.
+- Android: `aio_shell::intent` reaches other apps and system services
+  with no template file replaced: `start(&Intent)` starts another app's
+  activity and gives its result (typed extras; another app's own
+  `Parcelable` as raw parcel bytes), `request_permissions` asks for a
+  dangerous permission at run time, `query` reads a content provider.
+  `[build.android] permissions` and `queries` declare what the APK needs.
+  Off Android each call answers `Unsupported`.
+- Android: what a cell tells (`cx.tell(Tell::notify(..))`) is shown as the
+  phone's notification; a tap brings the app forward and goes to its
+  route. Android 13 and later needs `[build.android] permissions =
+  ["android.permission.POST_NOTIFICATIONS"]`.
 - `aio::kit::QrScanner { torch, haptic }`: the camera's light for a code
   on a dark screen (where the camera has one), and a short vibration on
   each code read.

@@ -83,6 +83,8 @@ biometric = true
 color_scheme = "light"
 universal = true
 strict = true
+permissions = ["android.permission.VIBRATE"]
+queries = ["org.example.vault"]
 [build.macos]
 bundle_id = "org.example.lit"
 host = "-p 2222 me@mac"

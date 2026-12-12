@@ -163,6 +163,8 @@ camera = false
 microphone = false
 biometric = false
 color_scheme = "system"
+permissions = []
+queries = []
 
 [log]
 level = "info"
@@ -648,6 +650,8 @@ aio.toml`, and its next build takes it.
 | `microphone` | bool | `false` | The page may ask for the microphone: the APK declares it (`RECORD_AUDIO`, and `MODIFY_AUDIO_SETTINGS`, which the WebView records with) and Android asks once. Off: refused. |
 | `biometric` | bool | `false` | `aio::secrets::set_biometric` may ask for the user's fingerprint or face: the APK declares it (`USE_BIOMETRIC`). Off: refused ([keychain](../auth/keychain.md)). |
 | `color_scheme` | `system`, `light`, `dark` | `"system"` | Light or dark whatever the phone's setting; `system`: the phone's. |
+| `permissions` | full names | `[]` | More permissions the APK declares (`"android.permission.POST_NOTIFICATIONS"`, `"android.permission.VIBRATE"`, another app's `"com.example.vault.ACCESS"`): a `<uses-permission>` each. A dangerous one is asked at run time: `aio_shell::intent::request_permissions`. |
+| `queries` | package names | `[]` | Other apps this one must see (Android 11's package visibility): a `<queries><package>` each, so `aio_shell::intent::start` finds the app an intent names. |
 
 ### [build.macos]
 

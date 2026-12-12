@@ -329,7 +329,9 @@ pub fn splash_files(
 /// filter per scheme, the app's (`[app] schemes`) and Android's own (a link
 /// reaches the copy that is open), USB host (optional) with the devices of
 /// `[capabilities] usb` (`usb`: plugging one in offers the app, which may
-/// then use it), and the theme that fixes light or dark (`splashed`: the
+/// then use it), the app's own permissions and the packages it must see
+/// (`permissions`, `queries`: each once, a permission declared above not
+/// again), and the theme that fixes light or dark (`splashed`: the
 /// splash's).
 fn manifest_parts(cfg: &AndroidBuild, app: &[String], splashed: bool, usb: &[String]) -> [(&'static str, String); 6] {
     let camera = if cfg.camera {
@@ -377,8 +379,25 @@ fn manifest_parts(cfg: &AndroidBuild, app: &[String], splashed: bool, usb: &[Str
         .chain([plugged.to_string()])
         .collect();
     let theme = if splashed { SPLASH_THEME } else { system_theme(cfg.color_scheme) };
+    fn once(names: &[String]) -> Vec<&String> {
+        let mut all: Vec<&String> = names.iter().collect();
+        all.sort();
+        all.dedup();
+        all
+    }
+    let declared = format!("{camera}{microphone}{biometric}");
+    let permissions: String = once(&cfg.permissions)
+        .into_iter()
+        .filter(|p| *p != "android.permission.INTERNET" && !declared.contains(&format!("\"{p}\"")))
+        .map(|p| format!("\n  <uses-permission android:name=\"{p}\" />"))
+        .collect();
+    let packages: String =
+        once(&cfg.queries).into_iter().map(|p| format!("\n    <package android:name=\"{p}\" />")).collect();
+    let queries = if packages.is_empty() { String::new() } else { format!("\n  <queries>{packages}\n  </queries>") };
     [
-        ("{{CAMERA}}", format!("{camera}{microphone}")),
+        // In the template's first slot: an app's own manifest (`android/`) from
+        // an older template takes them too.
+        ("{{CAMERA}}", format!("{camera}{microphone}{permissions}{queries}")),
         ("{{BIOMETRIC}}", biometric.into()),
         ("{{USB}}", host.into()),
         ("{{LAUNCH_MODE}}", mode.into()),
@@ -947,6 +966,15 @@ pub fn activity_losses(own: &str, splash: bool) -> Vec<String> {
     if splash && !own.contains("aio-splash.json") {
         lost("splash", "[build.splash] is not shown");
     }
+    if !own.contains("Host.activityResult") || !own.contains("Host.permissionsResult") {
+        lost(
+            "hand-over of results to the library",
+            "aio_shell::intent::start and request_permissions never get their answer",
+        );
+    }
+    if !own.contains("Host.opened") {
+        lost("notification taps", "a tapped notification brings the app forward but does not go to its route");
+    }
     out
 }
 
@@ -1499,7 +1527,8 @@ mod tests {
             .lines()
             .filter_map(|l| l.trim().strip_prefix("public static native ")?.split(['(', ' ']).nth(1))
             .collect();
-        assert_eq!(calls, ["start", "connect", "fromPage", "back", "link", "allows", "answer", "usbChanged", "stop"]);
+        let all = ["start", "connect", "fromPage", "back", "link", "allows", "answer", "result", "usbChanged", "stop"];
+        assert_eq!(calls, all);
         for c in calls {
             assert!(natives.contains(&format!("fn Java_aio_rt_Host_{c}<")), "{c} has no entry point");
         }
@@ -1520,6 +1549,36 @@ mod tests {
         // And each Java method the library calls is there, its signature the one called.
         assert!(natives.contains("\"usbList\", \"()Ljava/lang/String;\"") && host.contains("static String usbList()"));
         assert!(natives.contains("\"usbOpen\", \"(I)I\"") && host.contains("static int usbOpen(int id)"));
+        for (called, java) in [
+            ("\"startFor\", \"(JLjava/lang/String;)Z\"", "static boolean startFor(long id, String json)"),
+            ("\"request\", \"(J[Ljava/lang/String;)Z\"", "static boolean request(long id, String[] permissions)"),
+            ("\"query\", sig", "static String query(String uri, String[] columns)"),
+            (
+                "\"notice\", sig",
+                "static void notice(String title, String body, String tag, boolean silent, String route)",
+            ),
+            (
+                "(Ljava/lang/String;[Ljava/lang/String;)Ljava/lang/String;",
+                "public static native void result(long id, int code, String json);",
+            ),
+            (
+                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;)V",
+                "static final int FAILED = Integer.MIN_VALUE;",
+            ),
+        ] {
+            assert!(natives.contains(called) && host.contains(java), "{called} / {java}");
+        }
+        assert!(
+            natives.contains("const FAILED: i32 = i32::MIN;")
+                && natives.contains("const ROUTE: &str = \"aio-route:\";")
+        );
+        // The activity hands results, permission answers and its intents to the library's side.
+        for hand in
+            ["Host.activityResult(code, result, data)", "Host.permissionsResult(code, results)", "Host.opened(i)"]
+        {
+            assert!(activity.contains(hand), "{hand}");
+        }
+        assert!(host.contains("link(\"aio-route:\" + "));
     }
 
     /// The body of the Java method that starts at `head`, to its closing brace.
@@ -1571,6 +1630,27 @@ mod tests {
             assert!(all.contains(&format!("<uses-permission android:name=\"android.permission.{p}\" />")), "{all}");
         }
         assert!(all.contains("android:name=\"android.hardware.microphone\" android:required=\"false\""));
+        // The app's own permissions and the packages it must see: each once,
+        // one the build declares itself not twice.
+        let own = manifest(&AndroidBuild {
+            camera: true,
+            permissions: vec![
+                "com.example.vault.ACCESS".into(),
+                "android.permission.CAMERA".into(),
+                "android.permission.VIBRATE".into(),
+                "android.permission.VIBRATE".into(),
+                "android.permission.INTERNET".into(),
+            ],
+            queries: vec!["com.example.vault".into()],
+            ..Default::default()
+        });
+        for p in ["com.example.vault.ACCESS", "android.permission.VIBRATE", "android.permission.CAMERA"] {
+            assert_eq!(own.matches(&format!("<uses-permission android:name=\"{p}\" />")).count(), 1, "{p}: {own}");
+        }
+        assert_eq!(own.matches("android.permission.INTERNET").count(), 1);
+        assert!(own.contains("<queries>\n    <package android:name=\"com.example.vault\" />\n  </queries>"), "{own}");
+        assert!(own.find("<queries>").unwrap() < own.find("<application").unwrap(), "a child of <manifest>");
+        assert!(!none.contains("<queries>"));
         let mic = manifest(&AndroidBuild { microphone: true, ..Default::default() });
         assert!(mic.contains("RECORD_AUDIO") && !mic.contains("CAMERA"), "the microphone alone: {mic}");
         assert!(all.contains("@android:style/Theme.DeviceDefault\""), "dark whatever the phone says");
@@ -1985,9 +2065,9 @@ mod tests {
         assert!(activity_losses(java, true).is_empty(), "the template itself lacks nothing");
         let old = "frame.setOnApplyWindowInsetsListener((v, i) -> i.getInsets(WindowInsets.Type.ime()));";
         let lost = activity_losses(old, true);
-        assert_eq!(lost.len(), 4, "{lost:?}");
+        assert_eq!(lost.len(), 6, "{lost:?}");
         assert!(lost[0].contains("Android 10") && lost[1].contains("Back") && lost[2].contains("renderer"));
-        assert!(lost[3].contains("splash"));
+        assert!(lost[3].contains("splash") && lost[4].contains("intent::start") && lost[5].contains("notification"));
         assert!(activity_losses("", false)[0].contains("insets frame"));
     }
 

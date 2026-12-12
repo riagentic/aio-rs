@@ -1314,6 +1314,18 @@ pub struct AndroidBuild {
     /// does, fails the build instead of warning.
     #[serde(default)]
     pub strict: bool,
+    /// More permissions the APK declares, by full name
+    /// (`"android.permission.POST_NOTIFICATIONS"`, another app's
+    /// `"com.example.vault.ACCESS"`): a `<uses-permission>` each. A
+    /// dangerous one is asked at run time
+    /// (`aio_shell::intent::request_permissions`).
+    #[serde(default)]
+    pub permissions: Vec<String>,
+    /// Other apps this one must see (Android 11's package visibility), by
+    /// package name: a `<queries><package>` each, so an intent to that
+    /// package finds it (`aio_shell::intent::start`).
+    #[serde(default)]
+    pub queries: Vec<String>,
 }
 
 /// `[build.android] color_scheme`.
@@ -2170,6 +2182,14 @@ impl Config {
                 "aio.toml: [build.android] application_id {id:?} is not an Android package name: two or more \
                  dot-separated segments, each starting with a letter (com.example.notes)"
             ));
+        }
+        let a = &c.build.android;
+        for (key, names) in [("permissions", &a.permissions), ("queries", &a.queries)] {
+            if let Some(n) = names.iter().find(|n| !application_id_ok(n)) {
+                return Err(format!(
+                    "aio.toml: [build.android] {key}: {n:?} is not a full Android name: dot-separated segments of                      letters, digits and _, each starting with a letter (android.permission.VIBRATE, com.example.vault)"
+                ));
+            }
         }
         if let Some(why) = c.app.schemes.iter().find_map(|s| scheme_refused(s)) {
             return Err(format!("aio.toml: [app] schemes: {why}"));

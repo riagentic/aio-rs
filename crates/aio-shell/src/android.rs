@@ -5,6 +5,7 @@
 //!
 //! An app's library says what it is with [`android_app!`](crate::android_app);
 //! `ax build <app> --android` makes the APKs.
+pub use crate::intent::{ActivityResult, Extra, Intent, query, request_permissions, start as activity_for_result};
 use crate::{Window, page_with};
 use aio::ui::View;
 use base64::Engine;
@@ -44,12 +45,18 @@ struct Host {
     permissions: &'static [&'static str],
     /// The system picker's questions still open, by id.
     asking: Mutex<Vec<(u64, tokio::sync::oneshot::Sender<Answer>)>>,
+    /// Activities started for a result and permissions asked, by id: each
+    /// waits for its code and what came with it ([`result`]).
+    waiting: Mutex<Vec<(u64, tokio::sync::oneshot::Sender<Came>)>>,
     dirs: aio::paths::AppDirs,
 }
 
 /// The system picker's answer: each document's name and descriptor (none:
 /// cancelled), or why it failed.
 type Answer = Result<Vec<(String, std::os::fd::OwnedFd)>, String>;
+
+/// What an activity gave back: its code and what came with it.
+type Came = (i32, Option<String>);
 
 static HOST: OnceLock<Host> = OnceLock::new();
 
@@ -109,13 +116,149 @@ pub fn start(env: &mut JNIEnv, class: &JClass, files: &JString, app: &App) -> Re
         to_view: Mutex::new(None),
         permissions: app.window.permissions,
         asking: Mutex::new(vec![]),
+        waiting: Mutex::new(vec![]),
         dirs,
     };
     eprintln!("INFO  [aio] {} started on Android", cfg.app.id);
     let page = HOST.get_or_init(|| host).page.clone();
     _ = aio::KEYSTORE.set(aio::Keystore { seal: |b, d| keystore("seal", b, d), open: |b, d| keystore("open", b, d) });
     _ = aio::USB_HOST.set(aio::UsbHost { list: usb_list, open: usb_open });
+    // What cells tell (`cx.tell`): a notice is the phone's notification.
+    aio::tell::show_with(tell);
     Ok(page)
+}
+
+/// Show what a cell told: a notification (`aio.rt.Host.notice`; a tap
+/// brings the app forward and goes to its route). An icon is the
+/// desktop's: nothing here. What can't be shown is said in the log.
+fn tell(t: &aio::tell::Tell) {
+    let aio::tell::Tell::Notify { title, body, tag, silent, route } = t else { return };
+    let shown = host_call(|env, class| {
+        let null = jni::objects::JObject::null();
+        let (title, body) = (env.new_string(title)?, env.new_string(body)?);
+        let tag = tag.as_ref().map(|t| env.new_string(t)).transpose()?;
+        let route = route.as_ref().map(|r| env.new_string(r)).transpose()?;
+        let args = [
+            (&title).into(),
+            (&body).into(),
+            tag.as_ref().map_or(JValue::Object(&null), Into::into),
+            JValue::Bool((*silent).into()),
+            route.as_ref().map_or(JValue::Object(&null), Into::into),
+        ];
+        let sig = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;)V";
+        env.call_static_method(class, "notice", sig, &args)?.v()
+    });
+    if let Err(e) = shown {
+        eprintln!("WARN  [aio-shell] notify: {e}");
+    }
+}
+
+/// A link Android hands the app that is a notice's route ([`tell`]), not a URL.
+const ROUTE: &str = "aio-route:";
+
+/// One more wait for the activity's answer ([`result`]): its id and its end.
+fn wait() -> std::io::Result<(u64, tokio::sync::oneshot::Receiver<Came>)> {
+    let h = HOST.get().ok_or_else(|| std::io::Error::other("the app has not started"))?;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    h.waiting.lock().unwrap_or_else(|e| e.into_inner()).push((id, tx));
+    Ok((id, rx))
+}
+
+/// The wait `id` is over, unanswered (the ask never left).
+fn unwait(id: u64) {
+    if let Some(h) = HOST.get() {
+        h.waiting.lock().unwrap_or_else(|e| e.into_inner()).retain(|(k, _)| *k != id);
+    }
+}
+
+/// `intent::start` on Android: `aio.rt.Host.startFor`, answered through
+/// the activity's `onActivityResult`.
+pub(crate) async fn start_for(intent: &crate::intent::Intent) -> std::io::Result<crate::intent::ActivityResult> {
+    let (id, answer) = wait()?;
+    let said = intent.to_json().to_string();
+    let asked = host_call(|env, class| {
+        let said = env.new_string(&said)?;
+        env.call_static_method(class, "startFor", "(JLjava/lang/String;)Z", &[JValue::Long(id as i64), (&said).into()])?
+            .z()
+    });
+    match asked {
+        Ok(true) => {}
+        Ok(false) => {
+            unwait(id);
+            return Err(std::io::Error::other("no window to start an activity from"));
+        }
+        Err(e) => {
+            unwait(id);
+            return Err(e);
+        }
+    }
+    let (code, said) = answer.await.map_err(std::io::Error::other)?;
+    // The activity's own failure (no app takes the intent, a bad one).
+    if code == FAILED {
+        return Err(std::io::Error::new(std::io::ErrorKind::NotFound, said.unwrap_or_default()));
+    }
+    crate::intent::ActivityResult::from_json(code, said.as_deref())
+}
+
+/// The code `aio.rt.Host.result` gives for an activity that never started:
+/// what came with it is why.
+const FAILED: i32 = i32::MIN;
+
+/// `intent::request_permissions` on Android: `aio.rt.Host.request`,
+/// answered through the activity's `onRequestPermissionsResult` (1: all
+/// granted).
+pub(crate) async fn request(permissions: &[&str]) -> std::io::Result<bool> {
+    let (id, answer) = wait()?;
+    let asked = host_call(|env, class| {
+        let all = env.new_object_array(permissions.len() as i32, "java/lang/String", jni::objects::JObject::null())?;
+        for (i, p) in permissions.iter().enumerate() {
+            let p = env.new_string(p)?;
+            env.set_object_array_element(&all, i as i32, p)?;
+        }
+        env.call_static_method(class, "request", "(J[Ljava/lang/String;)Z", &[JValue::Long(id as i64), (&all).into()])?
+            .z()
+    });
+    match asked {
+        Ok(true) => Ok(answer.await.map_err(std::io::Error::other)?.0 == 1),
+        Ok(false) => {
+            unwait(id);
+            Err(std::io::Error::other("no window to ask a permission in"))
+        }
+        Err(e) => {
+            unwait(id);
+            Err(e)
+        }
+    }
+}
+
+/// `intent::query` on Android: `aio.rt.Host.query`'s JSON rows.
+pub(crate) fn query_rows(uri: &str, columns: &[&str]) -> std::io::Result<Vec<Vec<Option<String>>>> {
+    let said: String = host_call(|env, class| {
+        let uri = env.new_string(uri)?;
+        let cols = env.new_object_array(columns.len() as i32, "java/lang/String", jni::objects::JObject::null())?;
+        for (i, c) in columns.iter().enumerate() {
+            let c = env.new_string(c)?;
+            env.set_object_array_element(&cols, i as i32, c)?;
+        }
+        let sig = "(Ljava/lang/String;[Ljava/lang/String;)Ljava/lang/String;";
+        let got = env.call_static_method(class, "query", sig, &[(&uri).into(), (&cols).into()])?.l()?;
+        Ok(env.get_string(&JString::from(got))?.into())
+    })?;
+    crate::intent::rows_of(&said)
+}
+
+/// An activity started for its result answered, or a permission was
+/// decided (`aio.rt.Host.result`): `code` and what came with it (none: null).
+pub fn result(env: &mut JNIEnv, id: i64, code: i32, said: &JString) {
+    let said = if said.is_null() { None } else { env.get_string(said).ok().map(String::from) };
+    let Some(h) = HOST.get() else { return };
+    let mut all = h.waiting.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(i) = all.iter().position(|(k, _)| *k == id as u64) {
+        _ = all.swap_remove(i).1.send((code, said));
+    }
 }
 
 /// `aio::hw`'s devices: `aio.rt.Host.usbList`'s JSON.
@@ -306,8 +449,11 @@ pub fn back() {
 /// The app was opened with a link (`aio.rt.Host.link`: `[build.android]
 /// schemes`), cold or while it runs.
 pub fn link(env: &mut JNIEnv, url: &JString) {
-    if let Ok(url) = env.get_string(url) {
-        aio::ui::open_link(&String::from(url));
+    let Ok(url) = env.get_string(url).map(String::from) else { return };
+    match url.strip_prefix(ROUTE) {
+        // A tapped notice: its route, as a click on the desktop's.
+        Some(route) => crate::desktop::deliver(crate::desktop::Ask::Go(route.into())),
+        None => aio::ui::open_link(&url),
     }
 }
 
@@ -540,6 +686,17 @@ macro_rules! android_app {
             error: $crate::android::jni::objects::JString<'l>,
         ) {
             $crate::android::answer(&mut env, id, &names, &fds, &error)
+        }
+
+        #[unsafe(no_mangle)]
+        pub extern "system" fn Java_aio_rt_Host_result<'l>(
+            mut env: $crate::android::jni::JNIEnv<'l>,
+            _: $crate::android::jni::objects::JClass<'l>,
+            id: $crate::android::jni::sys::jlong,
+            code: $crate::android::jni::sys::jint,
+            said: $crate::android::jni::objects::JString<'l>,
+        ) {
+            $crate::android::result(&mut env, id, code, &said)
         }
 
         #[unsafe(no_mangle)]
