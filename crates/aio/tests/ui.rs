@@ -1286,3 +1286,29 @@ fn the_page_keeps_the_pointers_defaults_an_element_names_and_captures_its_press(
     assert_eq!(MOVES.load(SeqCst) - moves, 4, "the move onto it, and those out of it too");
     assert_eq!(UPS.load(SeqCst) - ups, 1, "and so does the release");
 }
+
+/// A dialog fixed in the window, written inside a short root that cuts
+/// off what overflows it.
+fn fixed_dialog() -> View {
+    let n = signal(|| 0);
+    rsx! {
+        div { style: "height: 100px; overflow: hidden",
+            div { style: "position: fixed; top: 300px; left: 20px",
+                button { "data-t": "ok", onclick: move |_| n += 1, "OK" }
+            }
+            div { style: "position: relative; height: 50px; overflow: clip",
+                button { "data-t": "cut", style: "position: absolute; top: 80px", "Cut off" }
+            }
+        }
+        p { "data-t": "n", "{n}" }
+    }
+}
+
+#[test]
+fn a_click_reaches_a_fixed_dialog_whatever_overflow_the_boxes_around_it_cut() {
+    let mut ui = TestUi::new(fixed_dialog);
+    ui.click("ok");
+    assert_eq!(ui.text("n"), "1", "a fixed box is the window's: no ancestor's overflow cuts it");
+    let why = fails(|| ui.click("cut"));
+    assert!(why.contains("is cut off from view"), "its positioned ancestor still cuts an absolute box: {why}");
+}

@@ -597,8 +597,16 @@
       const shows = () => {
         const r = el.getBoundingClientRect();
         let v = [Math.max(r.left, 0), Math.max(r.top, 0), Math.min(r.right, innerWidth), Math.min(r.bottom, innerHeight)];
+        // A box cuts only what it contains: a `fixed` box is the window's
+        // (or a transformed ancestor's), an `absolute` one its nearest
+        // positioned ancestor's, whatever overflows in between.
+        let pos = getComputedStyle(el).position;
         for (let a = el.parentElement; a; a = a.parentElement) {
           const s = getComputedStyle(a);
+          const holdsFixed = s.transform !== "none" || s.perspective !== "none" || s.filter !== "none" || s.containerType !== "normal"
+            || /paint|layout|strict|content/.test(s.contain) || /transform|perspective|filter/.test(s.willChange);
+          if (pos === "fixed" ? !holdsFixed : pos === "absolute" && s.position === "static" && !holdsFixed) continue;
+          pos = s.position;
           if (s.overflowX === "visible" && s.overflowY === "visible") continue;
           const c = a.getBoundingClientRect();
           v = [Math.max(v[0], c.left), Math.max(v[1], c.top), Math.min(v[2], c.right), Math.min(v[3], c.bottom)];

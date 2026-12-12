@@ -9,6 +9,11 @@ version may break things.
 
 ### Fixed
 
+- `TestUi` (and `ax trigger`) counted the overflow of every box around an
+  element against it, also for a `position: fixed` or `absolute` one that
+  those boxes do not cut: a click on a fixed dialog inside a short
+  `overflow: hidden` root failed as "cut off from view". Only the boxes
+  that contain it count now.
 - `ax record` of a range holding a time-travel move that changed the state
   (an undo, redo, go-to or a load) still wrote its state assertion as exact:
   the test makes the calls again but skips the move, so that assertion could
