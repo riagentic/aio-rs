@@ -279,6 +279,9 @@ version may break things.
 - A release web page whose Rust panicked shows a plain "Something went
   wrong" bar with a Reload button, where it showed a dead page
   (`window.__aioCrashed` replaces it).
+- Two more dev tripwires in the page's audit, as aio has them: a control
+  left showing what its view does not hold (`control drift`), and a dark
+  OS with a page still light under the kit's light text.
 - `aio::use_css!("assets/style.css")`: the page's CSS by convention, the
   scheme and aio's CSS taken from `[ui]` in `aio.toml`.
 - `e.prevent_default()` works where the page waits for the handler: a

@@ -27,6 +27,82 @@ pub(crate) fn contrast(all: &Value) -> Vec<String> {
     judged.collect()
 }
 
+/// The page's dev tripwires, read in one go (an expression; aio's
+/// `control-drift` and `dark-os-light-page`, observe-only):
+/// - `drift`: each control whose `value` or `checked` the view holds
+///   (`page.js` keeps what it last wrote) that shows something else a
+///   second after it was last typed into or changed: its handler stored
+///   nothing, so the screen differs from the state.
+/// - `dark`: on a dark OS, the kit's ink (`--aio-text`) and the page's
+///   backgrounds from the app's root down to the canvas, as RGBA.
+#[doc(hidden)]
+pub const TRIPWIRES: &str = "(() => { \
+  if (!window.__aioTyped) { \
+    const mark = (e) => { e.target.__aioTyped = performance.now(); const a = window.__aioAudit; if (a) (a.dirty = true), (a.changed = e.target.__aioTyped) }; \
+    document.addEventListener('input', mark, true); document.addEventListener('change', mark, true); window.__aioTyped = true; \
+  } \
+  const now = performance.now(), drift = []; \
+  const name = (e) => { const t = e.tagName.toLowerCase(); \
+    for (const a of ['data-t', 'id', 'name', 'aria-label', 'placeholder']) { const v = e.getAttribute(a); if (v) return '<' + t + ' ' + a + '=\"' + v + '\">' } \
+    return '<' + t + '>' }; \
+  for (const e of document.querySelectorAll('input, textarea, select')) { \
+    if (e.__aioTyped === undefined || now - e.__aioTyped < 1000) continue; \
+    if (('__airValue' in e && e.value !== e.__airValue) || ('__airChecked' in e && e.checked !== e.__airChecked)) drift.push(name(e)); \
+  } \
+  let dark = null; \
+  if (matchMedia('(prefers-color-scheme: dark)').matches) { \
+    const x = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); \
+    const rgba = (c) => { if (!c || !x) return null; x.fillStyle = '#010203'; x.fillStyle = c; \
+      if (x.fillStyle === '#010203' && c !== '#010203') return null; \
+      x.clearRect(0, 0, 1, 1); x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data] }; \
+    const html = document.documentElement, root = document.querySelector('#main [data-theme]') || html, cs = getComputedStyle(root); \
+    const at = [root, document.getElementById('main'), document.body, html].filter((e, i, all) => e && all.indexOf(e) === i); \
+    dark = { ink: rgba(cs.getPropertyValue('--aio-ui-ink').trim() || cs.getPropertyValue('--aio-text').trim()), \
+      layers: at.map((e) => rgba(getComputedStyle(e).backgroundColor)), canvas: /\\bdark\\b/.test(getComputedStyle(html).colorScheme) }; \
+  } \
+  return { drift, dark }; \
+})()";
+
+/// What [`TRIPWIRES`] found, as a dev build says it (pure): a control
+/// that drifted from its view's value, and a dark OS whose page stayed
+/// light under the kit's light ink (unreadable).
+#[doc(hidden)]
+pub fn tripwires(v: &Value) -> Vec<String> {
+    let drift = v["drift"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|e| {
+        format!(
+            "control drift: {e} shows what its view does not hold: the handler stored nothing (a refusal, or a \
+             store the views can't see). Store what was typed, or drop `value`/`checked` so the control is the page's"
+        )
+    });
+    let dark = dark_os_light_page(&v["dark"]).then(|| {
+        "dark OS, light page: the --aio-* tokens went dark with the OS (light text) but the page's background is \
+         still light, so the kit's text can't be read. Let aio paint the page (`style { {aio::use_css!(\"assets/\
+         style.css\")} }`, or `aio::ui::page_css`), or paint it yourself for dark (`:root { color-scheme: light \
+         dark }` and a dark `background`)"
+            .to_string()
+    });
+    drift.chain(dark).collect()
+}
+
+/// Is `dark` ([`TRIPWIRES`]' reading on a dark OS) light ink over a light
+/// page? The layers from the app's root down, then the canvas (dark only
+/// when the root's `color-scheme` lets it be). What can't be read (a
+/// colour the page couldn't resolve) is no finding.
+fn dark_os_light_page(dark: &Value) -> bool {
+    let rgba = |v: &Value| -> Option<Rgba> {
+        let c: Vec<f32> = v.as_array()?.iter().filter_map(|n| Some(n.as_f64()? as f32 / 255.0)).collect();
+        Some([*c.first()?, *c.get(1)?, *c.get(2)?, *c.get(3)?])
+    };
+    let lum = |c: Rgba| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    let Some(ink) = rgba(&dark["ink"]).filter(|c| c[3] > 0.05) else { return false };
+    let Some(layers) = dark["layers"].as_array().and_then(|l| l.iter().map(rgba).collect::<Option<Vec<_>>>()) else {
+        return false;
+    };
+    let canvas = if dark["canvas"] == true { [0.07, 0.07, 0.07, 1.0] } else { [1.0, 1.0, 1.0, 1.0] };
+    let page = layers.into_iter().rev().fold(canvas, |under, l| over(l, under));
+    lum(ink) > 0.5 && lum(page) > 0.5
+}
+
 /// The page's findings now, `None` when there is nothing new to read: the
 /// a11y rules', then the contrast ones'. The reader goes into the page once
 /// (a 35 KB script: compiled and run each second, it cost a busy page a
@@ -36,11 +112,12 @@ async fn findings() -> Option<Vec<String>> {
     use crate::ui::EvalExt;
     let mut v: Value = crate::ui::eval(TICK).join().await.ok()?;
     if v == 0 {
-        let install = INSTALL.replacen("READER", crate::ui::SURFACE_JS, 1);
+        let install = INSTALL.replacen("READER", crate::ui::SURFACE_JS, 1).replacen("TRIPWIRES", TRIPWIRES, 1);
         v = crate::ui::eval(&install).join().await.ok()?;
     }
     let a11y = v[0].as_array()?.iter().filter_map(Value::as_str).map(|f| format!("accessibility: {f}"));
-    Some(a11y.chain(contrast(&v[1]).into_iter().map(|f| format!("text a person can't read: {f}"))).collect())
+    let unread = contrast(&v[1]).into_iter().map(|f| format!("text a person can't read: {f}"));
+    Some(a11y.chain(unread).chain(tripwires(&v[2])).collect())
 }
 
 /// One ask of the page's audit: `0` when the page has no reader yet (a new
@@ -55,12 +132,13 @@ const TICK: &str = "const a = window.__aioAudit; return a ? a.tick() : 0";
 /// until then.
 #[cfg(feature = "dev")]
 const INSTALL: &str = "const a = window.__aioAudit = { dirty: true, changed: 0, read: -1e9, reader: (READER), \
+  trip: () => TRIPWIRES, \
   tick() { \
     const now = performance.now(); \
     if (!a.dirty || (now - a.changed < 1000 && now - a.read < 10000)) return null; \
     a.dirty = false; a.read = now; \
     const idle = window.requestIdleCallback || ((f) => setTimeout(f)); \
-    return new Promise((r) => idle(() => r([a.reader('a11y', {}).ok, a.reader('contrast', {}).ok]), { timeout: 1000 })); \
+    return new Promise((r) => idle(() => r([a.reader('a11y', {}).ok, a.reader('contrast', {}).ok, a.trip()]), { timeout: 1000 })); \
   } }; \
 new MutationObserver(() => { a.dirty = true; a.changed = performance.now() }) \
   .observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }); \
@@ -151,6 +229,27 @@ mod tests {
         assert!(js.contains(r#"__aioDiag("c", '', false, 'warning')"#) && js.contains(r#"__aioDiagDrop("a")"#), "{js}");
         assert!(!js.contains(r#""b""#), "one still there is not told again");
         assert_eq!(overlay_js(&set(&["b"]), &set(&["b"])), None);
+    }
+
+    #[test]
+    fn a_dark_os_with_light_ink_on_a_light_page_and_a_drifted_control_are_said() {
+        use serde_json::json;
+        let (light, dark, clear) = (json!([232, 234, 237, 255]), json!([18, 18, 20, 255]), json!([0, 0, 0, 0]));
+        let page = |ink: &Value, layers: Value, canvas: bool| json!({ "ink": ink, "layers": layers, "canvas": canvas });
+        assert!(dark_os_light_page(&page(&light, json!([clear, clear]), false)), "nothing painted: a white canvas");
+        assert!(dark_os_light_page(&page(&light, json!([clear, [250, 250, 250, 255]]), true)), "a light body");
+        assert!(!dark_os_light_page(&page(&light, json!([clear, clear]), true)), "the canvas follows the OS");
+        assert!(!dark_os_light_page(&page(&light, json!([dark, [255, 255, 255, 255]]), false)), "the root paints dark");
+        assert!(!dark_os_light_page(&page(&dark, json!([clear]), false)), "dark ink: the tokens stayed light");
+        assert!(!dark_os_light_page(&page(&Value::Null, json!([clear]), false)), "an ink it couldn't read");
+        assert!(!dark_os_light_page(&page(&light, json!([null]), false)), "a layer it couldn't read");
+        assert!(!dark_os_light_page(&Value::Null), "a light OS");
+        let said =
+            tripwires(&json!({ "drift": ["<input data-t=\"name\">"], "dark": page(&light, json!([clear]), false) }));
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert!(said[0].starts_with("control drift: <input data-t=\"name\"> shows what its view does not hold"));
+        assert!(said[1].starts_with("dark OS, light page") && said[1].contains("use_css!"), "{}", said[1]);
+        assert_eq!(tripwires(&json!({ "drift": [], "dark": null })), Vec::<String>::new());
     }
 
     #[test]

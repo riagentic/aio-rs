@@ -200,6 +200,8 @@
   const prop = (n, k, v) => {
     if (!(k in n)) return n.setAttribute(k, v)
     own(n, k)
+    // What the view holds, for a dev build's control-drift check (aio::ui::audit).
+    if (k === 'value') n.__airValue = v
     const past = k === 'value' ? sent.get(n) : undefined
     if (past) {
       if (v === n.value) return void sent.delete(n)
@@ -387,6 +389,7 @@
         case 6: { const n = node(); prop(n, str(), str()); break }
         case 7: {
           const n = node(), k = str(), on = u8() !== 0
+          if (k === 'checked') n.__airChecked = on
           if (k in n) own(n, k), (n[k] = on)
           else on ? n.setAttribute(k, '') : n.removeAttribute(k)
           break

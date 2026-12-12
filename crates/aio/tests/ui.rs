@@ -1464,3 +1464,30 @@ fn act_names_the_cell_where_more_than_one_is_in_reach() {
     ui.settle();
     assert_eq!((ui.text("n"), ui.text("left")), ("2".into(), "1".into()));
 }
+
+#[test]
+fn a_dev_tripwire_finds_a_control_whose_handler_stored_nothing_and_a_light_page_on_a_dark_os() {
+    fn app() -> View {
+        let (refused, stored) = (signal(|| "kept".to_string()), signal(String::new));
+        // The tokens alone, never through page_css: nothing paints the page.
+        let theme = aio::kit::theme_css(210);
+        rsx! {
+            style { {theme} }
+            input { "data-t": "refuses", "aria-label": "refuses", value: "{refused}", oninput: |_| {} }
+            input { "data-t": "stores", "aria-label": "stores", value: "{stored}", oninput: move |e| stored.set(e.value()) }
+        }
+    }
+    let mut ui = TestUi::new(app);
+    let read = |ui: &mut TestUi| aio::ui::audit::tripwires(&ui.eval(aio::ui::audit::TRIPWIRES));
+    assert_eq!(read(&mut ui), Vec::<String>::new(), "a light OS, nothing typed");
+    ui.type_text("refuses", "x");
+    ui.type_text("stores", "x");
+    assert_eq!(read(&mut ui), Vec::<String>::new(), "within a second of typing: the handler may still store it");
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let said = read(&mut ui);
+    assert_eq!(said.len(), 1, "the one whose handler stored nothing: {said:?}");
+    assert!(said[0].starts_with("control drift: <input data-t=\"refuses\">"), "{}", said[0]);
+    ui.set_os_dark(true);
+    let said = read(&mut ui);
+    assert!(said.iter().any(|s| s.starts_with("dark OS, light page")), "light ink on a page nothing paints: {said:?}");
+}

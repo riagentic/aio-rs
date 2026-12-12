@@ -325,7 +325,10 @@ a count (a per-frame failure is one row, `×2043`), at most 20 rows, and
 `clear`. It hears uncaught errors, unhandled rejections, `ax dev`'s
 failed build (the badge clears once the build is fixed), the live
 accessibility and contrast findings (each a warning while it holds: fixed,
-its row goes), a web page's Rust panic with its place and, in a `ax dev`
+its row goes), a control that shows what its view does not hold a second
+after it was typed into (`control drift`: its handler stored nothing), a
+dark OS whose page stayed light under the kit's light text (`dark OS,
+light page`), a web page's Rust panic with its place and, in a `ax dev`
 window, the app's own problems and warnings from the diagnostic bus
 (`app: call:notes.add`, a degraded part, a vitals step up), each with its
 tip. It is plain DOM, so it still reports when the renderer is what
