@@ -3956,3 +3956,10 @@ fn an_ime_composition_shows_the_fields_own_text_while_it_lasts() {
     ui.eval("document.querySelector('[data-t=code]').dispatchEvent(new CompositionEvent('compositionend'))");
     assert_eq!((ui.attr("code", "data-ime"), ui.eval(hidden)), (None, serde_json::json!("visible")));
 }
+
+#[test]
+fn a_page_with_a_scoped_table_header_is_readable() {
+    // `th.scope` is a DOM property: the surface took the header for one of its own scopes and threw.
+    let ui = TestUi::new(|| rsx! { table { thead { tr { th { scope: "col", "data-t": "head", "Name" } } } } });
+    assert_eq!(ui.text("head"), "Name");
+}

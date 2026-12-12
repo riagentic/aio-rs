@@ -241,6 +241,9 @@ version may break things.
   the cell already had; otherwise it is shown, not asserted.
 - A link's query or fragment with a `\` (`/files?path=C:\dir`, `#a\b`) had
   it read as a path separator and turned into `/`, so the app saw
+- A page with a `<th scope="col">` threw in `TestUi` and `ax surface`
+  (`Cannot read properties of undefined (reading 'some')`): the header's
+  `scope` property was taken for one of the surface's own scopes.
   `C:/dir`: a `\` is a `/` in a path only, as a browser reads a special
   URL, and the rest keeps it as data.
 - An async method's branchy awaited `let` that ends its block (`if … {

@@ -46,7 +46,7 @@
   // `hidden` attribute is one; `visibility`), or null. A component shows
   // when one of its elements does.
   const hidden = (el) => {
-    if (el.scope) return el.els.some((e) => !hidden(e)) ? null : "none of what it drew shows";
+    if (el.scope === true) return el.els.some((e) => !hidden(e)) ? null : "none of what it drew shows";
     for (let e = el; e; e = e.parentElement) {
       if (getComputedStyle(e).display === "none") return e === el ? "display: none" : `display: none on an enclosing <${e.localName}>`;
     }
