@@ -204,6 +204,12 @@ pub use effect::{Effect, Mode};
 /// Ordered ones only (`OrdMap`, `OrdSet`, `Vector`): replay must be exact.
 #[cfg(feature = "imbl")]
 pub use imbl;
+/// The SQLite binding aio-rs stores with, for an app's own database
+/// beside `state.db`: the same crate and the same bundled SQLite, so the
+/// app keeps no version of its own in step with aio-rs's (two versions
+/// of `rusqlite` in one binary do not link).
+#[cfg(not(target_arch = "wasm32"))]
+pub use rusqlite;
 /// The HTTP client aio's own requests use, for one [`fetch`] doesn't make
 /// (another method, headers, a body): through `capabilities::agent`, held
 /// to `[capabilities] network` as aio's are. No version of the app's own to match.

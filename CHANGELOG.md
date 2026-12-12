@@ -184,6 +184,8 @@ version may break things.
   instant (`local`), the next local midnight (`next_day`), RFC 3339 to and
   from an instant, days to and from a date, the weekday, the UTC offset.
 - `aio::fmt::or_dash(option)`: a value's text, or `—` for none.
+- `aio::rusqlite`: the SQLite binding aio-rs stores with, re-exported, so
+  an app with a database of its own keeps no `rusqlite` version in step.
 
 ### Changed
 
