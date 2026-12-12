@@ -532,7 +532,10 @@ pub fn pin(
     // An item that went hidden still compiles: said, not refused.
     let (mut gone, maybe, hidden) = match (api_was, api(root)) {
         (Ok((was, was_hidden)), Ok((now, now_hidden))) => {
-            let (gone, maybe) = uses(root, &was.difference(&now).cloned().collect());
+            // A release from before the listings named macro flags lists none: nothing to tell from.
+            let flags = now.iter().any(|i| is_flag(i));
+            let removed = was.difference(&now).filter(|i| flags || !is_flag(i)).cloned().collect();
+            let (gone, maybe) = uses(root, &removed);
             let went = was.difference(&was_hidden).filter(|i| now_hidden.contains(*i)).cloned().collect();
             (gone, maybe, uses(root, &went).0)
         }
@@ -754,6 +757,11 @@ pub fn restamp(text: &str, to: &Aio) -> Option<String> {
     (out != text).then_some(out)
 }
 
+/// A macro flag in an API listing: `aio::cell.log_changes`, `aio::methods.name`.
+fn is_flag(item: &str) -> bool {
+    item.starts_with("aio::cell.") || item.starts_with("aio::methods.")
+}
+
 /// The public API an aio-rs release has: each item's path (`aio::Cx::now`,
 /// `aio::By::User`, `aio::Backoff.base`), from its `scripts/api/*.txt`.
 pub type Api = std::collections::BTreeSet<String>;
@@ -831,8 +839,9 @@ pub fn uses(root: &Path, removed: &Api) -> (Vec<String>, Vec<String>) {
 pub type Lines = Vec<(usize, String)>;
 
 /// What the Rust in `text` uses of `removed` (pure), each item once, at
-/// its first line. Sure: a path or `use` resolves to it, or to a module
-/// or type it is in: in full, through a `use`'s name, rename or module,
+/// its first line. Sure: a `#[cell(..)]` flag or a `#[methods]` fn's
+/// attribute; a path or `use` resolves to it, or to a module or type it
+/// is in: in full, through a `use`'s name, rename or module,
 /// or a glob's bare name no item or binding of the file shadows; a struct
 /// literal's or pattern's field; an item of `impl Trait for`. Maybe: only
 /// a value's type could tell (a method call or field on a value, its type
@@ -971,6 +980,11 @@ impl Scan {
         self.seen.push((line(n.span()), Seen::Of(segments(p), sep, n.to_string())));
     }
 
+    /// A flag of aio's `of` macro (`cell`, `methods`), as the API listings name it.
+    fn flag(&mut self, of: &str, n: &syn::Ident) {
+        self.seen.push((line(n.span()), Seen::Of(vec!["aio".into(), of.into()], ".", n.to_string())));
+    }
+
     /// A macro's or attribute's tokens: paths (`a::b`) and `.name`s, read
     /// as tokens (what they mean is the macro's).
     fn tokens(&mut self, ts: proc_macro2::TokenStream) {
@@ -1048,7 +1062,30 @@ impl<'a> syn::visit::Visit<'a> for Scan {
         syn::visit::visit_pat_struct(self, p);
     }
 
+    fn visit_attribute(&mut self, a: &'a syn::Attribute) {
+        // `#[cell(persist, log_changes)]`: each flag, as the listing's `aio::cell.<flag>`.
+        if a.path().segments.last().is_some_and(|s| s.ident == "cell")
+            && let syn::Meta::List(l) = &a.meta
+        {
+            let mut first = true;
+            for t in l.tokens.clone() {
+                if let (proc_macro2::TokenTree::Ident(id), true) = (&t, first) {
+                    self.flag("cell", id);
+                }
+                first = matches!(t, proc_macro2::TokenTree::Punct(p) if p.as_char() == ',');
+            }
+        }
+        syn::visit::visit_attribute(self, a);
+    }
+
     fn visit_item_impl(&mut self, i: &'a syn::ItemImpl) {
+        // A `#[methods]` fn's attributes (`#[name("x")]`, `#[long]`): `aio::methods.<name>`.
+        if i.attrs.iter().any(|a| a.path().segments.last().is_some_and(|s| s.ident == "methods")) {
+            for item in &i.items {
+                let syn::ImplItem::Fn(f) = item else { continue };
+                f.attrs.iter().filter_map(|a| a.path().get_ident()).for_each(|id| self.flag("methods", id));
+            }
+        }
         if let Some((_, t, _)) = &i.trait_ {
             for item in &i.items {
                 match item {
@@ -1483,6 +1520,47 @@ version = "0.1.0"
     /// A move across a release with breaks rewrites what is mechanical (a
     /// removed item it moves is no refusal) and leaves a TODO for the rest;
     /// a refused move writes nothing.
+    #[test]
+    fn a_move_off_a_cell_flag_or_method_attribute_the_app_uses_is_refused() {
+        let cells = "use aio::cell;\n#[cell(persist(exclude = [\"log_changes\"]), log_changes, id = \"a\")]\npub struct A {}\n\
+                     #[aio::methods]\nimpl A {\n    #[name(\"go\")]\n    #[long]\n    pub async fn run(&mut self) {}\n}\n\
+                     impl A {\n    #[name(\"not a method\")]\n    fn plain(&self) {}\n}\n";
+        let set = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Api>();
+        let gone = set(&["aio::cell.log_changes", "aio::cell.shared", "aio::methods.name", "aio::methods.ttl"]);
+        let (sure, maybe) = uses_in(cells, &gone).unwrap();
+        assert_eq!(sure, [(2, "aio::cell.log_changes".to_string()), (6, "aio::methods.name".to_string())]);
+        assert_eq!(maybe, []);
+        // The listing aio-rs ships names every flag the macros take.
+        let listing = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/api/aio-rs-macros.flags.txt");
+        let listed = api_items(&std::fs::read_to_string(listing).unwrap());
+        assert!(listed.contains("aio::cell.log_changes") && listed.contains("aio::methods.name"), "{listed:?}");
+        // The move: refused when the target lists flags and lacks one; an
+        // older release lists none, so nothing is known and nothing refused.
+        let d = tempfile::tempdir().unwrap();
+        let made = create::run(d.path(), &create::New::of("notes"), (&d.path().join("t"), &d.path().join("i")), false)
+            .unwrap();
+        std::fs::write(made.at.join("src/extra.rs"), cells).unwrap();
+        let no_lock = |_: &Path, _: &Aio| Ok(None);
+        let calls = std::cell::Cell::new(0);
+        let later = std::cell::Cell::new(&["aio::Cx", "aio::cell.persist", "aio::cell.id"][..]);
+        let api = |_: &Path| {
+            calls.set(calls.get() + 1);
+            let all: &[&str] = match calls.get() {
+                1 => &["aio::Cx", "aio::cell.persist", "aio::cell.id", "aio::cell.log_changes", "aio::methods.name"],
+                _ => later.get(),
+            };
+            Ok((set(all), Api::new()))
+        };
+        let to = Aio::Tag("v9.9.9".into());
+        let e = pin(&made.at, "9.9.9", &to, None, no_lock, api, false, false).unwrap_err();
+        assert!(e.contains("src/extra.rs:2: aio::cell.log_changes") && e.contains("nothing changed"), "{e}");
+        assert!(e.contains("src/extra.rs:6: aio::methods.name"), "{e}");
+        calls.set(0);
+        later.set(&["aio::Cx"]);
+        let said = pin(&made.at, "9.9.9", &to, None, no_lock, api, false, false).unwrap();
+        assert!(said.starts_with("pinned to aio-rs v9.9.9") && !said.contains("log_changes"), "{said}");
+    }
+
     #[test]
     fn a_move_rewrites_what_the_releases_it_crosses_changed() {
         let d = tempfile::tempdir().unwrap();

@@ -418,6 +418,11 @@ value's type). An item that went `#[doc(hidden)]` still compiles: it is
 said (hidden now, not API: may change without notice), not refused
 (an aio-rs 0.5 or older target lists no hidden items: there it counts
 as removed). A removed item the move rewrites is no refusal.
+A flag of `#[cell(..)]` (`log_changes`) and an attribute of a
+`#[methods]` fn (`#[name(..)]`, `#[long]`) are items too
+(`aio::cell.log_changes`, `aio::methods.name`), from
+`scripts/api/aio-rs-macros.flags.txt` (aio-rs 0.7 and newer: an older
+target lists none, and nothing is refused for them).
 
 Then the code follows (aio's D10: every breaking change ships its
 rewrite where it is mechanical). For each release the move crosses

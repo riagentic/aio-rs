@@ -110,6 +110,12 @@ version may break things.
 - `ax release <app> --workflow` named a tag one too low: committing the
   workflow it wrote moves the app's version up by one, so the workflow's
   own tag check failed. It names the version after that commit.
+- `ax pin` moved an app to a release without a `#[cell(..)]` flag (or a
+  `#[methods]` attribute) it uses and said nothing; the build then failed
+  on `unknown cell flag`. The flags are in the API listings now
+  (`scripts/api/aio-rs-macros.flags.txt`), and such a move is refused,
+  naming each use, as for a removed item (between releases that list
+  them: 0.7 and newer).
 - `ax upgrade <version>` of a tag whose builds were never published
   stopped at a bare 404: it says the release has no files and how to build
   that version.
