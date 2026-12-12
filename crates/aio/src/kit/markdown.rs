@@ -3,8 +3,8 @@
 //! attribute the source controls, a link or image target, is checked after
 //! the URL parser's own cleanup (http, https, mailto and relative only).
 //! A common subset: headings, bold, italic, code, fences, links, images,
-//! lists (and task lists), tables, quotes, rules, paragraphs. Linear in its
-//! input, any input.
+//! lists (nested, with task items, paragraphs and fences in an item),
+//! tables, quotes, rules, paragraphs. Linear in its input, any input.
 use super::join;
 use crate::ui::prelude::*;
 
@@ -28,6 +28,9 @@ pub enum Inline {
     Break,
     /// A task list item's box, first in its item: `- [ ] todo`, `- [x] done`.
     Task(bool),
+    /// What a list item holds under its text (a nested list, a paragraph, a
+    /// fence), last in its item.
+    Nested(Vec<Block>),
 }
 
 /// How a table's column lines up (`:--`, `:-:`, `--:`; `---` is unset).
@@ -241,17 +244,79 @@ fn item(line: &str, ordered: bool) -> Option<&str> {
     rest.starts_with(space).then(|| rest.trim_start_matches(space))
 }
 
-/// A list item's inlines: a leading `[ ]` or `[x]` is its task box.
-fn item_inline(text: &str) -> Vec<Inline> {
+/// The column after `c` at column `at`: a tab goes to the next fourth.
+fn column(at: usize, c: char) -> usize {
+    if c == '\t' { at / 4 * 4 + 4 } else { at + 1 }
+}
+
+/// How many columns a line is indented by.
+fn indent(line: &str) -> usize {
+    line.chars().take_while(|c| matches!(c, ' ' | '\t')).fold(0, column)
+}
+
+/// A line without the first `cols` columns of its indent.
+fn dedent(line: &str, cols: usize) -> String {
+    let mut at = 0;
+    for (k, c) in line.char_indices() {
+        if at >= cols || !matches!(c, ' ' | '\t') {
+            return " ".repeat(at.saturating_sub(cols)) + &line[k..];
+        }
+        at = column(at, c);
+    }
+    String::new()
+}
+
+/// The list `lines` starts with: its items, and how many lines it takes. An
+/// item's own lines are indented 2 columns or more past its marker, blank
+/// ones between them; a blank line between two items ends no list.
+fn list(lines: &[&str], ordered: bool, depth: usize) -> (Vec<Vec<Inline>>, usize) {
+    let (mut items, mut i) = (Vec::new(), 0);
+    while let Some(text) = lines.get(i).and_then(|l| item(l, ordered)) {
+        let marker = indent(lines[i]);
+        let own = |l: &str| depth < MAX_DEPTH && indent(l) >= marker + 2;
+        let (mut end, mut next) = (i + 1, i + 1);
+        while let Some(l) = lines.get(next).filter(|l| l.trim().is_empty() || own(l)) {
+            next += 1;
+            if !l.trim().is_empty() {
+                end = next;
+            }
+        }
+        items.push(item_inline(text, &lines[i + 1..end], marker + lines[i].trim_start().len() - text.len(), depth));
+        i = if lines.get(next).is_some_and(|l| item(l, ordered).is_some()) { next } else { end };
+        if i < next {
+            break;
+        }
+    }
+    (items, i)
+}
+
+/// A list item: a leading `[ ]` or `[x]` is its task box; then its text,
+/// and what else its own lines hold (`text` starts at column `at`).
+fn item_inline(text: &str, own: &[&str], at: usize, depth: usize) -> Vec<Inline> {
     let task = [("[ ]", false), ("[x]", true), ("[X]", true)]
         .into_iter()
         .find_map(|(m, on)| text.strip_prefix(m).filter(|r| r.starts_with(space)).map(|r| (on, r)));
-    match task {
-        Some((on, rest)) => {
-            std::iter::once(Inline::Task(on)).chain(inline_str(rest.trim_start_matches(space))).collect()
-        }
-        None => inline_str(text),
+    let (mut out, text) = match task {
+        Some((on, rest)) => (vec![Inline::Task(on)], rest.trim_start_matches(space)),
+        None => (vec![], text),
+    };
+    if depth >= MAX_DEPTH {
+        out.extend(inline_str(text));
+        return out;
     }
+    // Lines indented less than the text are read from where the first of them starts.
+    let cols = own.iter().find(|l| !l.trim().is_empty()).map_or(at, |l| indent(l).min(at));
+    let src = std::iter::once(text.to_string()).chain(own.iter().map(|l| dedent(l, cols))).collect::<Vec<_>>();
+    let mut held = blocks(&src.join("\n"), depth + 1);
+    if let Some(Block::Paragraph(_)) = held.first()
+        && let Block::Paragraph(p) = held.remove(0)
+    {
+        out.extend(p);
+    }
+    if !held.is_empty() {
+        out.push(Inline::Nested(held));
+    }
+    out
 }
 
 /// A table row's cells: split at each `|` (`\\|` is a pipe in a cell),
@@ -309,14 +374,15 @@ fn table_at(lines: &[&str], i: usize) -> Option<(Vec<String>, Vec<Align>)> {
     (head.len() == align.len() && !align.is_empty()).then_some((head, align))
 }
 
-/// Past this depth a quote's `>` is text: each level is one more recursion.
-const MAX_QUOTE_DEPTH: usize = 32;
+/// Past this depth a quote's `>` is text and a list is flat: each level is
+/// one more recursion.
+const MAX_DEPTH: usize = 32;
 
 fn starts_block(line: &str, depth: usize) -> bool {
     fence(line).is_some()
         || heading(line).is_some()
         || rule(line)
-        || (depth < MAX_QUOTE_DEPTH && quote(line).is_some())
+        || (depth < MAX_DEPTH && quote(line).is_some())
         || item(line, false).is_some()
         || item(line, true).is_some()
 }
@@ -348,7 +414,7 @@ fn blocks(src: &str, depth: usize) -> Vec<Block> {
         } else if rule(line) {
             out.push(Block::Rule);
             i += 1;
-        } else if depth < MAX_QUOTE_DEPTH && quote(line).is_some() {
+        } else if depth < MAX_DEPTH && quote(line).is_some() {
             let body: Vec<&str> = lines[i..].iter().map_while(|l| quote(l)).collect();
             i += body.len();
             out.push(Block::Quote(blocks(&body.join("\n"), depth + 1)));
@@ -364,8 +430,8 @@ fn blocks(src: &str, depth: usize) -> Vec<Block> {
             i += 2 + body.len();
             out.push(Block::Table { head: row(head), rows: body, align });
         } else if let Some(ordered) = [false, true].into_iter().find(|&o| item(line, o).is_some()) {
-            let items: Vec<Vec<Inline>> = lines[i..].iter().map_while(|l| item(l, ordered)).map(item_inline).collect();
-            i += items.len();
+            let (items, used) = list(&lines[i..], ordered, depth);
+            i += used;
             out.push(Block::List { ordered, items });
         } else {
             // This line, then each next one that is not blank and starts no block;
@@ -410,6 +476,7 @@ fn inline_view(x: Inline) -> View {
             input { r#type: "checkbox", class: "aio-md__task", checked: on, disabled: true, "aria-label": if on { "Done" } else { "To do" } }
             " "
         },
+        Inline::Nested(bs) => render(&bs, None),
     }
 }
 
@@ -421,12 +488,19 @@ fn render(bs: &[Block], hl: Highlight) -> View {
     rsx! { {views} }
 }
 
-fn items(items: Vec<Vec<Inline>>) -> View {
+fn items(items: Vec<Vec<Inline>>, hl: Highlight) -> View {
     let views: Vec<View> = items
         .into_iter()
-        .map(|it| {
+        .map(|mut it| {
             let task = matches!(it.first(), Some(Inline::Task(_)));
-            rsx! { li { class: task.then_some("aio-md__todo"), {inlines(&it)} } }
+            let held = match it.pop() {
+                Some(Inline::Nested(bs)) => bs,
+                last => {
+                    it.extend(last);
+                    vec![]
+                }
+            };
+            rsx! { li { class: task.then_some("aio-md__todo"), {inlines(&it)} {render(&held, hl)} } }
         })
         .collect();
     rsx! { {views} }
@@ -484,8 +558,8 @@ fn block_view(b: Block, hl: Highlight) -> View {
             }
         }
         Block::Quote(c) => rsx! { blockquote { class: "aio-md__quote", {render(&c, hl)} } },
-        Block::List { ordered: true, items: it } => rsx! { ol { class: "aio-md__list", {items(it.clone())} } },
-        Block::List { items: it, .. } => rsx! { ul { class: "aio-md__list", {items(it.clone())} } },
+        Block::List { ordered: true, items: it } => rsx! { ol { class: "aio-md__list", {items(it, hl)} } },
+        Block::List { items: it, .. } => rsx! { ul { class: "aio-md__list", {items(it, hl)} } },
         Block::Rule => rsx! { hr { class: "aio-md__hr" } },
     }
 }
@@ -509,7 +583,7 @@ pub fn Markdown(
 mod tests {
     use super::Block::*;
     use super::Inline::*;
-    use super::{Block, Inline, MAX_QUOTE_DEPTH, parse, safe_href};
+    use super::{Block, Inline, MAX_DEPTH, parse, safe_href};
 
     fn text(s: &str) -> Inline {
         Text(s.into())
@@ -595,6 +669,93 @@ mod tests {
         );
     }
 
+    fn ul(items: Vec<Vec<Inline>>) -> Block {
+        List { ordered: false, items }
+    }
+
+    fn ol(items: Vec<Vec<Inline>>) -> Block {
+        List { ordered: true, items }
+    }
+
+    #[test]
+    fn a_list_nests_by_its_indent() {
+        let (a, b, c, d) = (text("a"), text("b"), text("c"), text("d"));
+        assert_eq!(
+            parse("- a\n  - b\n    - c\n- d"),
+            [ul(vec![
+                vec![a.clone(), Nested(vec![ul(vec![vec![b.clone(), Nested(vec![ul(vec![vec![c.clone()]])])]])])],
+                vec![d.clone()]
+            ])]
+        );
+        // Mixed, by 3 columns (its text's), by 2, by 4 and by a tab.
+        for src in [
+            "1. a\n   - b\n   - c\n2. d",
+            "1. a\n  - b\n  - c\n2. d",
+            "1. a\n    - b\n    - c\n2. d",
+            "1. a\n\t- b\n\t- c\n2. d",
+        ] {
+            let inner = ul(vec![vec![b.clone()], vec![c.clone()]]);
+            assert_eq!(parse(src), [ol(vec![vec![a.clone(), Nested(vec![inner])], vec![d.clone()]])], "{src:?}");
+        }
+        assert_eq!(
+            parse("- a\n  1. b\n  2. c\n  - d"),
+            [ul(vec![vec![
+                a.clone(),
+                Nested(vec![ol(vec![vec![b.clone()], vec![c.clone()]]), ul(vec![vec![d.clone()]])])
+            ]])]
+        );
+        assert_eq!(
+            parse("- [ ] a\n  - [x] b\n- c"),
+            [ul(vec![
+                vec![Task(false), a.clone(), Nested(vec![ul(vec![vec![Task(true), b.clone()]])])],
+                vec![c.clone()]
+            ])]
+        );
+        assert_eq!(parse("- a\n - b"), [ul(vec![vec![a.clone()], vec![b.clone()]])], "one column is no nesting");
+        assert_eq!(parse("- a\n\n- b\n\nc"), [ul(vec![vec![a], vec![b]]), Paragraph(vec![c])], "a blank line between");
+    }
+
+    #[test]
+    fn an_item_holds_its_wrapped_text_paragraphs_and_fences() {
+        let fence = |lang: &str, text: &str| Fence { lang: lang.into(), text: text.into() };
+        assert_eq!(
+            parse("1. a\n   b\n\n   c\n\n   ```sh\n   x\n     y\n\n   z\n   ```\n2. d\ne"),
+            [
+                ol(vec![
+                    vec![
+                        text("a"),
+                        Break,
+                        text("b"),
+                        Nested(vec![Paragraph(vec![text("c")]), fence("sh", "x\n  y\n\nz")])
+                    ],
+                    vec![text("d")]
+                ]),
+                Paragraph(vec![text("e")])
+            ]
+        );
+        assert_eq!(
+            parse("- ```js\n  - x\n  ```\n- b"),
+            [ul(vec![vec![Nested(vec![fence("js", "- x")])], vec![text("b")]])],
+            "a fence on the marker's line"
+        );
+        assert_eq!(parse("- a\n\n\tb"), [ul(vec![vec![text("a"), Nested(vec![Paragraph(vec![text("  b")])])]])]);
+    }
+
+    #[test]
+    fn lists_nest_up_to_a_cap_and_the_rest_is_flat() {
+        let src: String = (0..200).map(|k| format!("{}- x\n", "  ".repeat(k))).collect();
+        let mut b = parse(&src);
+        let mut depth = 0;
+        while let [List { items, .. }] = b.as_slice()
+            && let [.., Nested(inner)] = items[0].as_slice()
+        {
+            b = inner.clone();
+            depth += 1;
+        }
+        assert_eq!(depth, MAX_DEPTH);
+        assert!(matches!(b.as_slice(), [List { items, .. }] if items.len() == 200 - MAX_DEPTH), "{b:?}");
+    }
+
     #[test]
     fn quotes_nest_up_to_a_cap_and_the_rest_is_text() {
         let deep = ">".repeat(20_000) + " x";
@@ -604,7 +765,7 @@ mod tests {
             b = inner.clone();
             depth += 1;
         }
-        assert_eq!(depth, MAX_QUOTE_DEPTH);
+        assert_eq!(depth, MAX_DEPTH);
         assert!(matches!(b.as_slice(), [Paragraph(_)]));
     }
 
@@ -649,7 +810,10 @@ mod tests {
     fn adversarial_input_parses_in_linear_time() {
         let t = std::time::Instant::now();
         let table = "|a".repeat(20_000) + "\n" + &"|-".repeat(20_000) + "\n" + &"|\\".repeat(40_000);
-        for src in ["*a ".repeat(40_000), "[a](".repeat(40_000), "**a ".repeat(40_000), "`".repeat(80_000), table] {
+        let lists = "- a\n\n  - b\n\n\n    c\n".repeat(20_000) + &"- \n\n".repeat(20_000);
+        for src in
+            ["*a ".repeat(40_000), "[a](".repeat(40_000), "**a ".repeat(40_000), "`".repeat(80_000), table, lists]
+        {
             parse(&src);
         }
         assert!(t.elapsed() < std::time::Duration::from_secs(5), "{:?}", t.elapsed());

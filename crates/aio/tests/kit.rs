@@ -1217,6 +1217,28 @@ fn markdown_renders_tables_task_boxes_and_highlighted_fences() {
     assert_eq!(ui.eval("document.querySelector('.aio-md pre code').textContent"), "let a = 1;");
 }
 
+fn nested_docs() -> View {
+    let src = "1. Get the file\n\n   Then check it.\n   - by name\n   - by size\n2. Run it:\n   ```rust\n   let a = 1;\n   ```\n3. Todo\n   - [x] bought\n     - [ ] paid\n   - [ ] shipped\n4. Done";
+    styled(rsx! {
+        Markdown { "data-t": "md", source: src,
+            highlight: move |(_, text): (String, String)| rsx! { span { class: "kw", {text} } },
+        }
+    })
+}
+
+#[test]
+fn markdown_renders_a_list_in_an_items_list_and_what_else_an_item_holds() {
+    let mut ui = TestUi::new(nested_docs);
+    assert_eq!(ui.count(".aio-md > ol"), 1, "one list, its numbers going on");
+    assert_eq!(ui.count(".aio-md > ol > li"), 4);
+    assert_eq!(ui.count(".aio-md > ol > li:first-child > p + ul > li"), 2);
+    assert_eq!(ui.count(".aio-md > ol > li:nth-child(2) > pre span.kw"), 1, "highlighted as any fence");
+    assert_eq!(ui.count(".aio-md > ol > li > ul > li > ul input[aria-label='To do']"), 1);
+    let x = ui.eval("[...document.querySelectorAll('.aio-md input')].map(i => i.getBoundingClientRect().x)");
+    let x: Vec<f64> = serde_json::from_value(x).unwrap();
+    assert!(x[1] > x[0] + 10.0 && x[2] == x[0], "a nested box is indented: {x:?}");
+}
+
 fn viewport() -> View {
     rsx! {
         ZoomPan { "data-t": "zp", onview: move |v: ZoomView| log(format!("{}", v.scale)),

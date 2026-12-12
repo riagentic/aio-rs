@@ -203,6 +203,9 @@
 .aio-md__table { border-collapse: collapse; }
 .aio-md__table th, .aio-md__table td { border: 1px solid var(--aio-ui-line); padding: .3em .7em; text-align: start; }
 .aio-md__table th { background: var(--aio-ui-surface); font-weight: 600; }
+.aio-md li > .aio-md__list { margin-block-end: 0; }
+.aio-md li > :is(.aio-md__p, .aio-md__pre) { margin-block: .5em; }
+.aio-md__todo > .aio-md__list { margin-inline-start: 1.4em; }
 .aio-md__todo { list-style: none; margin-inline-start: -1.4em; }
 .aio-md__task { margin: 0; margin-inline-end: .3em; }
 

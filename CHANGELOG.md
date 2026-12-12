@@ -539,6 +539,12 @@ version may break things.
   a quarter of the CPUs are always allowed, and more as the machine frees up.
 - A test that opens a second `TestUi` on a thread it started no longer
   waits for itself for good where one page at a time is allowed.
+- The kit's `Markdown` keeps nested lists nested (ordered, unordered, task
+  lists, mixed), and an item's wrapped text, paragraphs and code fences in
+  the item; a blank line between two items no longer starts a new list.
+  `markdown::parse` gives what an item holds under its text as
+  `Inline::Nested(blocks)`, last in the item: a `match` on `Inline` without
+  a `_` arm needs one for it.
 - `WindowEvent::Resize` says the window's viewport (`innerWidth`,
   `innerHeight`), and only when it changes. It was the size of the app's
   root, so an app that grew its content on a resize heard resizes forever.
