@@ -76,6 +76,15 @@ version may break things.
 - `ax agent` has the sections aio's brief had: `practice` on the page,
   and `windows`, `run`, `auth` and `errors` by name or with `--max`.
 
+- An async method may await inside a `for`: over an argument, a typed
+  `let`, a `.collect::<Vec<T>>()` or a range with a number's type. Each
+  step saves what is left of the list, so a replay goes the same way. A
+  borrowed list, an iterator or a `HashMap` is refused, naming the fix.
+  Also new there: `let Some(x): Option<T> = io.await else { .. };`,
+  `let (a, b): (A, B) = io.await;`, `_ = io.await;` and a loop's value
+  (`let x: T = loop { .. break v; .. };`). An untyped `let` in a loop's
+  body needs a type only when it is used after an await.
+
 ### Changed
 
 - `ax test` runs an app's test binaries side by side while CPUs are free

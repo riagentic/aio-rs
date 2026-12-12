@@ -262,13 +262,22 @@ assert_eq!(end.now(), Some(Ok(())), "and its caller has the end");
   after `t.settle()`). A synced copy's `Answer` is the server's end, as
   is `call_confirmed`'s; an aio page's `action` is acked on the end.
 - An await stands where a statement does, at any depth of `if`,
-  `if let`, `match`, `loop`, `while` and blocks, with `break` and
+  `if let`, `match`, `loop`, `while`, `for` and blocks, with `break`
+  (with a value too: `let x: T = loop { .. break v; .. };`) and
   `continue`: `let x: T = io.await;`, `let x: T = io.await?;` (an `Err`
   ends the method there, said to its caller), `x = io.await;`,
-  `io.await;`, `let x: T = match .. { .. => io.await, .. };`, or the
-  method's last expression (`lookup(id).await`, a `Result<R>`). An await
-  inside `for` is refused: keep the position in a typed `let` and use
-  `while`.
+  `io.await;`, `let x: T = match .. { .. => io.await, .. };`,
+  `let Some(x): Option<T> = io.await else { .. };`, `let (a, b): (A, B) =
+  io.await;`, or the method's last expression (`lookup(id).await`, a
+  `Result<R>`).
+- A `for` with an await inside runs over an owned list whose type the
+  code says, since each step saves what is left of it: an argument or a
+  typed `let` (`let ids: Vec<Id> = self.ids.clone(); for id in ids { .. }`),
+  `.collect::<Vec<T>>()`, or a range (`0..n as u32`). Its items are typed
+  by the list, so they live across awaits. A borrowed list, an iterator
+  and a `HashMap` (its order differs at replay) are refused, naming the
+  fix. For thousands of items, loop an index over the cell's own field
+  with `while`: what is left of a long list is in the log once a turn.
 - Only the arguments (owned, no references) and typed `let`s live across
   an await: `T` is how a value is saved in the log, so it is `Serialize`
   (a `Result<String, String>`, not an error type that isn't). An untyped
@@ -355,7 +364,7 @@ use aio::prelude::*;
 
 #[cell]
 pub struct Walk {
-    pub seen: u32,
+    pub ids: Vec<u32>,
 }
 
 async fn visit(_: u32) {}
@@ -363,8 +372,8 @@ async fn visit(_: u32) {}
 #[methods]
 impl Walk {
     pub async fn all(&mut self) -> Result {
-        for i in 0..3u32 {
-            visit(i).await; // the iterator isn't saved: use `while`
+        for i in self.ids.iter().copied() {
+            visit(i).await; // an iterator isn't saved: `let ids: Vec<u32> = self.ids.clone(); for i in ids`
         }
         Ok(())
     }

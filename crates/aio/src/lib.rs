@@ -198,7 +198,7 @@ macro_rules! theme {
 pub use aio_macros::{cell, data, methods};
 pub use answer::{Answer, Parts};
 #[doc(hidden)]
-pub use answer::{Reply, Step, call_key, finish, ttl_key};
+pub use answer::{Reply, Step, call_key, finish, split_first, ttl_key};
 #[cfg(all(feature = "outbound", not(target_arch = "wasm32")))]
 pub use capabilities::fetch;
 pub use cx::{Backoff, By, Cx, Inputs, On, Plan};

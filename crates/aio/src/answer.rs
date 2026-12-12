@@ -466,6 +466,14 @@ pub enum Step<S, R> {
 #[doc(hidden)]
 pub type Next<S, R> = Box<dyn FnOnce(&mut S, &Cx) -> Result<Step<S, R>>>;
 
+/// A list's first item and what is left of it, in its order: a turn of a
+/// lowered `for` with an await.
+#[doc(hidden)]
+pub fn split_first<C: IntoIterator + FromIterator<C::Item>>(list: C) -> (Option<C::Item>, C) {
+    let mut items = list.into_iter();
+    (items.next(), items.collect())
+}
+
 /// Run a lowered async method's part to its end: its gotos in turn, then
 /// its answer (asked to be sent after the commit) or `null` while it awaits.
 #[doc(hidden)]

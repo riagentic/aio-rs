@@ -249,7 +249,8 @@ HTTP: let body: String = aio::fetch(&url).await?; in a pub async fn",
   predict = false); #[derived] cached reads (#[derived(reads = [rows])]: kept
   while those fields are, aio's memoLast); #[invariant] refuses a call
   that breaks it; #[every(\"5m\")] / #[cron(\"0 9 * * 1\")] (skip_if_running);
-  pub async fn: awaits anywhere (let x: T = io.await?; in if/match/loop),
+  pub async fn: awaits anywhere (let x: T = io.await?; in if/match/loop,
+  in for over an owned list with a type: let ids: Vec<Id> = ..; for id in ids),
   each part atomic and logged; h.m(..)?.await is its end (value or refusal);
   #[mode(newest|first)];
   #[ttl(\"1m\")] reuses an answer; #[long] lifts the await ceiling; #[redact]

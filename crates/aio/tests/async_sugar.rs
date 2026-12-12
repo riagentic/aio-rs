@@ -812,6 +812,120 @@ mod remote {
     }
 }
 
+/// `for`, `let … else` and a loop's value with awaits inside.
+mod lists {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    async fn size(s: String) -> std::result::Result<u32, String> {
+        tokio::task::yield_now().await;
+        match s.as_str() {
+            "bad" => Err("no size".into()),
+            s => Ok(s.len() as u32),
+        }
+    }
+
+    #[cell]
+    pub struct Sizes {
+        pub names: Vec<String>,
+        pub got: Vec<(String, u32)>,
+    }
+
+    #[methods]
+    impl Sizes {
+        pub fn set(&mut self, names: Vec<String>) {
+            self.names = names;
+        }
+
+        /// Every form: a list of the state's, `continue`, `break`, a value
+        /// made before the loop and used after it.
+        pub async fn all(&mut self, stop: String) -> Result<u32> {
+            let names: Vec<String> = self.names.clone();
+            let mut sum: u32 = 0;
+            for name in names {
+                let shout = name.to_uppercase();
+                if shout.is_empty() {
+                    continue;
+                }
+                if name == stop {
+                    break;
+                }
+                let n: u32 = size(name.clone()).await?;
+                sum += n;
+                self.got.push((name, n));
+            }
+            Ok(sum)
+        }
+
+        /// Nested, by a label, over a map and a range; a tuple taken apart.
+        pub async fn grid(&mut self, by: BTreeMap<String, u32>) -> Result<Vec<String>> {
+            let mut said: Vec<String> = vec![];
+            'rows: for (row, n) in by {
+                for i in 0..n {
+                    if row == "stop" {
+                        break 'rows;
+                    }
+                    let w: u32 = size(row.clone()).await?;
+                    if i == 2 {
+                        continue 'rows;
+                    }
+                    said.push(format!("{row}{i}:{w}"));
+                }
+                said.push(format!("{row} done"));
+            }
+            Ok(said)
+        }
+
+        pub async fn first(&mut self, names: Vec<String>) -> Result<String> {
+            let (a, b): (u32, u32) = async { (1, 2) }.await;
+            let Some(name): Option<String> = async move { names.into_iter().next() }.await else {
+                return Err(Rejected::new(format!("none of {}", a + b)));
+            };
+            let n: u32 = size(name.clone()).await?;
+            Ok(format!("{name} {}", n + a + b))
+        }
+
+        pub async fn poll(&mut self, until: u32) -> Result<u32> {
+            let mut at: u32 = 0;
+            let found: u32 = loop {
+                let more: u32 = size("ab".into()).await?;
+                at += more;
+                if at >= until {
+                    break at * 10;
+                }
+            };
+            _ = size("x".into()).await?;
+            Ok(found + 1)
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_for_awaits_each_turn_and_replays_exactly() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("s.db");
+        let names = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let got = {
+            let h = Handle::<Sizes>::open(&path).unwrap();
+            h.set(names(&["a", "", "bcd", "end", "e"])).unwrap();
+            assert_eq!(h.all("end".into()).unwrap().await, Ok(4), "an empty one passed, stopped at `end`");
+            assert_eq!(h.state().got, [("a".into(), 1), ("bcd".into(), 3)]);
+            let by = |v: &[(&str, u32)]| v.iter().map(|(k, n)| (k.to_string(), *n)).collect::<BTreeMap<_, _>>();
+            assert_eq!(
+                h.grid(by(&[("a", 1), ("bb", 5), ("c", 0), ("stop", 1), ("z", 1)])).unwrap().await,
+                Ok(names(&["a0:1", "a done", "bb0:2", "bb1:2", "c done"]))
+            );
+            assert_eq!(h.grid(by(&[])).unwrap().await, Ok(vec![]));
+            assert_eq!(h.first(names(&["abc"])).unwrap().await, Ok("abc 6".into()));
+            assert_eq!(h.first(vec![]).unwrap().await, Err(Rejected::new("none of 3")));
+            assert_eq!(h.poll(5).unwrap().await, Ok(61));
+            h.set(names(&["abc", "bad", "x"])).unwrap();
+            assert_eq!(h.all("".into()).unwrap().await, Err(Rejected::new("no size")), "`?` ends it there");
+            h.state().got.clone()
+        };
+        assert_eq!(Handle::<Sizes>::open(&path).unwrap().state().got, got, "replayed");
+    }
+}
+
 /// A port keeps an aio method's name, one `Handle` has too (`start`): the
 /// fn has another, `#[name("start")]` is its name on the wire and in the log.
 #[cell]

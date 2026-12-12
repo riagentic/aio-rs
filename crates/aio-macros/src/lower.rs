@@ -6,8 +6,9 @@
 //! result, so replay does no I/O.
 //!
 //! An await may stand anywhere a statement does: in a branch of `if`,
-//! `if let` or `match`, in a `loop` or `while` (with `break` and
-//! `continue`), in a block. A branch's or loop's end is a join, run in the
+//! `if let` or `match`, in a `loop`, `while` or `for` (with `break` and
+//! `continue`), in a block. A `for` takes the first item of its list each
+//! turn and saves what is left of it, so the list is a typed value too. A branch's or loop's end is a join, run in the
 //! same call as a hidden function (no event of its own). What lives across
 //! an await is an argument or a typed `let` (its type says how it is saved).
 use proc_macro2::{Ident, Span, TokenStream as Tokens, TokenTree};
@@ -90,7 +91,12 @@ struct Lower {
     mode: Option<Tokens>,
     awaits: usize,
     joins: usize,
+    /// The `for`s and destructured awaits so far: their hidden names.
+    hidden: usize,
     loops: Vec<Frame>,
+    /// Names a lowered loop's own body has, in `later` only since its next
+    /// turn reads that body again: an untyped one there isn't used after.
+    again: Names,
     out: Lowered,
 }
 
@@ -169,46 +175,148 @@ fn untyped(p: &Pat) -> Vec<Var> {
     v.into_iter().map(|name| Var { pat: parse_quote!(#name), span: name.span(), name, ty: None }).collect()
 }
 
-/// A `let`'s bindings: one typed name (`let x: T`), else untyped ones.
-fn let_vars(p: &Pat) -> Vec<Var> {
-    if let Pat::Type(pt) = p
-        && let Pat::Ident(i) = &*pt.pat
-        && i.subpat.is_none()
-    {
-        return vec![Var { name: i.ident.clone(), pat: (*pt.pat).clone(), ty: Some((*pt.ty).clone()), span: p.span() }];
+/// A `let`'s one typed name (`let x: T`).
+fn named(p: &Pat) -> Option<Var> {
+    match p {
+        Pat::Type(pt) => match &*pt.pat {
+            Pat::Ident(i) if i.subpat.is_none() => {
+                Some(Var { name: i.ident.clone(), pat: (*pt.pat).clone(), ty: Some((*pt.ty).clone()), span: p.span() })
+            }
+            _ => None,
+        },
+        _ => None,
     }
-    untyped(p)
 }
 
-/// The latest of each name in `after`, in declaration order: what a part
-/// hands on. An untyped one there is refused (it couldn't be saved).
-fn live(scope: &[Var], after: &Names) -> syn::Result<Vec<Var>> {
-    let mut seen: Vec<String> = vec![];
-    let mut out = vec![];
-    for v in scope.iter().rev() {
-        let n = v.name.to_string();
-        if seen.contains(&n) || !after.contains(&n) {
-            continue;
-        }
-        seen.push(n.clone());
-        let Some(_) = &v.ty else {
-            let why = format!(
-                "`{n}` is used after an await: give it a type (`let {n}: T = …;`), which says how it is saved \
-                 with the step"
-            );
-            return Err(syn::Error::new(v.span, why));
-        };
-        out.push(v.clone());
+/// A `let`'s bindings: one typed name, or a typed tuple's or `Some(..)`'s
+/// names by the type's parts (`let (a, b): (A, B)`); else untyped ones.
+fn let_vars(p: &Pat) -> Vec<Var> {
+    if let Some(v) = named(p) {
+        return vec![v];
     }
-    out.reverse();
-    Ok(out)
+    let Pat::Type(pt) = p else { return untyped(p) };
+    let part = |p: &Pat, t: &Type| {
+        let (pat, ty) = (Box::new(p.clone()), Box::new(t.clone()));
+        let_vars(&Pat::Type(syn::PatType { attrs: vec![], pat, colon_token: pt.colon_token, ty }))
+    };
+    match (&*pt.pat, &*pt.ty) {
+        (Pat::Tuple(ps), Type::Tuple(ts))
+            if ps.elems.len() == ts.elems.len() && !ps.elems.iter().any(|p| matches!(p, Pat::Rest(_))) =>
+        {
+            ps.elems.iter().zip(&ts.elems).flat_map(|(p, t)| part(p, t)).collect()
+        }
+        (Pat::TupleStruct(ps), t) if ps.path.is_ident("Some") && ps.elems.len() == 1 => match of(t) {
+            Some((n, ts)) if n == "Option" && ts.len() == 1 => part(&ps.elems[0], &ts[0]),
+            _ => untyped(p),
+        },
+        _ => untyped(p),
+    }
+}
+
+/// A type's last name and its type arguments (`std::vec::Vec<T>`: `Vec`, `[T]`).
+fn of(t: &Type) -> Option<(String, Vec<Type>)> {
+    let Type::Path(p) = t else { return None };
+    let seg = p.path.segments.last()?;
+    let args = match &seg.arguments {
+        syn::PathArguments::AngleBracketed(a) => a
+            .args
+            .iter()
+            .filter_map(|a| match a {
+                syn::GenericArgument::Type(t) => Some(t.clone()),
+                _ => None,
+            })
+            .collect(),
+        _ => vec![],
+    };
+    Some((seg.ident.to_string(), args))
+}
+
+/// What a list of type `t` gives a `for`.
+fn item_of(t: &Type) -> Type {
+    match of(t) {
+        Some((n, a)) if a.len() == 1 && ["Vec", "VecDeque", "BTreeSet", "Range"].contains(&n.as_str()) => a[0].clone(),
+        Some((n, a)) if n == "BTreeMap" && a.len() == 2 => {
+            let (k, v) = (&a[0], &a[1]);
+            parse_quote!((#k, #v))
+        }
+        _ => parse_quote!(<#t as ::std::iter::IntoIterator>::Item),
+    }
+}
+
+/// The type of a range's end, where the code says it: a typed value, `7u32`,
+/// `n as u32`, `v.len()`.
+fn number(e: &Expr, scope: &[Var]) -> Option<Type> {
+    match e {
+        Expr::Path(p) => typed(p.path.get_ident()?, scope),
+        Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(n), .. }) if !n.suffix().is_empty() => {
+            syn::parse_str(n.suffix()).ok()
+        }
+        Expr::Cast(c) => Some((*c.ty).clone()),
+        Expr::Paren(p) => number(&p.expr, scope),
+        Expr::Binary(b) => number(&b.left, scope).or_else(|| number(&b.right, scope)),
+        Expr::MethodCall(m) if m.method == "len" && m.args.is_empty() => Some(parse_quote!(usize)),
+        _ => None,
+    }
+}
+
+/// `name`'s type in `scope`, owned.
+fn typed(name: &Ident, scope: &[Var]) -> Option<Type> {
+    scope.iter().rev().find(|v| v.name == *name)?.ty.clone().filter(|t| !crate::has_ref(t))
+}
+
+/// The list a `for` with an await runs over, owned, and its type: what is
+/// left of it is saved with each step.
+fn list_of(e: &Expr, scope: &[Var]) -> syn::Result<(Expr, Type)> {
+    let found = match e {
+        Expr::Paren(p) => return list_of(&p.expr, scope),
+        Expr::Range(r) => {
+            let (Some(a), Some(b), syn::RangeLimits::HalfOpen(_)) = (&r.start, &r.end, &r.limits) else {
+                return err(e, "an await inside this `for` saves the range with each step: write it `a..b`");
+            };
+            let Some(t) = number(a, scope).or_else(|| number(b, scope)) else {
+                return err(
+                    e,
+                    "an await inside this `for` saves the range with each step: say its numbers' type (`0..3u32`, \
+                     `0..n as u32`)",
+                );
+            };
+            Some(parse_quote!(::std::ops::Range<#t>))
+        }
+        Expr::Path(p) => p.path.get_ident().and_then(|i| typed(i, scope)),
+        Expr::MethodCall(m) if m.method == "into_iter" => return list_of(&m.receiver, scope),
+        Expr::MethodCall(m) if m.method == "clone" => match &*m.receiver {
+            Expr::Path(p) => p.path.get_ident().and_then(|i| typed(i, scope)),
+            _ => None,
+        },
+        Expr::MethodCall(m) if m.method == "collect" => m.turbofish.as_ref().and_then(|t| match t.args.first() {
+            Some(syn::GenericArgument::Type(t)) if !quote!(#t).to_string().contains('_') => Some(t.clone()),
+            _ => None,
+        }),
+        _ => None,
+    };
+    let Some(t) = found else {
+        return err(
+            e,
+            "an await inside this `for` saves what is left of its list with each step, so the list is a value of its \
+             own with a type: `let items: Vec<T> = …;` (`.clone()`, `.iter().cloned().collect()`), then \
+             `for x in items`",
+        );
+    };
+    if of(&t).is_some_and(|(n, _)| n == "HashMap" || n == "HashSet") {
+        return err(
+            e,
+            "a HashMap's order differs each time, so a replay would go another way: loop over a BTreeMap, or a \
+             sorted Vec",
+        );
+    }
+    Ok((e.clone(), t))
 }
 
 /// What an await statement does with its result.
 enum Into {
     /// `let x: T = io.await;`, `x = io.await;` (x typed, in scope).
     Bind(Box<Var>),
-    /// `io.await;`, `let _ = io.await;`.
+    /// `io.await;`, `let _ = io.await;`, `_ = io.await;`.
     Drop,
     /// The method's last expression: its answer.
     Answer,
@@ -233,6 +341,34 @@ fn awaited(e: &Expr) -> Option<(Expr, bool)> {
 }
 
 impl Lower {
+    /// The latest of each name that `code` uses, or what comes `later`, in
+    /// declaration order: what a part hands on. An untyped one there is
+    /// refused (it couldn't be saved).
+    fn live(&self, scope: &[Var], code: &Names, later: &Names) -> syn::Result<Vec<Var>> {
+        let mut seen: Vec<String> = vec![];
+        let mut out = vec![];
+        for v in scope.iter().rev() {
+            let n = v.name.to_string();
+            if seen.contains(&n) || !(code.contains(&n) || later.contains(&n)) {
+                continue;
+            }
+            seen.push(n.clone());
+            if v.ty.is_none() {
+                if !code.contains(&n) && self.again.contains(&n) {
+                    continue;
+                }
+                let why = format!(
+                    "`{n}` is used after an await: give it a type (`let {n}: T = …;`), which says how it is saved \
+                     with the step"
+                );
+                return Err(syn::Error::new(v.span, why));
+            }
+            out.push(v.clone());
+        }
+        out.reverse();
+        Ok(out)
+    }
+
     fn key(&self) -> Tokens {
         quote!(__aio_key)
     }
@@ -275,10 +411,10 @@ impl Lower {
         if rest.is_empty() {
             return Ok(k.clone());
         }
-        let mut after = later.clone();
-        rest.iter().for_each(|s| _ = names_of(quote!(#s), &mut after));
+        let mut code = Names::new();
+        rest.iter().for_each(|s| _ = names_of(quote!(#s), &mut code));
         self.joins += 1;
-        Ok(Cont::Goto(format_ident!("__aio_{}_j{}", self.m, self.joins), live(scope, &after)?))
+        Ok(Cont::Goto(format_ident!("__aio_{}_j{}", self.m, self.joins), self.live(scope, &code, later)?))
     }
 
     fn joined(&mut self, j: &Cont, k: &Cont, rest: &[Stmt], later: &Names, guard: &Names) -> syn::Result<()> {
@@ -295,20 +431,29 @@ impl Lower {
                 let Some(init) = &l.init else { return Ok(None) };
                 let Some((io, tried)) = awaited(&init.expr) else { return Ok(None) };
                 if init.diverge.is_some() {
-                    return err(l, "an awaited `let` can't have an `else`: match on the result after it");
+                    return err(
+                        &l.pat,
+                        "write `let Some(x): Option<T> = io.await else { … };`: the type says how the result is saved",
+                    );
                 }
                 let into = match &l.pat {
                     Pat::Wild(_) => Into::Drop,
                     Pat::Type(pt) if matches!(&*pt.pat, Pat::Wild(_)) => Into::Drop,
-                    p => match let_vars(p).pop() {
-                        Some(v) if v.ty.is_some() => Into::Bind(Box::new(v)),
-                        _ => return err(p, "write `let x: T = io.await;`: T is how x is saved"),
+                    p => match named(p) {
+                        Some(v) => Into::Bind(Box::new(v)),
+                        None => return err(p, "write `let x: T = io.await;`: T is how x is saved"),
                     },
                 };
                 Await { io, into, tried }
             }
             Stmt::Expr(Expr::Assign(a), Some(_)) => {
                 let Some((io, tried)) = awaited(&a.right) else { return Ok(None) };
+                if matches!(&*a.left, Expr::Infer(_)) {
+                    return match awaits(&io) {
+                        true => err(&io, FORMS),
+                        false => Ok(Some(Await { io, into: Into::Drop, tried })),
+                    };
+                }
                 let Expr::Path(p) = &*a.left else {
                     return err(&a.left, "an awaited result goes into one named value");
                 };
@@ -358,6 +503,11 @@ impl Lower {
         let mut out = Tokens::new();
         for (i, s) in stmts.iter().enumerate() {
             let (rest, tail) = (&stmts[i + 1..], i + 1 == stmts.len());
+            if let Some(two) = self.destructured(s) {
+                let all: Vec<Stmt> = two.into_iter().chain(rest.iter().cloned()).collect();
+                out.extend(self.seq(&all, scope, later, k, guard)?);
+                return Ok(out);
+            }
             if let Some(a) = self.await_of(s, &scope, tail, k)? {
                 if let Into::Bind(v) = &a.into
                     && guard.contains(&v.name.to_string())
@@ -371,19 +521,21 @@ impl Lower {
             if let Stmt::Local(l) = s
                 && let Some(init) = &l.init
                 && init.diverge.is_none()
-                && matches!(&*init.expr, Expr::If(_) | Expr::Match(_) | Expr::Block(_))
+                && matches!(&*init.expr, Expr::If(_) | Expr::Match(_) | Expr::Block(_) | Expr::Loop(_))
                 && awaits(&init.expr)
             {
-                let Some(r) = let_vars(&l.pat).pop().filter(|v| v.ty.is_some()) else {
+                let Some(r) = named(&l.pat) else {
                     return err(&l.pat, "write `let x: T = …;`: T is how x is saved");
                 };
                 if guard.contains(&r.name.to_string()) {
                     return err(&r.name, &shadows(&r.name));
                 }
-                let mut after = later.clone();
-                rest.iter().for_each(|s| _ = names_of(quote!(#s), &mut after));
+                let (mut code, mut after) = (Names::new(), later.clone());
+                rest.iter().for_each(|s| _ = names_of(quote!(#s), &mut code));
                 after.remove(&r.name.to_string());
-                let vars: Vec<Var> = live(&scope, &after)?.into_iter().filter(|v| v.name != r.name).collect();
+                code.remove(&r.name.to_string());
+                let vars = self.live(&scope, &code, &after)?;
+                after.extend(code);
                 self.joins += 1;
                 let fun = format_ident!("__aio_{}_j{}", self.m, self.joins);
                 let kb = Cont::Bind(fun, vars.clone(), Box::new(r));
@@ -443,6 +595,21 @@ impl Lower {
         Ok(out)
     }
 
+    /// `let PATTERN: T = io.await [else { … }];` as two statements: the
+    /// result bound whole, as it is saved, then taken apart.
+    fn destructured(&mut self, s: &Stmt) -> Option<[Stmt; 2]> {
+        let Stmt::Local(l) = s else { return None };
+        let (Pat::Type(pt), Some(init)) = (&l.pat, &l.init) else { return None };
+        if named(&l.pat).is_some() || matches!(&*pt.pat, Pat::Wild(_)) || awaited(&init.expr).is_none() {
+            return None;
+        }
+        self.hidden += 1;
+        let (whole, ty, io) = (format_ident!("__aio_whole{}", self.hidden), &pt.ty, &init.expr);
+        let mut apart = l.clone();
+        *apart.init.as_mut()?.expr = parse_quote!(#whole);
+        Some([parse_quote!(let #whole: #ty = #io;), Stmt::Local(apart)])
+    }
+
     /// An await: its effect, started once this part commits, and the step
     /// it resumes in with the result.
     fn awaiting(
@@ -454,13 +621,13 @@ impl Lower {
         k: &Cont,
         guard: &Names,
     ) -> syn::Result<Tokens> {
-        let mut after = later.clone();
-        rest.iter().for_each(|s| _ = names_of(quote!(#s), &mut after));
+        let mut code = Names::new();
+        rest.iter().for_each(|s| _ = names_of(quote!(#s), &mut code));
         self.awaits += 1;
         let n = self.awaits;
         let (step, fun) = (format!("{}.{n}", self.name), format_ident!("__aio_{}_{n}", self.m));
         // What the rest uses, then the result.
-        let mut vars = live(scope, &after)?;
+        let mut vars = self.live(scope, &code, later)?;
         let r_ty = self.r.clone();
         let result = match &a.into {
             Into::Bind(v) => {
@@ -621,11 +788,34 @@ impl Lower {
                 }
                 self.looped(w.label.as_ref(), Some(&w.cond), &w.body, scope, after, k, guard)
             }
-            Expr::ForLoop(f) => err(
-                &f.for_token,
-                "an await inside `for` can't be resumed (its iterator isn't saved): keep the position in a typed \
-                 `let` and loop with `while`",
-            ),
+            Expr::ForLoop(f) => {
+                if awaits(&f.expr) {
+                    return err(&f.expr, FORMS);
+                }
+                let (list, ty) = list_of(&f.expr, scope)?;
+                self.hidden += 1;
+                let rest = format_ident!("__aio_rest{}", self.hidden);
+                let next = format_ident!("__aio_next{}", self.hidden);
+                let (pat, item, stmts) = (&f.pat, item_of(&ty), &f.body.stmts);
+                let split = match of(&ty).is_some_and(|(n, _)| n == "Range") {
+                    true => quote!({ let mut __aio_r = #rest; (::std::iter::Iterator::next(&mut __aio_r), __aio_r) }),
+                    false => quote!(::aio::split_first(#rest)),
+                };
+                let body: Block = parse_quote!({
+                    let #next = #split;
+                    #rest = #next.1;
+                    let #pat: #item = match #next.0 {
+                        ::std::option::Option::Some(__aio_v) => __aio_v,
+                        ::std::option::Option::None => break,
+                    };
+                    #(#stmts)*
+                });
+                let mut inner = scope.to_vec();
+                let pat = parse_quote!(mut #rest);
+                inner.push(Var { name: rest.clone(), pat, ty: Some(ty.clone()), span: f.expr.span() });
+                let turns = self.looped(f.label.as_ref(), None, &body, &inner, after, k, guard)?;
+                Ok(quote!({ let #rest: #ty = #list; #turns }))
+            }
             e => err(e, FORMS),
         }
     }
@@ -643,9 +833,9 @@ impl Lower {
         k: &Cont,
         guard: &Names,
     ) -> syn::Result<Tokens> {
-        let mut inside = after.clone();
-        names_of(quote!(#body #cond), &mut inside);
-        let vars = live(scope, &inside)?;
+        let mut code = Names::new();
+        names_of(quote!(#body #cond), &mut code);
+        let vars = self.live(scope, &code, after)?;
         self.joins += 1;
         let fun = format_ident!("__aio_{}_j{}", self.m, self.joins);
         let turn = Cont::Goto(fun.clone(), vars.clone());
@@ -656,7 +846,13 @@ impl Lower {
             Some(Expr::Let(l)) => (self.bindings(&l.pat, &vars, &g)?, true),
             _ => (vars.clone(), cond.is_some()),
         };
+        let (outer, mine) =
+            (self.again.clone(), |n: &&String| !after.contains(*n) && !vars.iter().any(|v| v.name == **n));
+        self.again.extend(code.iter().filter(mine).cloned());
+        let mut inside = after.clone();
+        inside.extend(code);
         let lowered = self.branch(&body.stmts, once, &inside, &turn, &g);
+        self.again = outer;
         self.loops.pop();
         let lowered = lowered?;
         let turn_body = match (cond, tail) {
@@ -728,9 +924,24 @@ impl VisitMut for Rewrite<'_> {
             }
             Expr::Break(b) => {
                 if let Some(f) = self.target(b.label.as_ref()) {
-                    if b.expr.is_some() {
-                        self.err
-                            .get_or_insert(syn::Error::new(b.span(), "a loop with an await can't break with a value"));
+                    if let Some(v) = &b.expr {
+                        // The loop's value: what its `let` binds, or the method's answer.
+                        let to = match &f.brk {
+                            Cont::Return => quote!(return (#v).map(::aio::Step::Done);),
+                            Cont::Bind(_, _, r) => {
+                                let (p, t, g) = (&r.pat, r.ty.as_ref().expect("typed"), self.lower.goto(&f.brk));
+                                quote!(let #p: #t = #v; #g)
+                            }
+                            Cont::Goto(..) => {
+                                let why = "this loop's value goes nowhere: `let x: T = loop { … };` takes it";
+                                self.err.get_or_insert(syn::Error::new(b.span(), why));
+                                return;
+                            }
+                        };
+                        *e = parse_quote!({ #to });
+                    } else if matches!(f.brk, Cont::Bind(..)) {
+                        let why = "this loop's value is bound by its `let`: `break` with one";
+                        self.err.get_or_insert(syn::Error::new(b.span(), why));
                     } else if matches!(f.brk, Cont::Return) {
                         self.err.get_or_insert(syn::Error::new(
                             b.span(),
@@ -822,7 +1033,9 @@ pub(crate) fn lower(
         mode,
         awaits: 0,
         joins: 0,
+        hidden: 0,
         loops: vec![],
+        again: Names::new(),
         out: Lowered { fns: vec![], arms: vec![] },
     };
     let stmts = std::mem::take(&mut f.block.stmts);

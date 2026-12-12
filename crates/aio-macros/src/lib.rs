@@ -1873,10 +1873,31 @@ mod tests {
         assert!(r.contains("one named value"), "{r}");
         let r = refused(parse_quote!(impl S { pub async fn m(&mut self) -> Result { f(io().await); Ok(()) } }));
         assert!(r.contains("`.await` goes in a statement of its own"), "{r}");
+        // A `for`'s list is saved: owned, its type said, the same order again.
+        for list in [
+            quote::quote!(v),
+            quote::quote!(&v),
+            quote::quote!(self.items.iter()),
+            quote::quote!(self.items.clone()),
+            quote::quote!(x.collect::<Vec<_>>()),
+        ] {
+            let r = refused(
+                parse_quote!(impl S { pub async fn m(&mut self) -> Result { let v = f(); for i in #list { io(i).await; } Ok(()) } }),
+            );
+            assert!(r.contains("`let items: Vec<T> = …;`"), "{list}: {r}");
+        }
         let r = refused(
-            parse_quote!(impl S { pub async fn m(&mut self) -> Result { for i in v { io(i).await; } Ok(()) } }),
+            parse_quote!(impl S { pub async fn m(&mut self, v: HashMap<u32, u32>) -> Result { for i in v { io(i).await; } Ok(()) } }),
         );
-        assert!(r.contains("inside `for`"), "{r}");
+        assert!(r.contains("loop over a BTreeMap"), "{r}");
+        let r = refused(
+            parse_quote!(impl S { pub async fn m(&mut self) -> Result { for i in 0..3 { io(i).await; } Ok(()) } }),
+        );
+        assert!(r.contains("`0..3u32`"), "{r}");
+        let r = refused(
+            parse_quote!(impl S { pub async fn m(&mut self) -> Result { let Some(x) = io().await else { return Ok(()) }; g(x) } }),
+        );
+        assert!(r.contains("`let Some(x): Option<T> = io.await else"), "{r}");
         let r = refused(parse_quote!(impl S { pub async fn m(&mut self) -> Result { let n = 1; io().await; g(n) } }));
         assert!(r.contains("`n` is used after an await: give it a type"), "{r}");
         let r = refused(parse_quote!(impl S {
