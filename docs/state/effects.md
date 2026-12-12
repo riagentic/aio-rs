@@ -764,8 +764,9 @@ An effect that waits on real I/O under a real timeout belongs in a
   runtime thread. Use `aio::time::sleep` and `spawn_blocking`.
 - Calling the cell's method from inside the method to "continue later":
   ask for a schedule (`cx.after`) or an effect instead.
-- `.await` inside an `if` or a loop of an async method: refused at build
-  time; put the branching in the awaited future or in the step after it.
+- `.await` inside a `for` loop of an async method: refused at build
+  time (an `if`, `match`, `loop` and `while` may hold one); loop with
+  `while` over an index, or put the loop in the awaited future.
 - A schedule's `method` misspelled: the call that sets it is refused, so
   check the result of `cx.after(..)` (`?`).
 - Expecting a `Mode::First` caller to get its own result: it was skipped;

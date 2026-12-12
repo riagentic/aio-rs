@@ -584,7 +584,8 @@ since its cursor ([wire](../migration/wire.md)).
   (`the_later_made_edit_wins_where_a_method_asks_and_replays_the_same`). `Keys` merges each
   key on its own, where aio's `lww-per-key` keeps one clock per record.
   Every merge goes through a server, as in aio.
-- **A full queue refuses.** 500 waiting calls, as aio's `pendingCap`; a
+- **A full queue refuses.** 5000 waiting calls (`aio::sync::PENDING_MAX`;
+  aio's `pendingCap` is 500); a
   full queue refuses the new call unless `retention` lets an old one go,
   where aio drops the new op (`prune-failed`). Both keep the queue across
   a reload (aio in the page's storage, aio-rs on disk or in the browser's).
