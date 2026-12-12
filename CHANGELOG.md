@@ -88,7 +88,7 @@ version may break things.
 - `ax dev <app> --rebuild`: build first, never start on the last build as
   it is.
 - `ax release --key` (and the keys folder) takes an Ed25519 key as PEM
-  (`-----BEGIN PRIVATE KEY-----`), as PKCS#8 v1 (the seed alone, as openssl
+  (`-----BEGIN PRIVATE KEY-----`), as PKCS#8 without its public key (as openssl
   writes it) and as a JWK, beside the base64 PKCS#8 `ax keygen` writes;
   a file that is none of them is told the forms.
 
@@ -116,6 +116,10 @@ version may break things.
   (`scripts/api/aio-rs-macros.flags.txt`), and such a move is refused,
   naming each use, as for a removed item (between releases that list
   them: 0.7 and newer).
+- `ax build` and `ax install` refused an app whose thin-LTO build was
+  over `[build] budget_mb` though the build that ships (fat LTO, ~14%
+  smaller) fits: the budget is checked on the shipped build (`ax release`,
+  `--ship`, `--sizes`); a faster, bigger build over it is only told.
 - `ax upgrade <version>` of a tag whose builds were never published
   stopped at a bare 404: it says the release has no files and how to build
   that version.

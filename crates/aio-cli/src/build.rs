@@ -1032,9 +1032,19 @@ fn compile(
         ));
     }
     if let Some(why) = over_budget(bytes, budget_of(&cfg, p.os)) {
-        let sizes =
-            sizes(&meta, &pkg.name, name, cross, &features).unwrap_or_else(|e| format!("(no size report: {e})"));
-        return Err(format!("{}: {why}\n{sizes}", app.name));
+        // The budget is the shipped build's: a faster, bigger one (thin LTO, --quick) is only told.
+        if !crate::freeze::as_written() {
+            eprintln!(
+                "ax build: {}: {why} as built here ({} is bigger than what ships): `ax build {name} --ship` builds \
+                 and checks the one that ships",
+                app.name,
+                if crate::freeze::mode() == crate::freeze::Mode::Quick { "--quick" } else { "thin LTO" }
+            );
+        } else {
+            let sizes =
+                sizes(&meta, &pkg.name, name, cross, &features).unwrap_or_else(|e| format!("(no size report: {e})"));
+            return Err(format!("{}: {why}\n{sizes}", app.name));
+        }
     }
     let runtime = match cfg.build.runtime {
         aio::config::RuntimeFrom::Shared => None,

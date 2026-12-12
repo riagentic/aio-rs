@@ -86,11 +86,27 @@ pub fn cargo(step: &str, args: &[&str]) -> Result<Command, String> {
 /// [`cargo`] with its release built as `m` says.
 pub fn cargo_as(step: &str, args: &[&str], m: Mode) -> Result<Command, String> {
     ensure(step)?;
-    let root = crate::dev::workspace_root(&std::env::current_dir().unwrap_or_default());
-    let fat = fat_lto(&std::fs::read_to_string(root.join("Cargo.toml")).unwrap_or_default());
     let mut c = Command::new("cargo");
-    c.args(args).arg("-j").arg(max_jobs().to_string()).envs(profile(m, fat).iter().copied());
+    c.args(args).arg("-j").arg(max_jobs().to_string()).envs(profile(m, fat_here()).iter().copied());
     Ok(c)
+}
+
+/// Does the workspace around the current folder ask fat LTO ([`fat_lto`])?
+fn fat_here() -> bool {
+    let root = crate::dev::workspace_root(&std::env::current_dir().unwrap_or_default());
+    fat_lto(&std::fs::read_to_string(root.join("Cargo.toml")).unwrap_or_default())
+}
+
+/// Is the release this process builds the profile as written: what ships?
+/// A try of a fat profile (thin LTO, ~14% bigger) and a quick build aren't:
+/// their size says nothing about the size budget.
+pub fn as_written() -> bool {
+    written(mode(), fat_here())
+}
+
+/// [`as_written`] for mode `m` on a profile that is `fat` LTO or not (pure).
+pub fn written(m: Mode, fat: bool) -> bool {
+    profile(m, fat).is_empty()
 }
 
 /// A web build's release mode for `m` (pure): its site is what ships, every
@@ -193,6 +209,10 @@ mod tests {
         assert_eq!(web(Mode::Ship), Mode::Ship);
         assert_eq!(web(Mode::Quick), Mode::Quick);
         assert_eq!(profile(Mode::Try, false), [], "a profile without fat LTO is left as it is");
+        // The size budget is what ships: only a build of the profile as written is held to it.
+        assert!(written(Mode::Ship, true) && written(Mode::Ship, false) && written(Mode::Try, false));
+        assert!(!written(Mode::Try, true), "thin LTO of a fat profile: bigger than what ships");
+        assert!(!written(Mode::Quick, true) && !written(Mode::Quick, false));
         let quick = [("CARGO_PROFILE_RELEASE_LTO", "false"), ("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "16")];
         assert_eq!(profile(Mode::Quick, true), quick);
         assert_eq!(profile(Mode::Quick, false), quick);
