@@ -102,13 +102,15 @@ impl Island {
     }
 
     /// Its script's load, on one line up to the script: the page notes
-    /// where on that line the script begins (and its length), so `I.why`
+    /// where on that line the script begins (its length, and the address a
+    /// profile calls it by), so `I.why`
     /// says a place on its first line as the script counts it. A minified
     /// bundle is all first line.
     fn load(&self) -> String {
         let name = json!(self.name());
         let mark = "new Error().stack.split('\\n')[1]";
-        let rest = format!(") || [])[1] - 1 + SKIP, {}]; const f = ", self.src.len());
+        let rest =
+            format!(") || [])[1] - 1 + SKIP, {}, (document.currentScript || 0).src]; const f = ", self.src.len());
         let before = if self.react { REACT.len() } else { 0 } + RUN.len();
         // The same width whatever the number.
         let skip = mark.len() + rest.len() - "SKIP".len() + 4 + before;

@@ -35,6 +35,7 @@ buttons ([below](#ax-ui-the-visual-app-manager)).
 | Where does it keep its data? | `ax data` |
 | What does it cost (memory, bytes sent)? | `ax heap`, `ax metrics`, `ax cost` |
 | Which of the window's functions take its time? | `ax cpu` |
+| What makes the window stutter? | `ax frames` |
 | Make the files a person installs | `ax build`, `ax release` |
 | Find what types can't check | `ax lint` |
 | Where does this code run: the server, the window, the page? | `ax where` |
@@ -1110,7 +1111,9 @@ ax logs <app> [word] [--last N] [--level l] [--tag t] [--since s] [--client] [--
 ```
 
 The newest log events, oldest first. The unit is the event, not the line:
-an error keeps its stack.
+an error keeps its stack. An uncaught error of the page has one too; what
+an island's script threw is placed in its source when the bundle has a
+source map ([islands](../ui/islands.md#the-script)).
 
 | Arg, flag | Does |
 |---|---|
@@ -1685,7 +1688,8 @@ default `<id>-<time>.cpuprofile`) that DevTools opens (Performance, load
 profile) as a flame chart, then said as the 20 functions that took the
 most time themselves, each with its script and line. An island's script
 is named where its `Island` was made, at the bundle's own lines
-([islands](../ui/islands.md#the-script)); a function sampled through
+([islands](../ui/islands.md#the-script)), or in its source when the
+bundle has a source map; a function sampled through
 several call paths is one row. `--json`: `{file, ms, idle_ms, top:
 [{function, at, self_ms}]}`.
 
@@ -1698,6 +1702,29 @@ ax cpu game 10
 
 Under software rendering (a nested display) the page waits on the CPU's
 GL, so the idle share and the GPU's work aren't the machine's.
+
+### `ax frames`
+
+```text
+ax frames <app> [secs] [--cdp port] [--window n]
+```
+
+The frames the window held 50 ms or more over `secs` seconds (5 by
+default), as the browser itself times them (`long-animation-frame`),
+folded by the function that held each most: how many, the worst, their
+sum, and the function's own part of it. Where `ax cpu` says what is busy,
+this says what a person sees stutter: one 400 ms frame in a minute is
+lost in a profile. A place is said as `ax cpu` says it; `(no script)`:
+the page's layout or paint held it. `--json`: `{ms, frames, by:
+[{function, at, frames, worst_ms, total_ms, script_ms}]}`.
+
+```sh
+ax frames game 30
+#  3 frames held 50 ms or more in 30.0 s
+#    count  worst ms  total ms  script ms  held most by  (script:line)
+#        2       480       560        530  drawMinimap  (web/src/scene.ts:120:7)
+#        1        60        60          0  (no script: layout or paint)
+```
 
 ### `ax components`
 

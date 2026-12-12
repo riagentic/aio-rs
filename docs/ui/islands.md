@@ -120,6 +120,11 @@ mount(el, props, emit) -> { update(props), on(data), state(), call(method, args)
   `//# sourceMappingURL` (esbuild `--sourcemap=inline`) stays in it, so
   DevTools shows its sources; aio's wrapper shifts the columns of the
   bundle's first line only.
+- With a source map, inline or beside the bundle (`scene.js.map`: esbuild
+  `--sourcemap=external` keeps it out of the app), `ax logs`, `ax errors`,
+  `ax cpu` and `ax frames` in the app's workspace say the place in the
+  source (`web/src/scene.ts:120:7`) instead. A map written after the line
+  was logged, or not of the script that runs, is not used.
 
 ### A stream in: `IslandPort`
 

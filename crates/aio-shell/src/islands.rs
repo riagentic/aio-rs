@@ -338,9 +338,27 @@ async fn an_island_mounts_updates_emits_and_unmounts_in_the_real_page() {
     let place = bad.split(&named).nth(1).unwrap().trim_start_matches(|c: char| c.is_ascii_digit());
     let column = "throw new".len() - "new".len() + 1;
     assert!(place.starts_with(&format!(".js:1:{column}")), "{said}");
-    let off =
-        eval(&mut ws, &mut id, "Object.values(window.__aioIslands.at).some((a) => !(a[0] > 0 && a[1] > 0))").await;
-    assert_eq!(off, json!(false), "each script loaded says where it begins and how long it is");
+    // What nothing caught is said with its stack; what a listener added
+    // later handles is not (a browser calls the window's in one pass).
+    let thrown = "(window.__said = [], console.error = (m) => __said.push(m),\
+                  window.addEventListener('error', (e) => e.message.includes('mine') && e.preventDefault()),\
+                  setTimeout(() => { throw new Error('nobody took it'); }), setTimeout(() => { throw new Error('mine'); }),\
+                  Promise.reject(new Error('nor this')), setTimeout(() => { window.__done = true; }, 300), true)";
+    until(thrown).await;
+    until("window.__done === true").await;
+    let said = eval(&mut ws, &mut id, "window.__said").await;
+    let said: Vec<&str> = said.as_array().unwrap().iter().map(|s| s.as_str().unwrap()).collect();
+    assert_eq!(said.len(), 2, "{said:?}");
+    for of in ["Uncaught Error: nobody took it\n    at ", "Uncaught (in promise) Error: nor this\n    at "] {
+        assert!(said.iter().any(|s| s.starts_with(of)), "{of:?} in {said:?}");
+    }
+    let off = eval(
+        &mut ws,
+        &mut id,
+        "Object.values(window.__aioIslands.at).some((a) => !(a[0] > 0 && a[1] > 0 && a[2].startsWith('blob:')))",
+    )
+    .await;
+    assert_eq!(off, json!(false), "each script loaded says where it begins, how long it is and its address");
 }
 
 /// Android's bridge takes the wire's port from the activity only (a post

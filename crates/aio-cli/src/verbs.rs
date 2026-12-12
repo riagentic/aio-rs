@@ -416,9 +416,20 @@ the window's DevTools protocol as for ax shot",
 Profiler), saved as a .cpuprofile DevTools opens (Performance, load
 profile; --out, default <id>-<time>.cpuprofile), then the 20 functions
 that took the most time themselves, each with its script and line (an
-island's: aio-island/src/game.rs-L12.js:5145); --json: {file, ms,
-idle_ms, top: [{function, at, self_ms}]}; the window's DevTools protocol
-as for ax shot",
+island's: aio-island/src/game.rs-L12.js:5145, or its source's,
+web/src/scene.ts:120:7, when its bundle has a source map); --json: {file,
+ms, idle_ms, top: [{function, at, self_ms}]}; the window's DevTools
+protocol as for ax shot",
+    ),
+    v(
+        "frames",
+        "frames <app> [secs] [--cdp port] [--window n]",
+        "the window's frames held 50 ms or more over secs seconds (default
+5), as the browser times them (long-animation-frame), folded by the
+function that held each most, with its script and line as ax cpu has
+them: how many, the worst, the sum; (no script): layout or paint held it;
+--json: {ms, frames, by: [{function, at, frames, worst_ms, total_ms,
+script_ms}]}; the window's DevTools protocol as for ax shot",
     ),
     v(
         "components",
@@ -1043,7 +1054,7 @@ const GROUPS: &[(&str, &str, &[&str])] = &[
     ),
     (
         "Its window",
-        "click type screenshot page DOM javascript profile",
+        "click type screenshot page DOM javascript profile hitch jank",
         &[
             "surface",
             "trigger",
@@ -1052,6 +1063,7 @@ const GROUPS: &[(&str, &str, &[&str])] = &[
             "eval",
             "reload",
             "cpu",
+            "frames",
             "components",
             "preview",
             "clients",

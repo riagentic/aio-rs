@@ -281,7 +281,8 @@ which no update times), is said as a warning with the script that held
 it most, at most every 10 s, with how many more came meanwhile:
 `[vitals] frame: the page held a frame 480 ms, most by drawMinimap
 (aio-island/src/game.rs-L12.js at char 91204, 455 ms)`. Not under
-software rendering; a release watches nothing.
+software rendering; a release watches nothing. `ax frames <app> [secs]`
+asks any build the same on demand ([ax frames](../clients/ax.md#ax-frames)).
 
 Every layer feeds one snapshot, so a hint sees them all at once: the
 loop each second, the worst link's round trip at each pong (and whether

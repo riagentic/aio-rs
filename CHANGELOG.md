@@ -43,6 +43,11 @@ version may break things.
   is still one line and a count. A page that throws the same error again
   and again (a frame loop) is a degraded part: `ax health` fails and
   `ax status` says `the page throws repeatedly` until it stopped.
+- `ax logs`, `ax errors` and `ax cpu` place what an island's script did in
+  its source (`web/src/scene.ts:120:7`) when the bundle has a source map,
+  inline or beside it ([islands](docs/ui/islands.md#the-script)).
+- `ax frames <app> [secs]`: the frames the window held 50 ms or more,
+  folded by the function that held each most.
 
 ### Changed
 

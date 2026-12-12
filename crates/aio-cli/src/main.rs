@@ -26,6 +26,7 @@ mod eval;
 mod fetched;
 mod fingerprint;
 mod fleet;
+mod frames;
 mod freeze;
 mod headless;
 mod hotpatch;
@@ -64,6 +65,7 @@ mod shape;
 mod shot;
 mod sizes;
 mod smoke;
+mod sourcemap;
 mod splash;
 mod sql;
 mod start;
@@ -1558,7 +1560,8 @@ fn run(args: &[String]) -> Result<String, Fail> {
             events(&db, cell, n, json, &diff)
         }
         ("errors", [app]) => {
-            let logs = t(app)?.plan.logs;
+            let t = t(app)?;
+            let (logs, maps) = (t.plan.logs, &mut sourcemap::Maps::of(t.pkg.as_ref()));
             let build = std::fs::read_to_string(logs.join(dev::BUILD_LOG)).ok();
             let text = log_lines(&logs, 100_000).unwrap_or_default();
             let (since, reload) = match value("--since") {
@@ -1575,15 +1578,18 @@ fn run(args: &[String]) -> Result<String, Fail> {
                     None,
                 ),
             };
-            let lines: Vec<&str> = text.lines().collect();
+            let text: Vec<String> = text.lines().map(|l| logs::mapped(l, maps)).collect();
+            let lines: Vec<&str> = text.iter().map(String::as_str).collect();
             Ok(errors(build.as_deref(), newer(&lines, since, reload), last.unwrap_or(20) as usize, json))
         }
         ("logs", [app, word @ ..]) => {
             let f: Vec<&str> = flags.iter().map(String::as_str).collect();
             let mut f = logs::filter(&f, now_ms())?;
             f.text = word.first().map(|w| w.to_string());
-            let (dir, n) = (t(app)?.plan.logs, last.unwrap_or(50) as usize);
-            if has("--follow") { logs::watch(&dir, n, &f) } else { logs::tail(&dir, n, &f, json) }
+            let t = t(app)?;
+            let maps = &mut sourcemap::Maps::of(t.pkg.as_ref());
+            let (dir, n) = (t.plan.logs, last.unwrap_or(50) as usize);
+            if has("--follow") { logs::watch(&dir, n, &f, maps) } else { logs::tail(&dir, n, &f, maps, json) }
         }
         ("health", [app]) => health(&t(app)?.plan.data, json),
         ("vitals", [app]) => vitals(&t(app)?.plan.data, json),
@@ -1900,7 +1906,7 @@ fn run(args: &[String]) -> Result<String, Fail> {
             let within = value("--wait").map(|_| wait()).transpose()?.unwrap_or(cdp::WAIT);
             shot::run(&out, (&at, window()?, within), (value("--selector"), has("--full"), size), base, tol, json)
         }
-        ("cpu", [app, secs @ ..]) if secs.len() <= 1 => {
+        (verb @ ("cpu" | "frames"), [app, secs @ ..]) if secs.len() <= 1 => {
             let span = match secs.first() {
                 Some(s) => s
                     .parse()
@@ -1908,13 +1914,16 @@ fn run(args: &[String]) -> Result<String, Fail> {
                     .filter(|s: &f64| *s > 0.0 && s.is_finite())
                     .and_then(|s| std::time::Duration::try_from_secs_f64(s).ok())
                     .map(|d| d.min(MAX_WAIT))
-                    .ok_or_else(|| usage(format!("{s}: seconds to profile, more than 0")))?,
+                    .ok_or_else(|| usage(format!("{s}: how many seconds, more than 0")))?,
                 None => std::time::Duration::from_secs(5),
             };
             let t = t(app)?;
+            let (at, maps) = (reach(&t)?, &mut sourcemap::Maps::of(t.pkg.as_ref()));
+            if verb == "frames" {
+                return Ok(frames::run(&at, window()?, span, maps, json)?);
+            }
             let out = value("--out").map_or_else(|| cpu::default_file(&t.id), PathBuf::from);
-            let at = reach(&t)?;
-            cpu::run(&at, window()?, span, &out, json)
+            cpu::run(&at, window()?, span, &out, maps, json)
         }
         ("reload", [app]) => pagereload::run(&reach(&t(app)?)?, window()?),
         ("eval", [app, rest @ ..]) if rest.len() == 1 || (rest.is_empty() && value("--file").is_some()) => {

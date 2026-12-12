@@ -5,6 +5,7 @@
 //! `--client` the window's lines (`[page]`, `[aio-shell]`). An event whose
 //! head can't be read passes every filter: dropping what can't be judged is
 //! how a filter hides the one line that mattered (aio field reports).
+use crate::sourcemap::Maps;
 use aio::log::Level;
 use aio::serde_json::json;
 use std::io::{Read, Seek};
@@ -176,10 +177,18 @@ fn files(dir: &Path) -> Vec<std::path::PathBuf> {
     out
 }
 
+/// `line` as it is shown: an island's places at their sources (`maps`),
+/// when its script is still the one that said it.
+pub fn mapped(line: &str, maps: &mut Option<Maps>) -> String {
+    let Some(m) = maps else { return line.into() };
+    let said = split(line).and_then(|(ms, _)| u64::try_from(ms).ok());
+    m.line(line, said.map(|ms| std::time::UNIX_EPOCH + std::time::Duration::from_millis(ms)))
+}
+
 /// The last `n` events `f` keeps across the rotated files, oldest first;
 /// `json`: with the counts (events: `matched` read and kept, `unclassified`
 /// kept unjudged; they add up to `total`).
-pub fn tail(dir: &Path, n: usize, f: &Filter, json: bool) -> Out {
+pub fn tail(dir: &Path, n: usize, f: &Filter, maps: &mut Option<Maps>, json: bool) -> Out {
     let text: String = files(dir).iter().filter_map(|p| std::fs::read_to_string(p).ok()).collect();
     if text.is_empty() {
         return Err(format!(
@@ -189,7 +198,7 @@ pub fn tail(dir: &Path, n: usize, f: &Filter, json: bool) -> Out {
     }
     let kept: Vec<Vec<String>> = events(&text.lines().collect::<Vec<_>>()).into_iter().filter(|e| f.keeps(e)).collect();
     let shown = &kept[kept.len().saturating_sub(n)..];
-    let lines: Vec<&str> = shown.iter().flatten().map(String::as_str).collect();
+    let lines: Vec<String> = shown.iter().flatten().map(|l| mapped(l, maps)).collect();
     if !json {
         return Ok(lines.join("\n"));
     }
@@ -288,12 +297,17 @@ impl Tailer {
 }
 
 /// Print the tail, then each new event as it is written, until stopped.
-pub fn watch(dir: &Path, n: usize, f: &Filter) -> Out {
+pub fn watch(dir: &Path, n: usize, f: &Filter, maps: &mut Option<Maps>) -> Out {
     let (out, mut t) = Tailer::start(dir, n, f);
-    out.iter().for_each(|l| println!("{l}"));
+    out.iter().for_each(|l| println!("{}", mapped(l, maps)));
     loop {
         std::thread::sleep(std::time::Duration::from_millis(200));
-        t.poll(dir, f).iter().for_each(|l| println!("{l}"));
+        // A bundle made anew since the last look is read again.
+        let new = t.poll(dir, f);
+        if let Some(m) = maps.as_mut().filter(|_| !new.is_empty()) {
+            m.forget();
+        }
+        new.iter().for_each(|l| println!("{}", mapped(l, maps)));
     }
 }
 
@@ -407,7 +421,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         std::fs::write(d.path().join("app.log"), format!("{LOG}{}\n", raw[0])).unwrap();
         let j: aio::serde_json::Value =
-            aio::serde_json::from_str(&tail(d.path(), 50, &lvl(Level::Error), true).unwrap()).unwrap();
+            aio::serde_json::from_str(&tail(d.path(), 50, &lvl(Level::Error), &mut None, true).unwrap()).unwrap();
         assert_eq!(
             (j["total"].as_u64(), j["matched"].as_u64(), j["unclassified"].as_u64()),
             (Some(2), Some(1), Some(1))
@@ -450,6 +464,22 @@ mod tests {
     }
 
     #[test]
+    fn a_page_errors_frames_are_shown_at_their_sources() {
+        let (d, maps) = crate::sourcemap::tests::app(true);
+        let said = [
+            "ERROR [page] Uncaught ReferenceError: s is not defined",
+            "    at a (aio-island/src/game.rs-L3.js:1:12)",
+            "ERROR [page] Uncaught ReferenceError: s is not defined (×299 more)",
+        ];
+        let log: String = said.iter().map(|l| format!("2126-09-07T01:00:00.000Z {l}\n")).collect();
+        std::fs::write(d.path().join("app.log"), log).unwrap();
+        let f = Filter { client: true, ..lvl(Level::Error) };
+        let out = tail(d.path(), 50, &f, &mut Some(maps), false).unwrap();
+        let lines: Vec<&str> = out.lines().map(|l| &l[25..]).collect();
+        assert_eq!(lines, [said[0], "    at a (web/src/scene.ts:5:3)", said[2]], "the stack in its event");
+    }
+
+    #[test]
     fn follow_joins_an_event_split_across_reads() {
         let f = lvl(Level::Error);
         // An INFO line, then its frame in the next read: the frame isn't an error.
@@ -476,11 +506,11 @@ mod tests {
         std::fs::write(d.path().join("app.log"), "2026-09-07T01:00:02.000Z INFO  [app] c\n").unwrap();
         let all = Filter::default();
         assert_eq!(
-            tail(d.path(), 2, &all, false).unwrap().lines().map(|l| &l[l.len() - 1..]).collect::<Vec<_>>(),
+            tail(d.path(), 2, &all, &mut None, false).unwrap().lines().map(|l| &l[l.len() - 1..]).collect::<Vec<_>>(),
             ["b", "c"]
         );
-        assert_eq!(tail(d.path(), 50, &all, false).unwrap().lines().count(), 3);
-        assert!(tail(&d.path().join("none"), 5, &all, false).is_err());
+        assert_eq!(tail(d.path(), 50, &all, &mut None, false).unwrap().lines().count(), 3);
+        assert!(tail(&d.path().join("none"), 5, &all, &mut None, false).is_err());
     }
 
     #[test]
