@@ -728,6 +728,40 @@ fn a_tooltip_sits_on_the_side_it_is_placed() {
     }
 }
 
+#[test]
+fn a_tooltip_leaves_a_clipping_box_and_flips_where_it_has_no_room() {
+    let mut ui = TestUi::new(|| {
+        styled(rsx! {
+            div { "data-t": "box", style: "overflow: auto; width: 120px; height: 40px; margin: 0 0 0 200px",
+                Tooltip { "data-t": "up", text: "A long hint that is wider than its box", button { "up" } }
+            }
+            div { style: "padding: 200px 200px 0",
+                Tooltip { "data-t": "room", text: "Room above", button { "room" } }
+            }
+        })
+    });
+    let rects = |ui: &mut TestUi, t: &str| {
+        let r = ui.eval(&format!(
+            "(() => {{ const w = document.querySelector('[data-t={t}]'), a = w.firstElementChild.getBoundingClientRect(), \
+             b = w.lastElementChild.getBoundingClientRect(); return [a.left, a.right, a.top, a.bottom, b.left, b.right, b.top, b.bottom] }})()"
+        ));
+        r.as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect::<Vec<f64>>()
+    };
+    let n = rects(&mut ui, "up");
+    assert!(n[6] >= n[3], "no room above at the window's top: it shows below: {n:?}");
+    assert!(n[5] - n[4] > 120.0, "wider than the box around it: {n:?}");
+    assert!(((n[4] + n[5]) / 2.0 - (n[0] + n[1]) / 2.0).abs() < 1.0, "still centred on its trigger: {n:?}");
+    ui.hover("up");
+    let seen = ui.eval(
+        "(() => { const b = document.querySelector('[data-t=up] [role=tooltip]'), r = b.getBoundingClientRect(); \
+         b.style.pointerEvents = 'auto'; const hit = [r.left + 2, r.right - 2].map(x => document.elementFromPoint(x, r.top + r.height / 2) === b); \
+         b.style.pointerEvents = ''; return hit })()",
+    );
+    assert_eq!(seen, serde_json::json!([true, true]), "both ends show: the box clips none of it");
+    let n = rects(&mut ui, "room");
+    assert!(n[7] <= n[2], "with room it stays above: {n:?}");
+}
+
 fn trail() -> View {
     rsx! {
         Breadcrumb { "data-t": "trail",

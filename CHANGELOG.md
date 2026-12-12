@@ -181,6 +181,13 @@ version may break things.
 - `Slider`: a themed `input type="range"` with `min`, `max`, `step`,
   `oninput(f64)` and `onchange(f64)`, named by its `Field`.
 
+### Changed
+
+- `Tooltip` is anchored to its trigger in the window (CSS anchor
+  positioning, where the browser has it): a scrolling or clipping box
+  around it no longer cuts the bubble, and with no room on its side it
+  flips to the other one. Where it had room it shows where it did.
+
 ### Fixed
 
 - The kit's `Slider` draws its own track (`--aio-ui-line`) and its filled

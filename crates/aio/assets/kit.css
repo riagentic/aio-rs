@@ -274,6 +274,17 @@
 .aio-tip--left .aio-tip__bubble, .aio-tip--right .aio-tip__bubble { top: 50%; transform: translateY(-50%); } /* aio-ok: centring, as above */
 .aio-tip--left .aio-tip__bubble { left: auto; right: calc(100% + .35em); } /* aio-ok: the screen's left, as asked, in either direction of text */
 .aio-tip--right .aio-tip__bubble { left: calc(100% + .35em); } /* aio-ok: the screen's right */
+/* Anchored in the window where the browser can (each tooltip names its trigger
+   as its anchor): no scrolling or clipping box around it cuts the bubble, and
+   with no room on its side it flips to the other. Elsewhere the rules above
+   place it in its trigger's box. */
+@supports (position-area: top) {
+  .aio-tip .aio-tip__bubble { position: fixed; inset: auto; transform: none; margin: .35em; position-try-fallbacks: flip-block, flip-inline; }
+  .aio-tip--top .aio-tip__bubble { position-area: top; }
+  .aio-tip--bottom .aio-tip__bubble { position-area: bottom; }
+  .aio-tip--left .aio-tip__bubble { position-area: left; } /* aio-ok: the screen's left, as asked */
+  .aio-tip--right .aio-tip__bubble { position-area: right; } /* aio-ok: the screen's right */
+}
 .aio-tip:hover .aio-tip__bubble, .aio-tip:focus-within .aio-tip__bubble { opacity: 1; visibility: visible; }
 .aio-tip[data-hidden] .aio-tip__bubble { opacity: 0; visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .aio-tip__bubble { transition: none; } }

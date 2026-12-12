@@ -491,7 +491,10 @@ impl Placement {
 pub(super) struct Tip(pub String);
 
 /// A tooltip on hover and on keyboard focus (CSS), closed by Escape and
-/// back when the pointer or focus comes again. It describes the control a
+/// back when the pointer or focus comes again. Anchored to its trigger in
+/// the window, not in the trigger's box: a scrolling or clipping box
+/// around it never cuts it, and with no room on its side it flips to the
+/// other one. It describes the control a
 /// screen reader is on, never its wrapper: a kit control inside takes the
 /// bubble's id itself; a plain element takes `bubble_id` (yours, from
 /// [`use_id`]) as its `aria-describedby`.
@@ -505,7 +508,7 @@ pub fn Tooltip(
     children: View,
 ) -> View {
     let own = use_id("tip");
-    let id = bubble_id.unwrap_or(own);
+    let id = bubble_id.unwrap_or_else(|| own.clone());
     provide(|| Tip(id.clone()));
     let hidden = signal(|| false);
     rsx! {
@@ -520,8 +523,8 @@ pub fn Tooltip(
             onfocusout: move |_| hidden.set(false),
             onmouseleave: move |_| hidden.set(false),
             ..attributes,
-            span { class: "aio-tip__trigger", {children} }
-            span { class: "aio-tip__bubble", role: "tooltip", id: "{id}", "{text}" }
+            span { class: "aio-tip__trigger", style: "anchor-name: --{own}", {children} }
+            span { class: "aio-tip__bubble", role: "tooltip", id: "{id}", style: "position-anchor: --{own}", "{text}" }
         }
     }
 }
