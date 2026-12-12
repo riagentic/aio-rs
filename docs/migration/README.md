@@ -169,12 +169,12 @@ aio app did.
 | `workerRespawn` | built in: a panic in a method or `off_thread` work refuses that call, and the cell serves the next one from its last committed state, with no respawn to wait for and no crash loop to cap |
 | `bindCell`, `composeCells` | `aio::client!(Cell, name)`; one cell holding others as fields (`#[aio_cell]` in a port) |
 
-A method's fn named like one of `Handle`'s own (`start`, `state`, `call`,
-`travel`, `pause`, `store`, `listen`, `events`…) would be shadowed by it on
-a handle, so `#[methods]` refuses it at build time, naming the clash. Keep
-aio's name anyway: `#[name("start")] pub fn start_cad(..)` is `start` on
-the wire, in the log (so aio's journal replays) and to `am dispatch
-cad.start`; Rust calls it `h.start_cad(..)` (`act!(start_cad(..))`).
+Keep aio's method names, also one `Handle` has itself (`start`, `state`,
+`call`, `travel`, `pause`, `store`, `listen`, `events`…): `pub fn
+start(..)` is `start` on the wire, in the log (so aio's journal replays)
+and to `am dispatch cad.start`, and views call it `act!(start(..))`. Only
+on a handle it is `h.start_(..)`, with a `_`: `h.start()` is the handle's
+own ([naming](../state/cells.md#naming)).
 
 #### Arguments on the wire
 
@@ -956,7 +956,7 @@ Details: [wire](wire.md).
       app's appId if the port must open its data.
 - [ ] Every aio cell is a `#[cell]` with the same `id`, `version` and field
       names on disk (`rename_all = "camelCase"`), the same method names
-      (`#[name("start")]` where `Handle` has one), the same refusals (`throw` → `reject!`/`ensure!`).
+      (one `Handle` has too, `start`, is `h.start_(..)` on a handle), the same refusals (`throw` → `reject!`/`ensure!`).
 - [ ] Methods are pure: `Date.now()`, ids and randomness come from `cx`;
       I/O moved into effects or async methods.
 - [ ] Every method called per keypress, scroll or pointer move is

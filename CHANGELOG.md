@@ -83,6 +83,12 @@ version may break things.
   build folder had kept them in turn. An app of 14 test targets: 12 s one
   by one, 3.5 s four at a time, on 8 busy cores. Tests of two files that
   share a port or a file need their own, or `ax test <app> --jobs 1`.
+- A cell's method may have any name, also one of `Handle`'s own (`start`,
+  `pause`, `state`, `call`…), which `#[methods]` refused: `pub fn start(..)`
+  is `start` in the log, on the wire and in `act!(start(..))`, and
+  `h.start_(..)` on a handle, where `h.start()` stays the handle's. What
+  `Handle` gains later takes no name from a cell. `#[name("start")] pub fn
+  start_game(..)` stays right.
 - A keyed row whose item changed is still made anew, but its new view
   now takes the old row's place in the page node by node, as a component
   drawn again with new props does: the field a person types in, the row

@@ -261,7 +261,7 @@ or the pairs `api_key`, `private_key`, `secret_key`, `access_token`,
 | `#[coalesce]` | this method's calls are written as one run (a cursor) |
 | `#[skip_travel]` | time travel steps over its events and its timeline leaves them out (aio's `skipActions`: a tick, a hover); they stay in the log |
 | `#[redact]` | its arguments are never kept (a passphrase); its event keeps the change it made to the state instead |
-| `#[name("pause")]` | the name it is called by (the wire, `describe`, `ax call`, `ax peer`, the log) when its Rust name can't be that one (`pause` is `Handle::pause`): `pub fn pause_player(..)`, typed as `h.pause_player(..)` |
+| `#[name("type")]` | the name it is called by (the wire, `describe`, `ax call`, `ax peer`, the log) when its Rust name can't be that one or is a new one: `pub fn type_text(..)`, typed as `h.type_text(..)` |
 | `#[every("5m")]`, `#[cron("0 9 * * 1")]` | a schedule ([scheduling](scheduling.md)) |
 | `#[ttl("1m")]` | an async method's answer reused for the same arguments |
 | `#[long]`, `#[long("2m")]` | lifts the await ceiling of an async method, or gives it its own |
@@ -528,12 +528,15 @@ field. Signals in views: [views](../ui/views.md#local-state-and-hooks).
 - `<Name>Calls` is the typed trait every door implements: import it
   (`use crate::todo::TodoCalls`) where you call methods outside the
   defining module.
-- A method's fn can't be named like one of `Handle`'s or `aio::Door`'s own
-  (`start`, `state`, `call`, `read`, `travel`, `listen`, `pause`, `done`…):
-  on a handle theirs would win, so `#[methods]` refuses it at build time,
-  naming the clash. Its name can still be one: `#[name("start")] pub fn
-  start_todo(..)` is `start` in the log, on the wire, to `ax call` and
-  `listens_to`; Rust calls `h.start_todo(..)`. Rust itself refuses two
+- A method may be named like one of `Handle`'s or `aio::Door`'s own
+  (`start`, `state`, `call`, `read`, `travel`, `listen`, `pause`,
+  `done`…). On a handle the handle's own always wins, so the cell's has a
+  `_` there: with `pub fn start(..)`, `h.start_(..)` is the cell's and
+  `h.start()` the handle's. Everywhere else it is plain `start`: in
+  `act!(start(..))`, `todo().start(..)`, the log, the wire, `ax call` and
+  `listens_to`. The set is closed (`ax agent cell` lists it): what `Handle`
+  gains later is called `Handle::verb(&h)`, so an update never takes a
+  name from your cell. Rust itself refuses two
   methods with one name. A field and a method may share a name
   (`h.state().total` and `h.total()`), but a `#[derived]` value named like
   a field reads badly: name it for what it computes.

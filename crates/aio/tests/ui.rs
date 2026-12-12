@@ -583,6 +583,48 @@ mod gate {
     }
 }
 
+/// A cell's methods named as a `Handle`'s own (`start`, `read`) are
+/// plain in a view.
+mod handle_names {
+    use super::*;
+
+    #[cell]
+    pub struct Timer {
+        pub said: String,
+    }
+
+    #[methods]
+    impl Timer {
+        pub fn start(&mut self, at: u32) {
+            self.said = format!("start {at}");
+        }
+
+        pub fn read(&mut self) {
+            self.said = "read".into();
+        }
+    }
+
+    aio::client!(Timer, timer);
+
+    fn app() -> View {
+        use_live();
+        rsx! {
+            button { "data-t": "start", onclick: |_| _ = act!(start(7)), "start" }
+            button { "data-t": "read", onclick: |_| _ = timer().read(), "read" }
+            p { "data-t": "said", {part(|t| &t.said).get()} }
+        }
+    }
+
+    #[test]
+    fn act_calls_the_cell_s() {
+        let mut ui = aio::testing::TestUi::new(app);
+        ui.click("start");
+        assert_eq!(ui.text("said"), "start 7");
+        ui.click("read");
+        assert_eq!(ui.text("said"), "read");
+    }
+}
+
 /// `act!` in a module other than its cell's: `Ui` in scope is enough, no
 /// `<Cell>Calls` import (a method's name is found through its cell).
 mod prefs {

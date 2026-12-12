@@ -21,6 +21,10 @@ impl Todo {
         self.count += by;
     }
 
+    pub fn start(&mut self, at: i64) {
+        self.count = at;
+    }
+
     pub fn rename(&mut self, title: &str) {
         self.tasks.iter_mut().for_each(|t| t.title = title.into());
     }

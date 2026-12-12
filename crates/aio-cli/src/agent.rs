@@ -256,13 +256,13 @@ HTTP: let body: String = aio::fetch(&url).await?; in a pub async fn",
   keeps args out of logs; #[coalesce] on a cursor/scroll/selection method
   (called per keypress): each call shows at once, the run is written once,
   100 ms after it began (aio's persistDebounceMs), at a call that can't wait
-  or at close. A method can't be named as a handle's own (a compile error):
-  busy, by, call, call_from, checkpoint, closing, done, enabled, events,
+  or at close. Named as a handle's own
+  (busy, by, call, call_from, checkpoint, closing, done, enabled, events,
   export_snapshot, listen, listens_to, load_snapshot, on_change, on_pending,
   owns, pause, paused, pending, read, shutdown, snapshot, start, state, store,
-  tells, travel, until, watch. Keep the name: #[name(\"start\")] pub fn
-  start_game(..) is start in the log, on the wire and to ax call, and
-  h.start_game() on a handle. Big state: fields
+  tells, travel, until, watch), a method is called with a _ on a handle:
+  pub fn start(..) is h.start_(..) and act!(start(..)), start in the log, on
+  the wire and to ax call; h.start() stays the handle's. Big state: fields
   in Arc or aio::imbl, so a call's copy is cheap.
 - cx: cx.now(), cx.id(), cx.rand() (recorded, so replay is exact), cx.by();
   cx.run(Effect::new(\"key\", |h| async move { let r = io.await; _ = h.fetched(r); }))

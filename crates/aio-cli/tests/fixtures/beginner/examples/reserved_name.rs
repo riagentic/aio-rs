@@ -1,12 +1,5 @@
-//! A method named as a handle's own.
-#[aio::cell(id = "c")]
-pub struct C {
-    pub n: i64,
+//! A method named as a handle's own, called as if it were the cell's.
+fn main() {
+    let h = aio::Handle::<beginner::Todo>::memory();
+    h.start(1);
 }
-#[aio::methods]
-impl C {
-    pub fn state(&mut self) {
-        self.n = 0;
-    }
-}
-fn main() {}

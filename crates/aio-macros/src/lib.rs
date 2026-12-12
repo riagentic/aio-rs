@@ -739,25 +739,10 @@ fn ok_type(r: &ReturnType) -> syn::Result<Option<Type>> {
     Err(syn::Error::new(t.span(), "a cell method returns aio::Result<T> (or nothing)"))
 }
 
-/// `#[methods] impl Todo { pub fn add(&mut self, cx: &Cx, title: String) -> Result<Id> … }`.
-/// `#[invariant] fn …(&self) -> Result` runs after every method; `#[client]`
-/// marks the methods clients may call over the network (see `client_rule`:
-/// `role = "admin"`, `allow = f`, `predict = false`); `#[redact]` keeps a
-/// method's arguments off disk and out of `ax events` (the change it made
-/// to the state is logged instead) and its cell's state out of problem reports;
-/// `#[name("start")]` is a method's name in the log and on the wire, its fn
-/// named otherwise (`start_cad`: `Handle` has a `start`; a fn renamed);
-/// `#[coalesce]` logs a run of a method's calls as one event (a cursor's
-/// steps: see `aio::Cell::COALESCED`); `#[derived] fn
-/// …(&self, …) -> T` is a derived value (aio selector), cached through
-/// `<Name>Derived` per state, or with `#[derived(reads = [rows, prices])]`
-/// while those fields stay the same (aio's `memoLast`). A `pub async fn`
-/// awaits I/O inline (see `lower`), `#[ttl("1m")]` reuses its answer, and
-/// `#[mode(newest)]` / `#[mode(first)]` / `#[mode(parallel)]` say what a second call does while one runs.
-/// `#[every("5m")]` or `#[cron("0 9 * * 1")]` (`, skip_if_running`) on a
-/// method without arguments runs it on that schedule (`aio::Declared`).
-/// `aio::Handle`'s own `&self` methods (native and web): a cell method
-/// named like one is shadowed on a handle, so `#[methods]` refuses it.
+/// `aio::Handle`'s own `&self` methods (native and web): on a handle they win
+/// over a trait's, always, so a cell method named like one is generated for
+/// a door as `<name>_`. Closed: one more here would rename an app's calls, so
+/// what `Handle` gains later is an associated fn (`Handle::verb(&h)`).
 const HANDLE_METHODS: &[&str] = &[
     "busy",
     "by",
@@ -788,12 +773,41 @@ const HANDLE_METHODS: &[&str] = &[
     "watch",
 ];
 
+/// `#[methods] impl Todo { pub fn add(&mut self, cx: &Cx, title: String) -> Result<Id> … }`.
+/// `#[invariant] fn …(&self) -> Result` runs after every method; `#[client]`
+/// marks the methods clients may call over the network (see `client_rule`:
+/// `role = "admin"`, `allow = f`, `predict = false`); `#[redact]` keeps a
+/// method's arguments off disk and out of `ax events` (the change it made
+/// to the state is logged instead) and its cell's state out of problem reports;
+/// `#[name("old")]` is a method's name in the log and on the wire, its fn
+/// named otherwise (a fn renamed); a method named as one of `aio::Handle`'s
+/// own (`start`) is called with a `_` on a handle: `h.start_()`, while
+/// `h.start()` stays the handle's (`act!(start())` needs no `_`);
+/// `#[coalesce]` logs a run of a method's calls as one event (a cursor's
+/// steps: see `aio::Cell::COALESCED`); `#[derived] fn
+/// …(&self, …) -> T` is a derived value (aio selector), cached through
+/// `<Name>Derived` per state, or with `#[derived(reads = [rows, prices])]`
+/// while those fields stay the same (aio's `memoLast`). A `pub async fn`
+/// awaits I/O inline (see `lower`), `#[ttl("1m")]` reuses its answer, and
+/// `#[mode(newest)]` / `#[mode(first)]` / `#[mode(parallel)]` say what a second call does while one runs.
+/// `#[every("5m")]` or `#[cron("0 9 * * 1")]` (`, skip_if_running`) on a
+/// method without arguments runs it on that schedule (`aio::Declared`).
 #[proc_macro_attribute]
 pub fn methods(_attr: TokenStream, item: TokenStream) -> TokenStream {
     let mut imp = parse_macro_input!(item as ItemImpl);
     match expand(&mut imp) {
         Ok(t) => t.into(),
         Err(e) => e.to_compile_error().into(),
+    }
+}
+
+/// What a door calls method fn `m`: its name, or `<m>_` where the door's own
+/// would win (`Handle`'s, `Door`'s `call` and `read`).
+fn on_door(m: &Ident) -> Ident {
+    let n = m.to_string();
+    match n == "call" || n == "read" || HANDLE_METHODS.contains(&n.as_str()) {
+        true => format_ident!("{n}_", span = m.span()),
+        false => m.clone(),
     }
 }
 
@@ -858,7 +872,7 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
     let mut skipping: Vec<String> = vec![];
     let mut untraveled: Vec<String> = vec![];
     let (mut on_start, mut on_stop, mut on_aio) = (None, None, None);
-    let mut clash: Option<syn::Error> = None;
+    let mut doors: Vec<Ident> = vec![];
     for it in &mut imp.items {
         let ImplItem::Fn(f) = it else { continue };
         if let Some(d) = take(&mut f.attrs, "derived") {
@@ -992,26 +1006,24 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
             }
             continue;
         }
-        let fname = m.to_string();
-        let taken = match fname.as_str() {
-            "call" | "read" => Some("aio::Door"),
-            n if HANDLE_METHODS.contains(&n) => Some("aio::Handle"),
-            _ => None,
-        };
-        if let Some(by) = taken {
-            let cell = type_name.to_string().to_lowercase();
-            let why = format!(
-                "`{fname}` is also `{by}::{fname}`, which wins on a handle: `h.{fname}(..)` would call \
-                 `{by}::{fname}`, never this method. Rename the fn and keep its name: \
-                 `#[name(\"{fname}\")] pub fn {fname}_{cell}(..)`"
-            );
-            // Said, and the rest expanded: the cell stays a cell, so this is
-            // the build's one error, not one more at each use of the cell.
-            clash.get_or_insert(syn::Error::new(m.span(), why));
-        }
         if names.contains(&mname) {
             return Err(syn::Error::new(m.span(), format!("two methods are named `{mname}`")));
         }
+        // `start` beside a fn `start_`: one name on a handle for both.
+        let door = on_door(&m);
+        if doors.contains(&door) {
+            let own = door.to_string().trim_end_matches('_').to_string();
+            let why = format!(
+                "`{door}` is what a handle calls this cell's `{own}` (`aio::Handle` or `aio::Door` has a `{own}` \
+                 of its own): rename one of the two fns"
+            );
+            return Err(syn::Error::new(m.span(), why));
+        }
+        doors.push(door.clone());
+        let says = (door != m).then(|| {
+            let doc = format!("The cell's `{m}`: on a handle `{m}` is the handle's own.");
+            quote!(#[doc = #doc])
+        });
         let is_async = f.sig.asyncness.is_some();
         // What the method answers: an async one's own type, before it is lowered.
         let ok = ok_type(&f.sig.output)?;
@@ -1109,22 +1121,22 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
         said.push(format!("{prefix}{mname}({}) -> {}", ps.join(", "), text(quote!(#r))));
         if is_async {
             typed_fns.push(quote! {
-                pub fn #m(&self, #(#params),*) -> ::aio::Result<::aio::Answer<#r>> { #calls::#m(&self.0, #(#vars),*) }
+                pub fn #m(&self, #(#params),*) -> ::aio::Result<::aio::Answer<#r>> { #calls::#door(&self.0, #(#vars),*) }
             });
-            sigs.push(quote!(fn #m(&self, #(#params),*) -> ::aio::Result<::aio::Answer<#r>>;));
+            sigs.push(quote!(#says fn #door(&self, #(#params),*) -> ::aio::Result<::aio::Answer<#r>>;));
             bodies.push(quote! {
-                fn #m(&self, #(#params),*) -> ::aio::Result<::aio::Answer<#r>> {
-                    self.ask(#mname, ::aio::json(&(#(&#vars,)*))?).map(::aio::Answer::typed)
+                fn #door(&self, #(#params),*) -> ::aio::Result<::aio::Answer<#r>> {
+                    ::aio::Door::<#ty>::ask(self, #mname, ::aio::json(&(#(&#vars,)*))?).map(::aio::Answer::typed)
                 }
             });
         } else {
             typed_fns.push(quote! {
-                pub fn #m(&self, #(#params),*) -> ::aio::Result<#r> { #calls::#m(&self.0, #(#vars),*) }
+                pub fn #m(&self, #(#params),*) -> ::aio::Result<#r> { #calls::#door(&self.0, #(#vars),*) }
             });
-            sigs.push(quote!(fn #m(&self, #(#params),*) -> ::aio::Result<#r>;));
+            sigs.push(quote!(#says fn #door(&self, #(#params),*) -> ::aio::Result<#r>;));
             bodies.push(quote! {
-                fn #m(&self, #(#params),*) -> ::aio::Result<#r> {
-                    ::aio::typed(self.call(#mname, ::aio::json(&(#(&#vars,)*))?))
+                fn #door(&self, #(#params),*) -> ::aio::Result<#r> {
+                    ::aio::typed(::aio::Door::<#ty>::call(self, #mname, ::aio::json(&(#(&#vars,)*))?))
                 }
             });
         }
@@ -1188,9 +1200,7 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
     // `aio::compat::on_aio` builds only with aio-rs's feature `compat` (it says so).
     let aio_gate = on_aio.as_ref().map(|m| quote!(const _: &str = ::aio::compat::on_aio(#m);));
     let on_aio = on_aio.map(|m| quote!(const ON_AIO: Option<&'static str> = Some(#m);));
-    let clash = clash.map(|e| e.to_compile_error());
     Ok(quote! {
-        #clash
         #imp
 
         #aio_gate
@@ -1781,44 +1791,23 @@ mod tests {
         }
     }
 
-    /// The refusal: an `Err`, or a `compile_error!` beside the expansion.
+    /// The refusal, if any.
     fn refused(mut imp: syn::ItemImpl) -> String {
-        let t = match expand(&mut imp) {
-            Err(e) => return e.to_string(),
-            Ok(t) => t.into_iter().collect::<Vec<_>>(),
-        };
-        let at = t.iter().position(|x| x.to_string() == "compile_error");
-        match at.and_then(|i| t.get(i + 2)) {
-            Some(proc_macro2::TokenTree::Group(g)) => syn::parse2::<syn::LitStr>(g.stream()).unwrap().value(),
-            _ => String::new(),
-        }
+        expand(&mut imp).err().map(|e| e.to_string()).unwrap_or_default()
     }
 
     #[test]
-    fn a_method_named_like_a_handle_method_is_refused() {
-        let r = refused(parse_quote!(impl S { pub fn start(&mut self, n: u32) {} }));
-        assert!(
-            r.contains("`start` is also `aio::Handle::start`") && r.contains("#[name(\"start\")] pub fn start_s"),
-            "{r}"
-        );
-        let r = refused(parse_quote!(impl S { pub async fn travel(&mut self) -> Result { Ok(()) } }));
-        assert!(r.contains("`travel` is also"), "{r}");
-        let r = refused(parse_quote!(impl S { pub fn read(&mut self) {} }));
-        assert!(r.contains("`read` is also `aio::Door::read`"), "{r}");
-        // Said once, and the cell still made: no further error at each use of it.
-        let mut imp: syn::ItemImpl = parse_quote!(impl S { pub fn done(&mut self) {} pub fn add(&mut self) {} });
-        let t = expand(&mut imp).expect("expanded").to_string();
-        assert_eq!(t.matches("compile_error").count(), 1, "{t}");
-        assert!(t.contains("impl :: aio :: Cell for S") && t.contains("\"add\""), "{t}");
-        assert!(
-            refused(parse_quote!(impl S { #[name("start")] pub fn begin(&mut self) {} })).is_empty(),
-            "its name kept"
-        );
-        assert!(
-            refused(parse_quote!(impl S { fn state(&mut self) {} })).is_empty(),
-            "a private fn isn't on the handle"
-        );
-        assert!(refused(parse_quote!(impl S { pub fn begin(&mut self) {} })).is_empty());
+    fn a_method_named_like_a_handle_s_own_has_a_name_of_its_own_on_a_handle() {
+        for own in HANDLE_METHODS.iter().copied().chain(["call", "read"]) {
+            let m = quote::format_ident!("{own}");
+            let mut imp: syn::ItemImpl = parse_quote!(impl S { pub fn #m(&mut self, n: u32) {} });
+            let t = expand(&mut imp).unwrap().to_string();
+            assert!(t.contains(&format!("METHODS : & 'static [& 'static str] = & [\"{own}\"]")), "its name kept: {t}");
+            assert!(t.contains(&format!("fn {own}_ (& self , n : u32) -> :: aio :: Result < () > ;")), "{t}");
+            assert!(t.contains(&format!("pub fn {own} (& self , n : u32)")), "act! calls it as written: {t}");
+        }
+        let r = refused(parse_quote!(impl S { pub fn start(&mut self) {} pub fn start_(&mut self) {} }));
+        assert!(r.contains("`start_` is what a handle calls this cell's `start`"), "{r}");
     }
 
     #[test]
@@ -1833,9 +1822,10 @@ mod tests {
         assert!(r.contains("#[name] goes on a `pub fn"), "{r}");
     }
 
-    /// The list is `Handle`'s `&self` methods, as its sources define them.
+    /// The list is `Handle`'s `&self` methods, as its sources define them, and
+    /// closed: one more would take a name from the apps' cells.
     #[test]
-    fn the_handle_methods_list_matches_the_handle() {
+    fn handle_gains_no_method_an_app_may_have() {
         let mut found = std::collections::BTreeSet::new();
         for f in ["../aio/src/handle.rs", "../aio/src/web/handle.rs"] {
             let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(f)).unwrap();
@@ -1852,16 +1842,20 @@ mod tests {
             }
         }
         let listed: std::collections::BTreeSet<String> = HANDLE_METHODS.iter().map(|s| s.to_string()).collect();
-        assert_eq!(found, listed);
+        assert_eq!(
+            found, listed,
+            "`h.verb()` would shadow an app's cell method `verb`: make it `pub fn verb(this: &Self)`, called \
+             `Handle::verb(&h)`"
+        );
     }
 
-    /// `ax agent cell` names every method name `#[methods]` refuses.
+    /// `ax agent cell` names every method a handle calls with a `_`.
     #[test]
-    fn the_agent_brief_lists_the_names_a_method_cant_have() {
+    fn the_agent_brief_lists_the_names_a_handle_has() {
         let at = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../aio-cli/src/agent.rs");
         let brief = std::fs::read_to_string(at).unwrap().split_whitespace().collect::<Vec<_>>().join(" ");
-        let list = brief.split("named as a handle's own (a compile error): ").nth(1).unwrap();
-        let said: Vec<&str> = list[..list.find('.').unwrap()].split(", ").collect();
+        let list = brief.split("Named as a handle's own (").nth(1).unwrap();
+        let said: Vec<&str> = list[..list.find(')').unwrap()].split(", ").collect();
         let mut taken: Vec<&str> = HANDLE_METHODS.iter().copied().chain(["call", "read"]).collect();
         taken.sort();
         assert_eq!(said, taken);

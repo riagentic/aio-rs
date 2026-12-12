@@ -145,7 +145,7 @@ bug in this page: `ax feedback` says where to send it.
 | `ax lint` refuses a method | I/O, a clock, randomness or a thread in a method | `cx.now()`, `cx.id()`, `cx.rand()`; I/O in an effect |
 | state differs between runs, replay diverges | a `HashMap` in state (its order differs) | `BTreeMap`, or `aio::imbl::OrdMap` |
 | the app starts with no data | `[app] id` or a cell `id` was changed | ids are the data's identity: change them back |
-| a method named `start` (or `pause`, `state`…) doesn't compile: "is also `aio::Handle::start`" | a `Handle`'s own methods take those names | name it apart and keep the name: `#[name("start")] pub fn start_game(..)` |
+| `h.start(..)` (or `pause`, `state`…) isn't my cell's method: "takes 0 arguments", or something else happens | `h.start()` is the `Handle`'s own method of that name | on a handle yours has a `_`: `h.start_(..)`; `act!(start(..))` needs none |
 | the state is back to its default after a restart | the cell has no `persist` | `#[cell(persist)]` |
 | the log warns: "the saved data has fields this build doesn't declare" | a field was removed or renamed, and the saved data still has it: the app runs, and every save keeps the field | removed for good: bump the cell's `version` ([dropping a field](../persistence/README.md#dropping-a-field)); renamed: bump `version` and give `migrate` ([persistence](../persistence/README.md#changing-the-shape)) |
 | the boot refuses: "snapshot doesn't fit" | a field changed its type, and the saved data holds the old one | add the `version` and `migrate` the message prints, or start that cell over: `ax reset <app> --cell <id>` (the data goes to a backup) |

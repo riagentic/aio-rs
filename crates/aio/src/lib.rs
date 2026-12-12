@@ -968,9 +968,10 @@ pub struct Declared {
 
 /// What `#[methods]` generates: calls by name, for the log and replay.
 ///
-/// `call` and `read` are aio::Door's, never a method's name:
+/// A method named as one of the handle's own (`call`, `start`) has a `_` on
+/// a handle:
 ///
-/// ```compile_fail
+/// ```
 /// use aio::prelude::*;
 /// #[cell]
 /// pub struct Counter { pub n: i64 }
@@ -978,18 +979,12 @@ pub struct Declared {
 /// impl Counter {
 ///     pub fn call(&mut self) { self.n += 1 }
 /// }
-/// ```
-/// ```
-/// use aio::prelude::*;
-/// #[cell]
-/// pub struct Counter { pub n: i64 }
-/// #[methods]
-/// impl Counter {
-///     pub fn bump(&mut self) { self.n += 1 }
-/// }
+/// let h = Handle::<Counter>::memory();
+/// h.call_().unwrap();
+/// assert_eq!(h.state().n, 1);
 /// ```
 ///
-/// and `#[derived(reads = […])]` lists the state's fields by name:
+/// `#[derived(reads = […])]` lists the state's fields by name:
 ///
 /// ```compile_fail
 /// use aio::prelude::*;

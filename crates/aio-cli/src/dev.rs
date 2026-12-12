@@ -688,13 +688,21 @@ fn known(text: &str, app: &dyn Fn() -> Declared) -> Vec<String> {
     let unknown = errors.iter().filter_map(|e| e.strip_prefix("error[E0425]: cannot find function `")?.split_once('`'));
     let unknown: Vec<&str> = unknown.map(|(name, _)| name).collect();
     let coded: Vec<&&str> = errors.iter().filter(|e| HANDLE_ERRORS.iter().any(|c| e.starts_with(c))).collect();
-    if unknown.is_empty() && coded.is_empty() {
+    let own: Vec<&&str> = errors.iter().filter(|e| e.starts_with("error[E0061]") && e.contains("handle.rs:")).collect();
+    if unknown.is_empty() && coded.is_empty() && own.is_empty() {
         return out;
     }
     let app = app();
     // A cell's method called as a plain fn: only a name a cell declares.
     if let Some(m) = unknown.iter().find(|n| app.methods.iter().any(|m| m == *n)) {
         out.push(format!("ax: `{m}` is a cell's method: a view calls it with act!({m}(..)), other code on its handle"));
+    }
+    // A cell's method named as one of `Handle`'s: `h.start(1)` was the handle's.
+    let taken = |m: &&String| own.iter().any(|e| e.contains(&format!(".{m}(")));
+    if let Some(m) = app.methods.iter().find(taken) {
+        out.push(format!(
+            "ax: `h.{m}(..)` is the handle's own `{m}`; the cell's is `h.{m}_(..)` there, act!({m}(..)) in a view"
+        ));
     }
     // aio's handle by its path, or by its name when the app has no type of that name.
     let handle = |e: &&&str| {
@@ -2762,7 +2770,10 @@ mod tests {
             ("wrong_field", &["no field `cnt`", "available fields are: `tasks`, `count`"]),
             ("wrong_arg", &["expected `i64`, found `&str`"]),
             ("private_method", &["no method named `bump`", "= ax: a Handle calls the pub fns"]),
-            ("reserved_name", &["`state` is also `aio::Handle::state`", "#[name(\"state\")]"]),
+            (
+                "reserved_name",
+                &["E0061", "= ax: `h.start(..)` is the handle's own `start`; the cell's is `h.start_(..)`"],
+            ),
             ("handler_no_arg", &["E0593", "take and ignore the expected argument"]),
             ("signal_assign", &["expected `Signal<String>`, found `String`", part]),
             ("no_component", &["`String` is no component's props: is the fn a `#[component]`?"]),
