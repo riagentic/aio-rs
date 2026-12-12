@@ -436,7 +436,7 @@ rt.block_on(async {
 - By name, as a tool calls it (`ax call --fn`, `aio::sync::Live::run`):
   the arguments are the tuple as a JSON list, `[]` or `null` for a
   `ServerFn<(), R>`. A program that has the `ServerFn` calls it typed:
-  `remote.run(F, args)`.
+  `remote.run(F, args)`, or on a `Live`, `live.run_fn(F, args)`.
 - `Http::server_fn_streamed(F, access, |req, args, parts| ..)` sends parts
   as it goes (`parts.send(&x).await`, an LLM's tokens), received with
   `remote.run_streamed`.

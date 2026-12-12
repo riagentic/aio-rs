@@ -243,8 +243,8 @@ impl Live {
     /// Run the app's server function `name` with `args` (its arguments as
     /// a JSON list; `[]` or `null` for a `ServerFn<(), R>`) and wait for its
     /// answer, as long as a person is deciding on it, else up to
-    /// `CALL_TIMEOUT` (`ax call --fn`). Typed, by its `ServerFn`: a
-    /// `Remote`'s `run` (`Remote::connect`, `Peer::cell`).
+    /// `CALL_TIMEOUT` (`ax call --fn`). Typed, by its `ServerFn`:
+    /// [`run_fn`](Self::run_fn).
     pub async fn run(&mut self, name: &str, args: Value) -> Result<Value> {
         let gone = |e: std::io::Error| Rejected::lost(format!("{name}: the link dropped ({e}); it may have run"));
         self.w
@@ -272,6 +272,21 @@ impl Live {
                 _ => _ = self.take(&m).await.map_err(gone)?,
             }
         }
+    }
+
+    /// [`run`](Self::run), typed by the function's [`crate::fns::ServerFn`]
+    /// (as a `Remote`'s `run`): no name to misspell, and its arguments and
+    /// answer are checked by the compiler.
+    #[cfg(server)]
+    pub async fn run_fn<A: serde::Serialize, R: serde::de::DeserializeOwned>(
+        &mut self,
+        f: crate::fns::ServerFn<A, R>,
+        args: A,
+    ) -> Result<R> {
+        let name = f.name();
+        let args = serde_json::to_value(args).map_err(|e| Rejected::new(format!("{name}: its arguments: {e}")))?;
+        let got = self.run(name, args).await?;
+        serde_json::from_value(got).map_err(|e| Rejected::new(format!("{name}: its answer: {e}")))
     }
 
     /// Time travel on the running cell (`cmd`: undo, redo, goto with `to`,

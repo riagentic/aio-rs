@@ -594,6 +594,7 @@ async fn a_tool_calls_as_the_server_and_runs_a_server_fn() {
     assert_eq!(user.call("set", json!([3])).await.unwrap_err().why, "server-only writes");
     assert_eq!(user.run("math.double", json!([21])).await, Ok(json!(42)), "a server fn, no cell method");
     assert!(user.run("math.nope", json!([])).await.is_err());
+    assert_eq!(user.run_fn(DOUBLE, (21,)).await, Ok(42), "typed, by its ServerFn");
     let operator = aio::door::OPERATOR;
     match Live::as_server(&link, "serverside", "ops").await {
         Ok(mut server) => {
