@@ -294,6 +294,18 @@ pub fn key(app: &str, cell: &str) -> String {
     format!("{}:{cell}", prefix(app))
 }
 
+/// What a dev build says of a cell that doesn't say whether it is saved:
+/// a native app's store saves it, a page doesn't (pure).
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) fn unsaid(cell: &str, persist: bool, saved: bool) -> Option<String> {
+    (!persist && saved).then(|| {
+        format!(
+            "cell {cell}: not saved in a page, so it starts afresh on each load; a native app saves it. Say which is \
+             meant: #[cell(persist)] saves it in both, #[cell(persist = false)] in neither"
+        )
+    })
+}
+
 /// `base`, else the first of `base-2`, `base-3`… that is free: never over
 /// a document kept there before.
 fn free(kv: &impl Kv, base: String) -> String {
@@ -650,6 +662,13 @@ impl Saves {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_cell_that_says_nothing_of_its_saving_is_told_where_it_is_saved() {
+        let said = unsaid("draft", false, true).unwrap();
+        assert!(said.starts_with("cell draft: not saved in a page") && said.contains("persist = false"), "{said}");
+        assert_eq!((unsaid("draft", true, true), unsaid("draft", false, false)), (None, None));
+    }
+
     /// A burst of the server's patches is one write; a queued call is
     /// written at once; whatever is due is written on the page's hide.
     #[test]

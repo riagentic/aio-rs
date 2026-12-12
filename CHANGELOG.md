@@ -103,6 +103,9 @@ version may break things.
   build folder had kept them in turn. An app of 14 test targets: 12 s one
   by one, 3.5 s four at a time, on 8 busy cores. Tests of two files that
   share a port or a file need their own, or `ax test <app> --jobs 1`.
+- A dev build's page says in its console which of its cells say neither
+  `persist` nor `persist = false`: a native app saves such a cell, a page
+  starts it afresh on each load.
 - A plain call sent again (its link dropped before its reply, or a twin
   tab of the page sent it first) gets the server's answer, which failed
   with `ran before …`: the server keeps its last 512 answers.

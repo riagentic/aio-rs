@@ -128,6 +128,9 @@ impl<T: Cell> Handle<T> {
     /// App `app`'s cell, back as the browser kept it (`#[cell(persist)]`
     /// is saved after each call; another starts fresh), its `restore` run.
     pub fn saved(app: &str) -> Self {
+        if let Some(why) = storage::unsaid(T::ID, T::PERSIST, T::SAVED).filter(|_| crate::DEV_BUILD) {
+            super::say(&why);
+        }
         let key = T::PERSIST.then(|| storage::key(app, T::ID));
         let doc = key.as_deref().and_then(|k| Some((k, storage::load_own(&super::Local, k, super::say)?)));
         let doc = doc.filter(|(_, d)| d.cell == T::ID);

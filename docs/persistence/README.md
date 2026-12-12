@@ -56,7 +56,11 @@ assert_eq!(h.store(|s| s.state_at(events[0].seq)).unwrap().n, 2, "any past state
 - `persist` is what lets a cell use `#[transient]`, `save`, `restore`,
   `retire` and `#[table]`, and what saves a page's cell in the browser.
   On this machine the store saves the cell it is opened on whether or
-  not it says `persist`, so an app's data stays where it was.
+  not it says `persist`, so an app's data stays where it was. So a cell
+  that says neither is saved in a native app and not in a page: say
+  which you mean, `persist` or `persist = false`, and it is the same in
+  both. A dev build's page names each cell that says neither in its
+  console.
   `#[cell(persist = false)]` (aio's `persist: "none"`) is never saved:
   a draft, a selection, a wizard's step start from their defaults on
   every launch, wherever the cell is opened.

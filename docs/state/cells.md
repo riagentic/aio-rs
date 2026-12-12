@@ -512,10 +512,10 @@ must survive a restart:
 A view's signal never reaches the log, the store, a test's replay or
 another window; when a value must, make it cell state (a draft that must
 survive a restart is a field of a persisted cell, `#[coalesce]`d if it
-changes on every key). A limit: in a native app the store saves every
-cell it opens, `persist` or not (aio's `persist: "none"` has no flag
-here); a value that must start fresh each launch is a `#[transient]`
-field. Signals in views: [views](../ui/views.md#local-state-and-hooks).
+changes on every key). In a native app the store saves every cell it
+opens but a `#[cell(persist = false)]` one (aio's `persist: "none"`); in
+a page only a `persist` cell is saved. One field that must start fresh
+each launch is `#[transient]`. Signals in views: [views](../ui/views.md#local-state-and-hooks).
 
 ## Naming
 
