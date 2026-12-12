@@ -1749,7 +1749,15 @@ fn fmt_text(s: &str, span: Span, given: &[(Option<Ident>, TokenStream)]) -> Node
             }
             '}' => fmt.push_str("}}"),
             '{' => {
-                let inner: String = it.by_ref().map(|(_, c)| c).take_while(|c| *c != '}').collect();
+                let mut closed = false;
+                let inner: String =
+                    it.by_ref().map(|(_, c)| c).take_while(|c| (closed = *c == '}', !closed).1).collect();
+                if !closed {
+                    // Never closed: as written, so `format!` says which brace it wants.
+                    let mut lit = Literal::string(&format!("{fmt}{{{inner}"));
+                    lit.set_span(here(span));
+                    return Node::Fmt(quote!(#lit), vec![]);
+                }
                 let (expr, spec) = match inner
                     .char_indices()
                     .find(|(k, c)| *c == ':' && !inner[k + 1..].starts_with(':') && !inner[..*k].ends_with(':'))
@@ -2766,6 +2774,11 @@ mod tests {
             made("span { \"{} of {n.max} {w}\", a, w = b }").0,
             "\"{} of {1} {w}\" , a , n . max , w = b",
             "a read in place goes after the given ones, by place"
+        );
+        assert_eq!(
+            made("span { \"a {x of y\" }").0,
+            "\"a {x of y\"",
+            "a brace never closed reaches format!, which refuses it"
         );
         assert_eq!(error_at("span {\n  \"By threads\", g.threads_sm\n}"), Some((2, 16)), "a value with no `{{}}`");
         assert_eq!(error_at("span { \"{} {}\", a, b } p { \"x\" }"), None);

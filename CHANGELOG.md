@@ -484,6 +484,8 @@ version may break things.
 - `ax pin` no longer says a struct's field is gone when the struct moved to
   another crate and is re-exported at its old path (`aio_shell::page::Pick
   { title, .. }`).
+- A `{` never closed in a text of `rsx!` is a compile error; it was shown
+  as written, its value never read.
 - A compile error in `rsx!` points at the value that is wrong, where it
   underlined the whole call: a bad format string (`"{x:!}"`, also in a
   component's prop), a name that does not exist, a value that can't be
