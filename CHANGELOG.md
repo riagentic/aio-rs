@@ -59,6 +59,9 @@ version may break things.
   those boxes do not cut: a click on a fixed dialog inside a short
   `overflow: hidden` root failed as "cut off from view". Only the boxes
   that contain it count now.
+- `ax release <app> --workflow` named a tag one too low: committing the
+  workflow it wrote moves the app's version up by one, so the workflow's
+  own tag check failed. It names the version after that commit.
 - A macOS build from Linux or Windows failed to link when a dependency
   is also a `cdylib` (`unsupported linker arg: -exported_symbols_list`):
   the export list of that dylib, which is never shipped, is left out.

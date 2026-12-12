@@ -42,6 +42,16 @@ pub fn resolve(d: &Declared, t: &Tree) -> String {
     }
 }
 
+/// The version `d` builds as once one more commit holds the edits of `t`
+/// (pure): the commit count one up, no dirty mark. What a tag is named
+/// after a file `ax` just wrote is committed.
+pub fn after_commit(d: &Declared, t: &Tree) -> String {
+    match t {
+        Tree::Git { count, .. } => resolve(d, &Tree::Git { count: count + 1, dirty: None }),
+        t => resolve(d, t),
+    }
+}
+
 /// Why version `v` may not be released (None: it may): a dirty or no-git
 /// build can't be made again from a commit (pure).
 pub fn unreleasable(v: &str) -> Option<String> {
@@ -172,6 +182,17 @@ mod tests {
 
     fn v(d: &str, t: &Tree) -> String {
         resolve(&declared(d).unwrap(), t)
+    }
+
+    #[test]
+    fn the_version_after_one_more_commit_is_one_up_and_clean() {
+        let next = |d: &str, t: &Tree| after_commit(&declared(d).unwrap(), t);
+        // The workflow file is new (a dirty tree): committed, the count is one more.
+        assert_eq!(next("1.2", &dirty()), "1.2.346");
+        assert_eq!(next("1.2", &clean()), "1.2.346");
+        assert_eq!(next("1.2-beta", &dirty()), "1.2.346-beta");
+        assert_eq!(next("1.2.3", &dirty()), "1.2.3", "a pinned patch counts no commits");
+        assert_eq!(next("1.2", &Tree::Shallow), "1.2.0-shallow");
     }
 
     #[test]

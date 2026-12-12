@@ -1061,11 +1061,16 @@ pub fn write_workflow(name: &str, channel: Option<&str>, (pages, web): (bool, bo
         ),
         false => String::new(),
     };
+    // The workflow checks the tag against the app's version, and committing this file moves it one up.
+    let tag = match cfg.app.version.as_deref().map(aio_config::version::declared) {
+        Some(Ok(d)) => crate::version::after_commit(&d, &crate::version::tree(&pkg.dirs)),
+        _ => app.version.clone(),
+    };
     Ok(format!(
-        "wrote {}\n{from}\nnext: put the text of {} in the repository secret AIO_SIGNING_KEY, then push a tag v{}{pages}",
+        "wrote {}\n{from}\nnext: put the text of {} in the repository secret AIO_SIGNING_KEY, commit the workflow, \
+         then push a tag v{tag} (the app's version with that one commit; each further commit is one more){pages}",
         file.display(),
         keys_dir().join(format!("{}.key", app.id)).display(),
-        app.version
     ))
 }
 
