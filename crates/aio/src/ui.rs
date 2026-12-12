@@ -1418,9 +1418,15 @@ pub trait Client {
 }
 
 /// Call a cell method from a view: `act!(toggle(id, day))`; a refusal is
-/// logged and gives `None` (needs `Ui` in scope, no trait import).
+/// logged and gives `None` (needs `Ui` in scope, no trait import). Where
+/// more than one cell's client is in reach, name the module its `client!`
+/// is in: `act!(notes.add(text))` calls through `notes::Ui`
+/// (`act!(crate::notes.add(text))` by path).
 #[macro_export]
 macro_rules! act {
+    ($($cell:ident)::+ . $($call:tt)*) => {
+        $crate::call!(<<$($cell)::+::Ui as $crate::ui::Client>::Cell as $crate::Typed>::calls($($cell)::+::Ui), $($call)*)
+    };
     ($($call:tt)*) => {
         $crate::call!(<<Ui as $crate::ui::Client>::Cell as $crate::Typed>::calls(Ui), $($call)*)
     };

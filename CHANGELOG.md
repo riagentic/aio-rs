@@ -274,6 +274,8 @@ version may break things.
   in a view's body with nothing following it (`ui:body-read`, once per
   place; `get_untracked()` is the snapshot on purpose), and a view reading
   a cell when no view called `use_live()` (once per cell).
+- `act!(notes.add(text))`: the cell's module named, where more than one
+  client's `Ui` is in reach.
 - `e.prevent_default()` works where the page waits for the handler: a
   `keydown` in a desktop window (answered within 50 ms) and every event of
   a web build. `data-aio-prevent` stays for the rest; a dev build says once

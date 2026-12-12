@@ -202,7 +202,9 @@ readers told when that value changes.
 - `act!(method(args))` calls the method; a refusal is logged and gives
   `None`, an answer `Some(value)`. A handler may return it as it is
   (`move |_| act!(add(1))`): a handler returns nothing, an `Option`
-  (dropped) or a future (run). It needs only the client's `Ui` in
+  (dropped) or a future (run). Where more than one cell's client is in
+  reach, name its module: `act!(notes.add(text))` calls through
+  `notes::Ui`. The bare form needs only the client's `Ui` in
   scope (`use crate::prelude::*;` in another module), never the
   `<Cell>Calls` trait. A view's call shows at once; commits
   from effects, schedules and other threads reach the views at most once

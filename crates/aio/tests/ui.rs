@@ -1450,3 +1450,17 @@ fn a_dev_build_says_when_views_read_a_cell_and_no_view_called_use_live() {
     assert_eq!(hints(&lines), usize::from(cfg!(feature = "dev")), "once per cell, in a dev build: {lines:?}");
     assert!(!cfg!(feature = "dev") || lines.iter().any(|l| l.contains("a view reads Lone")), "{lines:?}");
 }
+
+#[test]
+fn act_names_the_cell_where_more_than_one_is_in_reach() {
+    let mut ui = TestUi::new(|| {
+        use_live();
+        lone::use_live();
+        let (n, left) = (lone::part(|l| &l.n), part(|p| &p.left));
+        rsx! { span { "data-t": "n", "{n}" } span { "data-t": "left", "{left}" } }
+    });
+    // The bare form is this module's `Ui` (Pair's); the named ones are Lone's.
+    ui.run(|| (act!(bump_left()), act!(lone.bump()), act!(self::lone.bump())));
+    ui.settle();
+    assert_eq!((ui.text("n"), ui.text("left")), ("2".into(), "1".into()));
+}
