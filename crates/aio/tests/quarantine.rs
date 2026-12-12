@@ -1,10 +1,10 @@
-//! aio's quarantine: a cell whose log no longer replays runs at its last
+//! aio's quarantine: a shared cell whose log no longer replays runs at its last
 //! snapshot in a release run, refusing calls and keeping its log for a
 //! fixed build; a dev build refuses the boot. Its own test binary: the
 //! setting is the process's.
 use aio::prelude::*;
 
-#[cell(persist, restore = calm)]
+#[cell(persist, shared, restore = calm)]
 pub struct Tally {
     pub n: u32,
     /// Cleared by every boot's repair (`restore`).

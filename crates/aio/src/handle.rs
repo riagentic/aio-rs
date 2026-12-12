@@ -1551,8 +1551,10 @@ impl Raw {
             }
             // A held run's idle time is a wake-up too.
             let idle = s.flush_idle(weighed).map(|d| now + d.as_millis() as i64 + 1);
+            // Calls paused: a snapshot, so the next boot replays nothing.
+            let snap = s.snap_idle(now).map(|d| now + d + 1);
             let due = s.schedules().ok().and_then(|d| d.first().map(|d| d.due));
-            (due.into_iter().chain(idle).min(), now)
+            (due.into_iter().chain(idle).chain(snap).min(), now)
         };
         // Its own fires must not wake it again.
         if let Err(e) = self.end(turn, Then::Fired) {

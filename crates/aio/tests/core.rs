@@ -647,16 +647,15 @@ mod upgrade {
         let h = Handle::<Notes>::open(&p).unwrap();
         assert_eq!(h.state().lines, ["x", "y"]);
         drop(h);
-        // An old event the new code can't run refuses the boot, data kept.
+        // An old event the new code can't run is set aside, and it boots.
         let (_d2, p2) = super::tmp();
         let old = Handle::<v1::Notes>::open(&p2).unwrap();
         old.set("a".into()).unwrap();
         std::mem::forget(old);
         rusqlite::Connection::open(&p2).unwrap().execute("INSERT INTO log (cell, method, args, inputs, by, at, v) VALUES ('notes', 'retired', '[]', '{}', '{\"kind\":\"system\"}', 0, 1)", []).unwrap();
-        let before = super::bytes(&p2);
-        let e = Store::<Notes>::open(&p2).err().unwrap().0;
-        assert!(e.contains("written by v1, it doesn't apply to v2"), "{e}");
-        assert_eq!(super::bytes(&p2), before);
+        let s = Store::<Notes>::open(&p2).unwrap();
+        assert_eq!(s.state().lines, ["a"], "the event before it still ran");
+        assert_eq!(s.parked().unwrap()[0].method, "$parked:retired");
     }
 
     pub mod slim {
@@ -751,19 +750,89 @@ mod upgrade {
     }
 
     #[test]
-    fn an_event_that_no_longer_replays_refuses_the_boot() {
+    fn an_event_that_no_longer_replays_is_set_aside_and_the_cell_boots() {
         let (_d, p) = super::tmp();
         let h = Handle::<Notes>::open(&p).unwrap();
         h.push("a".into()).unwrap();
         drop(h);
         rusqlite::Connection::open(&p).unwrap().execute("INSERT INTO log (cell, method, args, inputs, by, at, v) VALUES ('notes', 'gone', '[]', '{}', '{\"kind\":\"system\"}', 0, 2)", []).unwrap();
-        let before = super::bytes(&p);
-        let e = Store::<Notes>::open(&p).err().unwrap().0;
-        assert!(e.contains("replay of event") && e.contains("retire_methods = [\"gone\"]"), "it names the fix: {e}");
-        assert_eq!(super::bytes(&p), before);
-        // The cell that retires the method boots: its logged call changes nothing.
-        let h = Handle::<retiring::Notes>::open(&p).unwrap();
+        std::fs::copy(&p, p.with_extension("copy")).unwrap();
+        // Why it no longer applies names the fix.
+        let gone = aio::Event {
+            seq: 9,
+            method: "gone".into(),
+            args: serde_json::json!([]),
+            inputs: Default::default(),
+            by: By::System,
+            at: 0,
+            v: 2,
+        };
+        let why = aio::apply_event(&Notes { lines: vec![] }, &gone).unwrap_err();
+        assert!(why.contains("retire_methods = [\"gone\"]") && why.contains("#[name(\"gone\")]"), "{why}");
+        // The boot sets it aside (kept in the log, named) and the cell works on.
+        let h = Handle::<Notes>::open(&p).unwrap();
         assert_eq!(h.state().lines, ["a"]);
+        let parked = h.store(|s| s.parked().unwrap());
+        assert_eq!((parked.len(), parked[0].method.as_str()), (1, "$parked:gone"));
+        h.push("b".into()).unwrap();
+        drop(h);
+        let h = Handle::<Notes>::open(&p).unwrap();
+        assert_eq!(h.state().lines, ["a", "b"]);
+        assert_eq!(h.store(|s| s.parked().unwrap()).len(), 1, "still listed, never run");
+        assert_eq!(h.store(|s| s.state_at(s.seq()).unwrap()).lines, ["a", "b"], "time travel passes it");
+        // The cell that retires the method: its logged call changes nothing, none set aside.
+        let h = Handle::<retiring::Notes>::open(p.with_extension("copy")).unwrap();
+        assert_eq!(h.state().lines, ["a"]);
+        assert!(h.store(|s| s.parked().unwrap()).is_empty());
+    }
+
+    pub mod board {
+        use aio::prelude::*;
+        /// A cell whose log keeps what each call changed.
+        #[cell(persist, log_changes, id = "board")]
+        pub struct Board {
+            pub title: String,
+            pub note: String,
+        }
+        #[methods]
+        impl Board {
+            pub fn write(&mut self, title: String, note: String) {
+                (self.title, self.note) = (title, note);
+            }
+        }
+        /// The next build: `note` is gone, `size` is new.
+        pub mod next {
+            use aio::prelude::*;
+            #[cell(persist, log_changes, id = "board")]
+            pub struct Board {
+                pub title: String,
+                #[serde(default = "twelve")]
+                pub size: u32,
+            }
+            fn twelve() -> u32 {
+                12
+            }
+            #[methods]
+            impl Board {}
+        }
+    }
+
+    #[test]
+    fn logged_changes_of_a_field_no_longer_declared_are_carried_the_rest_applies() {
+        use board::BoardCalls as _;
+        let (_d, p) = super::tmp();
+        let h = Handle::<board::Board>::open(&p).unwrap();
+        h.write("a".into(), "one".into()).unwrap();
+        h.store(|s| s.checkpoint()).unwrap();
+        h.write("b".into(), "two".into()).unwrap();
+        // Killed: the last call is only in the log.
+        std::mem::forget(h);
+        let s = Store::<board::next::Board>::open(&p).unwrap();
+        assert_eq!(s.state().title, "b");
+        assert!(s.parked().unwrap().is_empty());
+        drop(s);
+        let h = Handle::<board::Board>::open(&p).unwrap();
+        assert_eq!((h.state().title.as_str(), h.state().note.as_str()), ("b", "two"), "the newest, not the snapshot's");
     }
 
     pub mod retiring {

@@ -522,7 +522,7 @@ row is missing; what aio still has is [above](#what-aio-has-that-aio-rs-doesnt).
 | aio's journal tail after a crash | replayed | replayed by the port | ✅ |
 | Migrations | `version`, `onMigrate` | `#[cell(version, migrate)]` | ✅ |
 | Integrity check | `checkIntegrityOnBoot`, from a rolling snapshot | every boot, with recovery from the good copy (daily, or every `[data] snapshot_every`, each copy checked) | ✅ |
-| Quarantine | a cell whose log no longer folds runs at its last snapshot, refusing writes (prod); dev refuses the boot | the same: a release build quarantines, a debug build refuses (`Store::quarantined`) | ✅ |
+| A logged call that no longer applies | skipped with a warning, a copy kept; a synced cell stops (quarantined in prod, dev refuses the boot) | set aside in the log (`$parked:<method>`, `Store::parked`), said, the cell boots; a `shared` cell: quarantined in a release build, refused in a debug one (`Store::quarantined`) | ✅ |
 | Backups, restore | `am backup`, `am restore` | `ax backup`, `ax restore` | ✅ |
 | Timed backups | a recipe | `[data] backup_every`, `backup_keep` | ➕ |
 | State export over HTTP | `/__aio/snapshot` (dev) | `/__aio/snapshot` (dev), `Handle::export_snapshot`, `load_snapshot` | ✅ |

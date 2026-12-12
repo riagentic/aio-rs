@@ -232,15 +232,19 @@ of them react to each other, that file's cells take calls one at a time
 (as aio's one reduce does), while a file without reactions keeps taking
 them side by side, each cell on its own connection.
 
-**Snapshots.** Every 256 events, at a boot that replayed any, and at a
-stop (`ax stop`, a closed window, SIGTERM, logoff or shutdown, `ax dev`'s
+**Snapshots.** Every 256 events, once a running app's cell pauses for a
+second between calls (a second per 64 KB of state when that is longer; the
+newest such snapshot takes the place of the one before), at a boot that
+replayed any, and at a stop (`ax stop`, a closed window, SIGTERM, logoff or shutdown, `ax dev`'s
 restart), the cell's saved state is written to `snap`, so the next start
 reads what the calls left and replays none of them with code changed
 meanwhile. `ax dev` snapshots every cell before each hot-patch too: a
 later start replays only calls the patched code made. A failed snapshot
 only costs time: the next boot replays more of the log. A kill (SIGKILL,
 power loss) loses at most a `#[coalesce]` run still held (100 ms); every
-other acknowledged call is in the log.
+other acknowledged call is in the log. So a boot replays
+events only after a kill amid calls: a new build normally starts from a
+snapshot and needs none of the code that made the calls.
 
 **The WAL** (`state.db-wal`, where commits land first) is copied into the
 file by a thread of its own every 1000 pages (4 MB), off the calls. Once
@@ -277,14 +281,18 @@ it waits for the thread's copy and makes its own, which bounds it there.
    ([changing the shape](#changing-the-shape)), an older version through
    `migrate`. Then the events after
    it are replayed with the current code. An event that no longer applies
-   (a method changed its arguments, a version without its `migrate`)
-   **quarantines** the cell in a release build (aio's): it runs at its last
-   snapshot, refuses every call (`PERSIST_ERROR`, naming the event), serves
-   no synced client, and keeps its log and snapshot as they are for a
-   fixed build; `Store::quarantined` says why. A dev build (a debug
-   build, `ax dev`'s or `ax test`'s) refuses the boot instead, so the fix
-   comes first.
-   `aio::testing::quarantine(true)` boots a test as a release build does.
+   (a method removed, its arguments changed) is **set aside**, as aio
+   skips it: it stays in the log with its arguments, its method prefixed
+   `$parked:` (`ax events` shows it, `Store::parked` lists them), the log
+   and a problem report name it and why, and the cell boots without it and
+   keeps working, in a dev build and a release build alike. A `shared`
+   cell is the exception, as in aio: its copies follow the log, so in a
+   release build it is **quarantined** (it runs at its last snapshot,
+   refuses every call with `PERSIST_ERROR` naming the event, serves no
+   synced client, keeps its log and snapshot for a fixed build;
+   `Store::quarantined` says why), and a dev build refuses the boot
+   (`aio::testing::quarantine(true)` boots a test as a release build
+   does).
 8. `restore` runs and `#[transient]` fields reset; after a recovery
    (step 3), `#[cell(recovered = f)]` (`fn(Self, &aio::Recovered) ->
    Self`, aio's `onCheckpointRestore`) returns the state to boot on (say
@@ -510,13 +518,13 @@ assert!(t.saved::<Notes>(1, json!({"other": 1})).is_err(), "data that doesn't fi
   parks a copy under `__downgraded:<cell>`, as aio does; refused only
   when it doesn't fit. To roll back past a shape change, put the backup
   back (`ax restore`).
-- The events after the snapshot are replayed with the new code. An event
-  an older version wrote that the new methods can't apply refuses the
-  boot, naming it: open the data once with the old build (which writes a
-  snapshot), then upgrade.
+- The events after the snapshot (the app was killed amid calls) are
+  replayed with the new code. One the new methods can't apply is set
+  aside, said, and the cell boots without it (a `shared` cell: step 7 of
+  [the boot](#how-the-store-works)).
 - `ax migrations <app>` lists each stored cell's version against the
-  running app's, and its shape drift: fields stored but no longer
-  declared, or of another type.
+  running app's, its shape drift (fields stored but no longer declared,
+  or of another type) and the calls set aside.
 - A cell no build reads any more: `#[cell(retire = ["old"])]` on a cell
   that does deletes it from the file at boot, history included, its bytes
   zeroed. A whole old store file the app no longer opens: `[data] retire

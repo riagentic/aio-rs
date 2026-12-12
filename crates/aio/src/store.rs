@@ -14,6 +14,13 @@ const REWIND: &str = "$rewind";
 /// A boot's repair of the saved state (`restored`), logged so replay and
 /// synced copies follow it.
 const RESTORE: &str = "$restore";
+/// What a boot puts before the method of a logged call that no longer
+/// applies ([`Store::parked`]): kept in the log, skipped by every replay.
+pub const PARKED: &str = "$parked:";
+/// Calls paused this long (ms): the state is snapshotted, so the next boot
+/// replays nothing (`Core::snap_idle`). Longer after a big or slow snapshot:
+/// a tenth of the time, and 64 KB a second, at most go to them.
+const IDLE_SNAP: i64 = 1_000;
 /// A `#[redact]` call's logged arguments, in place of its own
 /// (`Cell::REDACTED`): `{REDACTED: {PATCH: <ops>}}`, the change it made to
 /// the saved state (without its `#[transient]` fields) as [`crate::patch`]
@@ -234,6 +241,7 @@ pub(crate) struct Core {
     /// Saved fields this build doesn't declare ([`Odd::carried`]): every
     /// snapshot keeps them.
     carried: Vec<(Vec<String>, Value)>,
+    idle: Idle,
     /// A rollback skipped a newer build's events after the snapshot: this
     /// run saves no snapshot, which would end before them for that build.
     pinned: bool,
@@ -245,6 +253,22 @@ pub(crate) struct Core {
     /// `op`, newest last ([`REFUSED_OPS`]): a re-send is refused the same,
     /// never applied on a later state.
     refused: (std::collections::HashMap<String, Rejected>, std::collections::VecDeque<String>),
+}
+
+/// Where [`Core::snap_idle`] stands.
+#[derive(Clone, Copy, Default)]
+struct Idle {
+    /// When the last call committed, and how long calls must pause (ms).
+    called: i64,
+    pause: i64,
+    /// The last idle snapshot's event: the next one takes its place.
+    at: Option<u64>,
+    /// Events from the last snapshot that stays up to it.
+    run: u32,
+    /// A snapshot at the last event that leaves out what live fields hold:
+    /// a boot starts from it as from a close's, but no event replays on it,
+    /// so the next commit takes it away.
+    loose: Option<u64>,
 }
 
 /// The refused calls a store remembers (`Store::refused`).
@@ -308,6 +332,7 @@ pub(crate) struct Mark {
     to_react: usize,
     held: Option<Held>,
     journal_wm: Option<i64>,
+    idle: Idle,
 }
 
 /// The most calls a run holds: a longer one is flushed and starts again.
@@ -993,9 +1018,37 @@ struct Odd {
     filled: Vec<String>,
     /// The carried paths an earlier boot said ([`DOWNGRADED`]).
     said: Vec<String>,
+    /// Logged calls that no longer apply to the build: their event, method and why.
+    parked: Vec<(u64, String, String)>,
 }
 
 impl Odd {
+    /// What a logged event left beside the state, over what was there before it.
+    fn then(&mut self, new: Odd) {
+        for (p, x) in new.carried {
+            match self.carried.iter_mut().find(|(q, _)| *q == p) {
+                Some(c) => c.1 = x,
+                None => self.carried.push((p, x)),
+            }
+        }
+        self.dropped.extend(new.dropped);
+        self.dropped.sort();
+        self.dropped.dedup();
+    }
+
+    /// The calls set aside, in one line however many they are.
+    fn aside(&self, id: &str) -> Option<String> {
+        let (_, _, why) = self.parked.first()?;
+        let mut by: std::collections::BTreeMap<&str, usize> = Default::default();
+        self.parked.iter().for_each(|(_, m, _)| *by.entry(m).or_default() += 1);
+        let which: Vec<String> = by.iter().map(|(m, n)| if *n > 1 { format!("{m} x{n}") } else { m.to_string() }).collect();
+        Some(format!(
+            "{id}: {} logged call(s) no longer apply to this build ({}): {why}. They are set aside (kept in the log as `{PARKED}<method>`: ax events) and the cell goes on without what they did",
+            self.parked.len(),
+            which.join(", ")
+        ))
+    }
+
     /// What this boot says once, if anything: later boots find it written.
     fn news(&self, id: &str) -> Option<String> {
         let new: Vec<String> = self.carried.iter().map(|(p, _)| p.join(".")).filter(|p| !self.said.contains(p)).collect();
@@ -1460,7 +1513,7 @@ pub(crate) fn replayed(st: &dyn AnyCell, ev: &Event) -> Result<St, String> {
     match made(&ev.args) {
         Some(Made::State(m)) => return unredacted(st, m, ev.v),
         Some(Made::Patch(ops)) => {
-            let left = patched(st, ops)?;
+            let left = patched(st, ops, &[])?;
             let next = unredacted(st, &left, k.version)?;
             let mut back = json(&*next).map_err(|e| e.0)?;
             unsaved_out(k, &mut back);
@@ -1474,10 +1527,11 @@ pub(crate) fn replayed(st: &dyn AnyCell, ev: &Event) -> Result<St, String> {
     if ev.method == REWIND {
         return decode(k, &ev.args["state"].to_string(), ev.v).map(repaired).map_err(|e| e.0);
     }
-    // A method the cell retired (`retire_methods`): its calls change nothing.
+    // A method the cell retired (`retire_methods`), a call a boot set aside
+    // ([`PARKED`]): they change nothing.
     let name = ev.method.split('.').next().unwrap_or_default();
     let gone = !k.methods.contains(&name);
-    if gone && k.retired_methods.contains(&name) {
+    if ev.method.starts_with(PARKED) || (gone && k.retired_methods.contains(&name)) {
         return Ok(st.dup());
     }
     if ev.v != k.version {
@@ -1494,7 +1548,7 @@ pub(crate) fn replayed(st: &dyn AnyCell, ev: &Event) -> Result<St, String> {
         .and_then(|_| next.check())
         .map_err(|e| match gone && e.code == Some(crate::Code::ActionRefused) {
             true => format!(
-                "this build has no method `{name}`: put it back, or skip its logged calls with #[cell(.., retire_methods = [\"{name}\"])]"
+                "this build has no method `{name}`: renamed, put #[name(\"{name}\")] on it; gone for good, skip its logged calls with #[cell(.., retire_methods = [\"{name}\"])]"
             ),
             false => format!("refused: {e}"),
         })?;
@@ -1571,13 +1625,32 @@ fn made(args: &Value) -> Option<Made<'_>> {
     }
 }
 
-/// The saved state a patch event leaves: its ops put on `st`'s (as the
-/// event's own build saw it, so it is checked to read back the same).
-fn patched(st: &dyn AnyCell, ops: &Value) -> Result<Value, String> {
+/// [`replayed`] for a boot: an event that keeps the state it left, or the
+/// change it made, is read as a snapshot is ([`decode_odd`]), so a field the
+/// build no longer declares is carried (`odd`) and the rest of it applies.
+fn booted(st: &dyn AnyCell, ev: &Event, odd: &mut Odd) -> Result<St, String> {
+    let k = st.kind();
+    let (left, v) = match made(&ev.args) {
+        Some(Made::State(m)) => (m.clone(), ev.v),
+        Some(Made::Patch(ops)) => (patched(st, ops, &odd.carried)?, k.version),
+        None if ev.method == REWIND => (ev.args["state"].clone(), ev.v),
+        None => return replayed(st, ev),
+    };
+    let (next, found) = decode_odd(k, &left.to_string(), v).map_err(|e| e.0)?;
+    let next = if ev.method == REWIND { repaired(next) } else { over(st, &*next)? };
+    odd.then(found);
+    Ok(next)
+}
+
+/// The saved state a patch event leaves: its ops put on `st`'s with the
+/// `carried` fields (as the event's own build saw it, so it is checked to
+/// read back the same).
+fn patched(st: &dyn AnyCell, ops: &Value, carried: &[(Vec<String>, Value)]) -> Result<Value, String> {
     let k = st.kind();
     let ops: Vec<crate::patch::Op> = serde_json::from_value(ops.clone()).map_err(|e| format!("its patch: {e}"))?;
     let mut v = json(st).map_err(|e| e.0)?;
     unsaved_out(k, &mut v);
+    carry(&mut v, carried);
     crate::patch::apply(&mut v, &ops).map_err(|e| format!("its patch doesn't fit the state before it: {e}"))?;
     Ok(v)
 }
@@ -1585,9 +1658,13 @@ fn patched(st: &dyn AnyCell, ops: &Value) -> Result<Value, String> {
 /// A `#[redact]` event replayed: the state it left, with the `#[transient]`
 /// fields it could not change.
 fn unredacted(st: &dyn AnyCell, made: &Value, v: u32) -> Result<St, String> {
+    over(st, &*decode(st.kind(), &made.to_string(), v).map_err(|e| e.0)?)
+}
+
+/// `left` with the fields that aren't saved as `st` has them.
+fn over(st: &dyn AnyCell, left: &dyn AnyCell) -> Result<St, String> {
     let k = st.kind();
-    let left = decode(k, &made.to_string(), v).map_err(|e| e.0)?;
-    let (mut v, was) = (json(&*left).map_err(|e| e.0)?, json(st).map_err(|e| e.0)?);
+    let (mut v, was) = (json(left).map_err(|e| e.0)?, json(st).map_err(|e| e.0)?);
     unsaved_from(k, &mut v, &was);
     unshaped(k, v).map_err(|e| e.0)
 }
@@ -1596,18 +1673,34 @@ fn unredacted(st: &dyn AnyCell, made: &Value, v: u32) -> Result<St, String> {
 /// with the same inputs, or the log and the code disagree. `upgrading`
 /// (boot after a version bump): events an older build wrote after its last
 /// snapshot (a crash left them unsnapped) run with this build's code on the
-/// migrated state; one that no longer applies refuses the boot (D10).
-fn replay(db: &Connection, st: &mut St, from: u64, to: u64, upgrading: bool, downgrading: bool) -> Result<usize, Error> {
+/// migrated state. `boot` (a boot, but a shared cell's): each is read as
+/// loosely as a snapshot ([`booted`]), and one that no longer applies is set
+/// aside there; without it, that one stops the replay (D10).
+fn replay(
+    db: &Connection,
+    st: &mut St,
+    (from, to): (u64, u64),
+    upgrading: bool,
+    downgrading: bool,
+    mut boot: Option<&mut Odd>,
+) -> Result<usize, Error> {
     let k = st.kind();
     let mut skipped = 0;
     read_log(db, k.id, k.version, from, to, upgrading, downgrading, &mut skipped, &mut |ev, older| {
-        *st = replayed(&**st, &ev).map_err(|e| match older {
-            Some(v) => format!(
-                "written by v{v}, it doesn't apply to v{}: {e}; open the data once with the v{v} build to finish its log, then upgrade",
-                k.version
-            ),
+        let next = match &mut boot {
+            Some(odd) => booted(&**st, &ev, odd),
+            None => replayed(&**st, &ev),
+        }
+        .map_err(|e| match older {
+            Some(v) => format!("written by v{v}, it doesn't apply to v{}: {e}", k.version),
             None => e,
-        })?;
+        });
+        match (next, &mut boot) {
+            (Ok(next), _) => *st = next,
+            // Set aside: the state goes on without it.
+            (Err(why), Some(odd)) => odd.parked.push((ev.seq, ev.method.clone(), why)),
+            (Err(why), None) => return Err(why),
+        }
         Ok(())
     })?;
     Ok(skipped)
@@ -1796,7 +1889,14 @@ impl<T: Cell> Store<T> {
         self.core.fire_due(now)
     }
 
-    /// Set when this open recovered from a damaged file (tell the user).
+    /// The logged calls a boot set aside because they no longer apply to
+    /// the build (a method removed, its arguments changed): kept in the log
+    /// under [`PARKED`]`<method>`, skipped by every replay, the cell running
+    /// on without them. A shared cell is quarantined instead.
+    pub fn parked(&self) -> Result<Vec<Event>, Error> {
+        self.core.parked()
+    }
+
     /// Why the cell is quarantined: its log no longer replays (a release
     /// run), so it runs at its last snapshot, refuses calls and keeps its
     /// log as it is (aio's quarantine).
@@ -1804,6 +1904,7 @@ impl<T: Cell> Store<T> {
         self.core.quarantined()
     }
 
+    /// Set when this open recovered from a damaged file (tell the user).
     pub fn recovered(&self) -> Option<&Recovered> {
         self.core.recovered()
     }
@@ -1951,6 +2052,7 @@ impl Core {
             journal_wm: None,
             ahead: None,
             carried: vec![],
+            idle: Idle::default(),
             pinned: false,
             quarantined: None,
         };
@@ -1995,23 +2097,65 @@ impl Core {
             }
             _ => seed,
         };
+        let mut found = Odd::default();
         let (from, mut st, migrated) = match &base {
             None => (0, (k.default)(), false),
             Some((seq, v, text)) => {
-                let (st, found) = decode_odd(k, text, *v)?;
-                odd.said.extend(found.said);
-                // aio's slice says what an aio file holds; the snapshot, the rest.
-                for c in found.carried {
-                    if !odd.carried.iter().any(|(p, _)| *p == c.0) {
-                        odd.carried.push(c);
-                    }
-                }
-                if aio_kv.is_none() {
-                    (odd.dropped, odd.filled) = (found.dropped, found.filled);
-                }
+                let st;
+                (st, found) = decode_odd(k, text, *v)?;
                 (*seq as u64, st, *v < k.version)
             }
         };
+        let ahead = base.filter(|(_, v, _)| *v > k.version).map(|(_, v, text)| {
+            eprintln!(
+                "WARN  [aio] {}: its data is from a newer build (v{v} > v{}): it boots, and keeps that build's fields it doesn't declare; fields it declares may be misread. Roll forward, or give this build a version past v{v} with a `migrate` that converts it down",
+                k.id,
+                k.version
+            );
+            (v, serde_json::from_str(&text).unwrap_or(Value::Null))
+        });
+        let last = last.max(from);
+        let at_snapshot = st.clone();
+        let downgrading = ahead.is_some();
+        // A logged call that no longer applies (the code changed since) is
+        // set aside and the cell boots without it, as aio skips it; a
+        // shared cell keeps aio's hard stop: its copies follow the log.
+        #[cfg(server)]
+        let shared = k.shared;
+        #[cfg(not(server))]
+        let shared = false;
+        let (skipped, quarantined) =
+            match replay(&c, &mut st, (from, last), true, downgrading, (!shared).then_some(&mut found)) {
+                Ok(skipped) => (skipped, None),
+                Err(e) if QUARANTINE.load(std::sync::atomic::Ordering::Relaxed) => {
+                    eprintln!(
+                        "ERROR [aio] {}: QUARANTINED: {e}. It runs at its last snapshot (event {from}) and refuses calls; its \
+                         log and snapshot are kept as they are for a fixed build: fix the method or the version, and start again",
+                        k.id
+                    );
+                    crate::report::problem("quarantined", &format!("{}: {e}", k.id));
+                    st = at_snapshot;
+                    (0, Some(e.0))
+                }
+                Err(e) => {
+                    return Err(Error(format!(
+                        "{e}\n  to keep the call: start the build that wrote it once and stop it (its stop snapshots the state), then this one\n  to start this cell empty: ax reset <app> --cell {} (the data is moved to a backup; `ax restore` brings it back)",
+                        k.id
+                    )));
+                }
+            };
+        // aio's slice says what an aio file holds; the snapshot and the
+        // events after it, the rest.
+        odd.said.extend(found.said);
+        for c in found.carried {
+            if !odd.carried.iter().any(|(p, _)| *p == c.0) {
+                odd.carried.push(c);
+            }
+        }
+        if aio_kv.is_none() {
+            (odd.dropped, odd.filled) = (found.dropped, found.filled);
+        }
+        odd.parked = found.parked;
         // A field in a list's item goes with this boot's save: the file as
         // it was is kept first.
         if !odd.dropped.is_empty() {
@@ -2025,31 +2169,18 @@ impl Core {
         if let Some(news) = &news {
             eprintln!("{news}");
         }
-        let ahead = base.filter(|(_, v, _)| *v > k.version).map(|(_, v, text)| {
-            eprintln!(
-                "WARN  [aio] {}: its data is from a newer build (v{v} > v{}): it boots, and keeps that build's fields it doesn't declare; fields it declares may be misread. Roll forward, or give this build a version past v{v} with a `migrate` that converts it down",
-                k.id,
-                k.version
-            );
-            (v, serde_json::from_str(&text).unwrap_or(Value::Null))
-        });
-        let last = last.max(from);
-        let at_snapshot = st.clone();
-        let downgrading = ahead.is_some();
-        let (skipped, quarantined) = match replay(&c, &mut st, from, last, true, downgrading) {
-            Ok(skipped) => (skipped, None),
-            Err(e) if QUARANTINE.load(std::sync::atomic::Ordering::Relaxed) => {
-                eprintln!(
-                    "ERROR [aio] {}: QUARANTINED: {e}. It runs at its last snapshot (event {from}) and refuses calls; its \
-                     log and snapshot are kept as they are for a fixed build: fix the method or the version, and start again",
-                    k.id
-                );
-                crate::report::problem("quarantined", &format!("{}: {e}", k.id));
-                st = at_snapshot;
-                (0, Some(e.0))
+        if let Some(aside) = odd.aside(k.id) {
+            let tx = Atomic::new(&c)?;
+            for (seq, method, _) in &odd.parked {
+                tx.execute(
+                    "UPDATE log SET method = ?1 WHERE cell = ?2 AND seq = ?3",
+                    params![format!("{PARKED}{method}"), k.id, *seq as i64],
+                )?;
             }
-            Err(e) => return Err(e),
-        };
+            tx.commit()?;
+            eprintln!("ERROR [aio] {aside}");
+            crate::report::problem("parked", &aside);
+        }
         if skipped > 0 {
             eprintln!(
                 "WARN  [aio] {}: {skipped} event(s) after its snapshot are a newer build's: it runs from the snapshot, and \
@@ -2099,6 +2230,7 @@ impl Core {
             journal_wm: None,
             ahead,
             carried: odd.carried,
+            idle: Idle::default(),
             pinned: skipped > 0,
             quarantined,
         };
@@ -2715,6 +2847,7 @@ impl Core {
             kv_state,
             kv_prev: kv_prev.as_ref(),
             journal_wm: self.journal_wm,
+            loose: self.idle.loose,
             op: asks.op.as_deref(),
             fired,
             at,
@@ -2769,6 +2902,7 @@ impl Core {
             }
         }
         self.state = next;
+        (self.idle.called, self.idle.loose) = (self.now(), None);
         self.saved = keep.then_some(kept_saved);
         let before = self.unsnapped;
         self.unsnapped += 1 + earlier.len() as u32;
@@ -2835,6 +2969,7 @@ impl Core {
             to_react: self.to_react.as_ref().map_or(0, Vec::len),
             held: self.held.clone(),
             journal_wm: self.journal_wm,
+            idle: self.idle,
         }
     }
 
@@ -2853,12 +2988,74 @@ impl Core {
         self.took.retain(|(s, _)| *s <= m.seq);
         self.held = m.held;
         self.journal_wm = m.journal_wm;
+        self.idle = m.idle;
         self.saved = None;
     }
 
     /// Failures since the last take (see `apply_and_commit`).
     pub(crate) fn take_failures(&mut self) -> Vec<(By, String)> {
         std::mem::take(&mut self.failures)
+    }
+
+    /// The logged calls a boot set aside ([`PARKED`]).
+    pub(crate) fn parked(&self) -> Result<Vec<Event>, Error> {
+        self.newest_of(usize::MAX, |m| m.starts_with(PARKED))
+    }
+
+    /// Calls paused ([`IDLE_SNAP`]): the state is snapshotted, in place of
+    /// the last such snapshot, so a boot after a kill replays nothing and
+    /// needs none of the code that made the calls. Else how long until then.
+    pub(crate) fn snap_idle(&mut self, now: i64) -> Option<i64> {
+        let (was, events) = (self.idle, self.unsnapped);
+        let stays = self.pinned || self.held.is_some() || self.quarantined.is_some() || self.db.in_memory();
+        if events == 0 || was.loose.is_some() || stays {
+            return None;
+        }
+        let left = was.called + was.pause.max(IDLE_SNAP) - now;
+        if left > 0 {
+            return Some(left);
+        }
+        let began = std::time::Instant::now();
+        let mut snapped = self.snap(true);
+        let exact = self.unsnapped == 0;
+        if snapped.is_ok() && !exact {
+            // Live fields hold something: the events still replay from the
+            // last snapshot that came back whole.
+            snapped = self.snap(false);
+            self.unsnapped = events;
+        }
+        if let Err(e) = &snapped {
+            eprintln!("WARN  [aio] {}: snapshot failed: {e}", self.kind.id);
+        }
+        let pause = self.idle.pause.max(began.elapsed().as_millis() as i64 * 10);
+        if !exact {
+            // Failed: tried again after the next call.
+            self.idle = Idle { pause, loose: Some(self.seq), ..was };
+            return None;
+        }
+        // Every SNAP_EVERY events one stays, for time travel and the folds.
+        let full = was.run + events > SNAP_EVERY;
+        let run = if full { events } else { was.run + events };
+        self.idle = Idle { pause, run, at: Some(self.seq), ..self.idle };
+        let done = match was.at {
+            _ if full => self.fold_kept().map(drop),
+            Some(seq) => self.superseded(seq),
+            None => Ok(()),
+        };
+        if let Err(e) = done {
+            eprintln!("WARN  [aio] {}: an older snapshot stays: {e}", self.kind.id);
+        }
+        None
+    }
+
+    /// The snapshot at `seq` gone, unless the history starts at it.
+    fn superseded(&self, seq: u64) -> Result<(), Error> {
+        self.db.conn().execute(
+            "DELETE FROM snap WHERE cell = ?1 AND seq = ?2 AND (NOT EXISTS (SELECT 1 FROM floor WHERE cell = ?1) \
+             OR EXISTS (SELECT 1 FROM snap s, floor f WHERE s.cell = ?1 AND f.cell = ?1 AND s.seq < ?2 AND s.seq >= f.seq))",
+            params![self.kind.id, seq as i64],
+        )?;
+        Ok(())
     }
 
     /// The last committed event's method and time (ms since the epoch).
@@ -3041,6 +3238,7 @@ impl Core {
             params![k.id, self.seq as i64, v, text],
         )?;
         self.unsnapped = 0;
+        self.idle = Idle { called: self.idle.called, pause: text.len() as i64 / 64, ..Idle::default() };
         Ok(())
     }
 
@@ -3123,8 +3321,8 @@ impl Core {
             .db
             .conn()
             .query_row(
-                "SELECT seq, v, state FROM snap WHERE cell = ?1 AND seq <= ?2 ORDER BY seq DESC LIMIT 1",
-                params![k.id, seq as i64],
+                "SELECT seq, v, state FROM snap WHERE cell = ?1 AND seq <= ?2 AND seq IS NOT ?3 ORDER BY seq DESC LIMIT 1",
+                params![k.id, seq as i64, self.idle.loose.map(|s| s as i64)],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()?;
@@ -3137,7 +3335,7 @@ impl Core {
             }
             None => (0, (k.default)()),
         };
-        replay(&self.db.conn(), &mut st, from, seq, false, false)?;
+        replay(&self.db.conn(), &mut st, (from, seq), false, false, None)?;
         Ok(st)
     }
 
@@ -3294,6 +3492,10 @@ impl Core {
     fn fold_at(&mut self, cut: Option<i64>) -> Result<usize, Error> {
         let k = self.kind;
         let Some(cut) = cut else { return Ok(0) };
+        // No history is folded onto a snapshot the next commit takes away.
+        if let Some(seq) = self.idle.loose.take() {
+            unsnap(&self.db.conn(), k.id, seq)?;
+        }
         let snap: Option<(i64, u32)> = self
             .db
             .conn()
@@ -3395,6 +3597,11 @@ fn rearm(db: &Connection, cell: &str, d: &Due, now: i64) -> rusqlite::Result<()>
 /// what it was ([`quick_saved`]).
 type Quick = (Value, Vec<(&'static crate::compat::data::Slice, Option<Value>)>);
 
+/// Cell `cell`'s snapshot at event `seq` gone.
+fn unsnap(db: &Connection, cell: &str, seq: u64) -> rusqlite::Result<usize> {
+    db.execute("DELETE FROM snap WHERE cell = ?1 AND seq = ?2", params![cell, seq as i64])
+}
+
 /// What a commit writes, in one transaction ([`written`]).
 struct Write<'a> {
     cell: &'static str,
@@ -3411,6 +3618,8 @@ struct Write<'a> {
     kv_state: Option<Value>,
     kv_prev: Option<&'a Value>,
     journal_wm: Option<i64>,
+    /// The snapshot that goes with this commit ([`Idle::loose`]).
+    loose: Option<u64>,
     op: Option<&'a str>,
     fired: Option<&'a Due>,
     at: i64,
@@ -3425,6 +3634,9 @@ struct Write<'a> {
 fn written(c: &Kept, w: Write<'_>) -> Result<(Vec<u64>, u64, Value)> {
     let db = |e: rusqlite::Error| Rejected::coded(crate::Code::PersistError, format!("storage: {e}"));
     let tx = Atomic::new(c).map_err(db)?;
+    if let Some(seq) = w.loose {
+        unsnap(&tx, w.cell, seq).map_err(db)?;
+    }
     let mut logged_seqs = Vec::with_capacity(w.calls.len());
     for (m, a, t, inputs) in &w.calls {
         tx.with("INSERT INTO log (cell, method, args, inputs, by, at, v) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)", |s| {
@@ -3522,9 +3734,10 @@ impl<T: Cell> Drop for Store<T> {
     }
 }
 
-/// Is `method` (a step's, `add.1` too) one of cell `k`'s `#[skip_travel]` methods?
+/// Is `method` (a step's, `add.1` too) one of cell `k`'s `#[skip_travel]`
+/// methods, or a call set aside ([`PARKED`])?
 fn untraveled(k: &Kind, method: &str) -> bool {
-    k.untraveled.contains(&method.split('.').next().unwrap_or(method))
+    method.starts_with(PARKED) || k.untraveled.contains(&method.split('.').next().unwrap_or(method))
 }
 
 /// How many characters of the state a panic's line shows.
@@ -3856,6 +4069,91 @@ mod tests {
         pub fn add(&mut self, row: String) {
             self.rows.push(row);
         }
+    }
+
+    /// What a live field holds isn't saved.
+    #[crate::cell(persist, id = "seen")]
+    pub struct Seen {
+        kept: Vec<String>,
+        #[transient]
+        live: String,
+    }
+
+    #[crate::methods]
+    impl Seen {
+        pub fn see(&mut self, live: String) {
+            self.live = live;
+        }
+
+        pub fn keep(&mut self) {
+            self.kept.push(self.live.clone());
+        }
+    }
+
+    /// The events `cell`'s snapshots are at.
+    fn snaps(path: &Path, cell: &str) -> Vec<i64> {
+        let c = Connection::open(path).unwrap();
+        let mut q = c.prepare("SELECT seq FROM snap WHERE cell = ?1 ORDER BY seq").unwrap();
+        q.query_map([cell], |r| r.get(0)).unwrap().collect::<rusqlite::Result<_>>().unwrap()
+    }
+
+    #[test]
+    fn a_pauses_snapshot_replaces_the_one_before_but_every_256_events_one_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.db");
+        let mut s = Store::<Cursor>::open(&path).unwrap();
+        for i in 0..1200 {
+            s.call(&By::Test, "add", serde_json::json!([format!("r{i}")])).unwrap();
+            if i % 60 == 59 {
+                assert!(s.core.snap_idle(s.core.now()).is_some(), "not before the calls pause");
+                assert_eq!(s.core.snap_idle(i64::MAX / 2), None);
+            }
+        }
+        let at = snaps(&path, "cursor");
+        assert_eq!(at.last(), Some(&1200), "nothing to replay");
+        assert!((5..=8).contains(&at.len()), "{at:?}");
+        assert!(at.windows(2).all(|w| w[1] - w[0] <= 512), "{at:?}");
+        for q in [0, 59, 300, 700, 1199, 1200] {
+            assert_eq!(s.state_at(q).unwrap().rows.len() as u64, q);
+        }
+        // The folds find their snapshots, and run though no pause leaves 256 events unsaved.
+        s.keep_events(300).unwrap();
+        for i in 1200..2400 {
+            s.call(&By::Test, "add", serde_json::json!([format!("r{i}")])).unwrap();
+            if i % 60 == 59 {
+                s.core.snap_idle(i64::MAX / 2);
+            }
+        }
+        assert!(s.events().unwrap().len() <= 300 + 512, "{} events kept", s.events().unwrap().len());
+    }
+
+    /// Live fields hold something: the pause's snapshot leaves it out, so a
+    /// boot starts from it but no later event ever replays on it.
+    #[test]
+    fn a_pauses_snapshot_without_the_live_fields_goes_with_the_next_call() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.db");
+        let mut s = Store::<Seen>::open(&path).unwrap();
+        let call = |s: &mut Store<Seen>, m: &str, args: Value| s.call(&By::Test, m, args).map(drop).unwrap();
+        call(&mut s, "see", serde_json::json!(["a"]));
+        call(&mut s, "keep", Value::Null);
+        assert_eq!(s.core.snap_idle(i64::MAX / 2), None);
+        assert_eq!(snaps(&path, "seen"), [2]);
+        assert_eq!(s.core.snap_idle(i64::MAX / 2), None, "once");
+        assert_eq!(s.state_at(2).unwrap().live, "a", "time travel doesn't read it");
+        // Killed now: the boot runs none of the calls.
+        let killed = dir.path().join("killed.db");
+        Connection::open(&path).unwrap().execute("VACUUM INTO ?1", [killed.to_str().unwrap()]).unwrap();
+        let c = Connection::open(&killed).unwrap();
+        c.execute("UPDATE log SET method = 'gone'", []).unwrap();
+        drop(c);
+        let k = Store::<Seen>::open(&killed).unwrap();
+        assert_eq!((k.state().kept.clone(), k.parked().unwrap().len()), (vec!["a".to_string()], 0));
+        // Killed after one more call, which read the live field.
+        call(&mut s, "keep", Value::Null);
+        assert!(snaps(&path, "seen").is_empty());
+        std::mem::forget(s);
+        assert_eq!(Store::<Seen>::open(&path).unwrap().state().kept, ["a", "a"]);
     }
 
     fn held(s: &mut Store<Cursor>, steps: u32) {

@@ -384,6 +384,14 @@ version may break things.
   a column of a `#[table]` field the build no longer declares. A test
   that expected `TestCells::saved` to refuse an undeclared field now gets
   the cell.
+- A logged call that no longer applies to the build (its method removed,
+  its arguments changed) no longer stops the boot of a cell that isn't
+  `shared`: it is set aside in the log as `$parked:<method>`
+  (`Store::parked`, `ax events`, `ax migrations`), said in the log and a
+  report, and the cell boots and keeps working, in debug and release
+  builds alike. A `shared` cell keeps the quarantine. And a running app's
+  cell is snapshotted once its calls pause for a second (longer for a big
+  state), so a boot after a kill has next to nothing to replay.
 - An effect started with no tokio runtime on the thread (a ported store's
   missed schedules firing as the cell opens at boot) runs on aio's own
   runtime; it was dropped with an error line.
@@ -405,6 +413,8 @@ version may break things.
   For an element's own size use its `onresize`.
 - A refused `ax pin <version or checkout>` ended in a line on an app by
   that name.
+- A logged call whose method is gone, and `saved_shape`'s finding on it,
+  name the fix of a rename too: `#[name("old")]` on the renamed fn.
 - `ax shot` right after `ax start` was a blank window, and `ax wait
   --idle` called it idle, in an app that computes before its view first
   draws: both wait for that draw now.

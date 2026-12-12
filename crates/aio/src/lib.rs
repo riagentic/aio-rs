@@ -85,7 +85,7 @@ native! {
     pub use cells::{CellHealth, Cells};
     pub use handle::{Drained, Handle, Moment, RETRY_AFTER_MS, TIMELINE_STEPS, TimeAsk, Timeline};
     pub use source::Source;
-    pub use store::{Due, Error, Event, Position, REDACTED, Recovered, TX, Steps, Store, Travel, PERSIST_DEBOUNCE, apply_event, on_recovered, shape_of};
+    pub use store::{Due, Error, Event, PARKED, Position, REDACTED, Recovered, TX, Steps, Store, Travel, PERSIST_DEBOUNCE, apply_event, on_recovered, shape_of};
 }
 /// In a page: the login doors of the server that served it.
 #[cfg(target_arch = "wasm32")]

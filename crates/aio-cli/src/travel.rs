@@ -276,13 +276,27 @@ pub fn migrations(db: &Connection, shape: &dyn Fn(&str) -> Option<Value>, json_o
             .collect();
         let drift: Vec<(String, String)> = match (&snap, &declared) {
             (Some((v, text)), Some(d)) if d["v"].as_u64() == Some(u64::from(*v)) => {
-                let st: Value = serde_json::from_str(text).unwrap_or_default();
+                let mut st: Value = serde_json::from_str(text).unwrap_or_default();
+                // aio-rs's own note in it, not the app's.
+                st.as_object_mut().map(|m| m.remove("__downgraded"));
                 drift(&aio::shape_of(&st), &d["shape"], "")
             }
             _ => vec![],
         };
+        // The calls a boot set aside: their event and method.
+        let mut q = db
+            .prepare("SELECT seq, substr(method, ?2) FROM log WHERE cell = ?1 AND instr(method, ?3) = 1 ORDER BY seq")
+            .map_err(|e| e.to_string())?;
+        let parked: Vec<(i64, String)> = q
+            .query_map(rusqlite::params![cell, aio::PARKED.len() as i64 + 1, aio::PARKED], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<Result<_, _>>()
+            .map_err(|e| e.to_string())?;
         rows.push(json!({
             "cell": cell,
+            "parked": parked.iter().map(|(s, m)| json!({ "seq": s, "method": m })).collect::<Vec<_>>(),
             "stored": snap.as_ref().map(|s| s.0),
             "declared": declared.as_ref().map(|d| d["v"].clone()),
             "upgrades": upgrades,
@@ -324,6 +338,25 @@ pub fn migrations(db: &Connection, shape: &dyn Fn(&str) -> Option<Value>, json_o
     }
     out.push(format!("shape drift: {}", drifted.len()));
     out.extend(drifted);
+    let parked: Vec<String> = rows
+        .iter()
+        .flat_map(|r| r["parked"].as_array().into_iter().flatten().map(move |p| (r, p)))
+        .map(|(r, p)| {
+            format!(
+                "  {}: event {} ({})",
+                r["cell"].as_str().unwrap_or("?"),
+                p["seq"],
+                p["method"].as_str().unwrap_or("?")
+            )
+        })
+        .collect();
+    if !parked.is_empty() {
+        out.push(format!(
+            "calls set aside (they no longer applied to the build; ax events shows them): {}",
+            parked.len()
+        ));
+        out.extend(parked);
+    }
     Ok(out.join("\n"))
 }
 
@@ -347,6 +380,21 @@ mod tests {
             ]
         );
         assert!(drift(&json!({ "l": [] }), &json!({ "l": ["string"] }), "").is_empty(), "an empty list fits");
+    }
+
+    #[test]
+    fn migrations_name_the_calls_a_boot_set_aside() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE log (seq INTEGER PRIMARY KEY, cell TEXT, method TEXT);
+             CREATE TABLE snap (cell TEXT, seq INTEGER, v INTEGER, state TEXT);
+             INSERT INTO log VALUES (4, 'notes', 'add'), (5, 'notes', '$parked:import');
+             INSERT INTO snap VALUES ('notes', 5, 1, '{\"n\":1,\"__downgraded\":[\"old\"]}');",
+        )
+        .unwrap();
+        let said = migrations(&db, &|_| Some(json!({ "v": 1, "shape": { "n": "number" } })), false).unwrap();
+        assert!(said.contains("shape drift: 0"), "{said}");
+        assert!(said.ends_with("ax events shows them): 1\n  notes: event 5 (import)"), "{said}");
     }
 
     #[test]

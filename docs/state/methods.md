@@ -575,23 +575,28 @@ stay apart, chain the calls and make each step undoable:
 
 ### Changing a method that has run
 
-A logged call must still run on the new code. An event that doesn't
-stops the boot in a dev build and quarantines the cell in a release one
-([persistence](../persistence/README.md#how-the-store-works)).
+A logged call is run again only when the app was killed amid calls (else
+the boot starts from a snapshot of the state they left), and by time
+travel. One
+that no longer runs on the new code is set aside at boot, said in the
+log, and the cell goes on without what it did; a `shared` cell is
+quarantined instead
+([persistence](../persistence/README.md#how-the-store-works)). To lose
+nothing:
 
 | Change | Old events | Do |
 |---|---|---|
 | a new field in a `#[data]` argument that derives `Default` | replay, the field at its default | nothing |
 | a new argument, another argument type or order | `bad arguments` | keep the method as it is and add a new one (`add_v2`), or take one `#[data]` struct and grow it |
-| the method renamed | `unknown method` | keep the old name beside the new one |
+| the method renamed | `unknown method` | `#[name("old")]` on the renamed fn: its name in the log and on the wire stays |
 | the method removed | `unknown method` | `#[cell(.., retire_methods = ["name"])]`: its logged calls change nothing; the refusal names it |
 | an `.await` added, dropped or reordered in an async method | its parts (`scan.1`, `scan.2`) no longer line up | never in a method that has run: add a new method, or put the new I/O inside the future one existing await already takes |
 | what a method computes | replay gives the new result; a later event may then be refused | bump `version` (older events stop at the snapshot) |
 
-To move past a log that can't replay without converting it: start the
-build that wrote it once and stop it (`ax stop` snapshots every cell), then
-start the new one. `ax reset <app> --cell <id>` starts the cell over with
-its data in a backup.
+A quarantined shared cell: start the build that wrote the log once and
+stop it (`ax stop` snapshots every cell), then start the new one.
+`ax reset <app> --cell <id>` starts the cell over with its data in a
+backup.
 
 ## Differences from aio
 

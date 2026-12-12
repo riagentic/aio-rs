@@ -608,3 +608,24 @@ fn a_panicking_method_is_refused_keeps_the_state_and_three_stop_the_cell() {
     assert!(h.save().unwrap_err().why.contains("stopped after 3 panics"));
     assert_eq!(h.store(|s| s.events().unwrap().len()), 1);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cell_whose_calls_pause_is_snapshotted_so_a_boot_replays_nothing() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("s.db");
+    let h = Handle::<Feed>::open(&p).unwrap();
+    let _run = h.start();
+    let db = rusqlite::Connection::open(&p).unwrap();
+    let snaps = || {
+        let q = "SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM snap WHERE cell = ?1";
+        db.query_row(q, [Feed::ID], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))).unwrap()
+    };
+    h.save().unwrap();
+    h.save().unwrap();
+    assert_eq!(snaps().0, 0, "not while the calls come");
+    until("snapshotted once they pause", || snaps().1 == h.store(|s| s.seq()) as i64).await;
+    // The next pause's snapshot takes the place of this one.
+    h.save().unwrap();
+    until("snapshotted again", || snaps().1 == h.store(|s| s.seq()) as i64).await;
+    assert_eq!(snaps().0, 1);
+}
