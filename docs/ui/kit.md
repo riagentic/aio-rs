@@ -857,6 +857,10 @@ controls aio apps wrote by hand (`Tabs`' right-to-left keys, `Defer`,
 - `prevent_default()` on keys in a window: use `data-aio-prevent`.
 - A `VirtualList` with rows of different heights: it assumes
   `row_height`; window by hand with `aio::kit::window` instead.
+- A list row made of a plain `button` showing centred, with a border
+  and a shadow: that is the look's button ([theming](theming.md)), not
+  the kit. Give the row `class: "aio-plain"`: no look at all, and any
+  rule of yours wins.
 - `Button` inside a `form` expected to submit: its type is `"button"`;
   write `r#type: "submit"`.
 - `toast(..)` from a cell method or effect: it belongs to the UI thread;
