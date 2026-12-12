@@ -1,6 +1,6 @@
 // The page's only way out: bytes to and from the app, and the host keys of
 // its <Browser>s (main.js checks the sender and the guest).
-const { contextBridge, ipcRenderer } = require('electron')
+const { contextBridge, ipcRenderer, webUtils } = require('electron')
 
 let onFrame = null
 const early = []
@@ -72,6 +72,19 @@ contextBridge.exposeInMainWorld('__aioGuest', {
   onKey: (f) => { onKey = f },
   onRefused: (f) => { onRefused = f },
 })
+
+// Files dragged in from the desktop may be dropped anywhere on the page,
+// and the app hears their paths (WindowEvent::Dropped): the page itself
+// sees a dropped file's bytes and name, never where it is. The page's own
+// drop handlers still run.
+const files = (e) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files')
+window.addEventListener('dragover', (e) => { if (files(e)) e.preventDefault() }, true)
+window.addEventListener('drop', (e) => {
+  if (!files(e)) return
+  e.preventDefault()
+  const paths = [...e.dataTransfer.files].map((f) => webUtils.getPathForFile(f)).filter(Boolean)
+  if (paths.length) ipcRenderer.send('aio:drop', paths, e.clientX, e.clientY)
+}, true)
 
 // The page's own window.close() closes through the window, as its title
 // bar's button and aio_shell::page::close() do: left to Chromium the page

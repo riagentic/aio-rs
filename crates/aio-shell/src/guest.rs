@@ -158,6 +158,10 @@ pub(crate) fn shell_json(win: &Window) -> io::Result<String> {
         "alwaysOnTop": win.always_on_top,
         "fullscreen": win.fullscreen,
         "throttle": !win.unthrottled,
+        "minWidth": win.min_width,
+        "minHeight": win.min_height,
+        "zoom": !win.no_zoom,
+        "contextMenu": !win.no_context_menu,
         "spellcheck": spell,
         "dictionaries": dictionaries,
     })
@@ -371,6 +375,11 @@ mod tests {
             (v["alwaysOnTop"].clone(), v["fullscreen"].clone(), v["throttle"].clone()),
             (json!(false), json!(false), json!(true))
         );
+        assert_eq!(
+            (v["minWidth"].clone(), v["minHeight"].clone(), v["zoom"].clone(), v["contextMenu"].clone()),
+            (json!(0), json!(0), json!(true), json!(true)),
+            "no minimum; zoom and the right-click menu unless the app says no"
+        );
         static PRE: [(&str, &str); 2] = [("dapp/preload.js", "1"), ("reader.js", "2")];
         let win = Window {
             web: Web {
@@ -388,9 +397,17 @@ mod tests {
             always_on_top: true,
             fullscreen: true,
             unthrottled: true,
+            min_width: 400,
+            min_height: 300,
+            no_zoom: true,
+            no_context_menu: true,
             ..Default::default()
         };
         let v: Value = aio::serde_json::from_str(&shell_json(&win).unwrap()).unwrap();
+        assert_eq!(
+            (v["minWidth"].clone(), v["minHeight"].clone(), v["zoom"].clone(), v["contextMenu"].clone()),
+            (json!(400), json!(300), json!(false), json!(false))
+        );
         assert_eq!(
             (v["alwaysOnTop"].clone(), v["fullscreen"].clone(), v["throttle"].clone()),
             (json!(true), json!(true), json!(false))
@@ -581,6 +598,20 @@ mod tests {
              const gone = {{ reason: 'crashed', exitCode: 11 }};
              out.gpu = [G.outsideSites({{ browser: false, windows: false }}), G.outsideSites({{ browser: true, windows: false }}), G.outsideSites({{ browser: false, windows: true }}),
                G.gpuGone(gone, false), G.gpuGone(gone, true)];
+             // Zoom keys only where the window zooms; steps as a browser's, held at the ends.
+             const z = (key, on) => G.shortcut(k(key, {{ control: true }}), keep, false, false, on);
+             out.zoomKeys = [z('=', true), z('+', true), z('-', true), z('0', true), z('=', false), G.shortcut(k('='), keep, false, false, true)];
+             out.zoom = [G.zoom(100, 1), G.zoom(100, -1), G.zoom(300, 1), G.zoom(50, -1), G.zoom(175, 0), G.zoom(95, 1), G.zoom(95, -1)];
+             // The default right-click menu, by what was clicked.
+             const labels = (p) => G.contextMenu(p).map((i) => i === '-' ? '-' : i.label + (i.enabled === false ? ' (off)' : ''));
+             out.menu = [labels({{ isEditable: true, misspelledWord: 'teh', dictionarySuggestions: ['the', 'ten'], editFlags: {{ canCut: true, canCopy: true, canPaste: true, canSelectAll: true }} }}),
+               labels({{ isEditable: true, editFlags: {{ canPaste: true }} }}), labels({{ selectionText: 'some words' }}), labels({{ selectionText: ' ' }}), labels({{}})];
+             out.menuActs = G.contextMenu({{ isEditable: true, misspelledWord: 'teh', dictionarySuggestions: ['the'] }}).slice(0, 2);
+             // The app's size and place for its window: within its screen, its minimum kept.
+             const has = {{ x: 900, y: 500, width: 400, height: 300 }}, area = {{ x: 0, y: 0, width: 1280, height: 800 }};
+             const b = (m, min) => {{ const r = G.bounds(m, has, area, min || [0, 0]); return [r.x, r.y, r.width, r.height] }};
+             out.bounds = [b({{ width: 600, height: 500 }}), b({{ width: 9999, height: 10 }}, [200, 150]), b({{ x: -50, y: 20 }}),
+               b({{ center: true }}), b({{ width: 'x' }})];
              // No sandbox: other sites off, said; the app's own page alone needs no word.
              const both = {{ browser: true, windows: true }}, own = {{ browser: false, windows: false }};
              out.unsandboxed = [G.unsandboxed(both, true), both, G.unsandboxed(own, true), G.unsandboxed({{ browser: true }}, false)];
@@ -615,6 +646,39 @@ mod tests {
         ]);
         assert_eq!(v["sc"], sc, "plain F5 is the app's; DevTools in a dev build, or a release whose app asked");
         assert_eq!(v["gpu"].as_array().unwrap()[..3], [json!(false), json!(true), json!(true)]);
+        assert_eq!(
+            v["zoomKeys"],
+            json!(["zoom-in", "zoom-in", "zoom-out", "zoom-reset", null, null]),
+            "Ctrl with =, +, -, 0; not where the app turned zoom off, not without Ctrl"
+        );
+        assert_eq!(v["zoom"], json!([110, 90, 300, 50, 100, 100, 90]));
+        assert_eq!(
+            v["menu"],
+            json!([
+                ["the", "ten", "Add to dictionary", "-", "Cut", "Copy", "Paste", "-", "Select all"],
+                ["Cut (off)", "Copy (off)", "Paste", "-", "Select all (off)"],
+                ["Copy"],
+                [],
+                []
+            ])
+        );
+        assert_eq!(
+            v["menuActs"],
+            json!([{ "label": "the", "replace": "the" }, { "label": "Add to dictionary", "learn": "teh" }])
+        );
+        let main = include_str!("main.js");
+        assert!(main.contains("if (!SHELL.contextMenu) return") && main.contains("wc.replaceMisspelling(it.replace)"));
+        assert_eq!(
+            v["bounds"],
+            json!([
+                [680, 300, 600, 500],
+                [0, 500, 1280, 150],
+                [-50, 20, 400, 300],
+                [440, 250, 400, 300],
+                [880, 500, 400, 300]
+            ]),
+            "resized onto its screen, clamped, placed as asked, centred, a bad ask ignored"
+        );
         assert!(v["unsandboxed"][0].as_str().unwrap().contains("other sites are OFF"), "{}", v["unsandboxed"]);
         assert_eq!(v["unsandboxed"][1], json!({ "browser": false, "windows": false }));
         assert_eq!((v["unsandboxed"][2].clone(), v["unsandboxed"][3].clone()), (Value::Null, Value::Null));

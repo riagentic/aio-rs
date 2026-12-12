@@ -24,6 +24,9 @@ pub struct Saved {
     pub fullscreen: bool,
     pub declared_width: u32,
     pub declared_height: u32,
+    /// The page's zoom in percent (Ctrl with +, -, 0); 0: never set, 100.
+    #[serde(default)]
+    pub zoom: u16,
 }
 
 /// The window to open: its rect, and whether it opens maximized.
@@ -141,7 +144,8 @@ pub fn answer(screens: &Value, dw: u32, dh: u32, saved: Option<&Saved>) -> Value
         height: 800,
     });
     let p = place(dw, dh, saved, &all, primary);
-    json!({ "t": "place", "x": p.rect.x, "y": p.rect.y, "width": p.rect.width, "height": p.rect.height, "maximized": p.maximized })
+    let zoom = saved.map_or(100, |s| if s.zoom == 0 { 100 } else { s.zoom });
+    json!({ "t": "place", "x": p.rect.x, "y": p.rect.y, "width": p.rect.width, "height": p.rect.height, "maximized": p.maximized, "zoom": zoom })
 }
 
 /// Read `window.json`; unreadable, missing or out of any screen's reach
@@ -162,6 +166,7 @@ pub fn save(file: &std::path::Path, report: &Value, dw: u32, dh: u32) -> std::io
         fullscreen: report["fullscreen"] == true,
         declared_width: dw,
         declared_height: dh,
+        zoom: report["zoom"].as_u64().and_then(|z| u16::try_from(z).ok()).unwrap_or(0),
     };
     aio::paths::write_atomic(file, serde_json::to_string(&s)?.as_bytes(), false)
 }
@@ -210,6 +215,23 @@ mod tests {
             && r.y >= s.y + 64
             && r.x + r.width <= s.x + s.width - 64
             && r.y + r.height <= s.y + s.height - 64
+    }
+
+    #[test]
+    fn the_pages_zoom_is_saved_with_the_windows_place_and_given_back() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("window.json");
+        let report =
+            |zoom: Value| json!({ "normal": { "x": 100, "y": 100, "width": 900, "height": 600 }, "zoom": zoom });
+        save(&f, &report(json!(125)), 900, 600).unwrap();
+        let s = load(&f).unwrap();
+        assert_eq!(s.zoom, 125);
+        let screens = json!({ "screens": [FHD], "primary": FHD });
+        assert_eq!(answer(&screens, 900, 600, Some(&s))["zoom"], 125);
+        // None saved (a file from before, a first start): 100.
+        assert_eq!(answer(&screens, 900, 600, None)["zoom"], 100);
+        std::fs::write(&f, r#"{"x":1,"y":1,"width":900,"height":600,"maximized":false,"fullscreen":false,"declaredWidth":900,"declaredHeight":600}"#).unwrap();
+        assert_eq!(answer(&screens, 900, 600, load(&f).as_ref())["zoom"], 100);
     }
 
     #[test]

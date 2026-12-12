@@ -94,6 +94,26 @@ pub struct Window {
     /// voice detector or a live meter that must not stall. Off: Chromium
     /// slows a hidden page's timers to once a second and stops its frames.
     pub unthrottled: bool,
+    /// The smallest size a person can drag the window to, in px
+    /// (`[window] min_width`, `min_height`); 0: none. A size from code
+    /// (`aio::ui::window::set_size`) stays at or above it too.
+    pub min_width: u32,
+    pub min_height: u32,
+    /// No page zoom. Unset, the window zooms as a browser does: Ctrl (Cmd)
+    /// with `+`, `-`, `0` or the wheel, 50 % to 300 %, remembered with the
+    /// window's place.
+    pub no_zoom: bool,
+    /// No default right-click menu. Unset, a right click in a text field
+    /// offers Cut, Copy, Paste and Select all, a misspelt word its
+    /// spelling suggestions, and selected text Copy. An element that takes
+    /// the click itself (`data-aio-prevent="contextmenu"`) keeps its own
+    /// menu either way.
+    pub no_context_menu: bool,
+    /// Chromium switches the app ships with (`[window] switches`), from
+    /// the allow-list of `AIORT_ELECTRON_ARGS` (display, GPU and
+    /// throttling ones: `"ignore-gpu-blocklist"`, `"disable-gpu-vsync"`);
+    /// another is refused and said at start.
+    pub switches: &'static [&'static str],
 }
 
 /// How much of the window the OS draws ([`Window::chrome`]).
@@ -118,7 +138,9 @@ pub use aio::config::SplashShow;
 impl Window {
     /// The window `[app]` describes: its name as the title, its own icon
     /// (`assets/icon.png`, built in by `aio::config!()`; none: the shell draws
-    /// its monogram), its `lang`, `spellcheck` and `dir`; the rest default
+    /// its monogram), its `lang`, `spellcheck` and `dir`, and what
+    /// `[window]` sets (size, minimum size, on top, fullscreen,
+    /// throttling, zoom, the right-click menu, switches); the rest default
     /// (`Window { width: 900, ..Window::of(&cfg) }`).
     pub fn of(cfg: &aio::config::Config) -> Self {
         let lang = cfg.app.lang.clone().map(|l| &*l.leak());
@@ -126,7 +148,26 @@ impl Window {
         let spellcheck = Some(&*cfg.app.spellcheck.clone().leak());
         // A config without `[app] name` still has an id: the window is
         // titled by it, not by nothing (`App::label`, as the monogram).
-        Self { title: cfg.app.label().to_owned().leak(), icon, lang, spellcheck, dir: cfg.app.dir, ..Self::default() }
+        let w = &cfg.window;
+        let switches: Vec<&'static str> = w.switches.iter().map(|s| &*s.clone().leak()).collect();
+        Self {
+            title: cfg.app.label().to_owned().leak(),
+            icon,
+            lang,
+            spellcheck,
+            dir: cfg.app.dir,
+            width: w.width.unwrap_or(1180),
+            height: w.height.unwrap_or(800),
+            min_width: w.min_width.unwrap_or(0),
+            min_height: w.min_height.unwrap_or(0),
+            always_on_top: w.always_on_top,
+            fullscreen: w.fullscreen,
+            unthrottled: !w.background_throttling,
+            no_zoom: !w.zoom,
+            no_context_menu: !w.context_menu,
+            switches: switches.leak(),
+            ..Self::default()
+        }
     }
 }
 
@@ -453,6 +494,7 @@ fn said_contract() -> Option<std::io::Result<()>> {
 /// process with [`aio::lifecycle::STAYS_DOWN`], as a server's `main` returns
 /// [`aio::lifecycle::exit_code`].
 pub fn run(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::Result<()> {
+    page::host(Some(&dirs.logs));
     let dev = std::env::var_os("AIORT_DEV_CLOSED").filter(|_| cfg!(feature = "dev"));
     // Under `ax dev`'s dx: a dx that goes (its session killed) stops us
     // gracefully, as a parent that goes does; dx sets no watch of its own.
@@ -677,6 +719,17 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
     // `[build.splash] show`, or the app's say at run time (aio's `splash.show`).
     let (show, by_app) =
         splashed.map_or((aio::config::SplashShow::Never, false), |s| splash::run_time_show(win.splash_show, s.show));
+    // The person at the keyboard asked for DevTools in this run (`--devtools`):
+    // its keys only, no port. And a start at login (`--hidden`) shows no splash.
+    let (devtools, hidden) = (instance::DEVTOOLS.get() == Some(&true), instance::HIDDEN.get() == Some(&true));
+    if devtools && !win.devtools && !cfg!(feature = "dev") {
+        eprintln!(
+            "WARN  [aio] {}: --devtools: F12 and Ctrl+Shift+I open DevTools in this run (asked at launch; they \
+             reach everything the window shows)",
+            dirs.id
+        );
+    }
+    let show = if hidden { aio::config::SplashShow::Never } else { show };
     let (at_start, in_download) = splash::shown(show);
     let downloading = splashed.filter(|_| in_download);
     // Drawn by the OS before Electron starts (`presplash`), when it can.
@@ -902,6 +955,7 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
         let mut child =
             cmd.arg(&dir)
                 .args(&sandbox)
+                .args(switches::app(win.switches))
                 .args(switches::extra(&|k| std::env::var(k).ok(), cdp.as_deref(), win.devtools))
                 .arg(format!("--user-data-dir={}", data.join("profile").display()))
                 // native on Wayland when that is the session; its app_id
@@ -919,6 +973,9 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
                 .arg(format!("--aio-gpu={gpu}"))
                 // `ax dev`'s keys (tooling): DevTools, a clean reload (guest.js).
                 .args(cfg!(feature = "dev").then_some("--aio-dev=1"))
+                // The launch's own asks (`--devtools`, `--hidden`).
+                .args(devtools.then_some("--aio-devtools=1"))
+                .args(hidden.then_some("--aio-hidden=1"))
                 // A contained run (AIORT_NO_OPEN): its links open nowhere, its
                 // downloads ask nothing and land in the app's data (main.js).
                 .args(std::env::var_os("AIORT_NO_OPEN").filter(|v| !v.is_empty()).into_iter().flat_map(|_| {
@@ -1042,6 +1099,7 @@ fn kept_serving(id: &str, serving: Option<String>) -> String {
 /// Started by Windows' service control manager, it is its service: running
 /// from here, stopped by its stop, and reported stopped at the end.
 pub fn serve(dirs: &aio::paths::AppDirs) -> std::io::Result<()> {
+    page::host(Some(&dirs.logs));
     if let Some(said) = said_contract() {
         return said;
     }
@@ -1209,6 +1267,9 @@ fn window_event(m: &aio::serde_json::Value) {
         }
         // On screen (main.js): the OS's splash may go once it has been up its minimum.
         "shown" => presplash::ready(splash::rect_of(&m["normal"])),
+        // In the person's sight or out of it (the tray, a minimize).
+        "seen" => aio::ui::window::told(aio::ui::window::Told::Shown),
+        "unseen" => aio::ui::window::told(aio::ui::window::Told::Hidden),
         "unresponsive" => {
             aio::report::problem("window:frozen", "the window is not responding");
             aio::health::degrade("window", "not responding");
@@ -1328,6 +1389,14 @@ async fn control(r: tokio::io::ReadHalf<aio::ipc::Stream>, ctl: Ctl, state: Opti
                 desktop::asks(&m, win.tray.as_ref()).into_iter().for_each(desktop::deliver)
             }
             Some("window") => window_event(&m),
+            // The person's close of a window whose app holds it, and files
+            // dropped on it: the views' `WindowEvent`s.
+            Some("close") => aio::ui::window::told(aio::ui::window::Told::CloseRequested),
+            Some("drop") => {
+                let paths = m["paths"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(String::from));
+                let (x, y) = (m["x"].as_f64().unwrap_or(0.0), m["y"].as_f64().unwrap_or(0.0));
+                aio::ui::window::told(aio::ui::window::Told::Dropped { paths: paths.collect(), x, y })
+            }
             Some("cdp" | "cdp-event") => inspect::hub().heard(&m),
             // A mouse's back key: the views' Back handlers; untaken, nothing
             // (a desktop window has no default to leave by).
@@ -1972,6 +2041,20 @@ mod tests {
             "{v}"
         );
         assert!(js.contains(", bytes, recent.from(next, performance.now()))"));
+    }
+
+    /// A window that stops responding asks the person (Wait, Reload, Quit),
+    /// never in a contained run, and once at a time; Reload ends the stuck
+    /// page, which the crash path loads anew; Quit asks no stuck page to
+    /// close; a window that answers again takes the question away.
+    #[test]
+    fn a_window_that_stops_responding_asks_the_person() {
+        let main = include_str!("main.js");
+        assert!(main.contains("const HUNG_MS = 10000") && main.contains("buttons: ['Wait', 'Reload', 'Quit']"));
+        assert!(main.contains("if (asking || !frozen || w.isDestroyed() || arg('no-open')) return"));
+        assert!(main.contains("if (response === 1 && frozen) return w.webContents.forcefullyCrashRenderer()"));
+        assert!(main.contains("signal: asking.signal") && main.contains("if (asking) asking.abort()"));
+        assert!(main.contains("if (response === 2) return frozen ? w.destroy() : leave()"));
     }
 
     /// A syntax error in the shell is a window that never opens (aio tests

@@ -72,15 +72,49 @@ exports.guestSrc = (url, schemes) => {
 // and Ctrl+Shift+I toggle DevTools in a dev build or one whose app asked
 // (`devtools`: Window { devtools }), and a dev build's Ctrl+Shift+Delete
 // clears the cache and reloads. Plain F5 stays the app's. The action, or null.
-exports.shortcut = (input, keys, dev, devtools) => {
+exports.shortcut = (input, keys, dev, devtools, zoom) => {
   if (input.type !== 'keyDown') return null
   const ctrl = input.control || input.meta
   const k = String(input.key).toLowerCase()
+  // The page's zoom, as a browser's: Ctrl with + (or =), - and 0.
+  if (zoom && ctrl && !input.alt && (k === '+' || k === '=')) return 'zoom-in'
+  if (zoom && ctrl && !input.alt && k === '-') return 'zoom-out'
+  if (zoom && ctrl && !input.alt && k === '0') return 'zoom-reset'
   if (!keys.reload && ctrl && (k === 'r' || k === 'f5')) return 'reload'
   if (!keys.print && ctrl && !input.shift && k === 'p') return 'print'
   if ((dev || devtools) && (k === 'f12' || (ctrl && input.shift && k === 'i'))) return 'devtools'
   if (dev && ctrl && input.shift && k === 'delete') return 'clear'
   return null
+}
+
+// The page's zoom after a step (`dir`: 1 in, -1 out, 0 back to 100), in
+// percent, along a browser's steps; one off them moves to the next.
+const ZOOMS = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300]
+exports.zoom = (pct, dir) => {
+  if (!dir) return 100
+  const next = dir > 0 ? ZOOMS.find((z) => z > pct) : [...ZOOMS].reverse().find((z) => z < pct)
+  return next || pct
+}
+
+// The window's default right-click menu, for what was clicked (Electron's
+// context-menu params): a misspelt word's suggestions (and "Add to
+// dictionary"), then Cut, Copy, Paste and Select all in a field, Copy on
+// selected text; nothing elsewhere. Items: '-', { label, role },
+// { label, replace } (the word put in) or { label, learn }.
+exports.contextMenu = (p) => {
+  const items = []
+  if (p.isEditable && p.misspelledWord) {
+    for (const s of (p.dictionarySuggestions || []).slice(0, 5)) items.push({ label: s, replace: s })
+    items.push({ label: 'Add to dictionary', learn: p.misspelledWord }, '-')
+  }
+  const can = p.editFlags || {}
+  if (p.isEditable) {
+    items.push({ label: 'Cut', role: 'cut', enabled: !!can.canCut }, { label: 'Copy', role: 'copy', enabled: !!can.canCopy },
+      { label: 'Paste', role: 'paste', enabled: !!can.canPaste }, '-', { label: 'Select all', role: 'selectAll', enabled: !!can.canSelectAll })
+  } else if (String(p.selectionText || '').trim()) {
+    items.push({ label: 'Copy', role: 'copy' })
+  }
+  return items
 }
 
 // A refusal's line, said once per kind and key (`said`: a Map of Sets): a
@@ -165,6 +199,20 @@ exports.cookie = (line, now, reqPath) => {
 // WebGL refused for the run, the app's page too); else it is off (main.js)
 // and the page's WebGL comes back once the GPU process does.
 exports.outsideSites = (shell) => !!(shell.browser || shell.windows)
+// The window's new rect for the app's ask `m` ({width, height}, {x, y} or
+// {center}), from the one it has (`now`), on its screen's work area: at
+// least its minimum size (`min`: [w, h]), at most the area, and a resized
+// or centred window wholly inside it; a place the app names is the app's
+// (another screen's, partly off: as a person may drag it).
+exports.bounds = (m, now, area, min) => {
+  const px = (v, d) => Number.isFinite(v) ? Math.round(v) : d
+  const width = Math.min(Math.max(px(m.width, now.width), min[0] || 1), area.width)
+  const height = Math.min(Math.max(px(m.height, now.height), min[1] || 1), area.height)
+  if (m.center) return { x: area.x + Math.round((area.width - width) / 2), y: area.y + Math.round((area.height - height) / 2), width, height }
+  if (Number.isFinite(m.x) || Number.isFinite(m.y)) return { x: px(m.x, now.x), y: px(m.y, now.y), width, height }
+  const fit = (v, lo, n, span) => Math.max(lo, Math.min(v, lo + span - n))
+  return { x: fit(now.x, area.x, width, area.width), y: fit(now.y, area.y, height, area.height), width, height }
+}
 // A runtime started with no Chromium sandbox (a Linux that can't: aio-shell's
 // runtime.rs) shows the app's own page only: another site's page would
 // run unsandboxed, so <Browser> and child windows are off (`shell`

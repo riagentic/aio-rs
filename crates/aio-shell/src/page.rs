@@ -4,151 +4,36 @@
 //! the page (aio did these on its DOM) or one line to the runtime; with no
 //! window (headless tests) they do nothing, but a pick asks the desktop.
 use aio::serde_json::json;
-use aio::ui::prelude::{Eval, EvalError, EvalExt, TextSelection, eval};
 use std::io;
 
-fn run(js: &str) {
-    _ = aio::ui::prelude::eval(js);
-}
+pub use aio::ui::window::{
+    Pick, Save, caret, center, close, copy, cover, focus, fullscreen, hide, hold_close, insert_text, maximize,
+    minimize, pick_file, print, quit, reveal, reveal_id, reveal_path, selection, set_position, set_scroll,
+    set_selection, set_size, set_zoom, show, show_logs,
+};
 
-/// The element with this id, scrolled into view (to the top, or centred).
-pub fn reveal_id(id: &str, center: bool) {
-    run(&format!(
-        "document.getElementById({})?.scrollIntoView({{block:'{}',behavior:'smooth'}})",
-        json!(id),
-        block(center)
-    ));
-}
+/// The app's logs folder ([`show_logs`]).
+static LOGS: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 
-/// The first element matching `selector`, scrolled into view.
-pub fn reveal(selector: &str, center: bool) {
-    run(&format!(
-        "document.querySelector({})?.scrollIntoView({{block:'{}',behavior:'smooth'}})",
-        json!(selector),
-        block(center)
-    ));
-}
-
-fn block(center: bool) -> &'static str {
-    if center { "center" } else { "start" }
-}
-
-/// Scroll the element matching `selector` to `y` once its content is tall
-/// enough (a document still laying out), trying for up to ten frames.
-pub fn set_scroll(selector: &str, y: f64) {
-    run(&format!(
-        "let n=0;const go=()=>{{const el=document.querySelector({});if(!el)return;el.scrollTop={y};\
-         if(el.scrollTop<{y}*0.9&&++n<10)requestAnimationFrame(go)}};requestAnimationFrame(go)",
-        json!(selector)
-    ));
-}
-
-/// Where the caret is in the text field matching `selector` (in UTF-16
-/// units, as the page counts), if there is one. [`selection`] gives it in
-/// bytes of the value, as Rust indexes it.
-pub async fn caret(selector: &str) -> Option<usize> {
-    let js = format!("return document.querySelector({})?.selectionStart ?? null", json!(selector));
-    aio::ui::prelude::eval(&js).join::<Option<usize>>().await.ok().flatten()
-}
-
-/// A field script on the element matching `selector`.
-fn on_field(selector: &str, js: &str) -> Eval {
-    eval(&format!(
-        "const el = document.querySelector({0}); if (!el) throw new Error('no element matches ' + {0});\n{js}",
-        json!(selector)
-    ))
-}
-
-/// The selection of the text field matching `selector`
-/// ([`MountedData::selection`](aio::ui::prelude::MountedData::selection)'s,
-/// for a field the view didn't draw).
-pub async fn selection(selector: &str) -> Result<TextSelection, EvalError> {
-    let (start, end, backward) = on_field(selector, &TextSelection::read_js()).join().await?;
-    Ok(TextSelection { start, end, backward })
-}
-
-/// Select `s` in the text field matching `selector` (`MountedData::set_selection`'s).
-pub async fn set_selection(selector: &str, s: TextSelection) -> Result<(), EvalError> {
-    on_field(selector, &s.set_js()).join().await
-}
-
-/// `text` in place of the selection of the text field matching `selector`,
-/// as typed (`MountedData::insert_text`'s: undoable while it has focus).
-pub async fn insert_text(selector: &str, text: &str) -> Result<(), EvalError> {
-    on_field(selector, &TextSelection::insert_js(text)).join().await
+/// This shell as the window of `aio::ui::window`: its verbs are lines to
+/// the runtime, its dialogs [`pick`] and [`save`], its files `os`'s.
+pub(crate) fn host(logs: Option<&std::path::Path>) {
+    if let Some(l) = logs {
+        _ = LOGS.set(l.to_path_buf());
+    }
+    aio::ui::window::host(aio::ui::window::Host {
+        tell: crate::tell_runtime,
+        pick: |p, many| Box::pin(async move { ask(&p, many).await }),
+        save: |s| Box::pin(async move { save(&s).await }),
+        open: |p, reveal| {
+            Box::pin(async move { if reveal { crate::os::reveal(p).await } else { crate::os::open_path(p).await } })
+        },
+        logs: || LOGS.get().cloned(),
+    });
 }
 
 /// Own part of the window's `<head>` while this component lives (aio's `useHead`).
 pub use aio::head::use_head;
-
-/// The system print dialog for the page (the runtime opens it; Electron
-/// ignores the page's own `window.print()`).
-pub fn print() {
-    crate::tell_runtime("print".into());
-}
-
-/// The window minimized (aio's `__aioWindow.minimize`).
-pub fn minimize() {
-    crate::tell_runtime("minimize".into());
-}
-
-/// The window maximized, or back from maximized (aio's `maximize`, a toggle).
-pub fn maximize() {
-    crate::tell_runtime("maximize".into());
-}
-
-/// The window closed as its title bar's button closes it: a close-to-tray
-/// app hides, another stops (aio's `close`). The page's own
-/// `window.close()` takes this path too.
-pub fn close() {
-    crate::tell_runtime("close".into());
-}
-
-/// The window fullscreen, or back (Electron's `setFullScreen`): the
-/// window's own, as `Window { fullscreen }` opens it, which Escape never
-/// leaves (a game keeps Escape for its menu); the page's
-/// `requestFullscreen` is the one Escape leaves (unless the page locks it:
-/// `Window { permissions: &["keyboardLock"] }`).
-pub fn fullscreen(on: bool) {
-    crate::tell_runtime(if on { "fullscreen" } else { "windowed" }.into());
-}
-
-/// Every other screen covered, or uncovered: on each display but the
-/// window's, a blank window in the app's background, fullscreen and above
-/// all, that takes no focus and can't be closed (a break, a kiosk, a
-/// presentation's other screens). A screen plugged in while covered is
-/// covered too. With [`fullscreen`] the window takes its own screen.
-pub fn cover(on: bool) {
-    crate::tell_runtime(if on { "cover" } else { "uncover" }.into());
-}
-
-/// The window hidden (it stays in the tray and the app runs).
-pub fn hide() {
-    crate::tell_runtime("hide".into());
-}
-
-/// The window shown: restored, to the front and focused.
-pub fn show() {
-    crate::tell_runtime("show".into());
-}
-
-/// `text` on the clipboard; false if the page was refused it.
-pub async fn copy(text: &str) -> bool {
-    let js = format!("try{{await navigator.clipboard.writeText({});return true}}catch(e){{return false}}", json!(text));
-    aio::ui::prelude::eval(&js).join::<bool>().await.unwrap_or(false)
-}
-
-/// An open dialog's question: files (of these types) or a folder.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Pick {
-    /// Empty: "Choose a file" / "Choose a folder".
-    pub title: String,
-    pub folder: bool,
-    /// A folder, or a file (its folder is used: where the last pick was).
-    pub start_in: Option<String>,
-    /// A name and its extensions, without the dot.
-    pub filters: Vec<(String, Vec<String>)>,
-}
 
 /// The path the user picked; `None` if cancelled. The runtime opens the
 /// dialog, owned by the window (O3), or by the app while its window is not
@@ -178,18 +63,6 @@ async fn ask(p: &Pick, many: bool) -> io::Result<Option<Vec<String>>> {
     }
     take(id);
     crate::dialog::spawned(&p, many).await
-}
-
-/// A save dialog's question (aio's `pickSave`).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Save {
-    /// Empty: "Save as".
-    pub title: String,
-    /// What to suggest: a file name (`draft.md`), a folder to open in, or
-    /// both as one path (`/home/me/docs/draft.md`).
-    pub suggest: Option<String>,
-    /// A name and its extensions, without the dot.
-    pub filters: Vec<(String, Vec<String>)>,
 }
 
 /// The path to write to, which may not exist yet; `None` if cancelled.
@@ -354,6 +227,8 @@ mod tests {
             assert!(js.contains(&format!("if (l === '{line}') {does}")), "{line}");
         }
         assert!(js.contains("if (l === 'focus' || l === 'show') forward()"));
+        assert!(js.contains("if (l === 'center') setBounds({ center: true })"));
+        assert!(js.contains("if (m.t === 'bounds') setBounds(m)") && js.contains("if (l === 'quit') leave()"));
         assert!(js.contains("if (l === 'cover' || l === 'uncover') cover(l === 'cover')"));
         assert!(js.contains("app.on('activate', forward)"));
         assert!(js.contains(

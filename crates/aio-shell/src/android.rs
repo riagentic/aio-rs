@@ -67,6 +67,7 @@ fn b64() -> &'static base64::engine::GeneralPurpose {
 /// Boot the app once per process (`aio.rt.Host.start`): its dirs under the
 /// app's private files dir, the log, its cells. Returns the page to load.
 pub fn start(env: &mut JNIEnv, class: &JClass, files: &JString, app: &App) -> Result<String, String> {
+    crate::page::host(None);
     if let Some(h) = HOST.get() {
         return Ok(h.page.clone());
     }

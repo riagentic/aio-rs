@@ -47,7 +47,7 @@ let splash = null
 let splashAt = 0
 let splashEnded = false
 function openSplash() {
-  if (!SPLASH) return
+  if (!SPLASH || arg('hidden') === '1') return
   const [light, dark] = SPLASH.bg
   splash = new BrowserWindow({
     width: SPLASH.width, height: SPLASH.height, ...splashPlace(SPLASH.width, SPLASH.height), show: false, frame: false,
@@ -644,6 +644,9 @@ app.whenReady().then(() => {
   }))
   let w = null
   let icon
+  let held = false
+  let zoom = 100
+  let setZoom = () => {}
   // Text whole: a character the socket splits in two waits for its rest.
   ctl.setEncoding('utf8')
   ctl.on('data', lines(line))
@@ -662,6 +665,9 @@ app.whenReady().then(() => {
       if (m.t === 'child') child(m)
       if (m.t === 'clear-partition') clearPartition(m)
       if (m.t === 'shortcut') shortcut(m)
+      if (m.t === 'bounds') setBounds(m)
+      // The page's zoom from the app (aio::ui::window::set_zoom), as the keys set it.
+      if (m.t === 'zoom' && w && !w.isDestroyed() && m.pct >= 25 && m.pct <= 500) setZoom(Math.round(m.pct))
     }
     if (l === 'focus' || l === 'show') forward()
     // The window's verbs (aio_shell::page): close is the title bar's own,
@@ -672,7 +678,10 @@ app.whenReady().then(() => {
       if (l === 'close') w.close()
       if (l === 'hide') w.hide()
       if (l === 'fullscreen' || l === 'windowed') w.setFullScreen(l === 'fullscreen')
+      if (l === 'center') setBounds({ center: true })
     }
+    // The window's close asks the app first (aio::ui::window::hold_close).
+    if (l === 'hold-close' || l === 'free-close') held = l === 'hold-close'
     if (l === 'cover' || l === 'uncover') cover(l === 'cover')
     // CSS backgrounds and colours printed too (aio's printBackground).
     if (l === 'print' && w && !w.isDestroyed()) {
@@ -916,6 +925,16 @@ app.whenReady().then(() => {
     w.show()
     w.focus()
   }
+  // The window's size or place from the app (aio::ui::window::set_size,
+  // set_position, center): out of maximized or fullscreen first, then the
+  // rect guest.js `bounds` gives, kept on its screen.
+  function setBounds(m) {
+    if (!w || w.isDestroyed()) return
+    if (w.isFullScreen()) w.setFullScreen(false)
+    if (w.isMaximized()) w.unmaximize()
+    const now = w.getBounds()
+    w.setBounds(G.bounds(m, now, screen.getDisplayMatching(now).workArea, w.getMinimumSize()))
+  }
   // The other screens covered (page::cover): on every display but the
   // window's, a blank window, fullscreen and above all, that takes no
   // focus and can't be closed, until uncovered; a screen plugged in or
@@ -948,6 +967,10 @@ app.whenReady().then(() => {
   app.on('activate', forward)
   // The page's own window.close() (preload.js): the close path above.
   ipcMain.on('aio:close', (e) => { if (w && !w.isDestroyed() && e.sender === w.webContents) w.close() })
+  // Files dropped onto the page from the desktop (preload.js), by their paths.
+  ipcMain.on('aio:drop', (e, paths, x, y) => {
+    if (w && e.sender === w.webContents && Array.isArray(paths)) tell({ t: 'drop', paths: paths.filter((p) => typeof p === 'string' && p).slice(0, 4096), x: Number(x) || 0, y: Number(y) || 0 })
+  })
   // A frameless window's buttons (Window { chrome }): the window's verbs.
   ipcMain.on('aio:win', (e, verb) => {
     if (!w || w.isDestroyed() || e.sender !== w.webContents) return
@@ -1024,7 +1047,7 @@ app.whenReady().then(() => {
     if (TRAY.closeToTray) {
       let said = false
       w.on('close', (e) => {
-        if (quitting) return
+        if (quitting || leaving) return
         e.preventDefault()
         if (host !== false) return w.hide()
         w.minimize()
@@ -1119,15 +1142,38 @@ app.whenReady().then(() => {
       show: false,
       frame: SHELL.frame,
       alwaysOnTop: SHELL.alwaysOnTop,
+      minWidth: SHELL.minWidth || undefined,
+      minHeight: SHELL.minHeight || undefined,
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(dir, 'preload.js'), webviewTag: SHELL.browser, backgroundThrottling: SHELL.throttle },
     })
     if (TRAY) openTray()
+    // A close the app holds (hold_close) that would really close (not one
+    // close-to-tray hid, not the app's own exit): nothing closes, the
+    // app is asked ({"t":"close"}), and a quit under way is called off.
+    w.on('close', (e) => {
+      if (e.defaultPrevented || !held || leaving) return
+      e.preventDefault()
+      quitting = false
+      tell({ t: 'close' })
+    })
+    // In the person's sight or out of it (WindowEvent::Shown, Hidden).
+    for (const [ev, state] of [['show', 'seen'], ['restore', 'seen'], ['hide', 'unseen'], ['minimize', 'unseen']]) {
+      w.on(ev, () => tell({ t: 'window', state }))
+    }
     for (const t of Object.keys(looks)) showIcon(t)
     // The normal rect (also while maximized or fullscreen) and the flags.
     let timer = null
     const report = () => {
       clearTimeout(timer)
-      if (!w.isDestroyed()) tell({ t: 'bounds', normal: w.getNormalBounds(), maximized: w.isMaximized(), fullscreen: w.isFullScreen() })
+      if (!w.isDestroyed()) tell({ t: 'bounds', normal: w.getNormalBounds(), maximized: w.isMaximized(), fullscreen: w.isFullScreen(), zoom })
+    }
+    // The page's zoom in percent (Ctrl with +, -, 0 or the wheel), saved
+    // with the window's place and put back on every load.
+    zoom = SHELL.zoom && p.zoom >= 25 && p.zoom <= 500 ? p.zoom : 100
+    setZoom = (pct) => {
+      zoom = pct
+      w.webContents.setZoomFactor(pct / 100)
+      report()
     }
     const later = () => { clearTimeout(timer); timer = setTimeout(report, 400) }
     for (const ev of ['resize', 'move', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) w.on(ev, later)
@@ -1144,9 +1190,15 @@ app.whenReady().then(() => {
       if (w.isDestroyed() || told) return
       told = true
       // Fullscreen as maximized: once shown (Window { fullscreen }).
-      if (SHELL.fullscreen) w.setFullScreen(true)
-      else if (p.maximized) w.maximize()
-      w.show()
+      // A start at login (--hidden): in the tray, no window until asked
+      // for; with no tray to bring it back from, minimized.
+      if (arg('hidden') === '1') {
+        if (!tray) w.minimize()
+      } else {
+        if (SHELL.fullscreen) w.setFullScreen(true)
+        else if (p.maximized) w.maximize()
+        w.show()
+      }
       tell({ t: 'window', state: 'shown', normal: w.getNormalBounds() })
     })
     let painted = false
@@ -1158,6 +1210,7 @@ app.whenReady().then(() => {
     }, SHELL.showCapMs)
     w.webContents.on('did-finish-load', () => {
       loaded = true
+      if (zoom !== 100) w.webContents.setZoomFactor(zoom / 100)
       for (const f of early.splice(0)) toPage(f)
       tell({ t: 'window', state: 'loaded' })
       // What draws the page, said once it is up (never in the start's way).
@@ -1174,8 +1227,50 @@ app.whenReady().then(() => {
     // connection, at most 3 times a minute (a crash loop closes the app).
     // A mouse's back key (Windows, Linux) is Back, as Android's button.
     w.on('app-command', (_e, cmd) => { if (cmd === 'browser-backward') tell({ t: 'back' }) })
-    w.on('unresponsive', () => tell({ t: 'window', state: 'unresponsive' }))
-    w.on('responsive', () => tell({ t: 'window', state: 'responsive' }))
+    // Not responding (Chromium says so once an input went unanswered for
+    // 15 s): the person is asked (Wait, Reload, Quit) instead of facing a
+    // dead window; Wait asks again HUNG_MS later, and a window that answers
+    // again takes the question away. A contained run (AIORT_NO_OPEN) asks nothing.
+    const HUNG_MS = 10000
+    let hung = null
+    let frozen = false
+    let asking = null
+    const askHung = () => {
+      hung = null
+      if (asking || !frozen || w.isDestroyed() || arg('no-open')) return
+      asking = new AbortController()
+      const name = arg('title') || 'The app'
+      dialog.showMessageBox(w, {
+        type: 'warning', buttons: ['Wait', 'Reload', 'Quit'], defaultId: 0, cancelId: 0, title: name,
+        message: `${name} is not responding.`,
+        detail: 'Wait for it, reload its window (the app keeps running; what was typed and not saved may be lost), or quit.',
+        signal: asking.signal,
+      }).then(({ response }) => {
+        asking = null
+        if (w.isDestroyed()) return
+        // Quit: a stuck page never answers a close, so its window just goes
+        // ('closed' ends the run).
+        if (response === 2) return frozen ? w.destroy() : leave()
+        // Reload: the stuck page is ended, and the crash path loads a new one.
+        if (response === 1 && frozen) return w.webContents.forcefullyCrashRenderer()
+        if (frozen) hung = setTimeout(askHung, HUNG_MS)
+      }, (e) => {
+        asking = null
+        console.error(`WARN  [aio-shell] the not-responding dialog did not open: ${e.message}`)
+      })
+    }
+    w.on('unresponsive', () => {
+      frozen = true
+      if (!hung) askHung()
+      tell({ t: 'window', state: 'unresponsive' })
+    })
+    w.on('responsive', () => {
+      frozen = false
+      clearTimeout(hung)
+      hung = null
+      if (asking) asking.abort()
+      tell({ t: 'window', state: 'responsive' })
+    })
     const crashes = []
     w.webContents.on('render-process-gone', (_e, d) => {
       if (d.reason === 'clean-exit') return
@@ -1193,13 +1288,27 @@ app.whenReady().then(() => {
     // The window's own keys (guest.js shortcut).
     const dev = arg('dev') === '1'
     w.webContents.on('before-input-event', (e, i) => {
-      const k = G.shortcut(i, SHELL.keys, dev, SHELL.devtools)
+      const k = G.shortcut(i, SHELL.keys, dev, SHELL.devtools || arg('devtools') === '1', SHELL.zoom)
       if (!k) return
       e.preventDefault()
+      if (k.startsWith('zoom-')) setZoom(G.zoom(zoom, k === 'zoom-in' ? 1 : k === 'zoom-out' ? -1 : 0))
       if (k === 'reload') reload(true)
       if (k === 'print') line('print')
       if (k === 'devtools') w.webContents.toggleDevTools()
       if (k === 'clear') w.webContents.session.clearCache().then(() => w.webContents.session.clearStorageData()).then(() => reload(true))
+    })
+    // Ctrl with the wheel zooms too (Chromium asks; the shell decides).
+    w.webContents.on('zoom-changed', (_e, dir) => { if (SHELL.zoom) setZoom(G.zoom(zoom, dir === 'in' ? 1 : -1)) })
+    // The default right-click menu (guest.js contextMenu), unless the app
+    // has none (Window { no_context_menu }) or the page took the click
+    // (its own contextmenu handler, data-aio-prevent="contextmenu").
+    w.webContents.on('context-menu', (_e, p) => {
+      if (!SHELL.contextMenu) return
+      const wc = w.webContents
+      const items = G.contextMenu(p).map((it) => it === '-' ? { type: 'separator' }
+        : it.replace ? { label: it.label, click: () => wc.replaceMisspelling(it.replace) }
+          : it.learn ? { label: it.label, click: () => wc.session.addWordToSpellCheckerDictionary(it.learn) } : it)
+      if (items.length) Menu.buildFromTemplate(items).popup({ window: w })
     })
     // What a guest may show (guest.js guestSrc): why not, said, or null.
     const refusedSrc = (url) => {

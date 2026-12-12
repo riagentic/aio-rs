@@ -137,6 +137,18 @@ fn asked(v: Option<&str>) -> Option<&str> {
     v.map(str::trim).filter(|p| !p.is_empty())
 }
 
+/// The app's own switches (`Window { switches }`, `[window] switches`),
+/// by name with or without the dashes, through the same allow-list; each
+/// refusal said.
+pub(crate) fn app(names: &[&str]) -> Vec<String> {
+    let raw: Vec<String> = names.iter().map(|n| format!("--{}", n.trim().trim_start_matches("--"))).collect();
+    let (ok, refused) = from_env(&raw.join(" "), false);
+    for (tok, why) in refused {
+        eprintln!("WARN  [aio] [window] switches: {tok} is not passed: {why}");
+    }
+    ok
+}
+
 /// The switches this start adds, each refusal said once: `typed` is the
 /// launch's `--cdp`, `devtools` the app's `Window { devtools }`.
 pub(crate) fn extra(env: &dyn Fn(&str) -> Option<String>, typed: Option<&str>, devtools: bool) -> Vec<String> {
@@ -166,6 +178,21 @@ pub(crate) fn extra(env: &dyn Fn(&str) -> Option<String>, typed: Option<&str>, d
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_apps_own_switches_pass_the_same_allow_list() {
+        assert_eq!(
+            super::app(&[
+                "ignore-gpu-blocklist",
+                "--disable-gpu-vsync",
+                "use-angle=vulkan",
+                "no-sandbox",
+                "enable-features=X"
+            ]),
+            ["--ignore-gpu-blocklist", "--disable-gpu-vsync", "--use-angle=vulkan"]
+        );
+        assert!(super::app(&[]).is_empty());
+    }
+
     use super::*;
 
     #[test]

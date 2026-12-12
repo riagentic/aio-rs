@@ -963,7 +963,10 @@ rest are fields:
 | `show_cap_ms` | the longest wait for the page's first paint (5000 unset); `Some(0)` shows it at once |
 | `keep_server` | the app serves on once the window closes, until asked to stop (aio's `keepServer`; `--keep-server` per launch) |
 | `splash_show` | the app's say over `[build.splash]` at run time: `Always`, `FirstStart` or `Never` (aio's `splash.show`) |
-| `devtools` | a build outside `ax dev` has DevTools too: F12, Ctrl+Shift+I and the launch's `--cdp=<port>`; off, an `ax dev` build's only |
+| `devtools` | a build outside `ax dev` has DevTools too: F12, Ctrl+Shift+I and the launch's `--cdp=<port>`; off, an `ax dev` build's only, and a run the person started with `--devtools` (keys only) |
+| `min_width`, `min_height` | the smallest size a person can drag it to (`[window]` sets these and the size, on top, fullscreen, throttling too) |
+| `no_zoom`, `no_context_menu` | turn off the page zoom keys (Ctrl with `+`, `-`, `0`) and the default right-click menu (Cut, Copy, Paste, spelling) |
+| `switches` | Chromium switches the app ships with, from the allow-list (`[window] switches`) |
 
 - Notifications: `cx.tell(aio::tell::Tell::notify(..))` from a method
   ([effects](../state/effects.md)), or `aio_shell::desktop::notify(&Notice

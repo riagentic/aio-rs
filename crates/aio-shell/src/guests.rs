@@ -974,6 +974,83 @@ async fn closing_the_window_ends_the_runtime_with_a_child_window_open() {
     assert!(st.success(), "{st}");
 }
 
+/// The page's zoom set by the app (`set_zoom`, as the zoom keys set it):
+/// the page is scaled, and the zoom is told with the window's bounds, to
+/// be saved with its place; a zoom out of range is ignored.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_pages_zoom_scales_the_page_and_is_told_to_be_saved() {
+    let _turn = crate::WINDOW_TURN.lock().await;
+    if !runtime::exe(&runtime::dir()).exists() {
+        return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
+    }
+    let (mut sh, _d) = open(&Window::default(), || rsx! { p { id: "p", "app" } }).await;
+    sh.until("document.getElementById('p') !== null").await;
+    for pct in [125, 9000, 90] {
+        sh.ctl.write_all(format!("{{\"t\":\"zoom\",\"pct\":{pct}}}\n").as_bytes()).await.unwrap();
+        if pct > 500 {
+            continue;
+        }
+        loop {
+            let v = tokio::time::timeout(PATIENCE, sh.heard.recv()).await.expect("the bounds are told").unwrap();
+            if v["t"] == "bounds" && v["zoom"] == pct {
+                break;
+            }
+        }
+        sh.until(&format!("Math.round(devicePixelRatio * 100) === {pct}")).await;
+    }
+    _ = sh.child.kill().await;
+}
+
+/// A close the app holds closes nothing and is told to the app; the
+/// window hidden and shown is told; a file dropped on the page is told by
+/// its path; `quit` then ends the run, held or not.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_held_close_asks_the_app_and_a_dropped_file_comes_by_its_path() {
+    let _turn = crate::WINDOW_TURN.lock().await;
+    if !runtime::exe(&runtime::dir()).exists() {
+        return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
+    }
+    let (mut sh, d) = open(&Window::default(), || rsx! { p { id: "p", "app" } }).await;
+    sh.until("document.getElementById('p') !== null").await;
+    async fn heard(sh: &mut Shell, what: impl Fn(&Value) -> bool) -> Value {
+        loop {
+            let v = tokio::time::timeout(PATIENCE, sh.heard.recv()).await.expect("the runtime said it").unwrap();
+            if what(&v) {
+                return v;
+            }
+        }
+    }
+    sh.ctl.write_all(b"hold-close\nclose\n").await.unwrap();
+    heard(&mut sh, |v| v["t"] == "close").await;
+    assert_eq!(sh.eval("document.getElementById('p').textContent").await, json!("app"), "still open");
+    sh.ctl.write_all(b"hide\n").await.unwrap();
+    heard(&mut sh, |v| v["t"] == "window" && v["state"] == "unseen").await;
+    sh.ctl.write_all(b"show\n").await.unwrap();
+    heard(&mut sh, |v| v["t"] == "window" && v["state"] == "seen").await;
+    // A file of the disk dropped on the page (a file input's, set by
+    // DevTools, carried by a drop as the OS's drag carries it).
+    let file = d.path().join("dropped file.txt");
+    std::fs::write(&file, "x").unwrap();
+    let input =
+        "window.__in = document.body.appendChild(Object.assign(document.createElement('input'), { type: 'file' }))";
+    let p = json!({ "expression": input });
+    let v = sh.ask(json!({ "t": "cdp", "method": "Runtime.evaluate", "params": p }), "cdp").await;
+    let p = json!({ "objectId": v["result"]["result"]["objectId"], "files": [file] });
+    let v = sh.ask(json!({ "t": "cdp", "method": "DOM.setFileInputFiles", "params": p }), "cdp").await;
+    assert!(v["error"].is_null(), "{v}");
+    let drop = "(() => { const dt = new DataTransfer(); dt.items.add(__in.files[0]); \
+                const e = (t) => new DragEvent(t, { dataTransfer: dt, bubbles: true, cancelable: true, clientX: 30, clientY: 40 }); \
+                const p = document.getElementById('p'); \
+                setTimeout(() => p.dispatchEvent(e('drop')), 300); return p.dispatchEvent(e('dragover')) })()";
+    // (The drop after this answer: `eval` skips what the runtime says meanwhile.)
+    assert_eq!(sh.eval(drop).await, json!(false), "a file may be dropped anywhere: the drag is taken");
+    let v = heard(&mut sh, |v| v["t"] == "drop").await;
+    assert_eq!((v["paths"].clone(), v["x"].clone(), v["y"].clone()), (json!([file]), json!(30), json!(40)));
+    sh.ctl.write_all(b"quit\n").await.unwrap();
+    let st = tokio::time::timeout(Duration::from_secs(20), sh.child.wait()).await.expect("the runtime ended").unwrap();
+    assert!(st.success(), "{st}");
+}
+
 /// The app's page saving bytes (`aio::ui::save_file`): in a contained run
 /// (AIORT_NO_OPEN) no Save dialog reaches the person's screen; the file
 /// lands in the app's data folder, `downloads/`, and the log says where.

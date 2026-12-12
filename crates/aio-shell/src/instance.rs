@@ -114,6 +114,10 @@ pub(crate) static LOOK: std::sync::OnceLock<(u16, Option<aio::config::Splash>)> 
 pub(crate) static ASSETS: std::sync::OnceLock<&'static [(&'static str, &'static [u8])]> = std::sync::OnceLock::new();
 /// `--keep-server`, as this launch asked it.
 pub(crate) static KEEP_SERVER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+/// The launch's `--devtools`: DevTools' keys in this run, whatever the build.
+pub(crate) static DEVTOOLS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+/// The launch's `--hidden`: the window starts in the tray (a start at login).
+pub(crate) static HIDDEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 /// The app's URL schemes (`[app] schemes`): a launch's links to them go to
 /// `aio::ui::links`.
 pub(crate) static SCHEMES: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
@@ -303,6 +307,8 @@ fn starting(cfg: &aio::config::Config, version: &str, terminal: bool) -> io::Res
     }
     let ask = aio::paths::Ask::parse(&args).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
     _ = KEEP_SERVER.set(ask.keep_server);
+    _ = DEVTOOLS.set(ask.devtools);
+    _ = HIDDEN.set(ask.hidden);
     let supervised = std::env::var_os(crate::update::SUPERVISED).is_some_and(|v| v == "1");
     let shows = shown(ask.client.as_deref(), built(option_env!("AIORT_BUILT_UI"), cfg.app.ui), supervised)?;
     // A window app says on screen what stopped it (`fatal`).

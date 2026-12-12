@@ -218,6 +218,17 @@ version may break things.
   `min_width`, `min_height`, `no_zoom`, `no_context_menu` and `switches`: a
   literal naming every field of `aio_shell::Window` adds
   `..Default::default()`.
+- Page zoom in the app's window: Ctrl (Cmd) with `+`, `-`, `0`, or Ctrl
+  with the wheel (not on a Mac), remembered with the window's place; `aio::ui::window::set_zoom`.
+- A default right-click menu: Cut, Copy, Paste and Select all in a text
+  field, a misspelt word's spelling suggestions, Copy on selected text.
+- A window that stops responding for 10 s asks the person: Wait, Reload
+  or Quit.
+  An element with an `oncontextmenu` keeps its own menu.
+- A window that stops responding (an input unanswered for 15 s) asks the
+  person: Wait, Reload or Quit.
+- `<app> --devtools` opens DevTools' keys (F12) for one run of any build,
+  for field debugging; it opens no port.
 
 ### Fixed
 
