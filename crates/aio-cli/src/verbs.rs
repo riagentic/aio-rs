@@ -387,12 +387,13 @@ frame is taken (t0: its epoch ms)",
     ),
     v(
         "eval",
-        "eval <app> <code> [--wait s] [--cdp port] [--window n]",
+        "eval <app> [code] [--file file] [--wait s] [--cdp port] [--window n]",
         "JavaScript in the app's window, its value as JSON: an expression, or
 statements and the last one's value ('const f = …; f(2)', top-level await),
 as the DevTools console; promises awaited (--wait: for up to s seconds,
 10 by default); a DOM node summarised; a throw fails: geometry, computed
 styles, a fetch from the page's origin;
+--file file: the code from a file (-: stdin), for more than an argument holds;
 --window: which one (0, the first);
 the window's DevTools protocol as for ax shot",
     ),

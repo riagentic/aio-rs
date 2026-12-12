@@ -370,6 +370,7 @@ mod tests {
         );
         assert_eq!(run("build --out dist2 -- jot"), ["build", "--out", &at("dist2"), "--", "jot"]);
         assert_eq!(run("state --home h -- jot notes"), ["state", "--home", &at("h"), "--", "jot", "notes"]);
+        assert_eq!(run("eval --file a.js -- jot"), ["eval", "--file", &at("a.js"), "--", "jot"]);
         assert_eq!(run("start --display 1 -- jot"), ["start", "--display", "1", "--", "jot"]);
         assert_eq!(run("record -- jot notes t.rs"), ["record", "--", "jot", "notes", &at("t.rs")]);
         assert_eq!(run("record -- jot t.rs"), ["record", "--", "jot", &at("t.rs")], "no cell: every cell");

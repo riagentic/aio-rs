@@ -87,6 +87,9 @@ version may break things.
   in force, in an app that takes the look beside its own CSS.
 - `ax dev <app> --rebuild`: build first, never start on the last build as
   it is.
+- `ax eval <app> --file <file>` (`-`: stdin): the code from a file, for
+  more than one argument holds (128 KB); an error names long code by its
+  first line and size, not in full.
 - `ax release --key` (and the keys folder) takes an Ed25519 key as PEM
   (`-----BEGIN PRIVATE KEY-----`), as PKCS#8 without its public key (as openssl
   writes it) and as a JWK, beside the base64 PKCS#8 `ax keygen` writes;

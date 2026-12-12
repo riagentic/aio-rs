@@ -62,10 +62,11 @@ fn outcome_after(reply: &Value, prefix: usize) -> Result<(Value, String), String
 /// `await`), that value then made JSON; a promise waited for up to the
 /// session's wait.
 pub async fn evaluate(s: &mut Session, code: &str) -> Result<(Value, String), String> {
-    let threw = |e: String| format!("{code} threw: {e}");
+    let named = named(code);
+    let threw = |e: String| format!("{named} threw: {e}");
     let within = s.wait;
     let late = |e: String| match e.contains(crate::cdp::NO_ANSWER) {
-        true => format!("{code}: no value within {within:?} (a promise slower than that needs --wait <s>)"),
+        true => format!("{named}: no value within {within:?} (a promise slower than that needs --wait <s>)"),
         false => e,
     };
     // Parsing alone (`compileScript`) needs the session's Runtime on.
@@ -88,6 +89,24 @@ pub async fn evaluate(s: &mut Session, code: &str) -> Result<(Value, String), St
     outcome_after(&r, 0).map_err(threw)
 }
 
+/// The code as an error names it (pure): as it is on one short line, else
+/// its first line's start and its size (a file's code isn't printed back).
+fn named(code: &str) -> String {
+    let first = code.lines().next().unwrap_or_default();
+    match code.lines().count() <= 1 && code.chars().count() <= 200 {
+        true => code.to_string(),
+        false => format!("{}… ({} bytes)", first.chars().take(60).collect::<String>(), code.len()),
+    }
+}
+
+/// `ax eval --file <file>`'s code: the file's text, or stdin's for `-`.
+pub fn code_in(file: &str) -> Result<String, String> {
+    match file {
+        "-" => std::io::read_to_string(std::io::stdin()).map_err(|e| format!("stdin: {e}")),
+        f => std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}")),
+    }
+}
+
 /// `expr` in the app's window `window` reached `at`: its value as JSON text,
 /// or `undefined`; a promise waited for up to `within`.
 pub fn run(at: &crate::cdp::Reach, window: usize, expr: &str, within: Duration) -> Result<String, String> {
@@ -102,6 +121,20 @@ pub fn run(at: &crate::cdp::Reach, window: usize, expr: &str, within: Duration) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_files_code_is_read_whole_and_named_short() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("probe.js");
+        let code = format!("const rows = [{}];\nrows.length", "1,".repeat(100_000));
+        std::fs::write(&f, &code).unwrap();
+        assert_eq!(code_in(f.to_str().unwrap()).unwrap(), code, "past any argument's size");
+        assert!(code_in(d.path().join("none.js").to_str().unwrap()).unwrap_err().contains("none.js"));
+        assert_eq!(named("1 + 1"), "1 + 1");
+        let n = named(&code);
+        assert!(n.starts_with("const rows = [1,1,") && n.ends_with(&format!("… ({} bytes)", code.len())), "{n}");
+        assert!(n.len() < 100);
+    }
 
     #[test]
     fn a_throw_is_a_failure_at_the_users_column_and_undefined_is_not_null() {

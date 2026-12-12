@@ -1632,6 +1632,7 @@ ax where notes src/server.rs   # a file's items
 
 ```text
 ax eval <app> <code> [--wait s] [--cdp port] [--window n]
+ax eval <app> --file <file>      # the code from a file; -: from stdin
 ```
 
 JavaScript in the window, as the DevTools console runs it; its value as
@@ -1644,6 +1645,7 @@ fetch from the page's origin.
 ```sh
 ax eval notes 'getComputedStyle(document.body).backgroundColor'
 ax eval notes 'document.querySelectorAll("li").length'
+ax eval notes --file tools/probe.js      # more code than an argument holds
 ```
 
 ### `ax cpu`

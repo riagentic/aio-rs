@@ -1896,10 +1896,17 @@ fn run(args: &[String]) -> Result<String, Fail> {
             let at = reach(&t)?;
             cpu::run(&at, window()?, span, &out, json)
         }
-        ("eval", [app, expr]) => {
+        ("eval", [app, rest @ ..]) if rest.len() == 1 || (rest.is_empty() && value("--file").is_some()) => {
+            // `--file f` (`-`: stdin): code too long for an argument, or kept in a file.
+            let code = match (rest, value("--file")) {
+                ([_], Some(_)) => return Err(usage("eval: the code as a word, or --file <file>, not both")),
+                ([expr], None) => expr.to_string(),
+                (_, Some(f)) => eval::code_in(f)?,
+                _ => unreachable!("the guard"),
+            };
             let at = reach(&t(app)?)?;
             let within = value("--wait").map(|_| wait()).transpose()?.unwrap_or(cdp::WAIT);
-            eval::run(&at, window()?, expr, within)
+            eval::run(&at, window()?, &code, within)
         }
         ("surface", [app, path @ ..]) if path.len() <= 1 && has("--headless") => {
             if !path.is_empty() {
