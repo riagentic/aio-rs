@@ -211,6 +211,13 @@ version may break things.
   paths, x, y }` (files dropped on a desktop window, by their paths).
   `aio::ui::window::hold_close(true)` makes the window's close ask the app
   first. A `match` on `WindowEvent` with no `_` arm needs one now.
+- `[window]` in `aio.toml`: `width`, `height`, `min_width`, `min_height`,
+  `always_on_top`, `fullscreen`, `background_throttling`, `zoom`,
+  `context_menu` and `switches` (allow-listed Chromium switches the app
+  ships with). `Window::of(&cfg)` reads them. `Window` has the new fields
+  `min_width`, `min_height`, `no_zoom`, `no_context_menu` and `switches`: a
+  literal naming every field of `aio_shell::Window` adds
+  `..Default::default()`.
 
 ### Fixed
 

@@ -1144,4 +1144,24 @@ mod tests {
         let e = token(d.path()).unwrap_err().to_string();
         assert!(e.contains("sync.token isn't text") && e.contains("delete it"), "{e}");
     }
+
+    #[test]
+    fn the_window_section_takes_sizes_knobs_and_switch_names_and_says_what_it_refuses() {
+        let parse = |t: &str| Config::parse(&format!("[app]\nid = \"t\"\n[window]\n{t}"));
+        let w = parse(
+            "width = 900\nmin_width = 400\nbackground_throttling = false\nswitches = [\"ignore-gpu-blocklist\", \"--use-angle=vulkan\"]",
+        )
+        .unwrap()
+        .window;
+        assert_eq!((w.width, w.min_width, w.height), (Some(900), Some(400), None));
+        assert!(!w.background_throttling && w.zoom && w.context_menu && !w.always_on_top);
+        assert_eq!(w.switches, ["ignore-gpu-blocklist", "--use-angle=vulkan"]);
+        let plain = Config::parse("[app]\nid = \"t\"").unwrap().window;
+        assert!(plain.background_throttling && plain.zoom && plain.context_menu && plain.width.is_none());
+        let no = |t: &str| parse(t).unwrap_err();
+        assert!(no("width = 0").contains("[window] width = 0 is not a size"), "{}", no("width = 0"));
+        assert!(no("width = 300\nmin_width = 400").contains("min_width = 400 is over width = 300"));
+        assert!(no("switches = [\"a b\"]").contains("is not a switch's name"));
+        assert!(parse("widht = 1").is_err(), "a misspelt key is refused");
+    }
 }

@@ -1645,6 +1645,8 @@ pub struct Config {
     pub vitals: crate::vitals::Vitals,
     #[serde(default)]
     pub dev: Dev,
+    #[serde(default)]
+    pub window: Window,
 }
 
 /// `[dev]`: what `ax dev` does with the app.
@@ -1655,6 +1657,91 @@ pub struct Dev {
     /// (aio's `watch: [..]`); unset: its sources and assets. `--watch`
     /// wins for one run.
     pub watch: Vec<String>,
+}
+
+/// `[window]`: the desktop window's size and knobs, in `aio.toml`, so an
+/// app ships them without code (`aio_shell::Window::of` reads them; a
+/// field set in code wins).
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, Lit)]
+#[serde(deny_unknown_fields, default)]
+pub struct Window {
+    /// The window's first size in px; unset: 1180 by 800. Later starts
+    /// open where and as large as the person left it.
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    /// The smallest size a person can drag it to; unset: none.
+    pub min_width: Option<u32>,
+    pub min_height: Option<u32>,
+    /// Above the other windows.
+    pub always_on_top: bool,
+    /// Opens fullscreen.
+    pub fullscreen: bool,
+    /// Chromium slows a hidden page's timers and stops its frames; `false`
+    /// keeps their pace (a live meter, a voice detector, a game's server
+    /// in the page).
+    pub background_throttling: bool,
+    /// Page zoom with Ctrl (Cmd) and `+`, `-`, `0` or the wheel, remembered.
+    pub zoom: bool,
+    /// The default right-click menu: Cut, Copy, Paste, Select all, and a
+    /// misspelt word's suggestions.
+    pub context_menu: bool,
+    /// Chromium switches the app ships with, by name (`"ignore-gpu-blocklist"`,
+    /// `"disable-gpu-vsync"`, `"use-angle=vulkan"`): only the display, GPU
+    /// and throttling ones `AIORT_ELECTRON_ARGS` may carry; another is
+    /// refused and said at start.
+    pub switches: Vec<String>,
+}
+
+impl Default for Window {
+    fn default() -> Self {
+        Self {
+            width: None,
+            height: None,
+            min_width: None,
+            min_height: None,
+            always_on_top: false,
+            fullscreen: false,
+            background_throttling: true,
+            zoom: true,
+            context_menu: true,
+            switches: vec![],
+        }
+    }
+}
+
+impl Window {
+    /// Why `[window]` is refused, or `Ok` (pure).
+    pub fn check(&self) -> Result<(), String> {
+        let sizes = [
+            ("width", self.width),
+            ("height", self.height),
+            ("min_width", self.min_width),
+            ("min_height", self.min_height),
+        ];
+        if let Some((k, v)) = sizes.iter().find(|(_, v)| v.is_some_and(|v| !(1..=16384).contains(&v))) {
+            return Err(format!("aio.toml: [window] {k} = {} is not a size in px (1 to 16384)", v.unwrap_or(0)));
+        }
+        for (min, size, k) in [(self.min_width, self.width, "width"), (self.min_height, self.height, "height")] {
+            if let (Some(min), Some(size)) = (min, size)
+                && min > size
+            {
+                return Err(format!("aio.toml: [window] min_{k} = {min} is over {k} = {size}"));
+            }
+        }
+        let name = |s: &str| {
+            let n = s.trim_start_matches("--");
+            let n = n.split_once('=').map_or(n, |(n, _)| n);
+            !n.is_empty()
+                && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+                && !s.contains(char::is_whitespace)
+        };
+        match self.switches.iter().find(|s| !name(s)) {
+            Some(s) => {
+                Err(format!("aio.toml: [window] switches {s:?} is not a switch's name: \"ignore-gpu-blocklist\""))
+            }
+            None => Ok(()),
+        }
+    }
 }
 
 /// `[feedback]`: problem reports, filed by the user (the `feedback` cell)
@@ -2066,6 +2153,7 @@ impl Config {
             );
         }
         c.vitals.check()?;
+        c.window.check()?;
         if let Some(f) = c.app.flags.iter().find(|f| !f.starts_with("--") || f.len() < 3 || f.contains(['=', ' '])) {
             return Err(format!("aio.toml: [app] flags {f:?} is a flag's name: \"--verbose\""));
         }

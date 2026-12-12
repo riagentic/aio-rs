@@ -1034,6 +1034,11 @@ pub struct Ask {
     pub connect: bool,
     /// `--strict-pin` (aio's): `[client] strict_pin` for this launch.
     pub strict_pin: bool,
+    /// `--devtools`: the window's DevTools keys (F12) in this run of any
+    /// build, for the person at the keyboard; no port is opened.
+    pub devtools: bool,
+    /// `--hidden`: the window starts in the tray, not shown (a start at login).
+    pub hidden: bool,
     /// `--client=<window|browser|server-only>` (aio's): how this run shows
     /// the app, over `[app] ui`.
     pub client: Option<String>,
@@ -1048,7 +1053,7 @@ pub struct Ask {
 
 /// The flags aio takes from a launch for itself, spelled once: a flag
 /// with `=` takes a value (`--home=<dir>` or `--home <dir>`).
-pub const FLAGS: [&str; 23] = [
+pub const FLAGS: [&str; 25] = [
     "--home=",
     "--profile=",
     "--instance=",
@@ -1068,6 +1073,8 @@ pub const FLAGS: [&str; 23] = [
     "--server-url=",
     "--connect",
     "--strict-pin",
+    "--devtools",
+    "--hidden",
     "--client=",
     "--transport=",
     "--update-now",
@@ -1143,6 +1150,8 @@ impl Ask {
                 "--connect" => a.connect = true,
                 "--strict-pin" => a.strict_pin = true,
                 "--update-now" => a.update_now = true,
+                "--devtools" => a.devtools = true,
+                "--hidden" => a.hidden = true,
                 _ => {}
             }
             let (flag, inline) = arg.split_once('=').map_or((arg.as_str(), None), |(f, v)| (f, Some(v)));
@@ -1879,6 +1888,8 @@ mod tests {
             "--tls-key",
             "k.pem",
             "--channel=beta",
+            "--devtools",
+            "--hidden",
         ]))
         .unwrap();
         let want = Ask {
@@ -1902,6 +1913,8 @@ mod tests {
             server_url: None,
             connect: false,
             strict_pin: false,
+            devtools: true,
+            hidden: true,
             client: None,
             transport: None,
             update_now: false,

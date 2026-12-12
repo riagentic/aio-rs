@@ -13,7 +13,7 @@ aio's `cell(...)` and `aio.run(...)` to where it lives in aio-rs.
    [accounts](#accounts), [capabilities](#capabilities),
    [updates](#updates), [build](#build), [log](#log), [perf](#perf),
    [memory](#memory), [budgets](#budgets), [feedback](#feedback),
-   [ui](#ui), [vitals](#vitals)
+   [ui](#ui), [vitals](#vitals), [dev](#dev), [window](#window)
 5. [Options outside aio.toml](#options-outside-aiotoml): aio's cell and
    `aio.run` options, and where each one is in aio-rs
 6. [Common mistakes](#common-mistakes)
@@ -893,6 +893,33 @@ What `ax dev` does with the app.
 ```toml
 [dev]
 watch = ["src/ui", "assets"]
+```
+
+## [window]
+
+The desktop window: its size and knobs, shipped with the app.
+`aio_shell::Window::of(&cfg)` reads them; a field set in code wins
+(`Window { width: 900, ..Window::of(&cfg) }`).
+
+| Key | Type | Default | What it is |
+|---|---|---|---|
+| `width`, `height` | px | 1180, 800 | The window's first size. Later starts open where and as large as the person left it. |
+| `min_width`, `min_height` | px | none | The smallest size a person can drag it to. |
+| `always_on_top` | bool | `false` | Above the other windows. |
+| `fullscreen` | bool | `false` | Opens fullscreen. |
+| `background_throttling` | bool | `true` | Chromium slows a hidden page's timers and stops its frames. `false` keeps their pace: a live meter, a voice detector. |
+| `zoom` | bool | `true` | Page zoom with Ctrl (Cmd) and `+`, `-`, `0`, or Ctrl and the wheel (not on a Mac), remembered. |
+| `context_menu` | bool | `true` | The default right-click menu: Cut, Copy, Paste, Select all, a misspelt word's suggestions. |
+| `switches` | names | `[]` | Chromium switches the app ships with. Only the display, GPU and throttling ones `AIORT_ELECTRON_ARGS` may carry ([the list](../clients/desktop.md#headless-hosts-vms-and-containers)); another is refused and said at start. |
+
+```toml
+[window]
+width = 1280
+height = 720
+min_width = 640
+min_height = 480
+background_throttling = false
+switches = ["ignore-gpu-blocklist"]
 ```
 
 ## Options outside aio.toml

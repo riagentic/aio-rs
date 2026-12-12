@@ -164,3 +164,15 @@ frozen = "30ms"
 
 [dev]
 watch = ["src/ui", "assets"]
+
+[window]
+width = 1280
+height = 720
+min_width = 640
+min_height = 480
+always_on_top = true
+fullscreen = true
+background_throttling = false
+zoom = false
+context_menu = false
+switches = ["ignore-gpu-blocklist", "use-angle=vulkan"]
