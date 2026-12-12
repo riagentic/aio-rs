@@ -369,6 +369,7 @@ The views run when the test acts or waits, never behind its back.
 | `expect_cell(&door, what, \|s\| ..)` | until a cell's state holds; the failure prints it (5 s) |
 | `wait(d)` | lets `d` of real time pass for the app's timers (an interval, a toast's), then settles |
 | `advance(d)` | moves the views' clock `d` on: their timers due by then fire, each at its moment, then settles; from then on their clock is virtual (`wait` is `advance`) |
+| `advance_until(step, limit, what, \|ui\| ..)` | moves the views' clock on, `step` at a time, until the condition holds; fails once `limit` of their time passed |
 
 - Each wait fails with what it waited for, the screen as `surface()`
   shows it, and a trace file; and the components that rendered in its
@@ -385,6 +386,12 @@ The views run when the test acts or waits, never behind its back.
   CSS transition, a page script's `setTimeout`) keep real time; test the
   cell's schedules with
   [`TestCells::advance`](cells.md#time-and-schedules-advance).
+- `until` and `until_text` settle; they never move the views' clock. A
+  view that polls (`use_interval`) or counts down shows nothing new under
+  them once the clock is virtual. `advance_until` waits for such a view:
+  `ui.advance_until(Duration::from_millis(16), Duration::from_secs(2),
+  "the lobby lists a host", |ui| ui.present("host"))` steps the clock
+  16 ms at a time, asks after each step, and takes no real time.
 
 A view's own timer (a countdown, a debounce) reads the views' clock,
 `aio::ui::clock::{Instant, sleep}`, never `std::time::Instant`: a
@@ -793,6 +800,10 @@ the process: drive its page over the DevTools protocol.
   `let _world = aio::testing::exclusive();` first in each.
 - Waiting real seconds for a countdown: `advance` it (see
   [Waiting](#waiting)); a `wait` of real time fails on a busy machine.
+- `until_text` on a view that polls, after an `advance`: the clock
+  stands still, so nothing new shows. Use `advance_until`.
+- Reading an island's DOM with `eval`: `ui.text("chart/css=.legend")`
+  finds it; `island_state` reads the rest.
 
 ## API
 

@@ -1053,6 +1053,28 @@ impl TestUi {
         self.settle();
     }
 
+    /// Move the views' clock on, `step` at a time, until `f` holds (it is
+    /// asked first, and after each step settled): for a view that polls
+    /// (`use_interval`) or counts down, where [`until`](Self::until) only
+    /// settles and its timers never fire. Fails once `limit` of the
+    /// views' time passed, with the screen. The clock is virtual from here
+    /// on, as after [`advance`](Self::advance).
+    /// `ui.advance_until(Duration::from_millis(16), Duration::from_secs(2), "the lobby lists a host", |ui| ui.present("host"))`
+    #[track_caller]
+    pub fn advance_until(&mut self, step: Duration, limit: Duration, what: &str, f: impl Fn(&Self) -> bool) {
+        assert!(!step.is_zero(), "advance_until: a step of no time never gets there");
+        let mut passed = Duration::ZERO;
+        self.settle();
+        while !f(self) {
+            if passed >= limit {
+                let why = format!("still not after {passed:?} of the views' time: {what}");
+                panic!("{why}\n  screen:\n{}{}", self.surface(), self.trace(&why));
+            }
+            self.advance(step);
+            passed += step;
+        }
+    }
+
     /// Settle until `f` holds (async work such as file I/O finishes off-thread); panics after 5 s.
     #[track_caller]
     pub fn until(&mut self, what: &str, f: impl Fn() -> bool) {

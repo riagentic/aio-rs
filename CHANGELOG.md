@@ -20,6 +20,9 @@ version may break things.
   `ax` and a test read and call of what lives in the island.
   `TestUi::island_state(t)` and `TestUi::island_call(t, method, &args)`
   reach them; the page reader has them as op `island`.
+- `TestUi::advance_until(step, limit, what, |ui| ..)`: moves the views'
+  clock on, a step at a time, until the condition holds, for a view that
+  polls or counts down (`until` only settles).
 
 ### Changed
 

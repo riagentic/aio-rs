@@ -2165,6 +2165,29 @@ fn springy() -> View {
     }
 }
 
+/// A view that polls: a countdown, a second at a time.
+fn polling() -> View {
+    let left = signal(|| 30u32);
+    use_interval(Duration::from_secs(1), true, move || left.set(left.get_untracked().saturating_sub(1)));
+    rsx! { p { "data-t": "left", "{left}" } }
+}
+
+#[test]
+fn advance_until_moves_the_views_clock_on_until_what_it_waits_for_shows() {
+    let mut ui = TestUi::new(polling);
+    let t0 = std::time::Instant::now();
+    ui.advance_until(Duration::from_secs(1), Duration::from_secs(60), "the countdown ends", |ui| {
+        ui.text("left") == "0"
+    });
+    assert!(t0.elapsed() < Duration::from_secs(25), "30 s of the views' time, not of the test's");
+    let why = aio::testing::fails(|| {
+        ui.advance_until(Duration::from_secs(1), Duration::from_secs(3), "it goes below zero", |ui| {
+            ui.text("left") == "-1"
+        })
+    });
+    assert!(why.contains("still not after 3s of the views' time: it goes below zero"), "{why}");
+}
+
 #[test]
 fn a_spring_moves_to_its_target_and_rests_there() {
     let mut ui = TestUi::new(springy);
