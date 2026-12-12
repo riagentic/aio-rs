@@ -18,6 +18,8 @@ pub struct Cell {
     pub persist: bool,
     /// Saved with its calls' arguments: `#[transient]` fields, and all.
     pub live: (usize, usize),
+    /// `#[cell(shared)]`: each client has a copy.
+    pub shared: bool,
 }
 
 /// What the files said, for the checks across files.
@@ -25,6 +27,9 @@ pub struct Cell {
 pub struct Facts {
     pub issues: Vec<Issue>,
     pub cells: Vec<Cell>,
+    /// Each `#[methods]` impl with a method a handle calls: its cell, and
+    /// whether the network may call one (`#[client]`, `#[methods(client)]`).
+    pub opened: Vec<(String, bool)>,
     pub tests: usize,
     /// Every identifier test code names.
     pub tested: HashSet<String>,
@@ -598,12 +603,13 @@ impl<'ast> Visit<'ast> for Writes {
 impl<'ast> Visit<'ast> for Checks<'_> {
     fn visit_item_struct(&mut self, s: &'ast syn::ItemStruct) {
         let Some(attr) = s.attrs.iter().find(|a| last_is(a.path(), "cell")) else { return };
-        let (mut id, mut visible, mut persist, mut unlogged) = (None, false, false, false);
+        let (mut id, mut visible, mut persist, mut unlogged, mut shared) = (None, false, false, false, false);
         if matches!(attr.meta, syn::Meta::List(_)) {
             _ = attr.parse_nested_meta(|m| {
                 let off = m.input.peek(syn::Token![=]);
                 persist |= m.path.is_ident("persist") && !off;
                 unlogged |= m.path.is_ident("log_changes") || (m.path.is_ident("persist") && off);
+                shared |= m.path.is_ident("shared");
                 if m.path.is_ident("id") {
                     id = Some(m.value()?.parse::<syn::LitStr>()?.value());
                 } else if m.input.peek(syn::token::Paren) {
@@ -627,6 +633,7 @@ impl<'ast> Visit<'ast> for Checks<'_> {
                 true => (0, 0),
                 false => (s.fields.iter().filter(|f| has(&f.attrs, "transient")).count(), s.fields.len()),
             },
+            shared,
         });
         if visible {
             return; // `visible = f` decides what each viewer gets.
@@ -650,6 +657,14 @@ impl<'ast> Visit<'ast> for Checks<'_> {
     fn visit_item_impl(&mut self, i: &'ast syn::ItemImpl) {
         if has(&i.attrs, "methods") {
             let cell = i.self_ty.to_token_stream().to_string();
+            let fns = || i.items.iter().filter_map(|x| if let syn::ImplItem::Fn(f) = x { Some(f) } else { None });
+            let callable = |f: &syn::ImplItemFn| {
+                matches!(f.vis, syn::Visibility::Public(_)) && f.sig.receiver().is_some_and(|r| r.mutability.is_some())
+            };
+            if fns().any(callable) {
+                let open = fns().any(|f| crate::tsgen::for_clients(i, f));
+                self.f.opened.push((cell.rsplit("::").next().unwrap_or(&cell).trim().to_string(), open));
+            }
             for item in &i.items {
                 let syn::ImplItem::Fn(m) = item else { continue };
                 for (path, what, line) in Impure::of(&m.block) {

@@ -85,6 +85,12 @@ version may break things.
   (`let x: T = loop { .. break v; .. };`). An untyped `let` in a loop's
   body needs a type only when it is used after an await.
 
+- `#[methods(client)]` opens every method of a cell to synced clients at
+  once, as aio's cells are (`#[methods(client(role = "member"))]`: to a
+  role); a method's own `#[client(..)]` holds, hooks and schedules stay
+  the app's. Without it methods stay closed, and `ax lint` hints at a
+  shared cell with no `#[client]` method.
+
 ### Changed
 
 - `ax test` runs an app's test binaries side by side while CPUs are free

@@ -1087,7 +1087,13 @@ impl<'a> syn::visit::Visit<'a> for Scan {
 
     fn visit_item_impl(&mut self, i: &'a syn::ItemImpl) {
         // A `#[methods]` fn's attributes (`#[name("x")]`, `#[long]`): `aio::methods.<name>`.
-        if i.attrs.iter().any(|a| a.path().segments.last().is_some_and(|s| s.ident == "methods")) {
+        if let Some(a) = i.attrs.iter().find(|a| a.path().segments.last().is_some_and(|s| s.ident == "methods")) {
+            // `#[methods(client)]`: `aio::methods.impl_client`.
+            if let syn::Meta::List(l) = &a.meta
+                && let Some(proc_macro2::TokenTree::Ident(id)) = l.tokens.clone().into_iter().next()
+            {
+                self.flag("methods", &syn::Ident::new(&format!("impl_{id}"), id.span()));
+            }
             for item in &i.items {
                 let syn::ImplItem::Fn(f) = item else { continue };
                 f.attrs.iter().filter_map(|a| a.path().get_ident()).for_each(|id| self.flag("methods", id));
@@ -1537,10 +1543,14 @@ version = "0.1.0"
         let (sure, maybe) = uses_in(cells, &gone).unwrap();
         assert_eq!(sure, [(2, "aio::cell.log_changes".to_string()), (6, "aio::methods.name".to_string())]);
         assert_eq!(maybe, []);
+        let opened = "#[aio::methods(client)]\nimpl A {}\n";
+        let (sure, _) = uses_in(opened, &set(&["aio::methods.impl_client"])).unwrap();
+        assert_eq!(sure, [(1, "aio::methods.impl_client".to_string())]);
         // The listing aio-rs ships names every flag the macros take.
         let listing = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/api/aio-rs-macros.flags.txt");
         let listed = api_items(&std::fs::read_to_string(listing).unwrap());
         assert!(listed.contains("aio::cell.log_changes") && listed.contains("aio::methods.name"), "{listed:?}");
+        assert!(listed.contains("aio::methods.impl_client"), "{listed:?}");
         // The move: refused when the target lists flags and lacks one; an
         // older release lists none, so nothing is known and nothing refused.
         let d = tempfile::tempdir().unwrap();

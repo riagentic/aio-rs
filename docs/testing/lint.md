@@ -147,6 +147,7 @@ the crate, not the file: a page module may name no aio path at all
 | a method that reads the environment (`env::var`, `args`, `current_dir`) | error: pass it in as an argument |
 | a method that does file, terminal, network or process I/O, or starts a thread or a task | error: do it in an effect |
 | two cells with one id (`#[cell(id = "…")]`, else the type's name in snake case) | error: they would share one store row |
+| a `#[cell(shared)]` with no `#[client]` method: the server refuses every call of its clients | hint: `#[client]` on what they may call, or `#[methods(client)]`; clients only read: `// aio-ok(cells): <why>` |
 
 A method runs again on replay, sync and time travel: whatever it reads
 from the world must come from the call ([Methods do no

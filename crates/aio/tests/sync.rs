@@ -248,6 +248,38 @@ impl Stock {
     }
 }
 
+/// Every method open, one by its own rule.
+#[cell(shared)]
+pub struct Open {
+    pub n: u32,
+}
+
+#[methods(client)]
+impl Open {
+    pub fn up(&mut self) {
+        self.n += 1;
+    }
+
+    #[client(role = "admin")]
+    pub fn wipe(&mut self) {
+        self.n = 0;
+    }
+
+    #[on_start]
+    pub fn boot(&mut self) {}
+}
+
+#[test]
+fn methods_client_opens_a_cell_s_methods_and_keeps_their_own_rules() {
+    assert_eq!(Open::CLIENT, ["up", "wipe"]);
+    let may = |m: &str, role: Option<&str>| {
+        let who = aio::Caller { by: By::User("ana".into()), role: role.map(String::from) };
+        Open::default().allow(&who, m, &serde_json::Value::Null).is_ok()
+    };
+    assert!(may("up", None) && may("wipe", Some("admin")));
+    assert!(!may("wipe", None) && !may("boot", Some("admin")));
+}
+
 #[test]
 fn a_resent_call_refused_once_stays_refused() {
     let h = Handle::<Stock>::memory().by(By::User("ana".into()));

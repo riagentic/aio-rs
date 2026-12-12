@@ -195,7 +195,9 @@ fn items(
                 inner.path.push(ty);
                 for f in i.items.iter().filter_map(|x| if let syn::ImplItem::Fn(f) = x { Some(f) } else { None }) {
                     let kind = match methods {
-                        true => Kind::Method { client: has(&f.attrs, "client"), slow: f.sig.asyncness.is_some() },
+                        true => {
+                            Kind::Method { client: crate::tsgen::for_clients(i, f), slow: f.sig.asyncness.is_some() }
+                        }
                         false => Kind::Other,
                     };
                     out.push(inner.found(&f.sig.ident.to_string(), &f.attrs, f.sig.ident.span(), kind));

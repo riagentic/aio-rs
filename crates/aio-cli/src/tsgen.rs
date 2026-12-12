@@ -244,6 +244,22 @@ fn is(attrs: &[Attribute], name: &str) -> bool {
     attrs.iter().any(|a| a.path().segments.last().is_some_and(|s| s.ident == name))
 }
 
+/// Is `f` a method of the `#[methods]` impl `i` the network may call: its own
+/// `#[client]`, or the impl's `#[methods(client)]`, which leaves hooks and
+/// schedules closed (as aio-macros opens them)?
+pub fn for_clients(i: &syn::ItemImpl, f: &syn::ImplItemFn) -> bool {
+    let all = i.attrs.iter().any(|a| {
+        a.path().segments.last().is_some_and(|s| s.ident == "methods")
+            && matches!(&a.meta, syn::Meta::List(l) if l.tokens.clone().into_iter().next().is_some_and(|t| t.to_string() == "client"))
+    });
+    let own = ["derived", "invariant", "on_start", "on_stop", "on_aio", "every", "cron"];
+    is(&f.attrs, "client")
+        || all
+            && matches!(f.vis, syn::Visibility::Public(_))
+            && f.sig.receiver().is_some_and(|r| r.reference.is_some() && r.mutability.is_some())
+            && !own.iter().any(|o| is(&f.attrs, o))
+}
+
 fn serialized(attrs: &[Attribute]) -> bool {
     is(attrs, "cell")
         || is(attrs, "data")
@@ -387,9 +403,9 @@ pub fn render(app: &str, files: &[(String, String)]) -> Result<String, String> {
                 }
                 _ => None,
             })
-            .flat_map(|im| &im.items)
-            .filter_map(|i| match i {
-                syn::ImplItem::Fn(f) if is(&f.attrs, "client") => Some(method(f, &known)),
+            .flat_map(|im| im.items.iter().map(move |i| (im, i)))
+            .filter_map(|(im, i)| match i {
+                syn::ImplItem::Fn(f) if for_clients(im, f) => Some(method(f, &known)),
                 _ => None,
             })
             .collect();
@@ -455,6 +471,30 @@ mod tests {
         let got = render("fixture", &[("fixture.rs".into(), src.into())]).unwrap();
         let want = include_str!("../../aio/client/test/types/fixture.ts");
         assert_eq!(got, want, "run: ax tsgen's render on fixture.rs, and check test/types/use.ts against it");
+    }
+
+    #[test]
+    fn methods_client_gives_a_page_every_method_but_the_app_s_own() {
+        let i: syn::ItemImpl = syn::parse_quote!(
+            #[aio::methods(client)]
+            impl S {
+                pub fn add(&mut self) {}
+                #[client(role = "admin")]
+                pub fn wipe(&mut self) {}
+                #[on_start]
+                pub fn boot(&mut self) {}
+                pub fn total(&self) {}
+                fn inner(&mut self) {}
+            }
+        );
+        let open = |i: &syn::ItemImpl| {
+            let fns = i.items.iter().filter_map(|x| if let syn::ImplItem::Fn(f) = x { Some(f) } else { None });
+            fns.filter(|f| for_clients(i, f)).map(|f| f.sig.ident.to_string()).collect::<Vec<_>>()
+        };
+        assert_eq!(open(&i), ["add", "wipe"]);
+        let mut closed = i.clone();
+        closed.attrs = vec![syn::parse_quote!(#[aio::methods])];
+        assert_eq!(open(&closed), ["wipe"]);
     }
 
     #[test]

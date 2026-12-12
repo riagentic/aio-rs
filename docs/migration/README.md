@@ -249,7 +249,7 @@ assert_eq!(h.state().people[0].note, None);
 | `visible` / `visible.forUser` | `#[cell(visible = f)]`, `fn(&Self, &By)` or `fn(&Self, &Caller)` |
 | server-only fields (a read on the client throws) | `#[server] pub f: Hidden<T>` on a shared cell (a read on a copy panics) |
 | `access` per method | `#[client]`, `#[client(role = "admin", allow = f)]` |
-| no `access` (aio: every client may call it) | `#[client]` on each method a synced copy, a peer, an aio page or `am dispatch` calls: without it the server refuses them (`not a #[client] method`); the app's own window and `ax call` need none |
+| no `access` (aio: every client may call it) | `#[methods(client)]` on the impl: every method, as in aio; or `#[client]` on each method a synced copy, a peer, an aio page or `am dispatch` calls: without it the server refuses them (`not a #[client] method`); the app's own window and `ax call` need none |
 | optimistic calls, `useOptimistic` | built in: copies predict; `#[client(predict = false)]` to wait; `use_optimistic(base, apply)` for any other value |
 | CRDT strategies (`counter`, `set-add`, `text`) | methods merge by replay; `aio::merge::text3` for prose; `remote.merge(field, Merge::..)` shows a field merged while a call waits |
 | `serverFns`, `serverFn("pay").charge(..)` | `aio::fns::ServerFn` + `Http::server_fn`, `remote.run(F, args)` |

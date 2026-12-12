@@ -316,6 +316,12 @@ assert!(ana.edit("budget").is_err(), "not her doc");
   needs a signed-in session with that role now; `allow = f`
   (`fn(&Self, &Caller, <the method's arguments>) -> bool`) decides on the
   state the call would run on. Both: both must pass.
+- `#[methods(client)]` opens every method of the cell at once, as aio's
+  cells are: `#[client]` on each `pub fn (&mut self, ..)` without a rule
+  of its own (`#[methods(client(role = "member"))]`: that rule). A hook
+  (`#[on_start]`) or a schedule (`#[every]`) stays the app's unless it
+  says `#[client]` itself. Without it a method is closed, and `ax lint`
+  hints at a shared cell whose clients may call nothing.
 - `predict = false`: a copy never shows the call before the server ran it
   (payments, ledgers).
 - A call's ids (`cx.id()`) are derived from the call's own id on a synced
@@ -611,7 +617,8 @@ waiting call (`on_conflict`) and may show a field merged while it waits
 ## Common mistakes
 
 - A method the client calls without `#[client]`: the server refuses it
-  and the copy rolls back. Mark it, with a rule.
+  and the copy rolls back. Mark it, with a rule, or open them all
+  (`#[methods(client)]`).
 - Trusting `cx.by()` without accounts: a key holder can say any name.
   Turn `[accounts]` on and decide on `cx.role()` or an `allow` rule.
 - Filtering sensitive data in the view: a client got it already. Filter

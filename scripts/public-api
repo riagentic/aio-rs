@@ -361,6 +361,9 @@ def flags():
     methods = set(re.findall(r'take\(&mut f\.attrs, "(\w+)"\)', src))
     if len(cell) < 10 or len(methods) < 8:
         sys.exit("public-api: aio-macros' flags not found where they were: update flags()")
+    # `#[methods(client)]`, on the impl: `impl_client`.
+    opened = src[src.index("fn opened("):src.index("const OWN")]
+    methods |= {f"impl_{f}" for f in re.findall(r'\.is_ident\("(\w+)"\)', opened)}
     return [f"flag aio::cell.{f}" for f in sorted(cell)] + [f"flag aio::methods.{a}" for a in sorted(methods)]
 
 

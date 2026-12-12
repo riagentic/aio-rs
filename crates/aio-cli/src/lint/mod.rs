@@ -493,6 +493,23 @@ fn across(f: &mut rust::Facts, report: &mut Report) {
             by_id.insert(&c.id, c);
         }
     }
+    // Synced, and the network may call nothing of it: meant (clients only
+    // read), or the #[client]s forgotten, which shows as a refusal at run time.
+    for c in f.cells.iter().filter(|c| c.shared) {
+        let mut of = f.opened.iter().filter(|(n, _)| *n == c.name).peekable();
+        if of.peek().is_some() && of.all(|(_, open)| !open) {
+            f.issues.push(
+                Issue::new(
+                    Severity::Hint,
+                    "cells",
+                    format!("cell `{}` is shared with clients and no method of it is #[client]: the server refuses every call of theirs", c.name),
+                    &c.file,
+                    c.line,
+                )
+                .fix("mark what clients may call #[client], or all of it: #[methods(client)]; if they only read: // aio-ok(cells): clients only read"),
+            );
+        }
+    }
     let untested: Vec<&rust::Cell> = f.cells.iter().filter(|c| !f.tested.contains(&c.name)).collect();
     for c in &untested {
         f.issues.push(

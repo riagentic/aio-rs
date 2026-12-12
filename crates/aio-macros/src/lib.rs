@@ -776,7 +776,9 @@ const HANDLE_METHODS: &[&str] = &[
 /// `#[methods] impl Todo { pub fn add(&mut self, cx: &Cx, title: String) -> Result<Id> … }`.
 /// `#[invariant] fn …(&self) -> Result` runs after every method; `#[client]`
 /// marks the methods clients may call over the network (see `client_rule`:
-/// `role = "admin"`, `allow = f`, `predict = false`); `#[redact]` keeps a
+/// `role = "admin"`, `allow = f`, `predict = false`), and `#[methods(client)]`
+/// (`#[methods(client(role = "member"))]`) every method without a rule of its
+/// own, hooks and schedules aside; `#[redact]` keeps a
 /// method's arguments off disk and out of `ax events` (the change it made
 /// to the state is logged instead) and its cell's state out of problem reports;
 /// `#[name("old")]` is a method's name in the log and on the wire, its fn
@@ -793,12 +795,43 @@ const HANDLE_METHODS: &[&str] = &[
 /// `#[every("5m")]` or `#[cron("0 9 * * 1")]` (`, skip_if_running`) on a
 /// method without arguments runs it on that schedule (`aio::Declared`).
 #[proc_macro_attribute]
-pub fn methods(_attr: TokenStream, item: TokenStream) -> TokenStream {
+pub fn methods(attr: TokenStream, item: TokenStream) -> TokenStream {
     let mut imp = parse_macro_input!(item as ItemImpl);
-    match expand(&mut imp) {
+    match opened(&mut imp, attr.into()).and_then(|()| expand(&mut imp)) {
         Ok(t) => t.into(),
         Err(e) => e.to_compile_error().into(),
     }
+}
+
+/// A method a handle calls: `pub fn (&mut self, …)`.
+fn callable(f: &syn::ImplItemFn) -> bool {
+    matches!(f.vis, Visibility::Public(_))
+        && matches!(f.sig.inputs.first(), Some(FnArg::Receiver(r)) if r.reference.is_some() && r.mutability.is_some())
+}
+
+/// `#[methods(client)]`, `#[methods(client(role = "…"))]`: that `#[client]`
+/// rule on each method without its own. A hook or a schedule is the app's
+/// to run: it stays closed unless it says `#[client]` itself.
+fn opened(imp: &mut ItemImpl, attr: Tokens) -> syn::Result<()> {
+    if attr.is_empty() {
+        return Ok(());
+    }
+    let m: syn::Meta = syn::parse2(attr)?;
+    if !m.path().is_ident("client") {
+        return Err(syn::Error::new(m.span(), "#[methods], #[methods(client)] or #[methods(client(role = \"…\"))]"));
+    }
+    let rule: Attribute = parse_quote!(#[#m]);
+    client_rule(&rule)?;
+    const OWN: [&str; 8] = ["client", "derived", "invariant", "on_start", "on_stop", "on_aio", "every", "cron"];
+    for it in &mut imp.items {
+        if let ImplItem::Fn(f) = it
+            && callable(f)
+            && !f.attrs.iter().any(|a| OWN.iter().any(|o| a.path().is_ident(o)))
+        {
+            f.attrs.push(rule.clone());
+        }
+    }
+    Ok(())
 }
 
 /// What a door calls method fn `m`: its name, or `<m>_` where the door's own
@@ -963,8 +996,7 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
             invs.push(m);
             continue;
         }
-        let callable = matches!(f.vis, Visibility::Public(_))
-            && matches!(f.sig.inputs.first(), Some(FnArg::Receiver(r)) if r.reference.is_some() && r.mutability.is_some());
+        let callable = callable(f);
         if let Some((h, a, slot)) = hook {
             let args = f.sig.inputs.iter().skip(1).filter(|a| !matches!(a, FnArg::Typed(pt) if is_cx(&pt.ty))).count();
             if !callable || args > 0 || f.sig.asyncness.is_some() {
@@ -1753,7 +1785,7 @@ fn options_impl(input: &syn::DeriveInput) -> syn::Result<Tokens> {
 
 #[cfg(test)]
 mod tests {
-    use super::{HANDLE_METHODS, credential, expand, reads, secretish, words};
+    use super::{HANDLE_METHODS, credential, expand, opened, reads, secretish, words};
     use syn::parse_quote;
 
     #[test]
@@ -1985,6 +2017,33 @@ mod tests {
         assert!(r.contains("#[on_aio] goes on a `pub fn (&mut self)`"), "{r}");
         let mut imp: syn::ItemImpl = parse_quote!(impl S { #[on_aio] pub fn a(&mut self) -> Result {} });
         assert!(expand(&mut imp).unwrap().to_string().contains("ON_AIO"));
+    }
+
+    #[test]
+    fn methods_client_opens_each_method_without_a_rule_of_its_own() {
+        let clients = |attr: proc_macro2::TokenStream| {
+            let mut imp: syn::ItemImpl = parse_quote!(impl S {
+                pub fn add(&mut self, n: u32) {}
+                pub async fn load(&mut self) -> Result { Ok(()) }
+                #[client(role = "admin")] pub fn wipe(&mut self) {}
+                #[on_start] pub fn boot(&mut self) {}
+                #[every("1h")] pub fn tick(&mut self) {}
+                #[every("1h")] #[client] pub fn sync_now(&mut self) {}
+                #[invariant] fn sane(&self) -> Result { Ok(()) }
+                fn inner(&mut self) {}
+            });
+            opened(&mut imp, attr).map(|()| expand(&mut imp).unwrap().to_string())
+        };
+        let all = clients(quote::quote!(client)).unwrap();
+        let list = "CLIENT : & 'static [& 'static str] = & [\"add\" , \"load\" , \"wipe\" , \"sync_now\"]";
+        assert!(all.contains(list), "{all}");
+        assert_eq!(all.matches("Some (\"admin\")").count(), 1, "wipe's own rule holds: {all}");
+        let by = clients(quote::quote!(client(role = "member"))).unwrap();
+        assert!(by.contains(list) && by.matches("Some (\"member\")").count() == 2, "{by}");
+        let closed = clients(quote::quote!()).unwrap();
+        assert!(closed.contains("CLIENT : & 'static [& 'static str] = & [\"wipe\" , \"sync_now\"]"), "{closed}");
+        assert!(clients(quote::quote!(clients)).unwrap_err().to_string().contains("#[methods(client)]"));
+        assert!(clients(quote::quote!(client(role = "all"))).unwrap_err().to_string().contains("names one role"));
     }
 
     #[test]

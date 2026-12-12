@@ -419,7 +419,8 @@ offline calls wait (5000; full: refused)",
         body: "- A shared cell is served on GET /ws: each client gets a snapshot of its view,
   then patches. A client (aio::sync::Remote) predicts a call at once and the
   server confirms it; a refusal rolls the prediction back.
-- The network may call only #[client] methods, as their role/allow say; the
+- The network may call only #[client] methods (#[methods(client)]: all of the
+  cell's), as their role/allow say; the
   app's own code any; ax call any in ax dev's build (ax start's: a client's).
 - What a client sees: the state without #[server] fields, through
   visible = f (per user, per role, read again on each change).

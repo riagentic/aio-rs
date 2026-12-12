@@ -47,6 +47,30 @@ pub struct Filtered {
 }
 
 #[test]
+fn a_shared_cell_no_client_may_call_is_a_hint() {
+    let cell = |flags: &str, methods: &str, client: &str, above: &str| {
+        let d = project(&[(
+            "src/cell.rs",
+            &format!(
+                "{above}\n#[cell({flags})]\npub struct Board {{ pub n: u32 }}\n\n#[{methods}]\nimpl Board {{\n    {client}\n    pub fn add(&mut self) {{ self.n += 1; }}\n    pub fn clear(&mut self) {{ self.n = 0; }}\n}}\n"
+            ),
+        )]);
+        let r = lint(d.path());
+        r.issues
+            .iter()
+            .filter(|i| i.message.contains("no method of it is #[client]"))
+            .map(|i| (i.severity, i.line))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(cell("persist, shared", "methods", "", ""), [(Severity::Hint, Some(3))]);
+    assert_eq!(cell("shared", "aio::methods", "#[client]", ""), [], "one is open");
+    assert_eq!(cell("shared", "methods", "#[client(role = \"admin\")]", ""), []);
+    assert_eq!(cell("shared", "methods(client)", "", ""), [], "all are");
+    assert_eq!(cell("persist", "methods", "", ""), [], "not shared");
+    assert_eq!(cell("shared", "methods", "", "// aio-ok(cells): clients only read"), []);
+}
+
+#[test]
 fn a_cells_attribute_is_read_whole_and_public_fields_are_meant() {
     let d = project(&[(
         "src/cell.rs",
