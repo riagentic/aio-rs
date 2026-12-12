@@ -323,6 +323,14 @@ fn swap(plan: &Plan, old: &Path, start: &dyn Fn() -> io::Result<Option<std::proc
         start()?;
         return Err(io::Error::new(e.kind(), format!("could not put {} in place: {e}", plan.new.display())));
     }
+    // macOS: a sealed bundle that no longer verifies (a file changed after
+    // it was signed) never takes the app's place.
+    if let Err(why) = sealed_whole(&next) {
+        _ = remove(&next);
+        unmade();
+        start()?;
+        return Err(io::Error::other(why));
+    }
     crate::update::reached("copied");
     // Nothing moved yet (an aside a swap before left that can't go, too):
     // the old version stays and starts, the swap marked unmade.
@@ -337,6 +345,41 @@ fn swap(plan: &Plan, old: &Path, start: &dyn Fn() -> io::Result<Option<std::proc
     Ok(())
 }
 
+/// macOS: the `.app` at `app`, if it was sealed (`codesign`'s
+/// `_CodeSignature`), still verifies (`codesign --verify --deep --strict`,
+/// aio's check before a swap). One never sealed (built off a Mac: only its
+/// binary is signed) has no seal to check, and the release's signed hashes
+/// stand alone; so they do where `codesign` can't run. Elsewhere: nothing.
+fn sealed_whole(app: &Path) -> Result<(), String> {
+    if !cfg!(target_os = "macos") {
+        return Ok(());
+    }
+    let sealed = app.join("Contents/_CodeSignature/CodeResources").is_file();
+    let ran = sealed
+        .then(|| Command::new("/usr/bin/codesign").args(["--verify", "--deep", "--strict"]).arg(app).output().ok())
+        .flatten()
+        .map(|o| (o.status.success(), String::from_utf8_lossy(&o.stderr).into_owned()));
+    seal(sealed, ran)
+}
+
+/// Whether a bundle may take the app's place (pure): `sealed`, and what
+/// `codesign --verify` said (`None`: it could not run): refused only when
+/// a seal is there and does not verify, with codesign's last words.
+fn seal(sealed: bool, ran: Option<(bool, String)>) -> Result<(), String> {
+    match ran {
+        Some((false, said)) if sealed => {
+            let last: Vec<&str> = said.trim().lines().rev().take(2).collect();
+            let why = if last.is_empty() {
+                "no reason given".into()
+            } else {
+                last.into_iter().rev().collect::<Vec<_>>().join(" ")
+            };
+            Err(format!("the new version's code signature does not verify (codesign: {why}): not installed"))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// The helper's command line, from the staged binary `helper`.
 pub fn command(helper: &Path, plan: &Plan) -> io::Result<Command> {
     let mut cmd = Command::new(helper);
@@ -347,6 +390,23 @@ pub fn command(helper: &Path, plan: &Plan) -> io::Result<Command> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A sealed bundle that no longer verifies is refused, with codesign's
+    /// words; one never sealed, or with no codesign to ask, goes in.
+    #[test]
+    fn a_broken_seal_refuses_the_swap_and_no_seal_or_no_codesign_does_not() {
+        let broken = "a.app: a sealed resource is missing or invalid\nfile modified: a.app/Contents/Resources/x\n";
+        let why = seal(true, Some((false, broken.into()))).unwrap_err();
+        assert!(
+            why.contains("a sealed resource is missing or invalid file modified:") && why.contains("not installed")
+        );
+        assert!(seal(true, Some((false, String::new()))).unwrap_err().contains("no reason given"));
+        assert_eq!(seal(true, Some((true, String::new()))), Ok(()));
+        assert_eq!(seal(true, None), Ok(()), "codesign could not run");
+        assert_eq!(seal(false, None), Ok(()), "built off a Mac: never sealed");
+        assert_eq!(seal(false, Some((false, "not signed at all".into()))), Ok(()));
+        assert!(sealed_whole(Path::new("/nowhere.app")).is_ok());
+    }
 
     #[cfg(target_os = "linux")]
     #[test]

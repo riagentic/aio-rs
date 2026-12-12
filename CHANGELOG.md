@@ -114,6 +114,11 @@ version may break things.
   (`-----BEGIN PRIVATE KEY-----`), as PKCS#8 without its public key (as openssl
   writes it) and as a JWK, beside the base64 PKCS#8 `ax keygen` writes;
   a file that is none of them is told the forms.
+- macOS: an update's `.app` that was sealed (`codesign`) is verified
+  (`codesign --verify --deep --strict`) before it takes the app's place,
+  as aio did; one that does not verify is not installed and the running
+  version stays. A bundle never sealed, or a Mac without `codesign`,
+  relies on the release's signed hashes as before.
 - `aio_shell::oneclick::front()`: the compressed Windows one-click
   download the app was started from. Its own `current_exe()` is a copy in
   the cache, so an app that looks beside the file the person opened asks
