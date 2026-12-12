@@ -294,7 +294,9 @@ impl Req {
     /// A [`Route::streamed`] route's body as it arrives, once (`None` after,
     /// or on a buffered route). A blocking read: read it off the async
     /// threads (`spawn_blocking`), e.g. into [`crate::blobs::Blobs::put`].
-    /// A read past the route's `max_body` fails.
+    /// A read past the route's `max_body` fails; a client that stops
+    /// sending holds a read until it goes on or hangs up, unless the reader
+    /// has an idle deadline ([`BodyReader::idle`]).
     pub fn body_reader(&self) -> Option<BodyReader> {
         use futures_util::StreamExt;
         let (body, max) = self.stream.lock().unwrap_or_else(|e| e.into_inner()).take()?;
@@ -313,7 +315,7 @@ impl Req {
                 }
             }
         });
-        Some(BodyReader { rx, at: Default::default() })
+        Some(BodyReader { rx, at: Default::default(), idle: None })
     }
 
     /// The client's address: the TCP peer, or a trusted proxy's last hop ([`crate::gate`]).
@@ -344,13 +346,52 @@ impl Req {
 pub struct BodyReader {
     rx: tokio::sync::mpsc::Receiver<std::io::Result<axum::body::Bytes>>,
     at: axum::body::Bytes,
+    idle: Option<std::time::Duration>,
+}
+
+impl BodyReader {
+    /// A read that gets no byte for `d` fails (`TimedOut`), so a client
+    /// that stalls mid-upload doesn't hold a blocking thread for good.
+    /// Dropping the reader then closes the request. On the wall clock,
+    /// also under a test's virtual one. Unset: a read waits as long as the
+    /// connection lives.
+    pub fn idle(mut self, d: std::time::Duration) -> Self {
+        self.idle = Some(d);
+        self
+    }
+
+    /// The next chunk (`None`: the body's end), waited for at most the
+    /// idle deadline.
+    fn next(&mut self) -> std::io::Result<Option<axum::body::Bytes>> {
+        let Some(idle) = self.idle else { return self.rx.blocking_recv().transpose() };
+        struct Unpark(std::thread::Thread);
+        impl std::task::Wake for Unpark {
+            fn wake(self: std::sync::Arc<Self>) {
+                self.0.unpark();
+            }
+        }
+        let waker = std::sync::Arc::new(Unpark(std::thread::current())).into();
+        let mut cx = std::task::Context::from_waker(&waker);
+        let until = std::time::Instant::now() + idle;
+        loop {
+            if let std::task::Poll::Ready(c) = self.rx.poll_recv(&mut cx) {
+                return c.transpose();
+            }
+            let left = until.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                let why = format!("the body stalled: no byte for {}", crate::config::span_text(idle));
+                return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, why));
+            }
+            std::thread::park_timeout(left);
+        }
+    }
 }
 
 impl std::io::Read for BodyReader {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         while self.at.is_empty() {
-            match self.rx.blocking_recv() {
-                Some(c) => self.at = c?,
+            match self.next()? {
+                Some(c) => self.at = c,
                 None => return Ok(0),
             }
         }

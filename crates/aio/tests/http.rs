@@ -596,6 +596,42 @@ async fn a_streamed_route_pipes_its_body_into_blobs_as_it_arrives() {
     assert_eq!((&out[9..], ran.load(std::sync::atomic::Ordering::SeqCst)), (&b"413"[..], before));
 }
 
+/// A client that stops sending mid-body: a reader with an idle deadline
+/// fails its read then, and the handler answers; it never waits for good.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_streamed_body_that_stalls_fails_its_read_at_the_idle_deadline() {
+    let put = Route::post("/upload", |r| async move {
+        let mut body = r.body_reader().unwrap().idle(std::time::Duration::from_millis(300));
+        let read = tokio::task::spawn_blocking(move || {
+            let mut got = vec![];
+            match std::io::Read::read_to_end(&mut body, &mut got) {
+                Ok(_) => Ok(got),
+                Err(e) => Err((e.kind(), e.to_string(), got)),
+            }
+        });
+        match read.await.unwrap() {
+            Ok(got) => Reply::text(got.len().to_string()),
+            Err((kind, why, got)) => {
+                assert_eq!((kind, got), (std::io::ErrorKind::TimedOut, b"abc".to_vec()));
+                Reply::text(why).status(408)
+            }
+        }
+    });
+    let addr = serve(Handle::memory(), Http::default().route(put.streamed())).await;
+    let mut s = tokio::net::TcpStream::connect(&addr).await.unwrap();
+    let head =
+        "POST /upload HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer secret\r\nContent-Length: 10\r\n\r\nabc";
+    tokio::io::AsyncWriteExt::write_all(&mut s, head.as_bytes()).await.unwrap();
+    let t0 = std::time::Instant::now();
+    let mut out = vec![0; 512];
+    let n = tokio::io::AsyncReadExt::read(&mut s, &mut out).await.unwrap();
+    let said = String::from_utf8_lossy(&out[..n]).into_owned();
+    assert!(said.starts_with("HTTP/1.1 408") && said.contains("the body stalled: no byte for 300ms"), "{said}");
+    assert!(t0.elapsed() < std::time::Duration::from_secs(5), "{:?}", t0.elapsed());
+    // A body that keeps coming is read whole, whatever it takes in all.
+    assert_eq!(post_chunked(&addr, "/upload", 4, 1 << 10).await, Some(200));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn health_and_metrics_answer_this_machine_and_the_network_only_with_a_credential() {
     let addr = serve(Handle::memory(), Http::default()).await;

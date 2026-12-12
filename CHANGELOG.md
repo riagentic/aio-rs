@@ -114,6 +114,9 @@ version may break things.
   (`-----BEGIN PRIVATE KEY-----`), as PKCS#8 without its public key (as openssl
   writes it) and as a JWK, beside the base64 PKCS#8 `ax keygen` writes;
   a file that is none of them is told the forms.
+- `aio::http::BodyReader::idle(d)`: a streamed body's read that gets no
+  byte for `d` fails with `TimedOut`, so a client that stalls mid-upload
+  no longer holds a blocking thread until it hangs up.
 - `aio::process::Child::send(bytes)`: a write to a program's stdin from a
   cell method or a view, with no `await`. Writes are queued and reach the
   program in the order asked, `write`s among them, so an app needs no

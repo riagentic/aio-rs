@@ -303,7 +303,7 @@ Other big or binary data travels these ways:
 
 | Need | How |
 |---|---|
-| upload a file | a `Route::post(..).streamed().max_body(bytes)`: `req.body_reader()` hands the body over as it arrives (a few chunks of memory), into `aio::blobs`; a body said to be bigger is 413 before the handler runs |
+| upload a file | a `Route::post(..).streamed().max_body(bytes)`: `req.body_reader()` hands the body over as it arrives (a few chunks of memory), into `aio::blobs`; a body said to be bigger is 413 before the handler runs. `body_reader().idle(d)` fails a read that gets no byte for `d`, so a client that stalls holds no thread for good |
 | download, play or seek a file | `aio::http::serve_file` from a route, with `Range`; or `[server.dirs]` |
 | content-addressed files shared with clients | `aio::blobs` (`Http::blobs`; [sql](../persistence/sql.md)) |
 | a stream of results (an LLM's tokens, progress) | `Http::server_fn_streamed`: `parts.send(&x).await` on the server, `remote.run_streamed` on the client, parts in order before the answer |
