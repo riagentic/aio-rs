@@ -1057,11 +1057,16 @@ async fn a_reloaded_page_shows_the_app_again() {
     }
     let (mut sh, _d) = open(&Window { title: "reload", ..Default::default() }, tally::counter).await;
     sh.until("document.getElementById('inc') !== null").await;
-    for how in ["Page.reload", "Page.crash"] {
+    for how in ["Page.reload", "Page.crash", "location.reload()"] {
         // A page that is new has no mark; its view counts on from what it shows.
         sh.eval("window.__old = 1").await;
-        let v = sh.ask(json!({ "t": "cdp", "method": how, "params": {} }), "cdp").await;
-        assert!(how == "Page.crash" || v["error"].is_null(), "{how}: {v}");
+        if how.starts_with("Page.") {
+            let v = sh.ask(json!({ "t": "cdp", "method": how, "params": {} }), "cdp").await;
+            assert!(how == "Page.crash" || v["error"].is_null(), "{how}: {v}");
+        } else {
+            // The page's own reload, after this eval has answered.
+            sh.eval("void setTimeout(() => location.reload(), 0)").await;
+        }
         sh.until("window.__old === undefined && document.getElementById('n') !== null").await;
         let n: u32 = sh.eval("document.getElementById('n').textContent").await.as_str().unwrap().parse().unwrap();
         sh.eval("document.getElementById('inc').click()").await;

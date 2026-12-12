@@ -1658,6 +1658,21 @@ ax eval notes 'document.querySelectorAll("li").length'
 ax eval notes --file tools/probe.js      # more code than an argument holds
 ```
 
+### `ax reload`
+
+```text
+ax reload <app> [--cdp port] [--window n]
+```
+
+The window's page loaded again, past its cache, as the dev reload key
+does. The app draws the new page from its cells. What lived only in the
+page starts over: an island's own state, a script's variables. The page's
+own `location.reload()` does the same.
+
+```sh
+ax reload notes
+```
+
 ### `ax cpu`
 
 ```text

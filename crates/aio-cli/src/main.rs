@@ -44,6 +44,7 @@ mod mux;
 /// `.deb` and AppImage: made on Linux (dpkg-deb, mksquashfs).
 #[cfg(unix)]
 mod package;
+mod pagereload;
 mod pin;
 mod pixels;
 mod places;
@@ -1907,6 +1908,7 @@ fn run(args: &[String]) -> Result<String, Fail> {
             let at = reach(&t)?;
             cpu::run(&at, window()?, span, &out, json)
         }
+        ("reload", [app]) => pagereload::run(&reach(&t(app)?)?, window()?),
         ("eval", [app, rest @ ..]) if rest.len() == 1 || (rest.is_empty() && value("--file").is_some()) => {
             // `--file f` (`-`: stdin): code too long for an argument, or kept in a file.
             let code = match (rest, value("--file")) {

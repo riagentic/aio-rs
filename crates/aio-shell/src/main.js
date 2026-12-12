@@ -1180,7 +1180,9 @@ app.whenReady().then(() => {
     })
     // A contained run (AIORT_NO_OPEN) leaves the person's browser alone.
     popups(w.webContents, true)
-    w.webContents.on('will-navigate', (e) => e.preventDefault())
+    // The page goes nowhere else; its own location.reload() (a navigation
+    // to where it is) reloads it, as the reload key does.
+    w.webContents.on('will-navigate', (e) => { if (e.url !== w.webContents.getURL()) e.preventDefault() })
     w.webContents.on('did-fail-load', (_e, code, desc, url) => console.error(`ERROR [aio-shell] load failed ${code} ${desc} ${url}`))
     w.webContents.on('preload-error', (_e, p, err) => console.error(`ERROR [aio-shell] preload ${p} failed: ${err && err.stack || err}`.replace(/\n/g, '\\n')))
     // The page's console goes to the app's log at its own level (log and

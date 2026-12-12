@@ -198,6 +198,7 @@ version may break things.
   positioning, where the browser has it): a scrolling or clipping box
   around it no longer cuts the bubble, and with no room on its side it
   flips to the other one. Where it had room it shows where it did.
+- `ax reload <app>` loads the window's page again, past its cache.
 
 ### Fixed
 
@@ -316,6 +317,10 @@ version may break things.
 - A page with a `<th scope="col">` threw in `TestUi` and `ax surface`
   (`Cannot read properties of undefined (reading 'some')`): the header's
   `scope` property was taken for one of the surface's own scopes.
+- The page's own `location.reload()` did nothing in the app's window (the
+  shell refused it as a navigation): it reloads the page, and the app draws
+  it anew.
+
 - `ax record` of a range holding a time-travel move that changed the state
   (an undo, redo, go-to or a load) still wrote its state assertion as exact:
   the test makes the calls again but skips the move, so that assertion could

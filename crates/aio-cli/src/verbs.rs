@@ -400,6 +400,16 @@ styles, a fetch from the page's origin;
 the window's DevTools protocol as for ax shot",
     ),
     v(
+        "reload",
+        "reload <app> [--cdp port] [--window n]",
+        "the window's page loaded again, past its cache (as the dev reload
+key): the app draws it anew from its cells, and what lived only in the
+page (an island's own state) starts over; the page's own
+location.reload() does the same;
+--window: which one (0, the first);
+the window's DevTools protocol as for ax shot",
+    ),
+    v(
         "cpu",
         "cpu <app> [secs] [--out file] [--cdp port] [--window n]",
         "the window's JavaScript sampled for secs seconds (default 5; CDP
@@ -1034,7 +1044,7 @@ const GROUPS: &[(&str, &str, &[&str])] = &[
     (
         "Its window",
         "click type screenshot page DOM javascript profile",
-        &["surface", "trigger", "expect-ui", "shot", "eval", "cpu", "components", "preview", "clients", "where"],
+        &["surface", "trigger", "expect-ui", "shot", "eval", "reload", "cpu", "components", "preview", "clients", "where"],
     ),
     (
         "Debug it",
