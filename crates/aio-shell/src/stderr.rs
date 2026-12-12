@@ -108,6 +108,25 @@ fn levelled(l: &str) -> std::borrow::Cow<'_, str> {
     }
 }
 
+/// The health part of a page that throws again and again.
+const PAGE: &str = "page";
+
+/// Repeats of one uncaught error in one count of the fold (main.js
+/// `folding`: 5 s) from which the page is degraded: a frame loop that
+/// throws, not a button pressed again.
+const THROWS: u64 = 10;
+
+/// How long without such a count until the page is well again (two counts).
+const QUIET: std::time::Duration = std::time::Duration::from_secs(11);
+
+/// The fold's count of an uncaught page error said again and again, past
+/// [`THROWS`]: what health says of the page (pure).
+fn throws(line: &str) -> Option<String> {
+    let (error, n) = line.strip_prefix("ERROR [page] Uncaught ")?.strip_suffix(" more)")?.rsplit_once(" (×")?;
+    let n: u64 = n.parse().ok().filter(|n| *n >= THROWS)?;
+    Some(format!("the page throws repeatedly (×{n} in 5 s; ax logs --client has the stack): {error}"))
+}
+
 /// How many of its last lines a runtime that fails is quoted by.
 const TAIL: usize = 5;
 
@@ -115,14 +134,36 @@ const TAIL: usize = 5;
 /// noise dropped; returns the last lines kept, for the error when the
 /// runtime ends badly.
 pub async fn forward(r: impl AsyncRead + Unpin) -> Vec<String> {
+    carry(r, QUIET).await
+}
+
+/// [`forward`], a page that stopped throwing well again after `quiet`.
+async fn carry(r: impl AsyncRead + Unpin, quiet: std::time::Duration) -> Vec<String> {
     let mut r = tokio::io::BufReader::new(r);
     let (mut said, mut tail, mut full) = (vec![], std::collections::VecDeque::new(), false);
     // `ax dev --verbose` (the log at debug): every line, the noise too.
     let verbose = std::env::var("AIORT_LOG").is_ok_and(|v| matches!(v.trim(), "debug" | "trace"));
     let mut buf = vec![];
+    let mut throwing: Option<tokio::time::Instant> = None;
     // Bytes, not text: a line that isn't UTF-8 (a path in another
     // encoding) is said as near as it can be, never the end of the log.
-    while r.read_until(b'\n', &mut buf).await.is_ok_and(|n| n > 0) {
+    loop {
+        // A read cut short keeps what it read in `buf`.
+        let read = r.read_until(b'\n', &mut buf);
+        let n = match throwing {
+            None => read.await,
+            Some(until) => match tokio::time::timeout_at(until, read).await {
+                Ok(n) => n,
+                Err(_) => {
+                    throwing = None;
+                    aio::health::ok(PAGE);
+                    continue;
+                }
+            },
+        };
+        if !n.is_ok_and(|n| n > 0) {
+            break;
+        }
         let l = String::from_utf8_lossy(&buf).trim_end_matches(['\n', '\r']).to_string();
         buf.clear();
         match noise(&l).filter(|_| !verbose) {
@@ -134,6 +175,10 @@ pub async fn forward(r: impl AsyncRead + Unpin) -> Vec<String> {
             }
             None => {
                 eprintln!("{}", levelled(&l));
+                if let Some(why) = throws(&l) {
+                    aio::health::degrade(PAGE, &why);
+                    throwing = Some(tokio::time::Instant::now() + quiet);
+                }
                 if !full && let Some(why) = full_x(&l, &std::env::var("DISPLAY").unwrap_or_default()) {
                     full = true;
                     eprintln!("{why}");
@@ -147,6 +192,8 @@ pub async fn forward(r: impl AsyncRead + Unpin) -> Vec<String> {
             }
         }
     }
+    // Its page went with the runtime.
+    aio::health::ok(PAGE);
     tail.into()
 }
 
@@ -250,8 +297,46 @@ mod tests {
         assert!(!gpu_failed(&[]));
     }
 
+    #[test]
+    fn a_page_error_counted_past_a_frame_loops_is_the_pages_health() {
+        let said = throws("ERROR [page] Uncaught ReferenceError: s is not defined (×299 more)").unwrap();
+        assert!(said.starts_with("the page throws repeatedly (×299 in 5 s;"), "{said}");
+        assert!(said.ends_with("): ReferenceError: s is not defined"), "{said}");
+        for no in [
+            "ERROR [page] Uncaught ReferenceError: s is not defined (×3 more)",
+            "ERROR [page] Uncaught ReferenceError: s is not defined",
+            "WARN  [page] slow (×299 more)",
+            "ERROR [page] failed (×299 more)",
+        ] {
+            assert_eq!(throws(no), None, "{no}");
+        }
+    }
+
+    /// The page's health is the process's: the tests that carry a log take turns.
+    static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+    /// Degraded while it throws, and well again once it stopped for a while
+    /// (on tokio's clock: a slow machine skips neither).
+    #[tokio::test(start_paused = true)]
+    async fn a_page_that_stops_throwing_is_well_again() {
+        use tokio::io::AsyncWriteExt;
+        let _turn = TURN.lock().await;
+        let down = || aio::health::degraded().into_iter().find(|(n, _)| n == PAGE).map(|(_, e)| e.last_error);
+        let (mut w, r) = tokio::io::duplex(1024);
+        let carried = tokio::spawn(carry(r, std::time::Duration::from_millis(600)));
+        w.write_all("ERROR [page] Uncaught TypeError: x (×60 more)\nhalf a".as_bytes()).await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert!(down().is_some_and(|e| e.contains("throws repeatedly") && e.ends_with("TypeError: x")));
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        assert_eq!(down(), None);
+        w.write_all(b" line\n").await.unwrap();
+        drop(w);
+        assert_eq!(carried.await.unwrap().last().unwrap(), "half a line", "the read cut short lost nothing");
+    }
+
     #[tokio::test]
     async fn the_rest_is_kept_and_the_last_lines_are_returned() {
+        let _turn = TURN.lock().await;
         let err = "a\nKMS: DRM_IOCTL_MODE_CREATE_DUMB failed: x\n\nb\nc\nd\ne\nf\nFATAL: gone\n";
         assert_eq!(forward(err.as_bytes()).await, ["c", "d", "e", "f", "FATAL: gone"]);
         assert!(forward(&b"pci id for fd 3: x\n"[..]).await.is_empty());

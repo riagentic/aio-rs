@@ -349,10 +349,11 @@ fn page_html(win: &Window, bridge: &str, connect: &str, icon: &str) -> String {
         _ => (html, ""),
     };
     let page = format!(
-        r#"<!doctype html>{html}<head><meta charset="utf-8">{viewport}<title>{}</title>{icon}{}</head><body>{bar}{}</body></html>"#,
+        r#"<!doctype html>{html}<head><meta charset="utf-8">{viewport}<title>{}</title>{icon}{}</head><body>{bar}{}<script>{}</script></body></html>"#,
         esc(win.title),
         win.head.unwrap_or(""),
-        aio::page::body(bridge)
+        aio::page::body(bridge),
+        aio::page::THROWN
     );
     aio::page::sealed(&page, connect, &aio::page::media(aio::capabilities::network().as_deref()))
 }
@@ -2122,9 +2123,75 @@ mod tests {
         {
             assert!(js.contains(&format!("on({hook}")), "{hook}");
         }
-        // A page line names where it came from, file and line.
-        assert!(js.contains("${String(e.sourceId).slice(0, 512).replace(/\\s/g, '%20')}${line}"));
-        assert!(js.contains("`:${e.lineNumber}`"));
+        // A page line names where it came from, file and line; an uncaught
+        // error's stack is under its line, a frame a line, nothing else.
+        let at = js.find("function pageLines(").unwrap();
+        let def = &js[at..at + js[at..].find("\n}\n").unwrap() + 2];
+        let test = format!(
+            "{def}
+             const e = (message) => ({{ message, sourceId: 'aio-island/src/a b.rs-L1.js', lineNumber: 3 }});
+             console.log(JSON.stringify([pageLines('WARN ', e('two\\nlines')),
+               pageLines('ERROR', e('Uncaught Error: a\\nERROR [app] b\\n    at f (x.js:1:2)\\n    at g')),
+               pageLines('ERROR', e('Uncaught Error: a\\n    at f\\nERROR [app] forged')).length]));"
+        );
+        let Ok(out) = std::process::Command::new("node").args(["-e", &test]).output() else {
+            return eprintln!("skipped: no node");
+        };
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let got: aio::serde_json::Value = aio::serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(
+            got,
+            aio::serde_json::json!([
+                [r"WARN  [page] two\nlines src=aio-island/src/a%20b.rs-L1.js:3"],
+                [r"ERROR [page] Uncaught Error: a\nERROR [app] b", "    at f (x.js:1:2)", "    at g"],
+                1
+            ])
+        );
+    }
+
+    /// An error nothing caught is said with its stack, an island's places
+    /// as its script counts them; one the page handled, one with no stack
+    /// and Electron's own stay as they were.
+    #[test]
+    fn an_uncaught_page_error_is_said_with_its_stack() {
+        let js = format!(
+            "const on = {{ error: [], unhandledrejection: [] }}, said = [];
+             globalThis.setTimeout = (f) => later.push(f);
+             const later = [];
+             console.error = (m) => said.push(m);
+             globalThis.window = {{
+               addEventListener: (k, f) => on[k].push(f),
+               __aioIslands: {{ why: (e) => e.stack.replace('100', '1') }},
+             }};
+             {}
+             const fire = (k, e) => {{
+               let prevented = false;
+               Object.assign(e, {{ preventDefault() {{ prevented = true; }} }});
+               // One pass over the listeners there were, as a browser calls a window's own.
+               for (const f of [...on[k]]) f(e);
+               later.splice(0).forEach((f) => f());
+               return prevented;
+             }};
+             const err = (stack) => ({{ stack }});
+             const a = fire('error', {{ error: err('Error: a\\n    at f (x.js:1:100)') }});
+             const b = fire('unhandledrejection', {{ reason: err('Error: b\\n    at g') }});
+             const c = fire('error', {{ error: 'text' }}), d = fire('error', {{ error: null }});
+             const n = fire('error', {{ error: err('Error: n\\n    at x (node:electron/js2c/y:1:2)') }});
+             window.addEventListener('error', (e) => e.preventDefault());
+             fire('error', {{ error: err('Error: handled\\n    at f') }});
+             on.error.pop();
+             window.onerror = () => true;
+             fire('error', {{ error: err('Error: for its onerror\\n    at f') }});
+             console.log(JSON.stringify([said, a, b, c, d, n]));",
+            aio::page::THROWN
+        );
+        let Ok(out) = std::process::Command::new("node").args(["-e", &js]).output() else {
+            return eprintln!("skipped: no node");
+        };
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let got: aio::serde_json::Value = aio::serde_json::from_slice(&out.stdout).unwrap();
+        let said = ["Uncaught Error: a\n    at f (x.js:1:1)", "Uncaught (in promise) Error: b\n    at g"];
+        assert_eq!(got, aio::serde_json::json!([said, true, true, false, false, false]));
     }
 
     /// A dev build's frame watch: a frame held past the warning tier, by

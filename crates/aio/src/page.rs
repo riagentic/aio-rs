@@ -268,6 +268,29 @@ pub fn render_probe(v: &crate::vitals::Vitals) -> String {
     )
 }
 
+/// An error nothing in the page caught (a throw, a rejection) goes to the
+/// console, and so to the app's log, with its stack: the browser's own line
+/// says the message and one line number. Said once every listener had it,
+/// so a page that handles its errors (`preventDefault`, or an `onerror` of
+/// its own) silences it as before: the browser calls them all in one pass,
+/// in the order they came, so the event itself keeps who handled it. One
+/// with no stack, and the runtime's own (`aio::log::runtime_noise`), stay
+/// the browser's.
+pub const THROWN: &str = "for (const [kind, of, how] of [['error', 'error', ''], ['unhandledrejection', 'reason', '(in promise) ']]) {
+  window.addEventListener(kind, (e) => {
+    const err = e[of], stack = err && err.stack;
+    if (e.defaultPrevented || window['on' + kind] || typeof stack !== 'string' || !/\\n\\s+at /.test(stack) || stack.includes('node:electron')) return;
+    e.preventDefault();
+    let handled = false;
+    Object.defineProperty(e, 'defaultPrevented', { get: () => handled });
+    e.preventDefault = () => { handled = true; };
+    setTimeout(() => {
+      const I = window.__aioIslands;
+      if (!handled) console.error('Uncaught ' + how + (I && I.why ? I.why(err) : stack));
+    });
+  }, true);
+}";
+
 /// A streamed page's views put in place as they arrive, before the
 /// page's view hydrates them (`air::ssr::stream`, `Http::painted`).
 pub const SWAP: &str = air::ssr::SWAP_JS;

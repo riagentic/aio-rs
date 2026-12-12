@@ -387,9 +387,11 @@ working. Two nets catch it before a person does:
   none), e.g. `run = ["npm", "run", "island"]` with `"island": "oxlint
   web && esbuild …"` in `package.json`.
 
-In a running app, what the page throws lands in `ax logs` with the
-island's name and line (`src=aio-island/src/game.rs-L12.js:2`), a repeat
-folded into a count.
+In a running app, what the page throws lands in `ax logs` with its stack,
+a repeat folded into a count (`(×299 more)`). A page that throws the same
+error 10 times or more in 5 seconds (an island's frame loop) is degraded:
+`ax health` fails and, as `ax status`, says `the page throws repeatedly`
+until it has stopped.
 
 ### Trust: `sandboxed()`
 

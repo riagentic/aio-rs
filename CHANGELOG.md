@@ -38,6 +38,11 @@ version may break things.
   ([islands](docs/ui/islands.md)); a second device in one test, reading
   an island's DOM without `eval`, the wheel with a key held
   ([UI tests](docs/testing/ui.md)).
+- An uncaught error in the page is logged with its stack, each frame on a
+  line of its own (it was the message and one line number), and a repeat
+  is still one line and a count. A page that throws the same error again
+  and again (a frame loop) is a degraded part: `ax health` fails and
+  `ax status` says `the page throws repeatedly` until it stopped.
 
 ### Changed
 

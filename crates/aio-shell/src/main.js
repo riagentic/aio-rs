@@ -480,7 +480,7 @@ function folding(say, ms) {
   const flush = () => {
     clearTimeout(timer)
     timer = null
-    if (again) say(`${last} (×${again} more)`)
+    if (again) say(`${last.split('\n')[0]} (×${again} more)`)
     again = 0
   }
   return (line) => {
@@ -489,6 +489,24 @@ function folding(say, ms) {
     timer ??= setTimeout(flush, ms)
     return false
   }
+}
+
+// A page's console message as the log has it: one line, ended by where it
+// came from; an error said with its stack (page.rs THROWN) has the message
+// on that line and each frame on one of its own under it (12 at most),
+// which names the places, so no `src=`.
+function pageLines(word, e) {
+  const one = (s) => s.replace(/\r?\n/g, '\\n')
+  const text = String(e.message).slice(0, 8192)
+  const at = text.startsWith('Uncaught ') ? text.search(/(\n\s+at [^\n]*)+\s*$/) : -1
+  if (at > 0) {
+    const frames = text.slice(at).trim().split(/\s*\n\s*/).map((f) => `    ${f}`)
+    return [`${word} [page] ${one(text.slice(0, at))}`, ...frames.slice(0, 12)]
+  }
+  // file:line as written (an island's script is named: aio-island/…).
+  const line = Number.isInteger(e.lineNumber) && e.lineNumber > 0 ? `:${e.lineNumber}` : ''
+  const src = e.sourceId ? ` src=${String(e.sourceId).slice(0, 512).replace(/\s/g, '%20')}${line}` : ''
+  return [`${word} [page] ${one(text)}${src}`]
 }
 
 // Chromium checks a language the OS doesn't (Linux: every one; Windows: one
@@ -1384,10 +1402,7 @@ app.whenReady().then(() => {
         count = 0
       }
       const word = { error: 'ERROR', warning: 'WARN ', debug: 'DEBUG' }[e.level] || 'INFO '
-      // file:line as written (an island's script is named: aio-island/…).
-      const line = Number.isInteger(e.lineNumber) && e.lineNumber > 0 ? `:${e.lineNumber}` : ''
-      const src = e.sourceId ? ` src=${String(e.sourceId).slice(0, 512).replace(/\s/g, '%20')}${line}` : ''
-      const said = `${word} [page] ${String(e.message).slice(0, 8192).replace(/\n/g, '\\n')}${src}`
+      const said = pageLines(word, e).join('\n')
       if (!fold(said) || ++count > 100) return
       console.error(said)
     })

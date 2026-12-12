@@ -85,23 +85,49 @@ impl Island {
         format!("{:016x}", h.finish())
     }
 
+    /// What the page calls its script.
+    fn name(&self) -> String {
+        let file = self.at.file().replace('\\', "/");
+        format!("aio-island/{}-L{}.js", file.trim_start_matches('/'), self.at.line())
+    }
+
     /// The expression for its `mount`: the script starts on the line it
     /// is put on (its lines are the script's), and names it.
     fn module(&self) -> String {
-        let run = format!("(function(){{{}\n}})()", self.src);
-        let run = match self.react {
-            false => run,
-            true => format!(
-                "((m) => {{ const C = m.component && m.component.default || m.component;\
-                 return (el, props, emit) => {{ const root = m.reactDomClient.createRoot(el);\
-                 const draw = (p) => root.render(m.react.createElement(C, Object.assign({{}}, p, {{ emit }})));\
-                 draw(props); return {{ update: draw, unmount: () => root.unmount() }}; }}; }})({run})"
-            ),
+        let (head, tail) = match self.react {
+            false => ("", ""),
+            true => (REACT, ")"),
         };
-        let file = self.at.file().replace('\\', "/");
-        format!("{run}\n//# sourceURL=aio-island/{}-L{}.js\n", file.trim_start_matches('/'), self.at.line())
+        format!("{head}{RUN}{}\n}})(){tail}\n//# sourceURL={}\n", self.src, self.name())
+    }
+
+    /// Its script's load, on one line up to the script: the page notes
+    /// where on that line the script begins (and its length), so `I.why`
+    /// says a place on its first line as the script counts it. A minified
+    /// bundle is all first line.
+    fn load(&self) -> String {
+        let name = json!(self.name());
+        let mark = "new Error().stack.split('\\n')[1]";
+        let rest = format!(") || [])[1] - 1 + SKIP, {}]; const f = ", self.src.len());
+        let before = if self.react { REACT.len() } else { 0 } + RUN.len();
+        // The same width whatever the number.
+        let skip = mark.len() + rest.len() - "SKIP".len() + 4 + before;
+        format!(
+            "I.at[{name}] = [+(/:(\\d+)\\)?$/.exec({mark}{}{}",
+            rest.replacen("SKIP", &format!("{skip:>4}"), 1),
+            self.module()
+        )
     }
 }
+
+/// What opens the function an island's script is the body of.
+const RUN: &str = "(function(){";
+
+/// A React island's `mount`, made of what its script returned.
+const REACT: &str = "((m) => { const C = m.component && m.component.default || m.component;\
+     return (el, props, emit) => { const root = m.reactDomClient.createRoot(el);\
+     const draw = (p) => root.render(m.react.createElement(C, Object.assign({}, p, { emit })));\
+     draw(props); return { update: draw, unmount: () => root.unmount() }; }; })(";
 
 /// A channel into a mounted island, for what is no prop: a stream of
 /// ticks, frames, samples. Make one with [`use_island_port`], give it to
@@ -323,9 +349,7 @@ fn mount<E: DeserializeOwned + 'static>(
     }
     let js = match island.sandbox {
         true => sandbox_js(&island.module(), id, &props),
-        false => {
-            mount_js(&key, sent.0.borrow_mut().insert(key.clone()).then(|| island.module()).as_deref(), id, &props)
-        }
+        false => mount_js(&key, sent.0.borrow_mut().insert(key.clone()).then(|| island.load()).as_deref(), id, &props),
     };
     let ev = eval(&js);
     let mut heard = ev.clone();
@@ -361,11 +385,13 @@ fn mount<E: DeserializeOwned + 'static>(
 }
 
 /// The page's islands: `mods` by key; by box id, `live` handles and `out`,
-/// the channel back to the box's view (`TestUi::emit` sends on it too).
-const REG: &str = "const I = window.__aioIslands || (window.__aioIslands = { mods: {}, live: {}, out: {} });";
-
-/// A script's error as text.
-const WHY: &str = "(e && e.stack || e)";
+/// the channel back to the box's view (`TestUi::emit` sends on it too);
+/// by script name, `at`: where on its line the script begins, and its
+/// length; `why(e)`: an error as text, its stack's places in an island's
+/// script counted as the script counts them.
+const REG: &str = "const I = window.__aioIslands || (window.__aioIslands = { mods: {}, live: {}, out: {}, at: {}, \
+     why: (e) => String(e && e.stack || e).replace(/(aio-island\\/[^\\s()]+?\\.js):1:(\\d+)/g, (m, n, c) => { \
+     const a = I.at[n]; return a && c > a[0] ? n + ':1:' + (c - a[0]) : m; }) });";
 
 /// What the view sends box `id`, each a message to the script that
 /// mounted it: `[0, props]`, its new props, to its `update` (with none, it
@@ -378,18 +404,18 @@ const UPDATES: &str = "for (;;) { const m = await aio.recv(), h = I.live[ID]; if
            if (!msg) { if (h.update) h.update(m[1]); else { if (h.unmount) h.unmount(); I.live[ID] = h.go(m[1]); } }
            else if (h.on) h.on(b ? m : m[1]);
            else if (!h.deaf) { h.deaf = true; aio.send({ t: 'error', why: 'it was sent a message, but its mount returned no on(data)' }); }
-         } catch (e) { aio.send({ t: 'error', why: (msg ? 'on()' : 'update()') + ' threw: ' + (e && e.stack || e) }); } }";
+         } catch (e) { aio.send({ t: 'error', why: (msg ? 'on()' : 'update()') + ' threw: ' + I.why(e) }); } }";
 
-/// Mount box `id` with `key`'s `mount` (loading it from `src` first when
-/// given), then say so, or which half failed. Its events go out on this
+/// Mount box `id` with `key`'s `mount` (loading it by `src`, an
+/// [`Island::load`], first when given), then say so, or which half failed. Its events go out on this
 /// script's channel, which stays open, and its new props come in on it.
 fn mount_js(key: &str, src: Option<&str>, id: &str, props: &str) -> String {
     let (key, id) = (json!(key), json!(id));
     let load = match src {
         Some(m) => format!(
-            "if (!(K in I.mods)) {{ try {{ const f = {m}; if (typeof f !== 'function') throw new Error('its script \
+            "if (!(K in I.mods)) {{ try {{ {m}; if (typeof f !== 'function') throw new Error('its script \
              returned no mount(el, props, emit) function'); I.mods[K] = f; }} catch (e) {{ return \
-             aio.send({{ t: 'error', why: 'the script failed to load: ' + {WHY} }}); }} }}"
+             aio.send({{ t: 'error', why: 'the script failed to load: ' + I.why(e) }}); }} }}"
         ),
         None => String::new(),
     };
@@ -402,7 +428,7 @@ fn mount_js(key: &str, src: Option<&str>, id: &str, props: &str) -> String {
          const go = (p) => {{ const h = I.mods[K](el, p, (v) => aio.send({{ t: 'event', v }}));
            return Object.assign(typeof h === 'function' ? {{ unmount: h }} : h || {{}}, {{ go }}); }};
          try {{ I.live[ID] = go({props}); }}
-         catch (e) {{ return aio.send({{ t: 'error', why: 'its script loaded but mount() threw: ' + {WHY} }}); }}
+         catch (e) {{ return aio.send({{ t: 'error', why: 'its script loaded but mount() threw: ' + I.why(e) }}); }}
          aio.send({{ t: 'mounted' }});
          {UPDATES}"
     )
