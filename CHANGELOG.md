@@ -47,6 +47,10 @@ version may break things.
   they clicked, keep focus, selection, scroll and typed text. State kept
   in the row's own signals still starts afresh: keep it in the item, or
   give the row its data by a `Prop`.
+- `ax release --key` (and the keys folder) takes an Ed25519 key as PEM
+  (`-----BEGIN PRIVATE KEY-----`), as PKCS#8 v1 (the seed alone, as openssl
+  writes it) and as a JWK, beside the base64 PKCS#8 `ax keygen` writes;
+  a file that is none of them is told the forms.
 
 ### Fixed
 

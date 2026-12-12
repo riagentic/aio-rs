@@ -108,17 +108,18 @@ pub fn keygen() -> Result<(Vec<u8>, String), UpdateError> {
     Ok((pkcs8.as_ref().to_vec(), format!("ed25519:{}", b64().encode(pair.public_key().as_ref()))))
 }
 
-/// The public key of a PKCS#8 signing key.
+/// The public key of a PKCS#8 signing key: v2 (with its public key, as
+/// [`keygen`] makes it) or v1 (the seed alone, as openssl writes it).
 pub fn public_key(pkcs8: &[u8]) -> Result<String, UpdateError> {
     use base64::Engine;
-    let pair = Ed25519KeyPair::from_pkcs8(pkcs8).map_err(|_| UpdateError::not_pkcs8())?;
+    let pair = Ed25519KeyPair::from_pkcs8_maybe_unchecked(pkcs8).map_err(|_| UpdateError::not_pkcs8())?;
     Ok(format!("ed25519:{}", b64().encode(pair.public_key().as_ref())))
 }
 
 /// `msg` signed with `pkcs8`: the signature, base64.
 pub fn sign_with(pkcs8: &[u8], msg: &[u8]) -> Result<String, UpdateError> {
     use base64::Engine;
-    let pair = Ed25519KeyPair::from_pkcs8(pkcs8).map_err(|_| UpdateError::not_pkcs8())?;
+    let pair = Ed25519KeyPair::from_pkcs8_maybe_unchecked(pkcs8).map_err(|_| UpdateError::not_pkcs8())?;
     Ok(b64().encode(pair.sign(msg).as_ref()))
 }
 

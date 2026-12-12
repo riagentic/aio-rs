@@ -39,12 +39,35 @@ pub fn keys_dir() -> PathBuf {
     config.join("aio-rt/keys")
 }
 
+/// The signing key in file `p`, as PKCS#8 bytes ([`key_bytes`]).
 pub fn read_key(p: &Path) -> Result<Vec<u8>, String> {
-    use base64::Engine;
     let text = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
-    base64::engine::general_purpose::STANDARD
-        .decode(text.trim())
-        .map_err(|_| format!("{}: not a key file", p.display()))
+    key_bytes(&text).ok_or_else(|| format!("{}: not a key file: {KEY_FORMS}", p.display()))
+}
+
+/// The forms of an Ed25519 signing key `--key` and the keys folder take.
+pub const KEY_FORMS: &str = "an Ed25519 private key as base64 of its PKCS#8 (what ax keygen writes), as PEM \
+     (-----BEGIN PRIVATE KEY-----, openssl's) or as a JWK ({\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"d\":…})";
+
+/// A signing key's text as PKCS#8 bytes (pure): [`KEY_FORMS`]. Whether
+/// the bytes are an Ed25519 key is the signer's to say.
+pub fn key_bytes(text: &str) -> Option<Vec<u8>> {
+    use base64::Engine;
+    use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+    let text = text.trim();
+    if text.starts_with('{') {
+        let jwk: serde_json::Value = serde_json::from_str(text).ok()?;
+        (jwk["kty"] == "OKP" && jwk["crv"] == "Ed25519").then_some(())?;
+        let seed = URL_SAFE_NO_PAD.decode(jwk["d"].as_str()?.trim_end_matches('=')).ok()?;
+        // PKCS#8 v1 of an Ed25519 seed (RFC 8410): a fixed head, then its 32 bytes.
+        const HEAD: [u8; 16] = [0x30, 0x2e, 2, 1, 0, 0x30, 5, 6, 3, 0x2b, 0x65, 0x70, 4, 0x22, 4, 0x20];
+        return (seed.len() == 32).then(|| [&HEAD[..], &seed].concat());
+    }
+    let body: String = match text.strip_prefix("-----BEGIN PRIVATE KEY-----") {
+        Some(pem) => pem.split("-----END").next()?.split_whitespace().collect(),
+        None => text.into(),
+    };
+    STANDARD.decode(body).ok()
 }
 
 fn write_key(p: &Path, pkcs8: &[u8]) -> Result<(), String> {
@@ -1503,6 +1526,31 @@ mod tests {
         let rotated = keygen(d.path(), "notes", true).unwrap();
         assert!(rotated.contains(&first), "both keys go in aio.toml: {rotated}");
         assert_eq!(up::public_key(&read_key(&d.path().join("notes.previous.key")).unwrap()).unwrap(), first);
+    }
+
+    #[test]
+    fn a_key_file_is_pkcs8_in_base64_or_pem_or_a_jwk() {
+        use base64::Engine;
+        use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+        let (v2, public) = up::keygen().unwrap();
+        assert_eq!(key_bytes(&format!(" {}\n", STANDARD.encode(&v2))).unwrap(), v2, "what ax keygen writes");
+        // The same key as openssl writes it: PKCS#8 v1 (the seed alone), in PEM.
+        let seed = &v2[16..48];
+        let v1 = [&[0x30, 0x2e, 2, 1, 0, 0x30, 5, 6, 3, 0x2b, 0x65, 0x70, 4, 0x22, 4, 0x20][..], seed].concat();
+        let pem = format!("-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----\n", STANDARD.encode(&v1));
+        let jwk = format!(r#"{{"kty":"OKP","crv":"Ed25519","d":"{}","x":"ignored"}}"#, URL_SAFE_NO_PAD.encode(seed));
+        for text in [pem, jwk, STANDARD.encode(&v1)] {
+            let key = key_bytes(&text).unwrap();
+            assert_eq!(up::public_key(&key).unwrap(), public, "{text}");
+            let sig = up::sign_with(&key, b"m").unwrap();
+            assert!(up::verify(&public, b"m", &sig), "{text}");
+        }
+        assert_eq!(key_bytes("not base64!"), None);
+        assert_eq!(key_bytes(r#"{"kty":"EC","crv":"P-256","d":"AA"}"#), None, "another curve");
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("k"), "?").unwrap();
+        let e = read_key(&d.path().join("k")).unwrap_err();
+        assert!(e.contains("not a key file") && e.contains("PEM") && e.contains("JWK"), "{e}");
     }
 
     #[test]

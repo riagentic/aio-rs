@@ -1850,7 +1850,7 @@ Builds, signs and lays out a release in `dist/<channel>/` for the app's
 | `--channel c` | its channel |
 | `--notes t` | its release notes |
 | `--out dir` | the build's folder, as `ax build --out`; the channel goes in `<dir>/<channel>/` unless `--dir` |
-| `--key file` | signed by that key file, not `<keys>/<id>.key`; the keys it replaced beside it (`<name>.previous.key`, `<name>.previous.2.key`, …) sign the key roster too (aio's `--key`) |
+| `--key file` | signed by that key file, not `<keys>/<id>.key`: an Ed25519 private key as base64 of its PKCS#8 (what `ax keygen` writes), as PEM (`-----BEGIN PRIVATE KEY-----`, openssl's) or as a JWK (`{"kty":"OKP","crv":"Ed25519","d":…}`); the keys it replaced beside it (`<name>.previous.key`, `<name>.previous.2.key`, …) sign the key roster too (aio's `--key`) |
 | `--app-version v` | released as that version (`1.2.3`), over `[app] version` and git (aio's `--version`; `--version` stays `ax`'s own) |
 | `--platforms a,b` | one for each, as `ax build`; `--windows`: Windows |
 | `--android` | its signed APKs, offered to open on the device |
