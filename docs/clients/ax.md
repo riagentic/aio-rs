@@ -930,11 +930,15 @@ executable and folder), every 10 s.
 
 ```text
 ax state <app> <cell> [path] [--watch] [--as user]
+ax state <app>                   # every cell
 ```
 
 A cell's state, live from the running app, else its newest stored snapshot
 ([above](#the-live-app-or-what-it-stored)). With `path`, only that value,
-printed alone so a script reads it as it is.
+printed alone so a script reads it as it is. With no cell, every cell's
+state as one object (what `ax snapshot <app>` prints): `ax state <app>`,
+or a bare `ax state` in the app's folder (there one word is a cell, the
+app left out).
 
 | Path | Picks |
 |---|---|

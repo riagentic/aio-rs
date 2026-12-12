@@ -287,7 +287,9 @@ its tests are); --from: another store or backup file",
         "state",
         "state <app> <cell> [path] [--watch] [--as user]",
         "a cell's state, live from the running app (as user, default
-you), else its newest stored snapshot; path: keys, indexes,
+you), else its newest stored snapshot; no cell (ax state <app>; in the
+app's folder, a bare ax state): every cell's, as one object (ax
+snapshot); path: keys, indexes,
 * (notes.*.text), filters (notes[?done=true].text, [?k], [?k!=v]),
 picks (owner.{id,name}); --watch: a line now and after each change;
 cell island:<path>: what the island at that element of the window says
@@ -1163,6 +1165,12 @@ fn read_one(args: &[String], here: &dyn Fn() -> Result<String, String>) -> Resul
     }
     // `call <app> --fn <name> [arg…]`: no cell, no method.
     let need = if verb.name == "call" && out.iter().any(|o| o == "--fn") { 1 } else { s.need };
+    // aio's bare `am state`: every cell. No word at all, or one word where no
+    // app is around to leave out (in an app's folder, one word is its cell).
+    let bare = verb.name == "state"
+        && !out.iter().any(|o| o == "--watch")
+        && (words.is_empty() || (words.len() == 1 && app.is_none() && here().is_err()));
+    let need = if bare { 1 } else { need };
     let alone = NO_APP_WITH.iter().any(|(v, f)| *v == verb.name && out.iter().any(|o| o == f)) && words.is_empty();
     if s.app && !alone {
         match app {
@@ -1369,6 +1377,19 @@ mod tests {
             read(&args, &|| Err("not asked".into())),
             Ok(Ask::Run(vec!["health".into(), "--".into(), "mine".into()]))
         );
+        // `state` with no cell is every cell's: the app given, or the folder's.
+        let state = |words: &[&str], here: Option<&str>| {
+            let args: Vec<String> = std::iter::once("state").chain(words.iter().copied()).map(String::from).collect();
+            match read(&args, &|| here.map(String::from).ok_or("no app here".to_string())) {
+                Ok(Ask::Run(a)) => a.join(" "),
+                other => panic!("{words:?}: {other:?}"),
+            }
+        };
+        assert_eq!(state(&["notes"], None), "state -- notes", "outside an app: the app, every cell");
+        assert_eq!(state(&[], Some("mine")), "state -- mine");
+        assert_eq!(state(&["todos"], Some("mine")), "state -- mine todos", "in an app's folder: its cell");
+        assert_eq!(state(&["notes", "todos"], None), "state -- notes todos");
+        assert_eq!(state(&["--app", "notes"], None), "state -- notes");
         let none = read(&["logs".to_string()], &|| Err("no app here: give one".into()));
         assert!(none.unwrap_err().starts_with("logs: which app? no app here: give one\n  ax logs <app>"));
         assert!(r("apps --app x").unwrap_err().contains("--app does nothing"));

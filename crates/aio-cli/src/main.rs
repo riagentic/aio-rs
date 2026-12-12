@@ -1764,6 +1764,8 @@ fn run(args: &[String]) -> Result<String, Fail> {
             live::watch(&door(&t(app)?, cell)?, cell, path.first().copied(), &user(value("--as")))
         }
         // Under --json, the state alone (the path "" is all of it).
+        // No cell: every cell's (aio's bare `am state`), as `ax snapshot`.
+        ("state", [app]) if !has("--watch") => snapshot(&t(app)?, value("--as")),
         ("state", [app, cell]) => state(&t(app)?, cell, json.then_some(""), value("--as")),
         ("state", [app, cell, path]) => state(&t(app)?, cell, Some(path), value("--as")),
         ("call", [app, words @ ..]) if value("--fn").is_some() => {

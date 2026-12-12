@@ -90,6 +90,8 @@ version may break things.
   in force, in an app that takes the look beside its own CSS.
 - `ax dev <app> --rebuild`: build first, never start on the last build as
   it is.
+- `ax state <app>` with no cell answers every cell's state as one object
+  (as `ax snapshot <app>`); it was a usage error.
 - `ax eval <app> --file <file>` (`-`: stdin): the code from a file, for
   more than one argument holds (128 KB); an error names long code by its
   first line and size, not in full.
