@@ -417,6 +417,7 @@ pub(crate) mod win {
     /// [`private_sddl`] for this user as Windows writes it back, a
     /// well-known account in short (the built-in Administrator, GitHub's
     /// runners' user, is `LA`): what a DACL read as text is compared to.
+    #[cfg(any(test, all(feature = "testing", feature = "kit")))]
     pub(crate) fn private_text(inherit: &str) -> io::Result<String> {
         // SAFETY: the descriptor of a `Private` alive for the call.
         unsafe { dacl_text(Private::with(inherit)?.descriptor()) }
