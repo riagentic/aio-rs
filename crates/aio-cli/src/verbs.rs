@@ -1044,7 +1044,19 @@ const GROUPS: &[(&str, &str, &[&str])] = &[
     (
         "Its window",
         "click type screenshot page DOM javascript profile",
-        &["surface", "trigger", "expect-ui", "shot", "eval", "reload", "cpu", "components", "preview", "clients", "where"],
+        &[
+            "surface",
+            "trigger",
+            "expect-ui",
+            "shot",
+            "eval",
+            "reload",
+            "cpu",
+            "components",
+            "preview",
+            "clients",
+            "where",
+        ],
     ),
     (
         "Debug it",

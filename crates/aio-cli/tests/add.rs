@@ -117,7 +117,7 @@ fn an_added_cell_and_server_functions_build_and_pass_their_tests() {
                r.run(added_core::tools::LIST, ()).await.ok()\n}\n";
     std::fs::write(app.join("pages/more/src/lib.rs"), more + run).unwrap();
     // The app's view shows both (each reading the cell).
-    let main = "        main { class: \"container\",\n";
+    let main = "        main { class: \"container\", style: \"max-width:40rem\",\n";
     let text = get("src/lib.rs");
     assert!(text.contains(main), "{text}");
     let shown = format!("{main}            start::Start {{}}\n            more::More {{}}\n");

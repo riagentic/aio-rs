@@ -97,10 +97,9 @@ pub fn App() -> View {
             el.run(&js);
         }
     });
-    let theme = aio::theme!();
     rsx! {
-        style { {aio::use_css!(aio::ui::scheme(), &theme; "assets/style.css")} }
-        main { class: "container",
+        style { {aio::use_css!("assets/style.css")} }
+        main { class: "container", style: "max-width:40rem",
             h1 { "Canvas" }
             canvas { "data-t": "canvas", width: "{width}", height: "{height}", style: "width:100%",
                 onmounted: move |e| *canvas.write() = Some(e.data()) }

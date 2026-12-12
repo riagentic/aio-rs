@@ -86,7 +86,6 @@ pub fn App() -> View {
     use_live();
     let items = part(|t| &t.items);
     let text = signal(String::new);
-    let theme = aio::theme!();
     let add = move |e: FormEvent| {
         e.prevent_default();
         if act!(add(text.get())).is_some() {
@@ -95,7 +94,7 @@ pub fn App() -> View {
     };
     let left = move || items.with(|i| i.iter().filter(|t| !t.done).count());
     rsx! {
-        style { {aio::use_css!(aio::ui::scheme(), &theme; "assets/style.css")} }
+        style { {aio::use_css!("assets/style.css")} }
         main { class: "container", style: "max-width:36rem",
             h1 { "todos" }
             form { class: "row", onsubmit: add,

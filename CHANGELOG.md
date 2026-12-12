@@ -279,6 +279,8 @@ version may break things.
 - A release web page whose Rust panicked shows a plain "Something went
   wrong" bar with a Reload button, where it showed a dead page
   (`window.__aioCrashed` replaces it).
+- `aio::use_css!("assets/style.css")`: the page's CSS by convention, the
+  scheme and aio's CSS taken from `[ui]` in `aio.toml`.
 - `e.prevent_default()` works where the page waits for the handler: a
   `keydown` in a desktop window (answered within 50 ms) and every event of
   a web build. `data-aio-prevent` stays for the rest; a dev build says once
@@ -287,6 +289,13 @@ version may break things.
 
 ### Changed
 
+- New apps (`ax create`) take `[ui] theme = "auto"` and the short
+  `style { {aio::use_css!("assets/style.css")} }`: aio's look for plain
+  elements while `assets/style.css` holds no rule, then only the tokens and
+  the kit's controls, so an app's own CSS never meets a look it did not
+  ask for (aio's `theme: "auto"`). Existing apps keep what they have
+  (`theme = "full"` and the longer `use_css!` form work as before); to
+  move one, set `theme = "auto"` and use the short form.
 - A hot reload (`ax dev`, a markup edit or a patch) keeps the page's nodes
   where the new view's are alike, as aio's does: focus, scroll, typed text,
   a mounted island and a `<Browser>`'s `<webview>` survive a view edit.

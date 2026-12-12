@@ -1,4 +1,5 @@
-/* The app's styles: while ax dev runs, a saved edit shows at once, no compile. */
-main {
-  max-width: 40rem;
-}
+/* The app's styles: while ax dev runs, a saved edit shows at once, no compile.
+   With `[ui] theme = "auto"` (aio.toml) aio styles plain elements (buttons,
+   inputs, tables, type) while this file holds no rule. Your first rule here
+   takes the stage: that look steps aside, and the --aio-* tokens and the
+   kit's controls stay. `theme = "full"` keeps the look under your rules. */

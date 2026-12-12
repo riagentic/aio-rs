@@ -2335,6 +2335,29 @@ fn the_templates_theme_is_what_ui_in_aio_toml_asks() {
     assert_eq!(aio::theme!("tests/fixtures/ui-tokens.toml"), theme_css(theme::hue("plain")), "the kit's alone");
 }
 
+/// `aio::use_css!("file.css")` (the template's) takes aio's CSS from
+/// `[ui]` too, and under `theme = "auto"` looks at the files: the look is
+/// whole while they hold no rule, and steps aside once they do.
+#[test]
+fn the_convention_form_of_use_css_steps_the_look_aside_for_the_apps_rules() {
+    let rule = |css: &str| vec![css.to_string()];
+    let (head, look, auto): (&str, &str, bool) = aio::__theme_parts!("tests/fixtures/ui-auto.toml");
+    assert!(auto && look == theme::LOOK && head.contains("--aio-hue"), "auto: the look, for now");
+    let whole = theme::before(head, look, auto, &rule(include_str!("fixtures/no-rule.css")));
+    let ui = aio::config::Ui { theme: aio::config::Look::Auto, ..Default::default() };
+    assert_eq!(whole, theme::sheet(&ui, "plain", false), "no rule yet: as a page that ships no CSS");
+    let aside = theme::before(head, look, auto, &rule("main { max-width: 40rem }"));
+    assert_eq!(aside, theme_css(theme::hue("plain")), "a rule: the tokens and the kit alone");
+    let (_, look, auto): (&str, &str, bool) = aio::__theme_parts!("tests/fixtures/every.toml");
+    assert!(!auto && !look.is_empty(), "full: the look stays under the app's rules");
+    let (head, look, auto): (&str, &str, bool) = aio::__theme_parts!("tests/fixtures/ui-tokens.toml");
+    assert!(!head.is_empty() && look.is_empty() && !auto, "tokens: never the look");
+    // The macro itself, in a crate with no aio.toml: its name's hue, the kit, then the file.
+    let page = aio::use_css!("tests/fixtures/no-rule.css");
+    assert!(page.contains(".aio-btn") && page.contains("The app has no rule yet"), "{page}");
+    assert!(page.find(".aio-btn") < page.find("The app has no rule yet"), "aio's first, then the app's");
+}
+
 #[test]
 fn the_kit_stylesheet_is_the_theme_and_every_component_class() {
     for class in [

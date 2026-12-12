@@ -33,14 +33,15 @@ aio::client!(Counter, counter);
 pub fn App() -> View {
     use_live();
     let n = part(|c| &c.count);
-    let theme = aio::theme!();
     rsx! {
-        style { {aio::use_css!(aio::ui::scheme(), &theme; "assets/style.css")} }
-        main { class: "container",
+        style { {aio::use_css!("assets/style.css")} }
+        main { class: "container", style: "max-width:40rem",
             h1 { "data-t": "count", "{n}" }
-            button { class: aio::ui::btn("primary"), onclick: move |_| act!(add(1)), "Add" }
-            button { class: aio::ui::btn("ghost"), onclick: move |_| act!(add(-1)), "Subtract" }
-            button { class: aio::ui::btn("ghost"), disabled: n.get() == 0, onclick: move |_| act!(reset()), "Reset" }
+            div { style: "display:flex; gap:.5rem",
+                button { class: aio::ui::btn("primary"), onclick: move |_| act!(add(1)), "Add" }
+                button { class: aio::ui::btn("ghost"), onclick: move |_| act!(add(-1)), "Subtract" }
+                button { class: aio::ui::btn("ghost"), disabled: n.get() == 0, onclick: move |_| act!(reset()), "Reset" }
+            }
         }
     }
 }

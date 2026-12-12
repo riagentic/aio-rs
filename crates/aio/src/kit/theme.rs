@@ -102,11 +102,50 @@ pub fn made(head: &str, look: &str) -> String {
     closed(head) + "\n" + &look + super::kit_css()
 }
 
+/// What `aio::use_css!("assets/style.css")` puts before the app's `sheets`
+/// (their text now: under `ax dev`, as saved), from `[ui]` as the app was
+/// built: the tokens of `head` with the kit's controls, and `look`. With
+/// `auto` (`theme = "auto"`) the look is there while the sheets hold no
+/// rule, and steps aside once they do: the app then styles every plain
+/// element itself, as it would with no framework. No `head`: nothing
+/// (`theme = "none"`).
+#[doc(hidden)]
+pub fn before(head: &str, look: &str, auto: bool, sheets: &[String]) -> String {
+    match head.is_empty() {
+        true => String::new(),
+        false => made(head, if auto && sheets.iter().any(|s| has_rule(s)) { "" } else { look }),
+    }
+}
+
+/// Does stylesheet `css` hold anything but comments and space?
+fn has_rule(mut css: &str) -> bool {
+    loop {
+        css = css.trim_start();
+        match css.strip_prefix("/*") {
+            Some(rest) => css = rest.split_once("*/").map_or("", |(_, after)| after),
+            None => return !css.is_empty(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::config::{Look, Ui};
     use aio_config::colors::{Hsl, contrast, luminance, oklab_mix_luminance};
+
+    #[test]
+    fn an_auto_look_steps_aside_once_the_apps_sheets_hold_a_rule() {
+        let s = |css: &str| vec![css.to_string()];
+        let (head, look) = ("--aio-bg:#fff", "LOOK{}");
+        let with = |auto, css: &str| before(head, look, auto, &s(css)).contains("LOOK{}");
+        assert!(with(true, "") && with(true, " /* notes */\n/* more */ "), "no rule yet: the whole look");
+        assert!(!with(true, "/* mine */ main { max-width: 40rem }"), "a rule: the app's stage");
+        assert!(with(true, "/* unclosed"), "a comment never closed holds no rule");
+        assert!(with(false, "main{}"), "theme = \"full\": the look stays under the app's sheet");
+        assert!(before(head, "", false, &s("")).contains(head), "tokens and the kit either way");
+        assert_eq!(before("", look, true, &s("")), "", "theme = \"none\": nothing");
+    }
 
     /// The browser's tokens tail: the same rules, no comments.
     #[test]

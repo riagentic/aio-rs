@@ -177,6 +177,8 @@ macro_rules! __span_ms {
 pub use aio_config_macro::hue;
 #[doc(hidden)]
 pub use aio_config_macro::theme as __theme_lit;
+#[doc(hidden)]
+pub use aio_config_macro::theme_parts as __theme_parts;
 
 /// The aio CSS a page takes before its own stylesheets, as `[ui]` in its
 /// `aio.toml` asks as it builds (`theme`, `hue`, `neutral`, `layout`; see

@@ -461,8 +461,31 @@ pub fn follow_sheets(sheets: &'static [Sheet]) {
 /// `ax dev` a saved file is re-read and redrawn within 0.05 s, no compile.
 /// Unlike CSS kept in `use_hook` (made once, so stale after an edit), it is
 /// made again on every render.
+///
+/// By convention, with the files alone: `style { {aio::use_css!("assets/style.css")} }`
+/// takes the scheme from `[ui] scheme` and aio's CSS from `[ui] theme` in
+/// `aio.toml`, first. Under `theme = "auto"` (the default) that is the
+/// whole look while the files hold no rule, and only the tokens and the
+/// kit's controls once they do: the app's stylesheet then owns every plain
+/// element. The longer form above stays for an app that picks its own.
 #[macro_export]
 macro_rules! use_css {
+    ($($path:literal),+ $(,)?) => {{
+        const SHEETS: &[$crate::ui::Sheet] = &[$((
+            if $crate::ui::LIVE_SHEETS { concat!(env!("CARGO_MANIFEST_DIR"), "/", $path) } else { $path },
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/", $path)),
+        )),+];
+        $crate::ui::follow_sheets(SHEETS);
+        let texts = $crate::ui::sheet_texts(SHEETS);
+        let (head, look, auto): (&str, &str, bool) = {
+            #[allow(unused_imports)]
+            use $crate as aio;
+            $crate::__theme_parts!()
+        };
+        let theme = $crate::kit::theme::before(head, look, auto, &texts);
+        let sheets = ::std::iter::once(theme.as_str()).chain(texts.iter().map(String::as_str));
+        $crate::ui::page_css(&sheets.collect::<Vec<&str>>(), $crate::ui::scheme())
+    }};
     ($dark:expr $(, $made:expr)*; $($path:literal),+ $(,)?) => {{
         // Only `ax dev` reads a file: elsewhere the build machine's path stays out of it.
         const SHEETS: &[$crate::ui::Sheet] = &[$((

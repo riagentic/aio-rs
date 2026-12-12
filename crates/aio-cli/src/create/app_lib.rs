@@ -32,15 +32,13 @@ aio::client!(Counter, counter);
 pub fn App() -> View {
     use_live();
     let n = part(|c| &c.count);
-    // aio's CSS as `[ui]` in aio.toml asks: the kit's theme in the app's one
-    // hue (its icon's and splash's too), and the look while `theme = "full"`.
-    let theme = aio::theme!();
     rsx! {
-        // Light or dark as `[ui] scheme` says (the OS's, as it changes, by
-        // default; `false`/`true` fix one). First aio's (what `aio::ui::btn`
-        // and the kit's components are drawn with), then yours.
-        style { {aio::use_css!(aio::ui::scheme(), &theme; "assets/style.css")} }
-        main { class: "container",
+        // The page's CSS, as `[ui]` in aio.toml asks: aio's first (the tokens in
+        // the app's one hue, the kit's controls, and under `theme = "auto"` a
+        // finished look for plain elements while assets/style.css holds no
+        // rule), then yours. Light or dark as `[ui] scheme` says (the OS's).
+        style { {aio::use_css!("assets/style.css")} }
+        main { class: "container", style: "max-width:40rem",
             h1 { "data-t": "count", "{n}" }
             controls::Controls {}
         }
@@ -59,9 +57,11 @@ mod controls {
     pub fn Controls() -> View {
         let n = part(|c| &c.count);
         rsx! {
-            button { class: aio::ui::btn("primary"), onclick: move |_| act!(add(1)), "Add" }
-            button { class: aio::ui::btn("ghost"), onclick: move |_| act!(add(-1)), "Subtract" }
-            button { class: aio::ui::btn("ghost"), disabled: n.get() == 0, onclick: move |_| act!(reset()), "Reset" }
+            div { style: "display:flex; gap:.5rem",
+                button { class: aio::ui::btn("primary"), onclick: move |_| act!(add(1)), "Add" }
+                button { class: aio::ui::btn("ghost"), onclick: move |_| act!(add(-1)), "Subtract" }
+                button { class: aio::ui::btn("ghost"), disabled: n.get() == 0, onclick: move |_| act!(reset()), "Reset" }
+            }
         }
     }
 }

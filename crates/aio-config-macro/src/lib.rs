@@ -167,6 +167,41 @@ pub fn theme(input: TokenStream) -> TokenStream {
     made.unwrap_or_else(|e| e.to_compile_error()).into()
 }
 
+/// `aio::use_css!("assets/style.css")`'s theme, as `[ui]` in the nearest
+/// `aio.toml` asks: `(tokens, look, auto)`. No tokens: `theme = "none"`.
+/// `auto`: the look steps aside once the app's sheets hold a rule
+/// (`aio::kit::theme::before` decides, with the sheets as they are).
+#[proc_macro]
+pub fn theme_parts(input: TokenStream) -> TokenStream {
+    use aio_config::config::{Look, Neutral};
+    let made = asked(input).and_then(|asked| {
+        let dir = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default());
+        if asked.is_none() && aio_config::config::find(&dir).is_none() {
+            let hue = aio_config::icon::hue(&std::env::var("CARGO_PKG_NAME").unwrap_or_default());
+            let head = aio_config::colors::tokens(hue, false);
+            return Ok(quote::quote!((#head, "", false)));
+        }
+        let (file, c) = parsed(&dir, asked.as_deref()).map_err(error)?;
+        let file = file.to_string_lossy().into_owned();
+        let head = aio_config::colors::tokens(c.hue(), c.ui.neutral == Neutral::Soft);
+        let look = match c.ui.layout {
+            true => quote::quote!(aio::kit::theme::LOOK),
+            false => quote::quote!(aio::kit::theme::LOOK_BARE),
+        };
+        let parts = match c.ui.theme {
+            Look::None => quote::quote!(("", "", false)),
+            Look::Tokens => quote::quote!((#head, "", false)),
+            Look::Auto => quote::quote!((#head, #look, true)),
+            Look::Full => quote::quote!((#head, #look, false)),
+        };
+        Ok(quote::quote!({
+            const _: &str = include_str!(#file);
+            #parts
+        }))
+    });
+    made.unwrap_or_else(|e| e.to_compile_error()).into()
+}
+
 fn error(e: impl std::fmt::Display) -> syn::Error {
     syn::Error::new(Span::call_site(), e)
 }

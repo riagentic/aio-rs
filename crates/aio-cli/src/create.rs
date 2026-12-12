@@ -841,7 +841,7 @@ network = [{network}]            # hosts aio may reach besides this machine: "ap
             _ => "",
         },
         look = if views {
-            "\n[ui]\ntheme = \"full\"          # aio::theme!(): plain elements styled too; \"tokens\": the kit's alone (a port's own CSS)\n"
+            "\n[ui]\ntheme = \"auto\"          # aio's look for plain elements until assets/style.css holds a rule; \"full\": always; \"tokens\": never\n"
         } else {
             ""
         }
@@ -1146,11 +1146,18 @@ mod tests {
             let cfg = aio::config::Config::parse(get("aio.toml")).unwrap_or_else(|e| panic!("{t}: {e}"));
             assert_eq!((cfg.app.id.as_str(), cfg.app.name.as_str()), ("my-tool", "my-tool"));
             assert_eq!(cfg.app.maintainer, None, "no one's email in a file the repo shares: ax build --deb asks");
-            let look = match WINDOWS.contains(t) || *t == "server-app" {
-                true => aio::config::Look::Full,
-                false => aio::config::Look::Auto,
-            };
-            assert_eq!(cfg.ui.theme, look, "{t}: a window's look is aio.toml's to change (aio::theme!())");
+            assert_eq!(cfg.ui.theme, aio::config::Look::Auto, "{t}: the look steps aside for the app's own CSS");
+            if WINDOWS.contains(t) || *t == "server-app" {
+                assert!(get("aio.toml").contains("theme = \"auto\""), "{t}: a window's look is aio.toml's to change");
+                assert!(get("src/lib.rs").contains(r#"style { {aio::use_css!("assets/style.css")} }"#), "{t}");
+                let css = get("assets/style.css");
+                assert!(
+                    css.trim_start().starts_with("/*")
+                        && css.trim_end().ends_with("*/")
+                        && css.matches("*/").count() == 1,
+                    "{t}: no rule yet, so the look is whole"
+                );
+            }
             assert!(get("aio.toml").contains("# maintainer = \"Name <email>\""), "where to set it");
             let git = format!(r#"git = "https://github.com/riagentic/aio-rs", tag = "{tag}""#);
             assert!(get("Cargo.toml").contains(&format!(r#"aio = {{ package = "aio-rs", {git}"#)), "a release");
