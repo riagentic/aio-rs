@@ -14,13 +14,17 @@ ax agent ui           # one section in full
 ax agent --json       # the same, addressable
 ```
 
+The guide itself is one command away, offline, as written for the app's
+aio-rs: `ax docs <your words>` prints the section that answers them,
+`ax docs` the [index by question](questions.md) ([ax docs](clients/ax.md#ax-docs)).
+
 The sections: `rules`, `model`, `test`, `debug`, `ship`, `new`, `cell`,
 `ui`, `sync`, `data`, `api`, `cli`, `pitfalls` (`ax agent --list` says
 which are deep, shown only with `--max` or by name).
 
 Every app `ax create` makes has an `AGENTS.md` (and a `CLAUDE.md` that
-imports it): the rules and the loop below, inline, then the brief and this
-guide by URL (no path of the machine it was made on).
+imports it): the rules and the loop below, inline, then the brief, `ax
+docs` and this guide by URL (no path of the machine it was made on).
 
 ## The rules
 
@@ -43,7 +47,7 @@ guide by URL (no path of the machine it was made on).
 
 | Step | Verbs |
 |---|---|
-| understand | `ax agent`, `cargo doc -p aio-rs --no-deps` (read the files, never `--open`) |
+| understand | `ax agent`, `ax docs <your words>`, `cargo doc -p aio-rs --no-deps` (read the files, never `--open`) |
 | run | `ax dev <app> --detach` (`ax start <app>`: the release build), then `ax wait <app> --idle` before driving its window (its page is up at start; what it mounts later, an island, may not be) |
 | look | `ax state`, `ax events`, `ax surface`, `ax shot`, `ax logs` |
 | act | `ax call`, `ax trigger` |

@@ -21,6 +21,8 @@ show the label, hint and error, and wire `for`, `aria-describedby`,
 
 ## A whole form
 
+<!-- ask: build a form that checks what is typed -->
+
 ```rust,no_run
 use aio::kit::{Button, Field, Input, Problems, Variant, use_form};
 use aio::ui::prelude::*;

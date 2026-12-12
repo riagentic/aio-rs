@@ -77,6 +77,8 @@ with `AIORT_DIALOG=none`. The log has the same line (`Error: …`).
 
 ## Health
 
+<!-- ask: check an app's health from outside -->
+
 Every 10 s the app writes `data/health.json` (owner-only, replaced whole,
 never flushed to disk: a status lost to a power cut is harmless):
 
@@ -250,6 +252,8 @@ it to a `#[table]`), a cache with no eviction, a `#[ttl]` method's answers
 (at most 5000 per cell).
 
 ## Vitals
+
+<!-- ask: find what makes the window stutter -->
 
 How far behind each layer is, graded against `[vitals]`:
 

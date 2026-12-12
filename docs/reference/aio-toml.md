@@ -1,5 +1,7 @@
 # aio.toml reference
 
+<!-- ask: look up a key of aio.toml -->
+
 `aio.toml` is an app's one config file, beside its `Cargo.toml`. This
 page is every section and key: its type, default, the values it takes,
 what it does, and what goes wrong. The last part maps every option of

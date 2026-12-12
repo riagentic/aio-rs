@@ -13,6 +13,10 @@ New here? Read in this order: [setup](basics/setup.md) →
 [quickstart](basics/quickstart.md) → [tutorial](basics/tutorial.md) →
 [concepts](basics/concepts.md), then the guide for what you build.
 
+Looking for one thing? [The guide, by question](questions.md), or
+`ax docs <your words>`: the section that answers, offline, for the
+aio-rs your app builds on.
+
 ## 1. Get started
 
 - [When to use aio-rs, and when not](basics/when.md): read first. Window and state yes; SEO, CDN, edge no; pin the tag; what is experimental.
@@ -132,6 +136,7 @@ counterpart of.
 
 ## 5. Help
 
+- [The guide, by question](questions.md): "I want to …" and the section that says how.
 - [FAQ and pitfalls](basics/faq.md): questions people ask, mistakes people make.
 - [Troubleshooting](debugging/troubleshooting.md): symptom, cause and fix, per OS.
 - `ax setup --check` names each missing tool and the command that gets it; `ax doctor <app>` checks a running app against its code.

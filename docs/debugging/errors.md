@@ -21,6 +21,8 @@ app, reproduce, fix) see [debugging](README.md); for symptoms by OS see
 
 ## Refusals
 
+<!-- ask: know what an error code means -->
+
 A method that can fail returns `aio::Result`, and fails by refusing:
 `ensure!(cond, "…")` or `reject!("…")`. A refusal is an
 `aio::Rejected`:

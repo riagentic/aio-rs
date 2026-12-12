@@ -14,6 +14,8 @@ runtime folder). `TestUi` needs the `kit` feature, which an app made by
 
 ## A first test
 
+<!-- ask: test the window: click, type, read -->
+
 ```rust,no_run
 use aio::act;
 use aio::testing::TestUi;
@@ -130,6 +132,8 @@ person can't read (`aio: text a person can't read: …`); assert on
 `ui.contrast()` to make it a failure.
 
 ## Finding elements
+
+<!-- ask: name an element for a test -->
 
 Every method takes `t`, which names exactly one showing element:
 
@@ -356,6 +360,8 @@ The same lines are what `ax surface <app>` prints for a running window,
 and what a failure prints as the screen.
 
 ## Waiting
+
+<!-- ask: wait in a test without sleeping -->
 
 The views run when the test acts or waits, never behind its back.
 

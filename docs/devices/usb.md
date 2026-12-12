@@ -1,5 +1,7 @@
 # USB devices
 
+<!-- ask: talk to a USB device -->
+
 `aio::hw` (feature `usb`) lets the app's own code talk to a USB device: a
 hardware key, a lab instrument, a board to flash, a data logger. It lists
 the devices plugged in, watches them come and go, opens one, claims an

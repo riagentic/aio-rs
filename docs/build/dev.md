@@ -8,6 +8,8 @@ ship: [build](README.md).
 
 ## The loop
 
+<!-- ask: see an edit in the running app at once -->
+
 ```sh
 ax dev notes                     # build, run; edits reach it live
 ```
@@ -269,6 +271,8 @@ app); `AIORT_GPU=software` or `hardware` decides, and the boot report's
 
 ## Data the page takes while it runs
 
+<!-- ask: run a command when a file is saved, or serve a fresh file to the page -->
+
 A large island has numbers and files an edit should show at once, with no
 build and the running state kept: a game's tables, a shader, a scene.
 
@@ -472,7 +476,7 @@ the web build's. The library's `Cargo.toml` takes `aio` with `features =
 | stylesheets | `aio::use_css!(dark; "assets/style.css")`: built into the binary in a release, read from disk (and live) in a debug build |
 | images, fonts, data the app ships | `include_bytes!` / `include_str!`: in the binary, on every target |
 | an image on the user's disk, in the desktop window | `aio::ui::local_file_url("/abs/path.png")`: the window serves image and media files only, from `aio://app/file/…`, never a network share (`\\host\share`) or device path; `file://` is blocked |
-| a folder a served app hands out | `[server] dirs` (behind the key) or `[server] public_dirs` ([aio.toml](../reference/aio-toml.md#serverdirs-serverpublicdirs)) |
+| a folder a served app hands out | `[server] dirs` (behind the key) or `[server] public_dirs` ([aio.toml](../reference/aio-toml.md#serverdirs-serverpublic_dirs)) |
 | files the user saves | `aio_shell::page::save` (a page's own download is never saved behind the app's back) |
 
 ```rust

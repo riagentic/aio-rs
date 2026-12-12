@@ -1,5 +1,7 @@
 # Environment variables
 
+<!-- ask: look up an environment variable -->
+
 Every variable an aio-rs app, `aio-rs-shell` or `ax` reads, in one table per
 use. aio-rs's own start `AIORT_`; the `AIO_` ones are shared with aio (the
 Deno-based framework) or name a build tool's secret. Anything not listed here

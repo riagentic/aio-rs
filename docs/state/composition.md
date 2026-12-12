@@ -16,6 +16,8 @@ as a test of aio-rs.
 
 ## Observe: react to another cell
 
+<!-- ask: react when another cell changes -->
+
 `b.listens_to(&a, "method", |b, event| ..)` runs the closure on each
 call of `a.method`, inside its commit (aio's `listensTo`). `a` never knows who
 listens. The closure gets `b`'s handle, made as the caller of `a`'s call,

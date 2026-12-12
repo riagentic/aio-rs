@@ -18,6 +18,8 @@ compile. Feature `kit`.
 
 ## The page's CSS
 
+<!-- ask: style the app with my own CSS -->
+
 ```rust,ignore
 // ax create's template (src/lib.rs), compiled by ax's own tests:
 style { {aio::use_css!("assets/style.css")} }
@@ -239,6 +241,8 @@ build says so once in the log.
 
 ## Dark mode
 
+<!-- ask: follow dark mode, or fix light or dark -->
+
 By default the page follows the OS, as it changes (aio's automatic dark
 mode): `[ui] scheme = "system"` in `aio.toml`, what `aio::ui::scheme()`
 gives the template. The sheets stay as written, so every
@@ -356,6 +360,8 @@ living version, which moves when aio-rs's look does. Pass it first instead of `t
 `--force` writes over an adopted file.
 
 ## A CSS toolchain: `[build] css`
+
+<!-- ask: use Tailwind or Sass -->
 
 ```toml
 [app]

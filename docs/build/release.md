@@ -22,6 +22,8 @@ before comes back with its data ([the way back](#install-and-the-way-back)).
 
 ## The short version
 
+<!-- ask: publish a release and update installed apps -->
+
 ```sh
 ax keygen notes                   # once: the signing key, and the aio.toml lines to add
 ax release notes --channel stable --notes "Faster lists"

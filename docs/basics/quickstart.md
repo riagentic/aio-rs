@@ -1,5 +1,7 @@
 # Quickstart
 
+<!-- ask: build my first app -->
+
 From nothing to a running, tested and packaged app in five commands.
 
 ```sh

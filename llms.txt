@@ -1,0 +1,136 @@
+# aio-rs
+
+> A Rust framework for apps whose state is cells with an event log: every change is saved, replayable,
+> inspectable and synced. One codebase runs as a desktop window, in a browser, on Android, as a server
+> or as a command-line tool. Its command is `ax`.
+
+This is aio-rs 0.6.6's guide. Every Rust example in it compiles. With `ax` installed, `ax agent` prints
+the brief for coding agents and `ax docs <words>` finds a section of this guide offline.
+
+- [The guide, by question](docs/questions.md): what you want to do, and where it says how.
+
+## Get started
+
+- [When to use aio-rs, and when not](docs/basics/when.md): read first. Window and state yes; SEO, CDN, edge no; pin the tag; what is experimental.
+- [Why aio-rs, not plain Rust](docs/basics/why.md): what it gives over a UI crate, SQLite and sync by hand, and when not to use it.
+- [Install and set up](docs/basics/setup.md): what each OS needs, installing `ax` prebuilt or from source, `ax setup`, uninstalling.
+- [Quickstart](docs/basics/quickstart.md): from nothing to a running, tested, packaged app; what the template is made of.
+- [Tutorial](docs/basics/tutorial.md): a todo app built step by step: cell, invariant, tests, schedule, window, shipping.
+- [Concepts](docs/basics/concepts.md): cells, methods, effects, views, the log, doors, the crates.
+- [Architecture](docs/basics/architecture.md): how an app is put together, where each part of its code runs, the shapes an app can take.
+- [Project layout, `aio.toml` and features](docs/basics/project.md): the files of an app, its launcher, its Cargo features.
+- [Cookbook](docs/basics/cookbook.md): short, complete recipes for common tasks.
+- [Versions and stability](docs/basics/versioning.md): what aio-rs 0.x promises, how an app's versions are numbered.
+
+## State
+
+- [Cells and methods](docs/state/cells.md): a cell, its flags, derived values, invariants, state machines, the gate.
+- [Methods in depth](docs/state/methods.md): arguments, results and refusals, `cx`, atomic calls, transactional work across cells.
+- [Lifecycle](docs/state/lifecycle.md): start, stop, enable, disable, the breaker, shutdown, owned resources.
+- [Composition](docs/state/composition.md): many cells in one app, dependencies between them, shared types.
+- [Effects, async methods and notifications](docs/state/effects.md): effects and their modes, retries, async methods, telling people, reactions.
+- [Live data](docs/state/live-data.md): where fast-changing data goes: `LiveValue`, a cell that is never saved, `log_changes`, background tasks.
+- [Schedules, real-time and heavy work](docs/state/scheduling.md): `#[every]`, `#[cron]`, timers, real-time updates, work off the cell's thread.
+- [Sync, clients and access](docs/state/sync.md): servers and copies, offline, `#[client]` rules, server functions, routes, pairing, discovery, peers.
+- [Visibility and contexts](docs/state/visibility.md): what each viewer sees (`visible`), per-user views, contexts a method runs in.
+- [Plugins and other apps](docs/state/plugins.md): plugins, calling other aio-rs and aio apps.
+
+## Data
+
+- [Persistence](docs/persistence/README.md): the store and its log, coalesced writes, durability, migrations.
+- [Files, backups and restore](docs/persistence/files.md): where an app's files live, profiles and instances, backups.
+- [Tables, SQL and blobs](docs/persistence/sql.md): `#[table]` fields, raw SQL, live queries, blobs, big data.
+- [Offline and merging](docs/persistence/offline.md): working offline, merging edits, what travels on the wire (patches).
+
+## UI
+
+- [Views](docs/ui/views.md): `client!`, `part`, `act!`, components, local state, the page, the window.
+- [The UI kit](docs/ui/kit.md): controls, keys, long lists, dialogs and toasts.
+- [Forms](docs/ui/forms.md): fields, validation, submitting, errors.
+- [Routing](docs/ui/routing.md): `routes!`, `router!`, nested routes, deep links, Back.
+- [Theming and styles](docs/ui/theming.md): CSS and live CSS, the hue, tokens, dark mode, a CSS toolchain.
+- [Motion and animation](docs/ui/animation.md): transitions, springs, moving rows.
+- [Islands and advanced views](docs/ui/islands.md): other sites and foreign widgets in a view, portals, advanced patterns.
+- [Charts, heat maps and drawing](docs/ui/drawing.md): `Chart`, `Heatmap`, `Canvas` with a draw-list made in Rust.
+- [Translations, dates and numbers](docs/ui/i18n.md): a message catalog and `tr!`, plurals, the language signal, `aio::date`.
+- [Performance](docs/performance.md): fine-grained reads, coalesced writes, memoizing, windowed lists; measuring.
+
+## Testing
+
+- [Testing](docs/testing/README.md): which harness for what, the sandbox every test runs in, test lanes.
+- [Testing cells](docs/testing/cells.md): `TestCells`, refusals, fuzzing, time, effects.
+- [Testing views](docs/testing/ui.md): `TestUi`: the real views headless, clicks, keys, text, canvas.
+- [Cassettes](docs/testing/cassettes.md): recording and replaying I/O.
+- [Servers, sync and many apps](docs/testing/multi-app.md): `TestServer`, sync simulation, tests close to production.
+- [Lint and proving the tests](docs/testing/lint.md): `ax lint`, what it catches, tests that test something.
+- [Proving the tests](docs/testing/proving.md): the mutation ledger, breaks in the source and in a built `.deb`.
+- [Real machines](docs/testing/labs.md): `ax lab`: the app on a real Windows, macOS or Linux desktop.
+
+## Debugging
+
+- [Debugging](docs/debugging/README.md): from an error to a fix: the running app, logs, reports, health.
+- [Errors](docs/debugging/errors.md): every refusal and error code, what it means, what to do.
+- [Time travel and replay](docs/debugging/time-travel.md): `ax timetravel`, `ax replay`, stepping through the log.
+- [Production and vitals](docs/debugging/production.md): health, vitals, memory, budgets, a production checklist.
+- [Feedback and problem reports](docs/debugging/feedback.md): what a person sends, what a report holds.
+
+## Security
+
+- [Accounts, keys and security](docs/auth/README.md): the key, accounts, TOTP, OIDC, TLS, security headers, capabilities.
+- [Secrets and observability](docs/auth/secrets.md): secrets in state and files, redaction, what logs never hold.
+- [The OS's secret store](docs/auth/keychain.md): `aio::secrets`: a key or token kept by the Keychain, the Secret Service, DPAPI or Android's Keystore.
+
+## Devices
+
+- [USB devices](docs/devices/usb.md): `aio::hw`: list, watch and open USB devices, bulk, interrupt and control transfers; fake devices in tests.
+
+## Shipping
+
+- [Develop, build and install](docs/build/README.md): `ax dev`, `ax build`, installing.
+- [Development mode](docs/build/dev.md): hot-patching, live CSS, displays, running from source, imports.
+- [Targets](docs/build/targets.md): desktop, web, Android, a service, a command-line tool, and how they differ.
+- [Release and update](docs/build/release.md): keys, `ax release`, channels, delta updates, the data gate, rollback, signing.
+- [CI for an app](docs/build/ci.md): the GitHub workflow, what to run, a release check list.
+- [Scale and benchmarks](docs/build/scaling.md): how far one app goes, limits, measured numbers.
+
+## Clients and tools
+
+- [Command-line apps](docs/clients/cli-apps.md): `aio::cli`: arguments, prompts, progress.
+- [The desktop window](docs/clients/desktop.md): the shared Electron runtime, the window, keys, tray, notifications, programs it runs.
+- [In a browser](docs/clients/web.md): the web build, a browser tab, embedded web views.
+- [Transports and streams](docs/clients/transports.md): how clients reach the app: sockets, IPC, HTTP, binary data.
+- [Other view libraries: the JS client](docs/clients/js.md): React, Solid, Svelte, Vue or plain DOM on an app's cells; `ax tsgen` types.
+
+## Examples
+
+- [Examples](docs/examples/README.md): whole apps, each built and tested.
+- [A dashboard](docs/examples/dashboard.md): live data, charts, a server.
+- [A checkout workflow](docs/examples/workflow.md): a state machine, async steps, refusals.
+- [A CLI and a service](docs/examples/cli-service.md): a command-line tool talking to a headless service.
+- [A desktop app](docs/examples/desktop-app.md): a window app with menus, files and updates.
+- [A folder scanner](docs/examples/disk.md): long-running work, cancelled or superseded, never a stale write.
+- [Integrations](docs/examples/integrations.md): calling outside services: HTTP, OIDC, webhooks.
+- [A secret-holding relay](docs/examples/relay.md): a partner API's key kept on a server, its calls made for the app.
+
+## Reference
+
+- [`aio.toml` reference](docs/reference/aio-toml.md): every section and key, with its default.
+- [Environment variables](docs/reference/environment.md): every `AIORT_*` and `AIO_*` variable an app or `ax` reads.
+- [ax command reference](docs/clients/ax.md): every command and flag.
+- [API map](docs/reference/api.md): the public modules and items of each crate, with links into cargo doc.
+- [aio-rs for coding agents](docs/agents.md): `ax agent` and its rules.
+- [aio-rs next to other Rust app stacks](docs/comparison.md): one app built in each, measured.
+
+## Coming from aio
+
+- [aio and aio-rs compared](docs/aio-vs-aio-rs.md): measured, compatibility, deviations, the feature matrix.
+- [Migrating from aio to aio-rs](docs/migration/README.md): construct-by-construct tables, a worked example, a checklist.
+- [aio app data](docs/migration/data.md): the `state.db` format both read and write.
+- [aio wire formats](docs/migration/wire.md): protocol v3, pairing, discovery, peers.
+- [aio-rs 0.4 to 0.5](docs/migration/0.4-to-0.5.md): every breaking change, before and after.
+- [aio-rs 0.5 to 0.6](docs/migration/0.5-to-0.6.md): every breaking change, and what `ax pin` rewrites.
+
+## Help
+
+- [FAQ and pitfalls](docs/basics/faq.md): questions people ask, mistakes people make.
+- [Troubleshooting](docs/debugging/troubleshooting.md): symptom, cause and fix, per OS.

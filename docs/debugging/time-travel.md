@@ -1,5 +1,7 @@
 # Time travel
 
+<!-- ask: step back through what happened -->
+
 Every cell's log is its history: each call that changed the state is an
 event, numbered, kept in the store. Time travel moves a cell to the state
 after any of those events, on the running app, to answer "how did the

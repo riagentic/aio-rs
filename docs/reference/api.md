@@ -1,5 +1,7 @@
 # API map
 
+<!-- ask: find a type or function -->
+
 Every public module and item of aio-rs's crates, one line each, grouped
 by task, with the feature it needs. The full reference (every function,
 its arguments, its examples) is built from the code:

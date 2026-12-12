@@ -317,6 +317,8 @@ them: use it on the machine whose job is to prove the release.
 
 ## Desktop
 
+<!-- ask: ship a desktop app for Linux, Windows or macOS -->
+
 ```rust,ignore
 // ax create's template (app/src/main.rs), compiled by ax's own tests:
 let cfg = aio::config!();
@@ -499,6 +501,8 @@ the web build and Android (there the starting window is already its
 colour). The image is built into the app.
 
 ## Android
+
+<!-- ask: ship an Android app -->
 
 ```rust,ignore
 // ax create's template (app/src/lib.rs), compiled by ax's own tests:
@@ -752,6 +756,8 @@ build instead.
 
 ## Web
 
+<!-- ask: run the app in a browser -->
+
 ```rust,ignore
 // ax create's template (src/lib.rs), compiled by ax's own tests:
 #[cfg(target_arch = "wasm32")]
@@ -868,6 +874,8 @@ app::App, win))` (aio-shell's `web` feature).
   ([web](../clients/web.md#a-served-apps-page)).
 
 ## Service
+
+<!-- ask: run the app as a server with no window -->
 
 ```rust,ignore
 // ax create's template (app/src/main.rs, --template service), compiled by ax's own tests:

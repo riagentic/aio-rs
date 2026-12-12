@@ -93,6 +93,8 @@ assert_eq!(unknown.code, Some(Code::ActionRefused));
 
 ## Results and refusals
 
+<!-- ask: refuse a call and say why -->
+
 A method that returns `Result<T>` hands `T` to its caller: a door's typed
 method gives the value, a call by name its JSON. `ensure!(cond, "why")`
 and `reject!("why")` refuse with a reason (`format!` syntax), and `?`
@@ -199,6 +201,8 @@ assert!(h.divide(5).unwrap_err().why.contains("stopped after 3 panics"));
 Refuse with `ensure!` instead of panicking whenever the input can be bad.
 
 ## `cx`: the outside world, recorded
+
+<!-- ask: use the clock, a random value or a new id in a method -->
 
 A method does no I/O and reads no clock ([cells.md](cells.md#methods-do-no-io)).
 What it needs from outside comes through `cx: &Cx`, the first parameter
@@ -533,6 +537,8 @@ ledger); a hot cell with a big state keeps live reads (each commit
 compares the state as JSON).
 
 ## Work across cells
+
+<!-- ask: change several cells together -->
 
 aio-rs has no transaction over two cells: each cell has its own lock and
 its own log, and a call commits in one cell only. When values must change

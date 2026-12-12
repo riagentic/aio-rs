@@ -1,5 +1,7 @@
 # The OS's secret store
 
+<!-- ask: store a password or token in the OS's keychain -->
+
 `aio::secrets` (feature `secrets`) keeps a secret the app needs again (a
 session key, a provider's token, a refresh token) in the store the OS
 keeps for the user, so it is never in the app's files in the clear, its

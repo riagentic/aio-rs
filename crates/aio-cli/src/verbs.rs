@@ -752,6 +752,16 @@ link carrying the key (?token=)",
     v("feedback", "feedback [app] [--create]", "where findings about aio-rs go; one app's file (--create: make it)"),
     v("agent", "agent [section] [--list] [--min] [--max]", "the brief for agents: the rules first, then how aio-rs works"),
     v(
+        "docs",
+        "docs [page or words…] [--list]",
+        "the guide, offline, as written for the aio-rs the app here builds on
+(its checkout, else the source cargo fetched): a page (ui/islands, or
+islands), one of its sections (islands#the-script), else the section that
+best answers the words (ax docs send a stream into an island), and the
+next best; alone: the index by question; --list: the pages;
+--json: {version, dir, at, text, also}",
+    ),
+    v(
         "control",
         "control <app> [--port n]",
         "the running app's verbs over loopback HTTP, for tools that can't run
@@ -1086,7 +1096,11 @@ const GROUPS: &[(&str, &str, &[&str])] = &[
         "network device phone remote login",
         &["pair", "trust", "auth", "profile", "discover", "peer", "control"],
     ),
-    ("This machine", "tools toolchain disk", &["setup", "upgrade", "runtime", "prune", "agent", "help", "version"]),
+    (
+        "This machine",
+        "tools toolchain disk",
+        &["setup", "upgrade", "runtime", "prune", "agent", "docs", "help", "version"],
+    ),
 ];
 
 /// `ax help <word>` for a word that is no verb: the verbs whose name, usage,

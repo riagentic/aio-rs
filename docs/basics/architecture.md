@@ -52,6 +52,8 @@ methods, effects, views and the log.
 
 ## Where each part of the code runs
 
+<!-- ask: know where my code runs: the window, the server, the page -->
+
 | Code | Runs | It may | What surprises people |
 |---|---|---|---|
 | a component body (`#[component] fn`) | in the app's process (desktop, Android), or as wasm in the page (web build) | read cells (`part`, `name()`), keep local state (`signal`) | only reads made while it renders subscribe; a read in a handler doesn't |

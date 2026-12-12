@@ -250,6 +250,8 @@ and pace), and one copy dropped closes its link, not the socket.
 
 ## Binary data
 
+<!-- ask: send binary data to a client -->
+
 aio-rs's sync wire is JSON only. A sustained binary stream (screen
 frames, audio, telemetry, remote input) goes on a side channel: the cell
 carries control (who, which session, start and stop), a WebSocket route

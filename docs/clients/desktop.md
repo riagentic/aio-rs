@@ -248,6 +248,8 @@ A failed download closes it and asks Retry or Quit.
 
 ## The window's behaviour
 
+<!-- ask: set the window's size, title or behaviour -->
+
 | What | How it works |
 |---|---|
 | Title bar | the OS's, unless `Window { chrome }` (aio's `ui.chrome`) says otherwise: `Chrome::Themed` draws no OS frame and puts aio's title bar in the page (a drag region, minimize, maximize, close, a double click maximizes; its title follows `document.title`), styled by the app's CSS (`.aio-titlebar`, `.aio-titlebar-title`, `.aio-titlebar-button`, `--aio-titlebar-height`, `-bg`, `-fg`, `-hover`, `-close`, `-font`); `Chrome::None` draws no frame and no bar: the app draws its own, with `-webkit-app-region: drag` and `page::minimize`, `maximize`, `close` |
@@ -277,6 +279,8 @@ The runtime's profile lives in the app's own data (`<data>/electron/profile`),
 never in a shared Chromium profile.
 
 ## The tray
+
+<!-- ask: put the app in the tray -->
 
 Set `tray: Some(Tray { .. })` in the `Window` that `aio_shell::run` opens
 to show a tray icon:
@@ -434,6 +438,8 @@ assert!(matches!(&seen.lock().unwrap()[0], Tell::Notify { body, .. } if body == 
 
 ## Dialogs, clipboard, print
 
+<!-- ask: copy, print, or open and save a file -->
+
 `aio_shell::page` opens the system's dialogs from a view
 ([views](../ui/views.md#the-page)): `pick(&Pick { .. })` and
 `pick_many` (files of some types, or a folder), `save(&Save { .. })` (a
@@ -521,6 +527,8 @@ app's own session is refused, by any spelling. See
 [web: embedded pages](web.md#embedded-pages).
 
 ## Running a program from the app
+
+<!-- ask: run another program from the app -->
 
 A desktop app that drives another program (a converter, `git`, a backup
 tool) runs it with `aio::process` (aio's `spawn` and `runCommand`) in an

@@ -12,6 +12,8 @@ There are three ways to use code or data from outside your app:
 
 ## Plugins
 
+<!-- ask: reuse cells and routes in several apps -->
+
 A plugin is a crate whose function returns an `aio::plugin::Plugin`: its
 cells (with their schedules), routes, server functions and hooks, as one
 value the app adds in one line. It is linked by Cargo at build time:

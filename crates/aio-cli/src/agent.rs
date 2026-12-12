@@ -23,7 +23,7 @@ const SECTIONS: &[Section] = &[
         deep: false,
         min: "never kill by process match (ax stop <app>) · never take over the screen ·
 never script around ax (ax expect, ax state --watch, --json) · learn before
-editing (this, then aio-rs's docs/README.md) · check → run → test · clean up only what you made ·
+editing (this, then ax docs <your words>: the guide, offline) · check → run → test · clean up only what you made ·
 leave running what the human asked to see",
         body: "1. NEVER kill by process match. NO: pkill -f, killall. YES: ax stop <app>. If it
    fails, report it; never escalate.
@@ -37,10 +37,11 @@ leave running what the human asked to see",
    exits 0 ok, 1 failed, 2 bad usage. New cell: ax add <app> cell <n>.
    <app>: its binary, [app] id, folder name or path, from its folder or the one above.
 4. LEARN BEFORE EDITING. aio-rs is Rust (views: aio::ui), not aio's TypeScript: guessed code
-   compiles to the wrong thing or not at all. Read this, then the guide (docs/README.md
-   in aio-rs: every part with examples that compile; a port from aio:
-   docs/migration/README.md, keeping aio's optimizations: docs/performance.md), then
-   the code around.
+   compiles to the wrong thing or not at all. Read this, then the guide, offline, as
+   written for the app's aio-rs, every part with examples that compile: ax docs (the
+   index by question), ax docs <your words> (the section that answers), ax docs
+   ui/islands (a page; a port from aio: migration, keeping aio's optimizations:
+   performance), then the code around.
 5. check → run → test: cargo check, ax dev <app> --detach (in the background,
    back once it is up; ax call takes any method there), then tests that prove
    it. A bare ax dev holds the shell until it ends; ax start runs the release

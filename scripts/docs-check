@@ -11,6 +11,10 @@
   app template that ax's own tests compile: its first line says so, and
   every other line is one of the template's.
 - docs/clients/ax.md names every ax verb.
+- What is made from the guide is as made: docs/questions.md (the by-question
+  index, from the `<!-- ask: … -->` line under a page's title or a heading),
+  llms.txt (from docs/README.md's list) and docs/README.md's version line.
+- docs/README.md lists every page of the guide.
 - README.md's current release (the version line, the install commands),
   the guide's aio-rs dependency lines and the maturity row of docs/aio-vs-aio-rs.md are the workspace's.
 - Those pages name no personal path or address, and none of the words in
@@ -18,6 +22,7 @@
   framework aio, never v1 (identifiers in `code` aside).
 
 `scripts/docs-check` prints each problem and exits 1 if there is one.
+`scripts/docs-check --write` first writes what is made from the guide.
 """
 import os
 import pathlib
@@ -50,7 +55,7 @@ def say(page, line, why):
 
 def slug(heading):
     """GitHub's anchor for a heading."""
-    h = re.sub(r"[`*_]", "", heading.strip().lower())
+    h = re.sub(r"[`*]", "", heading.strip().lower())  # an underscore stays
     h = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", h)
     h = re.sub(r"[^\w\- ]", "", h)
     return h.replace(" ", "-")
@@ -85,6 +90,83 @@ def prose(text):
 def anchors(page):
     return {slug(m.group(1)) for m in re.finditer(r"^#+\s+(.*)$", page.read_text(), re.M)}
 
+
+VERSION = re.search(r'^version = "([^"]+)"', (ROOT / "Cargo.toml").read_text(), re.M).group(1)
+INDEX = DOCS / "README.md"
+ASK = re.compile(r"<!-- ask: (.+?) -->")
+
+
+def listed():
+    """(group, [(title, page, what it says)]) of docs/README.md's list, in its order."""
+    out = []
+    for line in INDEX.read_text().splitlines():
+        if line.startswith("## aio's docs"):
+            break
+        group = re.match(r"## (?:\d+\. )?(.+)|\*\*(.+)\*\*$", line)
+        item = re.match(r"- \[(.+?)\]\(([^)#]+\.md)\): (.+)", line)
+        if group:
+            out.append((group.group(1) or group.group(2), []))
+        elif item and not item.group(2).startswith(".."):
+            out[-1][1].append(item.groups())
+    return [(g, items) for g, items in out if items]
+
+
+def asks(page):
+    """(question, the section's heading or None for the page) of each ask in `page`."""
+    heading, inside = None, False
+    if not page.exists():
+        return  # a dead link of the list, said below
+    for line in page.read_text().splitlines():
+        if re.match(r"\s*```", line):
+            inside = not inside
+        elif not inside and (h := re.match(r"(#+) (.+)", line)):
+            heading = h.group(2) if len(h.group(1)) > 1 else None
+        elif not inside and (a := ASK.match(line)):
+            yield a.group(1), heading
+
+
+def questions():
+    out = ["# The guide, by question", "",
+           "<!-- Made by `scripts/docs-check --write` from the `ask:` line under each heading: edit it there. -->", "",
+           "What you want to do, and where the guide says how. `ax docs <your words>`",
+           "searches it and the whole guide offline, for the aio-rs your app builds on."]
+    for group, items in listed():
+        rows = []
+        for title, rel, _ in items:
+            for q, heading in asks(DOCS / rel):
+                at = f"{rel}#{slug(heading)}" if heading else rel
+                # A link's text holds no link and no cell border.
+                text = title if heading is None else f"{title}: {heading}"
+                rows.append(f"| {q} | [{text.replace('|', chr(92) + '|')}]({at}) |")
+        if rows:
+            out += ["", f"## {group}", "", "| I want to… | Read |", "|---|---|"] + rows
+    return "\n".join(out) + "\n"
+
+
+def llms():
+    out = ["# aio-rs", "",
+           "> A Rust framework for apps whose state is cells with an event log: every change is saved, replayable,",
+           "> inspectable and synced. One codebase runs as a desktop window, in a browser, on Android, as a server",
+           "> or as a command-line tool. Its command is `ax`.", "",
+           f"This is aio-rs {VERSION}'s guide. Every Rust example in it compiles. With `ax` installed, `ax agent` prints",
+           "the brief for coding agents and `ax docs <words>` finds a section of this guide offline.", "",
+           "- [The guide, by question](docs/questions.md): what you want to do, and where it says how."]
+    for group, items in listed():
+        out += ["", f"## {group}", ""] + [f"- [{t}](docs/{rel}): {what}" for t, rel, what in items if rel != "questions.md"]
+    return "\n".join(out) + "\n"
+
+
+def index():
+    return re.sub(r"(This is the guide for\naio-rs )\S+", rf"\g<1>{VERSION}", INDEX.read_text())
+
+
+MADE = [(INDEX, index), (DOCS / "questions.md", questions), (ROOT / "llms.txt", llms)]
+if "--write" in sys.argv[1:]:
+    for file, make in MADE:
+        file.write_text(make())
+for file, make in MADE:
+    if not file.exists() or file.read_text() != make():
+        problems.append(f"{file.relative_to(ROOT)}: not as made from the guide: run scripts/docs-check --write")
 
 pages = [ROOT / "README.md", ROOT / "CHANGELOG.md", ROOT / "CONTRIBUTING.md"] + sorted(DOCS.rglob("*.md"))
 guide_rs = "".join((ROOT / f).read_text() for f in ["crates/aio/src/guide.rs", "crates/aio-shell/src/guide.rs"])
@@ -123,6 +205,11 @@ for page in pages:
         for k, l in enumerate(body[1:], start + 2):
             if l.strip() and l.strip() not in template:
                 say(page, k, "a template excerpt line the template doesn't have")
+
+guide = {DOCS / rel for _, items in listed() for _, rel, _ in items}
+for page in pages:
+    if DOCS in page.parents and DESIGN not in page.parents and page != INDEX and page not in guide:
+        say(page, 1, "docs/README.md doesn't list it")
 
 verbs = re.findall(r'\bv\(\s*"([^"]+)",', (ROOT / "crates/aio-cli/src/verbs.rs").read_text())
 ax_md = (DOCS / "clients/ax.md").read_text()
@@ -174,7 +261,6 @@ for page in pages:
                 say(page, n, f"`ax {verb} {flag.group(0)}`: not a flag of ax {verb}")
 
 # The release the README installs is the workspace's (bumped with it).
-VERSION = re.search(r'^version = "([^"]+)"', (ROOT / "Cargo.toml").read_text(), re.M).group(1)
 CURRENT = [
     (ROOT / "README.md", r"<code>(\d+\.\d+\.\d+)</code> · <b>ALPHA API"),
     (ROOT / "README.md", r"API is ALPHA\*\* \((\d+\.\d+\.\d+)"),

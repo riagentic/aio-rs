@@ -1,5 +1,7 @@
 # Other view libraries: the JS client
 
+<!-- ask: use a cell from a page in plain JavaScript -->
+
 aio-rs's views are `aio::ui` (`rsx!`). A page drawn by another library
 (React, Preact, Vue, Svelte, Solid, plain DOM) reaches the same cells
 through aio-rs's JS client (aio's `aio/state-core`): it holds a copy of

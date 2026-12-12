@@ -21,6 +21,7 @@ mod credits;
 mod css;
 mod dev;
 mod display;
+mod docs;
 mod doctor;
 mod eval;
 mod fetched;
@@ -1488,6 +1489,10 @@ fn run(args: &[String]) -> Result<String, Fail> {
         ("agent", section) => {
             agent::brief(section.first().copied(), agent::Size::of(has("--min"), has("--max"))?, has("--list"), json)
         }
+        ("docs", asked) => {
+            let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
+            Ok(docs::answer(&docs::guide(&cwd)?, asked, has("--list"), json)?)
+        }
         ("apps", []) => Ok(places::apps(&aio::paths::tool_home(), json)),
         ("ui", []) => ui::open(has("--window"), has("--browser")),
         ("open", [app]) => t(app).and_then(|t| ui::open_app(app, &t.plan.data, has("--print"))),
@@ -2548,8 +2553,8 @@ fn as_json(code: u8, out: &Out) -> String {
 
 /// The verbs whose answer is a document or a stream, never wrapped: an
 /// agent brief, a test, a type table, a state to load back, log lines.
-const DOCUMENTS: [&str; 10] =
-    ["dev", "lint", "agent", "testgen", "record", "peer", "snapshot", "logs", "help", "version"];
+const DOCUMENTS: [&str; 11] =
+    ["dev", "lint", "agent", "docs", "testgen", "record", "peer", "snapshot", "logs", "help", "version"];
 
 /// Whether ax answers in JSON though `--json` wasn't typed (aio's `am`: a
 /// pipe is read by a program): its stdout isn't a terminal, or
@@ -2755,7 +2760,7 @@ mod tests {
         assert!(!piped_json(&a("state notes counter --json"), false, None), "asked already");
         assert!(!piped_json(&a("call notes c m -- --text"), true, Some("text")));
         assert!(piped_json(&a("call notes c m -- --text"), false, None), "an arg, not ax's flag");
-        for doc in ["agent", "snapshot notes", "logs notes", "dev notes", "lint notes", "help"] {
+        for doc in ["agent", "docs islands", "snapshot notes", "logs notes", "dev notes", "lint notes", "help"] {
             assert!(!piped_json(&a(doc), false, Some("json")), "{doc}");
         }
         assert!(!piped_json(&a("--version"), false, None) && !piped_json(&a("version --help"), false, None));

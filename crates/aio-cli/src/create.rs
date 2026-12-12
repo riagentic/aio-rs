@@ -615,7 +615,9 @@ fn agents(n: &New, ui: bool) -> String {
          ## Read this first\n\n    ax agent\n\n\
          One page: how aio-rs works, every verb, adding state, UI and tests, debugging, shipping\n\
          (`ax agent --min` for a small context, `ax agent --list` for its sections). The guide, every\n\
-         part with examples: {docs}/README.md (porting an aio app: {docs}/migration/README.md).\n\n\
+         part with examples, offline: `ax docs <your words>` prints the section that answers them,\n\
+         `ax docs` the index by question. Online: {docs}/README.md (porting an aio app:\n\
+         {docs}/migration/README.md).\n\n\
          ## Rules\n\n\
          - Never end an app by process match (`pkill -f`, `killall`): `ax stop {name}`.\n\
          - Never take over the person's screen: a window an agent opens goes on a nested display\n  \
@@ -1196,9 +1198,15 @@ mod tests {
             }
             let agents = get("AGENTS.md");
             assert!(agents.contains("asked to see the app, leave it running"), "{agents}");
-            for want in
-                ["ax agent", "ax stop my-tool", "## Rules", "## The loop", "ax events my-tool --diff", "AIORT_DATA"]
-            {
+            for want in [
+                "ax agent",
+                "ax docs <your words>",
+                "ax stop my-tool",
+                "## Rules",
+                "## The loop",
+                "ax events my-tool --diff",
+                "AIORT_DATA",
+            ] {
                 assert!(agents.contains(want), "{want}: the rules and the loop inline\n{agents}");
             }
             assert_eq!(agents.contains("ax surface"), WINDOWS.contains(t), "a window to read");

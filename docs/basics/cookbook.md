@@ -1,5 +1,7 @@
 # Cookbook
 
+<!-- ask: copy a short recipe for a common task -->
+
 Twenty-two things an app needs early, each as a complete example you can
 copy. Every block on this page is a doctest of aio-rs: it compiles, and
 the ones without `no_run` run and check what they claim. View recipes are

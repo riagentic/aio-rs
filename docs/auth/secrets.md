@@ -1,5 +1,7 @@
 # Secrets and observability
 
+<!-- ask: keep a secret out of state, logs and the wire -->
+
 Everything that goes through a method is recorded, and a shared cell's
 state goes to every client: that is what makes an aio-rs app replayable
 and synced. For a secret (a key, a seed, a password, a provider's token)

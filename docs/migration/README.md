@@ -1,5 +1,7 @@
 # Migrating from aio to aio-rs
 
+<!-- ask: port an app from aio -->
+
 Before you port: [compatibility](../aio-vs-aio-rs.md#app-compatibility),
 [deviations](../aio-vs-aio-rs.md#how-aio-rs-deviates-from-aio),
 [feature matrix](../aio-vs-aio-rs.md#feature-comparison).

@@ -16,6 +16,8 @@ How to choose, and how big a cell may be, is at the end:
 
 ## A cell's rows as a table
 
+<!-- ask: store and query many rows with SQL -->
+
 `#[table("name")]` on a field keeps it as the rows of SQL table `name` in
 the store's own file, written on each commit.
 
@@ -270,6 +272,8 @@ waits for the next new rows.
   file); a write by another process, or the store's own commits, don't.
 
 ## Blobs, files and big data
+
+<!-- ask: store files, pictures and other big data -->
 
 Bytes never go in a cell, the log or the sync wire. `aio::blobs::Blobs`
 (aio's `app.blobs`) is a content-addressed store in `data/files/blobs`;

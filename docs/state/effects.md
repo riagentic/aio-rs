@@ -15,6 +15,8 @@ needs no network, disk or clock.
 
 ## An effect
 
+<!-- ask: do I/O from a method: files, network, a slow call -->
+
 ```rust
 use aio::prelude::*;
 use aio::testing::TestCells;
@@ -201,6 +203,8 @@ written to `logs/perf.log` and the app log with the fix (most often:
 `spawn_blocking`). It never stops the effect.
 
 ## Async methods
+
+<!-- ask: write an async method that awaits -->
 
 A `pub async fn` is written in one piece, as aio's async methods are, and
 its caller awaits its end, as aio's `await cell.method()` does. aio-rs
@@ -583,6 +587,8 @@ assert_eq!((h.state().ticks, h.state().reminders), (1, 1));
   that needs I/O calls a method that starts an effect.
 
 ## Telling people
+
+<!-- ask: send a notification or a toast -->
 
 A method that finishes something can say so on the desktop (aio's
 `notify()` and `appIcon()`). Like an effect, a tell is kept with the call

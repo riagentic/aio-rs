@@ -27,6 +27,8 @@ cells (held resources, deferred content, sizes). Everything here is in
 
 ## Islands: JavaScript inside a view
 
+<!-- ask: use a JavaScript or React library in a view -->
+
 An island is a box of the page that the app's own JavaScript draws. The
 view owns where the box is and what goes in (props) and comes out
 (events); the script owns what is inside, and the views never touch it.
@@ -127,6 +129,8 @@ mount(el, props, emit) -> { update(props), on(data), state(), call(method, args)
   was logged, or not of the script that runs, is not used.
 
 ### A stream in: `IslandPort`
+
+<!-- ask: send a stream into an island -->
 
 Props are the island's inputs: a change sends them all and calls
 `update`. A stream (a game's ticks, audio samples, a socket's frames) is
@@ -414,6 +418,8 @@ and the app's CSS is not there: the script styles its own document.
 
 ## Someone else's site: `Browser`
 
+<!-- ask: show another web site in the app -->
+
 `Browser { src }` shows a web page in the view, in Electron's `<webview>`,
 sandboxed, in a session of its own, with no permissions and only a
 preload the app declared. The window must allow it:
@@ -672,6 +678,8 @@ ui.until_text("preview", "camera back");
   ([effects](../state/effects.md#reacting-outside-a-cell)).
 
 ## Elements: size, focus, scroll
+
+<!-- ask: read an element's size, focus it or scroll to it -->
 
 - **Size** (aio's `useDimensions`): `onresize: move |e: ResizeEvent|
   if let Ok(s) = e.get_border_box_size() { .. }` on the element; it fires

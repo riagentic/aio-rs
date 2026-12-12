@@ -58,6 +58,12 @@ version may break things.
   page's audits (accessibility, contrast, control drift), in a dev build
   and in `TestUi`: an island's DOM changing every frame no longer has the
   page read again ([UI tests](docs/testing/ui.md)).
+- `ax docs`: the guide, offline, as written for the aio-rs the app builds
+  on. `ax docs send a stream into an island` prints the section that
+  answers, `ax docs islands` a page, `ax docs` alone the new index
+  [by question](docs/questions.md). `ax agent` and a new app's `AGENTS.md`
+  name it.
+- `llms.txt`: the guide's list for a model that reads the repository.
 
 ### Changed
 
@@ -393,6 +399,9 @@ version may break things.
   a quarter of the CPUs are always allowed, and more as the machine frees up.
 - A test that opens a second `TestUi` on a thread it started no longer
   waits for itself for good where one page at a time is allowed.
+- `ax docs` (and `ax pin`'s check) in an app on a Mac or Windows said the
+  app's own aio-rs isn't readable: it asked cargo for the crates of every
+  system, and those another system alone builds were never fetched.
 - Windows: the first start after an update ran the app as `\\?\C:\…`, so
   its own path (its login entry, what it starts) read that way.
 - `{{` and `}}` in a component's string prop (`source: "fn main() {{}}"`)

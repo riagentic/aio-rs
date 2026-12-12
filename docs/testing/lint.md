@@ -250,6 +250,8 @@ name has no [auto name](ui.md#auto-names) either.
 
 ## Silencing one finding
 
+<!-- ask: silence one lint finding -->
+
 ```rust
 use aio::prelude::*;
 

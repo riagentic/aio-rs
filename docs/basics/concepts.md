@@ -1,5 +1,7 @@
 # Concepts
 
+<!-- ask: understand what a cell is -->
+
 An aio-rs app is state in cells, changed only by their methods, every
 change an event in a log. Everything else (saving, syncing, undo, the
 views, the tools) follows from that.

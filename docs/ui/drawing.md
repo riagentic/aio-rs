@@ -22,6 +22,8 @@ only when `Canvas` (or `Heatmap`) is.
 
 ## Charts
 
+<!-- ask: draw a chart -->
+
 ```rust
 use aio::kit::{Axis, Chart, Series};
 use aio::ui::prelude::*;
@@ -179,6 +181,8 @@ assert!(ui.attr("heatmapCells", "aria-label").unwrap().starts_with("SM occupancy
   hover never repaints the cells.
 
 ## Drawing: `Canvas`
+
+<!-- ask: draw on a canvas -->
 
 ```rust
 use aio::kit::{Align, Canvas, CanvasPointer, Draw, PointerKind};

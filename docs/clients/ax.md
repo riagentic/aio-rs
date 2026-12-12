@@ -17,6 +17,8 @@ buttons ([below](#ax-ui-the-visual-app-manager)).
 
 ## Which verb answers which question
 
+<!-- ask: find the ax command for a task -->
+
 | Question | Verb |
 |---|---|
 | Does this machine have what making apps needs? | `ax setup` |
@@ -38,6 +40,7 @@ buttons ([below](#ax-ui-the-visual-app-manager)).
 | What makes the window stutter? | `ax frames` |
 | Make the files a person installs | `ax build`, `ax release` |
 | Find what types can't check | `ax lint` |
+| How is it done in aio-rs? | `ax docs`, `ax agent` |
 | Where does this code run: the server, the window, the page? | `ax where` |
 | Everything CI runs, in one | `ax check` |
 
@@ -1270,6 +1273,8 @@ signature, for `aio::peer::Peer::call`: a renamed method fails to compile.
 
 ## Drive a running app
 
+<!-- ask: click, type and assert in a running window from a script -->
+
 ### `ax call`
 
 ```text
@@ -1677,6 +1682,8 @@ ax reload notes
 ```
 
 ### `ax cpu`
+
+<!-- ask: find which function takes the time -->
 
 ```text
 ax cpu <app> [secs] [--out file] [--cdp port] [--window n]
@@ -2137,6 +2144,33 @@ every verb. It prints text even into a pipe (the text is the answer).
 `ax create` writes `AGENTS.md` (and a `CLAUDE.md` importing it) into each
 app, pointing here, so an agent that reads no docs still finds it.
 [Agents](../agents.md).
+
+### `ax docs`
+
+```text
+ax docs [page or words…] [--list]
+```
+
+This guide, offline, as written for the aio-rs the app in this folder
+builds on: read from its checkout, else from the source cargo fetched for
+it. Outside an app, or before its first build: this `ax`'s own version's,
+when its source is here.
+
+| Arg, flag | Does |
+|---|---|
+| none | the index [by question](../questions.md) |
+| a page | `ui/islands`, or `islands` when one page has that name |
+| `page#section` | one section, with those under it, as the links name it |
+| words | the section that best answers them, then the next best by name |
+| `--list` | the pages |
+
+Text even into a pipe; `--json`: `{version, dir, note, at, text, also:
+[{at, heading}]}`.
+
+```sh
+ax docs send a stream into an island
+ax docs islands#the-script
+```
 
 ### `ax upgrade`, `ax uninstall`
 

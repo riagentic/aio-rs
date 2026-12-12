@@ -28,6 +28,8 @@ them, on the state it really has.
 
 ## Working offline
 
+<!-- ask: keep working offline and merge later -->
+
 ```rust
 use aio::prelude::*;
 use aio::sync::{Link, Remote, serve};

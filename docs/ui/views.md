@@ -185,6 +185,8 @@ readers told when that value changes.
 
 ## Reading and calling
 
+<!-- ask: show a cell in a view and call its methods -->
+
 - `part(|c| &c.field)` is a handle on one top-level field; reading it
   in a hole or a `memo` (`.get()`, `.with(|v| ..)`, `"{p}"`) follows that
   field only. Read in the body (`let n = part(..).get();` before `rsx!`)
@@ -333,6 +335,8 @@ compile error naming it.
 
 ### Markup
 
+<!-- ask: write a list, an if or a match in rsx! -->
+
 | Want | Write |
 |---|---|
 | text with values | `"{name} ({count})"` (format args; `{x:?}` too): a hole, following what it reads |
@@ -397,6 +401,8 @@ markup without a build.
 
 ### Events
 
+<!-- ask: stop a key's or the pointer's default action -->
+
 | Handler | Gets | Typical |
 |---|---|---|
 | `onclick`, `ondoubleclick`, `oncontextmenu` | `MouseEvent` | `move \|_\| act!(save())` |
@@ -453,6 +459,8 @@ markup without a build.
   (`aio::kit::use_global_key`), not an `onkeydown` on a `div`.
 
 ## Local state and hooks
+
+<!-- ask: keep state that belongs to one view -->
 
 State only a view needs (an open menu, a hover, a half-typed search)
 lives in a view's signals; state the app keeps lives in a cell. What keeps

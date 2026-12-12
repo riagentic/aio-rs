@@ -1,5 +1,7 @@
 # When to use aio-rs, and when not
 
+<!-- ask: know whether aio-rs fits my app -->
+
 aio-rs is for an **app with a window and state**: the state is the
 point, kept, replayed and synced, and the window (or service, or tool)
 shows and changes it. Read this page before you start; it is short on

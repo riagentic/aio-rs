@@ -216,6 +216,8 @@ Arguments, results, refusals and `cx` in full: [methods](methods.md).
 
 ## Flags
 
+<!-- ask: know every flag a cell takes -->
+
 | `#[cell(...)]` | What it does |
 |---|---|
 | `persist` | saved, one event per call; needed for `#[transient]`, `#[table]`, `save`, `restore`, `retire` and a web page's storage ([persistence](../persistence/README.md)) |
@@ -265,6 +267,8 @@ or the pairs `api_key`, `private_key`, `secret_key`, `access_token`,
 | `#[on_aio]` | in a ported app, run at boot on what aio changed in the file (feature `compat`, [data](../migration/data.md)) |
 
 ## Derived values and invariants
+
+<!-- ask: compute a value from the state, or refuse a state that breaks a rule -->
 
 ```rust
 use aio::prelude::*;
@@ -319,6 +323,8 @@ A `#[derived]` function may take arguments (cached per argument) and other
 cells' states as `&Arc<Other>` (aio's `deps`).
 
 ## State machines
+
+<!-- ask: allow only some steps from one state to the next (a state machine) -->
 
 ```rust
 use aio::prelude::*;

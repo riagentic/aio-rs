@@ -61,6 +61,8 @@ two ways:
 
 ## The workflow
 
+<!-- ask: build and test the app in CI -->
+
 `.github/workflows/ci.yml` in the app's repository:
 
 ```yaml

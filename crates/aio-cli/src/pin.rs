@@ -783,13 +783,12 @@ pub fn api_items(text: &str) -> Api {
         .collect()
 }
 
-/// The API of the aio-rs the app at `root` resolves to now (its
-/// Cargo.lock's, as cargo fetched it), from the listings beside its
-/// source: every item, and those of them hidden (`*.hidden.txt`:
-/// `#[doc(hidden)]`, not API but there; aio-rs 0.5 and older list none).
-pub fn api_of(root: &Path) -> Result<(Api, Api), String> {
+/// The source of the aio-rs the app at `root` resolves to now (its
+/// Cargo.lock's, as cargo fetched it): its repository's folder. For this
+/// machine alone: the crates only other systems build were never fetched.
+pub fn source_of(root: &Path) -> Result<std::path::PathBuf, String> {
     let o = std::process::Command::new("cargo")
-        .args(["metadata", "--format-version", "1", "--offline"])
+        .args(["metadata", "--format-version", "1", "--offline", "--filter-platform", "host-tuple"])
         .current_dir(root)
         .output()
         .map_err(|e| format!("cargo metadata: {e}"))?;
@@ -802,7 +801,15 @@ pub fn api_of(root: &Path) -> Result<(Api, Api), String> {
     let meta: Value = serde_json::from_slice(&o.stdout).map_err(|e| e.to_string())?;
     let aio = meta["packages"].as_array().into_iter().flatten().find(|p| p["name"] == "aio-rs").ok_or("no aio-rs")?;
     let manifest = Path::new(aio["manifest_path"].as_str().ok_or("no manifest_path")?);
-    let dir = manifest.ancestors().nth(3).ok_or("no checkout")?.join("scripts").join("api");
+    Ok(manifest.ancestors().nth(3).ok_or("no checkout")?.to_path_buf())
+}
+
+/// The API of the aio-rs the app at `root` resolves to now, from the
+/// listings beside its source: every item, and those of them hidden
+/// (`*.hidden.txt`: `#[doc(hidden)]`, not API but there; aio-rs 0.5 and
+/// older list none).
+pub fn api_of(root: &Path) -> Result<(Api, Api), String> {
+    let dir = source_of(root)?.join("scripts").join("api");
     let (mut api, mut hidden) = (Api::new(), Api::new());
     for e in
         std::fs::read_dir(&dir).map_err(|e| format!("{}: {e} (an aio-rs older than 0.2 lists none)", dir.display()))?

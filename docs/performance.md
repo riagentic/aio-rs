@@ -1,5 +1,7 @@
 # Performance
 
+<!-- ask: make a slow view fast -->
+
 What a keypress costs decides how an app feels: a key held over a long
 list fires 30 times a second. aio-rs keeps that cost to a frame, not a
 commit, with the same tools aio apps rely on. Use them from the
@@ -596,6 +598,8 @@ tail (`append`, as aio does), so streamed text costs its growth, not its
 length ([wire](migration/wire.md)).
 
 ## What renders: `ax components`
+
+<!-- ask: find which component renders too often -->
 
 ```sh
 ax components notes             # the mounted tree: each component's renders and updates

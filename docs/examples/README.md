@@ -1,5 +1,7 @@
 # Examples
 
+<!-- ask: read a whole example app -->
+
 Whole small apps, each on one page: the cells, the views, the config,
 the launcher, the tests and the `ax` commands that run and inspect it.
 Each page builds one app from nothing, step by step, and every Rust block

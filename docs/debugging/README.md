@@ -60,6 +60,8 @@ thing to do about it.
 
 ## 2. Look at the running app
 
+<!-- ask: look inside a running app -->
+
 | Ask | Verb |
 |---|---|
 | is it up, and healthy? | `ax status <app>`, `ax health <app>` (exit 1: degraded, stuck, not running) |
@@ -83,6 +85,8 @@ thing to do about it.
 `--json`; exit codes are 0 ok, 1 failed, 2 bad usage.
 
 ## 3. Logs
+
+<!-- ask: read or filter the logs -->
 
 Everything an app writes to stderr also lands in `logs/app.log`, stamped
 in UTC; errors also in `error.log`, warnings in `warning.log`. Those three

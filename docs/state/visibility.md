@@ -130,6 +130,8 @@ is up to the function (and `#[server]`).
 
 ## Per-user and per-role views
 
+<!-- ask: show each user only their own rows -->
+
 ```rust
 use aio::prelude::*;
 use aio::CellData;

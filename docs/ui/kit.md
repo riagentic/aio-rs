@@ -51,6 +51,8 @@ the app, the kit's to change the controls only
 
 ## Buttons and fields
 
+<!-- ask: use ready-made buttons, fields and dialogs -->
+
 ```rust
 use aio::kit::{Button, Checkbox, Field, Input, Opt, RadioGroup, Select, Size, Slider, Switch, Textarea, Variant};
 use aio::ui::prelude::*;
@@ -332,6 +334,8 @@ assert_eq!(ui.text("opened"), "Milk");
 
 ## Dialogs and toasts
 
+<!-- ask: open a dialog or show a toast -->
+
 ```rust
 use aio::kit::{Confirm, ConfirmButton, Modal, ToastHost, Tone, Variant, toast, toasts};
 use aio::ui::prelude::*;
@@ -397,6 +401,8 @@ or an effect, tell people with `cx.tell(..)` instead
 ([effects](../state/effects.md#telling-people)).
 
 ## Keys
+
+<!-- ask: add a keyboard shortcut -->
 
 ```rust
 use aio::kit::{Chord, GlobalKeys, use_global_key, use_global_keys, use_key_claim};
@@ -589,6 +595,8 @@ reorders a field array (aio's `useFieldArray`). Every part of it, with
 validation, submitting and server errors: [forms](forms.md).
 
 ## Long lists
+
+<!-- ask: show a list of thousands of rows -->
 
 ```rust
 use aio::kit::VirtualList;

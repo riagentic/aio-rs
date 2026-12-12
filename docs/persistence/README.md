@@ -72,6 +72,8 @@ assert_eq!(h.store(|s| s.state_at(events[0].seq)).unwrap().n, 2, "any past state
 
 ## What is saved
 
+<!-- ask: choose what is saved and what is not -->
+
 Everything in the cell, unless you say otherwise. Five tools shape it:
 
 | Tool | Does | Use it for |
@@ -382,6 +384,8 @@ no journal because every plain call already is.
 
 ## History
 
+<!-- ask: limit how much history is kept -->
+
 Every event stays in the log for `[history] keep`, so time travel,
 `ax replay` and `state_at(seq)` reach back that far. Folding drops old events
 into a snapshot: the state stays, the steps before it are gone.
@@ -432,6 +436,8 @@ assert!(h.store(|s| s.state_at(1)).is_err(), "the steps before the fold are gone
   never thinned; a kill mid-thinning leaves every snapshot still needed.
 
 ## Changing the shape
+
+<!-- ask: rename, retype or drop a saved field (a migration) -->
 
 A new field with a default needs nothing: a `#[cell]` reads what is
 missing at its default. A field no longer declared refuses the boot until

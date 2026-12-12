@@ -1,5 +1,7 @@
 # Install and set up
 
+<!-- ask: install ax and Rust -->
+
 What a machine needs to make aio-rs apps (`ax create → ax dev → ax test →
 ax build`), how to install `ax`, and how to take it away again.
 
@@ -336,6 +338,8 @@ as aio.
 
 ## Run at startup, or as a service
 
+<!-- ask: start an app when the machine boots -->
+
 `ax build` of a server (`[app] mode = "server"`, built as a `cli`
 target) writes its supervisors' files beside the bundle, each with the
 line that installs it (`ax build` prints it): one runs it as the user,
@@ -374,6 +378,8 @@ starts it at login (`aio_shell::desktop::start_at_login`,
 [the desktop page](../clients/desktop.md#start-at-login)).
 
 ## Uninstalling
+
+<!-- ask: uninstall ax or an app -->
 
 ### ax itself
 

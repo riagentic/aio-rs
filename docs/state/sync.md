@@ -23,6 +23,8 @@ Feature `net` (or `server`) on aio-rs; `[app] mode = "client-server"`,
 
 ## A server and two copies
 
+<!-- ask: share state between devices through a server -->
+
 ```rust
 use aio::prelude::*;
 use aio::sync::{Remote, serve};
@@ -363,6 +365,8 @@ views and the contexts a method runs in.
 
 ## Server functions and routes
 
+<!-- ask: answer an HTTP request, or call a function on the server -->
+
 A server function is typed async code that runs only on the server and
 answers with a value no cell keeps (a search, a payment): declared once
 as `aio::fns::ServerFn<(Args,), Answer>`, served with an access rule and
@@ -471,6 +475,8 @@ rt.block_on(async {
   whole view for a bigger patch ([patches](../persistence/offline.md#what-travels-patches)).
 
 ## Pairing and discovery
+
+<!-- ask: find and pair devices on the local network -->
 
 A device gets a served app's key without anyone typing it:
 

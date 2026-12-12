@@ -22,6 +22,8 @@ address and puts it back in the address bar, so routes stay `/users/7`.
 
 ## Typed pages: `routes!`
 
+<!-- ask: have several pages, links and Back -->
+
 ```rust
 aio::routes! {
     pub enum Page {

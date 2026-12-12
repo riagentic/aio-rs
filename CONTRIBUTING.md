@@ -102,6 +102,11 @@ main's runs always finish.
   `crates/aio-cli/src/verbs.rs`; no personal path, address or private name
   (one per line in the file `AIO_PRIVATE_TERMS` names, kept outside the
   repository).
+- `scripts/docs-check --write` makes what is made from the guide:
+  `docs/questions.md` (from the `<!-- ask: … -->` line under a title or a
+  heading: what a reader wants there, in their words), `llms.txt` (from
+  the list in `docs/README.md`) and that page's version line. The check
+  fails while one differs. `ax docs` searches the same `ask:` lines.
 - The Deno-based framework is "aio" (command `am`), this one "aio-rs"
   (command `ax`).
 
@@ -164,7 +169,8 @@ copy the two archives into the Linux folder, then on Linux
 
 `dist/` is git-ignored. The version is `[workspace.package] version` in
 `Cargo.toml` (every crate takes it) and the eight `[workspace.dependencies]`
-lines beside it. Add its entry to `CHANGELOG.md`.
+lines beside it; `scripts/docs-check --write` takes it to the guide and
+`llms.txt`. Add its entry to `CHANGELOG.md`.
 
 ### Signing
 

@@ -80,6 +80,8 @@ hand, `--dry` shows the diff. Each release's rewrites are a table in
 
 ## Your app's version
 
+<!-- ask: set my app's version number -->
+
 An app's version is `major.minor.build`. You write `major.minor` in
 `aio.toml`; `ax` numbers the build from git:
 

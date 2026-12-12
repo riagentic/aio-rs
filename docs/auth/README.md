@@ -143,6 +143,8 @@ Details, LAN discovery and peers: [sync](../state/sync.md#pairing-and-discovery)
 
 ## Accounts
 
+<!-- ask: add users, logins and roles -->
+
 `[accounts] on = true` gives the app users with roles, password logins,
 TOTP second factors and sessions, in `data/auth.db` (aio's tables and
 hash format: the file moves between aio and aio-rs both ways). The shared
@@ -641,6 +643,8 @@ session).
 
 ## Who may call what
 
+<!-- ask: decide who may call a method -->
+
 Getting in is half of it; each call is decided again, on the server:
 
 | Where | Rule | Decides on |
@@ -757,6 +761,8 @@ async fn sign_in(c: aio::auth::client::Client) -> Result<aio::auth::client::Sign
   another user's port on a shared machine without the person saying so.
 
 ## TLS and the network
+
+<!-- ask: open the app to the network safely -->
 
 - `[server] tls = true` (or a launch that exposes the app) serves HTTPS
   and `wss://` with a certificate from this machine's own root: one root
@@ -929,6 +935,8 @@ twice that) and `bytes_per_sec` (8 MiB, bursts likewise)
 ([sync](../state/sync.md#server-functions-and-routes)).
 
 ## What the app may reach
+
+<!-- ask: let the app reach a host (an address is refused) -->
 
 `[capabilities] network` lists the hosts aio-rs's own outbound requests
 may reach (sync, pairing, sign-in, OIDC, peers, updates, feedback, and

@@ -90,6 +90,8 @@ assert_eq!(h.state().names.len(), 3);
 
 ## `TestCells`: effects, time, several cells
 
+<!-- ask: test a cell: its methods, effects and schedules -->
+
 `TestCells::new()` makes a test world: a sandboxed data folder, a
 single-threaded runtime on a paused clock, and a schedule clock that
 starts at the wall time and then moves only when the test says. Each

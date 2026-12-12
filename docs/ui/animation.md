@@ -1,5 +1,7 @@
 # Motion and animation
 
+<!-- ask: animate a view -->
+
 Motion in aio-rs is CSS first. `aio::kit` (feature `kit`; aio's AIR
 animation) has three tools:
 

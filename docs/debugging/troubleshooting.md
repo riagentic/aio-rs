@@ -1,5 +1,7 @@
 # Troubleshooting
 
+<!-- ask: fix an app that does not start or shows nothing -->
+
 Symptom → cause → fix, first for every OS, then per OS. For finding out
 what a running app did (errors, logs, reports, replay), see
 [debugging](README.md).

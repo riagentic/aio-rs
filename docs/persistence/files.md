@@ -7,6 +7,8 @@ builds a path from the OS's folders itself.
 
 ## Where files live
 
+<!-- ask: find where an app keeps its data -->
+
 One app, one home. Everything the app owns is in it; what lives outside
 is either made again or belongs to every app ([below](#outside-the-apps-home)).
 
@@ -135,6 +137,8 @@ ax doctor notes                   # who chose the folders, and every other setti
   ([data](../migration/data.md)).
 
 ## Backups
+
+<!-- ask: back up and restore an app's data -->
 
 ```sh
 ax backup notes notes.bak         # a consistent copy, safe while it runs

@@ -21,6 +21,8 @@ and [accounts](../auth/README.md).
 
 ## 1. Calling an HTTP API
 
+<!-- ask: call an HTTP API -->
+
 An outside call is I/O, so it never runs in a plain method. It runs as
 the await of an async method: the part before the await is a call, the
 request runs as an effect, and the part after it is a second call with

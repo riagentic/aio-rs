@@ -22,6 +22,8 @@ times a second, and work too heavy for a method.
 
 ## Declared schedules
 
+<!-- ask: run something every few minutes, or at a time of day -->
+
 ```rust
 use aio::prelude::*;
 use aio::testing::TestCells;
@@ -368,6 +370,8 @@ cells as the app does, missed schedules first. No test sleeps for real.
 
 ## Heavy work off the cell's thread
 
+<!-- ask: run heavy work without freezing the window -->
+
 A cell has no thread of its own. A call runs on the thread that makes it
 (a view's handler, an effect, the scheduler, a socket's task), holding
 only that cell's lock: calls on different cells run in parallel, and
@@ -438,6 +442,8 @@ Limits, compared with aio's `worker: true` and `blocking()`:
   same "one at a time" or "newest wins" rule.
 
 ## Real time and high-frequency state
+
+<!-- ask: stream, or write state many times a second -->
 
 Ask how often a value changes and who must agree on it. A cell is made
 for state worth keeping, sharing or replaying: each call copies the

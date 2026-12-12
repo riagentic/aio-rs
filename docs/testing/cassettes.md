@@ -1,5 +1,7 @@
 # Cassettes
 
+<!-- ask: test code that calls an outside service -->
+
 Some calls can't be made in a test: a device that isn't plugged into the
 build machine, a price feed that answers differently every minute, a
 vendor sandbox that is down. A hand-written mock drifts from the real

@@ -1,5 +1,7 @@
 # Command-line apps
 
+<!-- ask: write a command-line tool -->
+
 A command-line tool is an aio-rs app whose cell is saved like any other's:
 `ax state`, `ax events` and `ax call` see it, its history replays, and it
 can sync. `ax create <name> --template cli` makes one (`[app] mode =

@@ -22,6 +22,8 @@ or when an `aio::Cells` list starts it.
 
 ## `#[on_start]` and `#[on_stop]`
 
+<!-- ask: run code when the app starts or stops -->
+
 ```rust
 use aio::prelude::*;
 use aio::Cells;

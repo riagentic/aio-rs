@@ -1,5 +1,7 @@
 # Testing
 
+<!-- ask: choose the kind of test to write -->
+
 Tests run in-process against the real cell: the same store, methods,
 invariants, effects and views the app runs. `ax test <app> [filter]` runs
 an app's tests (`cargo test` works too). `aio::testing` is aio-rs's
