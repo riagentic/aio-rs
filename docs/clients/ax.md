@@ -129,8 +129,7 @@ is refused with exit 2 and the right usage, never guessed or dropped:
   `-y` (`ax prune --yes`), `-h` and `-V`; any other `-x` is refused (a
   negative number such as `-3` is a word).
 - An `am` verb typed from habit is refused with its exact `ax` form:
-  `instances` names `ax apps`, `publish` `ax release <app> …`, `compile`
-  `ax build`, `watch` `ax dev`, `actions` `ax events`, `client` `ax
+  `publish` names `ax release <app> …`, `watch` `ax dev`, `actions` `ax events`, `client` `ax
   components`, `migrate` `ax lint --from`, `link` `ax pin <app> <dir>`,
   `dispatch` `ax call`, a bare `theme` `ax theme adopt`; cargo's `new`
   (and `init`) `ax create`; `port` the migration guide; `am` (aio's
@@ -138,14 +137,19 @@ is refused with exit 2 and the right usage, never guessed or dropped:
   check`: aio's static checks, and the rest of what CI runs; `where` is
   `ax where`.
 - An `am` flag that `ax` spells otherwise is refused with the `ax` form,
-  not the nearest spelling: `logs: unknown flag --lines (aio's; ax: --last
-  N)`. So are `--lines` of `errors` and `timeline`, `logs --filter` (a
+  not the nearest spelling: `state: unknown flag --offline (aio's; ax:
+  none: a stopped app's state is read from its store)`. So are `logs --filter` (a
   word), `state --offline`, `--prod`, `--ui` and `--wait`, `create
   --client`, `--mirror` and `--jsr`, `ui --client`, `build
   --all-platforms` (`--platforms all`), `backup --force`, `preview
   --export` and `--props`, `surface --path`, `shot --out`, `cost --cell`,
   `agent --task`, `pin --latest` (`ax pin <app> latest`), `lab --version`
   (`--os-version`) and `tables --tables`.
+
+- Where aio's name and ax's mean the same thing one to one, aio's runs as
+  ax's and one line on stderr says the ax name: the verbs `instances`
+  (`ax apps`) and `compile` (`ax build`), and `--lines` of `logs`, `errors`
+  and `timeline` (`--last`).
 
 ### Output and exit codes
 

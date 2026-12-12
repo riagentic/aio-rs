@@ -90,6 +90,10 @@ version may break things.
   in force, in an app that takes the look beside its own CSS.
 - `ax dev <app> --rebuild`: build first, never start on the last build as
   it is.
+- An aio name for the same thing runs as ax's and says so in one line,
+  where it was refused: the verbs `instances` (`ax apps`) and `compile`
+  (`ax build`), and `--lines` of `logs`, `errors` and `timeline` (`--last`).
+  What takes other words or flags is still refused with the ax form.
 - `ax help --commands` lists the verbs by what you are doing (make an
   app, run it, its state, its window, debug it, check it, ship it…);
   `ax help <word>` for a word that is no verb lists the verbs about it

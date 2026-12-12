@@ -808,6 +808,39 @@ const AIO_FLAGS: &[(&str, &str, &str)] = &[
     ("tables", "--tables", "none: ax tables <app> lists them, as ax sql <app> --tables"),
 ];
 
+/// aio's spelling where ax has the same thing under another name: run as
+/// ax's, with a line saying its name (a habit isn't an error). A verb
+/// (`""` for the flag), or a flag of a verb. Only one-to-one ones: what
+/// takes other words or flags is refused with the ax form ([`MOVED`],
+/// [`AIO_FLAGS`]).
+const SAME: &[(&str, &str, &str)] = &[
+    ("instances", "", "apps"),
+    ("compile", "", "build"),
+    ("logs", "--lines", "--last"),
+    ("errors", "--lines", "--last"),
+    ("timeline", "--lines", "--last"),
+];
+
+/// `args` with aio's one-to-one spellings as ax's ([`SAME`]), and what to
+/// say of each (pure).
+fn respelled(args: &[String]) -> (Vec<String>, Vec<String>) {
+    let (mut out, mut said) = (args.to_vec(), vec![]);
+    let Some(first) = args.first().cloned() else { return (out, said) };
+    if let Some((_, _, ax)) = SAME.iter().find(|(v, f, _)| *v == first && f.is_empty()) {
+        said.push(format!("`{first}` is aio's name: run as `ax {ax}`"));
+        out[0] = ax.to_string();
+    }
+    let end = out.iter().position(|a| a == "--").unwrap_or(out.len());
+    for a in &mut out[1..end] {
+        let (name, value) = a.split_once('=').map_or((a.as_str(), None), |(n, v)| (n, Some(v)));
+        if let Some((_, _, ax)) = SAME.iter().find(|(v, f, _)| *v == first && *f == name) {
+            said.push(format!("`{name}` is aio's name: read as `{ax}`"));
+            *a = value.map_or(ax.to_string(), |v| format!("{ax}={v}"));
+        }
+    }
+    (out, said)
+}
+
 /// Other spellings of a verb: these words, then this flag, read as that
 /// verb (`ax runtime --prune --yes` is `ax prune --yes`).
 const ALIASES: &[(&str, &str, &str)] = &[("runtime", "--prune", "prune")];
@@ -1127,6 +1160,9 @@ pub fn verb_help(v: &Verb) -> String {
 /// known to its verb, every word counted. `here` names the app of the
 /// folder (asked only when `<app>` is left out). `Err` is bad usage.
 pub fn read(args: &[String], here: &dyn Fn() -> Result<String, String>) -> Result<Ask, String> {
+    let (args, said) = respelled(args);
+    said.iter().for_each(|s| eprintln!("ax: {s}"));
+    let args = &args[..];
     if let Some(first) = args.first()
         && let Some((_, flag, to)) = ALIASES.iter().find(|(v, f, _)| v == first && args.iter().any(|a| a == f))
     {
@@ -1383,8 +1419,6 @@ mod tests {
         assert_eq!(run("call app c m -3 -x"), ["call", "--", "app", "c", "m", "-3", "-x"]);
         // aio's own flag names: the ax form, not the nearest spelling.
         for (line, ax) in [
-            ("logs app --lines 5", "unknown flag --lines (aio's; ax: --last N)"),
-            ("errors app --lines=5", "--last N"),
             ("logs app --filter x", "ax logs <app> <word>"),
             ("state app notes --offline", "read from its store"),
             ("state app notes --prod", "--as <user>"),
@@ -1409,13 +1443,39 @@ mod tests {
     }
 
     #[test]
+    fn an_aio_spelling_of_the_same_thing_runs_as_ax_s_and_says_so() {
+        let re = |line: &str| respelled(&line.split(' ').map(String::from).collect::<Vec<_>>());
+        let (args, said) = re("logs app --lines 5");
+        assert_eq!(args, ["logs", "app", "--last", "5"]);
+        assert_eq!(said, ["`--lines` is aio's name: read as `--last`"]);
+        assert_eq!(re("errors app --lines=5").0, ["errors", "app", "--last=5"]);
+        let (args, said) = re("compile notes");
+        assert_eq!((args, said.len()), (vec!["build".to_string(), "notes".into()], 1));
+        assert!(said[0].contains("ax build"), "{said:?}");
+        // After `--` a word is a word; another verb's --lines is its own business.
+        assert_eq!(
+            re("logs app -- --lines"),
+            (vec!["logs".into(), "app".into(), "--".into(), "--lines".into()], vec![])
+        );
+        assert_eq!(re("state app --lines 5").1, Vec::<String>::new());
+        // Read whole: the ax verb and flag run.
+        assert_eq!(run("logs app --lines 5"), ["logs", "--last", "5", "--", "app"]);
+        assert_eq!(run("instances"), ["apps", "--"]);
+        // Every row names what ax has: a verb, or a flag of the verb.
+        for (verb, flag, ax) in SAME {
+            match flag.is_empty() {
+                true => assert!(find(verb).is_none() && find(ax).is_some(), "{verb}"),
+                false => assert!(shape(find(verb).unwrap().usage).flags.iter().any(|(f, _)| f == ax), "{verb} {ax}"),
+            }
+        }
+    }
+
+    #[test]
     fn an_aio_verb_typed_from_habit_names_its_ax_form() {
         // Every `am` verb ax hasn't: refused, naming the exact ax verb.
         for (am, ax) in [
-            ("instances", "apps"),
             ("actions", "events"),
             ("client", "components"),
-            ("compile", "build"),
             ("publish", "release"),
             ("migrate", "lint"),
             ("link", "pin"),
