@@ -165,6 +165,16 @@ exports.cookie = (line, now, reqPath) => {
 // WebGL refused for the run, the app's page too); else it is off (main.js)
 // and the page's WebGL comes back once the GPU process does.
 exports.outsideSites = (shell) => !!(shell.browser || shell.windows)
+// A runtime started with no Chromium sandbox (a Linux that can't: aio-shell's
+// runtime.rs) shows the app's own page only: another site's page would
+// run unsandboxed, so <Browser> and child windows are off (`shell`
+// changed), said with the way to get them back. Null: nothing to turn off.
+exports.unsandboxed = (shell, noSandbox) => {
+  if (!noSandbox || !exports.outsideSites(shell)) return null
+  shell.browser = false
+  shell.windows = false
+  return "this machine can't start Chromium's sandbox, so the app's other sites are OFF (aio::kit::Browser shows nothing, a child window is refused): a site's page would run unsandboxed. To have them: install the app's .deb (its AppArmor profile lets the sandbox start), or make the runtime's chrome-sandbox root-owned 4755, or allow unprivileged user namespaces"
+}
 // What draws the page (app.getGPUInfo('complete')), for the log: the GL
 // renderer by name (`ANGLE (NVIDIA, …)`), else the active device's ids;
 // software said as such (a 3D page is slow there for no visible reason).

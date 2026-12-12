@@ -884,9 +884,9 @@ pub(crate) fn no_sandbox(missing: Option<String>, require: bool, by_env: bool) -
         )),
         None => {
             eprintln!(
-                "WARN  [aio] runtime: {why}: starting it with --no-sandbox (the page is this app's own UI; set \
-                 AIORT_SANDBOX=1 or Window {{ require_sandbox: true }} to refuse instead, or make chrome-sandbox \
-                 root-owned 4755)"
+                "WARN  [aio] runtime: {why}: starting it with --no-sandbox (the page is this app's own UI: other \
+                 sites, aio::kit::Browser and child windows, are off without it; set AIORT_SANDBOX=1 or Window {{ \
+                 require_sandbox: true }} to refuse instead, or make chrome-sandbox root-owned 4755)"
             );
             Ok(vec!["--no-sandbox".into()])
         }

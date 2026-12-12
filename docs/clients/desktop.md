@@ -266,7 +266,7 @@ A failed download closes it and asks Retry or Quit.
 | Back | a mouse's back button (Windows, Linux) is the app's Back, as Android's is ([routing](../ui/routing.md)) |
 | Identity | each app is its own app to the OS: its window class and Wayland app id, its taskbar entry and, on macOS, its own Dock icon (the window runs through the app's bundle) |
 | macOS Dock | opening the running app again (its Dock icon, Finder, `open`) brings a window hidden to the tray, or minimized, back |
-| Sandbox | Chromium's sandbox, always; a Linux host that can't run it (user namespaces closed, no setuid helper) starts the runtime with `--no-sandbox`, said, unless `Window { require_sandbox: true }` (aio's `requireSandbox`) or `AIORT_SANDBOX=1`: then the app stops with the reason |
+| Sandbox | Chromium's sandbox, always; a Linux host that can't run it (user namespaces closed, no setuid helper) starts the runtime with `--no-sandbox`, said, and shows the app's own page only (`Browser` and child windows are off there: another site's page never runs unsandboxed), unless `Window { require_sandbox: true }` (aio's `requireSandbox`) or `AIORT_SANDBOX=1`: then the app stops with the reason |
 | Menu entry | Linux: `Exec="…" %U`, so "Open with" hands the files to the app (`aio_shell::launches`) |
 
 The runtime's profile lives in the app's own data (`<data>/electron/profile`),
@@ -558,6 +558,8 @@ AIORT_ELECTRON_ARGS="--disable-dev-shm-usage --disable-gpu" ax dev notes
   the window then starts with `--no-sandbox` and the log says why, every
   time. The page is the app's own UI: it runs only its own scripts, and
   loads nothing from a host `[capabilities] network` doesn't name.
+  Other sites are off there: a `Browser` shows nothing and a child window
+  is refused, said once in the log with the ways to get them back.
   `AIORT_SANDBOX=1` refuses to start instead. Why this is the default,
   not `require_sandbox`: Ubuntu 23.10 and later close user namespaces to
   unprivileged programs (AppArmor), and the runtime aio-rs shares per user

@@ -333,6 +333,11 @@ version may break things.
   a key's answer too: Chromium hands a large message over as a
   shared-memory file, and a page was seen holding one open per frame for
   good. A frame over 256 KB is said once in the log (`[vitals]`).
+- On a Linux that can't start Chromium's sandbox (Ubuntu 23.10+ without the
+  `.deb`'s AppArmor profile), an app that shows other sites (`Browser`,
+  child windows) ran their pages unsandboxed: other sites are now off
+  there, said in the log with the ways to get them back. The app's own
+  page still opens.
 - The GPU that draws the page is named in the log once the window is up
   (`[gpu] the page draws on ANGLE (…)`, software said as such). A GPU that
   failed to start once kept every later start in software for good: the

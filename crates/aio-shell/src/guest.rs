@@ -581,6 +581,9 @@ mod tests {
              const gone = {{ reason: 'crashed', exitCode: 11 }};
              out.gpu = [G.outsideSites({{ browser: false, windows: false }}), G.outsideSites({{ browser: true, windows: false }}), G.outsideSites({{ browser: false, windows: true }}),
                G.gpuGone(gone, false), G.gpuGone(gone, true)];
+             // No sandbox: other sites off, said; the app's own page alone needs no word.
+             const both = {{ browser: true, windows: true }}, own = {{ browser: false, windows: false }};
+             out.unsandboxed = [G.unsandboxed(both, true), both, G.unsandboxed(own, true), G.unsandboxed({{ browser: true }}, false)];
              out.draws = [G.gpuDraws({{ auxAttributes: {{ glRenderer: 'ANGLE (NVIDIA, Vulkan 1.3 (NVIDIA RTX))' }}, gpuDevice: [] }}),
                G.gpuDraws({{ auxAttributes: {{ glRenderer: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))' }} }}),
                G.gpuDraws({{ auxAttributes: {{}}, gpuDevice: [{{ active: false, vendorId: 4318, deviceId: 1 }}, {{ active: true, vendorId: 4098, deviceId: 5567 }}] }}),
@@ -612,6 +615,10 @@ mod tests {
         ]);
         assert_eq!(v["sc"], sc, "plain F5 is the app's; DevTools in a dev build, or a release whose app asked");
         assert_eq!(v["gpu"].as_array().unwrap()[..3], [json!(false), json!(true), json!(true)]);
+        assert!(v["unsandboxed"][0].as_str().unwrap().contains("other sites are OFF"), "{}", v["unsandboxed"]);
+        assert_eq!(v["unsandboxed"][1], json!({ "browser": false, "windows": false }));
+        assert_eq!((v["unsandboxed"][2].clone(), v["unsandboxed"][3].clone()), (Value::Null, Value::Null));
+        assert!(include_str!("main.js").contains("G.unsandboxed(SHELL, app.commandLine.hasSwitch('no-sandbox'))"));
         let soft = " (software: WebGL and animations are slow; timings are not the GPU's)";
         assert_eq!(
             v["draws"],

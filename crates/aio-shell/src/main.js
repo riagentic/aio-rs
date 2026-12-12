@@ -33,6 +33,9 @@ const G = require(path.join(dir, 'guest.js'))
 // the GPU (that site's WebGL refused for the run) is off unless the app can
 // show other sites, for which it is meant: the app's page is no such site,
 // and a game would stay without its 3D.
+// No sandbox, no other sites (guest.js unsandboxed).
+const UNSANDBOXED = G.unsandboxed(SHELL, app.commandLine.hasSwitch('no-sandbox'))
+if (UNSANDBOXED) console.error(`ERROR [aio-shell] ${UNSANDBOXED}`)
 const OUTSIDE = G.outsideSites(SHELL)
 if (!OUTSIDE) app.disableDomainBlockingFor3DAPIs()
 app.on('child-process-gone', (_e, d) => {
