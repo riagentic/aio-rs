@@ -146,6 +146,8 @@ version may break things.
 
 ### Fixed
 
+- Windows: the first start after an update ran the app as `\\?\C:\…`, so
+  its own path (its login entry, what it starts) read that way.
 - A `for` row whose item changed under the person's hands (a click that
   selects it, a key typed into its field) was removed and inserted
   again, so it lost focus: a list's `onkeydown` missed the next key, and
@@ -178,6 +180,9 @@ version may break things.
 - A macOS build from Linux or Windows failed to link when a dependency
   is also a `cdylib` (`unsupported linker arg: -exported_symbols_list`):
   the export list of that dylib, which is never shipped, is left out.
+- Windows: a portable copy (its home the `[home] portable` folder beside
+  it) updates itself in place, as an AppImage does; only the copy in
+  `%LOCALAPPDATA%\Programs\<id>` could.
 - An updated AppImage kept its first file name, so
   `notes-1.2.0-x86_64.AppImage` held 1.3.0. Once the update is in place
   the file takes the new version's name, and a menu entry that starts it

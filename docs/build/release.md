@@ -267,6 +267,24 @@ or without `[updates] url`, and the built-in checks never run beside it
 The cell, its UI and its tests stay as they are; what the runtime trusts
 is then yours to check.
 
+## Where an update goes
+
+- Linux: an app installed from its bundle switches `current` to the new
+  version; an AppImage is replaced as a file, and takes the new version's
+  name when its name held the old one (`notes-1.2.0-x86_64.AppImage`
+  becomes `notes-1.3.0-…`; a menu entry that starts it follows). A name
+  the person gave stays.
+- macOS: the `.app`, wherever it was put.
+- Windows: the installed `.exe` (`%LOCALAPPDATA%\Programs\<id>`), and a
+  portable copy in place, wherever it is: one whose home is the folder
+  beside it (`[home] portable`). Any other copy (run from a download
+  folder) is not updated.
+- `<app> --update-now` (a script's or a rehearsal's update, no click): an
+  installed app looks for a release as it starts, stages one it is
+  offered whatever `[updates] auto` says, installs it and starts again as
+  the new version, without the flag. With nothing to install it starts as
+  it is and the log says why.
+
 ## Channels and checks
 
 - The channel followed is, most specific first: the launch flag

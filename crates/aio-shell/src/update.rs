@@ -206,8 +206,18 @@ pub fn installed(id: &str) -> bool {
     cfg!(target_os = "android") || place(id).is_some()
 }
 
+/// Windows: is the exe in `folder` one an update replaces in place (pure)?
+/// The installed one (in `programs`, `Programs\<id>`), or a portable copy:
+/// one whose home is the folder beside it (`home_from`: who chose the
+/// booted home, `[home] portable`), wherever the person put it.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn in_place(folder: &Path, programs: Option<&Path>, home_from: Option<&str>) -> bool {
+    Some(folder) == programs || home_from == Some("[home] portable")
+}
+
 /// Where the running app is installed: (its place, the binary to start in
-/// it). macOS: its `.app`; Windows: its `.exe` in `Programs\<id>`.
+/// it). macOS: its `.app`; Windows: its `.exe` in `Programs\<id>`, or a
+/// portable copy's wherever it is ([`in_place`]).
 #[cfg(not(target_os = "linux"))]
 fn place(id: &str) -> Option<(PathBuf, PathBuf)> {
     let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
@@ -215,7 +225,22 @@ fn place(id: &str) -> Option<(PathBuf, PathBuf)> {
         let bundle = exe.ancestors().find(|a| a.extension().is_some_and(|e| e == "app"))?;
         return Some((bundle.to_path_buf(), exe.clone()));
     }
-    (exe.parent()? == crate::instance::programs(id).canonicalize().ok()?).then(|| (exe.clone(), exe))
+    let programs = crate::instance::programs(id).canonicalize().ok();
+    let home_from = aio::paths::app_dirs().ok().map(|d| d.from);
+    let ours = in_place(exe.parent()?, programs.as_deref(), home_from);
+    let exe = plain(exe);
+    ours.then(|| (exe.clone(), exe))
+}
+
+/// `p` as the person's programs write it (pure): Windows' canonical form of
+/// a drive's path without its `\\?\`, which the new version started by it
+/// would take for its own name (its login entry, what it starts).
+#[cfg_attr(target_os = "linux", allow(dead_code))]
+fn plain(p: PathBuf) -> PathBuf {
+    match p.to_str().and_then(|s| s.strip_prefix(r"\\?\")).filter(|r| r.as_bytes().get(1) == Some(&b':')) {
+        Some(r) => r.into(),
+        None => p,
+    }
 }
 
 /// The staged version `v`: (what goes in place, its binary).
@@ -3653,6 +3678,31 @@ mod tests {
         let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert_eq!(next_args(args(&["--update-now", "--profile=w", "a.md"])), ["--profile=w", "a.md"]);
         assert_eq!(next_args(args(&["x", "--", "--update-now"])), ["x", "--", "--update-now"], "data after --");
+    }
+
+    /// Windows: the installed exe updates in place, and so does a portable
+    /// copy (its home is the folder beside it); any other copy does not.
+    #[test]
+    fn a_portable_windows_copy_updates_in_place_as_the_installed_one() {
+        let (programs, usb) = (Path::new(r"C:\Users\u\AppData\Local\Programs\notes"), Path::new(r"E:\notes"));
+        assert!(in_place(programs, Some(programs), Some("default")));
+        assert!(in_place(usb, Some(programs), Some("[home] portable")));
+        assert!(in_place(usb, None, Some("[home] portable")), "never installed on this machine");
+        assert!(!in_place(usb, Some(programs), Some("default")), "a copy run from a download folder");
+        assert!(!in_place(usb, None, None), "before the home is known");
+    }
+
+    /// The new version starts under its everyday path, not the canonical
+    /// `\\?\` one it was found by.
+    #[test]
+    fn a_windows_update_starts_the_exe_by_its_everyday_path() {
+        for (from, to) in [
+            (r"\\?\E:\usb stick\notes.exe", r"E:\usb stick\notes.exe"),
+            (r"\\?\UNC\nas\apps\notes.exe", r"\\?\UNC\nas\apps\notes.exe"),
+            (r"E:\notes.exe", r"E:\notes.exe"),
+        ] {
+            assert_eq!(plain(from.into()), Path::new(to));
+        }
     }
 
     /// An updated AppImage takes the new version's name; one the user named
