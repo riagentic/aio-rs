@@ -143,6 +143,12 @@ assert!(events.iter().all(|e| !e.args.to_string().contains("correct horse")), "n
   replay and every synced copy follow it.
 - `#[transient]` fields come back at their default whether the app
   stopped cleanly or crashed: boot replays the log, then resets them.
+- `#[transient]` is about the store, not serde: `serde_json::to_value(&cell)`
+  and `h.export_snapshot()` still hold the field, and a synced client is
+  sent it. What is written is that value without the transient paths:
+  `aio::filter::strip(&mut v, Filter { include: T::PERSIST_INCLUDE,
+  exclude: T::TRANSIENT })`, which is what a test of "what is saved"
+  should compare.
 - Keep `save` idempotent (`save(save(x)) == save(x)`): a crash and a
   clean stop then come back the same.
 - `#[server]` on a field of a shared cell is about the wire, not the
@@ -173,8 +179,9 @@ the older build saves no snapshot while it holds them, so rolling
 forward still replays them, before the older build's own events. Rolled
 forward again (new, old, new), the newer build boots on the snapshot the
 older one wrote (its own, if the older one held such events and wrote
-none) and drops the fields only the older build declares, as aio's
-restore merge does; its own fields are as the older build left them.
+none); its own fields are as the older build left them, and the fields
+only the older build declares are kept as any undeclared field is
+([changing the shape](#changing-the-shape)).
 
 ### State export and import
 
@@ -265,7 +272,10 @@ it waits for the thread's copy and makes its own, which bounds it there.
    version, the file is first copied to `state.db.v<old>-<seq>.bak`.
 6. Retired cells are deleted, `#[table]` fields' tables made or brought
    to their declared shape.
-7. The snapshot is migrated (`migrate`) if needed, then the events after
+7. The snapshot is read as the build declares it: a missing field at its
+   default, a field no longer declared kept
+   ([changing the shape](#changing-the-shape)), an older version through
+   `migrate`. Then the events after
    it are replayed with the current code. An event that no longer applies
    (a method changed its arguments, a version without its `migrate`)
    **quarantines** the cell in a release build (aio's): it runs at its last
@@ -368,7 +378,8 @@ keep = "30d"
   ignored refuses the boot. `journal_mode`, `synchronous` and
   `user_version` belong to the store and can't be set.
 - A store is never silently reset: damage boots the good copy (above),
-  data that doesn't fit refuses the boot.
+  data whose types clash with the build refuses the boot and names the
+  two ways on (`migrate`, `ax reset`).
 
 | What happens | A plain call | A `#[coalesce]` run |
 |---|---|---|
@@ -439,10 +450,17 @@ assert!(h.store(|s| s.state_at(1)).is_err(), "the steps before the fold are gone
 
 <!-- ask: rename, retype or drop a saved field (a migration) -->
 
-A new field with a default needs nothing: a `#[cell]` reads what is
-missing at its default. A field no longer declared refuses the boot until
-it is dropped on purpose ([below](#dropping-a-field)). Anything else bumps
-the version and gives `migrate`:
+A new build starts on the data the build before it saved, as an aio app
+does (aio's `deepMerge(declared, stored)`):
+
+| The build | The saved data | At boot |
+|---|---|---|
+| declares a new field | lacks it | the field takes the cell's declared default; said once |
+| no longer declares a field | still holds it | it boots; every save keeps the field, so a build that declares it again (a rollback, a rename put right) finds it; said once |
+| declares another type for a field | holds the old type | refused, the file kept: the message gives the `migrate` to write and `ax reset` |
+
+So adding and removing fields needs nothing. A rename, a change of type
+or of meaning bumps the version and gives `migrate`:
 
 ```rust
 use aio::prelude::*;
@@ -482,7 +500,11 @@ assert!(t.saved::<Notes>(1, json!({"other": 1})).is_err(), "data that doesn't fi
 - Before the first boot on the new version the file is copied to
   `state.db.v<old>-<seq>.bak`, and an update backs the store up again
   before it installs ([files](files.md#backups)).
-- Data that doesn't fit refuses to boot; it is never reset. Data from a
+- Data whose types clash with the build refuses to boot; it is never
+  reset. The refusal prints the two lines to add (the `version` and the
+  `migrate` signature, with the cell's own names) and the other way on:
+  `ax reset <app> --cell <id>` moves that cell's data to a backup and
+  starts it on its defaults ([files](files.md#starting-over)). Data from a
   newer build (a higher version, a rollback) boots on what this build
   declares, keeps the newer build's other fields in every write and
   parks a copy under `__downgraded:<cell>`, as aio does; refused only
@@ -502,12 +524,27 @@ assert!(t.saved::<Notes>(1, json!({"other": 1})).is_err(), "data that doesn't fi
 
 ### Dropping a field
 
-Saved data that holds a field the build no longer declares refuses to
-boot, naming the cell and the field (`room: the saved data has fields this
-build doesn't declare (seats.rivals)`): dropped silently, a renamed or
-mistyped field would lose its data at the next save. To drop it on
-purpose, bump the cell's version; with no `migrate`, the new version
-reads what it declares and drops the rest:
+Saved data that holds a field the build no longer declares boots. The
+field is not lost: every save writes it back beside the build's own
+fields, and the log says so once, naming the cell and the field (`room:
+the saved data has fields this build doesn't declare (seats.rivals): they
+are kept in every save`). A renamed or mistyped field therefore loses
+nothing: put the name right (or run the build before) and its data is
+there. The same holds for a ported app on aio's file: the aio app's fields
+the port doesn't declare stay in its slice.
+
+- A value kept this way is as old as the last build that declared the
+  field. Declare the same name again later and it comes back with it.
+- A field of an item in a list (`rows.0.note`) can't be kept by its place,
+  which edits move: it goes with the next save, and the file as it was is
+  kept first as `state.db.v<version>-<seq>.bak`, said in the log. A field
+  of a map's entry is kept while the entry is.
+- A column of a `#[table]` field (or of aio's `db:` table) the build no
+  longer declares still refuses the boot: its rows are written whole, so
+  an edited row would lose the column. Declare it, or bump the version.
+
+To drop a field for good, bump the cell's version; with no `migrate`, the
+new version reads what it declares and drops the rest:
 
 ```rust
 use aio::prelude::*;
@@ -540,10 +577,11 @@ version's `from`: read them there if the new shape needs them.
 
 ### A field inside a collection
 
-A `#[cell]` struct reads a missing field at its default, but a `#[data]`
-type doesn't: serde's rules apply, so a new field in an item of a list
-makes old data not fit, and the boot is refused. Give the new field a
-default:
+A new field of a struct the cell holds directly (`settings.theme`) takes
+the cell's declared default for it. An item of a list or a map has no
+declared default in the cell, so it uses its type's: a `#[data]` struct
+that derives `Default` reads every missing field at that default, with
+nothing to add:
 
 ```rust
 use aio::prelude::*;
@@ -554,8 +592,7 @@ use serde_json::json;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Card {
     pub text: String,
-    #[serde(default)] // added later: older cards read it as false
-    pub pinned: bool,
+    pub pinned: bool, // added later: older cards read it as false
 }
 
 #[cell(persist, id = "wall")]
@@ -573,9 +610,15 @@ assert!(!h.state().cards[0].pinned);
 # }
 ```
 
-`#[serde(default)]` on the struct gives every missing field its
-`Default`. A rename or a change of type inside an item needs `version`
-and `migrate`, as above.
+The `#[derive(.., Default, ..)]` must be below `#[data]`, which is what
+sees it. A struct without `Default` (or with its own `impl Default`, or
+generics), and one that derives serde itself, keeps serde's rule: give the
+new field `#[serde(default)]` (its type's `Default`) or `#[serde(default
+= "path")]`, else old items don't fit and the boot is refused, naming the
+field. The same default reads a method's argument: a call logged before a
+field was added to its `#[data]` argument replays with the default. A
+rename or a change of type inside an item needs `version` and `migrate`,
+as above.
 
 ## Merging offline edits
 
@@ -593,17 +636,19 @@ counts twice, a set's `insert` keeps both). Prose needs
   only_persist = true` (then only `#[cell(persist)]` cells are saved);
   one cell's is `#[cell(persist = false)]`. `visible` for every cell is
   `aio::visible_by_default(f)` ([visibility](../state/visibility.md)).
-- **Strict restore when rolling forward.** Data an older build wrote over
-  a newer build's keeps the older build's own fields too; the newer build
-  then refuses to drop them silently (declare them, or migrate them away).
+- **Undeclared fields are kept, not dropped.** aio's restore drops a
+  stored field the app no longer declares at the next save; aio-rs keeps
+  it in every save until a version bump drops it, so a rename or a
+  rollback loses nothing.
 
 ## Common mistakes
 
-- Renaming a field without `version` and `migrate`: the boot is refused
-  (the old field is no longer declared). Bump the version and move the
-  value in `migrate`.
-- A new field in a `#[data]` item without `#[serde(default)]`: the old
-  data no longer fits and the boot is refused.
+- Renaming a field without `version` and `migrate`: the app boots with
+  the new name at its default and the old one's value kept unseen (the
+  log says so). Bump the version and move the value in `migrate`.
+- A new field in a list's item whose type has no default (no derived
+  `Default` under `#[data]`, no `#[serde(default)]`): the old data no
+  longer fits and the boot is refused.
 - Changing a cell's `id`: the app finds no data and starts empty. Keep
   the id; retire the old cell explicitly if you must move.
 - Putting bytes or a whole imported dataset in a cell: every call copies
@@ -613,7 +658,8 @@ counts twice, a set's `insert` keeps both). Prose needs
 - A secret as a method argument without `#[redact]`: it stays in the log
   and every backup.
 - Deleting `state.db` to "fix" a boot: read the refusal, then
-  `ax migrations` and `ax restore`; the file set aside is your data.
+  `ax migrations`; `ax reset <app>` starts over and keeps the data in a
+  backup `ax restore` puts back.
 
 ## API
 
@@ -621,5 +667,5 @@ counts twice, a set's `insert` keeps both). Prose needs
 `newest`, `state_at`, `flush`, `fold_before`, `open`, `recovered`,
 `durability`), `aio::Handle::open`, `aio::Event`, `aio::Recovered`,
 `aio::PERSIST_DEBOUNCE`, `aio::CellData` (`save`, `restore`, `migrate`,
-`TRANSIENT`, `PERSIST_INCLUDE`), `aio::filter`, `aio::Handle::export_snapshot`,
+`TRANSIENT`, `PERSIST_INCLUDE`, `RETIRED_METHODS`), `aio::filter`, `aio::backup::reset`, `aio::Handle::export_snapshot`,
 `load_snapshot`, `aio::merge`, `aio::testing::TestCells::saved`.

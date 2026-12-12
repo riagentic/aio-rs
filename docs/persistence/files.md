@@ -176,6 +176,26 @@ ax snapshot load notes notes-snapshot.json   # each cell put back as a new event
   `write_private` makes a new owner-only file. A crash's leftover temp
   files beside the store are swept at the next boot.
 
+### Starting over
+
+```sh
+ax reset notes                # the whole store: the next start is on the defaults
+ax reset notes --cell inbox   # one cell's saved state and history only
+```
+
+- `ax reset <app>` (`aio::backup::reset`) first backs the store up to
+  `<home>/backups/<id>-<stamp>.aio-backup`, then removes it: nothing is
+  deleted that the backup doesn't hold, and it prints the `ax restore`
+  line that puts it back. The app must be closed (`ax stop <app>`).
+- `--cell <id>` resets one cell: its saved state, its events and its
+  schedules go (in a ported app's file, aio's slice of it too), the other
+  cells stay. The rows of its `#[table]` fields stay: they are the app's
+  SQL tables. A cell the store doesn't hold is refused, with the ones it
+  does.
+- It is the way past a boot refused for data whose types clash with the
+  build, when the data isn't worth a `migrate`: the refusal names it.
+- A ported app's store is the aio app's too: a reset starts both over.
+
 ### Scheduled backups
 
 `[data] backup_every = "1d"` makes a whole backup (as `ax backup` does)

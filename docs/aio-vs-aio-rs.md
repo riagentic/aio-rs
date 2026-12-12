@@ -40,9 +40,9 @@ talk to each other, so an app can move one piece at a time.
   `<appId>:__versions` stamp. An older stamp migrates (after a backup); a
   newer one (a rollback) boots on what this build declares, keeps the
   rest in every write and parks a copy under `__downgraded:<cell>`, as aio
-  does; one that doesn't fit refuses the boot and keeps the file. Rolled
-  forward again, it boots and drops the older build's own fields, as aio
-  does.
+  does; one that doesn't fit refuses the boot and keeps the file. A
+  slice's fields the port doesn't declare are kept in every write (aio
+  drops them at its next save).
 - **What it writes.** On every commit, in the same transaction as its own
   log: the cell's row in aio's layout with `JSON.stringify` semantics,
   without `#[transient]` fields and `persist(exclude)` paths, keeping unknown cells and `__*` keys, and
@@ -517,6 +517,8 @@ row is missing; what aio still has is [above](#what-aio-has-that-aio-rs-doesnt).
 | Store layout | `single` / `multi` | log + snapshots; aio's layout kept | 🔄 |
 | App-wide `persist: false`, `--no-persist` | yes | `[data] persist = false`, `--no-persist` | ✅ |
 | Data from a newer build (rollback) | boots, parks `__downgraded:<cell>` | the same; refused only when it doesn't fit | ✅ |
+| A new build on older data | `deepMerge(declared, stored)`: new fields at their defaults, undeclared ones dropped, a type clash keeps the default | new fields at their defaults; undeclared ones kept in every save; a type clash refuses and names `migrate` and `ax reset` | ✅ |
+| Start over | delete the home by hand | `ax reset <app> [--cell id]`: the data moved to a backup | ✅ |
 | aio's journal tail after a crash | replayed | replayed by the port | ✅ |
 | Migrations | `version`, `onMigrate` | `#[cell(version, migrate)]` | ✅ |
 | Integrity check | `checkIntegrityOnBoot`, from a rolling snapshot | every boot, with recovery from the good copy (daily, or every `[data] snapshot_every`, each copy checked) | ✅ |

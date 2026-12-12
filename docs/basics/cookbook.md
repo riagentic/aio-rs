@@ -578,10 +578,13 @@ assert_eq!(h.state().theme, "dark");
 # }
 ```
 
-- Data that doesn't fit refuses the boot, after a backup; it is never
-  reset. `ax migrations <app>` shows stored versions and shape drift.
-- Renaming or removing a field without a version bump refuses the boot,
-  naming the field: the saved data still has it.
+- Data whose types clash with the build refuses the boot, after a
+  backup; it is never reset. `ax migrations <app>` shows stored versions
+  and shape drift; `ax reset <app> --cell <id>` starts a cell over, its
+  data moved to a backup.
+- Adding or removing a field needs no version bump: a new one takes its
+  default, a removed one is kept in every save (the log names it) until a
+  bump drops it. A rename is a removal and an addition: bump and migrate.
 
 [Persistence: shape changes](../persistence/README.md).
 

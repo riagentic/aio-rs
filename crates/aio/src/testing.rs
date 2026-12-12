@@ -226,6 +226,106 @@ fn empty(v: &Value) -> bool {
     }
 }
 
+/// What changed between a cell's kept shape `old` and its shape `now`
+/// ([`SavedShape`]) that saved data or a saved log may still name (pure):
+/// one line each. A higher version says the change was meant: nothing.
+pub fn shape_drift(id: &str, old: &Value, now: &Value) -> Vec<String> {
+    if now["version"].as_u64() > old["version"].as_u64() {
+        return vec![];
+    }
+    fn fields(at: &str, old: &Value, now: &Value, out: &mut Vec<String>) {
+        for (k, o) in old.as_object().into_iter().flatten() {
+            let path = if at.is_empty() { k.clone() } else { format!("{at}.{k}") };
+            match now.get(k) {
+                None => out.push(format!(
+                    "field `{path}` is gone: renamed (bump the version and give a `migrate`) or dropped on purpose?"
+                )),
+                Some(n) if o.is_object() && n.is_object() => fields(&path, o, n, out),
+                // An empty list and a `None` say nothing of their type.
+                Some(n) if o != n && ![o, n].iter().any(|v| v.as_str() == Some("null") || v.is_array()) => out.push(
+                    format!("field `{path}` was {o}, now {n}: saved data of the old type refuses the boot (bump the version and give a `migrate`)"),
+                ),
+                Some(_) => {}
+            }
+        }
+    }
+    let mut out = vec![];
+    fields("", &old["fields"], &now["fields"], &mut out);
+    let names = |v: &Value, k: &str| -> Vec<String> { serde_json::from_value(v[k].clone()).unwrap_or_default() };
+    let (has, retired) = (names(now, "methods"), names(now, "retired"));
+    for m in names(old, "methods").iter().filter(|m| !has.contains(m) && !retired.contains(m)) {
+        out.push(format!(
+            "method `{m}` is gone: a saved log may still name it (renamed: #[name(\"{m}\")] on it; gone for good: #[cell(.., retire_methods = [\"{m}\"])])"
+        ));
+    }
+    out.into_iter().map(|l| format!("{id}: {l}")).collect()
+}
+
+/// The shape the app's cells save, kept in a file in the repo and checked
+/// by a test before a release: [`saved_shape`].
+pub struct SavedShape {
+    file: std::path::PathBuf,
+    now: serde_json::Map<String, Value>,
+}
+
+/// Check the cells' declared shape against the one kept in `file` (a path
+/// from the package's folder, checked in: `saved-shape.json`). The app
+/// boots on data that lost a field or a method (it is loose when reading),
+/// so this is where a rename is caught: a test that calls it fails when a
+/// field or a method the last kept shape had is gone, or a field changed
+/// its type, without a version bump.
+///
+/// ```no_run
+/// # use aio::prelude::*;
+/// # #[cell(persist)] pub struct Notes { pub lines: Vec<String> }
+/// # #[methods] impl Notes {}
+/// aio::testing::saved_shape("saved-shape.json").cell::<Notes>().check();
+/// ```
+///
+/// The file is written when missing and updated for what is added or
+/// bumped. A change meant as it is: run the test once with
+/// `AIO_ACCEPT_SHAPE=1`, and commit the file.
+pub fn saved_shape(file: impl AsRef<std::path::Path>) -> SavedShape {
+    let root = std::env::var_os("CARGO_MANIFEST_DIR").map(std::path::PathBuf::from).unwrap_or_default();
+    SavedShape { file: root.join(file), now: Default::default() }
+}
+
+impl SavedShape {
+    /// With cell `T`: its version, the shape of its default state and its methods.
+    pub fn cell<T: Cell>(mut self) -> Self {
+        let k = <T as crate::kind::KindOf>::KIND;
+        let state = serde_json::to_value(T::default()).unwrap_or_default();
+        self.now.insert(
+            k.id.into(),
+            serde_json::json!({ "version": k.version, "fields": crate::store::shape_of(&state), "methods": k.methods, "retired": k.retired_methods }),
+        );
+        self
+    }
+
+    /// Fail on what is gone ([`shape_drift`]); else keep the file up to date.
+    #[track_caller]
+    pub fn check(self) {
+        let old: Value = std::fs::read_to_string(&self.file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let drift: Vec<String> = self
+            .now
+            .iter()
+            .filter(|(id, _)| old.get(id.as_str()).is_some())
+            .flat_map(|(id, now)| shape_drift(id, &old[id.as_str()], now))
+            .collect();
+        let accept = std::env::var_os("AIO_ACCEPT_SHAPE").is_some();
+        assert!(
+            drift.is_empty() || accept,
+            "the saved shape changed since {} was kept:\n  {}\nmeant as it is: run this test once with AIO_ACCEPT_SHAPE=1 and commit the file",
+            self.file.display(),
+            drift.join("\n  ")
+        );
+        let text = format!("{:#}\n", Value::Object(self.now));
+        if std::fs::read_to_string(&self.file).ok().as_deref() != Some(&text) {
+            std::fs::write(&self.file, text).unwrap_or_else(|e| panic!("{}: {e}", self.file.display()));
+        }
+    }
+}
+
 /// The cell's default state with `seed` merged in (see `merge`), so a test
 /// starts at the state under test. A key the state doesn't have panics,
 /// naming the ones it does: a seed that pins nothing must not pass.
@@ -434,9 +534,10 @@ impl TestCells {
     }
 
     /// Boot cell `T` from data saved by version `v` of it, as the app's boot
-    /// reads its file: data that doesn't fit is refused (fields this build
-    /// doesn't declare, a newer version, a failed `migrate`), the rest is
-    /// migrated, its `#[transient]` fields reset and its `restore` run.
+    /// reads its file: data whose types clash with the build is refused (a
+    /// failed `migrate` too), a missing field takes its declared default, a
+    /// field no longer declared is kept aside; the rest is migrated, its
+    /// `#[transient]` fields reset and its `restore` run.
     pub fn saved<T: Cell>(&mut self, v: u32, data: Value) -> Result<Handle<T>, Error> {
         Store::from_saved(&data.to_string(), v).map(|s| self.boot(s))
     }

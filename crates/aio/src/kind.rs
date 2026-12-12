@@ -72,6 +72,7 @@ pub(crate) struct Kind {
     pub tables: &'static [Bound],
     pub aio_cells: &'static [Slice],
     pub retired: &'static [&'static str],
+    pub retired_methods: &'static [&'static str],
     pub tx: Option<Tx>,
     pub bound_code: Option<BoundCode>,
     pub fields: &'static [Field],
@@ -107,6 +108,8 @@ pub(crate) struct Kind {
     /// Its type's name, as a test names it.
     #[cfg(feature = "testing")]
     pub name: fn() -> &'static str,
+    /// Its type's path (`app::notes::Notes`), for a message.
+    pub type_name: fn() -> &'static str,
 }
 
 /// A `#[cell(transaction)]` cell's settings and its transactions' code
@@ -171,6 +174,7 @@ impl<T: Cell> KindOf for T {
         tables: T::TABLES,
         aio_cells: T::AIO_CELLS,
         retired: T::RETIRED,
+        retired_methods: T::RETIRED_METHODS,
         bound_code: match binds(T::TABLES, T::AIO_CELLS) {
             true => Some(BoundCode { declare: crate::store::declare, bind: crate::store::bind }),
             false => None,
@@ -208,6 +212,7 @@ impl<T: Cell> KindOf for T {
         redacts: T::redacts,
         #[cfg(feature = "testing")]
         name: crate::testing::name::<T>,
+        type_name: std::any::type_name::<T>,
     };
 }
 

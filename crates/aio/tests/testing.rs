@@ -287,8 +287,8 @@ fn saved_data_boots_as_the_app_boots_it() {
     assert!(refused(&mut t, 1, json!({})).contains("migrate from v1 failed: no name"));
     assert_eq!(t.saved::<Job>(3, json!({"title": "y", "later": 1})).unwrap().state().title, "y", "a rollback boots");
     assert!(refused(&mut t, 3, json!({"title": 5})).contains("data from a newer build (v3 > v2) doesn't fit"));
-    let undeclared = refused(&mut t, 2, json!({"title": "x", "owner": "ann"}));
-    assert!(undeclared.contains("fields this build doesn't declare (owner)"), "{undeclared}");
+    let kept = t.saved::<Job>(2, json!({"title": "x", "owner": "ann"})).unwrap();
+    assert_eq!(kept.state().title, "x", "a field no longer declared never refuses");
 }
 
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -314,23 +314,89 @@ pub struct RoomBumped {
 impl RoomBumped {}
 
 #[test]
-fn a_dropped_field_is_refused_naming_the_version_bump_that_drops_it() {
+fn the_saved_shape_check_names_what_is_gone_before_a_release() {
+    let kept = json!({"version": 1, "fields": {"title": "string", "seats": {"open": "number", "rivals": "number"}, "n": "number", "tags": []}, "methods": ["add", "old"]});
+    let now = json!({"version": 1, "fields": {"seats": {"open": "number"}, "n": "string", "tags": ["string"], "new": "bool"}, "methods": ["add"], "retired": []});
+    let drift = aio::testing::shape_drift("room", &kept, &now);
+    assert_eq!(drift.len(), 4, "{drift:#?}");
+    assert!(drift[0].starts_with("room: field `n` was \"number\", now \"string\""), "{drift:#?}");
+    assert!(drift[1].starts_with("room: field `seats.rivals` is gone: renamed"), "{drift:#?}");
+    assert!(drift[2].starts_with("room: field `title` is gone"), "{drift:#?}");
+    assert!(drift[3].starts_with("room: method `old` is gone") && drift[3].contains("retire_methods = [\"old\"]"));
+    // Retired, or the version bumped: meant.
+    let mut retired = now.clone();
+    retired["retired"] = json!(["old"]);
+    assert_eq!(aio::testing::shape_drift("room", &kept, &retired).len(), 3);
+    let mut bumped = now.clone();
+    bumped["version"] = json!(2);
+    assert!(aio::testing::shape_drift("room", &kept, &bumped).is_empty());
+    // The file: written when missing, then checked.
+    let d = tempfile::tempdir().unwrap();
+    let file = d.path().join("saved-shape.json");
+    aio::testing::saved_shape(&file).cell::<Room>().check();
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("\"room\"") && text.contains("\"open\": \"number\""), "{text}");
+    std::fs::write(&file, text.replace("\"open\"", "\"shut\"")).unwrap();
+    let failed = std::panic::catch_unwind(|| aio::testing::saved_shape(&file).cell::<Room>().check());
+    let why = *failed.unwrap_err().downcast::<String>().unwrap();
+    assert!(why.contains("room: field `seats.shut` is gone") && why.contains("AIO_ACCEPT_SHAPE=1"), "{why}");
+}
+
+#[test]
+fn a_dropped_field_boots_and_a_version_bump_drops_it_for_good() {
     let mut t = TestCells::new();
     let old = json!({"seats": {"open": 2, "rivals": 3}});
-    assert_eq!(
-        t.saved::<Room>(1, old.clone()).err().unwrap().0,
-        "room: the saved data has fields this build doesn't declare (seats.rivals); declare them again, or drop \
-         them on purpose: #[cell(.., version = 2)] on the cell, which then reads what it declares and drops the \
-         rest (docs/persistence/README.md#dropping-a-field)"
-    );
+    assert_eq!(t.saved::<Room>(1, old.clone()).unwrap().state().seats, Seats { open: 2 }, "carried, not refused");
     assert_eq!(t.saved::<RoomBumped>(1, old).unwrap().state().seats, Seats { open: 2 }, "the bump drops it");
+}
+
+/// A nested type with no serde default: `theme` came later.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Look {
+    size: u32,
+    theme: String,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Self { size: 12, theme: "dark".into() }
+    }
+}
+
+/// `pinned` came later: `#[data]` on a struct that derives `Default`.
+#[aio::data]
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Card {
+    text: String,
+    pinned: bool,
+}
+
+#[cell(persist, id = "worktop")]
+pub struct Worktop {
+    look: Look,
+    looks: Vec<Look>,
+    cards: Vec<Card>,
+}
+
+#[methods]
+impl Worktop {}
+
+#[test]
+fn a_new_field_takes_its_declared_default_and_only_a_type_clash_refuses() {
+    let mut t = TestCells::new();
+    let h = t.saved::<Worktop>(1, json!({"look": {"size": 20}, "cards": [{"text": "hi"}]})).unwrap();
+    assert_eq!(h.state().look, Look { size: 20, theme: "dark".into() }, "the cell's declared default");
+    assert_eq!(h.state().cards, [Card { text: "hi".into(), pinned: false }], "a #[data] item's own default");
+    // A value of another type is a real clash: refused, with both ways on.
+    let e = t.saved::<Worktop>(1, json!({"look": {"size": "big", "theme": "x"}})).err().unwrap().0;
+    assert!(e.starts_with("worktop: snapshot doesn't fit v1: invalid type: string \"big\""), "{e}");
+    assert!(e.contains("\n    #[cell(persist, id = \"worktop\", version = 2, migrate = up)]\n    fn up(old: aio::serde_json::Value, from: u32) -> Result<Worktop, String> {"), "{e}");
     assert!(
-        t.saved::<Job>(2, json!({"title": "x", "owner": "ann"})).err().unwrap().0.ends_with(
-            "drop them on purpose: #[cell(.., version = 3)] on the cell, and its `migrate` gets them in `old` at \
-             `from` = 2 (docs/persistence/README.md#dropping-a-field)"
-        ),
-        "a cell with its own migrate"
+        e.contains("ax reset <app> --cell worktop (the data is moved to a backup; `ax restore` brings it back)"),
+        "{e}"
     );
+    // A list has no declared item: an item without a default of its own.
+    assert!(t.saved::<Worktop>(1, json!({"looks": [{"size": 1}]})).is_err());
 }
 
 #[test]

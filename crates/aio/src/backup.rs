@@ -354,6 +354,41 @@ pub fn restore(id: &str, file: &Path, store: &Path, _dirs: &crate::paths::AppDir
     Ok(aside)
 }
 
+/// Start app `id`'s store at `store` over: all of it, or one `cell`'s saved
+/// state and history (the rows of its `#[table]` fields stay). The store is
+/// backed up to `to` first ([`backup`]; [`restore`] puts it back), so the
+/// data is moved aside, never deleted. The app must not run (`dirs` is its
+/// instance lock). `false`: there was no store.
+pub fn reset(
+    id: &str,
+    store: &Path,
+    cell: Option<&str>,
+    to: &Path,
+    dirs: &crate::paths::AppDirs,
+) -> io::Result<bool> {
+    if !store.exists() {
+        return Ok(false);
+    }
+    backup(id, store, to)?;
+    app_of(to)?;
+    if let Some(cell) = cell
+        && let Err(e) = crate::store::forget(store, dirs.port_of.as_deref(), cell)
+    {
+        _ = std::fs::remove_file(to);
+        return Err(io::Error::new(io::ErrorKind::NotFound, e.to_string()));
+    }
+    // The good copy is of the data set aside: the next boot makes a new one.
+    let whole = ["", "-wal", "-shm"].map(|ext| with_suffix(store, ext));
+    for f in whole.iter().filter(|_| cell.is_none()).chain([&with_suffix(store, ".good")]) {
+        match std::fs::remove_file(f) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+    }
+    crate::paths::sync_dir(crate::paths::parent(store))?;
+    Ok(true)
+}
+
 /// File `path` of the backup `db`, its parts in order, written to `to`
 /// (only this user's) and flushed.
 fn unpack(db: &Connection, path: &str, to: &Path) -> io::Result<()> {

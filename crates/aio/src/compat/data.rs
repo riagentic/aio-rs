@@ -835,6 +835,9 @@ pub(crate) struct Kv {
     key: String,
     /// One row per cell (`<key>\x1f<cell>`), else one document row `<key>`.
     multi: bool,
+    /// Stored fields the build doesn't declare, as (cell, key path in its
+    /// slice): every write of the slice keeps them (`store::Odd::carried`).
+    pub(crate) carried: Vec<(String, Vec<String>)>,
 }
 
 pub(crate) const KV_TABLE: &str = "CREATE TABLE IF NOT EXISTS aio_kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)";
@@ -1137,7 +1140,7 @@ impl Kv {
     /// Read only: app `app`'s snapshot layout, or what makes aio refuse the
     /// file (aio-rs refuses it too). A file without `aio_kv` gets aio's defaults.
     pub(crate) fn find(db: &Connection, app: &str) -> Result<Self, String> {
-        let fresh = Kv { app: app.into(), key: "state".into(), multi: false };
+        let fresh = Kv { app: app.into(), key: "state".into(), multi: false, carried: vec![] };
         if !has_table(db, "aio_kv")? {
             return Ok(fresh);
         }
@@ -1176,7 +1179,7 @@ impl Kv {
             let doc: String = doc.to_string().chars().take(80).collect();
             return Err(format!("{app}: \"{key}\" holds {doc}, not an object of cells"));
         }
-        Ok(Kv { app: app.into(), key, multi })
+        Ok(Kv { app: app.into(), key, multi, carried: vec![] })
     }
 
     /// Cell `cell`'s stored slice, raw (with its `__*` keys).
@@ -1366,6 +1369,12 @@ impl Kv {
         if let (Some(old), Some(m)) = (&old, state.as_object_mut()) {
             for (k, v) in old.as_object().into_iter().flatten().filter(|(k, _)| k.starts_with("__")) {
                 m.entry(k.clone()).or_insert_with(|| v.clone());
+            }
+        }
+        // Fields the build doesn't declare stay as the slice holds them.
+        for (_, p) in self.carried.iter().filter(|(c, _)| c == cell) {
+            if let Some(x) = old.as_ref().and_then(|old| p.iter().try_fold(old, |v, k| v.get(k))) {
+                crate::store::carry(&mut state, &[(p.clone(), x.clone())]);
             }
         }
         // A newer build's slice (a rollback, aio's downgrade): its fields this

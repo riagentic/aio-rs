@@ -42,7 +42,11 @@ pub struct Shaped {
 }
 
 #[methods]
-impl Shaped {}
+impl Shaped {
+    pub fn bump(&mut self) {
+        self.n += 1;
+    }
+}
 
 /// A copy of aio's fixture home (aio's files are never opened in place).
 fn fixture() -> (tempfile::TempDir, PathBuf) {
@@ -236,14 +240,27 @@ fn what_aio_wrote_since_comes_in_as_a_new_event() {
 }
 
 #[test]
-fn undeclared_aio_data_is_refused_and_the_file_kept() {
+fn undeclared_aio_data_is_carried_by_every_write() {
     let (_d, home) = fixture();
     let db = Home::open(&home, APP, None).unwrap().state_db();
+    let saved = kv(&db)["state"]["shaped"]["saved"].clone();
+    assert!(!saved.is_null());
+    // The port declares `n` only: it boots, and its writes keep aio's `saved`.
+    let mut s = Store::<Shaped>::open_aio(&db, APP).unwrap();
+    s.call(&By::Test, "bump", Value::Null).unwrap();
+    drop(s);
+    let slice = kv(&db)["state"]["shaped"].clone();
+    assert_eq!((&slice["n"], &slice["saved"]), (&json!(1), &saved), "{slice}");
+    drop(Store::<Shaped>::open_aio(&db, APP).unwrap());
+    assert_eq!(kv(&db)["state"]["shaped"]["saved"], saved, "a second boot too");
+}
+
+#[test]
+fn a_plain_open_never_adopts_an_aio_file() {
+    let (_d, home) = fixture();
+    let db = Home::open(&home, APP, None).unwrap().state_db();
+    // It names the two opens that do.
     let before = dump(&db);
-    let e = Store::<Shaped>::open_aio(&db, APP).err().unwrap().0;
-    assert!(e.contains("doesn't declare (saved)"), "{e}");
-    assert_eq!(dump(&db), before);
-    // A plain aio-rs open never adopts an aio file: it names the two opens that do.
     let e = Store::<Tally>::open(&db).err().unwrap().0;
     assert!(e.starts_with(&format!("not an aio-rs store: aio app `{APP}`'s state.db;")), "{e}");
     assert!(

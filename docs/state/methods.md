@@ -569,8 +569,29 @@ stay apart, chain the calls and make each step undoable:
 - `#[coalesce]` (or the cell flag `coalesce`) shows each call at once and
   writes a run of them as one event ([performance](../performance.md)).
 - Replay calls each method again with its recorded arguments and inputs.
-  Renaming a method that has run breaks replay of its events: keep the
-  old name, or migrate ([persistence](../persistence/README.md#changing-the-shape)).
+  It runs for the events after the last snapshot (a boot after a crash or
+  a kill; a clean stop snapshots, so the next build replays nothing), and
+  for time travel.
+
+### Changing a method that has run
+
+A logged call must still run on the new code. An event that doesn't
+stops the boot in a dev build and quarantines the cell in a release one
+([persistence](../persistence/README.md#how-the-store-works)).
+
+| Change | Old events | Do |
+|---|---|---|
+| a new field in a `#[data]` argument that derives `Default` | replay, the field at its default | nothing |
+| a new argument, another argument type or order | `bad arguments` | keep the method as it is and add a new one (`add_v2`), or take one `#[data]` struct and grow it |
+| the method renamed | `unknown method` | keep the old name beside the new one |
+| the method removed | `unknown method` | `#[cell(.., retire_methods = ["name"])]`: its logged calls change nothing; the refusal names it |
+| an `.await` added, dropped or reordered in an async method | its parts (`scan.1`, `scan.2`) no longer line up | never in a method that has run: add a new method, or put the new I/O inside the future one existing await already takes |
+| what a method computes | replay gives the new result; a later event may then be refused | bump `version` (older events stop at the snapshot) |
+
+To move past a log that can't replay without converting it: start the
+build that wrote it once and stop it (`ax stop` snapshots every cell), then
+start the new one. `ax reset <app> --cell <id>` starts the cell over with
+its data in a backup.
 
 ## Differences from aio
 

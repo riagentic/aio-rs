@@ -744,6 +744,11 @@ pub trait CellData: Clone + Default + PartialEq + Serialize + DeserializeOwned +
     /// and in an aio file their slices and stamps), zeroed, never left behind.
     #[doc(hidden)]
     const RETIRED: &'static [&'static str] = &[];
+    /// `#[cell(retire_methods = ["import_old"])]`: methods this cell no
+    /// longer has. A logged call of one changes nothing when the log is
+    /// replayed (a boot after a crash, time travel), instead of stopping it.
+    #[doc(hidden)]
+    const RETIRED_METHODS: &'static [&'static str] = &[];
     /// `#[cell(transaction)]` (aio's `transaction`): its async methods read
     /// the state as it was when they were called and commit all they wrote
     /// at their end, at once, or nothing (docs/state/methods.md).

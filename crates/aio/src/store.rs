@@ -231,6 +231,9 @@ pub(crate) struct Core {
     /// stamped with that version (never lowered: rolling forward again
     /// migrates nothing twice).
     ahead: Option<(u32, Value)>,
+    /// Saved fields this build doesn't declare ([`Odd::carried`]): every
+    /// snapshot keeps them.
+    carried: Vec<(Vec<String>, Value)>,
     /// A rollback skipped a newer build's events after the snapshot: this
     /// run saves no snapshot, which would end before them for that build.
     pinned: bool,
@@ -935,6 +938,30 @@ fn erase(db: &Kept, kv: Option<&crate::compat::data::Kv>, cells: &[&str], own: &
     Ok(gone)
 }
 
+/// Cell `cell`'s saved state and history gone from the store at `path` (in
+/// an aio file of app `aio`, its slice and stamp too), for a reset: the app
+/// is closed, the file backed up. A cell the file doesn't hold is an error
+/// that lists the ones it does.
+pub(crate) fn forget(path: &Path, aio: Option<&str>, cell: &str) -> Result<(), Error> {
+    let db = Connection::open(path)?;
+    let tx = db.unchecked_transaction()?;
+    let (mut gone, mut held) = (false, std::collections::BTreeSet::new());
+    for t in TABLES.into_iter().filter(|t| has_table(&tx, t).unwrap_or(false)) {
+        let mut q = tx.prepare(&format!("SELECT DISTINCT cell FROM {t}"))?;
+        held.extend(q.query_map([], |r| r.get::<_, String>(0))?.flatten());
+        gone |= tx.execute(&format!("DELETE FROM {t} WHERE cell = ?1"), [cell])? > 0;
+    }
+    if let Some(app) = aio.filter(|_| has_table(&tx, "aio_kv").unwrap_or(false)) {
+        gone |= crate::compat::data::Kv::find(&tx, app).and_then(|kv| kv.retire(&tx, &[cell])).map_err(Error)?;
+    }
+    if !gone {
+        let held: Vec<String> = held.into_iter().collect();
+        return Err(Error(format!("the store holds no cell `{cell}` (it holds: {})", held.join(", "))));
+    }
+    tx.commit()?;
+    Ok(())
+}
+
 /// The journal beside aio's file at `path` past its watermark, as cell `k`
 /// replays it ([`crate::compat::data::journal_tail`]).
 fn journal_tail(
@@ -952,77 +979,242 @@ fn journal_tail(
     })
 }
 
+/// What a decode found beside the state ([`decode_odd`]).
+#[derive(Default)]
+struct Odd {
+    /// Stored fields this build doesn't declare, by key path, with their
+    /// values: every write keeps them, so a build that declares them (a
+    /// rollback, a rename put right) finds them again.
+    carried: Vec<(Vec<String>, Value)>,
+    /// The same inside a list's items (`rows.0.note`): a place in a list
+    /// isn't kept across edits, so they go, the file copied first.
+    dropped: Vec<String>,
+    /// Declared fields the data lacked, read at the cell's default.
+    filled: Vec<String>,
+    /// The carried paths an earlier boot said ([`DOWNGRADED`]).
+    said: Vec<String>,
+}
+
+impl Odd {
+    /// What this boot says once, if anything: later boots find it written.
+    fn news(&self, id: &str) -> Option<String> {
+        let new: Vec<String> = self.carried.iter().map(|(p, _)| p.join(".")).filter(|p| !self.said.contains(p)).collect();
+        let mut out = vec![];
+        if !self.filled.is_empty() {
+            out.push(format!("new fields take their declared default ({})", self.filled.join(", ")));
+        }
+        if !new.is_empty() {
+            out.push(format!(
+                "the saved data has fields this build doesn't declare ({}): they are kept in every save, for a build that declares them (to drop them for good, bump the cell's version)",
+                new.join(", ")
+            ));
+        }
+        if !self.dropped.is_empty() {
+            out.push(format!(
+                "fields this build doesn't declare inside list items ({}) are dropped; the file from before is kept beside it (.bak)",
+                self.dropped.join(", ")
+            ));
+        }
+        (!out.is_empty()).then(|| format!("WARN  [aio] {id}: {}", out.join("; ")))
+    }
+}
+
 /// Saved state of version `v` as this version of the cell.
 fn decode(k: &Kind, text: &str, v: u32) -> Result<St, Error> {
-    let mut old: Value = serde_json::from_str(text).map_err(|e| Error(format!("{}: corrupt snapshot: {e}", k.id)))?;
-    // Written by an older build that booted on this data ([`DOWNGRADED`]).
-    let downgraded = old.as_object_mut().and_then(|m| m.remove(DOWNGRADED));
+    decode_odd(k, text, v).map(|(st, _)| st)
+}
+
+/// How to get past saved data of version `v` that can't boot (pure): the
+/// `migrate` to write, and the reset that sets the data aside.
+fn ways_on(k: &Kind, v: u32) -> String {
+    let (id, next) = (k.id, k.version.max(v) + 1);
+    let migrate = match k.migrates {
+        true => format!("  to convert it: handle `from` = {v} in the cell's `migrate`"),
+        false => format!(
+            "  to convert it, give the cell a version and a `migrate`:\n    #[cell(persist, id = \"{id}\", version = {next}, migrate = up)]\n    fn up(old: aio::serde_json::Value, from: u32) -> Result<{}, String> {{ todo!(\"make it from `old`, saved by v{{from}}\") }}",
+            (k.type_name)().rsplit("::").next().unwrap_or("Self")
+        ),
+    };
+    format!(
+        "\n{migrate}\n  to start this cell empty: ax reset <app> --cell {id} (the data is moved to a backup; `ax restore` brings it back)"
+    )
+}
+
+/// The object at key path `p` of `v`.
+fn object_at<'a>(v: &'a mut Value, p: &[String]) -> Option<&'a mut serde_json::Map<String, Value>> {
+    p.iter().try_fold(v, |v, k| v.get_mut(k))?.as_object_mut()
+}
+
+/// `v` with each carried field ([`Odd::carried`]) it lacks put back, where
+/// the object that held it is still there.
+pub(crate) fn carry(v: &mut Value, carried: &[(Vec<String>, Value)]) {
+    for (p, x) in carried {
+        if let Some((last, parent)) = p.split_last()
+            && let Some(m) = object_at(v, parent)
+        {
+            m.entry(last.clone()).or_insert_with(|| x.clone());
+        }
+    }
+}
+
+/// The keys `declared` has and `old` lacks, objects walked: path and value.
+fn gaps(declared: &Value, old: &Value, at: &mut Vec<String>, out: &mut Vec<(Vec<String>, Value)>) {
+    let (Some(d), Some(o)) = (declared.as_object(), old.as_object()) else { return };
+    for (key, dv) in d {
+        at.push(key.clone());
+        match o.get(key) {
+            None => out.push((at.clone(), dv.clone())),
+            Some(ov) => gaps(dv, ov, at, out),
+        }
+        at.pop();
+    }
+}
+
+/// `old` as cell `k`. Data that lacks a field of a nested struct reads it
+/// at the cell's declared default (aio's `deepMerge(declared, stored)`):
+/// the paths filled, the fewest that make it fit. A list has no declared
+/// item: an item's new field needs its own default (`#[data]` gives one to
+/// a struct that derives `Default`).
+fn fit(k: &Kind, old: &Value) -> serde_json::Result<(St, Vec<String>)> {
+    let e = match (k.from_json)(old.clone()) {
+        Ok(st) => return Ok((st, vec![])),
+        Err(e) => e,
+    };
+    let (Ok(declared), mut all) = ((k.default)().to_json(), vec![]) else { return Err(e) };
+    gaps(&declared, old, &mut vec![], &mut all);
+    let mut v = old.clone();
+    carry(&mut v, &all);
+    if all.is_empty() || (k.from_json)(v.clone()).is_err() {
+        return Err(e);
+    }
+    let mut filled = vec![];
+    for (p, _) in &all {
+        let mut without = v.clone();
+        if let Some((last, parent)) = p.split_last()
+            && let Some(m) = object_at(&mut without, parent)
+        {
+            m.remove(last);
+        }
+        match (k.from_json)(without.clone()) {
+            Ok(_) => v = without,
+            Err(_) => filled.push(p.join(".")),
+        }
+    }
+    (k.from_json)(v).map(|st| (st, filled))
+}
+
+/// Saved state of version `v` as this version of the cell, and what the
+/// boot keeps and says of it ([`Odd`]). Only data whose types clash with
+/// the build's is refused, with the ways on ([`ways_on`]).
+fn decode_odd(k: &Kind, text: &str, v: u32) -> Result<(St, Odd), Error> {
+    let mut old: Value = serde_json::from_str(text)
+        .map_err(|e| Error(format!("{}: corrupt snapshot: {e}{}", k.id, ways_on(k, v))))?;
+    // The fields a build carried for another ([`DOWNGRADED`]): said already.
+    let said = old.as_object_mut().and_then(|m| m.remove(DOWNGRADED));
+    let said = said.and_then(|s| serde_json::from_value(s).ok()).unwrap_or_default();
     // A newer build's data (a rollback): what this build declares, read as it
     // is; the rest is kept by every write (`Store::ahead`, aio's downgrade).
     if v > k.version {
-        return (k.from_json)(old).map_err(|e| {
+        let (st, filled) = fit(k, &old).map_err(|e| {
             Error(format!(
-                "{}: data from a newer build (v{v} > v{}) doesn't fit this build: {e}; run the newer build, or give this one a version past v{v} with a `migrate` that converts it down",
+                "{}: data from a newer build (v{v} > v{}) doesn't fit this build: {e}; run the newer build, or give this one a version past v{v} with a `migrate` that converts it down{}",
                 k.id,
-                k.version
+                k.version,
+                ways_on(k, v)
             ))
-        });
+        })?;
+        return Ok((st, Odd { filled, ..Odd::default() }));
     }
-    if v == k.version {
-        let st = (k.from_json)(old.clone()).map_err(|e| Error(format!("{}: snapshot doesn't fit v{v}: {e}", k.id)))?;
-        // D9: data this build doesn't declare would be dropped by the next
-        // snapshot. Never silently: refuse, and say what and how to fix it.
-        let now = st.to_json().map_err(|e| Error(format!("{}: unserializable state: {e}", k.id)))?;
-        let lost = undeclared(&old, &now);
-        // Back from a rollback (aio's roll-forward): the older build's own
-        // fields go, as aio's restore merge drops them, said; the rest is ours.
-        if !lost.is_empty() && downgraded.is_some() {
-            eprintln!(
-                "WARN  [aio] {}: an older build ran on this data and wrote fields this build doesn't declare ({}); they are dropped, as aio drops them",
-                k.id,
-                lost.join(", ")
-            );
-            return Ok(st);
-        }
-        if !lost.is_empty() {
-            let next = k.version + 1;
-            let then = match k.migrates {
-                true => format!(", and its `migrate` gets them in `old` at `from` = {v}"),
-                false => ", which then reads what it declares and drops the rest".into(),
-            };
-            return Err(Error(format!(
-                "{}: the saved data has fields this build doesn't declare ({}); declare them again, or drop them on purpose: #[cell(.., version = {next})] on the cell{then} (docs/persistence/README.md#dropping-a-field)",
-                k.id,
-                lost.join(", ")
-            )));
-        }
-        return Ok(st);
+    if v < k.version {
+        let got = (k.migrate)(old.clone(), v).map(|st| (st, vec![]));
+        // Its own `migrate` decides; the built-in one reads what is declared.
+        let (st, filled) = got
+            .or_else(|e| if k.migrates { Err(e) } else { fit(k, &old).map_err(|_| e) })
+            .map_err(|e| Error(format!("{}: migrate from v{v} failed: {e}{}", k.id, ways_on(k, v))))?;
+        return Ok((st, Odd { filled, ..Odd::default() }));
     }
-    (k.migrate)(old, v).map_err(|e| Error(format!("{}: migrate from v{v} failed: {e}", k.id)))
+    let (st, filled) =
+        fit(k, &old).map_err(|e| Error(format!("{}: snapshot doesn't fit v{v}: {e}{}", k.id, ways_on(k, v))))?;
+    // Data this build doesn't declare is never dropped by the next save: a
+    // field under keys alone is carried by every write, one in a list's item
+    // goes once the file is copied (`Core::boot`).
+    let now = st.to_json().map_err(|e| Error(format!("{}: unserializable state: {e}", k.id)))?;
+    let mut odd = Odd { filled, said, ..Odd::default() };
+    let lost = undeclared(&old, &now);
+    // A column of a bound table is the exception: a row written again would
+    // lose it (its rows are replaced whole), so it is declared or dropped on
+    // purpose.
+    let key = |s: Option<&crate::patch::Step>| match s {
+        Some(crate::patch::Step::Key(k)) => k.clone(),
+        _ => String::new(),
+    };
+    let bound = |p: &Vec<crate::patch::Step>| {
+        let (a, b) = (key(p.first()), key(p.get(1)));
+        k.tables.iter().any(|t| t.0 == a)
+            || k.aio_cells.iter().any(|s| s.field == a && s.tables.iter().any(|t| t.0 == b))
+    };
+    let columns: Vec<String> = lost.iter().filter(|p| bound(p)).map(|p| dotted(p)).collect();
+    if !columns.is_empty() {
+        let next = k.version + 1;
+        let then = match k.migrates {
+            true => format!(", and its `migrate` gets them in `old` at `from` = {v}"),
+            false => ", which then reads what it declares and drops the rest".into(),
+        };
+        return Err(Error(format!(
+            "{}: the saved data has fields this build doesn't declare ({}); declare them again, or drop them on purpose: #[cell(.., version = {next})] on the cell{then} (docs/persistence/README.md#dropping-a-field)",
+            k.id,
+            columns.join(", ")
+        )));
+    }
+    for path in lost {
+        let keys: Option<Vec<String>> = path
+            .iter()
+            .map(|s| match s {
+                crate::patch::Step::Key(k) => Some(k.clone()),
+                crate::patch::Step::Index(_) => None,
+            })
+            .collect();
+        match keys {
+            Some(keys) => {
+                let held = keys.iter().try_fold(&old, |v, k| v.get(k)).cloned().unwrap_or_default();
+                odd.carried.push((keys, held));
+            }
+            None => odd.dropped.push(dotted(&path)),
+        }
+    }
+    Ok((st, odd))
 }
 
-/// The key a snapshot written by an older build booted on newer data
-/// carries (that build's version): the newer build then drops the older
-/// one's fields it doesn't declare instead of refusing them, as aio does.
+fn dotted(path: &[crate::patch::Step]) -> String {
+    let step = |s: &crate::patch::Step| match s {
+        crate::patch::Step::Key(k) => k.clone(),
+        crate::patch::Step::Index(i) => i.to_string(),
+    };
+    path.iter().map(step).collect::<Vec<_>>().join(".")
+}
+
+/// The key of a snapshot that keeps fields its writer didn't declare: the
+/// paths it carried and said ([`Odd::said`]), or, written on a newer build's
+/// data (a rollback), the writer's version.
 pub(crate) const DOWNGRADED: &str = "__downgraded";
 
 /// The file's data (saved by version `v`) as this cell: its aio slice
 /// (`whole`), or only some fields (`#[aio_cell]` slices, bound tables' rows) over
 /// `st`, its other fields kept.
-fn adopt(st: &dyn AnyCell, slice: &Value, v: u32, whole: bool) -> Result<St, Error> {
+fn adopt(st: &dyn AnyCell, slice: &Value, v: u32, whole: bool) -> Result<(St, Odd), Error> {
     if whole {
-        return decode(st.kind(), &slice.to_string(), v);
+        return decode_odd(st.kind(), &slice.to_string(), v);
     }
     let mut all = json(st)?;
     if let (Some(m), Some(s)) = (all.as_object_mut(), slice.as_object()) {
         m.extend(s.clone());
     }
-    decode(st.kind(), &all.to_string(), v)
+    decode_odd(st.kind(), &all.to_string(), v)
 }
 
 /// Paths in `old` that `new` (the same data decoded and encoded again) lost.
 /// A `null` that went missing is no loss (an omitted `None`).
-fn undeclared(old: &Value, new: &Value) -> Vec<String> {
+fn undeclared(old: &Value, new: &Value) -> Vec<Vec<crate::patch::Step>> {
     let at = |path: &[crate::patch::Step]| {
         path.iter().try_fold(old, |v, s| match s {
             crate::patch::Step::Key(k) => v.get(k),
@@ -1032,15 +1224,7 @@ fn undeclared(old: &Value, new: &Value) -> Vec<String> {
     crate::patch::diff(old, new)
         .into_iter()
         .filter_map(|op| match op {
-            crate::patch::Op::Del { path } if !at(&path).is_some_and(Value::is_null) => Some(
-                path.iter()
-                    .map(|s| match s {
-                        crate::patch::Step::Key(k) => k.clone(),
-                        crate::patch::Step::Index(i) => i.to_string(),
-                    })
-                    .collect::<Vec<_>>()
-                    .join("."),
-            ),
+            crate::patch::Op::Del { path } if !at(&path).is_some_and(Value::is_null) => Some(path),
             _ => None,
         })
         .collect()
@@ -1290,6 +1474,12 @@ pub(crate) fn replayed(st: &dyn AnyCell, ev: &Event) -> Result<St, String> {
     if ev.method == REWIND {
         return decode(k, &ev.args["state"].to_string(), ev.v).map(repaired).map_err(|e| e.0);
     }
+    // A method the cell retired (`retire_methods`): its calls change nothing.
+    let name = ev.method.split('.').next().unwrap_or_default();
+    let gone = !k.methods.contains(&name);
+    if gone && k.retired_methods.contains(&name) {
+        return Ok(st.dup());
+    }
     if ev.v != k.version {
         // Old code wrote it; new code may compute something else.
         return Err(format!("it is from v{}, before the upgrade to v{}", ev.v, k.version));
@@ -1302,7 +1492,12 @@ pub(crate) fn replayed(st: &dyn AnyCell, ev: &Event) -> Result<St, String> {
     apply_guarded(own(&mut next), &cx, &ev.method, ev.args.clone())
         .map_err(Rejected::from)
         .and_then(|_| next.check())
-        .map_err(|e| format!("refused: {e}"))?;
+        .map_err(|e| match gone && e.code == Some(crate::Code::ActionRefused) {
+            true => format!(
+                "this build has no method `{name}`: put it back, or skip its logged calls with #[cell(.., retire_methods = [\"{name}\"])]"
+            ),
+            false => format!("refused: {e}"),
+        })?;
     if cx.into_asks().inputs != ev.inputs {
         return Err("used other ids or random numbers than it recorded".into());
     }
@@ -1499,7 +1694,13 @@ impl<T: Cell> Store<T> {
     /// migrated and restored (`#[transient]` fields back to their defaults,
     /// `restore` run). For tests (`TestCells::saved`).
     pub(crate) fn from_saved(text: &str, v: u32) -> Result<Self, Error> {
-        Ok(Self::of(Core::with(restored(&decode(T::KIND, text, v)?)?)))
+        let (st, odd) = decode_odd(T::KIND, text, v)?;
+        if let Some(news) = odd.news(T::KIND.id) {
+            eprintln!("{news}");
+        }
+        let mut core = Core::with(restored(&st)?);
+        core.carried = odd.carried;
+        Ok(Self::of(core))
     }
 
     /// Open (or create) the store in the SQLite file at `path`. A version
@@ -1749,6 +1950,7 @@ impl Core {
             coalesce: PERSIST_DEBOUNCE,
             journal_wm: None,
             ahead: None,
+            carried: vec![],
             pinned: false,
             quarantined: None,
         };
@@ -1772,9 +1974,16 @@ impl Core {
         let tail = aio_kv.as_ref().map(|kv| journal_tail(k, &c, kv, path)).transpose()?.unwrap_or_default();
         // aio's data that doesn't fit refuses the boot before anything is written.
         let whole = aio_kv.is_some() && k.aio_cells.is_empty();
+        // What the saved data holds beside this build's shape: aio's slice's
+        // and the snapshot's.
+        let mut odd = Odd::default();
         let seed = match aio_kv.is_some() {
             true => seed
-                .map(|(raw, v)| Ok::<_, Error>((Some(adopt(&*(k.default)(), &raw, v, whole)?), raw, v)))
+                .map(|(raw, v)| {
+                    let (st, found) = adopt(&*(k.default)(), &raw, v, whole)?;
+                    odd = found;
+                    Ok::<_, Error>((Some(st), raw, v))
+                })
                 .transpose()?,
             false => seed.map(|(raw, v)| (None, raw, v)),
         };
@@ -1788,8 +1997,34 @@ impl Core {
         };
         let (from, mut st, migrated) = match &base {
             None => (0, (k.default)(), false),
-            Some((seq, v, text)) => (*seq as u64, decode(k, text, *v)?, *v < k.version),
+            Some((seq, v, text)) => {
+                let (st, found) = decode_odd(k, text, *v)?;
+                odd.said.extend(found.said);
+                // aio's slice says what an aio file holds; the snapshot, the rest.
+                for c in found.carried {
+                    if !odd.carried.iter().any(|(p, _)| *p == c.0) {
+                        odd.carried.push(c);
+                    }
+                }
+                if aio_kv.is_none() {
+                    (odd.dropped, odd.filled) = (found.dropped, found.filled);
+                }
+                (*seq as u64, st, *v < k.version)
+            }
         };
+        // A field in a list's item goes with this boot's save: the file as
+        // it was is kept first.
+        if !odd.dropped.is_empty() {
+            let bak = format!("{}.v{}-{last}.bak", path.display(), k.version);
+            if !Path::new(&bak).exists() {
+                copy_whole(&c, Path::new(&bak))
+                    .map_err(|why| Error(format!("the backup before fields are dropped: {why}")))?;
+            }
+        }
+        let news = odd.news(k.id);
+        if let Some(news) = &news {
+            eprintln!("{news}");
+        }
         let ahead = base.filter(|(_, v, _)| *v > k.version).map(|(_, v, text)| {
             eprintln!(
                 "WARN  [aio] {}: its data is from a newer build (v{v} > v{}): it boots, and keeps that build's fields it doesn't declare; fields it declares may be misread. Roll forward, or give this build a version past v{v} with a `migrate` that converts it down",
@@ -1863,9 +2098,22 @@ impl Core {
             coalesce: PERSIST_DEBOUNCE,
             journal_wm: None,
             ahead,
+            carried: odd.carried,
             pinned: skipped > 0,
             quarantined,
         };
+        // An aio file's slices keep them too, each under its own cell.
+        if let Some(kv) = &mut s.aio_kv {
+            let of = |p: &Vec<String>| match k.aio_cells.is_empty() {
+                true => Some((k.id.to_string(), p.clone())),
+                false => {
+                    let (field, rest) = p.split_first().filter(|(_, rest)| !rest.is_empty())?;
+                    let slice = k.aio_cells.iter().find(|s| s.field == field)?;
+                    Some((slice.cell.to_string(), rest.to_vec()))
+                }
+            };
+            kv.carried = s.carried.iter().filter_map(|(p, _)| of(p)).collect();
+        }
         // Quarantined: the snapshot's state, repaired as any boot's, at its
         // own event; nothing is written.
         if s.quarantined.is_some() {
@@ -1875,7 +2123,7 @@ impl Core {
         // A failed snapshot only costs time: the next boot replays the log.
         // A rollback that skipped a newer build's calls writes none: see
         // `snap` (they stay in the log for that build).
-        if (migrated || last > from)
+        if (migrated || last > from || news.is_some())
             && let Err(e) = s.snap(true)
         {
             eprintln!("WARN  [aio] {}: snapshot at boot failed: {e}", k.id);
@@ -1900,7 +2148,7 @@ impl Core {
                 // Some fields only: over the state as it stands, the rest kept.
                 let st = match (whole, st) {
                     (true, Some(st)) => st,
-                    _ => adopt(&*back, &raw, v, whole)?,
+                    _ => adopt(&*back, &raw, v, whole)?.0,
                 };
                 let new = !repaired(st.dup()).same(&*back);
                 if new {
@@ -2769,7 +3017,16 @@ impl Core {
         // `log_changes`: the events after it need only what is saved.
         let Some(text) = snapshot(&*self.state, exact && !k.log_changes)? else { return Ok(()) };
         let (v, text) = match &self.ahead {
-            None => (k.version, text),
+            None if self.carried.is_empty() => (k.version, text),
+            None => {
+                let mut mine: Value = serde_json::from_str(&text).map_err(|e| Error(e.to_string()))?;
+                carry(&mut mine, &self.carried);
+                if let Some(m) = mine.as_object_mut() {
+                    let said: Vec<String> = self.carried.iter().map(|(p, _)| p.join(".")).collect();
+                    m.insert(DOWNGRADED.into(), said.into());
+                }
+                (k.version, mine.to_string())
+            }
             Some((v, newer)) => {
                 let mut mine: Value = serde_json::from_str(&text).map_err(|e| Error(e.to_string()))?;
                 crate::filter::reattach(&mut mine, newer);

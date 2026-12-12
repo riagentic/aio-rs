@@ -670,17 +670,84 @@ mod upgrade {
         impl Notes {}
     }
 
+    /// The newest snapshot of "notes", as stored.
+    fn snapshot(p: &std::path::Path) -> serde_json::Value {
+        let c = rusqlite::Connection::open(p).unwrap();
+        let q = "SELECT state FROM snap WHERE cell = 'notes' ORDER BY seq DESC LIMIT 1";
+        serde_json::from_str(&c.query_row(q, [], |r| r.get::<_, String>(0)).unwrap()).unwrap()
+    }
+
     #[test]
-    fn undeclared_saved_data_is_never_dropped() {
+    fn a_field_no_longer_declared_is_carried_never_refused_and_comes_back() {
         let (_d, p) = super::tmp();
         let h = Handle::<Notes>::open(&p).unwrap();
         h.push("keep me".into()).unwrap();
         drop(h);
-        let before = super::bytes(&p);
-        let e = Store::<slim::Notes>::open(&p).err().unwrap().0;
-        assert!(e.contains("doesn't declare (lines)"), "{e}");
-        assert_eq!(super::bytes(&p), before);
+        // The build that renamed the field boots on its own default…
+        let s = Store::<slim::Notes>::open(&p).unwrap();
+        assert!(s.state().rows.is_empty());
+        drop(s);
+        // …and its saves keep what it doesn't declare, said once.
+        let saved = snapshot(&p);
+        assert_eq!(saved["lines"], serde_json::json!(["keep me"]), "{saved}");
+        assert_eq!(saved["__downgraded"], serde_json::json!(["lines"]), "the paths said: {saved}");
+        drop(Store::<slim::Notes>::open(&p).unwrap());
+        assert_eq!(snapshot(&p)["lines"], serde_json::json!(["keep me"]), "a second boot too");
+        // The rename put right (or the build before): the data is there.
         assert_eq!(Handle::<Notes>::open(&p).unwrap().state().lines, ["keep me"]);
+    }
+
+    pub mod items {
+        use aio::prelude::*;
+        #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+        pub struct Item {
+            pub name: String,
+            pub note: String,
+        }
+        #[cell(persist, id = "shelf")]
+        pub struct Shelf {
+            pub items: Vec<Item>,
+        }
+        #[methods]
+        impl Shelf {
+            pub fn add(&mut self, name: String, note: String) {
+                self.items.push(Item { name, note });
+            }
+        }
+        /// The next build: an item lost its `note`.
+        pub mod next {
+            use aio::prelude::*;
+            #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+            pub struct Item {
+                pub name: String,
+            }
+            #[cell(persist, id = "shelf")]
+            pub struct Shelf {
+                pub items: Vec<Item>,
+            }
+            #[methods]
+            impl Shelf {}
+        }
+    }
+
+    #[test]
+    fn a_field_dropped_inside_list_items_boots_and_keeps_the_file_from_before() {
+        use items::ShelfCalls as _;
+        let (_d, p) = super::tmp();
+        let h = Handle::<items::Shelf>::open(&p).unwrap();
+        h.add("a".into(), "mine".into()).unwrap();
+        drop(h);
+        let s = Store::<items::next::Shelf>::open(&p).unwrap();
+        assert_eq!(s.state().items[0].name, "a");
+        drop(s);
+        // A place in a list isn't kept across edits: the field goes, the
+        // file as it was stays beside it.
+        let bak = std::fs::read_dir(p.parent().unwrap())
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .find(|f| f.to_string_lossy().ends_with(".bak"))
+            .expect("the file from before");
+        assert_eq!(Handle::<items::Shelf>::open(&bak).unwrap().state().items[0].note, "mine");
     }
 
     #[test]
@@ -691,8 +758,23 @@ mod upgrade {
         drop(h);
         rusqlite::Connection::open(&p).unwrap().execute("INSERT INTO log (cell, method, args, inputs, by, at, v) VALUES ('notes', 'gone', '[]', '{}', '{\"kind\":\"system\"}', 0, 2)", []).unwrap();
         let before = super::bytes(&p);
-        assert!(Store::<Notes>::open(&p).err().unwrap().0.contains("replay of event"));
+        let e = Store::<Notes>::open(&p).err().unwrap().0;
+        assert!(e.contains("replay of event") && e.contains("retire_methods = [\"gone\"]"), "it names the fix: {e}");
         assert_eq!(super::bytes(&p), before);
+        // The cell that retires the method boots: its logged call changes nothing.
+        let h = Handle::<retiring::Notes>::open(&p).unwrap();
+        assert_eq!(h.state().lines, ["a"]);
+    }
+
+    pub mod retiring {
+        use aio::prelude::*;
+        /// "notes" after its method `gone` was removed.
+        #[cell(persist, id = "notes", version = 2, retire_methods = ["gone"])]
+        pub struct Notes {
+            pub lines: Vec<String>,
+        }
+        #[methods]
+        impl Notes {}
     }
 }
 
@@ -993,6 +1075,36 @@ fn backups_are_consistent_and_restores_keep_what_they_replace() {
     assert_eq!(Store::<Todo>::open(&aside).unwrap().state().items.len(), 2);
     // The backup itself is unchanged: it restores again.
     assert_eq!(aio::backup::app_of(&file).unwrap(), "todo");
+}
+
+#[test]
+fn a_reset_moves_the_data_to_a_backup_that_restores() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path().join("app");
+    let store = root.join("data/state.db");
+    std::fs::create_dir_all(store.parent().unwrap()).unwrap();
+    let fill = || {
+        Handle::<Todo>::open(&store).unwrap().add("one").unwrap();
+        Handle::<Guestbook>::open(&store).unwrap().sign().unwrap();
+    };
+    fill();
+    let dirs = aio::paths::AppDirs::at(&root, "todo").unwrap();
+    let reset = |cell, to: &str| aio::backup::reset("todo", &store, cell, &d.path().join(to), &dirs);
+    // One cell: its state and history go, the other cell stays.
+    assert!(reset(Some(Todo::ID), "cell.aio-backup").unwrap());
+    assert!(Handle::<Todo>::open(&store).unwrap().state().items.is_empty());
+    assert!(Handle::<Todo>::open(&store).unwrap().store(|s| s.events().unwrap()).is_empty());
+    assert_eq!(Handle::<Guestbook>::open(&store).unwrap().state().signed.len(), 1);
+    // A cell the store doesn't hold: refused, no backup left behind.
+    let e = reset(Some("nope"), "nope.aio-backup").unwrap_err().to_string();
+    assert!(e.contains("holds no cell `nope` (it holds: ") && e.contains(Guestbook::ID), "{e}");
+    assert!(!d.path().join("nope.aio-backup").exists());
+    // The whole store: gone, and the backup puts it back.
+    assert!(reset(None, "all.aio-backup").unwrap());
+    assert!(!store.exists() && !reset(None, "none.aio-backup").unwrap(), "nothing left to reset");
+    aio::backup::restore("todo", &d.path().join("cell.aio-backup"), &store, &dirs).unwrap();
+    drop(dirs);
+    assert_eq!(Handle::<Todo>::open(&store).unwrap().state().items.len(), 1, "as before the first reset");
 }
 
 #[test]

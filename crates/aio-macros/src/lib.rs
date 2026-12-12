@@ -22,6 +22,7 @@ struct Flags {
     restore: Option<Path>,
     recovered: Option<Path>,
     retire: Vec<LitStr>,
+    retire_methods: Vec<LitStr>,
     custom_default: bool,
     quiet: bool,
     /// `persist = false` (aio's `persist: "none"`): never saved.
@@ -58,6 +59,8 @@ struct Flags {
 /// keeps it as the rows of aio's `db:` table `name`, and `#[aio_cell]` on a field
 /// whose type is a cell keeps it as that aio cell's slice. `retire = ["old"]`
 /// deletes cells no build reads any more from the file at its boot.
+/// `retire_methods = ["old"]` names methods the cell no longer has: their
+/// logged calls are skipped when the log is replayed.
 /// `persist = false` (aio's `persist: "none"`) never saves the cell, also
 /// opened on a file.
 /// `transaction` makes its async methods transactions (aio's `transaction:
@@ -161,9 +164,22 @@ pub fn cell(attr: TokenStream, item: TokenStream) -> TokenStream {
                     e => return Err(syn::Error::new(e.span(), "retire = [\"cell\", …]: the retired cells' ids")),
                 }
             }
+        } else if m.path.is_ident("retire_methods") {
+            let list: syn::ExprArray = m.value()?.parse()?;
+            for e in list.elems {
+                match e {
+                    Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(s), .. }) => f.retire_methods.push(s),
+                    e => {
+                        return Err(syn::Error::new(
+                            e.span(),
+                            "retire_methods = [\"method\", …]: the removed methods' names",
+                        ));
+                    }
+                }
+            }
         } else {
             return Err(m.error(
-                "unknown cell flag: expected persist, shared, version, id, migrate, visible, save, restore, retire, machine, diagnostics, coalesce, redact, log_changes, transaction or custom_default",
+                "unknown cell flag: expected persist, shared, version, id, migrate, visible, save, restore, retire, retire_methods, machine, diagnostics, coalesce, redact, log_changes, transaction or custom_default",
             ));
         }
         Ok(())
@@ -410,6 +426,9 @@ pub fn cell(attr: TokenStream, item: TokenStream) -> TokenStream {
     });
     let retire = &f.retire;
     let retire = (!retire.is_empty()).then(|| quote!(const RETIRED: &'static [&'static str] = &[#(#retire),*];));
+    let gone = &f.retire_methods;
+    let retire_methods =
+        (!gone.is_empty()).then(|| quote!(const RETIRED_METHODS: &'static [&'static str] = &[#(#gone),*];));
     let transaction = f.transaction.map(|(serialize, warn)| {
         quote!(const TRANSACTION: ::std::option::Option<::aio::Transaction> = ::std::option::Option::Some(::aio::Transaction { serialize: #serialize, warn: #warn });)
     });
@@ -570,6 +589,7 @@ pub fn cell(attr: TokenStream, item: TokenStream) -> TokenStream {
             #restore
             #recovered
             #retire
+            #retire_methods
             #transaction
             #fields
         }
@@ -1413,6 +1433,9 @@ fn arc_of(t: &Type) -> Option<&Type> {
 /// `Serialize` and `Deserialize` through aio's own serde (the app needs no
 /// serde dependency). Other derives are the app's:
 /// `#[aio::data] #[derive(Clone, Debug, Default, PartialEq)] pub struct Note { .. }`.
+/// A struct that derives `Default` there reads a field its saved data lacks
+/// at that default (serde's `#[serde(default)]`), so a field added later
+/// needs nothing.
 #[proc_macro_attribute]
 pub fn data(attr: TokenStream, item: TokenStream) -> TokenStream {
     if !attr.is_empty() {
@@ -1420,12 +1443,38 @@ pub fn data(attr: TokenStream, item: TokenStream) -> TokenStream {
         return e.to_compile_error().into();
     }
     let item = Tokens::from(item);
+    let default = data_defaults(&item).then(|| quote!(#[serde(default)]));
     quote! {
         #[derive(::aio::serde::Serialize, ::aio::serde::Deserialize)]
         #[serde(crate = "::aio::serde")]
+        #default
         #item
     }
     .into()
+}
+
+/// Does saved data that lacks a field of this `#[aio::data]` item read it at
+/// the item's `Default`? A struct of named fields that derives `Default`
+/// below the attribute, with no generics and no `#[serde(default)]` of its
+/// own: a field added later then reads older data.
+fn data_defaults(item: &Tokens) -> bool {
+    let Ok(d) = syn::parse2::<syn::DeriveInput>(item.clone()) else { return false };
+    let named = matches!(&d.data, syn::Data::Struct(s) if matches!(s.fields, syn::Fields::Named(_)));
+    let has = |attr: &str, word: &str| {
+        d.attrs.iter().filter(|a| a.path().is_ident(attr)).any(|a| {
+            let mut found = false;
+            // A word of the list, at any depth (`derive(Clone, Default)`, `serde(default)`).
+            _ = a.parse_nested_meta(|m| {
+                found |= m.path.segments.last().is_some_and(|s| s.ident == word);
+                if m.input.peek(syn::Token![=]) {
+                    _ = m.value()?.parse::<syn::Expr>()?;
+                }
+                Ok(())
+            });
+            found
+        })
+    };
+    named && d.generics.params.is_empty() && has("derive", "Default") && !has("serde", "default")
 }
 
 /// `aio::credits!()`: the app's credits (`ax build` writes them, `AIORT_CREDITS`

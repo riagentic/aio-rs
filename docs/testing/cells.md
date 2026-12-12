@@ -504,9 +504,37 @@ let refused = |t: &mut TestCells, v, data| t.saved::<Todo>(v, data).err().unwrap
 assert!(refused(&mut t, 1, json!({})).contains("migrate from v1 failed: no name"));
 assert_eq!(t.saved::<Todo>(3, json!({"title": "y", "later": 1})).unwrap().state().title, "y", "a rollback boots");
 assert!(refused(&mut t, 3, json!({"title": 5})).contains("newer build"));
-assert!(refused(&mut t, 2, json!({"title": "x", "owner": "ann"})).contains("fields this build doesn't declare (owner)"));
+assert!(t.saved::<Todo>(2, json!({"title": "x", "owner": "ann"})).is_ok(), "a field no longer declared boots");
 # }
 ```
+
+The boot is loose when it reads: a field or a method that is gone never
+stops it. A rename is therefore caught here, before a release, by one
+test that compares the cells' declared shape with the last one kept in
+the repo:
+
+```rust,no_run
+# use aio::prelude::*;
+# #[cell(persist)] pub struct Todo { pub title: String }
+# #[methods] impl Todo {}
+#[test]
+fn the_saved_shape_is_as_kept() {
+    aio::testing::saved_shape("saved-shape.json").cell::<Todo>().check();
+}
+# fn main() {}
+```
+
+- The first run writes `saved-shape.json` beside `Cargo.toml` (each cell's
+  version, the shape of its default state, its methods): check it in. A
+  new field or method updates it.
+- A field or a method the kept shape had and the build no longer has, or
+  a field of another type, fails the test, one line each (`todo: field
+  `title` is gone: renamed (bump the version and give a `migrate`) or
+  dropped on purpose?`). A version bump or `retire_methods` says it was
+  meant. Else run the test once with `AIO_ACCEPT_SHAPE=1` and commit the
+  file.
+- An empty list or a `None` in the default state says nothing of its
+  items' type: those are not compared.
 
 Keep a real file an old build wrote as a fixture
 (`include_str!("fixtures/todo-version-1.json")`) and boot it: that is the test

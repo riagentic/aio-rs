@@ -356,6 +356,37 @@ version may break things.
   Before, the whole page was removed and built again. A redraw of an
   island's box (new props of its parent too) keeps the nodes its script
   made.
+- `ax reset <app> [--cell id]` (`aio::backup::reset`): start an app, or one
+  cell, on its defaults. The store is backed up first to
+  `backups/<id>-<time>.aio-backup`, so the data is moved, never deleted;
+  `ax restore` puts it back. The app must be closed.
+
+- `aio::testing::saved_shape("saved-shape.json").cell::<T>().check()`: a
+  test that compares the cells' declared shape (fields, methods, version)
+  with the last one kept in the repo and fails on a field or method that
+  is gone, or a field of another type, without a version bump: where a
+  rename is caught now that the boot no longer refuses it.
+- `#[cell(retire_methods = ["name"])]`: methods a cell no longer has. Their
+  logged calls change nothing when the log replays, and the refusal of an
+  event whose method is gone now names it.
+
+### Changed
+
+- A new build starts on the data the build before it saved, as an aio app
+  does. A field the build no longer declares no longer refuses the boot:
+  every save keeps it (said once), so a rename put right or a rollback
+  finds it; a version bump still drops it for good. A new field of a
+  nested struct takes the cell's declared default without
+  `#[serde(default)]`, and a `#[data]` struct that derives `Default` reads
+  every missing field at that default (items of lists, method arguments).
+  Only a real type clash refuses, and the message prints the `version` and
+  `migrate` lines to add and `ax reset <app> --cell <id>`. Still refused:
+  a column of a `#[table]` field the build no longer declares. A test
+  that expected `TestCells::saved` to refuse an undeclared field now gets
+  the cell.
+- An effect started with no tokio runtime on the thread (a ported store's
+  missed schedules firing as the cell opens at boot) runs on aio's own
+  runtime; it was dropped with an error line.
 
 ### Fixed
 

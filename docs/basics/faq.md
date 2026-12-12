@@ -147,7 +147,8 @@ bug in this page: `ax feedback` says where to send it.
 | the app starts with no data | `[app] id` or a cell `id` was changed | ids are the data's identity: change them back |
 | a method named `start` (or `pause`, `state`…) doesn't compile: "is also `aio::Handle::start`" | a `Handle`'s own methods take those names | name it apart and keep the name: `#[name("start")] pub fn start_game(..)` |
 | the state is back to its default after a restart | the cell has no `persist` | `#[cell(persist)]` |
-| the boot refuses: "the saved data has fields this build doesn't declare" | a field was removed or renamed, and the saved data still has it | removed: bump the cell's `version` ([dropping a field](../persistence/README.md#dropping-a-field)); renamed: bump `version` and give `migrate` ([persistence](../persistence/README.md#changing-the-shape)) |
+| the log warns: "the saved data has fields this build doesn't declare" | a field was removed or renamed, and the saved data still has it: the app runs, and every save keeps the field | removed for good: bump the cell's `version` ([dropping a field](../persistence/README.md#dropping-a-field)); renamed: bump `version` and give `migrate` ([persistence](../persistence/README.md#changing-the-shape)) |
+| the boot refuses: "snapshot doesn't fit" | a field changed its type, and the saved data holds the old one | add the `version` and `migrate` the message prints, or start that cell over: `ax reset <app> --cell <id>` (the data goes to a backup) |
 | an older build refuses to boot on the data | the data is from a newer build and doesn't fit this one (a newer build's data that fits boots, its extra fields kept) | run the newer build, or give this one a version past it with a `migrate` that converts it down |
 | a method "does nothing" | it refused (`ensure!`, an invariant, the machine's state), and the caller ignored the `Err` | read the `Err`; `ax events` and `ax logs` show refusals |
 
@@ -158,7 +159,7 @@ bug in this page: `ax feedback` says where to send it.
 | a held key writes the disk 30 times a second | the cursor method isn't coalesced | `#[coalesce]` or `#[cell(coalesce)]` |
 | a coalesced call is not on disk when it returns | it is written within 100 ms | a call that must be durable at once is a plain method |
 | the log keeps a passphrase | a secret passed to a method stays in its event | `#[redact]` on that method |
-| deleting `state.db` "fixed" a boot and lost the data | a refused boot was data that didn't fit | read the refusal, `ax migrations`, `ax restore`; the file set aside is the data |
+| deleting `state.db` "fixed" a boot and lost the data | a refused boot was data that didn't fit | read the refusal, `ax migrations`; `ax reset <app>` starts over with the data in a backup, `ax restore` puts it back |
 
 ### Effects and schedules
 

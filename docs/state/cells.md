@@ -233,6 +233,7 @@ Arguments, results, refusals and `cx` in full: [methods](methods.md).
 | `machine = field` | the field is a state machine that guards methods (below) |
 | `diagnostics = false` | keeps its calls out of the live timeline and problem reports |
 | `retire = ["old"]` | deletes cells no build reads any more from the file at boot |
+| `retire_methods = ["old"]` | methods the cell no longer has: their logged calls are skipped when the log replays ([methods](methods.md#changing-a-method-that-has-run)) |
 | `custom_default` | the struct implements `Default` itself (instead of `#[default(..)]` on its fields) |
 
 | On a field | What it does |
