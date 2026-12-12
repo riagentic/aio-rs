@@ -178,9 +178,55 @@ version may break things.
   under the pointer to `onhover`, for a readout of the app's own. `Mark`
   has `Area` and `Band`, `Scale` has `Time`: a `match` over either needs
   an arm for them.
+- `Slider`: a themed `input type="range"` with `min`, `max`, `step`,
+  `oninput(f64)` and `onchange(f64)`, named by its `Field`.
 
 ### Fixed
 
+- The kit's `Slider` draws its own track (`--aio-ui-line`) and its filled
+  part (`--aio-ui-accent`): for a pale accent Chromium drew a near-black
+  track on a light page.
+- The kit's `Markdown` keeps nested lists nested (ordered, unordered, task
+  lists, mixed), and an item's wrapped text, paragraphs and code fences in
+  the item; a blank line between two items no longer starts a new list.
+  `markdown::parse` gives what an item holds under its text as
+  `Inline::Nested(blocks)`, last in the item: a `match` on `Inline` without
+  a `_` arm needs one for it.
+- `WindowEvent::Resize` says the window's viewport (`innerWidth`,
+  `innerHeight`), and only when it changes. It was the size of the app's
+  root, so an app that grew its content on a resize heard resizes forever.
+  For an element's own size use its `onresize`.
+- `{{` and `}}` in a component's string prop (`source: "fn main() {{}}"`)
+  stayed doubled when the string had no `{value}` beside them.
+- `GlobalKeys` and `Modal` took the focus from a field inside them as they
+  were drawn: from an `autofocus` one, and, at each hot reload, from the
+  one being typed in.
+- A hot reload (`ax dev`) lost what a view provides to the views below
+  (`provide`): an app in a `GlobalKeys` showed a blank part, with
+  `use_window_event needs a GlobalKeys around the app`, until a restart.
+- `ax trigger <app> window press ctrl+r` (and the window's other keys: zoom,
+  print, DevTools) did nothing: a key sent to the page passed the window's
+  own keys by. They take it now, as a keyboard's.
+- `ax snapshot <app>` (and `ax state <app>` with no cell) left out a cell
+  with nothing in the store: one changed a moment ago, or one that is
+  never saved. And `ax state notes` in the folder of `notes` was read as
+  a cell of that name; it is the app, unless it has such a cell.
+- Two `ax` that start a nested display at the same moment no longer end up
+  on one: each makes sure the server on its number is its own, and takes
+  another number when it isn't.
+- A warm test browser that is stuck (left so by a killed run) no longer
+  fails every run after it until it is killed by hand: one that greets no
+  test in 10 s is ended and replaced, never while another test process
+  uses it. One that outlives its idle time or its own test process is
+  ended by the next run, and one quitting no longer takes away the socket
+  and folder of the one started after it.
+- A UI test that waits for its turn to open a page (the pages open at once
+  are limited machine-wide) says so after 3 s: who has them open, how many
+  tests wait, the load, the setting (`AIO_TEST_JOBS`). On a loaded machine
+  a whole suite waited for minutes without a word, one page at a time; now
+  a quarter of the CPUs are always allowed, and more as the machine frees up.
+- A test that opens a second `TestUi` on a thread it started no longer
+  waits for itself for good where one page at a time is allowed.
 - Windows: the first start after an update ran the app as `\\?\C:\…`, so
   its own path (its login entry, what it starts) read that way.
 - A `for` row whose item changed under the person's hands (a click that

@@ -1047,6 +1047,84 @@ fn a_chart_mixes_marks_with_reference_lines_a_time_axis_and_a_hover_readout() {
     ui.until_text("said", "none");
 }
 
+fn volume() -> View {
+    let v = signal(|| 150.0);
+    styled(rsx! {
+        Field { label: "Volume", hint: "In percent",
+            Slider { "data-t": "vol", value: v.get(), max: 200.0, step: 10.0,
+                oninput: move |x: f64| { log(format!("input {x}")); v.set(x) },
+                onchange: move |x: f64| log(format!("change {x}")),
+            }
+        }
+        Slider { "data-t": "off", "aria-label": "Balance", min: -1.0, max: 1.0, step: 0.1, disabled: true }
+        p { "data-t": "shown", "{v}" }
+        button { "data-t": "reset", onclick: move |_| v.set(20.0), "reset" }
+    })
+}
+
+#[test]
+fn a_slider_is_a_named_range_input_that_keys_move() {
+    let mut ui = TestUi::new(volume);
+    assert_eq!(ui.count("input.aio-slider[type=range][data-t=vol][min='0'][max='200'][step='10']"), 1);
+    assert_eq!(ui.value("vol"), "150", "a value past 100 is kept: the range is set first");
+    let labelled = ui.eval("(() => { const i = document.querySelector('[data-t=vol]'); return [i.labels[0]?.textContent, document.getElementById(i.getAttribute('aria-describedby'))?.textContent] })()");
+    assert_eq!(labelled, serde_json::json!(["Volume", "In percent"]), "named and described by its field");
+    assert_eq!(
+        ui.eval("getComputedStyle(document.querySelector('[data-t=vol]')).accentColor !== 'auto'"),
+        true,
+        "themed"
+    );
+    tab_to(&mut ui, "vol");
+    ui.press_key(Key::ArrowRight, Modifiers::empty());
+    ui.until_text("shown", "160");
+    ui.press_key(Key::Home, Modifiers::empty());
+    ui.until_text("shown", "0");
+    assert!(said().contains(&"input 160".to_string()));
+    ui.click("reset");
+    assert_eq!(ui.value("vol"), "20", "the view's value moves the thumb");
+    assert!(ui.disabled("off") && ui.value("off") == "0");
+}
+
+/// A slider in an app whose accent is pale.
+fn pale_volume() -> View {
+    rsx! {
+        style { {aio::ui::page_css(&[&theme_css(theme::hue("kit")), ":root{--aio-accent:#ffe9a8}"], aio::ui::Scheme::System)} }
+        Slider { "data-t": "vol", "aria-label": "Volume", value: 40.0 }
+        Slider { "data-t": "rtl", "aria-label": "Volume", dir: "rtl", value: 40.0 }
+        div { "data-t": "line", style: "height: 20px; background: var(--aio-ui-line)" }
+    }
+}
+
+/// The colour `t` has at `x` (0 to 1) of its width, as drawn.
+fn colour_at(ui: &mut TestUi, t: &str, x: f64) -> [i32; 3] {
+    let png = serde_json::Value::from(ui.shot());
+    let c = ui.eval(&format!(
+        "(async () => {{ const b = await createImageBitmap(new Blob([new Uint8Array({png})])); \
+         const c = new OffscreenCanvas(b.width, b.height).getContext('2d'); c.drawImage(b, 0, 0); \
+         const r = document.querySelector('[data-t={t}]').getBoundingClientRect(), k = b.width / innerWidth; \
+         return [...c.getImageData((r.x + r.width * {x}) * k, (r.y + r.height / 2) * k, 1, 1).data].slice(0, 3) }})()"
+    ));
+    serde_json::from_value(c).unwrap()
+}
+
+#[test]
+fn a_sliders_track_is_the_themes_line_and_its_fill_the_accent_however_pale() {
+    // A gradient's plain part is off by a step of rounding.
+    let near = |a: [i32; 3], b: [i32; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() <= 2);
+    let mut lines = vec![];
+    for dark in [false, true] {
+        let m = aio::testing::Mount::default().size(320, 120);
+        let mut ui = if dark { m.dark() } else { m }.app(pale_volume);
+        let (line, accent) = (colour_at(&mut ui, "line", 0.5), [255, 233, 168]);
+        lines.push(line);
+        for (t, x, want) in [("vol", 0.9, line), ("vol", 0.1, accent), ("rtl", 0.1, line), ("rtl", 0.9, accent)] {
+            let got = colour_at(&mut ui, t, x);
+            assert!(near(got, want), "{t} at {x}, dark: {dark}: {got:?}, not {want:?}");
+        }
+    }
+    assert!(!near(lines[0], lines[1]), "each scheme its own track: {lines:?}");
+}
+
 fn docs() -> View {
     rsx! {
         Markdown { "data-t": "md", source: "# Hi\n\nSee [site](https://e.com) and [home](/h). <script>alert(1)</script> [x](javascript:alert(1))\n\n- a\n- b" }

@@ -15,7 +15,7 @@ tokens: put the theme on the page first
 
 | Group | Components and hooks |
 |---|---|
-| Form | `Button`, `Field`, `Input`, `Textarea`, `CodeArea`, `Select`, `Checkbox`, `RadioGroup`, `Switch`, `use_form`, `use_async_rule`, `move_item` |
+| Form | `Button`, `Field`, `Input`, `Textarea`, `CodeArea`, `Select`, `Checkbox`, `RadioGroup`, `Switch`, `Slider`, `use_form`, `use_async_rule`, `move_item` |
 | Overlay | `Modal`, `Confirm`, `ConfirmButton`, `ToastHost` + `toast(..)`, `Tooltip`, `Menu`, `Portal` / `PortalHost` |
 | Layout | `Card`, `Stack`, `Row`, `Tabs`, `NavList`, `Table`, `Pagination`, `Breadcrumb`, `Direction` |
 | Status | `Spinner`, `Progress`, `Skeleton`, `Alert`, `EmptyState`, `ConnectionStatus`, `Avatar` |
@@ -52,7 +52,7 @@ the app, the kit's to change the controls only
 ## Buttons and fields
 
 ```rust
-use aio::kit::{Button, Checkbox, Field, Input, Opt, RadioGroup, Select, Size, Switch, Textarea, Variant};
+use aio::kit::{Button, Checkbox, Field, Input, Opt, RadioGroup, Select, Size, Slider, Switch, Textarea, Variant};
 use aio::ui::prelude::*;
 
 #[component]
@@ -63,6 +63,7 @@ fn Profile() -> View {
     let size = signal(|| "M".to_string());
     let news = signal(|| false);
     let sync = signal(|| true);
+    let volume = signal(|| 5.0);
     let mut saved = signal(|| 0);
     let missing = memo(move || name.with(|n| n.trim().is_empty()));
     rsx! {
@@ -85,9 +86,12 @@ fn Profile() -> View {
             value: size.get(), onchange: move |v| size.set(v) }
         Checkbox { "data-t": "news", label: "Send me news", checked: news.get(), onchange: move |on| news.set(on) }
         Switch { "data-t": "sync", label: "Sync", checked: sync.get(), onchange: move |on| sync.set(on) }
+        Field { label: "Volume",
+            Slider { "data-t": "volume", value: volume.get(), max: 10.0, oninput: move |v| volume.set(v) }
+        }
         Button { "data-t": "save", variant: Variant::Primary, size: Size::Lg, disabled: missing.get(),
             onclick: move |_| saved += 1, "Save" }
-        p { "data-t": "out", "{saved} {lang} {size} {news} {sync}" }
+        p { "data-t": "out", "{saved} {lang} {size} {news} {sync} {volume}" }
     }
 }
 
@@ -99,8 +103,9 @@ ui.type_text("name", "Ada");
 ui.select("lang", "de");
 ui.check("news");
 ui.click("sync");
+ui.press("volume", "ArrowRight");
 ui.click("save");
-assert_eq!(ui.text("out"), "1 de M true false");
+assert_eq!(ui.text("out"), "1 de M true false 6");
 # }
 ```
 
@@ -113,6 +118,7 @@ assert_eq!(ui.text("out"), "1 de M true false");
 | `Select` | `options: Vec<Opt>`, `value`, `disabled`, `invalid`, `onchange(String)` |
 | `Checkbox` | `checked`, `label`, `disabled`, `onchange(bool)` |
 | `Switch` | `checked`, `label`, `disabled`, `onchange(bool)`: a real checkbox with `role="switch"` (Space toggles it) |
+| `Slider` | `value`, `min` (0), `max` (100), `step` (1), `disabled`, `oninput(f64)` (while it moves), `onchange(f64)` (let go): a real `input type="range"` in the theme's accent, named by the `Field` around it or an `aria-label`; the arrow keys, Home, End, Page Up and Page Down move it; `"aria-valuetext"` says a value that is not a plain number |
 | `RadioGroup` | `options: Vec<Opt>`, `value`, `label` (or the `Field` around it), `name`, `disabled`, `onchange(String)`: native radios, arrows move |
 
 - `Opt { value, label, disabled, view }`; `Opt::from("S")` is one whose

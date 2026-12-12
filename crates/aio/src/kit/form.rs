@@ -206,6 +206,51 @@ fn input_class(base: &str, invalid: bool, class: &str) -> String {
     join(&format!("{base}{}", if invalid { " aio-input--invalid" } else { "" }), class)
 }
 
+/// A range slider (a real `input type="range"`) from `min` (0) to `max`
+/// (100) in steps of `step` (1): `oninput` gets the value while it moves,
+/// `onchange` when it is let go. The arrow keys, Home, End, Page Up and
+/// Page Down move it. Name it with a [`Field`] around it or an
+/// `aria-label`; `"aria-valuetext"` says a value that is not a plain
+/// number (`"3 of 5"`, `"-6 dB"`).
+#[component]
+pub fn Slider(
+    #[props(default)] value: Prop<f64>,
+    #[props(default)] min: Prop<f64>,
+    #[props(default = 100.0)] max: Prop<f64>,
+    #[props(default = 1.0)] step: Prop<f64>,
+    #[props(default)] disabled: Prop<bool>,
+    #[props(default, into)] class: Prop<String>,
+    oninput: Option<EventHandler<f64>>,
+    onchange: Option<EventHandler<f64>>,
+    #[props(extends = GlobalAttributes)] mut attributes: Vec<Attribute>,
+) -> View {
+    let w = use_field(false, false);
+    // After `min`, `max` and `step`: the browser fits a value to the range it has then.
+    attributes.insert(0, Attribute::live("value", move || value.get().to_string()));
+    let said = |f: Option<EventHandler<f64>>| {
+        move |e: FormEvent| {
+            if let (Some(f), Ok(v)) = (f, e.value().parse::<f64>()) {
+                f.call(v)
+            }
+        }
+    };
+    rsx! {
+        input {
+            r#type: "range",
+            class: join("aio-slider", &class.get()),
+            min: min.get().to_string(),
+            max: max.get().to_string(),
+            step: step.get().to_string(),
+            disabled,
+            id: w.id.clone(),
+            "aria-describedby": w.described(),
+            oninput: said(oninput),
+            onchange: said(onchange),
+            ..attributes,
+        }
+    }
+}
+
 /// A one-line text input; `oninput` and `onchange` get the value. Only a
 /// controlled input (`value` given) has its value set by the view.
 #[component]
