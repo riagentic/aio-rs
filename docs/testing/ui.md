@@ -427,6 +427,10 @@ mode warns once; assert on `a11y()` to fail a test on them. A dev build
 (`ax dev`) runs the same audits on the running page, a second after it
 changes, each finding once in the log (`accessibility: …`, `text a person
 can't read: …`) and in the page's overlay as a warning while it holds.
+A subtree marked `"data-aio-audit": "off"` is in no audit, here and in a
+dev build: an island's DOM that is a game's or a library's, not yours to
+label (a `WebIsland` takes the attribute as any element does). What changes
+in it costs a dev build no read of the page either.
 
 ## Components
 

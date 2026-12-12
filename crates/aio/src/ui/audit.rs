@@ -46,7 +46,7 @@ pub const TRIPWIRES: &str = "(() => { \
     for (const a of ['data-t', 'id', 'name', 'aria-label', 'placeholder']) { const v = e.getAttribute(a); if (v) return '<' + t + ' ' + a + '=\"' + v + '\">' } \
     return '<' + t + '>' }; \
   for (const e of document.querySelectorAll('input, textarea, select')) { \
-    if (e.__aioTyped === undefined || now - e.__aioTyped < 1000) continue; \
+    if (e.__aioTyped === undefined || now - e.__aioTyped < 1000 || e.closest('[data-aio-audit=\"off\"]')) continue; \
     if (('__airValue' in e && e.value !== e.__airValue) || ('__airChecked' in e && e.checked !== e.__airChecked)) drift.push(name(e)); \
   } \
   let dark = null; \
@@ -129,7 +129,7 @@ const TICK: &str = "const a = window.__aioAudit; return a ? a.tick() : 0";
 /// ask. A change (a MutationObserver's mark) is read once the page has
 /// held still for a second, or every 10 s while it never does (a game's
 /// HUD changes every frame), in the page's idle time; `tick` gives `null`
-/// until then.
+/// until then. A change inside a subtree marked `data-aio-audit="off"` is none.
 #[cfg(feature = "dev")]
 const INSTALL: &str = "const a = window.__aioAudit = { dirty: true, changed: 0, read: -1e9, reader: (READER), \
   trip: () => TRIPWIRES, \
@@ -140,7 +140,8 @@ const INSTALL: &str = "const a = window.__aioAudit = { dirty: true, changed: 0, 
     const idle = window.requestIdleCallback || ((f) => setTimeout(f)); \
     return new Promise((r) => idle(() => r([a.reader('a11y', {}).ok, a.reader('contrast', {}).ok, a.trip()]), { timeout: 1000 })); \
   } }; \
-new MutationObserver(() => { a.dirty = true; a.changed = performance.now() }) \
+const off = (n) => (n.closest ? n : n.parentElement)?.closest('[data-aio-audit=\"off\"]'); \
+new MutationObserver((l) => { if (l.some((m) => !off(m.target))) { a.dirty = true; a.changed = performance.now() } }) \
   .observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }); \
 return a.tick()";
 

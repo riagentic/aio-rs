@@ -686,6 +686,25 @@ fn text_a_person_cant_read_is_found_and_marked_skips_are_honoured() {
     assert!(Mount::default().dark().app(palette).contrast().len() == 3, "the same page, whatever the OS says");
 }
 
+/// `data-aio-audit="off"`: no audit reads that subtree, its own element in it.
+#[test]
+fn a_subtree_marked_off_is_in_no_audit() {
+    fn hud() -> View {
+        rsx! {
+            div { "data-aio-audit": "off",
+                p { style: "color: #999", "faint" }
+                img { src: "data:," }
+                input { value: "held" }
+            }
+            img { src: "data:," }
+        }
+    }
+    let ui = TestUi::new(hud);
+    assert_eq!(ui.contrast(), Vec::<String>::new());
+    let a11y = ui.a11y();
+    assert_eq!(a11y.len(), 1, "the one outside: {a11y:?}");
+}
+
 fn feedback() -> View {
     let n = signal(|| 0);
     effect(move || n.set(n.get() + 1));

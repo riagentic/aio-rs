@@ -1402,7 +1402,8 @@ impl TestUi {
     /// own whose colour over its backdrop is under WCAG AA (4.5:1, 3:1 for
     /// large text), as `<tag class="…"> "text" 2.10:1, needs 4.5:1`. A
     /// backdrop with an image can't be judged and is skipped, as is a
-    /// subtree marked `data-aio-contrast="skip"` (an overlay on a video).
+    /// subtree marked `data-aio-contrast="skip"` (an overlay on a video) or
+    /// `data-aio-audit="off"` (no audit reads it).
     #[track_caller]
     pub fn contrast(&self) -> Vec<String> {
         crate::ui::audit::contrast(&self.must("contrast", json!({})))

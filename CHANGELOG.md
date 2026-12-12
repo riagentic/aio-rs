@@ -54,6 +54,10 @@ version may break things.
 - `[dev] assets = { "/live" = "web/live" }`: `ax dev` serves the folder to
   the page from disk (the window and `--web`), so a fresh file needs no
   route and no `server` feature.
+- `"data-aio-audit": "off"` on an element keeps its subtree out of the
+  page's audits (accessibility, contrast, control drift), in a dev build
+  and in `TestUi`: an island's DOM changing every frame no longer has the
+  page read again ([UI tests](docs/testing/ui.md)).
 
 ### Changed
 

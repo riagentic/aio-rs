@@ -1311,7 +1311,7 @@ async fn a_dev_pages_audit_sends_its_reader_once() {
     // A HUD of 300 labels, one of them changed every frame.
     sh.eval(
         "const hud = document.createElement('div'); for (let i = 0; i < 300; i++) hud.appendChild(document.createElement('span')).textContent = 'unit ' + i; \
-         document.body.appendChild(hud); setInterval(() => { document.getElementById('p').dataset.t = performance.now() }, 16); true",
+         document.body.appendChild(hud); hud.dataset.aioAudit = 'off'; window.__hud = hud; window.__beat = setInterval(() => { document.getElementById('p').dataset.t = performance.now() }, 16); true",
     )
     .await;
     let cdp = |method: &str| json!({ "t": "cdp", "method": method, "params": {} });
@@ -1327,6 +1327,15 @@ async fn a_dev_pages_audit_sends_its_reader_once() {
         }
     }
     assert!(big.is_empty(), "{big:?}");
+    // A page that holds still is read and done with; what changes inside a
+    // subtree marked `data-aio-audit="off"` asks for no other read.
+    sh.eval("clearInterval(window.__beat); true").await;
+    sh.until("window.__aioAudit.dirty === false").await;
+    let after = |js: &str| format!("{js}; new Promise((r) => setTimeout(() => r(window.__aioAudit.dirty), 50))");
+    let inside =
+        "window.__hud.firstChild.firstChild.data = 'x'; window.__hud.dataset.t = 1; window.__hud.lastChild.remove()";
+    assert_eq!(sh.eval(&after(inside)).await, json!(false));
+    assert_eq!(sh.eval(&after("document.getElementById('p').textContent = 'y'")).await, json!(true));
     _ = sh.child.kill().await;
 }
 

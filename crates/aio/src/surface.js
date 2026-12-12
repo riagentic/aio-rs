@@ -394,7 +394,8 @@
   }
   // Each showing element with text of its own: its colour and the
   // backgrounds behind it up to the first opaque one (null: an image there),
-  // as sRGB 0..1 with alpha; a subtree marked data-aio-contrast="skip" is left out.
+  // as sRGB 0..1 with alpha; a subtree marked data-aio-contrast="skip" is
+  // left out, as is one no audit reads (data-aio-audit="off").
   if (op === "contrast") {
     const c = document.createElement("canvas");
     c.width = c.height = 1;
@@ -409,7 +410,7 @@
     const out = [];
     for (const el of under(document.body)) {
       const own = Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.data.trim());
-      if (!own || el.closest('[data-aio-contrast="skip"]') || hidden(el)) continue;
+      if (!own || el.closest('[data-aio-contrast="skip"], [data-aio-audit="off"]') || hidden(el)) continue;
       let layers = [];
       for (let e = el; e && layers; e = e.parentElement) {
         const s = getComputedStyle(e);
@@ -441,7 +442,7 @@
     const out = [];
     const main = document.getElementById("main");
     for (const el of [...under(main || top), ...Array.from(document.body.children).filter((n) => n !== main).flatMap((n) => [n, ...under(n)])]) {
-      if (["script", "style", "template"].includes(el.localName) || el.closest("[data-aio-dev]") || hidden(el)) continue;
+      if (["script", "style", "template"].includes(el.localName) || el.closest('[data-aio-dev], [data-aio-audit="off"]') || hidden(el)) continue;
       const tag = el.localName, a = (k) => el.getAttribute(k), on = el.__airOn || new Set();
       const t = a("data-t"), place = t !== null ? `<${tag} data-t="${t}">` : `<${tag}>${el.textContent.trim() ? " " + debug(cutText(words(el.textContent), 30)) : ""}`;
       const say = (m) => out.push(`${place}: ${m}`);
