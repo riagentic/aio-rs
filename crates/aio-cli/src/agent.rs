@@ -69,6 +69,28 @@ the only writes, pure, &mut self → aio::Result · effects do the I/O · views 
 - aio.toml is the one config; ax config <app> prints it as it runs.",
     },
     Section {
+        slug: "practice",
+        title: "PRACTICE: how an expert writes aio-rs",
+        deep: false,
+        min: "state in cells, views read, methods write · small state, derive the rest · bytes to
+blobs, rows to SQL · say who reads and who calls before sharing · every bug a red test first",
+        body: "- The framework over plumbing: a fetch handler, a store or a sync loop between
+  the app's own window and its own server fights aio-rs. A shared cell is all three.
+- Small state: keep what can't be computed, derive the rest (#[derived]). Many
+  rows: SQL; bytes: blobs, their ids in state; one view's own state: signal.
+- Write one field, not the whole struct: a change is sent and drawn by what moved.
+- Who sees it (visible, #[server]) and who calls it (#[client]) are said when
+  the cell becomes shared, not after.
+- Refuse with the reason and the fix in the words: they are shown to the person.
+  A warning in ax errors <app> is a bug report: read each one.
+- Name what a person uses (its text, aria-label or \"data-t\"): tests, ax surface
+  and screen readers all find it by that name.
+- Each method a cell test, each flow a TestUi test, each bug a red test first.
+- Ship what you ran built: ax dev's build is a debug one; try ax start <app>
+  (the release build) before saying it is done or fast.
+- A private copy beside the person's: --instance <name> on every verb.",
+    },
+    Section {
         slug: "test",
         title: "TEST: in-process, against the real cell",
         deep: false,
@@ -114,7 +136,8 @@ reproduce as a red test → fix → green; never widen a type or swallow an erro
    is a key with nothing focused, as a game's; events an ax eval dispatches
    are untrusted, and a game ignores them) · ax expect-ui <app> <path> eq|contains <text> [--wait s] (TestUi's
    until_text, until_contains; present, absent) · ax shot <app>. No sleep.
-   Slow: ax cpu <app> [secs] (top functions by self time, script:line).
+   Slow: ax cpu <app> [secs] (top functions by self time, script:line); a
+   stutter: ax frames <app> [secs] (the long frames and what ran in them).
 7. Reproduce as a red test, fix, green.
 NO: widen a type, delete an assertion, swallow an error, sleep-and-retry, pkill.",
     },
@@ -403,8 +426,8 @@ offline calls wait (5000; full: refused)",
   aio::sync::PENDING_MAX, 5000: a full queue refuses a new call, unless
   [client] retention lets it drop an older one); Remote::connect_saved
   keeps them across a restart. A server function fails at once.
-- Accounts: [auth] in aio.toml; ax auth <app> users | create | role …;
-  a session's role counts from its next call.",
+- Accounts: [accounts] in aio.toml (ax agent auth); ax auth <app> users |
+  create | role …; a new role counts from the user's next call.",
     },
     Section {
         slug: "data",
@@ -426,6 +449,91 @@ offline calls wait (5000; full: refused)",
 - A port of an app made with aio (Deno) opens its state.db as is
   (Source::open_aio); aio, too, still reads it: every commit also writes
   aio's aio_kv row.",
+    },
+    Section {
+        slug: "windows",
+        title: "WINDOWS: see and drive one without taking the screen",
+        deep: true,
+        min: "often no window is needed: ax surface <app> --headless, ax preview, TestUi · no terminal:
+the window opens on a nested display by itself · ax wait --idle, then surface, trigger, shot",
+        body: "- No window needed: ax surface <app> --headless (its views, drawn with no app
+  running) · ax preview <app> <component> [props] · TestUi.
+- Where it opens (ax dev, ax start; --display, or AIORT_DISPLAY): auto, the default: a
+  nested display when the caller has no terminal (an agent); isolated: always
+  nested; current: the person's desktop, only when they asked to see it; :N, yours.
+- Look: ax surface <app> [path] [--rects] (names, and where each is) · ax shot
+  <app> [file] [--selector css] [--full] [--size 390x844].
+- Compare: ax shot <app> --update base.png, later --check base.png (exit 1 when it differs).
+- Film: ax shot <app> --video out.mp4 --duration 10 · a UI test: ax test <app> --video out.
+- Ask the page: ax eval <app> 'document.title' (JSON back, promises awaited).
+- Stutter: ax frames <app> [secs] (long frames, what ran in them) · ax cpu <app>
+  [secs] (functions by self time) · ax components <app> (what renders too often).
+- More than one window: --window <n> on each of these.",
+    },
+    Section {
+        slug: "run",
+        title: "RUN: where a setting comes from, and one run's own",
+        deep: true,
+        min: "aio.toml is baked in at build: ax config <app> · one run: --instance, --profile, --port,
+--expose, --client server-only, AIORT_* · ax doctor <app>: each setting and who decided it",
+        body: "- aio.toml is read when the app is built, never at run time: an edit needs a
+  build. ax config <app> prints it whole, defaults in. Keys: ax docs aio-toml.
+- The app's own flags (ax start <app> -- <flags>): --instance <name> (a private copy)
+  · --profile <name> (a second home) · --port <n> · --host <addr> · --expose (the
+  network, over TLS) · --route <path> · --client window|browser|server-only
+  (no window, served until stopped) · --takeover · --quit.
+- Variables: AIORT_DATA=<dir> (all the app's files there) · AIORT_PORT ·
+  AIORT_LOG=debug · AIORT_DISPLAY · AIORT_GPU=software. All: ax docs environment.
+- ax doctor <app>: each setting, who decided it, and whether the app that runs is
+  the code on disk.",
+    },
+    Section {
+        slug: "auth",
+        title: "AUTH: who gets in, who calls, who sees",
+        deep: true,
+        min: "closed by default: a key, or accounts' sessions · a call: #[client(role = …, allow = f)] ·
+a read: visible = f, #[server] · test each rule with TestCells::as_client",
+        body: "(The examples in backticks compile: docs/agents.md, \"The brief's access and
+error examples\".)
+- Getting in: a served app asks for its key (data/sync.token), on loopback too.
+  --expose opens the network, over TLS. A phone or another PC: [server] pairing = true,
+  then ax pair <app>. [server] open = true: no key at all, said at each boot.
+- People: [accounts] on = true (signup off unless said): sessions replace the key.
+  The form: aio::kit::SignIn; who it is: aio::kit::use_user(). From a shell:
+  ax auth <app> users | create <id> --role admin | passwd | unlock | revoke.
+- Calling: the network reaches only #[client] methods. `#[client(role = \"admin\")]`
+  asks for a role; `#[client(allow = own_doc)]` asks your fn, on the state as it is:
+  `fn own_doc(d: &Docs, who: &Caller, doc: &str) -> bool`. The proven caller is
+  cx.by(), never an argument.
+- The shared key proves nobody: with it alone no role is ever held, and a
+  client's name is a claim.
+- Seeing: visible = f per viewer, #[server] fields never. Hiding a button is no rule.
+- A server function says who: Access::Open, Signed, Role(..), Check(f).
+- Prove each rule as the caller meets it: `t.as_client(&h, Caller { by:
+  By::User(\"ana\".into()), role: None })`. A running app's: ax peer <app> --as ana.",
+    },
+    Section {
+        slug: "errors",
+        title: "ERRORS: match the code, never the words",
+        deep: true,
+        min: "a refusal (Err) is an expected no, a panic is a bug: both change nothing · match on
+e.code (Code::AccessDenied…), None: the app's own, show e.why · ax errors → ax report → ax record",
+        body: "- A failed call is an aio::Rejected: `match e.code` for code, e.why for people:
+  `Some(Code::AccessDenied) => \"sign in to do that\".into()`. Code None: the app's own
+  ensure!/reject!, its words meant to be shown: `_ => e.why.clone()` (the _ arm is
+  needed: new codes may come).
+- What to do: ACCESS_DENIED sign in · ACTION_REFUSED no such method: a page older
+  than the app, or a typo · CONNECTION_LOST the call may have run: read the state
+  before sending it again · TX_CONFLICT call again · DISPATCH_CLOSED the app is
+  closing: later · EFFECT_TIMEOUT give the method #[long] · QUEUE_OVERFLOW too many
+  calls wait offline · PERSIST_ERROR the disk: the log says why.
+- Bugs, never to be caught and hidden: REDUCE_ERROR (a method panicked) · EFFECT_ERROR
+  (its awaited I/O did) · INIT_ERROR, DESTROY_ERROR, HOOK_ERROR (a start, a stop, a
+  reaction) · DISPATCH_LOOP (cells calling each other).
+- Where it is: ax errors <app> · ax report <app> [id] · ax logs <app> <word>
+  --since 2h · ax events <app> <cell> --diff.
+- Then: ax record <app> <cell> bug.rs makes what it just did a test.
+- All codes: ax docs errors#the-codes.",
     },
     Section {
         slug: "api",
@@ -709,7 +817,7 @@ mod tests {
         assert!(brief(Some("pitfalls"), Size::Page, false, false).unwrap().contains("## PITFALLS"));
         assert!(brief(Some("verbs"), Size::Page, false, false).unwrap().contains("ax state <app>"));
         let e = brief(Some("nope"), Size::Page, false, false).unwrap_err();
-        let all = "rules, model, test, debug, ship, new, cell, ui, sync, data, api, cli, pitfalls, verbs";
+        let all = "rules, model, practice, test, debug, ship, new, cell, ui, sync, data, windows, run, auth, errors, api, cli, pitfalls, verbs";
         assert!(e.contains(&format!("no section `nope`: {all}")), "{e}");
         let list = brief(None, Size::Page, true, false).unwrap();
         assert_eq!(list.lines().count(), SECTIONS.len() + 1);
@@ -753,6 +861,17 @@ mod tests {
         assert!(shown >= 10 && refused >= 2, "{shown} examples, {refused} refused");
         // The rules 0.4.2's brief had wrong: markup it said didn't exist.
         assert!(!ui.contains("no if let") && ui.contains("`if let Some(n)") && ui.contains("`match page.get()"));
+        for (slug, least) in [("auth", 4), ("errors", 3)] {
+            let body = SECTIONS.iter().find(|s| s.slug == slug).unwrap().body;
+            let spans: Vec<&str> = body.split('`').skip(1).step_by(2).collect();
+            assert!(spans.len() >= least, "{slug}: {spans:?}");
+            for code in spans {
+                assert!(
+                    builds.contains(&squash(code)),
+                    "the brief shows `{code}`, in no compiled block of docs/agents.md"
+                );
+            }
+        }
         // The test section's: typed calls, not the by-name ones a guess makes.
         let test = SECTIONS.iter().find(|s| s.slug == "test").unwrap().body;
         let spans: Vec<&str> = test.split('`').skip(1).step_by(2).collect();
@@ -767,7 +886,10 @@ mod tests {
         let v: serde_json::Value = serde_json::from_str(&brief(None, Size::Min, false, true).unwrap()).unwrap();
         assert_eq!(v["size"], "min");
         let tasks: Vec<&str> = v["sections"].as_array().unwrap().iter().map(|s| s["task"].as_str().unwrap()).collect();
-        assert_eq!(tasks, ["rules", "model", "test", "debug", "ship", "new", "cell", "ui", "sync", "data", "verbs"]);
+        assert_eq!(
+            tasks,
+            ["rules", "model", "practice", "test", "debug", "ship", "new", "cell", "ui", "sync", "data", "verbs"]
+        );
         assert_eq!(v["sections"][0]["body"], SECTIONS[0].min);
         let one: serde_json::Value =
             serde_json::from_str(&brief(Some("cli"), Size::Max, false, true).unwrap()).unwrap();

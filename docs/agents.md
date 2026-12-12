@@ -8,7 +8,7 @@ it matches the `ax` installed.
 ```sh
 ax agent              # the page
 ax agent --min        # compact forms
-ax agent --max        # with the deep sections (api, cli, pitfalls)
+ax agent --max        # with the deep sections (windows, run, auth, errors, api, cli, pitfalls)
 ax agent --list       # the sections
 ax agent ui           # one section in full
 ax agent --json       # the same, addressable
@@ -18,9 +18,10 @@ The guide itself is one command away, offline, as written for the app's
 aio-rs: `ax docs <your words>` prints the section that answers them,
 `ax docs` the [index by question](questions.md) ([ax docs](clients/ax.md#ax-docs)).
 
-The sections: `rules`, `model`, `test`, `debug`, `ship`, `new`, `cell`,
-`ui`, `sync`, `data`, `api`, `cli`, `pitfalls` (`ax agent --list` says
-which are deep, shown only with `--max` or by name).
+The sections: `rules`, `model`, `practice`, `test`, `debug`, `ship`,
+`new`, `cell`, `ui`, `sync`, `data`, `windows`, `run`, `auth`, `errors`,
+`api`, `cli`, `pitfalls` (`ax agent --list` says which are deep, shown
+only with `--max` or by name).
 
 Every app `ax create` makes has an `AGENTS.md` (and a `CLAUDE.md` that
 imports it): the rules and the loop below, inline, then the brief, `ax
@@ -279,5 +280,56 @@ let h = t.cell::<Todo>();
 h.add("milk".into()).unwrap();
 assert_eq!(h.state().items.len(), 1);
 assert!(h.add(String::new()).is_err(), "a refusal is an Err");
+# }
+```
+
+## The brief's access and error examples
+
+Those of `ax agent auth` and `ax agent errors`, checked the same way.
+
+```rust
+use aio::prelude::*;
+use aio::testing::TestCells;
+use std::collections::BTreeMap;
+
+#[cell(shared)]
+pub struct Docs {
+    pub owners: BTreeMap<String, String>, // doc -> its owner
+    pub edited: Vec<String>,
+}
+
+fn own_doc(d: &Docs, who: &Caller, doc: &str) -> bool {
+    matches!(&who.by, By::User(u) if d.owners.get(doc) == Some(u))
+}
+
+#[methods]
+impl Docs {
+    #[client(allow = own_doc)]
+    pub fn edit(&mut self, doc: &str) {
+        self.edited.push(doc.into());
+    }
+
+    #[client(role = "admin")]
+    pub fn give(&mut self, doc: String, to: String) {
+        self.owners.insert(doc, to);
+    }
+}
+
+fn say(e: &Rejected) -> String {
+    match e.code {
+        Some(Code::AccessDenied) => "sign in to do that".into(),
+        _ => e.why.clone(),
+    }
+}
+
+# fn main() {
+let mut t = TestCells::new();
+let h = t.cell::<Docs>();
+h.give("plan".into(), "ana".into()).unwrap();
+let ana = t.as_client(&h, Caller { by: By::User("ana".into()), role: None });
+ana.edit("plan").unwrap();
+assert!(ana.edit("budget").is_err(), "not her doc");
+assert_eq!(say(&ana.give("plan".into(), "bo".into()).unwrap_err()), "sign in to do that");
+assert_eq!(say(&Rejected::new("a title, please")), "a title, please");
 # }
 ```

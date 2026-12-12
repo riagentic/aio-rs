@@ -64,6 +64,8 @@ version may break things.
   [by question](docs/questions.md). `ax agent` and a new app's `AGENTS.md`
   name it.
 - `llms.txt`: the guide's list for a model that reads the repository.
+- `ax agent` has the sections aio's brief had: `practice` on the page,
+  and `windows`, `run`, `auth` and `errors` by name or with `--max`.
 
 ### Changed
 
@@ -639,6 +641,8 @@ version may break things.
 `ax` starts an app on an older aio-rs, the one it was built against, as old aio does.
 - `ax <verb> | head` no longer ends in a panic when the reader closes the
   pipe early.
+- `ax agent sync` named the accounts' table of `aio.toml` `[auth]`; it is
+  `[accounts]`.
 
 ### Fixed
 
