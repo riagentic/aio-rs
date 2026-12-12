@@ -20,6 +20,8 @@ pub mod chord;
 #[cfg(feature = "kit")]
 mod css;
 #[cfg(feature = "kit")]
+pub mod window;
+#[cfg(feature = "kit")]
 pub use css::{collect_css, css};
 #[cfg(feature = "kit")]
 mod on_air;

@@ -20,6 +20,14 @@ fn said() -> Vec<String> {
     LOG.with(|l| std::mem::take(&mut *l.borrow_mut()))
 }
 
+/// Wait until the handlers said as many things as `want`, then that they
+/// said those: as soon as they do, however slow the machine.
+#[track_caller]
+fn hears(ui: &mut TestUi, want: &[&str], why: &str) {
+    ui.until(why, || LOG.with_borrow(|l| l.len() >= want.len()));
+    assert_eq!(said(), want, "{why}");
+}
+
 fn styled(body: View) -> View {
     rsx! {
         style { {aio::ui::page_css(&[&theme_css(theme::hue("kit")), ""], false)} }
@@ -1441,12 +1449,15 @@ fn Tracker() -> View {
 #[test]
 fn window_listeners_hear_what_reaches_the_root_with_the_latest_render_until_unmounted() {
     // aio tests/on-window-event.test.tsx.
+    // What the other window test tells (`told`) reaches every window of this process.
+    let _world = aio::testing::exclusive();
     let mut ui = TestUi::new(|| styled(window_app()));
     said();
+    let moved = |least: usize| move || LOG.with_borrow(|l| l.iter().filter(|m| m.starts_with("move")).count() >= least);
     ui.hover("box");
-    ui.wait(Duration::from_millis(MOVE_MS as u64 + 50));
+    ui.until("a move told", moved(1));
     ui.hover("n");
-    ui.wait(Duration::from_millis(MOVE_MS as u64 + 50));
+    ui.until("the next one too", moved(2));
     // The browser may move the pointer of its own once a page is laid out
     // (its hover upkeep): each move counted, by the latest render's count.
     let moves = said();
@@ -1455,11 +1466,14 @@ fn window_listeners_hear_what_reaches_the_root_with_the_latest_render_until_unmo
         n.len() == moves.len() && n.len() >= 2 && n.windows(2).all(|w| w[1] == w[0] + 1),
         "anywhere in the window; the latest render's state: {moves:?}"
     );
+    // No move still to be told (the last one waits MOVE_MS at most).
+    ui.wait(Duration::from_millis(MOVE_MS as u64 + 50));
+    said();
     ui.press_key(Key::Character("x".into()), Modifiers::empty());
     ui.press_key(Key::Character("s".into()), Modifiers::CONTROL);
-    assert_eq!(said(), ["key x", "saved"], "a key a global binding took doesn't reach the window");
+    hears(&mut ui, &["key x", "saved"], "a key a global binding took doesn't reach the window");
     ui.resize(640, 480);
-    assert_eq!(said(), ["size 640x300"], "the window's new size, as the root is laid out");
+    hears(&mut ui, &["size 640x300"], "the window's new size, as the root is laid out");
     ui.click("stop");
     assert!(said().iter().all(|s| s != "click"), "an event stopped on its way up never reaches the window");
     ui.click("unmount");
@@ -1467,6 +1481,50 @@ fn window_listeners_hear_what_reaches_the_root_with_the_latest_render_until_unmo
     ui.hover("box");
     ui.click("box");
     assert!(said().is_empty(), "unmounted: nothing listens any more");
+}
+
+#[component]
+fn Sight() -> View {
+    use_window_event(|e| {
+        log(match e {
+            WindowEvent::Shown => "shown".into(),
+            WindowEvent::Hidden => "hidden".into(),
+            WindowEvent::CloseRequested => "close?".into(),
+            WindowEvent::Dropped { paths, x, y } => format!("dropped {paths:?} at {x},{y}"),
+            WindowEvent::Touch(_) => "touch".into(),
+            _ => return,
+        })
+    });
+    rsx! { p { "data-t": "p", "here" } }
+}
+
+#[test]
+fn window_listeners_hear_the_window_leave_and_come_back_a_close_asked_and_dropped_files() {
+    use aio::ui::window::{Told, told};
+    let _world = aio::testing::exclusive();
+    let mut ui = TestUi::new(|| styled(rsx! { GlobalKeys { Sight {} } }));
+    said();
+    // The page's own (a phone app in the background, another tab): each change once.
+    let sight = |hidden: bool| {
+        format!(
+            "Object.defineProperty(document, 'hidden', {{ value: {hidden}, configurable: true }}); \
+             document.dispatchEvent(new Event('visibilitychange')); true"
+        )
+    };
+    ui.eval(&sight(true));
+    ui.eval(&sight(true));
+    hears(&mut ui, &["hidden"], "told once");
+    // The shell's (hidden to the tray, shown again), the same state told once.
+    told(Told::Hidden);
+    told(Told::Shown);
+    ui.eval(&sight(false));
+    told(Told::CloseRequested);
+    told(Told::Dropped { paths: vec!["/tmp/a.png".into()], x: 10.0, y: 20.0 });
+    hears(&mut ui, &["shown", "close?", "dropped [\"/tmp/a.png\"] at 10,20"], "each, in order");
+    ui.eval(
+        "document.querySelector('[data-t=p]').dispatchEvent(new TouchEvent('touchstart', { bubbles: true })); true",
+    );
+    hears(&mut ui, &["touch"], "a finger");
 }
 
 #[test]

@@ -25,6 +25,27 @@ pub enum WindowEvent {
         width: f64,
         height: f64,
     },
+    /// A finger went down, wherever it is (a phone app's "the person is
+    /// here" for its idle lock).
+    Touch(TouchEvent),
+    /// The window came back to the person: shown again from the tray or a
+    /// minimize, a phone app back in front, a browser tab chosen again.
+    Shown,
+    /// The window left the person's sight: hidden to the tray, minimized,
+    /// a phone app sent to the background, another browser tab chosen.
+    Hidden,
+    /// The person asked to close the window while the app holds its close
+    /// ([`hold_close`](crate::ui::window::hold_close)): nothing closed; the
+    /// app answers ([`quit`](crate::ui::window::quit), or lets go).
+    CloseRequested,
+    /// Files dropped onto the window from the desktop, by their paths, at
+    /// the page's `x`, `y` in px (a desktop window; a browser gives a
+    /// drop's files to the element's `ondrop`, never their paths).
+    Dropped {
+        paths: Vec<String>,
+        x: f64,
+        y: f64,
+    },
 }
 
 /// A listener: its id, and the latest `f`.

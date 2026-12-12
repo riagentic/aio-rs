@@ -326,6 +326,9 @@ once at the root · another module: use crate::prelude::*; · data-t on what tes
   read_bytes; TestUi pick_files); save with aio::ui::save_file(name, mime,
   &bytes) (a Save dialog in a window, a download in a browser);
   aio::ui::data_url(mime, &bytes) is a picked picture's img src.
+- No eval for basics: aio::ui::window has copy(text), focus(sel), reveal,
+  set_scroll, pick/save (dialogs), open_path, show_logs, print, minimize,
+  close, quit, set_size, center, hold_close.
 - data-t=\"name\" is an element's handle for tests and agents; without one, an
   element is named from its label and role (SaveButton, EmailInput). A kit
   Tab's id is its handle too. A handle two showing elements share is

@@ -188,6 +188,33 @@ pub fn GlobalKeys(#[props(extends = GlobalAttributes)] attributes: Vec<Attribute
     let win = provide(Listeners::default);
     let claims = provide(|| Claims { keys: Signal::new(Keys::default()), any: Signal::new(false) });
     let tell = callback(move |e| win.tell(e));
+    // Shown and Hidden, from the shell (a window hidden to the tray) and
+    // from the page (a phone app, a browser tab): each change told once
+    // (a view starts in sight).
+    let seen = once(|| std::rc::Rc::new(std::cell::Cell::new(true)));
+    let sight = callback(move |shown: bool| {
+        if seen.replace(shown) != shown {
+            tell.call(if shown { W::Shown } else { W::Hidden })
+        }
+    });
+    task(move || async move {
+        use crate::ui::window::Told;
+        let mut news = crate::ui::window::hear();
+        while let Some(t) = news.recv().await {
+            match t {
+                Told::Shown => sight.call(true),
+                Told::Hidden => sight.call(false),
+                Told::CloseRequested => tell.call(W::CloseRequested),
+                Told::Dropped { paths, x, y } => tell.call(W::Dropped { paths, x, y }),
+            }
+        }
+    });
+    task(move || async move {
+        let mut e = eval("document.addEventListener('visibilitychange', () => aio.send(!document.hidden))");
+        while let Ok(shown) = e.recv::<bool>().await {
+            sight.call(shown);
+        }
+    });
     rsx! {
         div {
             class: "aio-keys",
@@ -214,6 +241,7 @@ pub fn GlobalKeys(#[props(extends = GlobalAttributes)] attributes: Vec<Attribute
             onmouseup: move |e| tell.call(W::MouseUp(e)),
             onclick: move |e| tell.call(W::Click(e)),
             onwheel: move |e| tell.call(W::Wheel(e)),
+            ontouchstart: move |e| tell.call(W::Touch(e)),
             onresize: move |e: ResizeEvent| {
                 if let Ok(s) = e.get_border_box_size() {
                     tell.call(W::Resize { width: s.width, height: s.height })

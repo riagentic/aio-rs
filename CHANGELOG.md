@@ -199,6 +199,18 @@ version may break things.
   around it no longer cuts the bubble, and with no room on its side it
   flips to the other one. Where it had room it shows where it did.
 - `ax reload <app>` loads the window's page again, past its cache.
+- `aio::ui::window`: what a view asks of its page and window with no
+  script of its own, reachable from a crate that depends only on `aio`:
+  `copy`, `reveal`, `set_scroll`, `focus`, a field's selection, `pick`,
+  `pick_many`, `pick_file`, `save`, `open_path`, `reveal_path`, `show_logs`
+  (the app's logs folder in the file manager), `print`, `minimize`,
+  `maximize`, `fullscreen`, `hide`, `show`, `close`, and new: `quit()`
+  (ends the app's run from a view), `set_size`, `set_position`, `center`.
+  `aio_shell::page` re-exports them, with `Pick` and `Save`.
+- `WindowEvent::Touch`, `Shown`, `Hidden`, `CloseRequested` and `Dropped {
+  paths, x, y }` (files dropped on a desktop window, by their paths).
+  `aio::ui::window::hold_close(true)` makes the window's close ask the app
+  first. A `match` on `WindowEvent` with no `_` arm needs one now.
 
 ### Fixed
 

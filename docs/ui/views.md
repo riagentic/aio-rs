@@ -850,16 +850,42 @@ Rows from a signal cost 5% more (the list follows it).
 
 ## The page
 
-`aio_shell::page` has what a view asks of the page around it:
+`aio::ui::window` has what a view asks of the page and the window around
+it. No script of your own is needed for these. A library crate that
+depends only on `aio` reaches them; `aio_shell::page` names the same
+functions.
 
 | Call | Does |
 |---|---|
-| `use_head(aio::head::Head::title("Inbox"))` | owns the window's title and `<meta>`/`<link>` tags while the component lives (a page's `routes!` variant gives its own: `page.head()`) |
+| `copy(text).await` | puts text on the clipboard; `false` if the page was refused |
 | `reveal(selector, center)`, `reveal_id(id, center)` | scrolls an element into view |
-| `set_scroll(selector, y)`, `caret(selector).await` | sets a scroll position, reads a field's caret |
-| `selection(selector).await`, `set_selection(selector, s)`, `insert_text(selector, text)` | a field's selection, as `MountedData`'s ([below](#a-text-fields-selection)), for a field the view didn't draw |
-| `copy(text).await`, `print()` | the clipboard, the print dialog |
-| `pick(&Pick { .. }).await`, `pick_many`, `save(&Save { .. }).await` | the system's open and save dialogs |
+| `set_scroll(selector, y)`, `focus(selector)` | sets a scroll position, moves the keyboard's focus |
+| `caret(selector).await`, `selection(selector).await`, `set_selection(selector, s)`, `insert_text(selector, text)` | a field's caret and selection, as `MountedData`'s ([below](#a-text-fields-selection)), for a field the view didn't draw |
+| `pick(&Pick { .. }).await`, `pick_many`, `pick_file().await`, `save(&Save { .. }).await` | the system's open and save dialogs; the answer is a path |
+| `aio::ui::save_file(name, mime, &bytes)` | hands the person bytes as a file (a Save dialog in a window, a download in a browser) |
+| `open_path(path).await`, `reveal_path(path).await`, `show_logs().await` | a file or folder in its default app, a file shown in its folder, the app's logs folder |
+| `print()` | the print dialog |
+| `minimize()`, `maximize()`, `fullscreen(on)`, `hide()`, `show()`, `close()`, `quit()` | the window's verbs; `close` is the title bar's close, `quit` ends the app's run |
+| `set_size(w, h)`, `set_position(x, y)`, `center()` | the window's size and place |
+| `hold_close(true)` | the window's close asks the app first ([the desktop page](../clients/desktop.md#a-close-the-app-answers)) |
+| `aio_shell::page::use_head(aio::head::Head::title("Inbox"))` | owns the window's title and `<meta>`/`<link>` tags while the component lives (a page's `routes!` variant gives its own: `page.head()`) |
+
+```rust
+use aio::ui::prelude::*;
+use aio::ui::window;
+
+#[component]
+fn Toolbar() -> View {
+    rsx! {
+        button { onclick: move |_| async move { _ = window::copy("the text").await }, "Copy" }
+        button { onclick: move |_| window::focus("#search"), "Search" }
+        button { onclick: move |_| window::quit(), "Quit" }
+    }
+}
+```
+
+With no window (a `TestUi` test, a page in a browser) the window's verbs
+do nothing, and a dialog answers an error, never a cancel.
 
 ### A text field's selection
 

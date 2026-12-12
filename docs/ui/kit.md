@@ -820,7 +820,7 @@ assert!(ui.present("comments"));
 | `use_id(prefix)` | a stable, unique id per component, for `aria-controls`, `for` |
 | `use_context_select(\|t: &T\| ..)` | a part of a `Signal<T>` context; follows only when it changes |
 | `use_held(&pool, key)` | a held resource (a connection, a file) for this view, let go when the key changes or the view goes |
-| `use_window_event(\|e\| ..)`, `WindowEvent` | the window's `MouseMove` (every `MOVE_MS`, 100 ms), `MouseDown`, `MouseUp`, `Click`, `Wheel`, `KeyDown`, `KeyUp`, `Resize { width, height }`; inside `GlobalKeys` |
+| `use_window_event(\|e\| ..)`, `WindowEvent` | the window's `MouseMove` (every `MOVE_MS`, 100 ms), `MouseDown`, `MouseUp`, `Click`, `Wheel`, `KeyDown`, `KeyUp`, `Resize { width, height }`, `Touch` (a finger down), `Shown` / `Hidden` (the tray, a minimize, a phone app in the background, another tab), `CloseRequested` (a close the app holds: `aio::ui::window::hold_close`), `Dropped { paths, x, y }` (files dropped on a desktop window); inside `GlobalKeys` |
 | `use_window_listener("visibilitychange", \|e\| ..)` | any DOM event type the window hears (`online`, `scroll`, `pointermove` unthrottled…), its plain fields (`type`, `key`, `clientX`…) as JSON, each one; removed with the component (aio's `onWindowEvent(type)`) |
 | `use_back_button(\|\| ..)` | Back while the view lives; true: taken ([routing](routing.md#back)) |
 | `Browser { src, .. }` | someone else's site in the view ([islands](islands.md)) |

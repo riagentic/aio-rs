@@ -419,11 +419,68 @@ the window; with no window (a test) the desktop's own dialog tool
 answers. An error (no dialog tool, no desktop session) is an error, never
 a cancel.
 
-The window's verbs (aio's `__aioWindow`): `page::minimize()`,
-`maximize()` (or back), `fullscreen(on)`, `cover(on)` (every other screen), `close()`, `hide()`, `show()`. `close` is the
-title bar's own close: a close-to-tray app hides, another stops, and the
-window's place is saved. The page's own `window.close()` takes the same
-path.
+The window's verbs (aio's `__aioWindow`), in `aio::ui::window` (and
+`aio_shell::page`): `minimize()`, `maximize()` (or back),
+`fullscreen(on)`, `cover(on)` (every other screen), `close()`, `hide()`,
+`show()`, `quit()`. `close` is the title bar's own close: a close-to-tray
+app hides, another stops, and the window's place is saved. The page's own
+`window.close()` takes the same path. `quit()` ends the app's run from a
+view (a Quit item, a game's Exit), past close-to-tray.
+
+`set_size(width, height)`, `set_position(x, y)` and `center()` size and
+place the window from code. A new size is kept on the window's screen and
+never under its minimum.
+
+### A close the app answers
+
+An app with unsaved work holds its window's close. While held, the title
+bar's button, Alt+F4, the tray's Quit and `close()` close nothing. The
+views hear `WindowEvent::CloseRequested` and answer:
+
+```rust
+use aio::kit::{WindowEvent, use_window_event};
+use aio::ui::prelude::*;
+use aio::ui::window;
+
+#[component]
+fn Editor() -> View {
+    let dirty = signal(|| false);
+    let asking = signal(|| false);
+    // Held only while there is something to lose.
+    effect(move || window::hold_close(dirty.get()));
+    use_window_event(move |e| {
+        if matches!(e, WindowEvent::CloseRequested) {
+            asking.set(true)
+        }
+    });
+    rsx! {
+        textarea { "aria-label": "Text", oninput: move |_| dirty.set(true) }
+        if asking.get() {
+            p { "Unsaved changes." }
+            button { onclick: move |_| window::quit(), "Discard and quit" }
+            button { onclick: move |_| asking.set(false), "Stay" }
+        }
+    }
+}
+```
+
+`quit()` ends the run, held or not. The app stopping on its own (a
+signal, `ax stop`, an update) is never held. A close-to-tray window's
+close only hides it, so it asks nothing.
+
+### Files dropped on the window
+
+Files dragged in from the desktop may be dropped anywhere on the window.
+The views hear `WindowEvent::Dropped { paths, x, y }`: the files' paths
+and where in the page they fell. (A page alone sees a dropped file's name
+and bytes, never its path.) The element's own `ondrop` still runs.
+
+### In sight, out of sight
+
+`WindowEvent::Hidden` says the window left the person's sight (hidden to
+the tray, minimized; on a phone, the app in the background), and
+`WindowEvent::Shown` that it is back. `WindowEvent::Touch` is a finger
+down anywhere. An idle lock uses the three.
 
 ## Other sites in the app
 
