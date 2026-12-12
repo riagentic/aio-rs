@@ -3,7 +3,8 @@
 //! attribute the source controls, a link or image target, is checked after
 //! the URL parser's own cleanup (http, https, mailto and relative only).
 //! A common subset: headings, bold, italic, code, fences, links, images,
-//! lists, quotes, rules, paragraphs. Linear in its input, any input.
+//! lists (and task lists), tables, quotes, rules, paragraphs. Linear in its
+//! input, any input.
 use super::join;
 use crate::ui::prelude::*;
 
@@ -25,6 +26,18 @@ pub enum Inline {
         alt: String,
     },
     Break,
+    /// A task list item's box, first in its item: `- [ ] todo`, `- [x] done`.
+    Task(bool),
+}
+
+/// How a table's column lines up (`:--`, `:-:`, `--:`; `---` is unset).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Align {
+    #[default]
+    Unset,
+    Left,
+    Center,
+    Right,
 }
 
 /// A block.
@@ -32,9 +45,21 @@ pub enum Inline {
 pub enum Block {
     Heading(u8, Vec<Inline>),
     Paragraph(Vec<Inline>),
-    Fence { lang: String, text: String },
+    Fence {
+        lang: String,
+        text: String,
+    },
     Quote(Vec<Block>),
-    List { ordered: bool, items: Vec<Vec<Inline>> },
+    List {
+        ordered: bool,
+        items: Vec<Vec<Inline>>,
+    },
+    /// A pipe table: every row as long as `align` (short ones filled, long ones cut).
+    Table {
+        align: Vec<Align>,
+        head: Vec<Vec<Inline>>,
+        rows: Vec<Vec<Vec<Inline>>>,
+    },
     Rule,
 }
 
@@ -216,6 +241,74 @@ fn item(line: &str, ordered: bool) -> Option<&str> {
     rest.starts_with(space).then(|| rest.trim_start_matches(space))
 }
 
+/// A list item's inlines: a leading `[ ]` or `[x]` is its task box.
+fn item_inline(text: &str) -> Vec<Inline> {
+    let task = [("[ ]", false), ("[x]", true), ("[X]", true)]
+        .into_iter()
+        .find_map(|(m, on)| text.strip_prefix(m).filter(|r| r.starts_with(space)).map(|r| (on, r)));
+    match task {
+        Some((on, rest)) => {
+            std::iter::once(Inline::Task(on)).chain(inline_str(rest.trim_start_matches(space))).collect()
+        }
+        None => inline_str(text),
+    }
+}
+
+/// A table row's cells: split at each `|` (`\\|` is a pipe in a cell),
+/// without the outer pipes. `None`: no pipe splits the line.
+fn cells(line: &str) -> Option<Vec<String>> {
+    let body = line.trim_matches(space);
+    let (mut out, mut cell, mut any, mut ended) = (Vec::new(), String::new(), false, false);
+    let mut chars = body.chars().peekable();
+    while let Some(c) = chars.next() {
+        ended = false;
+        match c {
+            '\\' if chars.peek() == Some(&'|') => {
+                chars.next();
+                cell.push('|');
+            }
+            '|' => {
+                (any, ended) = (true, true);
+                out.push(std::mem::take(&mut cell));
+            }
+            _ => cell.push(c),
+        }
+    }
+    if !ended {
+        out.push(cell);
+    }
+    if body.starts_with('|') && !out.is_empty() {
+        out.remove(0);
+    }
+    any.then(|| out.into_iter().map(|c| c.trim_matches(space).to_string()).collect())
+}
+
+/// The delimiter row under a table's header (`|---|:-:|`): each column's side.
+fn delimiter(line: &str) -> Option<Vec<Align>> {
+    cells(line)?
+        .iter()
+        .map(|c| {
+            let dashes = c.trim_matches(':');
+            (!dashes.is_empty() && dashes.chars().all(|x| x == '-')).then(|| {
+                match (c.starts_with(':'), c.ends_with(':')) {
+                    (true, true) => Align::Center,
+                    (true, false) => Align::Left,
+                    (false, true) => Align::Right,
+                    (false, false) => Align::Unset,
+                }
+            })
+        })
+        .collect()
+}
+
+/// A table starting at `lines[i]`: a header row, then a delimiter row of as
+/// many columns.
+fn table_at(lines: &[&str], i: usize) -> Option<(Vec<String>, Vec<Align>)> {
+    let align = delimiter(lines.get(i + 1)?)?;
+    let head = cells(lines[i])?;
+    (head.len() == align.len() && !align.is_empty()).then_some((head, align))
+}
+
 /// Past this depth a quote's `>` is text: each level is one more recursion.
 const MAX_QUOTE_DEPTH: usize = 32;
 
@@ -259,14 +352,29 @@ fn blocks(src: &str, depth: usize) -> Vec<Block> {
             let body: Vec<&str> = lines[i..].iter().map_while(|l| quote(l)).collect();
             i += body.len();
             out.push(Block::Quote(blocks(&body.join("\n"), depth + 1)));
+        } else if let Some((head, align)) = table_at(&lines, i) {
+            let row =
+                |c: Vec<String>| (0..align.len()).map(|k| inline_str(c.get(k).map_or("", String::as_str))).collect();
+            let body = lines[i + 2..]
+                .iter()
+                .take_while(|l| !l.trim().is_empty() && !starts_block(l, depth))
+                .map_while(|l| cells(l))
+                .map(row)
+                .collect::<Vec<Vec<Vec<Inline>>>>();
+            i += 2 + body.len();
+            out.push(Block::Table { head: row(head), rows: body, align });
         } else if let Some(ordered) = [false, true].into_iter().find(|&o| item(line, o).is_some()) {
-            let items: Vec<Vec<Inline>> = lines[i..].iter().map_while(|l| item(l, ordered)).map(inline_str).collect();
+            let items: Vec<Vec<Inline>> = lines[i..].iter().map_while(|l| item(l, ordered)).map(item_inline).collect();
             i += items.len();
             out.push(Block::List { ordered, items });
         } else {
             // This line, then each next one that is not blank and starts no block;
             // a soft line break is a <br>.
-            let more = lines[i + 1..].iter().take_while(|l| !l.trim().is_empty() && !starts_block(l, depth)).count();
+            let more = (i + 1..lines.len())
+                .take_while(|&k| {
+                    !lines[k].trim().is_empty() && !starts_block(lines[k], depth) && table_at(&lines, k).is_none()
+                })
+                .count();
             let mut p = Vec::new();
             for (k, l) in lines[i..=i + more].iter().enumerate() {
                 if k > 0 {
@@ -298,20 +406,54 @@ fn inline_view(x: Inline) -> View {
         Inline::Link { href, label, .. } => rsx! { a { href: "{href}", class: "aio-md__a", {inlines(&label)} } },
         Inline::Image { src, alt } => rsx! { img { src: "{src}", alt: "{alt}", class: "aio-md__img" } },
         Inline::Break => rsx! { br {} },
+        Inline::Task(on) => rsx! {
+            input { r#type: "checkbox", class: "aio-md__task", checked: on, disabled: true, "aria-label": if on { "Done" } else { "To do" } }
+            " "
+        },
     }
 }
 
-fn render(bs: &[Block]) -> View {
-    let views: Vec<View> = bs.iter().cloned().map(block_view).collect();
+/// A fence's `(language, text)` to its code as elements.
+type Highlight = Option<Callback<(String, String), View>>;
+
+fn render(bs: &[Block], hl: Highlight) -> View {
+    let views: Vec<View> = bs.iter().cloned().map(|b| block_view(b, hl)).collect();
     rsx! { {views} }
 }
 
 fn items(items: Vec<Vec<Inline>>) -> View {
-    let views: Vec<View> = items.into_iter().map(|it| rsx! { li { {inlines(&it)} } }).collect();
+    let views: Vec<View> = items
+        .into_iter()
+        .map(|it| {
+            let task = matches!(it.first(), Some(Inline::Task(_)));
+            rsx! { li { class: task.then_some("aio-md__todo"), {inlines(&it)} } }
+        })
+        .collect();
     rsx! { {views} }
 }
 
-fn block_view(b: Block) -> View {
+fn row(cells: Vec<Vec<Inline>>, align: &[Align], head: bool) -> View {
+    let views: Vec<View> = cells
+        .into_iter()
+        .zip(align)
+        .map(|(c, a)| {
+            let style = match a {
+                Align::Unset => None,
+                Align::Left => Some("text-align: left"),
+                Align::Center => Some("text-align: center"),
+                Align::Right => Some("text-align: right"),
+            };
+            if head {
+                rsx! { th { scope: "col", style, {inlines(&c)} } }
+            } else {
+                rsx! { td { style, {inlines(&c)} } }
+            }
+        })
+        .collect();
+    rsx! { tr { {views} } }
+}
+
+fn block_view(b: Block, hl: Highlight) -> View {
     match b {
         Block::Heading(1, c) => rsx! { h1 { {inlines(&c)} } },
         Block::Heading(2, c) => rsx! { h2 { {inlines(&c)} } },
@@ -322,25 +464,44 @@ fn block_view(b: Block) -> View {
         Block::Paragraph(c) => rsx! { p { class: "aio-md__p", {inlines(&c)} } },
         Block::Fence { lang, text } => rsx! {
             pre { class: "aio-md__pre",
-                code { "data-lang": (!lang.is_empty()).then(|| lang.clone()), "{text}" }
+                code { "data-lang": (!lang.is_empty()).then(|| lang.clone()),
+                    {match hl {
+                        Some(f) => f.call((lang, text)),
+                        None => rsx! { "{text}" },
+                    }}
+                }
             }
         },
-        Block::Quote(c) => rsx! { blockquote { class: "aio-md__quote", {render(&c)} } },
+        Block::Table { align, head, rows } => {
+            let body: Vec<View> = rows.into_iter().map(|r| row(r, &align, false)).collect();
+            rsx! {
+                div { class: "aio-md__scroll",
+                    table { class: "aio-md__table",
+                        thead { {row(head, &align, true)} }
+                        tbody { {body} }
+                    }
+                }
+            }
+        }
+        Block::Quote(c) => rsx! { blockquote { class: "aio-md__quote", {render(&c, hl)} } },
         Block::List { ordered: true, items: it } => rsx! { ol { class: "aio-md__list", {items(it.clone())} } },
         Block::List { items: it, .. } => rsx! { ul { class: "aio-md__list", {items(it.clone())} } },
         Block::Rule => rsx! { hr { class: "aio-md__hr" } },
     }
 }
 
-/// `source` as safe elements.
+/// `source` as safe elements. `highlight` colours fenced code: it gets a
+/// fence's `(language, text)` and gives the elements inside its `code`
+/// (spans of the app's classes); unset, the text as it is.
 #[component]
 pub fn Markdown(
     #[props(into)] source: Prop<String>,
+    highlight: Option<Callback<(String, String), View>>,
     #[props(default, into)] class: Prop<String>,
     #[props(extends = GlobalAttributes)] attributes: Vec<Attribute>,
 ) -> View {
     rsx! {
-        div { class: join("aio-md", &class.get()), ..attributes, {source.with(|s| render(&parse(s)))} }
+        div { class: join("aio-md", &class.get()), ..attributes, {source.with(|s| render(&parse(s), highlight))} }
     }
 }
 
@@ -405,6 +566,36 @@ mod tests {
     }
 
     #[test]
+    fn a_table_has_a_header_a_delimiter_row_and_cells_of_inline_text() {
+        let src = "| Name | Qty |  |\n|:--|--:|:-:|\n| **Milk** | 2 | a \\| b |\n| `x` |\nafter";
+        let [Table { align, head, rows }, Paragraph(p)]: [Block; 2] = parse(src).try_into().unwrap() else { panic!() };
+        assert_eq!(align, [super::Align::Left, super::Align::Right, super::Align::Center]);
+        assert_eq!(head, [vec![text("Name")], vec![text("Qty")], vec![]]);
+        assert_eq!(rows[0], [vec![Strong(vec![text("Milk")])], vec![text("2")], vec![text("a | b")]]);
+        assert_eq!(rows[1], [vec![Code("x".into())], vec![], vec![]], "a short row is filled");
+        assert_eq!(p, [text("after")], "a line with no pipe ends it");
+        assert!(matches!(parse("text\na | b\n--- | ---\n1 | 2")[..], [Paragraph(_), Table { .. }]), "no outer pipes");
+        assert_eq!(parse("a | b\n---\nc").len(), 3, "a delimiter of another width is no table");
+        assert_eq!(parse("| a |\n| b |"), [Paragraph(vec![text("| a |"), Break, text("| b |")])]);
+    }
+
+    #[test]
+    fn a_task_item_starts_with_its_box() {
+        assert_eq!(
+            parse("- [ ] todo\n- [x] done\n- [y] no\n- [x]no"),
+            [List {
+                ordered: false,
+                items: vec![
+                    vec![Task(false), text("todo")],
+                    vec![Task(true), text("done")],
+                    vec![text("[y] no")],
+                    vec![text("[x]no")],
+                ]
+            }]
+        );
+    }
+
+    #[test]
     fn quotes_nest_up_to_a_cap_and_the_rest_is_text() {
         let deep = ">".repeat(20_000) + " x";
         let mut b = parse(&deep);
@@ -457,7 +648,8 @@ mod tests {
     #[test]
     fn adversarial_input_parses_in_linear_time() {
         let t = std::time::Instant::now();
-        for src in ["*a ".repeat(40_000), "[a](".repeat(40_000), "**a ".repeat(40_000), "`".repeat(80_000)] {
+        let table = "|a".repeat(20_000) + "\n" + &"|-".repeat(20_000) + "\n" + &"|\\".repeat(40_000);
+        for src in ["*a ".repeat(40_000), "[a](".repeat(40_000), "**a ".repeat(40_000), "`".repeat(80_000), table] {
             parse(&src);
         }
         assert!(t.elapsed() < std::time::Duration::from_secs(5), "{:?}", t.elapsed());

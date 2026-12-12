@@ -1017,6 +1017,39 @@ fn markdown_renders_elements_never_live_html() {
     assert_eq!(ui.count(".aio-md ul.aio-md__list li"), 2);
 }
 
+fn rich_docs() -> View {
+    let src = "| Item | Qty |\n|:--|--:|\n| **Milk** | 2 |\n| <b>x</b> | 1 |\n\n- [x] bought\n- [ ] paid\n\n```rust\nlet a = 1;\n```";
+    styled(rsx! {
+        div { style: "width: 120px",
+            Markdown { "data-t": "md", source: src,
+                highlight: move |(lang, text): (String, String)| rsx! { span { class: "kw", "data-lang": lang, "let" } {text[3..].to_string()} },
+            }
+        }
+    })
+}
+
+#[test]
+fn markdown_renders_tables_task_boxes_and_highlighted_fences() {
+    let mut ui = TestUi::new(rich_docs);
+    assert_eq!(ui.count(".aio-md table thead th[scope=col]"), 2);
+    assert_eq!(ui.count(".aio-md table tbody tr"), 2);
+    assert_eq!(ui.count(".aio-md table tbody td strong"), 1, "a cell is inline Markdown");
+    assert_eq!(ui.count(".aio-md table b"), 0, "raw HTML in a cell is text");
+    let aligns = ui.eval("Array.from(document.querySelectorAll('.aio-md tbody tr:first-child td')).map(c => getComputedStyle(c).textAlign)");
+    assert_eq!(aligns, serde_json::json!(["left", "right"]));
+    let fits = ui.eval("(() => { const s = document.querySelector('.aio-md__scroll'); return s.getBoundingClientRect().width <= 121 && getComputedStyle(s).overflowX === 'auto' })()");
+    assert_eq!(fits, true, "a wide table scrolls in its own box");
+    assert_eq!(ui.count(".aio-md li input[type=checkbox][disabled]"), 2);
+    assert_eq!(ui.count(".aio-md li input[type=checkbox][aria-label=Done]:checked"), 1);
+    assert_eq!(ui.count(".aio-md li input[aria-label='To do']:not(:checked)"), 1);
+    assert_eq!(
+        ui.count(".aio-md pre code[data-lang=rust] span.kw[data-lang=rust]"),
+        1,
+        "the app's highlighter made the code"
+    );
+    assert_eq!(ui.eval("document.querySelector('.aio-md pre code').textContent"), "let a = 1;");
+}
+
 fn viewport() -> View {
     rsx! {
         ZoomPan { "data-t": "zp", onview: move |v: ZoomView| log(format!("{}", v.scale)),

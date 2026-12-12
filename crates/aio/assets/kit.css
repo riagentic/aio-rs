@@ -181,6 +181,12 @@
 .aio-md__quote { margin: 0 0 .8em; padding-block: .2em; padding-inline: 1em 0; border-inline-start: 3px solid var(--aio-ui-line); color: var(--aio-ui-ink-soft); }
 .aio-md__hr { border: none; border-top: 1px solid var(--aio-ui-line); margin: 1.2em 0; }
 .aio-md__img { max-width: 100%; border-radius: var(--aio-ui-radius); }
+.aio-md__scroll { overflow-x: auto; margin: 0 0 .8em; }
+.aio-md__table { border-collapse: collapse; }
+.aio-md__table th, .aio-md__table td { border: 1px solid var(--aio-ui-line); padding: .3em .7em; text-align: start; }
+.aio-md__table th { background: var(--aio-ui-surface); font-weight: 600; }
+.aio-md__todo { list-style: none; margin-inline-start: -1.4em; }
+.aio-md__task { margin: 0; margin-inline-end: .3em; }
 
 /* ── controls ─────────────────────────────────────────────────────
    Every rule below is written in logical properties, so one <html dir="rtl">

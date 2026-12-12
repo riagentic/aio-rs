@@ -166,6 +166,10 @@ version may break things.
   nothing (it failed with "no window", so apps guarded each call with
   `in_sandbox()`), and `tooltip` and `icon` only keep what they are
   given. A blank title is still refused.
+- `Markdown` reads pipe tables (with column sides and `\|`) and task lists
+  (`- [ ]`, `- [x]`), and takes `highlight`: a fence's `(language, text)` to
+  the elements of its code. `markdown::Block` has a `Table` variant,
+  `markdown::Inline` a `Task` one: a `match` over either needs an arm for it.
 
 ### Fixed
 
@@ -234,6 +238,9 @@ version may break things.
   now has `<temp dir>/aio-rt-<uid>/`. A newer `ax` or peer still finds an
   app built before this change where it put its sockets (read only, and
   only in a dir of the same user's).
+- A page with a `<th scope="col">` threw in `TestUi` and `ax surface`
+  (`Cannot read properties of undefined (reading 'some')`): the header's
+  `scope` property was taken for one of the surface's own scopes.
 - `ax record` of a range holding a time-travel move that changed the state
   (an undo, redo, go-to or a load) still wrote its state assertion as exact:
   the test makes the calls again but skips the move, so that assertion could
@@ -241,9 +248,6 @@ version may break things.
   the cell already had; otherwise it is shown, not asserted.
 - A link's query or fragment with a `\` (`/files?path=C:\dir`, `#a\b`) had
   it read as a path separator and turned into `/`, so the app saw
-- A page with a `<th scope="col">` threw in `TestUi` and `ax surface`
-  (`Cannot read properties of undefined (reading 'some')`): the header's
-  `scope` property was taken for one of the surface's own scopes.
   `C:/dir`: a `\` is a `/` in a path only, as a browser reads a special
   URL, and the rest keeps it as data.
 - An async method's branchy awaited `let` that ends its block (`if … {

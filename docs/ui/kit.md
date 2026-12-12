@@ -773,7 +773,7 @@ use aio::ui::prelude::*;
 fn Doc() -> View {
     let view = signal(ZoomView::default);
     rsx! {
-        Markdown { "data-t": "md", source: "# Notes\n\n**Milk**, *eggs* and `bread`. [Shop](https://example.com/)" }
+        Markdown { "data-t": "md", source: "# Notes\n\n**Milk**, *eggs* and `bread`. [Shop](https://example.com/)\n\n| Item | Qty |\n|:--|--:|\n| Milk | 2 |\n\n- [x] bought" }
         ZoomPan { "data-t": "map", style: "width: 300px; height: 200px", onview: move |v| view.set(v),
             img { src: "map.png", alt: "Map" }
         }
@@ -788,6 +788,8 @@ fn Doc() -> View {
 let mut ui = aio::testing::TestUi::new(Doc);
 assert_eq!(ui.count("[data-t=md] strong"), 1);
 assert_eq!(ui.attr("css=[data-t=md] a", "target").as_deref(), Some("_blank"), "a link out opens outside");
+assert_eq!(ui.count("[data-t=md] table td"), 2);
+assert_eq!(ui.count("[data-t=md] li input[type=checkbox]:checked"), 1);
 ui.click("zoomIn");
 assert_ne!(ui.text("scale"), "1");
 assert!(ui.absent("comments"));
@@ -798,7 +800,7 @@ assert!(ui.present("comments"));
 
 | Component | Props |
 |---|---|
-| `Markdown` | `source`: headings, paragraphs, **strong**, *em*, `code`, fenced code, quotes, lists, rules, links and images, as safe elements (no raw HTML; `javascript:` and `data:` links dropped; an `http(s)` link opens outside) |
+| `Markdown` | `source`: headings, paragraphs, **strong**, *em*, `code`, fenced code, quotes, lists, task lists (`- [ ]`, `- [x]`: a checkbox that shows, never edits), pipe tables (`\| a \| b \|` over `\|:--\|--:\|`; a colon sets a column's side, `\\\|` is a pipe in a cell, a wide table scrolls in its own box), rules, links and images, as safe elements (no raw HTML; `javascript:` and `data:` links dropped; an `http(s)` link opens outside). `highlight: move \|(lang, text): (String, String)\| rsx! { .. }` makes a fence's code (spans of your classes; the kit has no grammars). `aio::kit::markdown::parse` gives the blocks. |
 | `ZoomPan` | `min_scale` (0.1), `max_scale` (10), `initial: ZoomView { x, y, scale }`, `onview(ZoomView)`, `controls` (the ＋ － fit buttons: `zoomIn`, `zoomOut`, `zoomFit`; true), children; size it with `class` or `style`. The wheel zooms at the pointer, a drag pans (`zoomStage`). It takes the focus (`aria-label`: "Zoom and pan" unset): the arrow keys pan, `+` and `-` zoom about the centre, `0` resets to `initial`. `aio::kit::zoom_at` and `fit_view` are its pure math. |
 | `Defer` | `trigger: Trigger` (`Now`, `After(d)`, `Idle`: after the first frame, `Viewport`: when it scrolls into view, `Hover`, `Interaction`: a click or key on it), `placeholder: View`, children |
 
