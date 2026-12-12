@@ -268,15 +268,24 @@ async fn timeouts_cancel() {
 }
 
 #[test]
-fn effects_need_a_runtime_and_never_replay() {
+fn an_effect_started_off_a_runtime_runs_on_aios_and_never_replays() {
     let d = tempfile::tempdir().unwrap();
     let p = d.path().join("s.db");
-    // No runtime: the call commits, the effect is dropped (and said so).
-    Handle::<Feed>::open(&p).unwrap().typed("x".into(), 0, 0).unwrap();
-    // Replay doesn't start effects either.
+    {
+        // No runtime on this thread (a cell opened at boot fires the
+        // schedules it missed there): the effect runs on aio's own.
+        let h = Handle::<Feed>::open(&p).unwrap();
+        h.typed("x".into(), 0, 0).unwrap();
+        let end = std::time::Instant::now() + Duration::from_secs(10);
+        while h.state().fetches == 0 || h.busy("search") {
+            assert!(std::time::Instant::now() < end, "the effect never ran");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(h.state().results, ["x!"]);
+    }
+    // Replay doesn't start effects again.
     let h = Handle::<Feed>::open(&p).unwrap();
-    assert_eq!(h.state().query, "x");
-    assert_eq!(h.state().fetches, 0);
+    assert_eq!((h.state().query.as_str(), h.state().fetches), ("x", 1));
 }
 
 #[tokio::test(flavor = "multi_thread")]

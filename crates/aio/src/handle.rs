@@ -1015,10 +1015,9 @@ impl Raw {
 
     fn spawn(&self, e: Erased) {
         let k = self.inner.kind;
-        let Ok(rt) = tokio::runtime::Handle::try_current() else {
-            eprintln!("ERROR [aio] {}: effect `{}` needs a tokio runtime; dropped", k.id, e.key);
-            return;
-        };
+        // Off a runtime (a cell opened on the boot thread fires the schedules
+        // it missed there): on aio's own, never dropped.
+        let rt = tokio::runtime::Handle::try_current().unwrap_or_else(|_| crate::rt().handle().clone());
         let mut running = lock(&self.inner.running);
         let busy = running.contains_key(&e.key);
         match e.mode {
