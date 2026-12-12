@@ -27,6 +27,8 @@ pages! {
     Cells = "state/cells.md",
     Effects = "state/effects.md",
     Methods = "state/methods.md",
+    #[cfg(feature = "kit")]
+    LiveData = "state/live-data.md",
     Lifecycle = "state/lifecycle.md",
     Composition = "state/composition.md",
     Scheduling = "state/scheduling.md",

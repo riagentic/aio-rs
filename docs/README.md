@@ -38,6 +38,7 @@ aio-rs your app builds on.
 - [Lifecycle](state/lifecycle.md): start, stop, enable, disable, the breaker, shutdown, owned resources.
 - [Composition](state/composition.md): many cells in one app, dependencies between them, shared types.
 - [Effects, async methods and notifications](state/effects.md): effects and their modes, retries, async methods, telling people, reactions.
+- [Live data](state/live-data.md): where fast-changing data goes: `LiveValue`, a cell that is never saved, `log_changes`, background tasks.
 - [Schedules, real-time and heavy work](state/scheduling.md): `#[every]`, `#[cron]`, timers, real-time updates, work off the cell's thread.
 - [Sync, clients and access](state/sync.md): servers and copies, offline, `#[client]` rules, server functions, routes, pairing, discovery, peers.
 - [Visibility and contexts](state/visibility.md): what each viewer sees (`visible`), per-user views, contexts a method runs in.

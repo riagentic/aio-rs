@@ -356,6 +356,12 @@ version may break things.
   Before, the whole page was removed and built again. A redraw of an
   island's box (new props of its parent too) keeps the nodes its script
   made.
+- `aio::ui::LiveValue`: a value any thread sets and the views show within a
+  frame (a meter, a progress, tokens streaming in), not saved or logged;
+  a commit made off the UI thread reaches them every 150 ms at most. A new
+  page, [live data](docs/state/live-data.md), says where each kind of fast
+  data goes, and `ax lint` hints at a cell that is mostly `#[transient]`
+  and logs every call.
 - `ax reset <app> [--cell id]` (`aio::backup::reset`): start an app, or one
   cell, on its defaults. The store is backed up first to
   `backups/<id>-<time>.aio-backup`, so the data is moved, never deleted;

@@ -21,7 +21,8 @@
 //! - **built in** hints: a workaround for what aio-rs has since gained
 //!   (the clipboard, a download, an own `ureq`, an aio app's lock record);
 //! - **perf hints**: blocking std I/O (a file, a socket, `thread::sleep`,
-//!   `ureq`) in async code, which stalls the runtime thread.
+//!   `ureq`) in async code, which stalls the runtime thread; a cell that is
+//!   mostly `#[transient]` and logs every call.
 //!
 //! A finding a flag fixes says so, `[fixable: --safe-fix]` (clippy's
 //! machine-applicable fixes) or `[fixable: --fix]` (the older layout).
@@ -497,6 +498,21 @@ fn across(f: &mut rust::Facts, report: &mut Report) {
         f.issues.push(
             Issue::new(Severity::Hint, "testing", format!("no test names cell `{}`", c.name), &c.file, c.line)
                 .fix("test its methods with Handle::<Cell>::open on a temp store, or aio::testing"),
+        );
+    }
+    for c in f.cells.iter().filter(|c| c.live.0 >= 3 && c.live.0 * 2 > c.live.1) {
+        f.issues.push(
+            Issue::new(
+                Severity::Hint,
+                "perf",
+                format!(
+                    "cell `{}`: {} of its {} fields are #[transient], yet each call that sets one is logged for good with its arguments",
+                    c.name, c.live.0, c.live.1
+                ),
+                &c.file,
+                c.line,
+            )
+            .fix("#[cell(log_changes)], or the live fields in a cell of their own with `persist = false`, or an `aio::ui::LiveValue` (docs/state/live-data.md)"),
         );
     }
     if !f.tested.contains("saved_shape")

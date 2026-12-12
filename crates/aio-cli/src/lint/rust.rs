@@ -16,6 +16,8 @@ pub struct Cell {
     pub line: usize,
     /// `#[cell(persist)]`: it says it is saved.
     pub persist: bool,
+    /// Saved with its calls' arguments: `#[transient]` fields, and all.
+    pub live: (usize, usize),
 }
 
 /// What the files said, for the checks across files.
@@ -596,10 +598,12 @@ impl<'ast> Visit<'ast> for Writes {
 impl<'ast> Visit<'ast> for Checks<'_> {
     fn visit_item_struct(&mut self, s: &'ast syn::ItemStruct) {
         let Some(attr) = s.attrs.iter().find(|a| last_is(a.path(), "cell")) else { return };
-        let (mut id, mut visible, mut persist) = (None, false, false);
+        let (mut id, mut visible, mut persist, mut unlogged) = (None, false, false, false);
         if matches!(attr.meta, syn::Meta::List(_)) {
             _ = attr.parse_nested_meta(|m| {
-                persist |= m.path.is_ident("persist") && !m.input.peek(syn::Token![=]);
+                let off = m.input.peek(syn::Token![=]);
+                persist |= m.path.is_ident("persist") && !off;
+                unlogged |= m.path.is_ident("log_changes") || (m.path.is_ident("persist") && off);
                 if m.path.is_ident("id") {
                     id = Some(m.value()?.parse::<syn::LitStr>()?.value());
                 } else if m.input.peek(syn::token::Paren) {
@@ -619,6 +623,10 @@ impl<'ast> Visit<'ast> for Checks<'_> {
             file: self.file.into(),
             line,
             persist,
+            live: match unlogged {
+                true => (0, 0),
+                false => (s.fields.iter().filter(|f| has(&f.attrs, "transient")).count(), s.fields.len()),
+            },
         });
         if visible {
             return; // `visible = f` decides what each viewer gets.

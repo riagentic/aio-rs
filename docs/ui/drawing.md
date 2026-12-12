@@ -257,7 +257,8 @@ the island's props, its events come back through `onevent`.
 A view sees a commit made off the UI thread (an effect, a schedule, a
 stream's next value) at most once per `aio::ui::BACKGROUND` (150 ms), so a
 cell is the wrong road for 60 frames a second: a level meter, a waveform,
-a cursor that follows a sound. Draw those where their data is, in the page,
+a cursor that follows a sound (a value that may show 60 times a second but
+is made in Rust: [`LiveValue`](../state/live-data.md)). Draw those where their data is, in the page,
 with one script on the element and the browser's own clock; the view keeps
 what changes slowly (on or off, the device, the threshold):
 

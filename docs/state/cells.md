@@ -221,6 +221,7 @@ Arguments, results, refusals and `cx` in full: [methods](methods.md).
 | `#[cell(...)]` | What it does |
 |---|---|
 | `persist` | saved, one event per call; needed for `#[transient]`, `#[table]`, `save`, `restore`, `retire` and a web page's storage ([persistence](../persistence/README.md)) |
+| `persist = false` | never saved, also opened on a file (aio's `persist: "none"`): [live data](live-data.md) |
 | `redact` | every method is `#[redact]`: no call's arguments are kept (aio's `redactActions: ["cell:*"]`) ([secrets](../auth/secrets.md)) |
 | `log_changes` | an event keeps what its call changed of the saved state, not its arguments (which `ax events` then can't show, nor a reaction read): a cell that mostly holds `#[transient]` live facts (probes, progress) logs next to nothing for them, and `[history] keep` always folds it |
 | `coalesce` | every plain method shows its state at once and is written within `aio::PERSIST_DEBOUNCE` (100 ms) ([performance](../performance.md)) |
@@ -239,7 +240,7 @@ Arguments, results, refusals and `cx` in full: [methods](methods.md).
 | On a field | What it does |
 |---|---|
 | `#[default(v)]` | its value in a new cell, and in saved data that lacks it (aio's `state: { nextId: 1 }`); a string literal for a `String`; the others take their type's default |
-| `#[transient]` | never saved; back to its default on every boot |
+| `#[transient]` | never saved; back to its default on every boot. Serde doesn't skip it: it is in `serde_json::to_value(&state)`, `ax state` and what a client gets |
 | `#[server]` | saved, never sent to a client, kept out of reports |
 | `#[table("name")]` | the field is the rows of SQL table `name` ([data](../migration/data.md)) |
 | `#[aio_cell] x: Other` | in a ported app's file, the field is a whole aio cell's slice ([data](../migration/data.md)) |
@@ -502,6 +503,7 @@ must survive a restart:
 |---|---|---|
 | `#[cell(persist, shared)]` | the app's (or the server's) `state.db`, synced to every client | the app's data: anything two windows or a restart must agree on |
 | `#[cell(persist)]` | the app's `state.db`, never sent | data only this process uses |
+| an `aio::ui::LiveValue` | memory, no cell | what a thread makes and views only show: a level, a progress, streaming text ([live data](live-data.md)) |
 | a `#[transient]` field | memory, inside a saved cell | live status next to the data: a busy flag, a connection |
 | a cell opened with `Handle::memory()` | memory, its default on every start | scratch state of a tool or a test |
 | `static X: Global<T>` | one window's views | a panel's layout, a filter shared by views |

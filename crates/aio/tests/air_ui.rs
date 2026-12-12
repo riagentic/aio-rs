@@ -885,3 +885,33 @@ fn a_component_taking_new_props_beside_a_resize_listener_takes_them() {
     ui.run(|| LOADED.set(Some("cpu 7%".into())));
     assert_eq!(ui.text("data-1"), "cpu 7%");
 }
+
+/// A value set by a thread is shown within a frame or so, never held for
+/// the 150 ms a background commit may wait; of a burst, the last.
+#[test]
+fn a_live_value_is_followed_from_any_thread_and_let_go_with_its_view() {
+    static LEVEL: aio::ui::LiveValue<u32> = aio::ui::LiveValue::new(1);
+    fn meter() -> View {
+        let level = LEVEL.follow();
+        rsx! { p { "data-t": "level", "{level}" } }
+    }
+    fn app() -> View {
+        let on = signal(|| true);
+        rsx! {
+            button { "data-t": "hide", onclick: move |_| on.set(false), "Hide" }
+            if on.get() { {comp(meter, ())} }
+        }
+    }
+    let mut ui = TestUi::new(app);
+    assert_eq!(ui.text("level"), "1");
+    for last in [500, 900] {
+        std::thread::spawn(move || (0..=last).for_each(|n| LEVEL.set(n))).join().unwrap();
+        ui.settle();
+        assert_eq!(ui.text("level"), last.to_string(), "the last of a burst");
+    }
+    ui.click("hide");
+    LEVEL.set(3);
+    ui.settle();
+    assert!(ui.absent("level"));
+    assert_eq!(LEVEL.get(), 3);
+}

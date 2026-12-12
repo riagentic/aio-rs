@@ -862,6 +862,23 @@ fn duplicate_cell_ids_and_untested_cells() {
 }
 
 #[test]
+fn a_mostly_transient_cell_that_logs_its_calls_is_a_hint() {
+    let cell = |flags: &str, live: usize| {
+        let fields: String = (0..live).map(|i| format!("#[transient] pub l{i}: u32, ")).collect();
+        format!("#[cell({flags})]\npub struct Probe {{ pub kept: u32, pub more: u32, {fields} }}\n")
+    };
+    let hints = |src: String| {
+        let d = project(&[("src/a.rs", &src)]);
+        lint(d.path()).issues.into_iter().filter(|i| i.area == "perf").map(|i| i.message).collect::<Vec<_>>()
+    };
+    let said = hints(cell("persist", 3));
+    assert!(said.len() == 1 && said[0].starts_with("cell `Probe`: 3 of its 5 fields are #[transient]"), "{said:?}");
+    for fine in [cell("persist", 2), cell("persist, log_changes", 5), cell("persist = false", 5)] {
+        assert!(hints(fine.clone()).is_empty(), "{fine}");
+    }
+}
+
+#[test]
 fn a_file_that_does_not_parse_is_said_not_skipped() {
     let r = lint(project(&[("src/lib.rs", "fn broken( {")]).path());
     assert_eq!(r.issues[0].area, "scan");

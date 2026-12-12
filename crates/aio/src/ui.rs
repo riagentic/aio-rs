@@ -124,6 +124,9 @@ impl Nudge {
     }
 }
 
+#[cfg(feature = "kit")]
+pub use crate::live_value::LiveValue;
+
 /// The views' clock: a moment and a wait, on the page's timer in a
 /// browser, else on tokio's. A view's timer (a countdown, a debounce)
 /// reads and waits on it, never on `std::time::Instant`, so a UI test's

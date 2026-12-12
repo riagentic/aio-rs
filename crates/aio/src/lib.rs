@@ -133,6 +133,8 @@ pub mod route;
 pub mod secrets;
 pub mod sha256;
 // Page text made smaller as the app builds (`shrunk!`): tooling, not API.
+#[cfg(feature = "kit")]
+mod live_value;
 #[doc(hidden)]
 pub mod shrink;
 mod status;
