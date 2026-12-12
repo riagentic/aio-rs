@@ -199,9 +199,10 @@ rt.block_on(async {
   otherwise) and returns it as JSON. A link that drops meanwhile doesn't
   fail it: the call is sent again on reconnect and applies once (an
   async method still running joins it: its end is the answer). If it
-  had already run, its answer went with that link: it fails with `ran
-  before …` (`ConnectionLost`), never a made-up `null`; so does an
-  async method's call (`call_confirmed`, `ask`, `stream`) whose reply
+  had already run, it gets the answer it got then: the server keeps its
+  last 512 (of 4 KB at most) in memory. One gone from there (a restart)
+  fails with `ran before …` (`ConnectionLost`), never a made-up `null`;
+  so does an async method's call (`call_confirmed`, `ask`, `stream`) whose reply
   came but whose end went with the link: `ran; its end went with that
   link`, as the link drops. With no answer in time it fails with `no
   answer in …` and stays queued. It blocks its thread: call it from

@@ -466,7 +466,7 @@ async fn a_call_made_as_the_link_comes_back_is_sent_on_it() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_confirmed_call_whose_answer_went_with_the_link_says_so() {
+async fn a_confirmed_call_whose_answer_went_with_the_link_gets_it_on_the_next() {
     use std::sync::atomic::Ordering;
     let (h, addr) = server().await;
     let relay = relay(addr).await;
@@ -485,10 +485,10 @@ async fn a_confirmed_call_whose_answer_went_with_the_link_says_so() {
     // still pass the held reply on. (The new link can't come up while held.)
     until("offline", || !r.online()).await;
     relay.held.store(false, Ordering::SeqCst);
-    // Re-sent on the next link: applied once, and its lost answer is said,
-    // never a silent `null` for the id it returned.
+    // Re-sent on the next link: applied once, and answered with the id it returned.
     let got = asked.await.unwrap();
-    assert!(got.as_ref().is_err_and(|e| e.why.contains("ran before")), "{got:?}");
+    let id = h.state().notes.keys().next().unwrap().to_string();
+    assert_eq!(got, Ok(serde_json::json!(id)));
     until("confirmed", || r.pending() == 0).await;
     assert_eq!(h.state().notes.len(), 1);
     assert!(refused.lock().unwrap().is_empty(), "it applied: not a refusal {:?}", refused.lock().unwrap());
@@ -2301,6 +2301,36 @@ async fn internal_methods_are_refused_and_the_caller_is_set_by_the_server() {
     assert_eq!(recv(&mut w).await["t"], "patch");
     assert!(recv(&mut w).await["ok"].is_string());
     assert_eq!(h.store(|s| s.events().unwrap()).last().unwrap().by, By::User("eve".into()));
+}
+
+/// A call sent again (its link dropped, or a twin tab of its page sent it
+/// too) gets the answer it got, not applied twice; another user's call under
+/// its id never does.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_sent_again_gets_its_answer() {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    let (h, addr) = server().await;
+    let op = aio::uuid_v7().to_string();
+    let call = serde_json::json!({ "t": "call", "op": op, "method": "add", "args": ["once"] });
+    let mut answers = vec![];
+    for user in ["ana", "ana", "eve"] {
+        let mut req = format!("ws://{addr}/ws?token=secret").into_client_request().unwrap();
+        req.headers_mut().insert("x-aio-wire", "2".parse().unwrap());
+        let (mut w, _) = tokio_tungstenite::connect_async(req).await.unwrap();
+        send(&mut w, serde_json::json!({ "t": "hello", "cell": "board", "v": 1, "user": user })).await;
+        assert_eq!(recv(&mut w).await["t"], "state");
+        send(&mut w, call.clone()).await;
+        answers.push(loop {
+            let m = recv(&mut w).await;
+            if m["t"] == "reply" {
+                break m;
+            }
+        });
+    }
+    assert!(answers[0]["ok"].is_string(), "{answers:?}");
+    assert_eq!(answers[1], answers[0], "the same answer");
+    assert_eq!((answers[2]["ok"].is_null(), &answers[2]["again"]), (true, &true.into()), "{answers:?}");
+    assert_eq!(h.state().notes.len(), 1, "applied once");
 }
 
 /// One raw HTTP/1.1 request; the status and the lower-cased head.

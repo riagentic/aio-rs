@@ -1476,9 +1476,22 @@ async fn linked(
                         // Its pieces (`cx.part`) go to this caller, when it streams the call.
                         let parts = (is_async && msg["stream"] == true)
                             .then(|| crate::answer::Pieces { tx: parts_tx.clone(), op: msg["op"].clone() });
-                        let r = tokio::task::spawn_blocking(move || hh.ask(&g, &by, req.as_ref(), &method, args, op.as_deref(), parts))
-                            .await
-                            .map_err(|e| e.to_string())?;
+                        let key = op.as_deref().filter(|_| !is_async).map(|op| format!("{}\0{by:?}\0{op}", h.id()));
+                        let made = key.clone();
+                        let r = tokio::task::spawn_blocking(move || {
+                            let r = hh.ask(&g, &by, req.as_ref(), &method, args, op.as_deref(), parts);
+                            if let (Some(k), Ok((Some(v), _))) = (made, &r) {
+                                answered::keep(k, v);
+                            }
+                            r
+                        })
+                        .await
+                        .map_err(|e| e.to_string())?;
+                        // Sent before (a link that dropped, a twin tab's): the answer it got.
+                        let r = match (r, key) {
+                            (Ok((None, a)), Some(k)) => Ok((answered::of(&k).await, a)),
+                            (r, _) => r,
+                        };
                         // An async method's end goes after its reply, once it comes.
                         let r = match r {
                             Ok((v, answer)) => {
@@ -1511,7 +1524,7 @@ async fn linked(
                             Err(e) => json!({ "t": "reply", "op": msg["op"], "err": e.why, "code": e.code }),
                         };
                         if !is_async && matches!(r, Ok(None)) {
-                            // Re-sent: it ran before, its answer went with that link.
+                            // Re-sent: it ran before, and its answer is kept no more.
                             reply["again"] = true.into();
                         }
                         if is_async && reply.get("ok").is_some() {
@@ -1684,6 +1697,47 @@ fn operate(h: &dyn Linked, by: &By, ask: &Value) -> std::result::Result<Value, S
         Some("at") if !ask["to"].is_u64() => Err("at: `to` names an event (a number)".into()),
         // `load`, `fields`, `peer`, `at`, the `shape`; `flush` (`ax persist`): what is held written now.
         _ => h.operate_store(by, ask),
+    }
+}
+
+/// The last plain calls' answers, by cell, caller and call id: a call sent
+/// again (its link dropped, or a twin tab sent it first) gets its answer,
+/// not only that it ran. In memory, bounded; past it, the caller is told
+/// its answer is gone.
+mod answered {
+    use serde_json::Value;
+    use std::collections::VecDeque;
+    use std::sync::Mutex;
+
+    static LAST: Mutex<VecDeque<(String, Value)>> = Mutex::new(VecDeque::new());
+    const MAX: usize = 512;
+    /// A larger answer isn't kept.
+    const BYTES: usize = 4096;
+
+    pub(super) fn keep(key: String, v: &Value) {
+        if v.to_string().len() > BYTES {
+            return;
+        }
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        last.push_back((key, v.clone()));
+        if last.len() > MAX {
+            last.pop_front();
+        }
+    }
+
+    fn get(key: &str) -> Option<Value> {
+        let last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        last.iter().rev().find(|(k, _)| k == key).map(|(_, v)| v.clone())
+    }
+
+    /// Looked for twice: the first call may have committed just now, its
+    /// answer about to be kept.
+    pub(super) async fn of(key: &str) -> Option<Value> {
+        if let Some(v) = get(key) {
+            return Some(v);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        get(key)
     }
 }
 

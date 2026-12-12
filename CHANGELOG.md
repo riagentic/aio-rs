@@ -98,6 +98,9 @@ version may break things.
   build folder had kept them in turn. An app of 14 test targets: 12 s one
   by one, 3.5 s four at a time, on 8 busy cores. Tests of two files that
   share a port or a file need their own, or `ax test <app> --jobs 1`.
+- A plain call sent again (its link dropped before its reply, or a twin
+  tab of the page sent it first) gets the server's answer, which failed
+  with `ran before …`: the server keeps its last 512 answers.
 - A host `aio.toml` names in `[updates] url`, `[feedback] url` or `[app]
   spellcheck` needs no `[capabilities] network` entry beside it (a
   `github:` source took three); the build refused one left out. It is
