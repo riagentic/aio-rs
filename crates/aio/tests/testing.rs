@@ -398,7 +398,8 @@ fn a_new_field_takes_its_declared_default_and_only_a_type_clash_refuses() {
         "{e}"
     );
     // A list has no declared item: an item without a default of its own.
-    assert!(t.saved::<Worktop>(1, json!({"looks": [{"size": 1}]})).is_err());
+    let e = t.saved::<Worktop>(1, json!({"looks": [{"size": 1}]})).err().unwrap().0;
+    assert!(e.contains("missing field `theme`") && e.contains("#[derive(Default)] on its struct"), "{e}");
 }
 
 #[test]

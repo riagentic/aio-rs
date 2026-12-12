@@ -835,6 +835,204 @@ mod upgrade {
         assert_eq!((h.state().title.as_str(), h.state().note.as_str()), ("b", "two"), "the newest, not the snapshot's");
     }
 
+    /// One cell ("desk") as six builds declare it.
+    pub mod desk {
+        use aio::prelude::*;
+        use std::collections::BTreeMap;
+
+        #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+        pub enum Mode {
+            #[default]
+            Light,
+            Dark,
+        }
+        #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+        pub struct Look {
+            pub size: u32,
+        }
+        #[aio::data]
+        #[derive(Clone, Debug, Default, PartialEq)]
+        pub struct Tag {
+            pub label: String,
+        }
+        #[cell(persist, id = "desk")]
+        pub struct Desk {
+            pub name: String,
+            pub count: u32,
+            pub look: Look,
+            pub mode: Mode,
+            pub tags: BTreeMap<String, Tag>,
+            pub row: Vec<Tag>,
+        }
+        #[methods]
+        impl Desk {
+            pub fn fill(&mut self) {
+                (self.name, self.count, self.look.size, self.mode) = ("ann".into(), 7, 20, Mode::Dark);
+                self.tags.insert("a".into(), Tag { label: "x".into() });
+                self.row.push(Tag { label: "y".into() });
+            }
+            pub fn bump(&mut self) {
+                self.count += 1;
+            }
+        }
+
+        /// `name` gone (renamed `title`), fields added at every depth, a
+        /// variant added.
+        pub mod grown {
+            use aio::prelude::*;
+            use std::collections::BTreeMap;
+            #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+            pub enum Mode {
+                #[default]
+                Auto,
+                Light,
+                Dark,
+            }
+            #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+            pub struct Look {
+                pub size: u32,
+                pub theme: String,
+            }
+            #[aio::data]
+            #[derive(Clone, Debug, Default, PartialEq)]
+            pub struct Tag {
+                pub label: String,
+                pub pinned: bool,
+            }
+            #[cell(persist, id = "desk", custom_default)]
+            pub struct Desk {
+                pub title: String,
+                pub count: u32,
+                pub look: Look,
+                pub mode: Mode,
+                pub tags: BTreeMap<String, Tag>,
+                pub row: Vec<Tag>,
+            }
+            impl Default for Desk {
+                fn default() -> Self {
+                    let look = Look { size: 12, theme: "plain".into() };
+                    Self {
+                        title: "Untitled".into(),
+                        count: 0,
+                        look,
+                        mode: Mode::Auto,
+                        tags: BTreeMap::new(),
+                        row: vec![],
+                    }
+                }
+            }
+            #[methods]
+            impl Desk {
+                pub fn bump(&mut self) {
+                    self.count += 1;
+                }
+            }
+        }
+
+        /// The rename put right, as the refusals say to.
+        pub mod renamed {
+            use aio::prelude::*;
+            #[cell(persist, id = "desk", version = 2, migrate = up)]
+            pub struct Desk {
+                pub title: String,
+                pub count: u32,
+            }
+            fn up(old: aio::serde_json::Value, _from: u32) -> std::result::Result<Desk, String> {
+                let title = old["name"].as_str().ok_or("no name")?.into();
+                Ok(Desk { title, count: old["count"].as_u64().unwrap_or(0) as u32 })
+            }
+            #[methods]
+            impl Desk {}
+        }
+
+        /// `count` holds text now.
+        pub mod retyped {
+            use aio::prelude::*;
+            #[cell(persist, id = "desk")]
+            pub struct Desk {
+                pub count: String,
+            }
+            #[methods]
+            impl Desk {}
+        }
+
+        /// The variant the data holds is gone.
+        pub mod narrowed {
+            use aio::prelude::*;
+            #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+            pub enum Mode {
+                #[default]
+                Light,
+            }
+            #[cell(persist, id = "desk")]
+            pub struct Desk {
+                pub mode: Mode,
+            }
+            #[methods]
+            impl Desk {}
+        }
+    }
+
+    /// Saved by one build, booted by another, after a stop and after a kill.
+    #[test]
+    fn each_change_of_shape_boots_and_only_a_type_clash_refuses() {
+        use desk::{DeskCalls as _, grown, narrowed, renamed, retyped};
+        for killed in [false, true] {
+            let (_d, p) = super::tmp();
+            let h = Handle::<desk::Desk>::open(&p).unwrap();
+            h.fill().unwrap();
+            h.store(|s| s.checkpoint()).unwrap();
+            h.bump().unwrap();
+            match killed {
+                true => std::mem::forget(h),
+                false => drop(h),
+            }
+            // A type clash, a variant gone: refused, both ways on said, the file kept.
+            let before = super::bytes(&p);
+            for e in [Store::<retyped::Desk>::open(&p).err(), Store::<narrowed::Desk>::open(&p).err()] {
+                let e = e.expect("refused").0;
+                assert!(e.contains("version = 2, migrate = up") && e.contains("ax reset <app> --cell desk"), "{e}");
+            }
+            assert_eq!(super::bytes(&p), before);
+            // Fields and a variant added, a field gone: it boots and runs.
+            {
+                use grown::DeskCalls as _;
+                let h = Handle::<grown::Desk>::open(&p).unwrap();
+                let st = h.state();
+                assert_eq!((st.title.as_str(), st.count), ("Untitled", 8), "the declared default; killed: {killed}");
+                assert_eq!((st.look.size, st.look.theme.as_str()), (20, "plain"), "in a nested struct too");
+                assert_eq!(st.mode, grown::Mode::Dark);
+                assert_eq!((st.tags["a"].label.as_str(), st.tags["a"].pinned), ("x", false), "in a map's entry");
+                assert_eq!((st.row[0].label.as_str(), st.row[0].pinned), ("y", false), "in a list's item");
+                h.bump().unwrap();
+            }
+            // Nothing went: the field that was gone is there for its `migrate`.
+            let s = Store::<renamed::Desk>::open(&p).unwrap();
+            assert_eq!((s.state().title.as_str(), s.state().count), ("ann", 9));
+        }
+    }
+
+    /// Two cells of a file on a new version: one copy of the file as it was.
+    #[test]
+    fn a_start_that_upgrades_many_cells_copies_the_file_once() {
+        use desk::{DeskCalls as _, renamed};
+        use v1::NotesCalls as _;
+        let (_d, p) = super::tmp();
+        Handle::<v1::Notes>::open(&p).unwrap().set("a".into()).unwrap();
+        Handle::<desk::Desk>::open(&p).unwrap().fill().unwrap();
+        let a = Store::<Notes>::open(&p).unwrap();
+        let b = Store::<renamed::Desk>::open(&p).unwrap();
+        assert_eq!((a.state().lines.len(), b.state().title.as_str()), (1, "ann"));
+        let copies: Vec<_> = std::fs::read_dir(p.parent().unwrap())
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|f| f.extension().is_some_and(|x| x == "bak"))
+            .collect();
+        assert_eq!(copies.len(), 1, "{copies:?}");
+        let was = Handle::<desk::Desk>::open(&copies[0]).unwrap();
+        assert_eq!(was.state().name, "ann", "it holds the later cell as it was");
+    }
+
     pub mod retiring {
         use aio::prelude::*;
         /// "notes" after its method `gone` was removed.

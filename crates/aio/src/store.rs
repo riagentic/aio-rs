@@ -1089,9 +1089,10 @@ fn decode(k: &Kind, text: &str, v: u32) -> Result<St, Error> {
     decode_odd(k, text, v).map(|(st, _)| st)
 }
 
-/// How to get past saved data of version `v` that can't boot (pure): the
-/// `migrate` to write, and the reset that sets the data aside.
-fn ways_on(k: &Kind, v: u32) -> String {
+/// How to get past saved data of version `v` that can't boot for `why`
+/// (pure): the default a list's item needs, the `migrate` to write, and the
+/// reset that sets the data aside.
+fn ways_on(k: &Kind, v: u32, why: &dyn fmt::Display) -> String {
     let (id, next) = (k.id, k.version.max(v) + 1);
     let migrate = match k.migrates {
         true => format!("  to convert it: handle `from` = {v} in the cell's `migrate`"),
@@ -1100,8 +1101,14 @@ fn ways_on(k: &Kind, v: u32) -> String {
             (k.type_name)().rsplit("::").next().unwrap_or("Self")
         ),
     };
+    let missing = match why.to_string().contains("missing field") {
+        true => {
+            "\n  a new field of an item in a list or a map: #[aio::data] and #[derive(Default)] on its struct (or #[serde(default)] on the field) fill it"
+        }
+        false => "",
+    };
     format!(
-        "\n{migrate}\n  to start this cell empty: ax reset <app> --cell {id} (the data is moved to a backup; `ax restore` brings it back)"
+        "{missing}\n{migrate}\n  to start this cell empty: ax reset <app> --cell {id} (the data is moved to a backup; `ax restore` brings it back)"
     )
 }
 
@@ -1173,7 +1180,7 @@ fn fit(k: &Kind, old: &Value) -> serde_json::Result<(St, Vec<String>)> {
 /// the build's is refused, with the ways on ([`ways_on`]).
 fn decode_odd(k: &Kind, text: &str, v: u32) -> Result<(St, Odd), Error> {
     let mut old: Value = serde_json::from_str(text)
-        .map_err(|e| Error(format!("{}: corrupt snapshot: {e}{}", k.id, ways_on(k, v))))?;
+        .map_err(|e| Error(format!("{}: corrupt snapshot: {e}{}", k.id, ways_on(k, v, &e))))?;
     // The fields a build carried for another ([`DOWNGRADED`]): said already.
     let said = old.as_object_mut().and_then(|m| m.remove(DOWNGRADED));
     let said = said.and_then(|s| serde_json::from_value(s).ok()).unwrap_or_default();
@@ -1185,7 +1192,7 @@ fn decode_odd(k: &Kind, text: &str, v: u32) -> Result<(St, Odd), Error> {
                 "{}: data from a newer build (v{v} > v{}) doesn't fit this build: {e}; run the newer build, or give this one a version past v{v} with a `migrate` that converts it down{}",
                 k.id,
                 k.version,
-                ways_on(k, v)
+                ways_on(k, v, &e)
             ))
         })?;
         return Ok((st, Odd { filled, ..Odd::default() }));
@@ -1195,11 +1202,11 @@ fn decode_odd(k: &Kind, text: &str, v: u32) -> Result<(St, Odd), Error> {
         // Its own `migrate` decides; the built-in one reads what is declared.
         let (st, filled) = got
             .or_else(|e| if k.migrates { Err(e) } else { fit(k, &old).map_err(|_| e) })
-            .map_err(|e| Error(format!("{}: migrate from v{v} failed: {e}{}", k.id, ways_on(k, v))))?;
+            .map_err(|e| Error(format!("{}: migrate from v{v} failed: {e}{}", k.id, ways_on(k, v, &e))))?;
         return Ok((st, Odd { filled, ..Odd::default() }));
     }
     let (st, filled) =
-        fit(k, &old).map_err(|e| Error(format!("{}: snapshot doesn't fit v{v}: {e}{}", k.id, ways_on(k, v))))?;
+        fit(k, &old).map_err(|e| Error(format!("{}: snapshot doesn't fit v{v}: {e}{}", k.id, ways_on(k, v, &e))))?;
     // Data this build doesn't declare is never dropped by the next save: a
     // field under keys alone is carried by every write, one in a list's item
     // goes once the file is copied (`Core::boot`).

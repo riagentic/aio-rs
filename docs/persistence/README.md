@@ -466,8 +466,10 @@ does (aio's `deepMerge(declared, stored)`):
 
 | The build | The saved data | At boot |
 |---|---|---|
-| declares a new field | lacks it | the field takes the cell's declared default; said once |
+| declares a new field | lacks it | the field takes the cell's declared default, in a nested struct too; in an item of a list or a map, [its type's](#a-field-inside-a-collection) |
 | no longer declares a field | still holds it | it boots; every save keeps the field, so a build that declares it again (a rollback, a rename put right) finds it; said once |
+| has one more enum variant | holds another | it boots |
+| no longer has an enum variant | holds that one | refused, as a type clash |
 | declares another type for a field | holds the old type | refused, the file kept: the message gives the `migrate` to write and `ax reset` |
 
 So adding and removing fields needs nothing. A rename, a change of type
