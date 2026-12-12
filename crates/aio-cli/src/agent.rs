@@ -23,11 +23,14 @@ const SECTIONS: &[Section] = &[
         deep: false,
         min: "never kill by process match (ax stop <app>) · never take over the screen ·
 never script around ax (ax expect, ax state --watch, --json) · learn before
-editing (this, then aio-rs's docs/README.md) · check → run → test · clean up only what you made",
+editing (this, then aio-rs's docs/README.md) · check → run → test · clean up only what you made ·
+leave running what the human asked to see",
         body: "1. NEVER kill by process match. NO: pkill -f, killall. YES: ax stop <app>. If it
    fails, report it; never escalate.
 2. NEVER take over the human's screen. Windows an agent opens go on a nested
    display (Xvfb/Xephyr), never the human's; ax build --smoke runs headless.
+   No window needed at all: ax surface <app> --headless reads its views drawn
+   offscreen (no app running); a served app's cells answer ax call with no page open.
 3. NEVER script around ax. Assert: ax expect. Watch: ax state --watch (one
    line per change, pushed). Every verb takes --json (a pipe gets it, but
    for the document verbs: dev, lint, agent, logs, help…; --text not) and
@@ -43,7 +46,9 @@ editing (this, then aio-rs's docs/README.md) · check → run → test · clean 
    it. A bare ax dev holds the shell until it ends; ax start runs the release
    build, whose door takes only #[client] methods.
 6. CLEAN UP only what you made. A throwaway app: AIORT_DATA=<dir> (all its dirs
-   there; same value for every ax verb). Done: ax stop, delete that dir.",
+   there; same value for every ax verb). Done: ax stop, delete that dir.
+   But when the human asked to SEE the app, leave it running and say how it
+   ends (ax stop <app>): what they are looking at is not yours to close.",
     },
     Section {
         slug: "model",
@@ -632,12 +637,15 @@ mod tests {
         let shown = SECTIONS.iter().skip(1).filter(|s| !s.deep);
         assert!(shown.clone().all(|s| page.find(&format!("## {}", s.title)).unwrap() > rules));
         assert!(page.contains("NEVER kill by process match") && page.contains("## NEW") && page.contains("## SYNC"));
+        assert!(page.contains("when the human asked to SEE the app, leave it running"), "the rule agents broke");
+        assert!(page.contains("ax surface <app> --headless reads its views drawn"), "the no-window path");
         // Made from the table: it can't miss or invent a verb.
         for v in VERBS {
             assert!(page.contains(&format!("ax {}", v.usage)), "{}", v.name);
         }
         let min = all(Size::Min);
         assert!(min.len() < page.len() && min.contains("never kill by process match"));
+        assert!(min.contains("leave running what the human asked to see"));
     }
 
     /// A verb's row is its first whole clause: the about's first line

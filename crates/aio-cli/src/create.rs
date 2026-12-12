@@ -594,6 +594,10 @@ fn agents(n: &New, ui: bool) -> String {
              ax stop {name}"
         ),
     };
+    let headless = match ui {
+        true => format!("- No window needed: `ax surface {name} --headless` reads its views drawn offscreen.\n"),
+        false => String::new(),
+    };
     let platforms = match ui {
         true => format!(
             "- The same window elsewhere: `ax dev {name} --web` / `ax build {name} --web` (a browser: `src/lib.rs`'s\n  \
@@ -620,7 +624,9 @@ fn agents(n: &New, ui: bool) -> String {
          `--json` and exits 0 ok, 1 failed, 2 bad usage.\n\
          - check → run → test: `cargo check`, then the running app, then tests that prove it.\n\
          - Clean up only what you made: a throwaway run gets `AIORT_DATA=<dir>` (the same for every\n  \
-         verb); done, `ax stop {name}` and delete that dir.\n\n\
+         verb); done, `ax stop {name}` and delete that dir.\n\
+         - When the person asked to see the app, leave it running and say how it ends (`ax stop {name}`).\n\
+         {headless}\n\
          ## The loop\n\n    \
          {lp}\n\n\
          ## This app\n\n\
@@ -1182,6 +1188,7 @@ mod tests {
                 assert!(get(f).contains(&docs), "{f}: the guide of the aio-rs it builds on, by URL");
             }
             let agents = get("AGENTS.md");
+            assert!(agents.contains("asked to see the app, leave it running"), "{agents}");
             for want in
                 ["ax agent", "ax stop my-tool", "## Rules", "## The loop", "ax events my-tool --diff", "AIORT_DATA"]
             {

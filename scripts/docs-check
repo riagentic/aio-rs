@@ -181,6 +181,7 @@ CURRENT = [
     (ROOT / "README.md", r"--branch v(\d+\.\d+\.\d+)"),
     (ROOT / "README.md", r"# ax (\d+\.\d+\.\d+)"),
     (ROOT / "README.md", r"releases/(?:tag|download)/v(\d+\.\d+\.\d+)"),
+    (DOCS / "README.md", r"This is the guide for\naio-rs (\d+\.\d+\.\d+) "),
     (DOCS / "aio-vs-aio-rs.md", r"runtime beta-grade; \w+ release \((\d+\.\d+\.\d+)\)"),
 ]
 # An app's aio-rs line in the guide takes this release (the migration

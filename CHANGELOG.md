@@ -90,6 +90,9 @@ version may break things.
   in force, in an app that takes the look beside its own CSS.
 - `ax dev <app> --rebuild`: build first, never start on the last build as
   it is.
+- `ax agent` and a new app's `AGENTS.md` say to leave running what the
+  person asked to see, and name the way with no window (`ax surface <app>
+  --headless`).
 - An aio name for the same thing runs as ax's and says so in one line,
   where it was refused: the verbs `instances` (`ax apps`) and `compile`
   (`ax build`), and `--lines` of `logs`, `errors` and `timeline` (`--last`).
