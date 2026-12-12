@@ -115,6 +115,7 @@ no supported effect.
 | `AIORT_CHANNEL` | `ax build` / `ax release --channel`: the channel stamped into the build (`aio::update::STAMPED_CHANNEL`) |
 | `AIORT_RELEASED` | `ax release --aio`: an `ax` built for release, which knows no checkout of its own |
 | `AIORT_DATA_CONTRACT` | `ax release`: asks the built app for the data it reads (the data gate), written to that file instead of starting |
+| `AIORT_ONECLICK` | the compressed Windows one-click download's front (`aio-oneclick`), for the app's exe it unpacks into the cache and runs: the download's own path (`aio_shell::oneclick::front()`) |
 | `AIORT_RELAUNCH_AFTER` | the updater: the new start waits for this pid to be gone |
 | `AIORT_WATCH_FD` | `ax dev` and the test harness: the child stops gracefully when its parent goes, even on `kill -9` |
 | `AIORT_DEV_CLOSED`, `AIORT_WINDOW_SIZE` | `ax dev` (`--size`): its window's tooling (aio-shell's `dev` feature, which only ax dev's builds have, and `ax start --cdp`'s); ignored by any other build, `ax start`'s too |

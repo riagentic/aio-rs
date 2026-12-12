@@ -428,7 +428,11 @@ Support/aio/electron/`, `%LOCALAPPDATA%\aio\electron\`).
   above), unpacked once per version into the app's cache
   (`%LOCALAPPDATA%\aio-rt\cache\<id>\oneclick\`, hash-checked, older
   versions' copies removed, all of it taken by the uninstall): opened
-  again, it starts as fast as the plain exe.
+  again, it starts as fast as the plain exe. The app's `current_exe()` is
+  then that cache copy, not the file the person opened:
+  `aio_shell::oneclick::front()` is the download's own path, for an app
+  that looks beside it. The zip holds the plain exe, which runs where it
+  is put.
 - The exe and the download wear the app's icon. With `runtime = "bundled"`
   the one-click exe is the app's exe with the runtime appended (zipped
   already: not compressed again), and puts it beside the installed exe.

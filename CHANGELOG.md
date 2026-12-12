@@ -114,6 +114,10 @@ version may break things.
   (`-----BEGIN PRIVATE KEY-----`), as PKCS#8 without its public key (as openssl
   writes it) and as a JWK, beside the base64 PKCS#8 `ax keygen` writes;
   a file that is none of them is told the forms.
+- `aio_shell::oneclick::front()`: the compressed Windows one-click
+  download the app was started from. Its own `current_exe()` is a copy in
+  the cache, so an app that looks beside the file the person opened asks
+  here (`AIORT_ONECLICK`, set by the front).
 - `<app> --update-now`: an installed app looks for a release as it starts,
   stages one it is offered whatever `[updates] auto` says, installs it and
   starts again as the new version: an update a script or a rehearsal can

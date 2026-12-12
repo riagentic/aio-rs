@@ -18,6 +18,20 @@ pub fn is_download(file: &str, id: &str) -> bool {
     stem.strip_prefix(&format!("{}-", id.to_lowercase())).is_some_and(|rest| rest.contains("-windows-"))
 }
 
+/// The compressed one-click download this app was started from, if it was
+/// (its front, `aio-oneclick`, says so in `AIORT_ONECLICK`): the file the
+/// person opened. The app's own `current_exe()` is then a copy in its
+/// cache (`<cache>/<id>/oneclick/<hash>/`), so what lies beside the
+/// download is found from here.
+pub fn front() -> Option<std::path::PathBuf> {
+    front_of(std::env::var_os("AIORT_ONECLICK"))
+}
+
+/// [`front`], from the variable's value (pure).
+fn front_of(said: Option<std::ffi::OsString>) -> Option<std::path::PathBuf> {
+    said.filter(|v| !v.is_empty()).map(Into::into)
+}
+
 /// What a double-click on the download does.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Plan {
@@ -128,6 +142,14 @@ pub(crate) fn rehandle(said: Option<&str>, exe: &str, id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_front_of_a_compressed_download_is_the_file_the_person_opened() {
+        let said = Some(std::ffi::OsString::from(r"C:\Users\u\Downloads\notes-1.2.0-windows-x64.exe"));
+        assert_eq!(front_of(said.clone()), said.map(std::path::PathBuf::from));
+        assert_eq!(front_of(Some("".into())), None);
+        assert_eq!(front_of(None), None, "the plain exe, or an installed copy");
+    }
 
     #[test]
     fn a_scheme_opens_the_installed_exe_with_its_link_after_a_bare_double_dash() {

@@ -6,7 +6,9 @@
 //! (`<cache>/<id>/oneclick/<hash>/`, which its uninstall takes away) and run
 //! from there while its hash holds: a download opened again starts as fast
 //! as the exe itself. Other versions' copies there go. A download it can't
-//! read says why (a message box on Windows).
+//! read says why (a message box on Windows). The exe hears where the
+//! download itself is in `AIORT_ONECLICK` (`aio_shell::oneclick::front`):
+//! its own path is the cache's.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 use std::io::{Error, Result};
@@ -42,7 +44,8 @@ fn run() -> Result<i32> {
     for e in std::fs::read_dir(&dir)?.flatten().filter(|e| e.file_name() != *version) {
         _ = std::fs::remove_dir_all(e.path());
     }
-    Ok(std::process::Command::new(&to).args(std::env::args_os().skip(1)).status()?.code().unwrap_or(1))
+    let mut exe = std::process::Command::new(&to);
+    Ok(exe.args(std::env::args_os().skip(1)).env("AIORT_ONECLICK", &me).status()?.code().unwrap_or(1))
 }
 
 /// `aio::paths::cache_home`, without aio.
