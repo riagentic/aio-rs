@@ -26,6 +26,11 @@ version may break things.
 - `TestUi::advance_until(step, limit, what, |ui| ..)`: moves the views'
   clock on, a step at a time, until the condition holds, for a view that
   polls or counts down (`until` only settles).
+- docs: a stream into an island, an island's state and methods, wasm and
+  binary assets fetched from the app's own origin
+  ([islands](docs/ui/islands.md)); a second device in one test, reading
+  an island's DOM without `eval`, the wheel with a key held
+  ([UI tests](docs/testing/ui.md)).
 
 ### Changed
 

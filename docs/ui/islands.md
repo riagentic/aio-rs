@@ -13,6 +13,7 @@ cells (held resources, deferred content, sizes). Everything here is in
 | a JS library or React component in a view | `WebIsland` + `Island::js` / `Island::react` | `island()`, `reactIsland()` |
 | a stream into an island (ticks, frames, samples) | `IslandPort`: `port.send(&v)`, `port.send_bytes(&b)` → its `on(data)` | |
 | an island's state and methods for `ax` and tests | its handle's `state()` and `call(method, args)` | |
+| wasm, models, big binary files for an island | `[build.assets]` + `fetch` of the app's own origin | |
 | the island reading and calling the app's cells | the JS client (`useCell`, `useCall`; [JS client](../clients/js.md)) | `aio/state-core`, `useAio` |
 | the same, for code the app doesn't vouch for | `Island::js(..).sandboxed()` | |
 | someone else's site in a view | `Browser { src }` | `<Browser>` |
@@ -228,6 +229,55 @@ return (el, props, emit) => {
   for `ax events` to show. Keep what must be logged, replayed or synced
   in a cell.
 - A sandboxed island exposes neither: nothing outside its frame can ask.
+
+### Wasm and binary assets
+
+A simulation in wasm, a model, a glTF scene: do not `include_str!` them
+as base64 in the island's script. The page parses a script whole before
+it runs a line, and base64 is a third bigger than the file. Ship them as
+files and fetch them from the app's own origin:
+
+```toml
+# aio.toml: web/pkg/sim_bg.wasm is /sim/sim_bg.wasm, media/ship.glb is /media/ship.glb
+[build.assets]
+"/sim" = "web/pkg"
+"/media" = "media"
+```
+
+```text
+return (el, props, emit) => {
+  let world = null, gone = false;
+  (async () => {
+    const { instance } = await WebAssembly.instantiateStreaming(fetch("/sim/sim_bg.wasm"), {});
+    const ship = new Uint8Array(await (await fetch("/media/ship.glb")).arrayBuffer());
+    if (gone) return;
+    world = start(el, instance.exports, ship);
+    emit({ ready: true });
+  })().catch((e) => emit({ failed: String(e) }));
+  return {
+    on: (d) => world && world.feed(d),
+    unmount: () => { gone = true; world && world.stop(); },
+  };
+};
+```
+
+- `[build.assets]` files are built into the app and answered at their
+  path on every target: the desktop window (`aio://app/sim/…`, no port),
+  Android, the web build (cached offline) and a server
+  ([aio.toml](../reference/aio-toml.md#buildassets)).
+- The page may fetch its own origin and nothing else, with or without
+  routes: `fetch("/sim/sim_bg.wasm")` works, a CDN address is refused.
+  Wasm may compile (`'wasm-unsafe-eval'`); `eval` may not.
+- `mount` returns at once and loads in the background: `loading` shows
+  until `mount` returned, so show the island's own progress in `el`, or
+  `emit` when it is ready. `unmount` may come before the load ends.
+- A `wasm-bindgen` or `wasm-pack` module: build it with `--target web`
+  in a `[build.islands]` step, bundle its JS glue into the island's
+  script, and hand its `init` the path: `await init({ module_or_path:
+  "/sim/sim_bg.wasm" })`.
+- In a UI test the page has no app files: answer them with
+  `Mount::fetch` ([UI tests](../testing/ui.md#the-network)), or test the
+  wasm's logic as Rust.
 
 ### React components
 
@@ -661,6 +711,17 @@ once when a kit control renders on a page that doesn't style the kit.
 
 - An island whose library fetches from a CDN: the page's policy blocks it.
   Bundle it.
+- A stream sent as props (a list of pending frames, a counter to force an
+  `update`): every change resends and compares them all. Send it on an
+  `IslandPort`.
+- Wasm or a model inlined as base64 in the script: ship it in
+  `[build.assets]` and `fetch` it ([wasm and binary assets](#wasm-and-binary-assets)).
+- Reading an island's DOM in a test with `eval`: its elements are the
+  page's, `ui.text("chart/css=.legend")`; what is not in the DOM is its
+  `state()`.
+- Rebuilding a big props value on every commit: a changed value calls
+  `update` each time. Derive props from `part(..)` so they change only
+  when the data does.
 - `Island::js` for a library fed what a stranger typed (Markdown, HTML):
   sandbox it, or use the kit's `Markdown`.
 - `Portal` without a `PortalHost`: the content stays in place, inside the
