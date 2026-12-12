@@ -44,6 +44,23 @@ fn a_picked_server_is_reached_and_nothing_beside_it() {
     assert!(aio::capabilities::check("sync", "198.51.100.10:8443").is_err());
 }
 
+/// A host `aio.toml` names for a use of its own is reached for that use,
+/// by no other request.
+#[test]
+fn a_host_named_for_one_use_is_reached_for_that_use_alone() {
+    let c = aio::config::Config::parse(
+        "[app]\nid = \"t\"\n[feedback]\nurl = \"https://reports.example.net/t\"\n[capabilities]\nnetwork = [\"api.example.org\"]",
+    )
+    .unwrap();
+    aio::capabilities::set(&c.capabilities.network);
+    aio::capabilities::imply(&c.implied_network());
+    let reach = |what, url| aio::capabilities::check(what, url).is_ok();
+    assert!(reach("feedback", "https://reports.example.net/t"));
+    assert!(!reach("feedback", "https://other.example.net/t"), "a redirect elsewhere needs the list");
+    assert!(!reach("fetch", "https://reports.example.net/t"), "the app's own request does too");
+    assert_eq!(aio::capabilities::network().unwrap(), ["api.example.org"], "the page's policy: as written");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_host_outside_the_list_is_refused_before_a_byte_is_sent() {
     aio::capabilities::set(&["api.example.org".into()]);

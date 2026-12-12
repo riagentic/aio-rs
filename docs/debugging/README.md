@@ -257,9 +257,6 @@ url = "https://reports.example.org/notes"
 keep = 50
 auto = true
 
-[capabilities]
-network = ["reports.example.org"]
-
 [perf]
 method = "50ms"
 
@@ -291,8 +288,7 @@ components <app> --renders` (which components render, and how long),
 ## Going to production
 
 - [ ] Every refusal a user can meet says the fix in its `why`.
-- [ ] `[feedback] url` set (or `aio::report::sink`), so reports reach you;
-  its host in `[capabilities] network`.
+- [ ] `[feedback] url` set (or `aio::report::sink`), so reports reach you.
 - [ ] A served app: `ax health` and `/__aio/metrics` watched;
   `[server] tls`, `hosts`, `strict_origin` set ([security](../auth/README.md#tls-and-the-network)).
 - [ ] `[perf]` budgets that hold in a release build; `ax cost` checked

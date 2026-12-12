@@ -118,7 +118,7 @@ Nothing went red, yet something didn't happen:
   failed 5 times in a row (`aio::health::part`).
 - An effect's or schedule's refusal is logged, not shown: `ax errors
   <app>`, `ax report <app>`.
-- A request to another host is refused: its host isn't in
+- A request the app makes to another host is refused: its host isn't in
   `[capabilities] network`.
 
 ### Budget and storm warnings

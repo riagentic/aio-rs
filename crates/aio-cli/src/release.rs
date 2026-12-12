@@ -136,8 +136,7 @@ pub fn keygen(dir: &Path, id: &str, rotate: bool) -> Result<String, String> {
     Ok(format!(
         "signing key: {} (back it up somewhere safe; never commit it; $XDG_CONFIG_HOME moves its folder)\n\
          put this in the app's aio.toml:\n\n[updates]\nurl = \"https://…\"  # or \"github:<owner>/<repo>\": its GitHub releases\n\
-         keys = [{list}]\n\nand the url's host in the network list already there (the app fetches its updates from it):\n\n\
-         [capabilities]\nnetwork = [\"<the url's host>\"]  # github: \"github.com\", \"*.githubusercontent.com\"",
+         keys = [{list}]",
         key.display()
     ))
 }
@@ -1083,7 +1082,7 @@ pub fn write_workflow(name: &str, channel: Option<&str>, (pages, web): (bool, bo
         true => format!(
             "\nGitHub Pages: Settings > Pages > Source: GitHub Actions; let a tag deploy (Settings > Environments > \
              github-pages > a tag rule v*); then in aio.toml [updates] url = \"https://<owner>.github.io/<repo>\" \
-             (channel {channel} under it), its host in [capabilities] network"
+             (channel {channel} under it)"
         ),
         false => String::new(),
     };
@@ -1513,11 +1512,7 @@ mod tests {
     fn a_key_is_made_once_and_rotated_on_purpose() {
         let d = tempfile::tempdir().unwrap();
         let said = keygen(d.path(), "notes", false).unwrap();
-        assert!(said.contains("keys = [\"ed25519:"));
-        assert!(
-            said.contains("[capabilities]\nnetwork = [") && said.contains("XDG_CONFIG_HOME"),
-            "all a release needs"
-        );
+        assert!(said.contains("keys = [\"ed25519:") && said.contains("XDG_CONFIG_HOME"), "all a release needs");
         let key = d.path().join("notes.key");
         #[cfg(unix)]
         {

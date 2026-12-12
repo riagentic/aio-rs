@@ -811,22 +811,19 @@ listens).
   |---|---|
   | `"os"` (default) | a dictionary already in the profile (`<data>/electron/profile/Dictionaries/en-US-10-1.bdic`, as Chrome names it), else unchecked, said once per launch in the app's log with the fix; nothing fetched |
   | `"off"` | no spellchecking at all, on every OS |
-  | `"google"` | fetched from Google's CDN: `network = ["*.gvt1.com"]` too |
-  | `"https://example.org/dictionaries/"` | fetched from the app's own folder: its host in `network` too |
+  | `"google"` | fetched from Google's CDN |
+  | `"https://example.org/dictionaries/"` | fetched from the app's own folder |
 
   ```toml
   [app]
   id = "notes"
   spellcheck = "https://dl.example.org/dictionaries/"
-
-  [capabilities]
-  network = ["dl.example.org"]
   ```
 
   The folder serves the files of Electron's `hunspell_dictionaries.zip`
   (one per Electron release, on its GitHub release page), under the
-  lower-case names Chromium asks for (`en-us-10-1.bdic`). A build whose
-  network list doesn't reach the source fails, saying the line to add.
+  lower-case names Chromium asks for (`en-us-10-1.bdic`). Naming
+  the source is enough: it needs no `[capabilities] network` entry.
   Hunspell's `.dic`/`.aff` files on a Linux system are not read: Chromium
   takes only its own `.bdic` form.
 

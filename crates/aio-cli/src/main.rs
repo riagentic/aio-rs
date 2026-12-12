@@ -803,10 +803,16 @@ fn config(name: &str) -> Out {
     effective(&file, &text)
 }
 
-/// `aio.toml` text read from `from`, checked, with every default in.
+/// `aio.toml` text read from `from`, checked, with every default in, and
+/// the hosts it lets be reached for one use without a `network` entry.
 fn effective(from: &Path, text: &str) -> Out {
     let cfg = aio::config::Config::parse(text).map_err(|e| format!("{}: {e}", from.display()))?;
-    serde_json::to_string_pretty(&serde_json::json!({ "from": from, "config": cfg })).map_err(|e| e.to_string())
+    let mut implied = std::collections::BTreeMap::<_, Vec<String>>::new();
+    for (what, host) in cfg.implied_network() {
+        implied.entry(what).or_default().push(host);
+    }
+    serde_json::to_string_pretty(&serde_json::json!({ "from": from, "config": cfg, "implied_network": implied }))
+        .map_err(|e| e.to_string())
 }
 
 /// `data/health.json`, judged now; `json`: the verdict with the document.
@@ -3180,6 +3186,16 @@ mod tests {
             (Some("7d"), Some("stable"))
         );
         assert_eq!(v["config"]["app"]["mode"], "standalone");
+        assert_eq!(v["implied_network"], serde_json::json!({}));
+        let out = effective(
+            Path::new("/w/aio.toml"),
+            "[app]\nid = \"notes\"\nspellcheck = \"google\"\n[feedback]\nurl = \"https://reports.example.org/n\"",
+        );
+        let v: serde_json::Value = serde_json::from_str(&out.unwrap()).unwrap();
+        assert_eq!(
+            v["implied_network"],
+            serde_json::json!({ "feedback": ["reports.example.org"], "spellcheck": ["*.gvt1.com"] })
+        );
         let bad = effective(Path::new("/w/aio.toml"), "[app]\nid = \"notes\"\nnope = 1").unwrap_err();
         assert!(bad.starts_with("/w/aio.toml: aio.toml: ") && bad.contains("nope"), "{bad}");
     }

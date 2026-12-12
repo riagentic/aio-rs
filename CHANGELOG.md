@@ -83,6 +83,13 @@ version may break things.
   build folder had kept them in turn. An app of 14 test targets: 12 s one
   by one, 3.5 s four at a time, on 8 busy cores. Tests of two files that
   share a port or a file need their own, or `ax test <app> --jobs 1`.
+- A host `aio.toml` names in `[updates] url`, `[feedback] url` or `[app]
+  spellcheck` needs no `[capabilities] network` entry beside it (a
+  `github:` source took three); the build refused one left out. It is
+  open to that use alone: the app's own requests, a redirect elsewhere
+  and the page's images still go by the list. `ax config` prints these
+  hosts as `implied_network` (`Config::implied_network`). Entries already
+  there may go unless the app's own code or page reaches the host.
 - A cell's method may have any name, also one of `Handle`'s own (`start`,
   `pause`, `state`, `call`…), which `#[methods]` refused: `pub fn start(..)`
   is `start` in the log, on the wire and in `act!(start(..))`, and

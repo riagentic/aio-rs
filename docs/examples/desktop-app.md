@@ -487,9 +487,6 @@ url = "https://example.org/notes"
 keys = ["ed25519:REPLACE_WITH_THE_KEY_AX_KEYGEN_PRINTS"]
 every = "6h"
 auto = false             # offer it: the Banner shows it, the person decides
-
-[capabilities]
-network = ["example.org"]
 ```
 
 ```sh

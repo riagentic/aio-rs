@@ -18,9 +18,6 @@ url = "https://reports.example.org/notes"   # POST each report here as JSON (htt
 timeout = "15s"                             # a POST slower than this is not delivered
 keep = 50                                   # reports kept on disk, newest first
 auto = true                                 # report problems by itself; false: only the user's
-
-[capabilities]
-network = ["reports.example.org"]           # the url's host, or the POST is refused
 ```
 
 | Key | Default | Means |

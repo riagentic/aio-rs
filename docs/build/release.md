@@ -42,9 +42,6 @@ channel = "stable"
 every = "6h"
 auto = true
 keep = 3
-
-[capabilities]
-network = ["example.org"]                # the hosts the app may reach
 ```
 
 The `[updates] url` is all it takes: ax's builds (`ax build`, `ax
@@ -68,7 +65,7 @@ start that it never looks for a release.
 | `sign_commit` | `false` | every `ax release` signs in the commit it was built from (`--commit`) |
 
 A misspelt key, a `url` that is neither https, loopback http,
-`github:` nor `git+…`, or a host missing from `[capabilities] network`
+`github:` nor `git+…`
 fails the build, naming the fix.
 
 ## Keys
@@ -245,9 +242,9 @@ as the next version, and the version alone orders them.
 | `github:<owner>/<repo>` | that repository's GitHub releases, as above |
 | `git+https://…`, `git+ssh://…`, `git+file://…` | a repository whose `channel` branch or tag is built on this machine when its commit or tag is signed by one of `keys` (OpenSSH `ssh-ed25519` lines allowed) |
 
-`[capabilities] network` must allow the host (for `github:`, GitHub's
-download hosts too): an `aio.toml` that leaves it out is refused as the
-app builds, naming the entry to add.
+The host needs no `[capabilities] network` entry (for `github:`,
+GitHub's download hosts neither): naming it here opens it to updates
+alone. One it redirects to needs an entry.
 
 A git source suits a machine that builds its own apps: each new commit of
 the channel's branch is cloned into a throwaway folder, built only if
@@ -256,7 +253,7 @@ data it reads, and staged like a download. What each commit came to is
 kept, so it is built or refused once.
 
 A folder source is checked as a host is: the manifest's signature, then
-the bundle's size and SHA-256. It needs no `[capabilities] network` entry.
+the bundle's size and SHA-256.
 
 ### Other delivery
 
@@ -623,9 +620,6 @@ reads them as from any web host:
 ```toml
 [updates]
 url = "https://<owner>.github.io/<repo>"   # the channel under it
-
-[capabilities]
-network = ["<owner>.github.io"]
 ```
 
 - Once in the repository: Settings > Pages > Source: GitHub Actions; and

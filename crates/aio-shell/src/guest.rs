@@ -102,14 +102,12 @@ fn is_scheme(s: &str) -> bool {
         && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"+-.".contains(&b))
 }
 
-/// `Window { spellcheck }` (unset: `os`) for an app holding to `network`
-/// (`None`: not an app, only the value is checked), as the runtime takes
-/// it: whether it checks, and where Chromium fetches a dictionary it lacks:
+/// `Window { spellcheck }` (unset: `os`) as the runtime takes it: whether it checks, and where Chromium fetches a dictionary it lacks:
 /// its own (`null`: Google's CDN), the app's folder, or no host (`data:,`).
 /// Pure.
-fn spellcheck(v: Option<&str>, network: Option<&[String]>) -> Result<(bool, Value), String> {
+fn spellcheck(v: Option<&str>) -> Result<(bool, Value), String> {
     let v = v.unwrap_or("os");
-    if let Some(e) = aio::config::spellcheck_refused(v, network.unwrap_or(&["*".to_string()])) {
+    if let Some(e) = aio::config::spellcheck_refused(v, &[]) {
         return Err(e.replace("[app] spellcheck", "Window { spellcheck }"));
     }
     Ok(match v {
@@ -138,7 +136,7 @@ pub(crate) fn shell_json(win: &Window) -> io::Result<String> {
     if let Some(s) = win.web.schemes.iter().find(|s| !is_scheme(s)) {
         return Err(bad(format!("Web {{ schemes }}: {s:?} is not a scheme's name, like \"data\" (no `:`)")));
     }
-    let (spell, dictionaries) = spellcheck(win.spellcheck, aio::capabilities::network().as_deref()).map_err(bad)?;
+    let (spell, dictionaries) = spellcheck(win.spellcheck).map_err(bad)?;
     let names: Vec<&str> = win.web.preloads.iter().map(|(n, _)| *n).collect();
     Ok(json!({
         "browser": win.web.browser,
@@ -338,22 +336,13 @@ mod tests {
 
     #[test]
     fn the_spellchecker_fetches_from_where_the_app_says_or_from_no_host() {
-        let none: &[String] = &[];
-        assert_eq!(spellcheck(None, Some(none)), Ok((true, json!("data:,"))), "the OS's, nothing fetched");
-        assert_eq!(spellcheck(Some("os"), Some(none)), Ok((true, json!("data:,"))));
-        assert_eq!(spellcheck(Some("off"), Some(none)), Ok((false, json!("data:,"))));
-        assert_eq!(spellcheck(Some("google"), None), Ok((true, Value::Null)), "Chromium's own, not an app");
-        let e = spellcheck(Some("google"), Some(none)).unwrap_err();
-        assert!(
-            e.starts_with("Window { spellcheck } \"google\" reaches redirector.gvt1.com: add \"*.gvt1.com\""),
-            "{e}"
-        );
-        let gvt1 = ["*.gvt1.com".to_string()];
-        assert_eq!(spellcheck(Some("google"), Some(&gvt1)), Ok((true, Value::Null)));
+        assert_eq!(spellcheck(None), Ok((true, json!("data:,"))), "the OS's, nothing fetched");
+        assert_eq!(spellcheck(Some("os")), Ok((true, json!("data:,"))));
+        assert_eq!(spellcheck(Some("off")), Ok((false, json!("data:,"))));
+        assert_eq!(spellcheck(Some("google")), Ok((true, Value::Null)), "Chromium's own: naming it is enough");
         let own = "https://dl.example.org/dictionaries/";
-        assert_eq!(spellcheck(Some(own), Some(&["dl.example.org".to_string()])), Ok((true, json!(own))));
-        assert!(spellcheck(Some(own), Some(&gvt1)).is_err());
-        let e = spellcheck(Some("https://dl.example.org/d"), None).unwrap_err();
+        assert_eq!(spellcheck(Some(own)), Ok((true, json!(own))));
+        let e = spellcheck(Some("https://dl.example.org/d")).unwrap_err();
         assert!(e.starts_with("Window { spellcheck } \"https://dl.example.org/d\" is \"os\""), "{e}");
         let mut cfg = aio::config::Config::default();
         assert_eq!(Window::of(&cfg).spellcheck, Some("os"));

@@ -128,33 +128,27 @@ impl App {
     }
 }
 
-/// Why `[app] spellcheck` can't be `v` for an app whose `[capabilities]
-/// network` is `network`, or `None` (pure). Chromium checks a language the
-/// OS doesn't (Linux: every one; Windows: one without a language pack) with
-/// a `.bdic` dictionary, fetched from `google` or the app's own folder: the
-/// folder is a URL ending in `/` (`<url>en-us-10-1.bdic` is fetched, as
-/// Electron's `hunspell_dictionaries.zip` names them), its host in `network`.
+/// Why `[app] spellcheck` can't be `v`, or `None` (pure). Chromium checks a
+/// language the OS doesn't (Linux: every one; Windows: one without a
+/// language pack) with a `.bdic` dictionary, fetched from `google` or the
+/// app's own folder: the folder is a URL ending in `/`
+/// (`<url>en-us-10-1.bdic` is fetched, as Electron's
+/// `hunspell_dictionaries.zip` names them). Naming it is the consent: its
+/// host needs no `[capabilities] network` entry ([`Config::implied_network`]),
+/// so `network` is no longer looked at.
 pub fn spellcheck_refused(v: &str, network: &[String]) -> Option<String> {
-    use crate::capabilities::{allows, host_port};
-    let url = match v {
-        "os" | "off" => return None,
-        // Chromium's own, on Google's CDN.
-        "google" => "https://redirector.gvt1.com/edgedl/chrome/dict/",
-        u => u,
-    };
-    let local = url.starts_with("http://127.0.0.1:") || url.starts_with("http://[::1]:");
-    let (host, port) = host_port(url);
-    if !(url.starts_with("https://") || local) || !url.ends_with('/') || host.is_empty() {
-        return Some(format!(
+    let _ = network;
+    if ["os", "off", "google"].contains(&v) {
+        return None;
+    }
+    let local = v.starts_with("http://127.0.0.1:") || v.starts_with("http://[::1]:");
+    let named = !crate::capabilities::host_port(v).0.is_empty();
+    (!((v.starts_with("https://") || local) && v.ends_with('/') && named)).then(|| {
+        format!(
             "[app] spellcheck {v:?} is \"os\" (nothing fetched), \"off\", \"google\" or the https:// folder of \
              the app's own .bdic dictionaries, ending in / (\"https://example.org/dictionaries/\")"
-        ));
-    }
-    // Google's CDN sends each fetch on to another of its hosts.
-    let wanted = if v == "google" { "*.gvt1.com" } else { &host };
-    let reached = if v == "google" { allows(network, "cdn.gvt1.com", None) } else { true };
-    (!(reached && allows(network, &host, port)))
-        .then(|| format!("[app] spellcheck {v:?} reaches {host}: add \"{wanted}\" to [capabilities] network"))
+        )
+    })
 }
 
 /// `[app] tz`: the clock of cron schedules.
@@ -529,9 +523,10 @@ pub enum Transport {
 #[serde(deny_unknown_fields)]
 pub struct Capabilities {
     /// Hosts aio's outbound requests may reach besides this machine;
-    /// everything else is refused ([`crate::capabilities`]). The hosts this
-    /// file names (`[updates] url`, `[feedback] url`) must be in it: a
-    /// parse error says which. A client's server (`[client] server`, a
+    /// everything else is refused ([`crate::capabilities`]). A host this
+    /// file names elsewhere (`[updates] url`, `[feedback] url`, `[app]
+    /// spellcheck`) needs no entry for that use
+    /// ([`Config::implied_network`]). A client's server (`[client] server`, a
     /// pairing, the connect page) is the person's pick, reached without one.
     #[serde(default)]
     pub network: Vec<String>,
@@ -545,32 +540,10 @@ pub struct Capabilities {
 }
 
 impl Capabilities {
-    /// The first host `c` names that `network` leaves out, with the fix.
-    fn missing(&self, c: &Config) -> Option<String> {
-        if let Some(e) = self.network.iter().find_map(|e| crate::capabilities::bad_entry(e)) {
-            return Some(e);
-        }
-        if let Some(e) = self.usb.iter().find_map(|e| crate::capabilities::usb_entry(e).err()) {
-            return Some(e);
-        }
-        let mut named: Vec<(&str, String)> = vec![];
-        named.extend(c.feedback.url.iter().map(|u| ("[feedback] url", u.clone())));
-        match c.updates.url.as_deref() {
-            Some(u) if u.starts_with("github:") => {
-                // GitHub serves a release's files from its download hosts.
-                let hosts = ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"];
-                named.extend(hosts.map(|h| ("[updates] url", h.to_string())));
-            }
-            Some(u) if u.starts_with("git+file://") || u.starts_with("file://") => {}
-            Some(u) => named.push(("[updates] url", crate::update::git_remote(u).unwrap_or(u).to_string())),
-            None => {}
-        }
-        named.into_iter().find_map(|(what, target)| {
-            let (host, port) = crate::capabilities::host_port(&target);
-            let wanted = if host.ends_with(".githubusercontent.com") { "*.githubusercontent.com" } else { &host };
-            (!crate::capabilities::allows(&self.network, &host, port))
-                .then(|| format!("{what} reaches {host}: add \"{wanted}\" to [capabilities] network"))
-        })
+    /// The first entry that is no host or device, with the fix.
+    fn bad(&self) -> Option<String> {
+        let net = self.network.iter().find_map(|e| crate::capabilities::bad_entry(e));
+        net.or_else(|| self.usb.iter().find_map(|e| crate::capabilities::usb_entry(e).err()))
     }
 }
 
@@ -2390,13 +2363,51 @@ impl Config {
         if c.updates.keep < 2 {
             return Err("aio.toml: [updates] keep must be at least 2 (the running version and the one before)".into());
         }
-        if let Some(e) = c.capabilities.missing(&c) {
+        if let Some(e) = c.capabilities.bad() {
             return Err(format!("aio.toml: {e}"));
         }
         if let Some(e) = spellcheck_refused(&c.app.spellcheck, &c.capabilities.network) {
             return Err(format!("aio.toml: {e}"));
         }
         Ok(c)
+    }
+
+    /// The hosts this file names outside `[capabilities] network`, each with
+    /// the one use it may be reached for without an entry there (pure):
+    /// `updates` (`[updates] url`; `github:`: GitHub and its download hosts),
+    /// `feedback` (`[feedback] url`), `spellcheck` (`[app] spellcheck`). The
+    /// app's own requests and its page's images still need the list. `ax
+    /// config` shows them.
+    pub fn implied_network(&self) -> Vec<(&'static str, String)> {
+        use crate::capabilities::{allows, host_port};
+        // An entry as `network` writes it; this machine needs none.
+        let entry = |url: &str| {
+            let (host, port) = host_port(url);
+            (!host.is_empty() && !allows(&[], &host, port)).then(|| match port {
+                Some(p) if host.contains(':') => format!("[{host}]:{p}"),
+                Some(p) => format!("{host}:{p}"),
+                None => host,
+            })
+        };
+        let updates: Vec<String> = match self.updates.url.as_deref() {
+            // GitHub serves a release's files from its download hosts.
+            Some(u) if u.starts_with("github:") => {
+                vec!["github.com".into(), "*.githubusercontent.com".into()]
+            }
+            Some(u) if u.starts_with("git+file://") || u.starts_with("file://") => vec![],
+            Some(u) => entry(crate::update::git_remote(u).unwrap_or(u)).into_iter().collect(),
+            None => vec![],
+        };
+        let spellcheck = match self.app.spellcheck.as_str() {
+            "os" | "off" => None,
+            // Google's CDN sends each fetch on to another of its hosts.
+            "google" => Some("*.gvt1.com".into()),
+            url => entry(url),
+        };
+        let mut out: Vec<(&'static str, String)> = updates.into_iter().map(|h| ("updates", h)).collect();
+        out.extend(self.feedback.url.as_deref().and_then(entry).map(|h| ("feedback", h)));
+        out.extend(spellcheck.map(|h| ("spellcheck", h)));
+        out
     }
 }
 

@@ -334,7 +334,7 @@ mod tests {
     #[test]
     fn updates_need_https_and_built_in_keys() {
         let c = |u: &str| {
-            Config::parse(&format!("[app]\nid = \"todo\"\n[capabilities]\nnetwork = [\"*\"]\n[updates]\n{u}"))
+            Config::parse(&format!("[app]\nid = \"todo\"\n[updates]\n{u}"))
         };
         assert_eq!(c("").unwrap().updates, Updates::default());
         assert!(c("url = \"https://x.example/todo\"").unwrap_err().contains("needs keys"));
@@ -363,17 +363,12 @@ mod tests {
         assert_eq!(git.unwrap().updates.channel, "main");
         assert!(c("url = \"git+https://git.example/todo\"\nkeys = [\"ed25519:k\"]").unwrap_err().contains("keys: key"));
         assert!(c(&format!("url = \"git+http://git.example/todo\"\n{keys}")).unwrap_err().contains("git+https://"));
-        let only = |net: &str, url: &str| {
-            Config::parse(&format!(
-                "[app]\nid = \"todo\"\n[capabilities]\nnetwork = [{net}]\n[updates]\nurl = \"{url}\"\nkeys = [\"{key}\"]"
-            ))
+        let only = |url: &str| {
+            Config::parse(&format!("[app]\nid = \"todo\"\n[updates]\nurl = \"{url}\"\nkeys = [\"{key}\"]"))
         };
-        let e = only("", "git+https://git.example/me/todo.git").unwrap_err();
-        assert!(e.contains("reaches git.example: add \"git.example\""), "{e}");
-        assert!(only("\"git.example\"", "git+ssh://git@git.example:2222/me/todo").is_ok());
-        assert!(only("", "git+file:///srv/todo.git").is_ok(), "a folder on this machine reaches no host");
-        assert!(only("", "file:///mnt/releases/todo").is_ok(), "a folder: a share, a USB stick");
-        assert!(only("", "file:releases").unwrap_err().contains("file:///"), "a relative path is refused");
+        assert!(only("git+ssh://git@git.example:2222/me/todo").is_ok(), "its host needs no network entry");
+        assert!(only("git+file:///srv/todo.git").is_ok() && only("file:///mnt/releases/todo").is_ok());
+        assert!(only("file:releases").unwrap_err().contains("file:///"), "a relative path is refused");
         assert!(c("keep = 1").unwrap_err().contains("at least 2"));
         assert!(c("every = \"never\"").is_err());
         let u = c("every = \"6h\"\nevery_by_channel = { dev = \"1m\", nightly = \"off\" }").unwrap().updates;
@@ -412,7 +407,7 @@ mod tests {
         assert_eq!(c.memory, Memory { high: 70, clear: 60, ..Memory::default() });
         assert!(Config::parse("[app]\nid = \"t\"\n[memory]\nhihg = 70").is_err(), "a typo is an error");
         let f = |t: &str| {
-            Config::parse(&format!("[app]\nid = \"t\"\n[capabilities]\nnetwork = [\"r.example\"]\n[feedback]\n{t}"))
+            Config::parse(&format!("[app]\nid = \"t\"\n[feedback]\n{t}"))
                 .map(|c| c.feedback)
         };
         assert_eq!(f("").unwrap(), Feedback::default());
@@ -480,31 +475,25 @@ mod tests {
     }
 
     #[test]
-    fn spellcheck_fetches_nothing_unless_the_app_names_where_and_reaches_it() {
-        let app = |v: &str, net: &str| {
-            Config::parse(&format!("[app]\nid = \"t\"\nspellcheck = \"{v}\"\n[capabilities]\nnetwork = {net}"))
-        };
+    fn spellcheck_fetches_nothing_unless_the_app_names_where() {
+        let app = |v: &str| Config::parse(&format!("[app]\nid = \"t\"\nspellcheck = \"{v}\""));
         assert_eq!(Config::parse("[app]\nid = \"t\"").unwrap().app.spellcheck, "os", "private by default");
         for v in ["os", "off"] {
-            assert_eq!(app(v, "[]").unwrap().app.spellcheck, v);
+            let c = app(v).unwrap();
+            assert_eq!((c.app.spellcheck.as_str(), c.implied_network()), (v, vec![]));
         }
-        let e = app("google", "[]").unwrap_err();
+        // Naming where is the consent: no `network` entry beside it.
+        let implied = |v: &str| app(v).unwrap().implied_network();
+        assert_eq!(implied("google"), [("spellcheck", "*.gvt1.com".to_string())]);
         assert_eq!(
-            e,
-            "aio.toml: [app] spellcheck \"google\" reaches redirector.gvt1.com: add \"*.gvt1.com\" to [capabilities] network"
+            implied("https://dl.example.org/dictionaries/"),
+            [("spellcheck", "dl.example.org".to_string())]
         );
-        assert!(app("google", "[\"redirector.gvt1.com\"]").is_err(), "it redirects to another host");
-        assert!(app("google", "[\"*.gvt1.com\"]").is_ok());
-        assert!(app("google", "[\"*\"]").is_ok());
-        let own = "https://dl.example.org/dictionaries/";
-        let e = app(own, "[]").unwrap_err();
-        assert!(e.ends_with("reaches dl.example.org: add \"dl.example.org\" to [capabilities] network"), "{e}");
-        assert!(app(own, "[\"dl.example.org\"]").is_ok());
-        assert!(app("http://127.0.0.1:8080/d/", "[]").is_ok(), "this machine, for tests");
+        assert_eq!(implied("http://127.0.0.1:8080/d/"), [], "this machine, for tests");
         for bad in
             ["", "on", "Google", "https://dl.example.org/d", "http://dl.example.org/d/", "file:///d/", "https:///"]
         {
-            let e = app(bad, "[\"*\"]").unwrap_err();
+            let e = app(bad).unwrap_err();
             assert!(
                 e.contains("is \"os\" (nothing fetched), \"off\", \"google\" or the https:// folder"),
                 "{bad:?}: {e}"
@@ -770,24 +759,25 @@ mod tests {
     }
 
     #[test]
-    fn the_hosts_aio_toml_names_must_be_in_its_network() {
+    fn a_host_aio_toml_names_needs_no_network_entry_for_that_use() {
         let c = |s: &str| Config::parse(&format!("[app]\nid = \"t\"\n{s}"));
         let keys = "keys = [\"ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"]";
-        let e = c(&format!("[updates]\nurl = \"https://dl.example.org/t\"\n{keys}")).unwrap_err();
-        assert_eq!(
-            e,
-            "aio.toml: [updates] url reaches dl.example.org: add \"dl.example.org\" to [capabilities] network"
-        );
-        assert!(
-            c(&format!(
-                "[capabilities]\nnetwork = [\"dl.example.org\"]\n[updates]\nurl = \"https://dl.example.org/t\"\n{keys}"
-            ))
-            .is_ok()
-        );
+        let up = |url: &str| c(&format!("[updates]\nurl = \"{url}\"\n{keys}")).unwrap();
+        let implied = |url: &str| up(url).implied_network().into_iter().map(|(u, h)| format!("{u} {h}")).collect::<Vec<_>>();
+        let none: Vec<String> = vec![];
+        assert_eq!(implied("https://dl.example.org/t"), ["updates dl.example.org"]);
+        assert_eq!(implied("https://dl.example.org:8443/t"), ["updates dl.example.org:8443"], "its port alone");
+        assert_eq!(implied("https://[2001:db8::1]:8443/t"), ["updates [2001:db8::1]:8443"]);
         // GitHub serves the files from its download hosts.
-        let gh = |n: &str| c(&format!("[capabilities]\nnetwork = {n}\n[updates]\nurl = \"github:me/t\"\n{keys}"));
-        assert!(gh("[\"github.com\"]").unwrap_err().contains("add \"*.githubusercontent.com\""));
-        assert!(gh("[\"github.com\", \"*.githubusercontent.com\"]").is_ok());
+        assert_eq!(implied("github:me/t"), ["updates github.com", "updates *.githubusercontent.com"]);
+        assert_eq!(implied("git+https://git.example.org/t.git"), ["updates git.example.org"]);
+        for here in ["http://127.0.0.1:9/t", "file:///mnt/t", "git+file:///mnt/t"] {
+            assert_eq!(implied(here), none, "{here}");
+        }
+        let f = c("[feedback]\nurl = \"https://reports.example.org/t\"").unwrap();
+        assert_eq!(f.implied_network(), [("feedback", "reports.example.org".to_string())]);
+        // The list, what the page's policy and the app's own requests go by, stays as written.
+        assert!(f.capabilities.network.is_empty() && up("github:me/t").capabilities.network.is_empty());
         // A client's server is the person's pick: reached without an entry.
         assert!(c("[client]\nserver = \"10.0.0.5:8443\"").is_ok());
         assert!(c("[capabilities]\nnetwork = [\"https://x.example\"]").unwrap_err().contains("is not a host"));

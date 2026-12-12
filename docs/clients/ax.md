@@ -817,7 +817,9 @@ ax config <app>
 
 The app's `aio.toml` as its next build bakes it in: checked, every default
 filled in, with the file it came from. Run it in the app's workspace (an
-installed app's config is built into it).
+installed app's config is built into it). `implied_network`: the hosts
+`[updates] url`, `[feedback] url` and `[app] spellcheck` name, each
+reached for that use without a `[capabilities] network` entry.
 [Every key](../reference/aio-toml.md).
 
 ### `ax data`

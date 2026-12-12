@@ -952,8 +952,12 @@ allows it.
 | `"lan"` | this network: private and link-local addresses, `.local` names |
 | `"*"` | anywhere |
 
-The hosts `aio.toml` itself names (`[client] server`, `[updates] url`,
-`[feedback] url`) must be in it: the build says which is missing.
+A host `aio.toml` itself names needs no entry for that use: updates are
+fetched from `[updates] url`, reports sent to `[feedback] url`, a
+dictionary read from `[app] spellcheck`, a client syncs with `[client]
+server`. Nothing else reaches it: the app's own requests and its page's
+images still need the list. `ax config <app>` prints these hosts as
+`implied_network`.
 
 `[capabilities] usb` does the same for USB devices: `aio::hw` sees only
 the vendors and products it names ([USB devices](../devices/usb.md#who-may-open-what)).

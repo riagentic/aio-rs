@@ -229,7 +229,7 @@ Who the app is and where its cells live.
 | `version` | string | the package's | `major.minor`: builds are numbered from git, `1.4.<commit count>` (`1.4.0-nogit` without git). Or a pinned `major.minor.patch`. Either may carry a stage: `1.4-beta` builds `1.4.<n>-beta` (`-alpha` < `-beta` < `-rc` < none). Unset: `Cargo.toml`'s version, as written. Any other form is refused as the file is read. A plain `cargo build` (no ax) reports a pinned version as written too, so both builds agree; a `major.minor` one it can't number (only ax counts commits), so it reports `Cargo.toml`'s: pin the version, or build with ax, where a tag must match. |
 | `ui` | `window`, `browser` | `"window"` | Where a `client-server` app shows its UI: `window` (the shared runtime's) or `browser` (its own page in the system browser, running until asked to stop). A launch's `--client=window`, `browser` or `server-only` (no window, served until asked to stop) decides for one run (aio's `--client`). |
 | `lang` | language tag | `"en"` | The page's language, `<html lang>` (screen readers, spellcheck, translation). Letters, digits and `-`: `"en"`, `"pt-BR"`. |
-| `spellcheck` | `os`, `off`, `google`, URL | `"os"` | Where the window's spellchecker finds a language the OS doesn't check (macOS checks every one, Windows those with a language pack, Linux none). `os`: only the OS's and a dictionary already on the machine, nothing fetched. `off`: no spellchecking. `google`: Chromium's dictionaries from Google's CDN (needs `"*.gvt1.com"` in `[capabilities] network`). An `https://` folder ending in `/`: the app's own `.bdic` files (its host in the network list) ([privacy](../clients/desktop.md#privacy)). |
+| `spellcheck` | `os`, `off`, `google`, URL | `"os"` | Where the window's spellchecker finds a language the OS doesn't check (macOS checks every one, Windows those with a language pack, Linux none). `os`: only the OS's and a dictionary already on the machine, nothing fetched. `off`: no spellchecking. `google`: Chromium's dictionaries from Google's CDN. An `https://` folder ending in `/`: the app's own `.bdic` files. Neither needs a `[capabilities] network` entry ([privacy](../clients/desktop.md#privacy)). |
 | `dir` | `ltr`, `rtl`, `auto` | `"ltr"` | The page's direction, `<html dir>`. `auto` is the browser's guess from the first strong character. Never guessed from `lang`. |
 | `tz` | `utc`, `local` | `"utc"` | The clock cron schedules read (`#[cron]`, `cx.cron`): UTC as aio's, so a port's jobs fire when they did, or this machine's local time (with its daylight-saving changes). |
 | `schemes` | list | `[]` | URL schemes the app opens on every platform (`notes://item/7`): its install registers them with the OS (Linux `x-scheme-handler`, Windows `HKCU\Software\Classes`, macOS `CFBundleURLTypes`, Android intent filters), its uninstall takes them away, and each link reaches the app through `aio::ui::links()` (a `router!` goes there), started by it or running ([deep links](../clients/desktop.md#deep-links)). A link is untrusted input. A lower-case letter, then lower-case letters, digits, `+`, `-` or `.`; none of the system's (`http`, `https`, `file`, `data`, `javascript`, `mailto`, `tel`, `aio`, `chrome`, `ms-*`…). |
@@ -515,12 +515,14 @@ Each entry is one of: a host (`"api.example.org"`), a host and port
 (`"10.0.0.5:8443"`: only that port), `"*.example.org"` (any name under it,
 not the bare domain), `"lan"` (private addresses) or `"*"` (anything).
 
-The hosts this file names must be in it, or the build fails and says
-which line to add: `[feedback] url` and `[updates] url` (a `github:`
-source needs `"github.com"` and `"*.githubusercontent.com"`; a
-`git+file://` one needs nothing).
+A host this file names for a use of its own needs no entry for that use:
+`[updates] url` (for `github:`, `github.com` and its download hosts,
+`*.githubusercontent.com`), `[feedback] url` and `[app] spellcheck`. It
+is open to that use alone: the app's own requests (`aio::fetch`), a
+redirect to another host and the page's images still need an entry. `ax
+config <app>` prints these hosts as `implied_network`, beside the list.
 
-A client's server is the exception, as aio's thin client: the one the
+So is a client's server, as aio's thin client: the one the
 person picks (the connect page, a pairing, `--server-url`) or the app
 names (`[client] server`) is reached without an entry, that host and port
 alone. Every other host still needs one.
@@ -530,8 +532,7 @@ reads) each request is held by its target, and the proxy's host must be
 in the list too (one on this machine always is).
 
 The window holds to it too: its spellchecker fetches a missing
-dictionary only from where `[app] spellcheck` says, and that host must be
-in the list ([privacy](../clients/desktop.md#privacy)). Its images and
+dictionary only from where `[app] spellcheck` says ([privacy](../clients/desktop.md#privacy)). Its images and
 media (and the web build's page's) load from the app's own files,
 `data:`, `blob:`, this machine and the hosts listed: a remote avatar
 needs its host here, and one refused is said in the log with this fix
@@ -835,7 +836,7 @@ when it breaks. Always kept on disk first (`ax report <app>`).
 
 | Key | Type | Default | What it is |
 |---|---|---|---|
-| `url` | URL | none | Each report is also POSTed here as JSON: `https://` only (`http://127.0.0.1:<port>` for tests). Its host must be in `[capabilities] network`. |
+| `url` | URL | none | Each report is also POSTed here as JSON: `https://` only (`http://127.0.0.1:<port>` for tests). Its host needs no `[capabilities] network` entry. |
 | `timeout` | span | `"15s"` | How long a POST may take before the report counts as not delivered. At least 1 s. |
 | `keep` | number | `50` | Reports kept on disk, newest first. At least 1. |
 | `auto` | bool | `true` | Report a problem by itself when the app breaks; `false`: only the user's reports. |
@@ -1056,8 +1057,8 @@ see [views](../ui/views.md) and the tables in
 - `mode = "server"` without `[server] listen`: refused at build.
 - `[updates] url` without `keys`: refused (no trust on first use); run
   `ax keygen <app>` and paste its line.
-- A host in `[client] server`, `[updates] url` or `[feedback] url` that
-  `[capabilities] network` leaves out: refused, naming the entry to add.
+- A host the app's own code fetches from, left out of `[capabilities]
+  network`: the request is refused, naming the entry to add.
 - `[home] env`, `portable` or `dev` without `[app] port_of`: refused; they are a port's rules.
 - A relative `[server] cert` or `key`: refused. The file is built in, so
   give absolute paths, or set them on the machine that serves.

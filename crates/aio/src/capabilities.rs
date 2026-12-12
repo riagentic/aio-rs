@@ -8,6 +8,8 @@
 //! A client's server the person picked ([`grant`]: the connect page, a
 //! pairing, `--server-url`, `[client] server`) is reached without one: the
 //! pick is the consent, for that host and port alone (as aio's thin client).
+//! So is a host `aio.toml` names for a use of its own (`[updates] url`,
+//! `[feedback] url`): reached for that use alone ([`imply`]).
 //!
 //! Enforced from [`set`] on (`aio::boot` does, from `aio.toml`); a process
 //! that never sets it (aio's own tools) is not an app and is not held.
@@ -27,6 +29,17 @@ pub fn set(network: &[String]) {
 /// This process's list ([`set`]); `None`: not held (not an app).
 pub fn network() -> Option<Vec<String>> {
     NETWORK.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// The hosts `aio.toml` names for one use each, as (use, entry).
+static IMPLIED: RwLock<Vec<(&'static str, String)>> = RwLock::new(Vec::new());
+
+/// Let each use's requests (`"updates"`) reach its hosts from now on,
+/// [`network`] aside: what `aio.toml` names them for
+/// (`Config::implied_network`; `aio::boot` sets it). No other request, and
+/// not the page.
+pub fn imply(uses: &[(&'static str, String)]) {
+    *IMPLIED.write().unwrap_or_else(|e| e.into_inner()) = uses.to_vec();
 }
 
 static USB: RwLock<Option<Vec<String>>> = RwLock::new(None);
@@ -75,9 +88,14 @@ pub fn held(network: Option<&[String]>, what: &str, target: &str) -> std::io::Re
     }
 }
 
-/// [`held`] by this process's list ([`set`]), a [`grant`]ed server let through.
+/// [`held`] by this process's list ([`set`]), a [`grant`]ed server and the
+/// hosts [`imply`] gives `what` let through.
 pub fn check(what: &str, target: &str) -> std::io::Result<()> {
-    if GRANTED.read().unwrap_or_else(|e| e.into_inner()).contains(&host_port(target)) {
+    let at = host_port(target);
+    let named = |(w, e): &(&str, String)| *w == what && allows(std::slice::from_ref(e), &at.0, at.1);
+    if GRANTED.read().unwrap_or_else(|e| e.into_inner()).contains(&at)
+        || IMPLIED.read().unwrap_or_else(|e| e.into_inner()).iter().any(named)
+    {
         return Ok(());
     }
     held(NETWORK.read().unwrap_or_else(|e| e.into_inner()).as_deref(), what, target)
