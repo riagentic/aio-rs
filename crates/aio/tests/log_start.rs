@@ -26,6 +26,28 @@ fn stderr_and_children_land_in_the_log() {
     panic!("not logged: {}", std::fs::read_to_string(&log).unwrap_or_default());
 }
 
+/// A full-screen terminal app (`[log] terminal = false`): its lines go to
+/// the log alone, never onto the screen it draws; what it says once the log
+/// is finished (why it stopped) reaches the terminal again.
+#[test]
+fn a_log_kept_off_the_terminal_writes_the_files_alone() {
+    if let Some(logs) = std::env::var_os("AIO_TEST_QUIET_LOGS") {
+        aio::log::configure(&aio::config::Log { terminal: false, ..Default::default() });
+        aio::log::start(std::path::Path::new(&logs)).unwrap();
+        std::io::stderr().write_all(b"INFO  [aio] boot mode cli (aio.toml)\n").unwrap();
+        aio::log::finish();
+        std::io::stderr().write_all(b"Error: the reason\n").unwrap();
+        std::process::exit(1);
+    }
+    let d = tempfile::tempdir().unwrap();
+    let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
+    cmd.args(["--exact", "a_log_kept_off_the_terminal_writes_the_files_alone", "--nocapture"]);
+    let out = cmd.env("AIO_TEST_QUIET_LOGS", d.path()).output().unwrap();
+    let (shown, log) = (String::from_utf8_lossy(&out.stderr), std::fs::read_to_string(d.path().join("app.log")));
+    assert!(!shown.contains("boot mode") && shown.contains("Error: the reason"), "{shown}");
+    assert!(log.unwrap().contains("boot mode cli"));
+}
+
 /// An app whose `main` returns an error (`Error: …`, printed by Rust after
 /// `main`) never reaches `finish`: the exit itself writes the last line
 /// out, to the log and the terminal.

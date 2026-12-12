@@ -250,6 +250,11 @@ a script never needs the prompt.
   tick's last state. On a terminal the cursor is hidden while it draws and
   shown again however the process ends (its exit, Ctrl+C, SIGTERM; an
   app's own handler still runs).
+- A full-screen app (one that draws the whole terminal itself, with a
+  terminal UI crate) sets `[log] terminal = false` in `aio.toml`: the boot
+  report and every log line then go to the log files alone (`ax logs`),
+  never across its screen. What stops the start is still said on the
+  terminal.
 - `Style::stdout()` colours for a terminal without `NO_COLOR`, or
   whenever `FORCE_COLOR` is set (not `0`/`false`); `Style { color }`
   paints `bold`, `dim`, `underline`, `red`, `green`, `yellow`, `blue`,

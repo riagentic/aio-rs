@@ -743,6 +743,7 @@ together, whatever the app does ([debugging](../debugging/README.md)).
 | `suppress` | methods | `[]` | Methods (`"notes.tick"`) whose calls are not logged, even at `debug`: a method called many times a second. |
 | `dir` | absolute or `~/…` | `<home>/logs` | The log folder of the app's own home (aio's `logging.dir`). A profile, an instance, `--home` or `AIORT_DATA` keeps its own `logs/`, so two copies never share a file. `ax logs` finds it from the app's workspace. Absolute as `[home] dir`. |
 | `per_run` | bool | `false` | Each run starts fresh files (aio's per-run `debug.log`): the last run's move to `app.1.log`…, so `keep` runs are kept (a run past `file_mb` still rotates). |
+| `terminal` | bool | `true` | Lines go to the terminal as well as the files. `false`: the files alone, for an app that draws the whole terminal itself (a full-screen `mode = "cli"` app): the boot report and every later line stay off its screen; `ax logs` shows them. What stops the start is still said on the terminal. |
 
 ```toml
 [log]

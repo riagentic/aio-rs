@@ -300,7 +300,9 @@ impl Rotating {
 }
 
 /// Copy everything written to stderr (fd 2, so child processes too) into
-/// `logs/app.log`, and still to the terminal. Call once, early in `main`.
+/// `logs/app.log`, and still to the terminal (not with `[log] terminal =
+/// false`: then the files alone, until [`finish`]). Call once, early in
+/// `main`.
 #[cfg(unix)]
 pub fn start(logs: &Path) -> io::Result<()> {
     use std::os::fd::{AsFd, AsRawFd, IntoRawFd};
@@ -321,7 +323,7 @@ pub fn start(logs: &Path) -> io::Result<()> {
     let paint = colour_for(&term);
     let copier = std::thread::Builder::new()
         .name("aio-log".into())
-        .spawn(move || copy(pipe, Some(term), paint, log, brief()))?;
+        .spawn(move || copy(pipe, settings().terminal.then_some(term), paint, log, brief()))?;
     *tee() = Some((copier, back));
     finish_at_exit();
     heartbeat();
@@ -789,7 +791,8 @@ pub fn start(logs: &Path) -> io::Result<()> {
     // else (`w` is now also the std error handle, given back before it is dropped).
     let (pipe, w) = unsafe { (File::from_raw_handle(r), OwnedHandle::from_raw_handle(w)) };
     // A GUI app has no terminal: then the log alone.
-    let has_term = !term.is_null() && term != windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    let has_term =
+        !term.is_null() && term != windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE && settings().terminal;
     let term_at = term as usize;
     let env = (std::env::var_os("NO_COLOR"), std::env::var_os("FORCE_COLOR"));
     let brief = brief();

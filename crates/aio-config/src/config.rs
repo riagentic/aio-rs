@@ -822,6 +822,10 @@ pub struct Log {
     /// `logging.dir`); a profile, an instance, `--home` or `AIORT_DATA`
     /// keeps its own `logs/`, so two copies never share a file.
     pub dir: Option<String>,
+    /// Lines go to the terminal too. `false`: to the log files alone, for
+    /// an app that draws the whole terminal itself (a full-screen
+    /// `mode = "cli"` app), whose screen a boot report would break.
+    pub terminal: bool,
 }
 
 impl Default for Log {
@@ -834,6 +838,7 @@ impl Default for Log {
             suppress: vec![],
             per_run: false,
             dir: None,
+            terminal: true,
         }
     }
 }

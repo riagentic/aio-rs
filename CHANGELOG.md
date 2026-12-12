@@ -114,6 +114,10 @@ version may break things.
   (`-----BEGIN PRIVATE KEY-----`), as PKCS#8 without its public key (as openssl
   writes it) and as a JWK, beside the base64 PKCS#8 `ax keygen` writes;
   a file that is none of them is told the forms.
+- `[log] terminal = false`: the boot report and every log line go to the
+  log files alone, for an app that draws the whole terminal itself (a
+  full-screen `mode = "cli"` app). What stops the start is still said on
+  the terminal.
 - `aio::http::BodyReader::idle(d)`: a streamed body's read that gets no
   byte for `d` fails with `TimedOut`, so a client that stalls mid-upload
   no longer holds a blocking thread until it hangs up.

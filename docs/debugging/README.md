@@ -117,6 +117,7 @@ file_mb = 10                # a file rotates at this size
 heartbeat = "1h"           # how often a heartbeat line (uptime, calls, errors) is written; "off": never
 suppress = ["notes.tick"]   # methods whose calls are never logged, even at debug
 per_run = false             # true: each run starts fresh files (app.1.log is the last run)
+terminal = true             # false: lines go to the log files alone (an app that draws the whole terminal)
 ```
 
 The runtime's own lines carry a level too: `INFO` for routine ones (the
