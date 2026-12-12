@@ -54,7 +54,22 @@ pub fn before(pkg: &crate::dev::Pkg, verb: &str) -> Result<bool, String> {
 /// The app's steps that ran, in order: its CSS step, then [`islands`].
 fn step(cfg: &aio::config::Config, dir: &Path) -> Result<Vec<String>, String> {
     let css = cfg.build.css.as_ref().map(|c| run(&c.0, dir, "css")).transpose()?;
-    Ok(css.into_iter().chain(islands(cfg, dir)?).collect())
+    let hint = cfg.build.css.as_ref().filter(|c| bundles_js(&c.0)).map(|_| ISLANDS_HINT.to_string());
+    Ok(css.into_iter().chain(hint).chain(islands(cfg, dir)?).collect())
+}
+
+/// Said when `[build] css` is seen to bundle a script.
+const ISLANDS_HINT: &str = "css: this step bundles JavaScript; an island's bundle has its own step,      [build.islands.<name>] (run, out, watch), which runs only when its sources changed and checks that it wrote its file";
+
+/// Does a `[build] css` command bundle a script, as far as its words show
+/// (pure): a JS bundler by name, or an output file that is a script?
+fn bundles_js(argv: &[String]) -> bool {
+    argv.iter().any(|a| {
+        let a = a.to_ascii_lowercase();
+        let tool = Path::new(&a).file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+        ["esbuild", "rollup", "webpack", "parcel"].contains(&tool)
+            || (a.starts_with("--out") && [".js", ".mjs", ".cjs"].iter().any(|e| a.ends_with(e)))
+    })
 }
 
 /// Each island whose file is stale, made again: what ran.
@@ -118,6 +133,17 @@ mod tests {
 
     fn argv(a: &[&str]) -> Vec<String> {
         a.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn a_css_step_that_bundles_a_script_is_pointed_at_build_islands() {
+        assert!(bundles_js(&argv(&["esbuild", "web/game.js", "--bundle", "--outfile=assets/game.js"])));
+        assert!(bundles_js(&argv(&["npx", "rollup", "-c"])));
+        assert!(bundles_js(&argv(&["node_modules/.bin/esbuild.cmd", "x.ts"])));
+        assert!(bundles_js(&argv(&["bun", "build", "web/x.ts", "--outfile=assets/x.mjs"])));
+        assert!(!bundles_js(&argv(&["tailwindcss", "-i", "src/in.css", "-o", "assets/app.css"])));
+        assert!(!bundles_js(&argv(&["sass", "styles.scss", "assets/app.css"])));
+        assert!(!bundles_js(&argv(&["npm", "run", "css"])));
     }
 
     #[test]

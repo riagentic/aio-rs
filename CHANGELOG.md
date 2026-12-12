@@ -24,6 +24,9 @@ version may break things.
   [arg…]` and `ax expect <app> island:<path> <path> <op> [value]` read,
   call and assert on what lives in an island of the window, by an
   element's path, as on a cell.
+- `ax` says when a `[build] css` step is seen to bundle JavaScript
+  (esbuild, rollup, a `.js` output): an island's bundle has its own step,
+  `[build.islands.<name>]`.
 - Several `TestUi`s may be mounted beside each other on a test's thread:
   each is an app instance with its own views, globals, page and cells, so
   a second device is a second `TestUi`.
