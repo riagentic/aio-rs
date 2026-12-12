@@ -401,7 +401,8 @@ fn sheet() -> View {
             onpointermove: move |e| if !e.held_buttons().is_empty() { log(format!("move {}", at(&e))) },
             onpointerup: move |e| log(format!("up {}", at(&e))),
             oncontextmenu: move |_| log("menu"),
-            onwheel: move |e| log(format!("wheel {} at {},{}", e.delta().strip_units().y, e.element_coordinates().x, e.element_coordinates().y)),
+            onwheel: move |e| log(format!("wheel {} at {},{}{}", e.delta().strip_units().y, e.element_coordinates().x, e.element_coordinates().y,
+                if e.modifiers().ctrl() { " ctrl" } else { "" })),
             "sheet" }
     }
 }
@@ -434,6 +435,8 @@ fn the_pointer_presses_any_button_at_a_point_with_keys_held() {
     );
     ui.pointer("sheet").at(250.0, 150.0).wheel(0.0, -120.0);
     assert_eq!(logged(), ["wheel -120 at 250,150"]);
+    ui.pointer("sheet").at(250.0, 150.0).with(Modifiers::CONTROL).wheel(0.0, -120.0);
+    assert_eq!(logged(), ["wheel -120 at 250,150 ctrl"], "the wheel with a key held (a zoom)");
     let why = fails(|| _ = ui.pointer("sheet").at(400.0, 10.0).down());
     assert!(why.contains("400,10 of data-t=\"sheet\" doesn't show (its box is 300×200"), "{why}");
 }
