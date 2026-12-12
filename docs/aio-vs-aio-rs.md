@@ -454,7 +454,7 @@ construct-by-construct tables are in the
   unless set. A process of the user can read the app's key and store
   anyway, so off guards nothing; `local_peers = false` opens no door.
   [transports](clients/transports.md#gaps)
-- **`ax start` always waits** (bound it with `--wait`).
+- **`ax start` waits until the app is up** (bound it with `--wait`; `--no-wait` returns at once).
   [ax](clients/ax.md#what-am-has-that-ax-hasnt)
 - **Variables are `AIORT_*`** where aio's were `AIO_*` (`AIO_CDP` →
   `AIORT_CDP`…); `AIO_BUILD_VERSION`, `AIO_SOCKET_TIMEOUT_MS` and

@@ -140,7 +140,7 @@ Nothing went red, yet something didn't happen:
 | the app starts with no data | `[app] id` or a cell's `id` changed | change it back: ids are where the data is |
 | a second launch shows nothing new | the app was running: a second launch hands over to the first and ends | that is by design; `--instance <n>` runs a private copy, `--takeover` asks the running one to stop and takes its place |
 | a server won't start: the port is in use | another process has `[server] listen`'s port | stop it, or `--port <n>` for this launch |
-| `ax dev` rebuilds and restarts on every Rust edit | Windows (no hot-patching there yet), or the edit can't be patched (a `Cargo.toml`, a patch that failed: the terminal says why) | expected |
+| `ax dev` rebuilds and restarts on every Rust edit | the edit can't be patched (a `Cargo.toml`, a type's shape, a patch that failed: the terminal says why), or Windows forces ASLR on the app ([what hot-patching needs](../build/dev.md)) | expected |
 | a CSS edit doesn't show under `ax dev` | the CSS is kept in `once` (made once) | `aio::use_css!` in a hole |
 | `ax state` / `ax call` say the app isn't running | it runs from another home (a profile, an instance, `AIORT_DATA`) | name that copy: `notes@<profile>`, `--instance`, the same `AIORT_DATA` |
 | `ax shot`, `ax eval` can't reach the window | a release build (an installed app's), or a build on aio-rs before 0.5.0, opens no window door | `ax restart notes` in its workspace (`ax start` builds it with the door); on an older aio-rs, `ax pin notes latest` first |
