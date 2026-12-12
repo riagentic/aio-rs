@@ -37,7 +37,7 @@ pub fn rows(
         row("logs", dirs.logs.display().to_string(), dirs.from),
         row(
             "history",
-            format!("{} days, at most {} events", cfg.history.keep.as_secs() / 86_400, cfg.history.max_events),
+            format!("{} days, at most {} events, {} MB", cfg.history.keep.as_secs() / 86_400, cfg.history.max_events, cfg.history.max_mb),
             "aio.toml",
         ),
         {

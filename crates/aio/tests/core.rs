@@ -1146,6 +1146,69 @@ fn backups_are_consistent_and_restores_keep_what_they_replace() {
     assert_eq!(aio::backup::app_of(&file).unwrap(), "todo");
 }
 
+#[cell(persist)]
+pub struct Page {
+    pub text: String,
+}
+
+#[methods]
+impl Page {
+    pub fn write(&mut self, text: String) {
+        self.text = text;
+    }
+}
+
+/// `[history] max_mb`: the file's history in bytes, whatever its age and count.
+#[test]
+fn history_keep_bytes_folds_the_oldest_past_the_budget() {
+    let (_d, p) = tmp();
+    let h = Handle::<Page>::open(&p).unwrap();
+    for i in 0..1_000 {
+        h.write(format!("{i}{}", "x".repeat(4_000))).unwrap();
+    }
+    let size = |h: &Handle<Page>| {
+        h.store(|s| s.events().unwrap().iter().map(|e| e.args.to_string().len() + 64).sum::<usize>())
+    };
+    let had = h.store(|s| s.events().unwrap().len());
+    assert_eq!(h.store(|s| s.keep_bytes(100 << 20).unwrap()), 0, "within it: nothing goes");
+    assert!(h.store(|s| s.keep_bytes(1 << 20).unwrap()) > 0, "folded at once");
+    let kept = h.store(|s| s.events().unwrap());
+    assert!(kept.len() < had && size(&h) <= 1 << 20, "{} of {had} events, {} bytes", kept.len(), size(&h));
+    assert!(size(&h) > 1 << 19, "not more than it must: {}", size(&h));
+    h.store(|s| assert!(s.state_at(kept[0].seq).is_ok(), "time travel back to the oldest kept"));
+    h.write("last".into()).unwrap();
+    drop(h);
+    assert_eq!(Handle::<Page>::open(&p).unwrap().state().text, "last");
+}
+
+#[test]
+fn set_aside_copies_are_thinned_to_the_newest_three_of_each_kind() {
+    let (_d, p) = tmp();
+    let dir = p.parent().unwrap().to_path_buf();
+    let name = p.file_name().unwrap().to_string_lossy().into_owned();
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3_600);
+    for i in 0..5u64 {
+        for kind in [format!(".v1-{i}.bak"), format!(".damaged-{i}"), format!(".replaced-{i}")] {
+            let f = dir.join(format!("{name}{kind}"));
+            std::fs::write(&f, b"x").unwrap();
+            let at = old + std::time::Duration::from_secs(i);
+            std::fs::File::options().write(true).open(&f).unwrap().set_modified(at).unwrap();
+        }
+    }
+    std::fs::write(dir.join("notes.bak"), b"mine").unwrap();
+    Handle::<Guestbook>::open(&p).unwrap().sign().unwrap();
+    let mut left: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".bak") || n.contains(".damaged-") || n.contains(".replaced-"))
+        .collect();
+    left.sort();
+    let want = |kind: &str| (2..5).map(|i| format!("{name}{}", kind.replace('#', &i.to_string()))).collect::<Vec<_>>();
+    let mut all = [want(".v1-#.bak"), want(".damaged-#"), want(".replaced-#"), vec!["notes.bak".into()]].concat();
+    all.sort();
+    assert_eq!(left, all, "the newest three of each; never a file that isn't the store's");
+}
+
 #[test]
 fn a_reset_moves_the_data_to_a_backup_that_restores() {
     let d = tempfile::tempdir().unwrap();

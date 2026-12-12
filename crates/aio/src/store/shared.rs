@@ -41,6 +41,10 @@ struct Inner {
     reacting: AtomicBool,
     /// Calls running side by side, taking the turn only for the connection.
     loose: AtomicUsize,
+    /// Its history's size, as its cells last measured it ([`super::bound`]).
+    measured: Mutex<Option<super::bound::Measured>>,
+    /// Copied beside it this start, before a cell's shape changed.
+    copied: AtomicBool,
 }
 
 /// A connection and the statements its commits run, each prepared on its
@@ -308,7 +312,24 @@ impl Shared {
             turn: Turnstile::new(),
             reacting: AtomicBool::new(false),
             loose: AtomicUsize::new(0),
+            measured: Mutex::default(),
+            copied: AtomicBool::new(false),
         }))
+    }
+
+    /// The newest event that goes for its history to take at most `max`
+    /// bytes ([`super::bound::cut`]).
+    pub(crate) fn over(&self, c: &Connection, max: i64) -> rusqlite::Result<Option<i64>> {
+        super::bound::cut(c, &mut lock(&self.0.measured), max)
+    }
+
+    /// Was it copied this start, before a cell's shape changed?
+    pub(crate) fn copied(&self) -> bool {
+        self.0.copied.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn set_copied(&self) {
+        self.0.copied.store(true, Ordering::SeqCst);
     }
 
     /// The file at `path` as cells in this process have it open, if they do.

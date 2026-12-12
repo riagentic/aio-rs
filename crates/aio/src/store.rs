@@ -43,6 +43,7 @@ mod tx;
 use shared::{Db, Kept};
 pub(crate) use shared::{Hold, Member, Shared, Then, hold, joined, release};
 
+mod bound;
 mod spare;
 mod thin;
 
@@ -228,6 +229,9 @@ pub(crate) struct Core {
     /// `[history] max_events`: the file's events older than its newest
     /// this many are folded (`keep_events`).
     max_events: Option<u64>,
+    /// `[history] max_mb`: the bytes the file's history takes at most
+    /// (`keep_bytes`).
+    max_bytes: Option<u64>,
     /// How long a run of `#[coalesce]` calls is held (`[data] coalesce`).
     coalesce: std::time::Duration,
     /// aio's journal watermark the next commit writes (an aio journal's
@@ -355,7 +359,7 @@ const MEMORY_KEEP: u64 = 1_024;
 /// user: what was set aside, and from when the data is.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Recovered {
-    /// The damaged file, kept beside the store (never deleted).
+    /// The damaged file, kept beside the store (its newest three stay).
     pub quarantined: std::path::PathBuf,
     /// What the check found.
     pub why: String,
@@ -802,7 +806,7 @@ type Snap = (i64, u32, String);
 
 /// A boot's first half, the same for every cell type (one copy, not one
 /// per type): the file of cell `id` at `version` guarded, swept, set aside
-/// when damaged (D4: never deleted; the good copy boots in its place,
+/// when damaged (D4: kept; the good copy boots in its place,
 /// without one the boot is refused) and opened, and aio's slice of it read
 /// (or refused) before anything is written, the file kept before an upgrade.
 fn open(
@@ -900,7 +904,8 @@ pub(crate) fn bind(
 /// A boot's second half, after aio's slice was read: the file set up, and
 /// cell `id`'s newest snapshot (the file kept before an upgrade) and its
 /// last logged step.
-fn newest(db: &Connection, path: &Path, id: &str, version: u32, aio_file: bool) -> Result<(Option<Snap>, u64), Error> {
+fn newest(store: &Db, path: &Path, id: &str, version: u32, aio_file: bool) -> Result<(Option<Snap>, u64), Error> {
+    let db = &store.conn();
     init(db, aio_file)?;
     let base: Option<Snap> = db
         .query_row("SELECT seq, v, state FROM snap WHERE cell = ?1 ORDER BY seq DESC LIMIT 1", [id], |r| {
@@ -910,13 +915,23 @@ fn newest(db: &Connection, path: &Path, id: &str, version: u32, aio_file: bool) 
     if let Some((seq, v, _)) = &base
         && *v < version
     {
-        let bak = format!("{}.v{v}-{seq}.bak", path.display());
-        if !Path::new(&bak).exists() {
-            copy_whole(db, Path::new(&bak)).map_err(|why| Error(format!("the backup before the upgrade: {why}")))?;
-        }
+        keep_before(store, path, *v, *seq as u64)?;
     }
     let last: i64 = db.query_row("SELECT COALESCE(MAX(seq), 0) FROM log WHERE cell = ?1", [id], |r| r.get(0))?;
     Ok((base, last as u64))
+}
+
+/// The file as it is kept beside it (`.v<v>-<seq>.bak`) before a boot
+/// changes the shape of a cell of version `v` at event `seq`. One copy a
+/// start: the first one holds the cells opened after it as they were too.
+fn keep_before(db: &Db, path: &Path, v: u32, seq: u64) -> Result<(), Error> {
+    let bak = format!("{}.v{v}-{seq}.bak", path.display());
+    if Path::new(&bak).exists() || db.file().copied() {
+        return Ok(());
+    }
+    copy_whole(&db.conn(), Path::new(&bak)).map_err(|why| Error(format!("the backup before the upgrade: {why}")))?;
+    db.file().set_copied();
+    Ok(())
 }
 
 /// The cells `T` retires (`#[cell(retire = [...])]`) gone from the file, in
@@ -1999,6 +2014,14 @@ impl<T: Cell> Store<T> {
         self.core.keep_events(max)
     }
 
+    /// `[history] max_mb` in bytes: what the file's history may take, all its
+    /// cells together (their events, and their snapshots but each one's
+    /// newest). Past it this cell's oldest events are folded, now and as
+    /// commits go on; how many were folded now.
+    pub fn keep_bytes(&mut self, max: u64) -> Result<usize, Error> {
+        self.core.keep_bytes(max)
+    }
+
     /// Fold the events older than `before` (ms since the epoch) into a
     /// snapshot: time travel then reaches back to that snapshot only.
     /// Returns how many events were folded.
@@ -2045,6 +2068,7 @@ impl Core {
             spare: Default::default(),
             keep: None,
             max_events: None,
+            max_bytes: None,
             coalesce: PERSIST_DEBOUNCE,
             journal_wm: None,
             ahead: None,
@@ -2086,7 +2110,7 @@ impl Core {
                 .transpose()?,
             false => seed.map(|(raw, v)| (None, raw, v)),
         };
-        let (base, last) = newest(&c, path, k.id, k.version, aio_kv.is_some())?;
+        let (base, last) = newest(&db, path, k.id, k.version, aio_kv.is_some())?;
         retire(k, &c, aio_kv.as_ref())?;
         let seed = match (&aio_kv, k.bound_code) {
             (None, Some(code)) if !k.tables.is_empty() => {
@@ -2156,11 +2180,7 @@ impl Core {
         // A field in a list's item goes with this boot's save: the file as
         // it was is kept first.
         if !odd.dropped.is_empty() {
-            let bak = format!("{}.v{}-{last}.bak", path.display(), k.version);
-            if !Path::new(&bak).exists() {
-                copy_whole(&c, Path::new(&bak))
-                    .map_err(|why| Error(format!("the backup before fields are dropped: {why}")))?;
-            }
+            keep_before(&db, path, k.version, last)?;
         }
         let news = odd.news(k.id);
         if let Some(news) = &news {
@@ -2223,6 +2243,7 @@ impl Core {
             spare: Default::default(),
             keep: None,
             max_events: None,
+            max_bytes: None,
             coalesce: PERSIST_DEBOUNCE,
             journal_wm: None,
             ahead,
@@ -2311,6 +2332,7 @@ impl Core {
         }
         s.replay_journal(tail)?;
         refresh_good(&s.db.conn(), path)?;
+        bound::thin_aside(path);
         Ok(s)
     }
 
@@ -3433,7 +3455,12 @@ impl Core {
         self.fold_kept()
     }
 
-    /// Fold what `[history] keep` and `max_events` let go and, in memory,
+    pub(crate) fn keep_bytes(&mut self, max: u64) -> Result<usize, Error> {
+        self.max_bytes = Some(max);
+        self.fold_kept()
+    }
+
+    /// Fold what `[history] keep`, `max_events` and `max_mb` let go and, in memory,
     /// all but the newest [`MEMORY_KEEP`] calls (at the snapshot before
     /// them): a long run's history there costs no more memory than a short one's.
     fn fold_kept(&mut self) -> Result<usize, Error> {
@@ -3457,10 +3484,18 @@ impl Core {
             }
             None => 0,
         };
-        if !self.db.in_memory() {
-            return Ok(by_time + by_count);
-        }
         let k = self.kind;
+        if !self.db.in_memory() {
+            let Some(max) = self.max_bytes else { return Ok(by_time + by_count) };
+            let over = self.db.file().over(&self.db.conn(), i64::try_from(max).unwrap_or(i64::MAX))?;
+            let Some(over) = over else { return Ok(by_time + by_count) };
+            let cut: Option<i64> = self.db.conn().query_row(
+                "SELECT MAX(seq) FROM log WHERE cell = ?1 AND seq <= ?2",
+                params![k.id, over],
+                |r| r.get(0),
+            )?;
+            return Ok(by_time + by_count + self.fold_at(cut)?);
+        }
         let cut: Option<i64> = self.db.conn().query_row(
             "SELECT MAX(seq) FROM snap WHERE cell = ?1 AND seq <= (SELECT seq FROM log WHERE cell = ?1 ORDER BY seq DESC LIMIT 1 OFFSET ?2)",
             params![k.id, MEMORY_KEEP as i64],

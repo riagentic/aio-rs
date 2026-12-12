@@ -273,7 +273,8 @@ it waits for the thread's copy and makes its own, which bounds it there.
    at the path yet (a crash leaves only a temp file, removed at step 2):
    a first start opens in about 13 ms, not 31.
 5. The newest snapshot is read. If it was written by an older cell
-   version, the file is first copied to `state.db.v<old>-<seq>.bak`.
+   version, the file is first copied to `state.db.v<old>-<seq>.bak` (one
+   copy a start, however many cells).
 6. Retired cells are deleted, `#[table]` fields' tables made or brought
    to their declared shape.
 7. The snapshot is read as the build declares it: a missing field at its
@@ -443,7 +444,9 @@ assert!(h.store(|s| s.state_at(1)).is_err(), "the steps before the fold are gone
   than `keep` go at boot and then every 256 commits, so the log stays
   about `keep` long. A store opened by hand keeps all until
   `h.store(|s| s.keep_history(keep))` (folds now, then as commits go on)
-  or `fold_before`. `ax heap <app>` shows how big each cell's log is.
+  or `fold_before`. `[history] max_events` and `max_mb` (default 256:
+  megabytes of history, all the store's cells together) fold sooner
+  (`Store::keep_events`, `Store::keep_bytes`). `ax heap <app>` shows how big each cell's log is.
 - Old snapshots are thinned, off the calls, at most hourly while the app
   writes: every snapshot of the last day stays, then the first of each
   hour for the week before, then the first of each day. Each kept

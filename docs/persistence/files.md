@@ -54,7 +54,7 @@ outlive the run.
 | `state.db` (`-wal`, `-shm`) | the cells: their log, snapshots, schedules, `#[table]` rows ([persistence](README.md#how-the-store-works)); `[data] store` renames it | the log holds every call's arguments |
 | `state.db.good` | the store's good copy (daily, or every `[data] snapshot_every`), booted from if the store is damaged | as `state.db` |
 | `state.db.v<old>-<seq>.bak` | the store before a cell's shape version changed | as `state.db` |
-| `state.db.damaged-<ms>`, `.replaced-<ms>` | a damaged store set aside, a store a restore replaced: never deleted for you | as `state.db` |
+| `state.db.damaged-<ms>`, `.replaced-<ms>` | a damaged store set aside, a store a restore replaced; of these and the `.bak` copies, the newest three of each kind stay (older ones go at a boot) | as `state.db` |
 | `auth.db` | accounts and sessions ([accounts](../auth/README.md)) | yes |
 | `files/` | the app's own files (`AppDirs::files()`), blobs in `files/blobs/` ([blobs](sql.md#blobs-files-and-big-data)) | yours to say |
 | `copy.json` | a `client`-mode window's copy of its server's view and its calls not yet sent ([offline](offline.md)) | as the state |
@@ -251,7 +251,8 @@ for a whole home.
 - Restoring over a running app: refused; close it first (`ax stop`).
 - Deleting the `.replaced-` or `.damaged-` files right away: they are
   the data a restore or a recovery set aside. Delete them once nothing
-  is missing.
+  is missing; a boot keeps only the newest three of each kind. One to
+  keep for good: move it out of `data/` (or `ax backup`).
 - Putting regenerable bulk in `data/`: it then rides every backup. Use
   `app_dirs()?.cache`.
 

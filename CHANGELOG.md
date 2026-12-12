@@ -392,6 +392,16 @@ version may break things.
   builds alike. A `shared` cell keeps the quarantine. And a running app's
   cell is snapshotted once its calls pause for a second (longer for a big
   state), so a boot after a kill has next to nothing to replay.
+- The copies set aside beside a store no longer pile up: a boot keeps the
+  newest three of each kind (`state.db.v<n>-<seq>.bak`, `.damaged-<ms>`,
+  `.replaced-<ms>`), and a start that upgrades many cells makes one
+  `.bak`, not one a cell. Move one out of `data/` to keep it for good.
+  Backups (`ax backup`, `ax reset`) are never removed.
+- `[history] max_mb` (default 256): the store's history (the events and
+  the older snapshots, all its cells together) takes at most this much;
+  older steps fold, as past `keep`. An app with a longer history loses the
+  oldest steps of `ax timetravel` at its first start; a higher `max_mb`
+  keeps them.
 - A method that panics refuses its own call only, however often: three
   panics within a minute stopped the whole cell until the app restarted.
   A cell the breaker (`Cells::trip_after(max, Some(window))`) disabled is

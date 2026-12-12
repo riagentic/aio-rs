@@ -202,6 +202,11 @@ pub struct History {
     /// older ones fold as past `keep`, so a chatty app's disk stays bounded.
     #[serde(default = "History::default_max_events")]
     pub max_events: u64,
+    /// The most megabytes the store's history takes, all its cells
+    /// together (events, and the older snapshots): older steps fold as
+    /// past `keep`, whatever the size of a call or a state.
+    #[serde(default = "History::default_max_mb")]
+    pub max_mb: u64,
 }
 
 impl History {
@@ -213,6 +218,10 @@ impl History {
         10_000_000
     }
 
+    fn default_max_mb() -> u64 {
+        256
+    }
+
     fn default_travel() -> bool {
         true
     }
@@ -220,7 +229,12 @@ impl History {
 
 impl Default for History {
     fn default() -> Self {
-        Self { keep: Self::default_keep(), travel: true, max_events: Self::default_max_events() }
+        Self {
+            keep: Self::default_keep(),
+            travel: true,
+            max_events: Self::default_max_events(),
+            max_mb: Self::default_max_mb(),
+        }
     }
 }
 
@@ -2369,6 +2383,9 @@ impl Config {
         }
         if c.history.max_events == 0 {
             return Err("aio.toml: [history] max_events must be at least 1".into());
+        }
+        if c.history.max_mb == 0 {
+            return Err("aio.toml: [history] max_mb must be at least 1".into());
         }
         if c.updates.keep < 2 {
             return Err("aio.toml: [updates] keep must be at least 2 (the running version and the one before)".into());
