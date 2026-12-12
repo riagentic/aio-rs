@@ -334,7 +334,9 @@ fn the_saved_shape_check_names_what_is_gone_before_a_release() {
     let d = tempfile::tempdir().unwrap();
     let file = d.path().join("saved-shape.json");
     aio::testing::saved_shape(&file).cell::<Room>().check();
+    aio::testing::saved_shape(&file).cell::<Worktop>().check();
     let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("\"worktop\""), "a second test on the same file adds its cells: {text}");
     assert!(text.contains("\"room\"") && text.contains("\"open\": \"number\""), "{text}");
     std::fs::write(&file, text.replace("\"open\"", "\"shut\"")).unwrap();
     let failed = std::panic::catch_unwind(|| aio::testing::saved_shape(&file).cell::<Room>().check());

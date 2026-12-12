@@ -15,7 +15,7 @@
 //! - **aio checks**, below: credentials in source and assets, credential-named
 //!   cell fields every client gets, impure methods (I/O, clock, randomness,
 //!   threads), hooks off a component's top level, rsx! markup without
-//!   accessible names, duplicate cell ids, cells no test names, `aio.toml`,
+//!   accessible names, duplicate cell ids, cells no test names, saved cells whose shape no test keeps, `aio.toml`,
 //!   `.env` files git would commit, a class two stylesheets define
 //!   differently, a timer or task made before `block_on` enters the runtime;
 //! - **built in** hints: a workaround for what aio-rs has since gained
@@ -497,6 +497,25 @@ fn across(f: &mut rust::Facts, report: &mut Report) {
         f.issues.push(
             Issue::new(Severity::Hint, "testing", format!("no test names cell `{}`", c.name), &c.file, c.line)
                 .fix("test its methods with Handle::<Cell>::open on a temp store, or aio::testing"),
+        );
+    }
+    if !f.tested.contains("saved_shape")
+        && let Some(c) = f.cells.iter().find(|c| c.persist)
+    {
+        f.issues.push(
+            Issue::new(
+                Severity::Hint,
+                "testing",
+                format!(
+                    "no test keeps the shape cell `{}` saves: a renamed field starts empty in the next release",
+                    c.name
+                ),
+                &c.file,
+                c.line,
+            )
+            .fix(
+                "one test for all saved cells: aio::testing::saved_shape(\"saved-shape.json\").cell::<Cell>().check()",
+            ),
         );
     }
     if !f.cells.is_empty() {

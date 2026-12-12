@@ -14,6 +14,8 @@ pub struct Cell {
     pub name: String,
     pub file: String,
     pub line: usize,
+    /// `#[cell(persist)]`: it says it is saved.
+    pub persist: bool,
 }
 
 /// What the files said, for the checks across files.
@@ -594,9 +596,10 @@ impl<'ast> Visit<'ast> for Writes {
 impl<'ast> Visit<'ast> for Checks<'_> {
     fn visit_item_struct(&mut self, s: &'ast syn::ItemStruct) {
         let Some(attr) = s.attrs.iter().find(|a| last_is(a.path(), "cell")) else { return };
-        let (mut id, mut visible) = (None, false);
+        let (mut id, mut visible, mut persist) = (None, false, false);
         if matches!(attr.meta, syn::Meta::List(_)) {
             _ = attr.parse_nested_meta(|m| {
+                persist |= m.path.is_ident("persist") && !m.input.peek(syn::Token![=]);
                 if m.path.is_ident("id") {
                     id = Some(m.value()?.parse::<syn::LitStr>()?.value());
                 } else if m.input.peek(syn::token::Paren) {
@@ -615,6 +618,7 @@ impl<'ast> Visit<'ast> for Checks<'_> {
             name: name.clone(),
             file: self.file.into(),
             line,
+            persist,
         });
         if visible {
             return; // `visible = f` decides what each viewer gets.

@@ -524,6 +524,9 @@ fn the_saved_shape_is_as_kept() {
 # fn main() {}
 ```
 
+`ax create` writes this test, and `ax lint` hints at an app with a saved
+cell that has none.
+
 - The first run writes `saved-shape.json` beside `Cargo.toml` (each cell's
   version, the shape of its default state, its methods): check it in. A
   new field or method updates it.

@@ -845,7 +845,19 @@ fn duplicate_cell_ids_and_untested_cells() {
     assert_eq!((dup.severity, dup.file.as_deref(), dup.line), (Severity::Error, Some("src/b.rs"), Some(2)));
     assert!(dup.message.contains("`Other` has the id `todo_list` of `TodoList` (src/a.rs:2)"), "{}", dup.message);
     let hints: Vec<_> = r.issues.iter().filter(|i| i.severity == Severity::Hint).map(|i| i.message.as_str()).collect();
-    assert_eq!(hints, ["no test names cell `Lone`"]);
+    assert_eq!(
+        hints,
+        [
+            "no test names cell `Lone`",
+            "no test keeps the shape cell `Lone` saves: a renamed field starts empty in the next release"
+        ]
+    );
+    std::fs::write(
+        d.path().join("tests/shape.rs"),
+        "#[test]\nfn s() { aio::testing::saved_shape(\"s.json\").cell::<Lone>().check(); }\n",
+    )
+    .unwrap();
+    assert!(lint(d.path()).issues.iter().all(|i| i.severity != Severity::Hint), "both said by the one test");
     assert_eq!((r.cells, r.tests), (3, 1));
 }
 

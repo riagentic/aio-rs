@@ -641,6 +641,31 @@ fn agents(n: &New, ui: bool) -> String {
     )
 }
 
+/// Template `template`'s library with the test that keeps the shape its
+/// saved cell has (`saved-shape.json`, made by the first `ax test`), in its
+/// tests module, the file's last item (pure).
+fn with_shape_test(lib: &str, template: &str) -> String {
+    let cell = match template {
+        "app" | "server-app" => "Counter",
+        "todo" => "Todos",
+        "cli" => "Notes",
+        "service" => "Board",
+        _ => return lib.into(),
+    };
+    let tests = lib.trim_end().strip_suffix('}').expect("a template ends with its tests module");
+    format!(
+        r#"{tests}
+    /// A field renamed or removed by mistake fails here, not in a release:
+    /// the file is the shape the last one saved (check it in).
+    #[test]
+    fn the_saved_shape_is_as_kept() {{
+        aio::testing::saved_shape("saved-shape.json").cell::<{cell}>().check();
+    }}
+}}
+"#
+    )
+}
+
 /// The files of app `n`, as (path, text) (pure).
 pub fn files(n: &New) -> Result<Vec<(String, String)>, String> {
     let (name, template, id) = (n.name, n.template, n.id);
@@ -866,7 +891,7 @@ network = [{network}]            # hosts aio may reach besides this machine: "ap
     Ok([
         ("Cargo.toml".into(), root),
         ("aio.toml".into(), toml),
-        ("src/lib.rs".into(), lib.into()),
+        ("src/lib.rs".into(), with_shape_test(lib, template)),
         ("app/Cargo.toml".into(), launcher),
         ("app/src/main.rs".into(), main.into()),
         (".cargo/config.toml".into(), CARGO_CONFIG.into()),
@@ -1603,14 +1628,21 @@ mod tests {
         assert_eq!(json["next"][1], "cargo run -q -p notes-app -- add milk", "a tool runs once, then out");
         assert!(json["files"].as_array().unwrap().iter().any(|f| f == "app/Cargo.toml"), "{json}");
         let lib = std::fs::read_to_string(d.path().join("notes/src/lib.rs")).unwrap();
-        assert_eq!(lib, CLI_LIB);
+        assert_eq!(lib, with_shape_test(CLI_LIB, "cli"));
         let mine = d.path().join("notes/src/lib.rs");
         std::fs::write(&mine, "// mine").unwrap();
         let again = run(d.path(), &New::of("notes"), (&target, &installed), false);
         assert!(again.err().unwrap().contains("--force"));
         assert_eq!(std::fs::read_to_string(&mine).unwrap(), "// mine", "nothing written over");
         run(d.path(), &New::of("notes"), (&target, &installed), true).unwrap();
-        assert_eq!(std::fs::read_to_string(&mine).unwrap(), APP_LIB);
+        assert_eq!(std::fs::read_to_string(&mine).unwrap(), with_shape_test(APP_LIB, "app"));
+        for (t, lib) in [("app", APP_LIB), ("todo", TODO_LIB), ("service", SERVICE_LIB), ("server-app", SERVER_APP_LIB)]
+        {
+            let made = with_shape_test(lib, t);
+            let file = syn::parse_file(&made).unwrap_or_else(|e| panic!("{t}: {e}"));
+            let syn::Item::Mod(tests) = file.items.last().unwrap() else { panic!("{t}: its tests module is last") };
+            assert!(tests.ident == "tests" && made.contains("saved_shape("), "{t}");
+        }
         let elsewhere = d.path().join("elsewhere");
         std::fs::create_dir_all(&elsewhere).unwrap();
         let e = run(&elsewhere, &cli("notes"), (&target, &installed), false).err().unwrap();

@@ -360,8 +360,8 @@ version may break things.
   cell, on its defaults. The store is backed up first to
   `backups/<id>-<time>.aio-backup`, so the data is moved, never deleted;
   `ax restore` puts it back. The app must be closed.
-
-- `aio::testing::saved_shape("saved-shape.json").cell::<T>().check()`: a
+- `aio::testing::saved_shape("saved-shape.json").cell::<T>().check()`
+  (written by `ax create`, hinted at by `ax lint`): a
   test that compares the cells' declared shape (fields, methods, version)
   with the last one kept in the repo and fails on a field or method that
   is gone, or a field of another type, without a version bump: where a

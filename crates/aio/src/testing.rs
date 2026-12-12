@@ -319,7 +319,10 @@ impl SavedShape {
             self.file.display(),
             drift.join("\n  ")
         );
-        let text = format!("{:#}\n", Value::Object(self.now));
+        // Cells another test checks against the same file keep their entries.
+        let mut all = old.as_object().cloned().unwrap_or_default();
+        all.extend(self.now);
+        let text = format!("{:#}\n", Value::Object(all));
         if std::fs::read_to_string(&self.file).ok().as_deref() != Some(&text) {
             std::fs::write(&self.file, text).unwrap_or_else(|e| panic!("{}: {e}", self.file.display()));
         }
