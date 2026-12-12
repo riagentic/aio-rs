@@ -11,6 +11,8 @@ cells (held resources, deferred content, sizes). Everything here is in
 |---|---|---|
 | a chart, a heat map, a 2-D drawing | `Chart`, `Heatmap`, `Canvas` (feature `draw`, [drawing](drawing.md)): no JS | |
 | a JS library or React component in a view | `WebIsland` + `Island::js` / `Island::react` | `island()`, `reactIsland()` |
+| a stream into an island (ticks, frames, samples) | `IslandPort`: `port.send(&v)`, `port.send_bytes(&b)` → its `on(data)` | |
+| an island's state and methods for `ax` and tests | its handle's `state()` and `call(method, args)` | |
 | the island reading and calling the app's cells | the JS client (`useCell`, `useCall`; [JS client](../clients/js.md)) | `aio/state-core`, `useAio` |
 | the same, for code the app doesn't vouch for | `Island::js(..).sandboxed()` | |
 | someone else's site in a view | `Browser { src }` | `<Browser>` |
@@ -73,7 +75,7 @@ fn Counter() -> View {
 # fn main() {
 let mut ui = aio::testing::TestUi::new(Counter);
 ui.until_text("counter", "n=0");
-ui.eval("document.querySelector('[data-t=counter] button').click()");
+ui.click("counter/css=button"); // the island's own DOM, by a CSS path inside its box
 ui.until_text("n", "2");
 ui.until_text("counter", "n=2");
 # }
@@ -84,7 +86,7 @@ ui.until_text("counter", "n=2");
 `Island::js(src)`: `src` is the body of a function that returns `mount`:
 
 ```text
-mount(el, props, emit) -> { update(props), unmount() }   (both optional)
+mount(el, props, emit) -> { update(props), on(data), state(), call(method, args), unmount() }   (each optional)
                        -> unmount                       (a function: unmount only)
 ```
 
@@ -99,6 +101,9 @@ mount(el, props, emit) -> { update(props), unmount() }   (both optional)
   by a cell (a ticker, a cursor, a game's state) costs a JSON parse per
   change. With no `update`, the box is unmounted and mounted again with
   the new props. A new `island` value remounts.
+- `on(data)` takes what the view sends on the box's port, `state()` and
+  `call(method, args)` are what `ax` and a test read and call
+  ([a stream in](#a-stream-in-islandport), [state and methods](#state-and-methods-for-ax-and-tests)).
 - The box leaving the view calls `unmount`.
 - `loading` shows until `mount` returned. A script that throws on load, or
   a `mount` that throws, leaves `loading` in place and says which one
@@ -114,6 +119,102 @@ mount(el, props, emit) -> { update(props), unmount() }   (both optional)
   `//# sourceMappingURL` (esbuild `--sourcemap=inline`) stays in it, so
   DevTools shows its sources; aio's wrapper shifts the columns of the
   bundle's first line only.
+
+### A stream in: `IslandPort`
+
+Props are the island's inputs: a change sends them all and calls
+`update`. A stream (a game's ticks, audio samples, a socket's frames) is
+not a prop. Send it on a port: each message goes once, as it is, to the
+handle's `on(data)`; nothing is kept, resent or compared, and `update`
+is not called.
+
+```rust,no_run
+use aio::kit::{Island, WebIsland, use_island_port};
+use aio::ui::prelude::*;
+
+const METER: Island = Island::js(
+    "return (el) => {
+       let n = 0, sum = 0;
+       return {
+         // A JSON value as sent, or a Uint8Array for send_bytes.
+         on: (d) => { n++; sum += d instanceof Uint8Array ? d.length : d.level; el.textContent = n + ' / ' + sum; },
+       };
+     };",
+);
+
+#[component]
+fn Meter() -> View {
+    let port = use_island_port();
+    let (tick, frame) = (port.clone(), port.clone());
+    rsx! {
+        WebIsland::<(), ()> { island: METER, props: (), port: port, "data-t": "meter" }
+        button { "data-t": "tick", onclick: move |_| tick.send(&aio::serde_json::json!({ "level": 3 })), "Tick" }
+        button { "data-t": "frame", onclick: move |_| frame.send_bytes(&[0u8; 64]), "Frame" }
+    }
+}
+
+# fn main() {
+let mut ui = aio::testing::TestUi::new(Meter);
+ui.click("tick");
+ui.until_text("meter", "1 / 3");
+ui.click("frame");
+ui.until_text("meter", "2 / 67");
+# }
+```
+
+- `use_island_port()` makes the port, `port: port` gives it to one
+  `WebIsland` (the same port while the box lives), and any handler,
+  effect or task of the view sends on a clone of it.
+- `port.send(&v)`: `v` as JSON; `on` gets the parsed value.
+  `port.send_bytes(&b)`: the bytes as they are; `on` gets a `Uint8Array`
+  of its own (no JSON, no base64).
+- Messages arrive in the order sent. What is sent before the island
+  mounted waits for it. An island that failed to load, or left the view,
+  takes nothing.
+- An island with no `on` says so once in the app's log; an `on` that
+  throws is logged (`[island] on() threw: …`) and the next message still
+  comes.
+- A sandboxed island gets the same messages, copied into its frame.
+- The data comes from where the view gets it: a cell's part, a
+  `resource`, a task reading a channel. A port only carries it into the
+  page.
+
+### State and methods for `ax` and tests
+
+What lives in an island (a wasm world, an editor's document) is not in a
+cell, so `ax state` can't read it. The island says it itself: its handle
+may have `state()`, a read-only JSON value, and `call(method, args)`,
+which may return a promise.
+
+```text
+return (el, props, emit) => {
+  const world = makeWorld(props);
+  return {
+    state: () => ({ tick: world.tick, units: world.units.length }),
+    call: (method, args) => {
+      if (method === "retune") return world.retune(args[0]);
+      throw new Error("no method " + method);
+    },
+  };
+};
+```
+
+- A test reads and calls it by the box's name:
+  `ui.island_state("game")["tick"]`, `ui.island_call("game", "retune",
+  &[json!({ "speed": 2 })])`. The path may name anything inside the box.
+- `ax` reaches the same two through the page reader it shares with
+  `TestUi` (`aio::ui::SURFACE_JS`, op `island`: `{ path }` reads `state()`,
+  `{ path, method, args }` calls): `ax state <app> island:game tick`,
+  `ax call <app> island:game retune '{"speed":2}'`, `ax expect <app>
+  island:game tick gte 100 --wait 10`
+  ([ax](../clients/ax.md#ax-state)).
+- The value is copied as JSON on its way out: what JSON can't hold is
+  dropped. An island with no `state()` or `call` is refused, saying so; a
+  throw is the caller's error.
+- It is a read of now: an island has no event log, so there is nothing
+  for `ax events` to show. Keep what must be logged, replayed or synced
+  in a cell.
+- A sandboxed island exposes neither: nothing outside its frame can ask.
 
 ### React components
 
@@ -547,9 +648,6 @@ once when a kit control renders on a page that doesn't style the kit.
 
 - An island whose library fetches from a CDN: the page's policy blocks it.
   Bundle it.
-- Rebuilding a big props value on every commit: a changed value calls
-  `update` each time. Derive props from `part(..)` so they change only
-  when the data does.
 - `Island::js` for a library fed what a stranger typed (Markdown, HTML):
   sandbox it, or use the kit's `Markdown`.
 - `Portal` without a `PortalHost`: the content stays in place, inside the
@@ -560,6 +658,6 @@ once when a kit control renders on a page that doesn't style the kit.
 ## API
 
 `cargo doc -p aio-rs --no-deps --all-features --open`: `aio::kit::WebIsland`,
-`Island`, `Browser`, `Guest`, `GuestInput`, `GuestEvent`, `HostKey`, `Go`,
+`Island`, `IslandPort`, `use_island_port`, `Browser`, `Guest`, `GuestInput`, `GuestEvent`, `HostKey`, `Go`,
 `go`, `Portal`, `PortalHost`, `Defer`, `Trigger`, `use_held`, `aio::held`;
 `cargo doc -p aio-rs-shell --no-deps --open`: `Window`, `Web`, `guest`.

@@ -504,6 +504,29 @@
     out({ t: "event", v: arg.v });
     return { ok: null };
   }
+  // What the island at `path` says of itself (its handle's `state()`), or
+  // one of its methods called (`call(method, args)`, a promise awaited):
+  // `ax` and TestUi read and drive what lives in an island through these.
+  if (op === "island") {
+    const el = find(arg.path);
+    if (!el) return missing(arg.path);
+    const box = el.closest && el.closest("[data-aio-island]"), I = window.__aioIslands;
+    const h = box && I && I.live[box.getAttribute("data-aio-island")];
+    if (!h) return { error: `data-t="${arg.path}" is in no mounted island` };
+    const fn = arg.method === undefined ? "state" : "call";
+    if (typeof h[fn] !== "function") {
+      return { error: `the island at data-t="${arg.path}" has no ${fn === "state" ? "state()" : "call(method, args)"}: its mount returns none` };
+    }
+    // As JSON carries it: what the caller gets is a copy.
+    const plain = (v) => ({ ok: v === undefined ? null : JSON.parse(JSON.stringify(v)) });
+    const threw = (e) => ({ error: `the island at data-t="${arg.path}" threw in ${fn}: ${(e && e.message) || e}` });
+    try {
+      const r = fn === "state" ? h.state() : h.call(arg.method, arg.args || []);
+      return r && typeof r.then === "function" ? r.then(plain, threw) : plain(r);
+    } catch (e) {
+      return threw(e);
+    }
+  }
   // The window: nothing focused, so a key goes to the document.
   if (op === "focus" && arg.path === "window") {
     if (document.activeElement) document.activeElement.blur();

@@ -878,6 +878,23 @@ impl TestUi {
         self.settle();
     }
 
+    /// What island `t` (a `WebIsland`, or what is inside one) says of
+    /// itself: its handle's `state()`, as JSON. An island with none fails
+    /// the test, saying so. Its DOM is the page's: `ui.text("chart/css=.legend")`.
+    #[track_caller]
+    pub fn island_state(&self, t: &str) -> Value {
+        self.must("island", json!({ "path": t }))
+    }
+
+    /// Call `method` of island `t` with `args` (its handle's
+    /// `call(method, args)`; a promise is awaited), then settle: its answer, as JSON.
+    #[track_caller]
+    pub fn island_call(&mut self, t: &str, method: &str, args: &[Value]) -> Value {
+        let v = self.must("island", json!({ "path": t, "method": method, "args": args }));
+        self.settle();
+        v
+    }
+
     /// Global `g`'s value, read in the app's root scope (`ui.read(&DIALOG)`).
     #[track_caller]
     pub fn read<T: Clone + 'static>(&self, g: &'static crate::ui::Global<T>) -> T {

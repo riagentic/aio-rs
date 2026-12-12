@@ -16,6 +16,9 @@
 //! A stream goes in by an [`IslandPort`], not by props: `port.send(&v)`
 //! and `port.send_bytes(&b)` reach the handle's `on(data)` (the JSON value,
 //! or a `Uint8Array`), one message each, nothing resent or compared.
+//! What lives in the island is read and called by its handle's `state()`
+//! and `call(method, args)`: `ax state <app> island:<path>`, and
+//! [`TestUi::island_state`](crate::testing::TestUi::island_state) in a test.
 //!
 //! **Trust.** An island's script runs in the page itself: it shares the
 //! page's DOM and its wire to the app, so it acts with the app's rights

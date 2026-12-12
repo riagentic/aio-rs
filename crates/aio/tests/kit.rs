@@ -2840,6 +2840,23 @@ fn a_port_hands_an_island_messages_and_bytes_and_never_touches_its_props() {
     assert!(ui.failures().is_empty());
 }
 
+#[test]
+fn an_islands_state_and_methods_are_read_and_called_by_its_handle() {
+    use aio::serde_json::json;
+    let mut ui = TestUi::new(fed);
+    ui.until_text("feed/css=.tally", "1:1:0");
+    assert_eq!(ui.island_state("feed"), json!({ "n": 1, "sum": 1 }));
+    assert_eq!(ui.island_call("feed", "reset", &[]), json!("done"));
+    assert_eq!(ui.island_state("feed/css=.tally"), json!({ "n": 0, "sum": 0 }), "from inside it too");
+    assert_eq!(ui.island_call("feed", "later", &[json!(21)]), json!(42), "a promise is awaited");
+    let why = aio::testing::fails(|| _ = ui.island_call("feed", "nope", &[]));
+    assert!(why.contains("threw in call: no method nope"), "{why}");
+    let mut ui = TestUi::new(island);
+    ui.until_text("chart", "1,2");
+    let why = aio::testing::fails(|| _ = ui.island_state("chart"));
+    assert!(why.contains("has no state(): its mount returns none"), "{why}");
+}
+
 /// A version 2 code of "https://example.org/r/42", as python-qrcode drew it.
 const CODE: [&str; 25] = [
     "#######.##.###....#######",

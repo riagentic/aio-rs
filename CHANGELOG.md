@@ -16,6 +16,10 @@ version may break things.
   in order: a message costs its own bytes on the wire and no `update`.
   Sandboxed islands get them too. `air::Eval::send_bytes` carries the
   bytes (a new edit, 19, in air's page).
+- An island's handle may have `state()` and `call(method, args)`: what
+  `ax` and a test read and call of what lives in the island.
+  `TestUi::island_state(t)` and `TestUi::island_call(t, method, &args)`
+  reach them; the page reader has them as op `island`.
 
 ### Changed
 

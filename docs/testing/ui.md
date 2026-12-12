@@ -233,6 +233,7 @@ DevTools protocol, so the page's own rules apply. Then it settles.
 | `run(\|\| ..)` | runs code in the app's root scope (an `act!`, a global write), then settles |
 | `eval(js)` | runs JavaScript in the page, returns its value, then settles |
 | `emit(t, &event)` | hands `event` to island `t`'s `onevent` as if its script emitted it: what the test page can't make, such as a `Browser`'s `GuestEvent` (the page has no `<webview>`) |
+| `island_call(t, method, &[args])` | calls a method of island `t` (its handle's `call(method, args)`, a promise awaited), returns its answer, then settles ([islands](../ui/islands.md#state-and-methods-for-ax-and-tests)) |
 
 What a person can't do, a test can't either. Each of these fails,
 saying why:
@@ -333,6 +334,14 @@ assert_eq!(ui.text("hello"), "Hello Ada");
 | `surface_tree()` | the surface as a tree of components (aio's `UISurfaceNode`): each one's name, key, path (`app/List/Row[42]`), the elements it drew itself and its text |
 | `components()` | the mounted components: name, key, body runs (`renders`) and the updates its holes made |
 | `read(&GLOBAL)` | a `Global`'s value in the app's root scope |
+| `island_state(t)` | what island `t` says of itself (its handle's `state()`), as JSON |
+
+An island's elements are the page's: read them by a path inside its box,
+`ui.text("chart/css=.legend")`, `ui.click("editor/css=button.bold")`,
+`ui.count("[data-t=chart] svg path")`. No `eval` is needed. What an
+island keeps outside the DOM (a wasm world, a canvas scene) is its
+`state()`. A sandboxed island's frame is closed to the page, and so to a
+test: test it through its props and events.
 
 A `surface()` line is `role "name" [handle] state`, indented by depth:
 
