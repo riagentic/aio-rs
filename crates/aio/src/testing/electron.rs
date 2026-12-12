@@ -11,9 +11,9 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// How long the browser may take to start, or to answer one call (a cold
 /// start on a loaded machine): `AIO_TEST_TIMEOUT` seconds, else 30.
@@ -27,15 +27,34 @@ fn wait() -> Duration {
 
 /// How many test pages this machine's tests may have open at once:
 /// `AIO_TEST_JOBS` (`ax test --jobs`), else the CPUs free as the first
-/// opens. A page draws on the CPU (WebGL too): more at once than there is
+/// opens, at least a quarter of this process's ([`floor`]; `again`: looked
+/// at anew, for a test that waits: a machine that went quiet allows more).
+/// A page draws on the CPU (WebGL too): more at once than there is
 /// CPU for left each waiting past [`wait`] for a frame (an app's 3D
 /// pages at a load of 90 on 32 cores: 6 of 14 tests failed, none one at a time).
-fn jobs() -> usize {
-    static JOBS: OnceLock<usize> = OnceLock::new();
-    *JOBS.get_or_init(|| {
-        let asked = std::env::var("AIO_TEST_JOBS").ok().and_then(|s| s.trim().parse().ok()).filter(|n| *n > 0);
-        asked.unwrap_or_else(super::free_cpus)
-    })
+fn jobs(again: bool) -> usize {
+    static ASKED: OnceLock<Option<usize>> = OnceLock::new();
+    static FREE: AtomicUsize = AtomicUsize::new(0);
+    let asked = || std::env::var("AIO_TEST_JOBS").ok().and_then(|s| s.trim().parse().ok()).filter(|n| *n > 0);
+    if let Some(n) = *ASKED.get_or_init(asked) {
+        return n;
+    }
+    if again || FREE.load(Ordering::SeqCst) == 0 {
+        FREE.fetch_max(floor(super::free_cpus(), cpus()), Ordering::SeqCst);
+    }
+    FREE.load(Ordering::SeqCst)
+}
+
+/// This process's CPUs.
+fn cpus() -> usize {
+    std::thread::available_parallelism().map_or(1, |n| n.get())
+}
+
+/// The pages at once with `free` of `cpus` idle (pure): a busy machine
+/// still shares its CPUs out, so a quarter of them is no overload, where
+/// one page at a time made a whole suite crawl.
+fn floor(free: usize, cpus: usize) -> usize {
+    free.max(cpus / 4).max(1)
 }
 
 /// The pages this process has open now.
@@ -43,23 +62,39 @@ static OPEN: AtomicU64 = AtomicU64::new(0);
 
 thread_local!(static TURNS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
 
+/// The turns this process holds, and its tests waiting for one.
+static HELD: AtomicUsize = AtomicUsize::new(0);
+static WAITING: AtomicUsize = AtomicUsize::new(0);
+
+/// A wait for a turn is told after this long, then every [`AGAIN`].
+const SAY: Duration = Duration::from_secs(3);
+const AGAIN: Duration = Duration::from_secs(30);
+
 /// A turn to have pages open: one of [`jobs`] lock files that every test
 /// process of this machine shares (in the temp dir), held until dropped (a
 /// process that dies lets go of its own). A test's second page shares its
-/// first's turn: one test never waits for itself.
+/// first's turn, on a thread it started too: one test never waits for itself.
 struct Turn {
-    _held: Option<std::fs::File>,
+    held: Option<std::fs::File>,
 }
 
 impl Turn {
     fn take() -> Self {
-        Self::take_in(&std::env::temp_dir().join("aio-test-turns"), jobs())
+        Self::take_in(&std::env::temp_dir().join("aio-test-turns"), &jobs, SAY, &mut std::io::stderr())
     }
 
-    fn take_in(dir: &std::path::Path, jobs: usize) -> Self {
-        if TURNS.replace(TURNS.get() + 1) > 0 {
-            return Self { _held: None };
+    /// `jobs(again)`: how many turns there are; a wait longer than `say` is
+    /// told to `to` (the real stderr: the test harness keeps a test's own
+    /// output until it ends, which a test that waits doesn't).
+    fn take_in(dir: &std::path::Path, jobs: &dyn Fn(bool) -> usize, say: Duration, to: &mut dyn Write) -> Self {
+        // A thread with no name is one a test started (the harness names
+        // its own by their test): it goes on with the turn its process has.
+        let shares = || std::thread::current().name().is_none() && HELD.load(Ordering::SeqCst) > 0;
+        if TURNS.replace(TURNS.get() + 1) > 0 || shares() {
+            return Self { held: None };
         }
+        let since = Instant::now();
+        WAITING.fetch_add(1, Ordering::SeqCst);
         // One thread of this process looks at a time; the rest wait here
         // for their turn to look, using no CPU.
         static LOOKING: Mutex<()> = Mutex::new(());
@@ -68,29 +103,87 @@ impl Turn {
         let open = |i: usize| {
             std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(i.to_string()))
         };
-        loop {
-            for i in 0..jobs {
+        let (mut allowed, mut next) = (jobs(false), say.max(since.elapsed()));
+        let held = 'turn: loop {
+            if shares() {
+                break None;
+            }
+            // From the last down: a process that allows itself fewer (it
+            // started on a busier machine) looks only at the first ones.
+            for i in (0..allowed).rev() {
                 match open(i) {
-                    Ok(f) if f.try_lock().is_ok() => return Self { _held: Some(f) },
+                    Ok(mut f) if f.try_lock().is_ok() => {
+                        // Whose it is, for who waits.
+                        _ = f.set_len(0).and_then(|_| f.write_all(me().as_bytes()));
+                        break 'turn Some(f);
+                    }
                     // No lock file to be had (a read-only temp dir): no turns.
-                    Err(_) => return Self { _held: None },
+                    Err(_) => break 'turn None,
                     Ok(_) => {}
                 }
             }
+            if since.elapsed() >= next {
+                allowed = allowed.max(jobs(true));
+                // A name left by one that is gone: an older aio-rs's test holds it, which says none.
+                let there = |b: &String| {
+                    let pid = b.rsplit_once("(pid ").and_then(|(_, p)| p.trim_end_matches(')').parse().ok());
+                    pid.is_some_and(|p| crate::lifecycle::started(p).is_some())
+                };
+                let by = (0..allowed).map(|i| std::fs::read_to_string(dir.join(i.to_string())).unwrap_or_default());
+                let by = by.map(|b| if there(&b) { b } else { "other tests".into() }).collect();
+                let test = std::thread::current().name().unwrap_or("a test").to_string();
+                let behind = WAITING.load(Ordering::SeqCst) - 1;
+                _ = writeln!(to, "{}", waits(&test, since.elapsed(), allowed, by, behind, &busy()));
+                next = since.elapsed() + AGAIN;
+            }
             std::thread::sleep(Duration::from_millis(20));
-        }
+        };
+        WAITING.fetch_sub(1, Ordering::SeqCst);
+        HELD.fetch_add(usize::from(held.is_some()), Ordering::SeqCst);
+        Self { held }
     }
 }
 
 impl Drop for Turn {
     fn drop(&mut self) {
         TURNS.set(TURNS.get().saturating_sub(1));
+        HELD.fetch_sub(usize::from(self.held.is_some()), Ordering::SeqCst);
     }
 }
 
+/// This test binary, as a turn it holds names it.
+fn me() -> String {
+    let exe = std::env::current_exe().ok().and_then(|e| e.file_stem().map(|s| s.to_string_lossy().into_owned()));
+    format!("{} (pid {})", exe.unwrap_or_else(|| "a test binary".into()), std::process::id())
+}
+
+/// What a test waiting for a turn says (pure): `by`, who holds each.
+fn waits(test: &str, waited: Duration, jobs: usize, mut by: Vec<String>, behind: usize, busy: &str) -> String {
+    let mine = by.iter().all(|b| *b == me());
+    by.sort();
+    by.dedup();
+    let mut by: Vec<&str> = by.iter().map(|b| if *b == me() { "this test binary" } else { b.as_str() }).collect();
+    by.sort();
+    let own = match mine && behind == 0 {
+        true => "; a test whose own named thread opens a second TestUi waits for itself: leave that thread unnamed",
+        false => "",
+    };
+    format!(
+        "[TestUi] {test} has waited {}s for its turn: this machine's tests may have {jobs} pages open at once, and {} has them \
+         ({behind} more tests of this binary wait too{busy}); more at once: ax test --jobs {n}, or AIO_TEST_JOBS={n}{own}",
+        waited.as_secs(),
+        by.join(", "),
+        n = jobs * 2
+    )
+}
+
+/// How busy the machine is, where it can be told.
+fn busy() -> String {
+    super::load().map_or(String::new(), |l| format!(", load {l:.0} on {} CPUs", cpus()))
+}
+
 /// Why a call may have gone unanswered, and what to do (pure).
-fn unanswered(wait: Duration, open: u64, jobs: usize, load: Option<f64>, cpus: usize) -> String {
-    let load = load.map_or(String::new(), |l| format!(", load {l:.0} on {cpus} CPUs"));
+fn unanswered(wait: Duration, open: u64, jobs: usize, load: &str) -> String {
     format!(
         "the test browser did not answer in {wait:?} ({open} pages of this test binary open at once, {jobs} allowed on this machine{load}): \
          fewer at once (ax test --jobs 1, or AIO_TEST_JOBS=1) or a longer wait (AIO_TEST_TIMEOUT=60, in seconds)"
@@ -728,8 +821,7 @@ impl Browser {
         }
         from.recv_timeout(wait()).unwrap_or_else(|_| {
             lock(&self.asks).remove(&id);
-            let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
-            let why = unanswered(wait(), OPEN.load(Ordering::Relaxed), jobs(), super::load(), cpus);
+            let why = unanswered(wait(), OPEN.load(Ordering::Relaxed), jobs(false), &busy());
             Err(format!("{why}: {m}"))
         })
     }
@@ -877,32 +969,66 @@ mod tests {
     #[test]
     fn a_page_waits_for_a_turn_but_never_for_its_own_test() {
         let dir = tempfile::tempdir().unwrap();
-        let first = Turn::take_in(dir.path(), 1);
-        assert!(first._held.is_some());
-        let second = Turn::take_in(dir.path(), 1);
-        assert!(second._held.is_none(), "the same test's: shared");
-        let took = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let (t, d) = (took.clone(), dir.path().to_path_buf());
-        let other = std::thread::spawn(move || {
-            let turn = Turn::take_in(&d, 1);
-            t.store(true, Ordering::SeqCst);
-            turn._held.is_some()
+        let take = |d: &std::path::Path| Turn::take_in(d, &|_| 1, SAY, &mut std::io::sink());
+        let first = take(dir.path());
+        assert!(first.held.is_some());
+        let second = take(dir.path());
+        assert!(second.held.is_none(), "the same test's: shared");
+        // A thread the test starts: its own too, or the test that joins it
+        // waits for itself for good.
+        let d = dir.path().to_path_buf();
+        assert!(std::thread::spawn(move || take(&d).held.is_none()).join().unwrap(), "the test's thread: shared");
+        // Another test (the harness names its thread) waits, and says so.
+        let (said, hears) = mpsc::channel();
+        struct Say(mpsc::Sender<String>);
+        impl Write for Say {
+            fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+                _ = self.0.send(String::from_utf8_lossy(b).into());
+                Ok(b.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let d = dir.path().to_path_buf();
+        let other = std::thread::Builder::new().name("tests::other".into()).spawn(move || {
+            Turn::take_in(&d, &|_| 1, Duration::from_millis(50), &mut Say(said)).held.is_some()
         });
-        std::thread::sleep(Duration::from_millis(200));
-        assert!(!took.load(Ordering::SeqCst), "another test waits while the only turn is taken");
+        let heard = hears.recv_timeout(Duration::from_secs(20)).expect("a test that waits says so");
+        assert!(heard.contains("[TestUi] tests::other has waited"), "{heard}");
+        assert!(!other.as_ref().unwrap().is_finished(), "another test waits while the only turn is taken");
         drop((second, first));
-        assert!(other.join().unwrap(), "and takes it once it is let go");
+        assert!(other.unwrap().join().unwrap(), "and takes it once it is let go");
+    }
+
+    #[test]
+    fn a_wait_for_a_turn_says_who_has_them_how_many_wait_and_what_to_do() {
+        let by = vec![me(), "kit-1 (pid 7)".to_string(), me()];
+        let said = waits("tests::a", Duration::from_secs(4), 3, by, 5, ", load 77 on 32 CPUs");
+        assert_eq!(
+            said,
+            "[TestUi] tests::a has waited 4s for its turn: this machine's tests may have 3 pages open at once, and \
+             kit-1 (pid 7), this test binary has them (5 more tests of this binary wait too, load 77 on 32 CPUs); more at once: \
+             ax test --jobs 6, or AIO_TEST_JOBS=6"
+        );
+        let own = waits("tests::a", Duration::from_secs(4), 1, vec![me()], 0, "");
+        assert!(own.contains("waits for itself"), "{own}");
+    }
+
+    #[test]
+    fn a_busy_machine_still_draws_a_quarter_of_its_cpus_pages_at_once() {
+        assert_eq!((floor(1, 32), floor(20, 32), floor(1, 8), floor(1, 2)), (8, 20, 2, 1));
     }
 
     #[test]
     fn an_unanswered_call_says_how_busy_the_machine_was_and_what_to_do() {
-        let why = unanswered(Duration::from_secs(30), 6, 6, Some(77.4), 32);
+        let why = unanswered(Duration::from_secs(30), 6, 6, ", load 77 on 32 CPUs");
         assert_eq!(
             why,
             "the test browser did not answer in 30s (6 pages of this test binary open at once, 6 allowed on this machine, load 77 on 32 CPUs): \
              fewer at once (ax test --jobs 1, or AIO_TEST_JOBS=1) or a longer wait (AIO_TEST_TIMEOUT=60, in seconds)"
         );
-        assert!(!unanswered(Duration::from_secs(5), 1, 1, None, 4).contains("load"));
+        assert!(!unanswered(Duration::from_secs(5), 1, 1, "").contains("load"));
     }
 
     #[test]

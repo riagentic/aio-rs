@@ -429,6 +429,13 @@ version may break things.
   with nothing in the store: one changed a moment ago, or one that is
   never saved. And `ax state notes` in the folder of `notes` was read as
   a cell of that name; it is the app, unless it has such a cell.
+- A UI test that waits for its turn to open a page (the pages open at once
+  are limited machine-wide) says so after 3 s: who has them open, how many
+  tests wait, the load, the setting (`AIO_TEST_JOBS`). On a loaded machine
+  a whole suite waited for minutes without a word, one page at a time; now
+  a quarter of the CPUs are always allowed, and more as the machine frees up.
+- A test that opens a second `TestUi` on a thread it started no longer
+  waits for itself for good where one page at a time is allowed.
 - A `for` row whose item changed under the person's hands (a click that
   selects it, a key typed into its field) was removed and inserted
   again, so it lost focus: a list's `onkeydown` missed the next key, and

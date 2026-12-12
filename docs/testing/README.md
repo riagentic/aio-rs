@@ -86,9 +86,13 @@ cargo test -p notes --lib          # plain cargo works too
   tests: ~0.7 s, ~1.6 s with a browser of their own; `AIO_TEST_WARM=0`
   starts one per test binary). A page draws on the CPU (WebGL
   too), so the pages open at once on the machine, across test binaries
-  and runs, are as many as there were CPUs free when the first opened
-  (or `ax test`'s `--jobs`, `AIO_TEST_JOBS`): more at once than there is
-  CPU for left each waiting for a frame. A call the browser doesn't
+  and runs, are as many as there were CPUs free when the first opened,
+  at least a quarter of the CPUs (or `ax test`'s `--jobs`,
+  `AIO_TEST_JOBS`): more at once than there is CPU for left each waiting
+  for a frame. A test that waits longer than 3 s for its turn says so on
+  stderr, captured output or not: who has the pages open, how many tests
+  wait behind it, the machine's load and the setting. The wait counts
+  against no timeout of the test. A call the browser doesn't
   answer in 30 s fails, saying how busy the machine was;
   `AIO_TEST_TIMEOUT=60` waits longer.
 - Where tests go: a cell's tests in a `#[cfg(test)] mod tests` beside it
