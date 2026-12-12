@@ -1312,3 +1312,51 @@ fn a_click_reaches_a_fixed_dialog_whatever_overflow_the_boxes_around_it_cut() {
     let why = fails(|| ui.click("cut"));
     assert!(why.contains("is cut off from view"), "its positioned ancestor still cuts an absolute box: {why}");
 }
+
+#[derive(Clone, PartialEq)]
+struct Line {
+    id: u32,
+    text: String,
+    on: bool,
+}
+
+/// Rows keyed by id whose item changes under the person's hands: a click
+/// selects the row, typing edits its text.
+fn lines() -> View {
+    let line = |id| Line { id, text: String::new(), on: false };
+    let lines = signal(|| vec![line(1), line(2)]);
+    let heard = signal(String::new);
+    rsx! {
+        ul { "data-t": "list", onkeydown: move |e| heard.set(e.key().to_string()),
+            for l in lines.get() {
+                li { key: "{l.id}", tabindex: "0", "data-t": "row{l.id}", class: if l.on { "on" } else { "" },
+                    onkeydown: |_| {},
+                    onclick: move |_| lines.write().iter_mut().for_each(|x| x.on = x.id == l.id),
+                    input { "data-t": "edit{l.id}", "aria-label": "Line {l.id}", value: "{l.text}",
+                        onclick: move |e| e.stop_propagation(),
+                        oninput: move |e| {
+                            let v = e.value();
+                            lines.write().iter_mut().filter(|x| x.id == l.id).for_each(|x| x.text = v.clone());
+                        },
+                    }
+                }
+            }
+        }
+        p { "data-t": "heard", "{heard}" }
+    }
+}
+
+#[test]
+fn a_keyed_row_whose_item_changed_keeps_its_focus_and_what_was_typed() {
+    use aio::ui::prelude::{Key, Modifiers};
+    let mut ui = TestUi::new(lines);
+    ui.type_text("edit2", "ab");
+    assert_eq!(ui.focused().as_deref(), Some("edit2"), "each key changed the row's item: the field is the same one");
+    ui.press_key(Key::Character("c".into()), Modifiers::empty());
+    assert_eq!(ui.value("edit2"), "abc");
+    ui.click("row1");
+    assert_eq!(ui.attr("row1", "class").as_deref(), Some("on"));
+    assert_eq!(ui.focused().as_deref(), Some("row1"), "the click that selected the row left its focus on it");
+    ui.press_key(Key::ArrowDown, Modifiers::empty());
+    assert_eq!(ui.text("heard"), "ArrowDown", "so the list hears the next key");
+}

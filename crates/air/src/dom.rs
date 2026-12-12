@@ -197,12 +197,19 @@ impl Dom {
     /// nodes stay where they are alike, taking `now`'s ids, listeners and
     /// what it set (focus, scroll and typed text kept).
     fn morph(&mut self, at: u64, was: Range, now: Range) {
+        if !self.retake(was, now) {
+            self.remove(was);
+            self.insert(at, now);
+        }
+    }
+    /// [`morph`](Self::morph) where a page has nodes of both; else nothing, said.
+    fn retake(&mut self, was: Range, now: Range) -> bool {
         match (was.0, now.0, &mut self.server) {
-            (Some((a, b)), Some((c, d)), None) => _ = self.op(op::MORPH).id(a).id(b).id(c).id(d),
-            _ => {
-                self.remove(was);
-                self.insert(at, now);
+            (Some((a, b)), Some((c, d)), None) => {
+                self.op(op::MORPH).id(a).id(b).id(c).id(d);
+                true
             }
+            _ => false,
         }
     }
     fn park(&mut self, v: Range) {
@@ -1378,7 +1385,9 @@ struct Placed {
 
 /// A keyed list before anchor `at`: `items()` re-read when it changes, a
 /// row made per new key, kept (moved if it must) for a key it had, made
-/// anew for a key whose item changed, removed for a key gone. AIR's
+/// anew for a key whose item changed (the page's nodes of the row before
+/// taking the new row's place where they are alike: focus, scroll and
+/// typed text stay), removed for a key gone. AIR's
 /// `diffKeyed` (`aio/src/air/vdom-diff-children.ts:321`): rows on the
 /// longest increasing run of old places stay, the others move.
 #[doc(hidden)]
@@ -1452,7 +1461,7 @@ fn each_dyn<I, K>(
             let old = std::mem::take(&mut rows);
             // The old rows by key, made at the first row not in its old place.
             let mut by_key: Option<HashMap<&(K, u32), usize>> = None;
-            let mut src = Vec::with_capacity(next.len());
+            let (mut src, mut anew) = (Vec::with_capacity(next.len()), Vec::with_capacity(next.len()));
             for (at, ((k, n), item)) in keys.into_iter().zip(repeats).zip(next).enumerate() {
                 let k = (k, n);
                 let was = match old.get(at) {
@@ -1461,11 +1470,11 @@ fn each_dyn<I, K>(
                         .get_or_insert_with(|| old.iter().enumerate().map(|(i, (k, _))| (k, i)).collect())
                         .remove(&k),
                 };
-                let kept = was.filter(|i| old[*i].1 == item);
-                src.push(kept.map_or(-1, |i| i as isize));
+                src.push(was.map_or(-1, |i| i as isize));
+                anew.push(was.is_some_and(|i| old[i].1 != item));
                 rows.push((k, item));
             }
-            reconcile(at, outer, &mut placed.borrow_mut(), &src, &|i| row(rows[i].1.clone()));
+            reconcile(at, outer, &mut placed.borrow_mut(), &mut src, &anew, &|i| row(rows[i].1.clone()));
         });
     });
 }
@@ -1503,26 +1512,45 @@ fn placed_rows() -> Rc<RefCell<Vec<Placed>>> {
 
 /// A list's rows in their new order (not generic: one copy for all
 /// lists): `src[i]`, row `i`'s old place (`-1`: new, made by `make(i)`);
-/// the old rows not kept are removed and ended.
-fn reconcile(at: u64, outer: Option<Owner>, placed: &mut Vec<Placed>, src: &[isize], make: &dyn Fn(usize) -> View) {
+/// `anew[i]`: its item changed, so it is made by `make(i)` too, and takes
+/// the old row's nodes in the page where they are alike (the row a person
+/// is typing in or has focus on stays that element). The old rows not
+/// kept are removed and ended.
+fn reconcile(
+    at: u64,
+    outer: Option<Owner>,
+    placed: &mut Vec<Placed>,
+    src: &mut [isize],
+    anew: &[bool],
+    make: &dyn Fn(usize) -> View,
+) {
     let mut old: Vec<Option<Placed>> = std::mem::take(placed).into_iter().map(Some).collect();
-    for (i, s) in src.iter().enumerate() {
-        let p = match usize::try_from(*s) {
-            Ok(s) => old[s].take().expect("a row kept once"),
-            Err(_) => {
+    // The old rows whose nodes a new row took: ended, nothing to remove.
+    let mut retaken = vec![];
+    for i in 0..src.len() {
+        let p = match usize::try_from(src[i]) {
+            Ok(s) if !anew[i] => old[s].take().expect("a row kept once"),
+            was => {
                 // The list's, not this run's: a re-run keeps it, the list's end ends it.
                 let mk = || child_scope(|| place(make(i)));
                 let (view, owner) = match outer {
                     Some(o) => with_owner(o, mk),
                     None => detached(mk),
                 };
+                // No page to keep nodes in (a server's), or no nodes: a new row.
+                if let Ok(s) = was {
+                    match dom(|d| d.retake(old[s].as_ref().expect("a row kept once").view, view)) {
+                        true => retaken.extend(old[s].take().map(|r| r.owner)),
+                        false => src[i] = -1,
+                    }
+                }
                 Placed { owner, view }
             }
         };
         placed.push(p);
     }
     dom(|d| old.iter().flatten().for_each(|r| d.remove(r.view)));
-    old.into_iter().flatten().for_each(|r| r.owner.dispose_soon());
+    old.into_iter().flatten().map(|r| r.owner).chain(retaken).for_each(|o| o.dispose_soon());
     let views: Vec<Range> = placed.iter().map(|r| r.view).collect();
     put(at, src, &views);
 }

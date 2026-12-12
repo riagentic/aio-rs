@@ -227,7 +227,11 @@ made (an `effect`'s or a `memo`'s closure too): one that must follow a
 prop takes it as a `Prop`. No remount: a keyed row stays
 the same component. Rows that take their data by props and a key stay
 put when the list around them changes; a row whose item itself changed
-is made anew (the item is the row's identity with its key).
+is made anew (the item is the row's identity with its key), and its new
+view takes the old row's place in the page node by node: focus, a
+field's text and selection, and scroll stay, so a row a person clicks or
+types in is still the element they are in. Its own signals start
+afresh: what must outlive an item's change lives in the item.
 
 ```rust
 use aio::ui::prelude::*;

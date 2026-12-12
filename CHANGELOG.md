@@ -7,8 +7,21 @@ version may break things.
 
 ## [Unreleased]
 
+### Changed
+
+- A keyed row whose item changed is still made anew, but its new view
+  now takes the old row's place in the page node by node, as a component
+  drawn again with new props does: the field a person types in, the row
+  they clicked, keep focus, selection, scroll and typed text. State kept
+  in the row's own signals still starts afresh: keep it in the item, or
+  give the row its data by a `Prop`.
+
 ### Fixed
 
+- A `for` row whose item changed under the person's hands (a click that
+  selects it, a key typed into its field) was removed and inserted
+  again, so it lost focus: a list's `onkeydown` missed the next key, and
+  an editable row took one character at a time. See Changed.
 - `TestUi` (and `ax trigger`) counted the overflow of every box around an
   element against it, also for a `position: fixed` or `absolute` one that
   those boxes do not cut: a click on a fixed dialog inside a short
