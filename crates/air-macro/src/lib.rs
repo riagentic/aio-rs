@@ -1948,18 +1948,31 @@ fn scan(toks: &[TokenTree], out: &mut Vec<String>, bound: &mut Vec<String>, lets
                             i += 3;
                             continue;
                         }
+                        // A `name = value` argument (`format!("{n}", n = x)`) names
+                        // the macro's own: only its value is read.
+                        let named = |k: usize| {
+                            matches!(inner.get(k), Some(TokenTree::Ident(_)))
+                                && (k == 0 || is_punct(inner.get(k - 1), ','))
+                                && matches!(inner.get(k + 1), Some(TokenTree::Punct(p)) if p.as_char() == '=' && p.spacing() == Spacing::Alone)
+                        };
+                        let own: Vec<String> =
+                            (0..inner.len()).filter(|k| named(*k)).map(|k| inner[k].to_string()).collect();
                         if let Some(TokenTree::Literal(l)) = inner.first()
                             && let Some(s) = lit_str(l)
                             && let Node::Fmt(_, r) = text(&s, l.span())
                         {
                             // A `{name}` a `let` inside the hole bound is read there.
                             for n in r {
-                                if !out.contains(&n) && !lets.contains(&n) {
+                                if !out.contains(&n) && !lets.contains(&n) && !own.contains(&n) {
                                     out.push(n);
                                 }
                             }
                         }
-                        scan(&inner, out, bound, lets);
+                        let values: Vec<TokenTree> = (0..inner.len())
+                            .filter(|k| !named(*k) && !(*k > 0 && named(*k - 1)))
+                            .map(|k| inner[k].clone())
+                            .collect();
+                        scan(&values, out, bound, lets);
                     }
                     i += 3;
                     continue;
@@ -2744,6 +2757,11 @@ mod tests {
         assert_eq!(names("for x in xs { g(x) }"), ["xs"]);
         assert_eq!(names("if a && let Some(t) = top() { t.go() }"), ["a"], "a let chain");
         assert_eq!(names("form.bind(aio::field!(name))"), ["form"], "field!(name) names a field");
+        assert_eq!(
+            names("format!(\"{a} {m}\", a = x.len(), b = a == c)"),
+            ["m", "x", "a", "c"],
+            "a named argument is the macro's own; its value is read"
+        );
         assert_eq!(
             names("async { let n = get().await; rsx! { p { \"{n} {m}\" } } }"),
             ["m"],

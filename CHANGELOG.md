@@ -238,6 +238,9 @@ version may break things.
   now has `<temp dir>/aio-rt-<uid>/`. A newer `ax` or peer still finds an
   app built before this change where it put its sockets (read only, and
   only in a dir of the same user's).
+- A macro's named argument in an `rsx!` hole (`{format!("{n} left", n =
+  left.len())}`) did not compile (`cannot find value n`): the name was
+  taken for a variable the hole reads. Only its value is.
 - A page with a `<th scope="col">` threw in `TestUi` and `ax surface`
   (`Cannot read properties of undefined (reading 'some')`): the header's
   `scope` property was taken for one of the surface's own scopes.
