@@ -783,6 +783,32 @@ pub fn api_items(text: &str) -> Api {
         .collect()
 }
 
+/// What the listings `texts` re-export (`use aio_shell::page::Pick =
+/// aio::ui::window::Pick`) added to `api` (pure): the items under what it
+/// names (`Pick.title`) are listed at that path alone, and an app may name
+/// them at the re-export's.
+fn reexported(api: &mut Api, texts: &[String]) {
+    let uses: Vec<(&str, &str)> =
+        texts.iter().flat_map(|t| t.lines()).filter_map(|l| l.strip_prefix("use ")?.split_once(" = ")).collect();
+    // A re-export of a re-export takes another round; a circle ends with the rounds.
+    for _ in 0..3 {
+        let more: Vec<String> = uses
+            .iter()
+            .flat_map(|(at, of)| {
+                let under = api.range(of.to_string()..).take_while(move |i| i.starts_with(of));
+                under
+                    .filter_map(move |i| Some(&i[of.len()..]).filter(|r| r.starts_with(['.', ':'])))
+                    .map(move |r| format!("{at}{r}"))
+            })
+            .collect();
+        let n = api.len();
+        api.extend(more);
+        if api.len() == n {
+            break;
+        }
+    }
+}
+
 /// The source of the aio-rs the app at `root` resolves to now (its
 /// Cargo.lock's, as cargo fetched it): its repository's folder. For this
 /// machine alone: the crates only other systems build were never fetched.
@@ -810,17 +836,21 @@ pub fn source_of(root: &Path) -> Result<std::path::PathBuf, String> {
 /// older list none).
 pub fn api_of(root: &Path) -> Result<(Api, Api), String> {
     let dir = source_of(root)?.join("scripts").join("api");
-    let (mut api, mut hidden) = (Api::new(), Api::new());
+    let (mut api, mut hidden, mut texts) = (Api::new(), Api::new(), vec![]);
     for e in
         std::fs::read_dir(&dir).map_err(|e| format!("{}: {e} (an aio-rs older than 0.2 lists none)", dir.display()))?
     {
         let p = e.map_err(|e| e.to_string())?.path();
-        let items = api_items(&std::fs::read_to_string(&p).map_err(|e| e.to_string())?);
+        let text = std::fs::read_to_string(&p).map_err(|e| e.to_string())?;
+        let items = api_items(&text);
+        texts.push(text);
         match p.to_string_lossy().ends_with(".hidden.txt") {
             true => hidden.extend(items),
             false => api.extend(items),
         }
     }
+    reexported(&mut api, &texts);
+    reexported(&mut hidden, &texts);
     // Hidden at one path, API at another (a re-export): API.
     hidden.retain(|i| !api.contains(i));
     Ok((api.union(&hidden).cloned().collect(), hidden))
@@ -1469,6 +1499,38 @@ version = "0.1.0"
                 "air::Component"
             ]
         );
+    }
+
+    /// 0.6.6 listed `aio_shell::page`'s items there; they are re-exports of
+    /// `aio::ui::window` now: an app that uses them at the old path, a
+    /// struct's fields too, uses nothing that is gone.
+    #[test]
+    fn an_item_re_exported_from_another_crate_is_not_gone() {
+        let was = api_items(
+            "aio_shell::page::Pick.title: String\naio_shell::page::Save.suggest: Option<String>\n\
+             aio_shell::page::copy: async fn copy(text: &str) -> bool\naio_shell::page::close: fn close()\n\
+             aio_shell::page::pick: async fn pick(p: &Pick) -> io::Result<Option<String>>\nmod aio_shell::page\n\
+             struct aio_shell::page::Pick\nstruct aio_shell::page::Save\n",
+        );
+        let app = "use aio_shell::page::{Pick, copy};\nasync fn f() {\n    copy(\"x\").await;\n    aio_shell::page::close();\n    \
+                   let p = Pick { title: \"t\".into(), ..Default::default() };\n    _ = aio_shell::page::pick(&p).await;\n}\n";
+        let texts: Vec<String> = ["aio-rs", "aio-rs-shell"]
+            .map(|c| {
+                std::fs::read_to_string(format!("{}/../../scripts/api/{c}.txt", env!("CARGO_MANIFEST_DIR"))).unwrap()
+            })
+            .into();
+        let mut now: Api = texts.iter().flat_map(|t| api_items(t)).collect();
+        let gone = |now: &Api| uses_in(app, &was.difference(now).cloned().collect()).unwrap();
+        assert_eq!(gone(&now).0, [(5, "aio_shell::page::Pick.title".to_string())], "as the listings name them");
+        reexported(&mut now, &texts);
+        assert_eq!(gone(&now), (vec![], vec![]));
+        assert!(now.contains("aio_shell::page::Save.suggest"), "a re-exported struct's field");
+        // A re-export of a re-export; one of a module, and no name that only starts alike.
+        let texts =
+            ["use a::X = b::X\nuse b::X = c::X\nuse a::m = c::m\nc::X.f: u8\nc::Xy.g: u8\nfn c::m::go".to_string()];
+        let mut api = api_items(&texts[0]);
+        reexported(&mut api, &texts);
+        assert!(api.contains("a::X.f") && api.contains("a::m::go") && !api.contains("a::Xy.g"), "{api:?}");
     }
 
     /// aio's `am pin` preflight: a move to a release that removed what the
