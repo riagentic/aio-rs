@@ -481,6 +481,10 @@ version may break things.
 
 ### Fixed
 
+- A compile error in `rsx!` points at the value that is wrong, where it
+  underlined the whole call: a bad format string (`"{x:!}"`, also in a
+  component's prop), a name that does not exist, a value that can't be
+  shown, a `for` over what is no iterator, a prop the component has not.
 - `ax trigger` on what quits the app (a Quit button) and `ax call` of a
   method that does say `delivered; the app ended` and exit 0. They failed
   with `the window is not open yet` or `the link dropped`. An app that

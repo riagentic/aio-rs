@@ -681,7 +681,7 @@ pub(crate) type Arm = (TokenStream, Option<TokenStream>, Vec<Node>);
 pub(crate) enum Node {
     Text(String),
     /// A `"…{x}…"` text: `format!`'s literal and arguments, and the names it reads.
-    Fmt(TokenStream, Vec<String>),
+    Fmt(TokenStream, Vec<Ident>),
     /// A `{ … }` hole: its expression, and where its braces are.
     Expr(TokenStream, Span),
     El {
@@ -734,7 +734,7 @@ pub(crate) enum PropName {
 pub(crate) enum Val {
     Static(String),
     Present(bool),
-    Fmt(TokenStream, Vec<String>),
+    Fmt(TokenStream, Vec<Ident>),
     Event(String, TokenStream),
     Expr(TokenStream),
 }
@@ -1788,7 +1788,9 @@ fn fmt_text(s: &str, span: Span, given: &[(Option<Ident>, TokenStream)]) -> Node
             all.push(quote!(#n = #e));
         }
     }
-    let lit = Literal::string(&fmt);
+    // Said at the text: a bad format, a `{}` with nothing to show.
+    let mut lit = Literal::string(&fmt);
+    lit.set_span(here(span));
     Node::Fmt(quote!(#lit #(, #all)*), roots)
 }
 
@@ -1807,11 +1809,16 @@ const PRIMITIVES: &[&str] = &[
 /// The local names `ts` reads (a heuristic over tokens: not a field,
 /// method, path, call, macro or type; closure params, `let` and match
 /// patterns left out), so a hole's `move` closure can take clones.
-fn captures(ts: &TokenStream, out: &mut Vec<String>) {
+fn captures(ts: &TokenStream, out: &mut Vec<Ident>) {
     let toks: Vec<TokenTree> = ts.clone().into_iter().collect();
     let (mut bound, mut lets) = (vec![], vec![]);
     scan(&toks, out, &mut bound, &mut lets);
-    out.retain(|n| !bound.contains(n));
+    out.retain(|n| !has(&bound, n));
+}
+
+/// Is `n` one of `names`?
+fn has(names: &[String], n: &Ident) -> bool {
+    names.iter().any(|b| n == b)
 }
 
 fn idents_in(toks: &[TokenTree], into: &mut Vec<String>) {
@@ -1856,7 +1863,7 @@ fn pat_bindings(toks: &[TokenTree], into: &mut Vec<String>) {
 /// `bound`: closure parameters and match patterns (never a capture);
 /// `lets`: names a `let` bound, from the end of its statement on (its
 /// right side may read an outer name of the same name).
-fn scan(toks: &[TokenTree], out: &mut Vec<String>, bound: &mut Vec<String>, lets: &mut Vec<String>) {
+fn scan(toks: &[TokenTree], out: &mut Vec<Ident>, bound: &mut Vec<String>, lets: &mut Vec<String>) {
     let mut pending: Vec<String> = vec![];
     // Match arms: what comes before each `=>` is a pattern.
     let arrows = toks.windows(2).any(|w| is_punct(Some(&w[0]), '=') && is_punct(Some(&w[1]), '>'));
@@ -1947,7 +1954,7 @@ fn scan(toks: &[TokenTree], out: &mut Vec<String>, bound: &mut Vec<String>, lets
                             if let Ok(nodes) = parse_nodes(&inner) {
                                 let mut r = vec![];
                                 node_captures(&nodes, &mut r);
-                                out.extend(r.into_iter().filter(|n| !bound.contains(n) && !lets.contains(n)));
+                                out.extend(r.into_iter().filter(|n| !has(bound, n) && !has(lets, n)));
                             }
                             i += 3;
                             continue;
@@ -1967,7 +1974,7 @@ fn scan(toks: &[TokenTree], out: &mut Vec<String>, bound: &mut Vec<String>, lets
                         {
                             // A `{name}` a `let` inside the hole bound is read there.
                             for n in r {
-                                if !out.contains(&n) && !lets.contains(&n) && !own.contains(&n) {
+                                if !out.contains(&n) && !has(lets, &n) && !has(&own, &n) {
                                     out.push(n);
                                 }
                             }
@@ -1981,8 +1988,8 @@ fn scan(toks: &[TokenTree], out: &mut Vec<String>, bound: &mut Vec<String>, lets
                     i += 3;
                     continue;
                 }
-                if !skip && !out.contains(&s) && !lets.contains(&s) {
-                    out.push(s);
+                if !skip && !out.contains(id) && !lets.contains(&s) {
+                    out.push(id.clone());
                 }
             }
             TokenTree::Group(g) => {
@@ -2006,10 +2013,10 @@ fn scan(toks: &[TokenTree], out: &mut Vec<String>, bound: &mut Vec<String>, lets
 /// The one name a text's format shows as it is (`"{x}"`: `x`), if that
 /// is all it holds and a hole clones it (`r`: what it captures; a constant
 /// or a static is read where it is) (pure).
-fn lone(f: &TokenStream, r: &[String]) -> Option<Ident> {
+fn lone(f: &TokenStream, r: &[Ident]) -> Option<Ident> {
     match f.clone().into_iter().collect::<Vec<_>>().as_slice() {
         [TokenTree::Literal(l), TokenTree::Punct(p), TokenTree::Ident(i)]
-            if l.to_string() == "\"{}\"" && p.as_char() == ',' && r == [i.to_string()] =>
+            if l.to_string() == "\"{}\"" && p.as_char() == ',' && matches!(r, [n] if n == i) =>
         {
             Some(i.clone())
         }
@@ -2017,16 +2024,18 @@ fn lone(f: &TokenStream, r: &[String]) -> Option<Ident> {
     }
 }
 
-/// `{ let a = a.clone(); … }` for the names a hole reads.
-fn clones(names: &[String]) -> TokenStream {
-    let n = names.iter().map(|n| match n.strip_prefix("r#") {
-        Some(raw) => Ident::new_raw(raw, Span::call_site()),
-        None => Ident::new(n, Span::call_site()),
+/// `{ let a = a.clone(); … }` for the names a hole reads, each said where it
+/// is read (a name that is none, one that can't be cloned).
+fn clones(names: &[Ident]) -> TokenStream {
+    let lets = names.iter().map(|n| {
+        let (at, mut n) = (here(n.span()), n.clone());
+        n.set_span(at);
+        quote_spanned!(at=> #[allow(unused_mut)] let mut #n = ::std::clone::Clone::clone(&#n);)
     });
-    quote!(#(#[allow(unused_mut)] let mut #n = ::std::clone::Clone::clone(&#n);)*)
+    quote!(#(#lets)*)
 }
 
-fn node_captures(nodes: &[Node], out: &mut Vec<String>) {
+fn node_captures(nodes: &[Node], out: &mut Vec<Ident>) {
     for n in nodes {
         match n {
             Node::Text(_) => {}
@@ -2056,13 +2065,13 @@ fn node_captures(nodes: &[Node], out: &mut Vec<String>) {
                 node_captures(body, &mut inner);
                 let mut b = vec![];
                 idents_in(&pat.clone().into_iter().collect::<Vec<_>>(), &mut b);
-                out.extend(inner.into_iter().filter(|n| !b.contains(n)));
+                out.extend(inner.into_iter().filter(|n| !has(&b, n)));
             }
             Node::If { cond, then, otherwise } => {
                 captures(cond, out);
                 let (mut inner, bound) = (vec![], let_bound(cond));
                 node_captures(then, &mut inner);
-                out.extend(inner.into_iter().filter(|n| !bound.contains(n)));
+                out.extend(inner.into_iter().filter(|n| !has(&bound, n)));
                 node_captures(otherwise, out);
             }
             Node::Match { expr, arms } => {
@@ -2072,7 +2081,7 @@ fn node_captures(nodes: &[Node], out: &mut Vec<String>) {
                     pat_bindings(&pat.clone().into_iter().collect::<Vec<_>>(), &mut bound);
                     guard.iter().for_each(|g| captures(g, &mut inner));
                     node_captures(nodes, &mut inner);
-                    out.extend(inner.into_iter().filter(|n| !bound.contains(n)));
+                    out.extend(inner.into_iter().filter(|n| !has(&bound, n)));
                 }
             }
         }
@@ -2153,7 +2162,7 @@ impl Tpl {
                 self.bytes.push(3);
                 let id = self.mark();
                 let hole = match lone(f, r) {
-                    Some(name) => quote!(air::__rt::text_of(#id, &#name);),
+                    Some(name) => quote_spanned!(here(name.span())=> air::__rt::text_of(#id, &#name);),
                     None => {
                         let c = clones(r);
                         quote!(air::__rt::text(#id, { #c ::std::boxed::Box::new(move || ::std::format!(#f)) });)
@@ -2201,7 +2210,7 @@ impl Tpl {
                                 quote!(air::__rt::attr(#id, #k, ::std::boxed::Box::new(#head #set(air::IntoAttr::into_attr(#b))));)
                             }
                             Val::Fmt(f, r) if let Some(name) = lone(f, r) => {
-                                quote!(air::__rt::attr_of(#id, #k, &#name);)
+                                quote_spanned!(here(name.span())=> air::__rt::attr_of(#id, #k, &#name);)
                             }
                             Val::Fmt(f, r) => {
                                 let c = clones(r);
@@ -2210,11 +2219,12 @@ impl Tpl {
                             }
                             Val::Expr(e) => {
                                 let (head, set) = attr_fn();
+                                let sp = at_expr(e);
                                 hole_fn(
                                     e,
-                                    at_expr(e),
+                                    sp,
                                     head,
-                                    |v| quote!(#set(air::IntoAttr::into_attr(#v))),
+                                    |v| quote_spanned!(sp=> #set(air::IntoAttr::into_attr(#v))),
                                     |e| quote!(air::__rt::attr(#id, #k, #e);),
                                 )
                             }
@@ -2323,11 +2333,14 @@ impl Tpl {
                         let mut b = vec![];
                         idents_in(&pat.clone().into_iter().collect::<Vec<_>>(), &mut b);
                         captures(&key, &mut ck);
-                        ck.retain(|n| !b.contains(n));
+                        ck.retain(|n| !has(&b, n));
                         node_captures(rows, &mut cr);
-                        cr.retain(|n| !b.contains(n));
+                        cr.retain(|n| !has(&b, n));
                         let (ce, ck, cr) = (clones(&ce), clones(&ck), clones(&cr));
                         let view = body(rows);
+                        // Said at what it goes over (no iterator, its items).
+                        let sp = at_expr(expr);
+                        let over = quote_spanned!(sp=> ::std::iter::IntoIterator::into_iter(#expr));
                         // Where the `for` is, for what a repeated key says.
                         let file = HOT.with_borrow(|h| h.at.as_ref().map(|a| a.0.clone())).unwrap_or_default();
                         let (line, col) = line_col(*at);
@@ -2335,12 +2348,12 @@ impl Tpl {
                         if !keyed {
                             return self.holes.push(quote!(air::__rt::unkeyed(#site);
                                 #[allow(unused_variables)] air::__rt::each(#id, #site,
-                                { #ce move || { #ce ::std::iter::Iterator::enumerate(::std::iter::IntoIterator::into_iter(#expr)).collect::<::std::vec::Vec<_>>() } },
+                                { #ce move || { #ce ::std::iter::Iterator::enumerate(#over).collect::<::std::vec::Vec<_>>() } },
                                 |row: &(usize, _)| row.0,
                                 { #cr move |(_, #pat)| #view });));
                         }
                         quote!(#[allow(unused_variables)] air::__rt::each(#id, #site,
-                            { #ce move || { #ce ::std::iter::IntoIterator::into_iter(#expr).collect::<::std::vec::Vec<_>>() } },
+                            { #ce move || { #ce #over.collect::<::std::vec::Vec<_>>() } },
                             { #ck move |#pat: &_| (#key).to_owned() },
                             { #cr move |#pat| #view });)
                     }
@@ -2392,10 +2405,16 @@ fn attr_fn() -> (TokenStream, TokenStream) {
     (quote!(move |#s: &mut air::__rt::AttrSlot|), quote!(#s.set))
 }
 
-/// Where the expression `e` is written (its first token), resolved as the
-/// macro's own code: the code made for its hole is said there.
+/// `at`, resolved as the macro's own code: what is made for a token is said
+/// where the token is, and no lint takes it for the app's.
+fn here(at: Span) -> Span {
+    Span::call_site().located_at(at)
+}
+
+/// Where the expression `e` is written (its first token; [`here`]): the
+/// code made for its hole is said there.
 fn at_expr(e: &TokenStream) -> Span {
-    e.clone().into_iter().next().map_or(Span::call_site(), |t| Span::call_site().located_at(t.span()))
+    e.clone().into_iter().next().map_or(Span::call_site(), |t| here(t.span()))
 }
 
 /// A hole's closure (`head`, then `into` of the value): the names it reads
@@ -2414,11 +2433,11 @@ fn hole_fn(
     if let [TokenTree::Ident(i)] = v.as_slice()
         && i.to_string().starts_with(|c: char| c.is_uppercase())
     {
-        let v = into(quote!(::std::clone::Clone::clone(&#i)));
+        let v = into(quote_spanned!(sp=> ::std::clone::Clone::clone(&#i)));
         return call(quote_spanned!(sp=> ::std::boxed::Box::new(#head #v)));
     }
     if let [TokenTree::Ident(i)] = v.as_slice() {
-        let v = into(quote!(::std::clone::Clone::clone(&#i)));
+        let v = into(quote_spanned!(sp=> ::std::clone::Clone::clone(&#i)));
         return call(
             quote_spanned!(sp=> { let #i = ::std::clone::Clone::clone(&#i); ::std::boxed::Box::new(#head #v) }),
         );
@@ -2451,6 +2470,10 @@ fn comp(n: &Node) -> TokenStream {
         let c = clones(&r);
         quote!({ #c move || { #c #e } })
     };
+    // A prop's setter, said at its name: one the component has not.
+    let setter = |kind: &str, f: &Ident| {
+        Ident::new(&format!("__{kind}_{}", f.to_string().trim_start_matches("r#")), here(f.span()))
+    };
     let mut calls = vec![];
     for (k, v) in props {
         let closure = is_closure(v);
@@ -2460,13 +2483,12 @@ fn comp(n: &Node) -> TokenStream {
             // constant is the prop's own type (`5` a `u32`).
             // `Some(5)`, `None`: the literal takes the prop's type, as `5` does.
             PropName::Field(f) if some_constant(v) => {
-                let f = format_ident!("__val_{}", f.to_string().trim_start_matches("r#"));
+                let f = setter("val", f);
                 quote!(.#f(#v))
             }
             PropName::Field(f) if constant(v) => {
                 let text = matches!(v.clone().into_iter().next(), Some(TokenTree::Literal(l)) if lit_str(&l).is_some());
-                let f =
-                    format_ident!("__{}_{}", if text { "fn" } else { "val" }, f.to_string().trim_start_matches("r#"));
+                let f = setter(if text { "fn" } else { "val" }, f);
                 quote!(.#f(#v))
             }
             PropName::Attr(a) if constant(v) => {
@@ -2474,7 +2496,7 @@ fn comp(n: &Node) -> TokenStream {
                 quote!(.__attr_const(#a, #v))
             }
             PropName::Field(f) if closure => {
-                let f = format_ident!("__fn_{}", f.to_string().trim_start_matches("r#"));
+                let f = setter("fn", f);
                 let mut r = vec![];
                 captures(v, &mut r);
                 let c = clones(&r);
@@ -2653,7 +2675,7 @@ mod tests {
     fn names(src: &str) -> Vec<String> {
         let mut out = vec![];
         captures(&src.parse().unwrap(), &mut out);
-        out
+        out.iter().map(Ident::to_string).collect()
     }
 
     /// Where `expand(src)`'s `compile_error!` points (line, column).
@@ -2689,6 +2711,37 @@ mod tests {
         assert_eq!(made_at("button {\n  onclick: move |_| f(&x),\n}", "handler_fn"), Some((2, 11)), "a handler");
     }
 
+    /// A bad string or name is said where it is written, not over the whole
+    /// `rsx!`: its format (`{x:!}`), a name that is none, a value that shows
+    /// nothing, a prop the component has not.
+    #[test]
+    fn what_is_wrong_in_a_value_is_said_at_the_value() {
+        /// Where the first literal holding `{` in `expand(src)` is.
+        fn format_at(src: &str) -> Option<(usize, usize)> {
+            fn find(ts: TokenStream) -> Option<(usize, usize)> {
+                ts.into_iter().find_map(|t| match t {
+                    TokenTree::Literal(l) if l.to_string().starts_with("\"") && l.to_string().contains('{') => {
+                        Some((l.span().start().line, l.span().start().column))
+                    }
+                    TokenTree::Group(g) => find(g.stream()),
+                    _ => None,
+                })
+            }
+            find(expand(src.parse().unwrap(), None))
+        }
+        assert_eq!(format_at("div {\n  Row { name: \"a {x:!}\" }\n}"), Some((2, 14)), "a component's string prop");
+        assert_eq!(format_at("div {\n  Row { \"data-t\": \"a {x:!}\" }\n}"), Some((2, 18)), "its attribute");
+        assert_eq!(format_at("p {\n  title: \"a {x:!}\" }"), Some((2, 9)), "an element's");
+        assert_eq!(format_at("p {\n  \"a {}\" }"), Some((2, 2)), "a text");
+        assert_eq!(made_at("div {\n  Row { name: \"a {zork}\" }\n}", "zork"), Some((2, 14)), "a name that is none");
+        assert_eq!(made_at("div {\n  p { {zork.len()} }\n}", "zork"), Some((2, 7)));
+        assert_eq!(made_at("p {\n  \"{x}\" }", "text_of"), Some((2, 2)), "a lone name's text");
+        assert_eq!(made_at("p {\n  title: \"{x}\" }", "attr_of"), Some((2, 9)));
+        assert_eq!(made_at("p {\n  title: x }", "into_attr"), Some((2, 9)), "a value no attribute takes");
+        assert_eq!(made_at("ul {\n  for i in x { li { key: i } } }", "into_iter"), Some((2, 11)), "no iterator");
+        assert_eq!(made_at("div {\n  Row { zork: 7 } }", "__val_zork"), Some((2, 8)), "no such prop");
+    }
+
     #[test]
     fn a_text_takes_format_arguments_as_its_placeholders_count_them() {
         assert_eq!(positional("By threads ({} per SM)"), 1);
@@ -2698,7 +2751,7 @@ mod tests {
         let made = |src: &str| match parse_nodes(&src.parse::<TokenStream>().unwrap().into_iter().collect::<Vec<_>>()) {
             Ok(n) => match &n[..] {
                 [Node::El { children, .. }] => match &children[..] {
-                    [Node::Fmt(f, r)] => (f.to_string(), r.clone()),
+                    [Node::Fmt(f, r)] => (f.to_string(), r.iter().map(Ident::to_string).collect()),
                     _ => panic!("{src}: one text"),
                 },
                 _ => panic!("{src}: one element"),
@@ -2782,7 +2835,8 @@ mod tests {
     #[test]
     fn a_hole_of_one_captured_name_shown_as_it_is_shares_a_generic_call() {
         let lone_of = |f: &str, r: &[&str]| {
-            lone(&f.parse().unwrap(), &r.iter().map(|s| s.to_string()).collect::<Vec<_>>()).map(|i| i.to_string())
+            lone(&f.parse().unwrap(), &r.iter().map(|s| format_ident!("{}", s)).collect::<Vec<_>>())
+                .map(|i| i.to_string())
         };
         assert_eq!(lone_of("\"{}\", x", &["x"]).as_deref(), Some("x"));
         assert_eq!(lone_of("\"{} items\", x", &["x"]), None, "more text: its own format");
