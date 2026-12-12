@@ -264,6 +264,9 @@ pub fn lint(dir: &Path) -> Report {
     let ax = std::env::var_os("CARGO_TARGET_DIR").map_or_else(crate::dev::shared_target, PathBuf::from);
     facts.issues.extend(stray_target(dir, &ax));
     facts.issues.extend(css::collisions(&styles));
+    if takes_look(&texts) {
+        facts.issues.extend(css::over_look(&styles));
+    }
     facts.issues.extend(big_crates(&texts));
     facts.issues.extend(builtin::check(&texts));
     rust::unchecked(&mut facts);
@@ -279,6 +282,19 @@ pub fn lint(dir: &Path) -> Report {
     report.cells = facts.cells.len();
     report.tests = facts.tests;
     report
+}
+
+/// Does the app take the kit's look beside a stylesheet of its own:
+/// `[ui] theme = "full"` with its layout classes, or `theme::LOOK` named in
+/// its Rust? (`auto`, the default, leaves the look out once the app ships CSS.)
+fn takes_look(texts: &HashMap<String, String>) -> bool {
+    texts.iter().any(|(rel, t)| match rel.rsplit('/').next() {
+        Some("aio.toml") => t.parse::<toml::Table>().ok().and_then(|c| c.get("ui").cloned()).is_some_and(|ui| {
+            ui.get("theme").and_then(|t| t.as_str()) == Some("full")
+                && ui.get("layout").and_then(|l| l.as_bool()) != Some(false)
+        }),
+        _ => rel.ends_with(".rs") && !is_test_path(rel) && t.contains("theme::LOOK") && !t.contains("theme::LOOK_BARE"),
+    })
 }
 
 /// A build folder a plain `cargo` made at the root of the workspace of

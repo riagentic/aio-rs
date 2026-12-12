@@ -1717,3 +1717,39 @@ fn view() -> Element {
     assert!(w.iter().all(|i| i.severity == Severity::Warn && i.area == "render"));
 }
 
+#[test]
+fn a_rule_for_a_class_of_the_kits_look_is_a_hint_only_where_the_look_is_taken() {
+    let look = css::look_classes();
+    let names: Vec<&str> = look.iter().map(|(n, _)| n.as_str()).collect();
+    for c in ["card", "stack", "row", "grid", "muted", "badge", "container"] {
+        assert!(names.contains(&c), "{c}: {names:?}");
+    }
+    let sheet = ".row { border-bottom: 1px solid gray }\n.stack { display: grid; flex-direction: row; gap: 0 }\n.mine { display: flex }\n";
+    let full = "[app]\nid = \"x\"\nname = \"x\"\n\n[ui]\ntheme = \"full\"\n";
+    let hints = |files: &[(&str, &str)]| -> Vec<(usize, String)> {
+        let d = project(files);
+        lint(d.path())
+            .issues
+            .into_iter()
+            .filter(|i| i.area == "css" && i.severity == Severity::Hint)
+            .map(|i| (i.line.unwrap(), i.message))
+            .collect()
+    };
+    let found = hints(&[("aio.toml", full), ("assets/style.css", sheet)]);
+    assert_eq!(found.len(), 1, "a rule that sets all the look sets is its own: {found:?}");
+    assert_eq!(found[0].0, 1);
+    assert!(found[0].1.contains(".row is a class of the kit's look too") && found[0].1.contains("`display`"));
+    // A class's rules count as one: what another of them sets is set.
+    let split = ".head, .row { display: grid; gap: 0 }\n.row { width: 100% }\n.row { align-items: center }\n";
+    let found = hints(&[("aio.toml", full), ("assets/style.css", split)]);
+    assert_eq!(
+        found,
+        [(1, ".row is a class of the kit's look too: its `flex-wrap` still applies to this rule's elements".into())]
+    );
+    // The default (`auto`) drops the look once the app ships CSS; `layout = false` its classes.
+    assert_eq!(hints(&[("aio.toml", AIO_TOML), ("assets/style.css", sheet)]), []);
+    let bare = format!("{full}layout = false\n");
+    assert_eq!(hints(&[("aio.toml", &bare), ("assets/style.css", sheet)]), []);
+    let rust = "fn css() -> String {\n    aio::kit::theme_css(200) + aio::kit::theme::LOOK\n}\n";
+    assert_eq!(hints(&[("src/ui.rs", rust), ("assets/style.css", sheet)]).len(), 1);
+}

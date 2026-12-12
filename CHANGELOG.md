@@ -82,6 +82,9 @@ version may break things.
   ([lint](docs/testing/lint.md#builtin)).
 - `ax lint` warns on `className` and `htmlFor` in `rsx!`: React's
   spelling, an attribute that does nothing.
+- `ax lint` hints on an app rule for a class the kit's look styles too
+  (`.row`, `.grid`, `.card`…) that leaves some of the look's properties
+  in force, in an app that takes the look beside its own CSS.
 - `ax dev <app> --rebuild`: build first, never start on the last build as
   it is.
 - `ax release --key` (and the keys folder) takes an Ed25519 key as PEM

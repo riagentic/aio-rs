@@ -147,3 +147,62 @@ pub fn collisions(rules: &[Rule]) -> Vec<Issue> {
     }
     out
 }
+
+/// The classes of the kit's look (`:where(.row){…}` in
+/// `aio::kit::theme::LOOK`), each with the properties the look sets on it.
+pub fn look_classes() -> Vec<(String, Vec<String>)> {
+    let src = strip_comments(aio::kit::theme::LOOK);
+    let mut out: Vec<(String, Vec<String>)> = vec![];
+    for (at, _) in src.match_indices(":where(.") {
+        let rest = &src[at + 7..];
+        let Some((sel, body)) = rest.split_once("){") else { continue };
+        let Some(name) = solo_class(sel) else { continue };
+        let props = decls(block(body)).into_iter().map(|(p, _)| p);
+        match out.iter_mut().find(|(n, _)| n == name) {
+            Some((_, have)) => have.extend(props),
+            None => out.push((name.to_string(), props.collect())),
+        }
+    }
+    out
+}
+
+/// An app's rule for a class the kit's look styles too, in an app that
+/// takes the look: what the look sets on that class and the rule doesn't,
+/// which still applies to the app's elements. A class's rules count as one,
+/// hinted at the first. A hint: on purpose, the rule sets them or says
+/// `aio-ok(css)`.
+pub fn over_look(rules: &[Rule]) -> Vec<Issue> {
+    let look = look_classes();
+    let mut out = vec![];
+    for (i, r) in rules.iter().enumerate() {
+        let Some((_, props)) = look.iter().find(|(n, _)| *n == r.class) else { continue };
+        if rules[..i].iter().any(|b| b.class == r.class) {
+            continue;
+        }
+        let set = |p: &String| rules[i..].iter().any(|b| b.class == r.class && b.decls.iter().any(|(q, _)| q == p));
+        let mut left: Vec<&str> = props.iter().filter(|p| !set(p)).map(String::as_str).collect();
+        left.dedup();
+        if left.is_empty() {
+            continue;
+        }
+        out.push(
+            Issue::new(
+                Severity::Hint,
+                "css",
+                format!(
+                    ".{} is a class of the kit's look too: its `{}` still appl{} to this rule's elements",
+                    r.class,
+                    left.join("`, `"),
+                    if left.len() == 1 { "ies" } else { "y" }
+                ),
+                &r.file,
+                r.line,
+            )
+            .fix(&format!(
+                "another name (`.app-{}`), or set those here; `[ui] layout = false` (a look your Rust adds: `theme::LOOK_BARE`, not `LOOK`) leaves the look's layout classes out",
+                r.class
+            )),
+        );
+    }
+    out
+}
