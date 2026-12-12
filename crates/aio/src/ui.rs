@@ -809,6 +809,25 @@ impl BrowserTab {
 /// `flushAllUrgent`).
 pub const BACKGROUND: std::time::Duration = std::time::Duration::from_millis(150);
 
+/// The app's own [`BACKGROUND`], in ms ([`set_background`]).
+static BACKGROUND_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(BACKGROUND.as_millis() as u64);
+
+/// How often commits made off the UI thread reach the views at most, for
+/// this app: [`BACKGROUND`] (150 ms) unless set. A streaming UI (tokens of
+/// an answer, a live meter) sets it lower, `Duration::ZERO` for every
+/// commit as it lands; each render then costs what the views it wakes
+/// cost. Set it once, before the window runs (in `main`, or at the top of
+/// the root view); it holds for every cell and window of the process.
+pub fn set_background(every: std::time::Duration) {
+    BACKGROUND_MS.store(every.as_millis() as u64, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The wait between renders of commits made off the UI thread
+/// ([`set_background`], else [`BACKGROUND`]).
+pub fn background() -> std::time::Duration {
+    std::time::Duration::from_millis(BACKGROUND_MS.load(std::sync::atomic::Ordering::Relaxed))
+}
+
 /// A part of a cell's state, from `client!`'s `part(|c| &c.field)`: a
 /// `Copy` handle (when its picker captures nothing) whose reads subscribe
 /// only to the top-level field the picker points into (aio's
@@ -1020,10 +1039,10 @@ impl<T: crate::CellData> Parts<T> {
     }
 
     /// How long a commit made off the UI thread waits before the views are
-    /// told: [`BACKGROUND`] after such a commit last was (none since a call
+    /// told: [`background`] after such a commit last was (none since a call
     /// from the views: at once).
     pub fn wait(&self) -> std::time::Duration {
-        self.told.map_or(std::time::Duration::ZERO, |t| BACKGROUND.saturating_sub(clock::Instant::now() - t))
+        self.told.map_or(std::time::Duration::ZERO, |t| background().saturating_sub(clock::Instant::now() - t))
     }
 }
 

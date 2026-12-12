@@ -208,7 +208,8 @@ readers told when that value changes.
   scope (`use crate::prelude::*;` in another module), never the
   `<Cell>Calls` trait. A view's call shows at once; commits
   from effects, schedules and other threads reach the views at most once
-  per `aio::ui::BACKGROUND` (150 ms).
+  per `aio::ui::BACKGROUND` (150 ms). A streaming UI lowers it for the
+  app: `aio::ui::set_background(Duration::from_millis(30))` in `main`.
 - A refusal is the cell's last word, not the view's message: check the
   input in the view first (as `Draft` disables its button), so a person
   never meets a refusal they can't read.

@@ -282,6 +282,9 @@ version may break things.
 - Two more dev tripwires in the page's audit, as aio has them: a control
   left showing what its view does not hold (`control drift`), and a dark
   OS with a page still light under the kit's light text.
+- `aio::ui::set_background(every)`: how often commits made off the UI
+  thread reach the views, per app (150 ms by default, `aio::ui::BACKGROUND`),
+  for a streaming UI.
 - `aio::use_css!("assets/style.css")`: the page's CSS by convention, the
   scheme and aio's CSS taken from `[ui]` in `aio.toml`.
 - `e.prevent_default()` works where the page waits for the handler: a
