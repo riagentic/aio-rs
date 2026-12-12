@@ -180,6 +180,7 @@ version may break things.
   an arm for them.
 - `Slider`: a themed `input type="range"` with `min`, `max`, `step`,
   `oninput(f64)` and `onchange(f64)`, named by its `Field`.
+- `aio::fmt::or_dash(option)`: a value's text, or `—` for none.
 
 ### Changed
 

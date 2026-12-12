@@ -49,6 +49,12 @@ pub fn count(n: u64, one: &str, many: Option<&str>) -> String {
     }
 }
 
+/// A value that may be missing, for a table cell or a readout: its text,
+/// or an em dash (`—`) for none.
+pub fn or_dash<T: std::fmt::Display>(v: Option<T>) -> String {
+    v.map_or_else(|| "—".into(), |v| v.to_string())
+}
+
 /// `3 ok · 1 failed`: zero parts dropped, so a clean run says `5 ok`, and
 /// nothing at all says "".
 pub fn tally(parts: &[(u64, &str)]) -> String {
@@ -127,6 +133,7 @@ mod tests {
         assert_eq!((count(1, "app", None), count(4, "app", None)), ("1 app".into(), "4 apps".into()));
         assert_eq!(count(2, "entry", Some("entries")), "2 entries");
         assert_eq!(count(0, "app", None), "0 apps");
+        assert_eq!((or_dash(Some(4.5)), or_dash(None::<&str>)), ("4.5".into(), "—".into()));
     }
 
     #[test]
