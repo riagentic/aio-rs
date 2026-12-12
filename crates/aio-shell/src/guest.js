@@ -165,6 +165,17 @@ exports.cookie = (line, now, reqPath) => {
 // WebGL refused for the run, the app's page too); else it is off (main.js)
 // and the page's WebGL comes back once the GPU process does.
 exports.outsideSites = (shell) => !!(shell.browser || shell.windows)
+// What draws the page (app.getGPUInfo('complete')), for the log: the GL
+// renderer by name (`ANGLE (NVIDIA, …)`), else the active device's ids;
+// software said as such (a 3D page is slow there for no visible reason).
+exports.gpuDraws = (info) => {
+  const devices = (info && info.gpuDevice) || []
+  const d = devices.find((g) => g.active) || devices[0]
+  const hex = (n) => '0x' + Number(n).toString(16).padStart(4, '0')
+  const name = (info && info.auxAttributes && info.auxAttributes.glRenderer) || (d ? `the GPU ${hex(d.vendorId)}:${hex(d.deviceId)}` : 'an unnamed GPU')
+  const soft = /swiftshader|llvmpipe|softpipe|software/i.test(name) || !!(info && info.auxAttributes && info.auxAttributes.softwareRendering)
+  return `the page draws on ${name}${soft ? ' (software: WebGL and animations are slow; timings are not the GPU\'s)' : ''}`
+}
 exports.gpuGone = (d, outside) => `the GPU process ended (${d.reason}, exit ${d.exitCode}): Chromium starts it again${
   outside ? "; a page's WebGL under it may stay off (Chromium's guard, kept while the app shows other sites) until the app restarts" : ''
 }; after 3 in a run the window draws without the GPU, WebGL off, until the app restarts`

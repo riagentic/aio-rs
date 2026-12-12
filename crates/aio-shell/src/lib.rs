@@ -816,17 +816,26 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
         // a GPU that failed here once is never asked again (AIORT_GPU=hardware is):
         // said as a warning at every start while it holds.
         let gpu_failed = data.join("gpu-failed");
-        let (gpu, from) = gpu_choice(gpu_failed.exists(), &|k| std::env::var(k).ok());
+        let mark = std::fs::read_to_string(&gpu_failed).ok();
+        let failed = gpu_failed_holds(mark.as_deref(), version);
+        if mark.is_some() && !failed {
+            eprintln!(
+                "INFO  [gpu] the GPU failed to start here under another version of the app: version {version} tries \
+                 it again (a failure draws the next start in software)"
+            );
+        }
+        let (gpu, from) = gpu_choice(failed, &|k| std::env::var(k).ok());
         if from.starts_with("detected") {
             aio::warn!(
                 cat: "gpu",
                 "the window draws in software (WebGL slow): its GPU failed to start here once ({}); \
-                 AIORT_GPU=hardware tries it again, and a run that goes well on it makes it the default again",
+                 AIORT_GPU=hardware tries it again, as the app's next version does, and a run that goes well on it \
+                 makes it the default again",
                 gpu_failed.display()
             );
         }
         let env = |k: &str| std::env::var(k).ok();
-        aio::boot::say(&runtime_rows(&rt, &sandbox, win.require_sandbox, gpu_failed.exists(), &env));
+        aio::boot::say(&runtime_rows(&rt, &sandbox, win.require_sandbox, failed, &env));
         // macOS: the app's own window bundle, its name in the Dock.
         let exe = if cfg!(target_os = "macos") {
             let (rt, id, name) = (rt.clone(), dirs.id.clone(), win.title.to_string());
@@ -944,7 +953,7 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
                     };
                     let tail = tail.unwrap_or_default();
                     let gpu = if gpu_mark(&gpu, Some(stderr::gpu_failed(&tail))) == Some(true) {
-                        _ = std::fs::write(&gpu_failed, "");
+                        _ = std::fs::write(&gpu_failed, version);
                         "; the GPU failed: the next start draws in software"
                     } else {
                         ""
@@ -1113,6 +1122,14 @@ fn gpu_choice(failed: bool, env: &dyn Fn(&str) -> Option<String>) -> (String, &'
         None if failed => ("software".into(), "detected: the GPU failed here before (AIORT_GPU=hardware tries it)"),
         None => ("hardware".into(), "default"),
     }
+}
+
+/// Does the GPU's failure mark (`gpu-failed`, the app's version that
+/// wrote it) still hold for `version`: under the same version only, so an
+/// update (the app's, often after a driver's) tries the GPU once more
+/// (pure). A mark from before 0.7 names no version: tried again once.
+fn gpu_failed_holds(mark: Option<&str>, version: &str) -> bool {
+    mark.is_some_and(|m| m.trim() == version)
 }
 
 /// What a run drawing with `gpu` does to the GPU's failure mark
@@ -1979,6 +1996,11 @@ mod tests {
         let hw = |k: &str| (k == "AIORT_GPU").then(|| "hardware".to_string());
         assert_eq!(gpu_choice(true, &hw), ("hardware".into(), "AIORT_GPU"));
         assert!(gpu_choice(true, &none).1.starts_with("detected"), "said as a warning at each start");
+        // The mark holds under the version that wrote it: an update tries the GPU again.
+        let holds = super::gpu_failed_holds;
+        assert!(holds(Some("1.2.0"), "1.2.0") && holds(Some("1.2.0\n"), "1.2.0"));
+        assert!(!holds(Some("1.2.0"), "1.3.0") && !holds(Some(""), "1.2.0") && !holds(None, "1.2.0"));
+        assert!(holds(Some(""), ""), "an app that names no version keeps its mark");
         // Marked when the GPU failed the runtime; unmarked by a run that went
         // well on it (AIORT_GPU=hardware asked again), so the next start uses it.
         assert_eq!(gpu_mark("hardware", Some(true)), Some(true));

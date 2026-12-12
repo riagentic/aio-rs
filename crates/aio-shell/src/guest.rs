@@ -581,6 +581,10 @@ mod tests {
              const gone = {{ reason: 'crashed', exitCode: 11 }};
              out.gpu = [G.outsideSites({{ browser: false, windows: false }}), G.outsideSites({{ browser: true, windows: false }}), G.outsideSites({{ browser: false, windows: true }}),
                G.gpuGone(gone, false), G.gpuGone(gone, true)];
+             out.draws = [G.gpuDraws({{ auxAttributes: {{ glRenderer: 'ANGLE (NVIDIA, Vulkan 1.3 (NVIDIA RTX))' }}, gpuDevice: [] }}),
+               G.gpuDraws({{ auxAttributes: {{ glRenderer: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))' }} }}),
+               G.gpuDraws({{ auxAttributes: {{}}, gpuDevice: [{{ active: false, vendorId: 4318, deviceId: 1 }}, {{ active: true, vendorId: 4098, deviceId: 5567 }}] }}),
+               G.gpuDraws({{ auxAttributes: {{ softwareRendering: true }}, gpuDevice: [] }}), G.gpuDraws(null)];
              console.log(JSON.stringify(out));",
             include_str!("guest.js")
         );
@@ -608,6 +612,17 @@ mod tests {
         ]);
         assert_eq!(v["sc"], sc, "plain F5 is the app's; DevTools in a dev build, or a release whose app asked");
         assert_eq!(v["gpu"].as_array().unwrap()[..3], [json!(false), json!(true), json!(true)]);
+        let soft = " (software: WebGL and animations are slow; timings are not the GPU's)";
+        assert_eq!(
+            v["draws"],
+            json!([
+                "the page draws on ANGLE (NVIDIA, Vulkan 1.3 (NVIDIA RTX))",
+                format!("the page draws on ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero))){soft}"),
+                "the page draws on the GPU 0x1002:0x15bf",
+                format!("the page draws on an unnamed GPU{soft}"),
+                "the page draws on an unnamed GPU",
+            ])
+        );
         let (alone, guests) = (v["gpu"][3].as_str().unwrap(), v["gpu"][4].as_str().unwrap());
         assert!(
             alone.starts_with("the GPU process ended (crashed, exit 11): Chromium starts it again; after 3"),

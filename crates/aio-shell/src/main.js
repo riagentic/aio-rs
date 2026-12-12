@@ -1157,6 +1157,11 @@ app.whenReady().then(() => {
       loaded = true
       for (const f of early.splice(0)) toPage(f)
       tell({ t: 'window', state: 'loaded' })
+      // What draws the page, said once it is up (never in the start's way).
+      if (!gpuSaid) {
+        gpuSaid = true
+        setTimeout(() => app.getGPUInfo('complete').then((i) => console.error(`INFO  [gpu] ${G.gpuDraws(i)}`), () => {}), 2000)
+      }
       if (arg('smoke') === '1' && !smoked) {
         smoked = true
         setTimeout(() => smoke(w).catch((e) => console.error(`ERROR [aio-shell] smoke: check REFUSED: ${e && e.stack || e}`.replace(/\n/g, '\\n'))), 1000)
@@ -1277,6 +1282,7 @@ app.on('window-all-closed', () => app.quit())
 // every declared guest preload attaches in a guest's sandbox. Each failure
 // is a REFUSED line; one line says what passed.
 let smoked = false
+let gpuSaid = false
 async function smoke(w) {
   const named = await w.webContents.executeJavaScript(`[
     ...performance.getEntriesByType('resource').map((e) => e.name),

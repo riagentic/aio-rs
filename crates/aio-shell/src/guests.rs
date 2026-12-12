@@ -1272,6 +1272,12 @@ async fn after_a_gpu_crash_the_page_draws_webgl_again_and_it_is_said() {
     // A context kept, as a game's: its page is the one the GPU crashed under.
     let webgl = "(window.__gl = document.createElement('canvas').getContext('webgl')) !== null";
     sh.until(webgl).await;
+    // What draws the page is said once (here ANGLE's SwiftShader).
+    let end = std::time::Instant::now() + PATIENCE;
+    while !sh.said("[gpu] the page draws on ") {
+        assert!(std::time::Instant::now() < end, "{}", sh.said.lock().unwrap().join("\n"));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
     let runtime = sh.child.id().unwrap().to_string();
     for n in 1..=2 {
         let gpu = gpu_process(&runtime).expect("a GPU process");
