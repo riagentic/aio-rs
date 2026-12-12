@@ -18,6 +18,8 @@
 //!   accessible names, duplicate cell ids, cells no test names, `aio.toml`,
 //!   `.env` files git would commit, a class two stylesheets define
 //!   differently, a timer or task made before `block_on` enters the runtime;
+//! - **built in** hints: a workaround for what aio-rs has since gained
+//!   (the clipboard, a download, an own `ureq`, an aio app's lock record);
 //! - **perf hints**: blocking std I/O (a file, a socket, `thread::sleep`,
 //!   `ureq`) in async code, which stalls the runtime thread.
 //!
@@ -27,6 +29,7 @@
 //! `// aio-ok: <why>` (or `aio-ok(<area>): <why>`) on the line or in the
 //! comment block right above silences one finding; a reason is required.
 //! Exit: 0 clean (warnings and hints don't fail), 1 errors, 2 bad usage.
+pub(crate) mod builtin;
 mod css;
 mod layout;
 pub(crate) mod rust;
@@ -262,6 +265,7 @@ pub fn lint(dir: &Path) -> Report {
     facts.issues.extend(stray_target(dir, &ax));
     facts.issues.extend(css::collisions(&styles));
     facts.issues.extend(big_crates(&texts));
+    facts.issues.extend(builtin::check(&texts));
     rust::unchecked(&mut facts);
     across(&mut facts, &mut report);
     // One place for every `aio-ok`.

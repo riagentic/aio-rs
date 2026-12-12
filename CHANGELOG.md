@@ -71,6 +71,15 @@ version may break things.
 - `ax lint` hints on an app rule for a class the kit's look styles too
   (`.row`, `.grid`, `.card`…) that leaves some of the look's properties
   in force, in an app that takes the look beside its own CSS.
+- `ax pin` says what a move makes needless: per release crossed, what
+  aio-rs gained that apps wrote themselves (`now built in`), and where
+  this app still has such code (`still done by hand`). `ax lint` has the
+  same findings as hints, area `builtin`: a page script for the clipboard,
+  for closing the window or for a download, `env!("CARGO_PKG_VERSION")`
+  beside `[app] version`, an aio app's lock record read by hand, an own
+  `ureq`, a JS bundler in `[build] css`; and a warning for own update
+  handover code beside `[app] port_of` (it ran twice)
+  ([lint](docs/testing/lint.md#builtin)).
 - `ax dev <app> --rebuild`: build first, never start on the last build as
   it is.
 - `ax release --key` (and the keys folder) takes an Ed25519 key as PEM

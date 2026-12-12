@@ -442,6 +442,13 @@ line and the README's `takes aio-rs from git (…)`. The app's own words
 stay. A move to a checkout leaves the text on its release. `--json`:
 the files, as `restamped`.
 
+A move also says what it makes needless. `now built in` lists, per
+release crossed, what aio-rs gained that apps used to write themselves
+(the clipboard, a download, a client for an aio app, `[build.islands]`).
+`still done by hand` lists where this app has such code, on any release:
+the same findings as [`ax lint`'s `builtin` area](../testing/lint.md#builtin).
+`--json`: `builtIn` and `byHand`.
+
 ```text
 $ ax pin notes
   aio-rs    v0.1.0  Cargo.toml, app/Cargo.toml

@@ -585,6 +585,19 @@ pub fn pin(
             restamped.push(file.strip_prefix(root).unwrap_or(&file).to_string_lossy().replace('\\', "/"));
         }
     }
+    // The upgrade's other half: what the crossed releases made built in,
+    // and where the app (on any release) still has its own.
+    let gains = from.as_deref().map(|f| crate::lint::builtin::gains(f, to_version)).unwrap_or_default();
+    let by_hand: Vec<String> = crate::lint::lint(root)
+        .issues
+        .iter()
+        .filter(|i| i.area == "builtin")
+        .map(|i| {
+            let at = i.line.map_or(String::new(), |l| format!(":{l}"));
+            let fix = i.fix.as_deref().map_or(String::new(), |f| format!("; {f}"));
+            format!("{}{at}: {}{fix}", i.file.as_deref().unwrap_or_default(), i.message)
+        })
+        .collect();
     let pages: Vec<String> = crossed.iter().map(|(r, _)| breaks::page_url(r)).fold(vec![], |mut v, p| {
         if !v.contains(&p) {
             v.push(p);
@@ -622,6 +635,8 @@ pub fn pin(
             "rewritten": rewritten,
             "todo": todo,
             "restamped": restamped,
+            "builtIn": gains.iter().map(|(v, g)| json!({ "since": v, "what": g })).collect::<Vec<_>>(),
+            "byHand": by_hand,
             "rewriteRefused": refused,
             "migration": pages,
             "notRewritten": unknown,
@@ -656,6 +671,9 @@ pub fn pin(
     if let Some(u) = &unknown {
         out.push_str(&format!("\n  ! {u}"));
     }
+    let gained: Vec<String> = gains.iter().map(|(v, g)| format!("{v}  {g}")).collect();
+    out.push_str(&list("now built in (the app's own version of one can go)", &gained));
+    out.push_str(&list("still done by hand in the app, built into aio-rs (`ax lint` lists these too)", &by_hand));
     if let Some(b) = built {
         let c = b.commit.as_deref().map_or(String::new(), |c| format!(" @ {}", &c[..c.len().min(7)]));
         out.push_str(&format!("\n  Cargo.lock: aio-rs {}{c}", b.version));
@@ -1676,6 +1694,41 @@ version = "0.1.0"
             "The guide: https://github.com/riagentic/aio-rs/blob/v9.9.9/docs/README.md. Ours: `docs/README.md`, `notes/docs/README.md`."
         );
         assert_eq!(restamp("See https://github.com/riagentic/aio-rs/blob/v0.5.0/CHANGELOG.md and /docs.", &to), None);
+    }
+
+    #[test]
+    fn a_move_says_what_the_releases_it_crosses_made_built_in() {
+        let d = tempfile::tempdir().unwrap();
+        let made = create::run(d.path(), &create::New::of("notes"), (&d.path().join("t"), &d.path().join("i")), false)
+            .unwrap();
+        let root = made.at;
+        std::fs::write(
+            root.join("src/extra.rs"),
+            "pub fn copy(t: &str) {\n    aio::ui::eval(&format!(\"navigator.clipboard.writeText({t:?})\"));\n}\n",
+        )
+        .unwrap();
+        let no_lock = |_: &Path, _: &Aio| Ok(None);
+        let (was, to) = (Src::Tag("v0.5.0".into()), Aio::Tag("v0.6.6".into()));
+        let said = pin(&root, "0.6.6", &to, Some(&was), no_lock, no_api, false, false).unwrap();
+        assert!(
+            said.contains("\n  now built in (the app's own version of one can go):\n    0.6.0  an own `ureq`"),
+            "{said}"
+        );
+        assert!(!said.contains("0.2.0  "), "only the releases crossed: {said}");
+        // Its own clipboard script is from before 0.5: said on every move, where it is.
+        assert!(
+            said.contains("built into aio-rs (`ax lint` lists these too):\n    src/extra.rs:2: a page script copies"),
+            "{said}"
+        );
+        let j: Value = serde_json::from_str(
+            &pin(&root, "0.6.6", &to, Some(&Src::Tag("v0.6.5".into())), no_lock, no_api, false, true).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(j["builtIn"], json!([]), "0.6.6 gained none");
+        assert!(j["byHand"][0].as_str().unwrap().contains("aio_shell::page::copy(text).await"), "{j}");
+        std::fs::remove_file(root.join("src/extra.rs")).unwrap();
+        let clean = pin(&root, "0.6.6", &to, Some(&Src::Tag("v0.6.5".into())), no_lock, no_api, false, false).unwrap();
+        assert!(!clean.contains("built in"), "{clean}");
     }
 
     #[test]

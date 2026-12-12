@@ -190,6 +190,25 @@ budgets.
 | a literal `data-t` handle on two elements of one `rsx!` that show together (a branch's arms show one at a time): a test naming it can't tell them apart, and `TestUi` refuses it | warn: a handle of its own for each |
 | a literal `data-t` equal to the id of a kit `Tab` the same component makes (`Tab::new("gpu", …)`): a tab's id is its handle, so `ax trigger` and tests can't tell them apart | warn: rename one |
 
+### `builtin`
+
+Code an app wrote before aio-rs had the feature. Each finding names the
+built-in way. `ax pin` prints the same list after a move.
+
+| Finding | Level |
+|---|---|
+| a page script in Rust that copies to the clipboard (`navigator.clipboard.writeText`) | hint: `aio_shell::page::copy(text).await` |
+| a page script in Rust that closes the window (`window.close()`) | hint: `aio_shell::page::close()` |
+| a page script in Rust that makes a download (`createObjectURL`) | hint: `aio::ui::save_file(name, mime, &bytes)`, `aio::ui::data_url` |
+| `env!("CARGO_PKG_VERSION")` in an app with `[app] version`: the package's number, not the one `ax build` gives | hint: `aio::app_version!()` |
+| an aio app's lock record read by hand (`XDG_RUNTIME_DIR` and a `.lock` path in one file) | hint: `aio::compat::AioPeer::find(app)` |
+| an own `ureq` dependency in an app (not a dev-dependency): its requests pass by `[capabilities] network` | hint: `aio::fetch(url).await`, or `aio::capabilities::agent` with `aio::ureq` |
+| a JS bundler (esbuild, rollup, webpack, vite, parcel, `bun build`) in `[build] css` | hint: `[build.islands.<name>]` |
+| `update-pending.json`, `update-first-boot.json` or `--__aio-relaunch-after` in the Rust of an app with `[app] port_of`: the handover runs twice | warn: remove the app's own |
+
+Only Rust files are read for the page scripts: an island's own `.js` is
+the page's code. On purpose: `// aio-ok(builtin): <why>`.
+
 ### `renderer`
 
 | Finding | Level |

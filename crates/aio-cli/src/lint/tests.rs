@@ -1545,3 +1545,150 @@ fn from_a_release_its_breaks_are_found_and_fixed() {
     let now = std::fs::read_to_string(d.path().join("src/lib.rs")).unwrap();
     assert!(now.contains("    aio::compat::js::number(1.0)\n") && now.contains("// TODO(aio-rs 0.6.0)"), "{now}");
 }
+
+/// The `builtin` findings of a project: `file:line` and the fix.
+fn by_hand(files: &[(&str, &str)]) -> Vec<(String, String)> {
+    let d = project(files);
+    let r = lint(d.path());
+    let mut v: Vec<_> = r
+        .issues
+        .iter()
+        .filter(|i| i.area == "builtin")
+        .map(|i| (format!("{}:{}", i.file.as_deref().unwrap(), i.line.unwrap_or(0)), i.fix.clone().unwrap()))
+        .collect();
+    v.sort();
+    v
+}
+
+const AIO_TOML: &str = "[app]\nid = \"x\"\nname = \"x\"\nversion = \"0.1\"\n";
+
+#[test]
+fn a_page_script_for_what_aio_rs_does_is_a_hint_naming_the_built_in_way() {
+    let ui = r#"
+fn copy(text: &str) {
+    aio::ui::eval(&format!("navigator.clipboard.writeText({text:?})"));
+}
+fn quit() {
+    aio::ui::eval("window.close()");
+}
+fn download() {
+    aio::ui::eval("const u = URL.createObjectURL(new Blob([b])); a.href = u; a.click()");
+}
+// navigator.clipboard.writeText in a comment; window.close() too
+fn fine() {
+    let _ = aio_shell::page::copy("x");
+    aio_shell::page::close();
+}
+"#;
+    let found = by_hand(&[("src/ui.rs", ui), ("tests/e2e.rs", "fn t() { eval(\"window.close()\"); }\n")]);
+    let at: Vec<&str> = found.iter().map(|(a, _)| a.as_str()).collect();
+    assert_eq!(at, ["src/ui.rs:3", "src/ui.rs:6", "src/ui.rs:9"], "{found:?}");
+    assert!(found[0].1.contains("aio_shell::page::copy(text).await"), "{found:?}");
+    assert!(found[1].1.contains("aio_shell::page::close()"), "{found:?}");
+    assert!(found[2].1.contains("aio::ui::save_file(name, mime, &bytes)"), "{found:?}");
+    // The island's own script is the page's: its clipboard call is no workaround.
+    assert_eq!(by_hand(&[("web/island.js", "navigator.clipboard.writeText(t); window.close()")]), []);
+    let ok = "fn quit() {\n    // aio-ok(builtin): a popup this page opened itself\n    aio::ui::eval(\"window.close()\");\n}\n";
+    assert_eq!(by_hand(&[("src/ui.rs", ok)]), []);
+}
+
+#[test]
+fn the_packages_version_beside_app_version_is_a_hint() {
+    let about = "fn about() -> &'static str {\n    env!(\"CARGO_PKG_VERSION\")\n}\n";
+    let found = by_hand(&[("aio.toml", AIO_TOML), ("src/about.rs", about)]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, "src/about.rs:2");
+    assert!(found[0].1.contains("aio::app_version!()"));
+    // No `[app] version`: the package's is the only one. The macro itself: fine.
+    assert_eq!(by_hand(&[("aio.toml", "[app]\nid = \"x\"\nname = \"x\"\n"), ("src/about.rs", about)]), []);
+    assert_eq!(
+        by_hand(&[("aio.toml", AIO_TOML), ("src/a.rs", "fn v() -> &'static str {\n    aio::app_version!()\n}\n")]),
+        []
+    );
+}
+
+#[test]
+fn an_aio_apps_lock_record_read_by_hand_is_a_hint() {
+    let peer = r#"
+fn home(app: &str) -> Option<String> {
+    let dir = std::env::var("XDG_RUNTIME_DIR").ok()?;
+    std::fs::read_to_string(format!("{dir}/aio/{app}.lock")).ok()
+}
+"#;
+    let found = by_hand(&[("src/peer.rs", peer)]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, "src/peer.rs:4");
+    assert!(found[0].1.contains("aio::compat::AioPeer::find(app)"));
+    // The app's own lock file, no aio folder in sight: its business.
+    assert_eq!(by_hand(&[("src/own.rs", "fn l() {\n    let _ = std::fs::File::create(\"import.lock\");\n}\n")]), []);
+}
+
+#[test]
+fn an_own_ureq_in_an_aio_app_is_a_hint() {
+    let manifest =
+        "[package]\nname = \"x\"\n\n[dependencies]\naio = { package = \"aio-rs\", version = \"0.6\" }\nureq = \"3\"\n";
+    let found = by_hand(&[("aio.toml", AIO_TOML), ("Cargo.toml", manifest)]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, "Cargo.toml:6");
+    assert!(found[0].1.contains("aio::fetch(url).await") && found[0].1.contains("aio::capabilities::agent"));
+    // Not an aio app (no aio.toml), or only its tests use it.
+    assert_eq!(by_hand(&[("Cargo.toml", manifest)]), []);
+    let dev = "[package]\nname = \"x\"\n\n[dev-dependencies]\nureq = \"3\"\n";
+    assert_eq!(by_hand(&[("aio.toml", AIO_TOML), ("Cargo.toml", dev)]), []);
+}
+
+#[test]
+fn own_handover_code_beside_port_of_is_a_warning() {
+    let port = "[app]\nid = \"x\"\nname = \"x\"\nport_of = \"old\"\n";
+    let own = "fn started(dir: &std::path::Path) {\n    let _ = std::fs::remove_file(dir.join(\"update-pending.json\"));\n}\n";
+    let d = project(&[("aio.toml", port), ("src/v1.rs", own)]);
+    let r = lint(d.path());
+    let w: Vec<_> = r.issues.iter().filter(|i| i.area == "builtin").collect();
+    assert_eq!(w.len(), 1, "{:?}", r.issues);
+    assert_eq!((w[0].severity, w[0].line), (Severity::Warn, Some(2)));
+    assert!(w[0].message.contains("`[app] port_of`") && w[0].fix.as_deref().unwrap().contains("port_of"));
+    // Not a port: the file is the app's own.
+    assert_eq!(by_hand(&[("aio.toml", "[app]\nid = \"x\"\nname = \"x\"\n"), ("src/v1.rs", own)]), []);
+}
+
+#[test]
+fn a_bundler_in_build_css_is_a_hint() {
+    let bundles =
+        format!("{AIO_TOML}\n[build]\ncss = \"npx esbuild web/src/main.ts --bundle --outfile=web/dist/scene.js\"\n");
+    let found = by_hand(&[("aio.toml", &bundles)]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, "aio.toml:7");
+    assert!(found[0].1.contains("[build.islands.<name>] run ="));
+    let argv = format!("{AIO_TOML}\n[build]\ncss = [\"bun\", \"build\", \"web/main.ts\"]\n");
+    assert_eq!(by_hand(&[("aio.toml", &argv)]).len(), 1);
+    let tailwind = format!("{AIO_TOML}\n[build]\ncss = \"tailwindcss -i src/app.css -o assets/style.css\"\n");
+    assert_eq!(by_hand(&[("aio.toml", &tailwind)]), []);
+}
+
+#[test]
+fn every_gain_names_what_this_aio_rs_has() {
+    // Each `aio::…`/`aio_shell::…` path a gain or a fix names is in this release's API listings.
+    let api: String = ["aio-rs", "aio-rs-shell"]
+        .iter()
+        .map(|c| std::fs::read_to_string(format!("{}/../../scripts/api/{c}.txt", env!("CARGO_MANIFEST_DIR"))).unwrap())
+        .collect();
+    let items = crate::pin::api_items(&api);
+    let named = |text: &str| -> Vec<String> {
+        text.split('`')
+            .filter(|w| w.starts_with("aio::") || w.starts_with("aio_shell::"))
+            .map(|w| w.split(['(', '!', '?']).next().unwrap().to_string())
+            .collect()
+    };
+    let mut seen = 0;
+    for g in builtin::GAINS.iter().flat_map(|(_, l)| l.iter()) {
+        for path in named(g) {
+            assert!(items.contains(&path), "{path}: named by a gain, not in scripts/api");
+            seen += 1;
+        }
+    }
+    assert!(seen >= 8, "{seen}");
+    assert_eq!(builtin::gains("0.5.0", Some("v0.6.6")).iter().filter(|(v, _)| *v == "0.6.0").count(), 6);
+    assert_eq!(builtin::gains("0.6.0", None), [], "nothing newer yet");
+    assert_eq!(builtin::gains("0.1.0", Some("0.2.0")).len(), 3);
+}
+
