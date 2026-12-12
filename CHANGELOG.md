@@ -66,6 +66,9 @@ version may break things.
 - `ax release <app> --workflow` named a tag one too low: committing the
   workflow it wrote moves the app's version up by one, so the workflow's
   own tag check failed. It names the version after that commit.
+- `ax upgrade <version>` of a tag whose builds were never published
+  stopped at a bare 404: it says the release has no files and how to build
+  that version.
 - A macOS build from Linux or Windows failed to link when a dependency
   is also a `cdylib` (`unsupported linker arg: -exported_symbols_list`):
   the export list of that dylib, which is never shipped, is left out.

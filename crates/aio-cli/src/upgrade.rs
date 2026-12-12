@@ -99,6 +99,7 @@ pub fn upgrade(to: Option<&str>, checkout: Option<&Path>) -> Result<String, Stri
                 unready.push(tag.clone());
                 Ok(false)
             }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(no_files(version)),
             Err(e) => Err(e.to_string()),
             Ok(_) => signed(&url, &tmp).and_then(|()| install(&url, script, &tmp)).map(|()| true),
         };
@@ -112,6 +113,16 @@ pub fn upgrade(to: Option<&str>, checkout: Option<&Path>) -> Result<String, Stri
         false => format!("; no release files yet for {}", unready.join(", ")),
     };
     Ok(format!("ax {have} is up to date (ax upgrade {have} installs it again){unready}"))
+}
+
+/// What `ax upgrade <version>` says of a release whose tag has no files (pure).
+fn no_files(version: &str) -> String {
+    format!(
+        "aio-rs {version} has no release files to install (its tag is there, its builds were not published): \
+         another release, or build it: `ax upgrade --aio <a checkout of v{version}>`, or \
+         `cargo install --locked --git {} --tag v{version} aio-rs-cli`",
+        crate::create::REPO
+    )
 }
 
 /// A new folder in `temp` for one release's files, this user's alone: in a
@@ -230,6 +241,14 @@ pub fn legacy_target(home: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tag_without_files_says_how_to_get_that_version() {
+        let said = no_files("0.6.4");
+        assert!(said.starts_with("aio-rs 0.6.4 has no release files to install"), "{said}");
+        assert!(said.contains("ax upgrade --aio") && said.contains("--tag v0.6.4 aio-rs-cli"), "{said}");
+        assert!(!said.contains("404"));
+    }
 
     #[test]
     fn the_script_runs_only_as_the_release_lists_it() {
