@@ -519,6 +519,67 @@ assert_eq!(ui.text("badge"), "1 unread");
   `Handle`, a `Remote`.
 - `ui.run(f)` runs `f` where the app's globals live, then settles.
 
+## A second device
+
+Each `TestUi` is one app instance: its own views, globals, page and
+cells (`client!`'s, in memory or `Mount::saved`). A second device is a
+second `TestUi` beside the first, in the same test. The test carries
+between them what the network would:
+
+```rust,no_run
+use aio::testing::TestUi;
+use aio::ui::prelude::*;
+
+#[aio::cell(id = "inbox")]
+pub struct Inbox {
+    pub notes: Vec<String>,
+}
+
+#[aio::methods]
+impl Inbox {
+    pub fn keep(&mut self, note: String) {
+        self.notes.push(note);
+    }
+}
+
+aio::client!(Inbox, inbox, inbox_at);
+
+fn app() -> View {
+    use_live();
+    let n = inbox_at(|s| s.notes.len());
+    let draft = signal(String::new);
+    rsx! {
+        input { "data-t": "draft", "aria-label": "Note", value: "{draft}", oninput: move |e| draft.set(e.value()) }
+        p { "data-t": "count", "{n}" }
+    }
+}
+
+# fn main() {
+let mut desk = TestUi::new(app);
+let mut phone = TestUi::new(app);
+// The desktop sends; only the phone keeps.
+desk.type_text("draft", "milk");
+let sent = desk.value("draft");
+phone.run(|| aio::act!(keep(sent.clone())));
+assert_eq!(phone.text("count"), "1");
+assert_eq!(desk.text("count"), "0");
+# }
+```
+
+- Mount both on the test's own thread. They share its turn to have
+  pages open: a `TestUi` on a thread the test spawned waits for a turn of
+  its own, which a busy machine may never give while the first is open.
+- The two share the test's sandbox (one home, one set of OS folders) and
+  what is one per process: a `static` of the app's own, a passphrase the
+  app keeps in one. Keep such state in the app's globals or cells, which
+  each instance has of its own. Two homes with their own data folders,
+  servers and sync between them are [`TestApps`](multi-app.md).
+- `Mount::saved` and `restart` are for one `TestUi` on its thread: the
+  saved store is the thread's.
+- For real sync between the two, serve the cell with a `TestServer` and
+  mount each side on a copy of it
+  ([a served cell under the page](#a-served-cell-under-the-page)).
+
 ## Refusals nobody looked at
 
 A view's call (`act!`, `call!`) that is refused gives the view `None` and

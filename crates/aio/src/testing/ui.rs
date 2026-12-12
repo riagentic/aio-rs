@@ -164,6 +164,7 @@ impl Mount {
         }
         SAVED.set(self.saved.clone().map(|p| (p, vec![])));
         UNSEEN.with_borrow_mut(|u| _ = u.get_or_insert_default());
+        MOUNTED.set(MOUNTED.get() + 1);
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("runtime");
         crate::capabilities::hold_for_tests(&self.network);
         let page = self.page();
@@ -253,9 +254,19 @@ async fn pump(
     mut from_page: tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>,
     to_page: tokio::sync::mpsc::UnboundedSender<Vec<u8>>,
 ) -> Result<(), String> {
+    // Every `TestUi` of this thread shares its tasks' executor: a task made
+    // ready wakes each one's pump (a second device beside the first).
     let woke = std::sync::Arc::new(tokio::sync::Notify::new());
-    let w = woke.clone();
-    air::on_wake(move || w.notify_one());
+    let pumps = PUMPS.with(std::sync::Arc::clone);
+    {
+        let mut p = pumps.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        p.retain(|w| w.strong_count() > 0);
+        p.push(std::sync::Arc::downgrade(&woke));
+    }
+    air::on_wake(move || {
+        let p = pumps.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        p.iter().filter_map(std::sync::Weak::upgrade).for_each(|w| w.notify_one());
+    });
     loop {
         air::run_tasks();
         let edits = root.take_edits();
@@ -481,6 +492,10 @@ struct Again {
 }
 
 thread_local! {
+    /// The pumps of this thread's `TestUi`s, each woken when a task is ready.
+    static PUMPS: std::sync::Arc<std::sync::Mutex<Vec<std::sync::Weak<tokio::sync::Notify>>>> = Default::default();
+    /// How many `TestUi`s this thread has mounted now.
+    static MOUNTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// The store of the `TestUi` mounted [`Mount::saved`] on this thread,
     /// and the cells its app opened there.
     static SAVED: std::cell::RefCell<Option<(std::path::PathBuf, Vec<crate::handle::Raw>)>> =
@@ -511,7 +526,14 @@ impl Drop for TestUi {
             _ = std::fs::remove_dir_all(&dir);
             dir.ancestors().skip(1).take(2).for_each(|d| _ = std::fs::remove_dir(d));
         }
-        let unseen = [UNSEEN.take().unwrap_or_default(), wire_refusals(), self.offline(), self.thrown()].concat();
+        // The last one on its thread ends the count of refusals; one beside
+        // another takes what there is so far.
+        MOUNTED.set(MOUNTED.get().saturating_sub(1));
+        let mine = match MOUNTED.get() {
+            0 => UNSEEN.take().unwrap_or_default(),
+            _ => UNSEEN.with_borrow_mut(|u| u.as_mut().map(std::mem::take).unwrap_or_default()),
+        };
+        let unseen = [mine, wire_refusals(), self.offline(), self.thrown()].concat();
         if !unseen.is_empty() && !std::thread::panicking() {
             panic!("refused and never looked at (take them with `failures`): {}", unseen.join("; "));
         }

@@ -1360,3 +1360,25 @@ fn a_keyed_row_whose_item_changed_keeps_its_focus_and_what_was_typed() {
     ui.press_key(Key::ArrowDown, Modifiers::empty());
     assert_eq!(ui.text("heard"), "ArrowDown", "so the list hears the next key");
 }
+
+#[test]
+fn a_second_device_is_a_second_testui_beside_the_first_with_its_own_cells() {
+    let mut desk = TestUi::new(by_door);
+    let mut phone = TestUi::new(by_door);
+    desk.run(|| act!(bump_right()));
+    assert_eq!((desk.text("door"), phone.text("door")), ("1".into(), "0".into()), "each app has its own cell");
+    // What the desktop sends, the test carries: the phone keeps it.
+    let sent: u32 = desk.text("door").parse().unwrap();
+    (0..sent + 2).for_each(|_| _ = phone.run(|| act!(bump_right())));
+    assert_eq!((desk.text("door"), phone.text("door")), ("1".into(), "3".into()));
+    // A commit off the UI thread reaches the screen of the app it is of.
+    let h = phone.run(|| HANDLE.read_untracked().clone());
+    std::thread::spawn(move || h.bump_right().unwrap()).join().unwrap();
+    phone.until_text("door", "4");
+    desk.settle();
+    assert_eq!(desk.text("door"), "1");
+    // One gone, the other goes on.
+    drop(phone);
+    desk.run(|| act!(bump_right()));
+    assert_eq!(desk.text("door"), "2");
+}
