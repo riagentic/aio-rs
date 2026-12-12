@@ -295,6 +295,10 @@ pub fn private_dir(d: &std::path::Path) -> io::Result<()> {
 /// else sees it even for a moment; one there before must be a real folder
 /// (no link) this user owns ([`ours`]), and is given it, as `chmod 0700`,
 /// with what is in it (once: a folder that has it already is left alone).
+/// One whose DACL this process may not set (made elevated: the
+/// Administrators group owns it, a plain run has no `WRITE_DAC`) is used as
+/// it is when it is private already ([`private_enough`]); else the error
+/// names the folder and why.
 #[cfg(windows)]
 fn private_folder(d: &std::path::Path) -> io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
@@ -339,13 +343,15 @@ fn private_folder(d: &std::path::Path) -> io::Result<()> {
         let got =
             GetNamedSecurityInfoW(wide.as_ptr(), SE_FILE_OBJECT, info, &mut owner, null(), null(), null(), &mut psd);
         if got != 0 {
-            return Err(io::Error::from_raw_os_error(got as i32));
+            let e = io::Error::from_raw_os_error(got as i32);
+            return Err(io::Error::new(e.kind(), format!("{}: its owner and access list can't be read: {e}", d.display())));
         }
         let read = (crate::ipc::win::sid_text(owner), crate::ipc::win::dacl_text(psd));
         LocalFree(psd);
         (read.0?, read.1?)
     };
-    if !ours(&owner, &crate::ipc::win::user_sid()?, &crate::ipc::win::owner_sid()?) {
+    let (user, token) = (crate::ipc::win::user_sid()?, crate::ipc::win::owner_sid()?);
+    if !ours(&owner, &user, &token) {
         return Err(refused());
     }
     // SAFETY: the descriptor `sd` holds.
@@ -362,10 +368,43 @@ fn private_folder(d: &std::path::Path) -> io::Result<()> {
         use std::ptr::{null, null_mut};
         SetNamedSecurityInfoW(wide.as_ptr(), SE_FILE_OBJECT, info, null_mut(), null_mut(), acl, null())
     };
-    if got != 0 {
-        return Err(io::Error::from_raw_os_error(got as i32));
+    match untightened(&d.display().to_string(), &dacl, &user, &token, got) {
+        Some(why) => Err(io::Error::new(io::ErrorKind::PermissionDenied, why)),
+        None => Ok(()),
     }
-    Ok(())
+}
+
+/// What to say when setting a folder's private DACL answered `got` (a
+/// Win32 error, 0: done), `None` when the folder can be used (pure): set,
+/// or not set but private already as `dacl` (SDDL) has it. Else the folder
+/// and why, with the fix.
+#[cfg(any(windows, test))]
+fn untightened(folder: &str, dacl: &str, user: &str, token: &str, got: u32) -> Option<String> {
+    if got == 0 || private_enough(dacl, user, token) {
+        return None;
+    }
+    Some(format!(
+        "{folder} can't be made private (Windows error {got}) and other accounts may open it. \
+         Fix: remove the other accounts from the folder's Security tab, or as an administrator run \
+         `icacls \"{folder}\" /setowner \"%USERNAME%\" /T` and start the app again"
+    ))
+}
+
+/// Does a folder's DACL `dacl` (SDDL) admit no one but this user (`user`,
+/// `token`: what this process makes), SYSTEM and Administrators (pure)?
+/// Every entry that allows is one of theirs; an entry that denies takes
+/// nothing from that. No DACL at all admits everyone.
+#[cfg(any(windows, test))]
+fn private_enough(dacl: &str, user: &str, token: &str) -> bool {
+    let Some((_, aces)) = dacl.split_once('(') else { return false };
+    aces.trim_end_matches(')').split(")(").all(|ace| {
+        let f: Vec<&str> = ace.split(';').collect();
+        match (f.first(), f.get(5)) {
+            (Some(&"D"), _) => true,
+            (Some(&"A"), Some(who)) => [user, token, "SY", "S-1-5-18", "BA", "S-1-5-32-544"].contains(who),
+            _ => false,
+        }
+    })
 }
 
 /// Is a folder whose owner is `owner` this user's (pure)? Owned by this
@@ -1507,6 +1546,31 @@ mod tests {
             "",
         ] {
             assert!(!super::same_dacl(not, want), "{not}");
+        }
+    }
+
+    /// A folder whose access list can't be set (owned by Administrators
+    /// after an elevated run, opened from a plain one) starts the app when
+    /// no other account reads it; else the error says which folder and why.
+    #[test]
+    fn a_folder_that_cannot_be_tightened_is_used_when_already_private() {
+        let (me, denied) = ("S-1-5-21-1-2-3-1001", 5);
+        let private = format!("D:AI(A;OICIID;FA;;;{me})(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)");
+        assert_eq!(untightened(r"C:\h", &private, me, me, denied), None);
+        // Run elevated: what the process makes is the group's.
+        assert_eq!(untightened(r"C:\h", "D:P(A;OICI;FA;;;BA)(D;;FA;;;WD)", me, "S-1-5-32-544", denied), None);
+        for open in [
+            format!("D:AI(A;OICI;FA;;;{me})(A;OICIID;0x1200a9;;;BU)"),
+            format!("D:(A;;FA;;;{me})(A;;FR;;;S-1-5-21-1-2-3-1002)"),
+            format!("D:(A;;FA;;;{me})(OA;;RP;;;WD)"),
+            "D:NO_ACCESS_CONTROL".to_string(),
+            String::new(),
+        ] {
+            assert!(!private_enough(&open, me, me), "{open}");
+            let why = untightened(r"C:\h", &open, me, me, denied).unwrap();
+            assert!(why.starts_with(r"C:\h can't be made private (Windows error 5)") && why.contains("icacls"), "{why}");
+            // Set after all: used.
+            assert_eq!(untightened(r"C:\h", &open, me, me, 0), None);
         }
     }
 

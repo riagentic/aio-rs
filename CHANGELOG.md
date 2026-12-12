@@ -149,6 +149,12 @@ version may break things.
 - A macOS build from Linux or Windows failed to link when a dependency
   is also a `cdylib` (`unsupported linker arg: -exported_symbols_list`):
   the export list of that dylib, which is never shipped, is left out.
+- Windows: an app whose home was made by an elevated run (owned by the
+  Administrators group) stopped at start from a plain run with only
+  "Access is denied. (os error 5)": the folder's access list could not be
+  set again. A folder that already admits only this user, SYSTEM and
+  Administrators is used as it is; one that can't be made private says
+  which folder, why, and the `icacls` line that fixes it.
 - With no `XDG_RUNTIME_DIR` (a `su` or `sudo -u` shell, a cron job, a
   container) every user's apps put their sockets under one `/tmp/aio-rt`:
   the first user owned it and no other user's app could start. Each user
