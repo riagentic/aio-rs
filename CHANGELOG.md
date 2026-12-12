@@ -481,6 +481,10 @@ version may break things.
 
 ### Fixed
 
+- `ax trigger` on what quits the app (a Quit button) and `ax call` of a
+  method that does say `delivered; the app ended` and exit 0. They failed
+  with `the window is not open yet` or `the link dropped`. An app that
+  crashed on it is still an error.
 - The kit's `Slider` draws its own track (`--aio-ui-line`) and its filled
   part (`--aio-ui-accent`): for a pale accent Chromium drew a near-black
   track on a light page.

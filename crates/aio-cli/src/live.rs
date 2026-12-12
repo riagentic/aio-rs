@@ -426,6 +426,13 @@ pub(crate) fn call_within(
     Ok(pretty(&r.map_err(|e| refused(&e.to_string()))?))
 }
 
+/// Whether a call's error (as `aio` words it) says its answer never came
+/// as the app went: the link dropped, or its method was cut off while the
+/// app `stops` (else superseded or aborted, the app running on).
+pub(crate) fn dropped(e: &str, stops: impl Fn() -> bool) -> bool {
+    e.contains(": the link dropped (") || (e.contains(": ended before it answered (") && stops())
+}
+
 /// A call's refusal as `ax call` says it (pure): a method no client may
 /// call, refused by a build whose door gives a tool a client's rights
 /// (`ax start`'s), says the way in.
@@ -822,6 +829,14 @@ mod tests {
         assert_eq!(run(call_args(&["items=[1,2]", "tag=x"], None).unwrap()), Ok("\"x [1, 2]\"".into()));
         assert_eq!(run(body("{\"items\":[3],\"tag\":\"y\"}").unwrap()), Ok("\"y [3]\"".into()));
         assert!(run(call_args(&["items=[1]"], None).unwrap()).unwrap_err().contains("tag"), "a missing field is said");
+    }
+
+    #[test]
+    fn a_call_cut_off_by_the_apps_end_is_told_from_one_superseded() {
+        assert!(dropped("refused: quit: the link dropped (the app closed the link); it may have run", || false));
+        let cut = "refused: quit: ended before it answered (its await was aborted, superseded, …)";
+        assert!(dropped(cut, || true) && !dropped(cut, || false));
+        assert!(!dropped("refused: not now", || true));
     }
 
     #[test]

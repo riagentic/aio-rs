@@ -47,6 +47,35 @@ pub fn of(id: &str, doc: Option<&Value>, alive: bool, now: i64) -> Said {
     }
 }
 
+/// The health file of the app on `data`, if it has one.
+fn health(data: &Path) -> Option<Value> {
+    aio::serde_json::from_slice(&std::fs::read(data.join("health.json")).ok()?).ok()
+}
+
+/// Whether the app on `data`, up a moment ago, has stopped or begun to: its
+/// health says so, and is removed a moment before the app's lock goes.
+pub fn stops(data: &Path) -> bool {
+    !aio::paths::running(data) || health(data).is_none_or(|d| d["status"] == "stopping")
+}
+
+/// What `ax` did to app `id` (`did`: a click, a call) when the app went
+/// before it answered (`e`): done, once the app has stopped cleanly (a Quit
+/// button, a method that quits), waited for at most `wait`; an error when it
+/// crashed, or when it runs on.
+pub fn went(did: &str, e: &str, id: &str, data: &Path, wait: std::time::Duration) -> Result<String, String> {
+    let end = std::time::Instant::now() + wait;
+    while aio::paths::running(data) {
+        if std::time::Instant::now() > end {
+            return Err(format!("{did}: delivered, and then {e}; {id} still runs"));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    match health(data).filter(|d| d["status"] != "stopping") {
+        None => Ok(format!("{did}: delivered; the app ended")),
+        Some(d) => Err(format!("{did}: delivered; then {}", of(id, Some(&d), false, 0).line)),
+    }
+}
+
 /// Run `f` (`op`, holding app `id`'s lock) with the app in maintenance:
 /// `ax status` says so until `f` is done, however it ends.
 pub fn held<R>(data: &Path, id: &str, op: &str, f: impl FnOnce() -> R) -> std::io::Result<R> {
@@ -78,8 +107,7 @@ pub fn main(names: &[&str], ask: Result<aio::paths::Ask, String>, json: bool) ->
             Ok(t) => (t.plan.data, t.plan.logs),
             Err(e) => return fail(1, format!("{name}: {e}")),
         };
-        let doc = std::fs::read(data.join("health.json")).ok().and_then(|b| aio::serde_json::from_slice(&b).ok());
-        let mut said = of(name, doc.as_ref(), aio::paths::running(&data), now);
+        let mut said = of(name, health(&data).as_ref(), aio::paths::running(&data), now);
         if crate::dev::session(&logs) {
             said.line += dev_note(logs.join(crate::dev::BUILD_LOG).exists());
         }
@@ -153,6 +181,31 @@ mod tests {
         let held = s(Some(doc("maintenance", 0)), true);
         assert_eq!((held.status, held.code), ("maintenance", 2));
         assert!(held.line.contains("`ax restore` holds it"), "{}", held.line);
+    }
+
+    #[test]
+    fn what_ended_the_app_is_done_and_a_crash_is_not() {
+        let d = tempfile::tempdir().unwrap();
+        let went = |ms| went("click quit", "the door closed", "notes", d.path(), std::time::Duration::from_millis(ms));
+        let lock = std::fs::File::create(d.path().join("instance.lock")).unwrap();
+        lock.lock().unwrap();
+        std::fs::write(d.path().join("health.json"), doc("healthy", 0).to_string()).unwrap();
+        assert!(!stops(d.path()), "it runs");
+        std::fs::write(d.path().join("health.json"), doc("stopping", 0).to_string()).unwrap();
+        assert!(stops(d.path()), "it has begun to stop");
+        std::fs::remove_file(d.path().join("health.json")).unwrap();
+        assert!(stops(d.path()), "it is all but gone");
+        assert_eq!(went(100), Err("click quit: delivered, and then the door closed; notes still runs".into()));
+        // Stopping takes a moment: waited for.
+        let stops = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            drop(lock);
+        });
+        assert_eq!(went(60_000), Ok("click quit: delivered; the app ended".into()));
+        stops.join().unwrap();
+        std::fs::write(d.path().join("health.json"), doc("healthy", 0).to_string()).unwrap();
+        let e = went(0).unwrap_err();
+        assert!(e.starts_with("click quit: delivered; then notes: stopped: crashed or killed"), "{e}");
     }
 
     #[test]

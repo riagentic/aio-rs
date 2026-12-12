@@ -284,7 +284,15 @@ pub struct Session {
     pub wait: Duration,
     /// Where this session last moved the page's pointer (`ax trigger`).
     pub pointer: Option<(f64, f64)>,
+    /// It sent the page something a handler may act on (a press, a key, a
+    /// choice; not the pointer's moves).
+    pub acted: bool,
+    /// The window went while this session was on it.
+    pub gone: bool,
 }
+
+/// What an app whose window closed while it stops answers (`aio_shell`'s door).
+const NOT_OPEN: &str = "the window is not open yet";
 
 impl Session {
     /// Connect to a target's `webSocketDebuggerUrl`.
@@ -293,7 +301,15 @@ impl Session {
             .await
             .map_err(|_| format!("CDP connect timed out after {WAIT:?}"))?
             .map_err(|e| format!("CDP connect failed: {url}: {e}"))?;
-        Ok(Self { link: Link::Ws(Box::new(ws)), id: 0, events: vec![], wait: WAIT, pointer: None })
+        Ok(Self {
+            link: Link::Ws(Box::new(ws)),
+            id: 0,
+            events: vec![],
+            wait: WAIT,
+            pointer: None,
+            acted: false,
+            gone: false,
+        })
     }
 
     /// Connect to a running app's `ui` door at `addr`.
@@ -312,6 +328,8 @@ impl Session {
             events: vec![],
             wait: WAIT,
             pointer: None,
+            acted: false,
+            gone: false,
         })
     }
 
@@ -346,7 +364,11 @@ impl Session {
     /// it comes).
     pub async fn post(&mut self, method: &str, params: Value) -> Result<(), String> {
         self.id += 1;
-        self.send(json!({ "id": self.id, "method": method, "params": params })).await
+        let acts = method.starts_with("Input.") && params["type"] != "mouseMoved";
+        let sent = self.send(json!({ "id": self.id, "method": method, "params": params })).await;
+        self.gone |= sent.is_err();
+        self.acted |= acts && sent.is_ok();
+        sent
     }
 
     /// Run `method` with `params`: its result, or the protocol's error; no
@@ -356,10 +378,13 @@ impl Session {
         let (id, within) = (self.id, self.wait);
         let answer = async {
             loop {
-                let m = self.next().await?;
+                let m = self.next().await.inspect_err(|_| self.gone = true)?;
                 if m["id"] == id {
                     return match m["error"]["message"].as_str() {
-                        Some(e) => Err(format!("CDP {method}: {e}")),
+                        Some(e) => {
+                            self.gone |= e == NOT_OPEN;
+                            Err(format!("CDP {method}: {e}"))
+                        }
                         None => Ok(m["result"].clone()),
                     };
                 }

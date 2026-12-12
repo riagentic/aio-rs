@@ -1848,20 +1848,32 @@ fn run(args: &[String]) -> Result<String, Fail> {
                     break;
                 }
             }
-            last
+            match last {
+                Err(e) if live::dropped(&e, || status::stops(&t.plan.data)) => {
+                    status::went(name, &e, &t.id, &t.plan.data, cdp::WAIT)
+                }
+                r => r,
+            }
         }
         ("call", [app, cell, method, words @ ..]) => {
             let args = call_body(words, value("--args"), value("--body"))?;
             let who = user(value("--as"));
-            let link = door(&t(app)?, cell)?;
-            live::call_within(
+            let t = t(app)?;
+            let link = door(&t, cell)?;
+            let r = live::call_within(
                 &link,
                 cell,
                 live::Called::Method(method),
                 args,
                 (&who, has("--as-server")),
                 call_wait(value("--wait"))?,
-            )
+            );
+            match r {
+                Err(e) if live::dropped(&e, || status::stops(&t.plan.data)) => {
+                    status::went(&format!("{cell}.{method}"), &e, &t.id, &t.plan.data, cdp::WAIT)
+                }
+                r => r,
+            }
         }
         ("expect", [app, cell, path, op, want @ ..]) => {
             let wait = secs(value("--wait"), std::time::Duration::ZERO).map_err(usage)?;
@@ -2058,7 +2070,7 @@ fn run(args: &[String]) -> Result<String, Fail> {
             // A recording with --markers notes each trigger, where it acted.
             let journal = t.plan.logs.join(video::JOURNAL);
             let (asked, patience) = (value("--window").map(|_| window()).transpose()?, wait_client()?);
-            aio::rt().block_on(async {
+            let (done, went) = aio::rt().block_on(async {
                 // No --window: the newest (aio: the newest client).
                 let n = match asked {
                     Some(n) => n,
@@ -2081,8 +2093,13 @@ fn run(args: &[String]) -> Result<String, Fail> {
                         false,
                     );
                 }
-                done
-            })
+                Ok::<_, String>((done, s.acted && s.gone))
+            })?;
+            match done {
+                // The app ended by it (a Quit button): its window can't answer.
+                Err(e) if went => status::went(&format!("{action} {path}"), &e, &t.id, &t.plan.data, cdp::WAIT),
+                r => r,
+            }
         }
         ("expect-ui", [app, path, op, want @ ..]) => {
             let wait = secs(value("--wait"), std::time::Duration::ZERO).map_err(usage)?;

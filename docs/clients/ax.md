@@ -1319,6 +1319,8 @@ ax call notes todo add_item title=milk qty=2      # one object {title, qty}
   `a=b` an object: use `--args` with the value in quotes.
 - An answer means the call ran and committed; it reaches the disk with the
   next coalesced write ([durability](../persistence/README.md)).
+- A call that quits the app before it answers is `delivered; the app ended`
+  (exit 0); an app that crashed on it is an error (exit 1).
 - On a release build only the methods a client may call are reachable.
 
 ### `ax expect`
@@ -1527,7 +1529,10 @@ got the action: the answer says `delivered; the page is still busy after
 10s` (exit 0), and `ax wait <app> --idle` waits for it; sending it again
 would do it twice. A page too busy to be read before the action fails
 (exit 1) saying so, as does a click whose element moved between press and
-release (a late layout shift), saying where the click went.
+release (a late layout shift), saying where the click went. An action that
+quits the app (a Quit button) has no window to show: the answer is
+`delivered; the app ended` (exit 0); an app that crashed on it is an error
+(exit 1).
 
 ```sh
 ax trigger notes draft type "buy milk"

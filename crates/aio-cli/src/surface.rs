@@ -295,7 +295,10 @@ async fn act(h: &mut Hands<'_>, path: &str, action: &str, text: &str) -> Result<
             page(h.s, "focus", at(action)).await?;
             h.keys(&k, action != "keyUp", action != "keyDown").await?;
         }
-        "select" => _ = page(h.s, "select", json!({ "path": path, "verb": "select", "value": text })).await?,
+        "select" => {
+            h.s.acted = true;
+            page(h.s, "select", json!({ "path": path, "verb": "select", "value": text })).await?;
+        }
         "check" | "uncheck" => {
             let on = page(h.s, "checked", at(action)).await?;
             if on != (action == "check") {
@@ -736,6 +739,40 @@ mod tests {
             assert_eq!(press("window", "Backquote").await[0], "keydown ` Backquote 192 true false body");
             assert_eq!(press("window", "Insert").await[0], "keydown Insert Insert 45 true false body");
         });
+    }
+
+    /// A click whose handler quits the app: the window is gone before it
+    /// answers (the app still stopping, or its door closed), the click
+    /// delivered; one that was gone before the press is not.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_click_that_quits_the_app_is_delivered_though_the_window_went() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+        for (at, closes) in [("mouseReleased", false), ("mouseReleased", true), ("mouseMoved", false)] {
+            let d = tempfile::tempdir().unwrap();
+            let addr = aio::ipc::addr(d.path(), aio_shell::inspect::DOOR);
+            let mut l = aio::ipc::Listener::bind(&addr).unwrap();
+            tokio::spawn(async move {
+                let (r, mut w) = tokio::io::split(l.accept().await.unwrap());
+                let (mut lines, mut gone) = (tokio::io::BufReader::new(r).lines(), false);
+                while let Ok(Some(t)) = lines.next_line().await {
+                    let m: Value = aio::serde_json::from_str(&t).unwrap();
+                    gone |= m["params"]["type"] == at;
+                    if gone && closes {
+                        return;
+                    }
+                    let a = match gone {
+                        true => json!({ "id": m["id"], "error": { "message": "the window is not open yet" } }),
+                        false => {
+                            json!({ "id": m["id"], "result": { "result": { "value": { "ok": { "x": 1, "y": 1 } } } } })
+                        }
+                    };
+                    w.write_all(format!("{a}\n").as_bytes()).await.unwrap();
+                }
+            });
+            let mut s = Session::door(&addr).await.unwrap();
+            assert!(trigger_and_look(&mut s, "quit", "click", None).await.is_err(), "no window to look at");
+            assert_eq!((s.gone, s.acted), (true, at == "mouseReleased"), "{at}, the door closes: {closes}");
+        }
     }
 
     /// A click whose element moved between press and release went
