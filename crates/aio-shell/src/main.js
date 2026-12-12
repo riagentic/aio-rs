@@ -491,6 +491,26 @@ function folding(say, ms) {
   }
 }
 
+// URL path `p` as a file under folder `root`, or null: never out of it.
+function under(root, p, path) {
+  try {
+    const f = path.resolve(root, '.' + decodeURIComponent(p))
+    return f.startsWith(root + path.sep) ? f : null
+  } catch (_) {
+    return null
+  }
+}
+
+// The file URL path `p` names in a [dev] assets folder (`[[prefix, folder],
+// …]`, the longest prefix first), or null; a dotfile never, as built in.
+function devAsset(p, dirs, path) {
+  const [prefix, root] = [...dirs].sort((a, b) => b[0].length - a[0].length).find(([x]) => p.startsWith(`${x.replace(/\/$/, '')}/`)) || []
+  const f = root && under(root, p.slice(prefix.replace(/\/$/, '').length), path)
+  return f && !f.slice(root.length).split(path.sep).some((s) => s.startsWith('.')) ? f : null
+}
+const isFile = (f) => fs.existsSync(f) && fs.statSync(f).isFile()
+const DEV_ASSETS = JSON.parse(arg('dev-assets') || '[]')
+
 // A page's console message as the log has it: one line, ended by where it
 // came from; an error said with its stack (page.rs THROWN) has the message
 // on that line and each frame on one of its own under it (12 at most),
@@ -627,13 +647,17 @@ app.whenReady().then(() => {
       const p = localFile(u.pathname, path)
       if (p) return enet.fetch(pathToFileURL(p).toString())
     }
-    // The app's built-in files ([build] assets), at their own paths.
-    const assets = path.join(dir, 'assets')
-    let own = null
-    try { own = path.resolve(assets, '.' + decodeURIComponent(u.pathname)) } catch (_) {}
-    if (u.host === 'app' && own && own.startsWith(assets + path.sep) && fs.existsSync(own) && fs.statSync(own).isFile()) {
-      return enet.fetch(pathToFileURL(own).toString())
+    // `ax dev`'s [dev] assets, as they are on disk now, over the built-in ones.
+    const live = u.host === 'app' && devAsset(u.pathname, DEV_ASSETS, path)
+    if (live && isFile(live)) {
+      const r = await enet.fetch(pathToFileURL(live).toString())
+      const headers = new Headers(r.headers)
+      headers.set('cache-control', 'no-store')
+      return new Response(r.body, { status: r.status, headers })
     }
+    // The app's built-in files ([build] assets), at their own paths.
+    const own = u.host === 'app' && under(path.join(dir, 'assets'), u.pathname, path)
+    if (own && isFile(own)) return enet.fetch(pathToFileURL(own).toString())
     // Anything else is the app's: its routes, its dirs, its blobs, path and
     // query as they are, streamed both ways. No socket: nothing is there.
     if (u.host === 'app' && HTTP_SOCK) {

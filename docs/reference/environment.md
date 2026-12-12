@@ -118,7 +118,7 @@ no supported effect.
 | `AIORT_ONECLICK` | the compressed Windows one-click download's front (`aio-oneclick`), for the app's exe it unpacks into the cache and runs: the download's own path (`aio_shell::oneclick::front()`) |
 | `AIORT_RELAUNCH_AFTER` | the updater: the new start waits for this pid to be gone |
 | `AIORT_WATCH_FD` | `ax dev` and the test harness: the child stops gracefully when its parent goes, even on `kill -9` |
-| `AIORT_DEV_CLOSED`, `AIORT_WINDOW_SIZE` | `ax dev` (`--size`): its window's tooling (aio-shell's `dev` feature, which only ax dev's builds have, and `ax start --cdp`'s); ignored by any other build, `ax start`'s too |
+| `AIORT_DEV_CLOSED`, `AIORT_DEV_ASSETS`, `AIORT_WINDOW_SIZE` | `ax dev` (`--size`): its window's tooling (aio-shell's `dev` feature, which only ax dev's builds have, and `ax start --cdp`'s); ignored by any other build, `ax start`'s too |
 | `AIORT_BOOT` | `ax dev`: `brief`, the app's boot report in one line on its terminal (all of it in the log) |
 | `AIO_TEST_VIDEO`, `AIO_TEST_VIDEO_PACE`, `AIO_TEST_VIDEO_SCHEME` | `ax test --video`, `--pace` and `--video-scheme`: each UI test recorded to a folder (one `.mp4` per test) or one `.mp4`/`.webm` file, each step on screen that many ms (`800`), drawn `light` or `dark` (default: the test's own; aio's `AIO_VIDEO_SCHEME` is read too). [Testing](../testing/README.md) |
 

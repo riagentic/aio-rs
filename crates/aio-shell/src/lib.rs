@@ -975,6 +975,8 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
                 .arg(format!("--aio-gpu={gpu}"))
                 // `ax dev`'s keys (tooling): DevTools, a clean reload (guest.js).
                 .args(cfg!(feature = "dev").then_some("--aio-dev=1"))
+                // `[dev] assets`: folders `ax dev` serves the page from disk.
+                .args(dev_assets().map(|a| format!("--aio-dev-assets={a}")))
                 // The launch's own asks (`--devtools`, `--hidden`).
                 .args(devtools.then_some("--aio-devtools=1"))
                 .args(hidden.then_some("--aio-hidden=1"))
@@ -1336,6 +1338,11 @@ pub(crate) fn tell_runtime(line: String) {
         TOLD.lock().unwrap_or_else(|e| e.into_inner()).push(line);
         rt.spawn(flush_runtime(None));
     }
+}
+
+/// `AIORT_DEV_ASSETS` (`ax dev`: `[[prefix, folder], …]`), in a dev build only.
+fn dev_assets() -> Option<String> {
+    std::env::var("AIORT_DEV_ASSETS").ok().filter(|_| cfg!(feature = "dev"))
 }
 
 /// `AIORT_WINDOW_SIZE` (`ax dev --size`) as (width, height), when it is `WxH` (pure).
@@ -2147,6 +2154,34 @@ mod tests {
                 1
             ])
         );
+    }
+
+    /// `[dev] assets`: a URL's file in its prefix's folder, the longest
+    /// prefix first; never out of it, never a dotfile.
+    #[test]
+    fn a_dev_asset_is_a_file_of_its_prefixs_folder() {
+        let js = include_str!("main.js");
+        let def = |name: &str| {
+            let at = js.find(&format!("function {name}(")).unwrap();
+            &js[at..at + js[at..].find("\n}\n").unwrap() + 2]
+        };
+        let test = format!(
+            "const path = require('node:path').posix;\n{}\n{}
+             const at = (p) => devAsset(p, [['/live', '/a/web/live'], ['/live/big', '/b']], path);
+             console.log(JSON.stringify(['/live/x.json', '/live/a%20b/c.bin', '/live/big/x', '/live', '/liver/x', '/other',
+               '/live/../../etc/passwd', '/live/%2e%2e/secret', '/live/.env', '/live/.git/config', '/live/%'].map(at)));",
+            def("under"),
+            def("devAsset")
+        );
+        let Ok(out) = std::process::Command::new("node").args(["-e", &test]).output() else {
+            return eprintln!("skipped: no node");
+        };
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let got: Vec<Option<String>> = aio::serde_json::from_slice(&out.stdout).unwrap();
+        let some = |s: &str| Some(s.to_string());
+        let mut want = vec![some("/a/web/live/x.json"), some("/a/web/live/a b/c.bin"), some("/b/x")];
+        want.resize(got.len(), None);
+        assert_eq!(got, want);
     }
 
     /// An error nothing caught is said with its stack, an island's places

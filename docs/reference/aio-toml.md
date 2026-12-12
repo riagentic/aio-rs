@@ -889,10 +889,14 @@ What `ax dev` does with the app.
 | Key | Type | Default | What it is |
 |---|---|---|---|
 | `watch` | folders | `[]`: its sources and assets | Watch only these folders, relative to `aio.toml` (aio's `watch: [..]`): a change elsewhere neither patches nor rebuilds. `ax dev --watch=…` wins for one run. |
+| `on_save` | path = command | none | A command run when a file under that path is saved, instead of a build ([dev](../build/dev.md#data-the-page-takes-while-it-runs)): a command line split on spaces, or argv as a list, in the app's folder, never through a shell. |
+| `assets` | URL prefix = folder | none | Folders a dev build serves its page from disk at each request, as `[build] assets` builds them in; one both have is served from here. A release has none of it. |
 
 ```toml
 [dev]
 watch = ["src/ui", "assets"]
+on_save = { "web/data" = "node tools/live.js" }
+assets = { "/live" = "web/live" }
 ```
 
 ## [window]

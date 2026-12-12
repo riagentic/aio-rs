@@ -829,6 +829,100 @@ pub fn island_inputs(pkg: &Pkg) -> Vec<PathBuf> {
     cfg.build.islands.values().flat_map(|i| i.watch.iter().map(|w| dir.join(w))).collect()
 }
 
+/// `pkg`'s `[dev] on_save`: each path and its command, and the folder they run in.
+#[derive(Clone, Default)]
+pub struct OnSave {
+    dir: PathBuf,
+    hooks: Vec<(PathBuf, Vec<String>)>,
+}
+
+impl OnSave {
+    pub fn of(pkg: &Pkg) -> Self {
+        let (Ok((_, cfg)), Ok(dir)) = (crate::build::app_of(pkg), crate::build::app_dir(pkg)) else {
+            return Self::default();
+        };
+        Self { hooks: cfg.dev.on_save.into_iter().map(|(p, c)| (dir.join(p), c.0)).collect(), dir }
+    }
+
+    /// What to watch for them.
+    pub fn paths(&self) -> impl Iterator<Item = PathBuf> + '_ {
+        self.hooks.iter().map(|(p, _)| p.clone())
+    }
+
+    /// `rx`'s saves without those a command takes; it runs beside the
+    /// session, once a burst has settled, a save while it ran running it
+    /// again. `say`: its lines, for the dev log.
+    pub fn take(
+        self,
+        rx: mpsc::Receiver<Vec<PathBuf>>,
+        say: impl Fn(String) + Send + 'static,
+    ) -> mpsc::Receiver<Vec<PathBuf>> {
+        if self.hooks.is_empty() {
+            return rx;
+        }
+        let ((tx, out), (hit, hits)) = (mpsc::channel(), mpsc::channel());
+        let hooks: Vec<PathBuf> = self.paths().collect();
+        std::thread::spawn(move || {
+            // Dropped with the watcher: both loops end.
+            for saved in rx {
+                let under: Vec<PathBuf> = hooks.iter().map(|h| crate::watch::real(h)).collect();
+                let (mine, rest): (Vec<_>, Vec<_>) =
+                    saved.into_iter().partition(|p| under.iter().any(|h| p.starts_with(h)));
+                if !mine.is_empty() {
+                    _ = hit.send(mine);
+                }
+                if !rest.is_empty() && tx.send(rest).is_err() {
+                    break;
+                }
+            }
+        });
+        std::thread::spawn(move || {
+            let (mut storm, mut ended) = (Storm::default(), None::<std::time::Instant>);
+            while let Ok(first) = hits.recv() {
+                let saved = crate::watch::settle(&hits, first);
+                if let Some(wait) = ended.and_then(|e| storm.wait(e.elapsed())) {
+                    say(format!(
+                        "ax dev: [dev] on_save: its path changes right after each run (does the command write there?): the next waits {} s",
+                        wait.as_secs()
+                    ));
+                    std::thread::sleep(wait);
+                }
+                for (at, argv) in &self.hooks {
+                    let at = crate::watch::real(at);
+                    let mine: Vec<PathBuf> = saved.iter().filter(|p| p.starts_with(&at)).cloned().collect();
+                    if !mine.is_empty() {
+                        say(self.run(argv, &crate::watch::describe(&mine, &crate::watch::real(&self.dir))));
+                    }
+                }
+                ended = Some(std::time::Instant::now());
+            }
+        });
+        out
+    }
+
+    /// `argv` run for `saved`: what it said.
+    fn run(&self, argv: &[String], saved: &str) -> String {
+        let (command, began) = (argv.join(" "), std::time::Instant::now());
+        match crate::css::output(argv, &self.dir) {
+            Err(e) => format!("ax dev: {saved} saved: could not run `{command}`: {e}"),
+            Ok(out) => {
+                let how = match out.status.success() {
+                    true => format!("({} ms)", began.elapsed().as_millis()),
+                    false => format!("failed ({})", out.status),
+                };
+                let lines: String = crate::css::said(&out).lines().map(|l| format!("\n  {l}")).collect();
+                format!("ax dev: {saved} saved: `{command}` {how}{lines}")
+            }
+        }
+    }
+}
+
+/// `pkg`'s `[dev] assets`: each URL prefix and its folder on disk.
+pub fn dev_assets(pkg: &Pkg) -> Vec<(String, PathBuf)> {
+    let (Ok((_, cfg)), Ok(dir)) = (crate::build::app_of(pkg), crate::build::app_dir(pkg)) else { return vec![] };
+    cfg.dev.assets.into_iter().map(|(p, d)| (p, dir.join(d))).collect()
+}
+
 /// Whether `changed` has a `Cargo.toml` (a dependency) or the `aio.toml`
 /// (the features it turns on, the config built in): no patch takes it in,
 /// so the app is built again (pure).
@@ -1166,8 +1260,10 @@ pub fn android(name: &str, device: Option<&str>, native: bool) -> Result<String,
         crate::install::unreverse(&dev.serial, &reversed);
         return ran;
     }
-    let (_w, rx) =
-        crate::watch::Watch::new(&[watched(&pkg, Path::new(""), &Watching::All), island_inputs(&pkg)].concat())?;
+    let on_save = OnSave::of(&pkg);
+    let paths = [watched(&pkg, Path::new(""), &Watching::All), island_inputs(&pkg), on_save.paths().collect()];
+    let (_w, rx) = crate::watch::Watch::new(&paths.concat())?;
+    let rx = on_save.take(rx, |l| eprintln!("{l}"));
     let cwd = std::env::current_dir().unwrap_or_default();
     let abi = crate::install::abi_of(&crate::install::adb_out(&[
         "-s",
@@ -1311,6 +1407,9 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
     if let Some(gone) = paths.iter().find(|p| matches!(watching, Watching::Only(_)) && !p.exists()) {
         return Err(format!("--watch: {} isn't there", gone.display()));
     }
+    let on_save = OnSave::of(&pkg);
+    paths.extend(on_save.paths());
+    let assets = dev_assets(&pkg);
     // `ax restart` finds the session by it, and asks it (its flags, its display).
     let _session = match plan.as_ref().filter(|_| watching != Watching::Off) {
         Some(p) => Session::open(&p.logs, name)?,
@@ -1364,6 +1463,9 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
         if let Some(t) = &title {
             cmd.env("AIORT_TITLE", t);
         }
+        if !assets.is_empty() {
+            cmd.env("AIORT_DEV_ASSETS", serde_json::json!(assets).to_string());
+        }
         match (&choice, &nested) {
             (_, Some(n)) => n.onto(cmd, inherited.as_deref(), true),
             (Choice::Named(d), _) => {
@@ -1390,6 +1492,7 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
     let cwd = std::env::current_dir().unwrap_or_default();
     eprintln!("{}", live_edits(name, windowed, matches!(watching, Watching::Only(_))));
     let (w, rx) = crate::watch::Watch::new(&paths)?;
+    let rx = on_save.take(rx, |l| eprintln!("{l}"));
     let saves = Stop::default();
     let rx = stale_builds(rx, saves.clone());
     let shown: Vec<String> = match &watching {
@@ -3246,6 +3349,37 @@ mod tests {
         }
         assert!(relevant(Path::new("/w/notes/src/4913.rs")) && relevant(Path::new("/w/notes/assets/a#b.css")));
         assert!(!relevant(Path::new("C:\\w\\target\\debug\\x")), "Windows' separators");
+    }
+
+    /// A save under an `on_save` path runs its command, its output said,
+    /// and is no change for the session; another save is passed on.
+    #[cfg(unix)]
+    #[test]
+    fn a_save_under_an_on_save_path_runs_its_command_and_builds_nothing() {
+        let d = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(d.path()).unwrap();
+        std::fs::create_dir_all(root.join("data")).unwrap();
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        let argv = |s: &str| s.split(' ').map(String::from).collect::<Vec<_>>();
+        let hooks = vec![(root.join("data"), argv("cat data/a.json")), (root.join("gone.txt"), argv("no-such-tool x"))];
+        let (save, rx) = mpsc::channel();
+        let (tx, said) = mpsc::channel();
+        let rx = OnSave { dir: root.clone(), hooks }.take(rx, move |l| _ = tx.send(l));
+        std::fs::write(root.join("data/a.json"), "{\"hp\":9}\nend").unwrap();
+        let (data, code) = (root.join("data/a.json"), root.join("src/a.rs"));
+        // One burst, both kinds in it: one run, and the code's save alone goes on.
+        save.send(vec![data.clone(), code.clone()]).unwrap();
+        save.send(vec![data]).unwrap();
+        let wait = Duration::from_secs(10);
+        let l = said.recv_timeout(wait).unwrap();
+        assert!(l.starts_with("ax dev: data/a.json saved: `cat data/a.json` ("), "{l}");
+        assert!(l.ends_with(" ms)\n  {\"hp\":9}\n  end"), "{l}");
+        assert_eq!(rx.recv_timeout(wait).unwrap(), [code]);
+        save.send(vec![root.join("gone.txt")]).unwrap();
+        let l = said.recv_timeout(wait).unwrap();
+        assert!(l.starts_with("ax dev: gone.txt saved: could not run `no-such-tool x`: "), "{l}");
+        drop(save);
+        assert!(rx.recv_timeout(wait).is_err(), "nothing else was passed on");
     }
 
     #[test]

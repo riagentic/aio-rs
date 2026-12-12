@@ -267,6 +267,34 @@ app); `AIORT_GPU=software` or `hardware` decides, and the boot report's
 `ax eval`, `ax surface` and `ax trigger` reach a dev window without
 `--cdp`; it is for other tools.
 
+## Data the page takes while it runs
+
+A large island has numbers and files an edit should show at once, with no
+build and the running state kept: a game's tables, a shader, a scene.
+
+- `[dev] on_save` names a command for a path. A save under it runs the
+  command and nothing else: no build, no patch, no restart. Its output is
+  in the session's log. It usually hands the new data to the page with
+  [`ax eval`](../clients/ax.md#ax-eval). Saves in a burst run it once; a
+  save while it runs runs it again after. The command must not write under
+  its own path.
+- `[dev] assets` serves folders to the page from disk, read at each
+  request, so a file written a moment ago is there for `fetch("/live/x.json")`
+  with no route and no `server` feature. In `ax dev` only (the window and
+  `--web`): what the app ships goes in `[build] assets`, under the same
+  prefix if you like (`ax dev` then serves the folder here).
+
+```toml
+[dev]
+on_save = { "web/data" = "node tools/live.js" }
+assets = { "/live" = "web/live" }
+```
+
+```text
+ax dev: web/data/units.json saved: `node tools/live.js` (84 ms)
+  3 numbers changed
+```
+
 ## The web build while you work
 
 ```sh

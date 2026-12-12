@@ -8,7 +8,7 @@
 //! every check green. A build stops on it; `ax dev` says so and keeps the
 //! running app.
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 use std::time::{Instant, SystemTime};
 
 /// Run `argv` in `dir` for step `key` (`css`, `islands.chart`): what it
@@ -16,8 +16,23 @@ use std::time::{Instant, SystemTime};
 pub fn run(argv: &[String], dir: &Path, key: &str) -> Result<String, String> {
     let command = argv.join(" ");
     let started = Instant::now();
+    let out = output(argv, dir).map_err(|e| format!("[build] {key} could not run `{command}`: {e}"))?;
+    let ms = started.elapsed().as_millis();
+    if !out.status.success() {
+        return Err(format!("[build] {key} `{command}` failed ({}):\n{}", out.status, said(&out)));
+    }
+    Ok(format!("{key}: `{command}` ({ms} ms)"))
+}
+
+/// What a command wrote, its errors first.
+pub fn said(out: &Output) -> String {
+    (String::from_utf8_lossy(&out.stderr) + String::from_utf8_lossy(&out.stdout)).trim().to_string()
+}
+
+/// `argv` run in `dir` to its end.
+pub fn output(argv: &[String], dir: &Path) -> std::io::Result<Output> {
     let spawn = |program: &str| Command::new(program).args(&argv[1..]).current_dir(dir).output();
-    let out = match spawn(&argv[0]) {
+    match spawn(&argv[0]) {
         // Windows finds a bare name only as an `.exe`: npm's tools (`npx`,
         // `tailwindcss`) are `.cmd` scripts.
         Err(e)
@@ -29,13 +44,6 @@ pub fn run(argv: &[String], dir: &Path, key: &str) -> Result<String, String> {
         }
         r => r,
     }
-    .map_err(|e| format!("[build] {key} could not run `{command}`: {e}"))?;
-    let ms = started.elapsed().as_millis();
-    if !out.status.success() {
-        let said = String::from_utf8_lossy(&out.stderr).into_owned() + &String::from_utf8_lossy(&out.stdout);
-        return Err(format!("[build] {key} `{command}` failed ({}):\n{}", out.status, said.trim()));
-    }
-    Ok(format!("{key}: `{command}` ({ms} ms)"))
 }
 
 /// What runs before `ax <verb>` builds `pkg`: [`step`] in the app's

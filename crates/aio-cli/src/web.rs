@@ -968,42 +968,48 @@ pub fn dev_then(
     let dirs: Vec<PathBuf> = dev.site.pkg.dirs.iter().filter_map(|d| d.canonicalize().ok()).collect();
     let mut paths = crate::dev::watched(&dev.site.pkg, Path::new(""), &crate::dev::Watching::All);
     paths.extend(crate::dev::island_inputs(&dev.site.pkg));
+    let on_save = crate::dev::OnSave::of(&dev.site.pkg);
+    paths.extend(on_save.paths());
     let (w, rx) = crate::watch::Watch::new(&paths)?;
+    let rx = on_save.take(rx, |l| eprintln!("{l}"));
     // What the wasm build read beside the app's folders (`aio.toml`, an aio-rs checkout).
     let deps = dev.site.target.join("wasm32-unknown-unknown").join("debug").join(format!("{}.wasm", dev.site.lib));
     w.add_files(crate::dev::deps_of(&deps, &dev.site.target));
     let cwd = std::env::current_dir().unwrap_or_default();
     let said_live = live.clone();
-    let http = aio::http::Http::default()
-        .shell(&out)
-        // The page's live reload: held until something changed since `?after=`.
-        .route(aio::http::Route::get("/aio-dev/build", move |r| {
-            let (live, after) = (said_live.clone(), r.query("after").and_then(|v| v.parse::<u64>().ok()));
-            async move {
-                let b = live.after(after, std::time::Duration::from_secs(20)).await;
-                aio::http::Reply::json(&b).header("cache-control", "no-store")
-            }
-        }))
-        // The page's console, in this log (`CONSOLE`).
-        .route(aio::http::Route::post("/aio-dev/log", |r| {
-            for l in page_lines(r.body()) {
-                eprintln!("ax dev: {l}");
-            }
-            async { aio::http::Reply::text("").status(204) }
-        }))
-        .route(aio::http::Route::get("/aio-dev/sheet", move |r| {
-            let file = r.query("path").and_then(|p| Path::new(p).canonicalize().ok());
-            let ours =
-                file.filter(|f| f.extension().is_some_and(|e| e == "css") && dirs.iter().any(|d| f.starts_with(d)));
-            async move {
-                match ours.map(std::fs::read_to_string) {
-                    Some(Ok(text)) => {
-                        aio::http::Reply::json(&serde_json::json!({ "text": text })).header("cache-control", "no-store")
-                    }
-                    _ => aio::http::Reply::text("not a stylesheet of the app").status(404),
+    // `[dev] assets`, read from disk at each request.
+    let http = crate::dev::dev_assets(&dev.site.pkg)
+        .into_iter()
+        .fold(aio::http::Http::default(), |h, (prefix, dir)| h.dir(&prefix, dir));
+    let http =
+        http.shell(&out)
+            // The page's live reload: held until something changed since `?after=`.
+            .route(aio::http::Route::get("/aio-dev/build", move |r| {
+                let (live, after) = (said_live.clone(), r.query("after").and_then(|v| v.parse::<u64>().ok()));
+                async move {
+                    let b = live.after(after, std::time::Duration::from_secs(20)).await;
+                    aio::http::Reply::json(&b).header("cache-control", "no-store")
                 }
-            }
-        }));
+            }))
+            // The page's console, in this log (`CONSOLE`).
+            .route(aio::http::Route::post("/aio-dev/log", |r| {
+                for l in page_lines(r.body()) {
+                    eprintln!("ax dev: {l}");
+                }
+                async { aio::http::Reply::text("").status(204) }
+            }))
+            .route(aio::http::Route::get("/aio-dev/sheet", move |r| {
+                let file = r.query("path").and_then(|p| Path::new(p).canonicalize().ok());
+                let ours =
+                    file.filter(|f| f.extension().is_some_and(|e| e == "css") && dirs.iter().any(|d| f.starts_with(d)));
+                async move {
+                    match ours.map(std::fs::read_to_string) {
+                        Some(Ok(text)) => aio::http::Reply::json(&serde_json::json!({ "text": text }))
+                            .header("cache-control", "no-store"),
+                        _ => aio::http::Reply::text("not a stylesheet of the app").status(404),
+                    }
+                }
+            }));
     // Exposed: over TLS (aio-rs's own root, as an exposed app), behind a key
     // made for this run, which the printed link carries once (a cookie then).
     let tls = match serve.expose {

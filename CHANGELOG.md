@@ -48,6 +48,12 @@ version may break things.
   inline or beside it ([islands](docs/ui/islands.md#the-script)).
 - `ax frames <app> [secs]`: the frames the window held 50 ms or more,
   folded by the function that held each most.
+- `[dev] on_save = { "web/data" = "node tools/live.js" }`: `ax dev` runs
+  the command when a file under the path is saved, instead of a build, its
+  output in the session's log ([dev](docs/build/dev.md#data-the-page-takes-while-it-runs)).
+- `[dev] assets = { "/live" = "web/live" }`: `ax dev` serves the folder to
+  the page from disk (the window and `--web`), so a fresh file needs no
+  route and no `server` feature.
 
 ### Changed
 

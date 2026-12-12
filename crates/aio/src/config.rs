@@ -626,6 +626,19 @@ mod tests {
             let e = Config::parse(&format!("[app]\nid = \"t\"\n[dev]\nwatch = [\"{d}\"]")).unwrap_err();
             assert!(e.contains("[dev] watch"), "{d}: {e}");
         }
+        let dev = |t: &str| Config::parse(&format!("[app]\nid = \"t\"\n[dev]\n{t}"));
+        let c = dev("on_save = { \"web/data\" = \"node tools/live.js\" }\nassets = { \"/live\" = \"web/live\" }").unwrap();
+        assert_eq!(c.dev.on_save["web/data"].0, ["node", "tools/live.js"]);
+        assert_eq!(c.dev.assets["/live"], std::path::Path::new("web/live"));
+        for (bad, why) in [
+            ("on_save = { \"../x\" = \"a\" }", "[dev] on_save \"../x\" is a file or folder inside the app"),
+            ("on_save = { \"web\" = \"\" }", "[dev] on_save: give it a command"),
+            ("assets = { \"/live\" = \"/srv\" }", "[dev] assets \"/live\": a folder inside the app"),
+            ("assets = { \"live\" = \"web\" }", "[dev] assets"),
+            ("assets = { \"/__aio/x\" = \"web\" }", "[dev] assets"),
+        ] {
+            assert!(dev(bad).unwrap_err().contains(why), "{bad}: {}", dev(bad).unwrap_err());
+        }
         assert_eq!(Config::parse("[app]\nid = \"t\"\nflags = [\"--seed\"]").unwrap().app.flags, ["--seed"]);
         assert!(Config::parse("[app]\nid = \"t\"\nflags = [\"seed\"]").unwrap_err().contains("[app] flags"));
         let kiosk = "[build]\ntargets = [{ name = \"kiosk\", kind = \"desktop\", ui = \"browser\" }]";

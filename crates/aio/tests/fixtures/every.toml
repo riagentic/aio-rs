@@ -164,6 +164,8 @@ frozen = "30ms"
 
 [dev]
 watch = ["src/ui", "assets"]
+on_save = { "web/data" = "node tools/live.js" }
+assets = { "/live" = "web/live" }
 
 [window]
 width = 1280

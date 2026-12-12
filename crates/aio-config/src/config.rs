@@ -1504,6 +1504,16 @@ impl<'de> Deserialize<'de> for Css {
     }
 }
 
+/// A `[dev] on_save` command, as argv.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Lit)]
+pub struct OnSave(pub Vec<String>);
+
+impl<'de> Deserialize<'de> for OnSave {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        argv(d, "[dev] on_save", "node tools/live.js").map(Self)
+    }
+}
+
 /// A command as argv, from a command line split on spaces or a list; `key`
 /// and an `example` name it in an error. By hand, not through
 /// `toml::Value`: its deserializer would be in every app.
@@ -1657,6 +1667,15 @@ pub struct Dev {
     /// (aio's `watch: [..]`); unset: its sources and assets. `--watch`
     /// wins for one run.
     pub watch: Vec<String>,
+    /// A command run (in the app's folder, never through a shell) when a
+    /// file under this path is saved, instead of a build: `"web/data" =
+    /// "node tools/live.js"` hands new numbers to the running app.
+    pub on_save: std::collections::BTreeMap<String, OnSave>,
+    /// Folders a dev build serves its page by URL prefix, read from disk at
+    /// each request (`[build] assets` builds them in): `"/live" =
+    /// "web/live"` answers `/live/x.json` with the file as it is now. A
+    /// prefix `[build] assets` has too is served from here under `ax dev`.
+    pub assets: std::collections::BTreeMap<String, std::path::PathBuf>,
 }
 
 /// `[window]`: the desktop window's size and knobs, in `aio.toml`, so an
@@ -2167,6 +2186,18 @@ impl Config {
         }
         if let Some(d) = c.dev.watch.iter().find(|d| d.is_empty() || rooted_anywhere(d) || d.contains("..")) {
             return Err(format!("aio.toml: [dev] watch {d:?} is a folder inside the app (\"src/ui\")"));
+        }
+        if let Some(p) = c.dev.on_save.keys().find(|p| !inside(p)) {
+            return Err(format!("aio.toml: [dev] on_save {p:?} is a file or folder inside the app (\"web/data\")"));
+        }
+        if let Some((p, _)) = c.dev.assets.iter().find(|(_, d)| !inside(&d.to_string_lossy())) {
+            return Err(format!("aio.toml: [dev] assets {p:?}: a folder inside the app (\"web/live\")"));
+        }
+        if let Some(e) = dirs_problem(&Server { dirs: c.dev.assets.clone(), ..Server::default() }) {
+            return Err(format!(
+                "aio.toml: {}",
+                e.replace("[server.dirs]", "[dev] assets").replace("[server]", "[dev] assets")
+            ));
         }
         if c.log.keep == 0 || c.log.file_mb == 0 {
             return Err("aio.toml: [log] keep and file_mb must be at least 1".into());

@@ -112,7 +112,7 @@ pub struct Watch {
 /// `/private/var/…` for `/var/…`), else as given; on Windows without the
 /// `\\?\` canonicalize adds, so a change names the file as the build's
 /// snapshot does (else no `rsx!` edit is a markup reload).
-fn real(p: &Path) -> PathBuf {
+pub fn real(p: &Path) -> PathBuf {
     plain(std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf()))
 }
 
