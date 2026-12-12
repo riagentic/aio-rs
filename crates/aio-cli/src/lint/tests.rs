@@ -777,7 +777,7 @@ fn credentials_in_source_and_assets() {
         ("assets/config.json", "{\"token\": \"abcdefghij0123456789xyz\"}\n"),
         ("aio.toml", "[app]\nid = \"demo\"\nname = \"Demo\"\n"),
         ("tests/fixture.json", "{\"token\": \"abcdefghij0123456789xyz\"}\n"),
-        ("tests/it.rs", "const PASSWORD: &str = \"hunter22\";\n#[test]\nfn t() { assert!(!PASSWORD.is_empty()) }\n"),
+        ("tests/it.rs", "const PASSWORD: &str = \"hunter22\";\n#[test]\nfn t() { assert_eq!(PASSWORD.len(), 8) }\n"),
         ("assets/logo.png", "\u{0}\u{159}PNG"),
     ]);
     let r = lint(d.path());
@@ -1253,6 +1253,125 @@ fn by_none() { check(1.0, 1.0); }
     let idle: Vec<_> = r.issues.iter().filter(|i| i.message.contains("checks nothing")).map(|i| &i.message).collect();
     assert_eq!(idle.len(), 1, "{idle:?}");
     assert!(idle[0].contains("`by_none`"), "{idle:?}");
+}
+
+/// The findings of `rule` in a test file of `body`s tests, by test name.
+fn weak_tests(body: &str, rule: &str) -> Vec<String> {
+    let d = project(&[("tests/notes.rs", body), ("src/help.rs", "pub fn all_good(x: &[u8]) { assert!(x[0] == 1) }\n")]);
+    let r = lint(d.path());
+    let of = r.issues.iter().filter(|i| i.message.contains(&format!("({rule})")));
+    of.map(|i| {
+        assert_eq!((i.area, i.severity), ("testing", Severity::Hint));
+        i.message.split('`').nth(1).unwrap_or_default().to_string()
+    })
+    .collect()
+}
+
+#[test]
+fn a_test_that_asserts_only_in_a_loop_that_may_not_run_is_hinted() {
+    let weak = r#"
+#[test]
+fn over_a_call() { for n in notes() { assert!(n.ok); } }
+#[test]
+fn over_a_local() { let all = scan("x").unwrap(); for n in &all { assert_eq!(n.len(), 2); } }
+#[test]
+fn over_a_range() { let n = count(); for i in 0..n { assert!(at(i)); } }
+#[test]
+fn for_each() { notes().iter().for_each(|n| assert!(n.ok)); }
+#[test]
+fn while_some() { let mut it = notes(); while let Some(n) = it.next() { assert!(n.ok); } }
+#[test]
+fn the_inner_one() { for a in [1, 2] { for n in of(a) { assert!(n.ok); } } }
+"#;
+    let want = ["over_a_call", "over_a_local", "over_a_range", "for_each", "while_some", "the_inner_one"];
+    assert_eq!(weak_tests(weak, "empty-loop"), want);
+    let sound = r#"
+const CASES: [(u8, u8); 1] = [(1, 2)];
+#[test]
+fn a_table() { for (a, b) in CASES { assert_eq!(a + 1, b); } }
+#[test]
+fn a_literal() { for a in [1, 2].iter().enumerate() { assert!(a.0 < 2); } }
+#[test]
+fn a_local_table() { let t = vec![("a", 1)]; for (a, n) in &t { assert_eq!(a.len(), *n); } }
+#[test]
+fn a_typed_table() { let t: &[(&str, usize)] = &[("a", 1)]; for (a, n) in t { assert_eq!(a.len(), *n); } }
+#[test]
+fn of_a_table() { let ids: Vec<u8> = CASES.iter().map(|c| c.0).collect(); for i in &ids { assert!(*i > 0); } }
+#[test]
+fn a_range() { for i in 0..8 { assert!(at(i)); } }
+#[test]
+fn a_tables_list() { for (a, steps) in [(1, ["x"])] { for s in steps { assert!(does(a, s)); } } }
+#[test]
+fn its_length_first() { let all = notes(); assert_eq!(all.len(), 3); for n in all { assert!(n.ok); } }
+#[test]
+fn counted() { let mut n = 0; for x in notes() { assert!(x.ok); n += 1; } assert_eq!(n, 3); }
+#[test]
+fn a_wait_too() { let mut ui = TestUi::new(App); ui.until_text("n", "3"); for t in ui.handles() { assert!(ui.present(&t)); } }
+#[test]
+fn a_helper_asserts() { all_good(&notes()); for n in notes() { assert!(n.ok); } }
+#[test]
+fn until_it_ends() { loop { assert!(now() < end); if done() { break; } } }
+#[test]
+#[should_panic]
+fn meant_to() { for n in notes() { assert!(n.ok); } }
+"#;
+    assert!(weak_tests(sound, "empty-loop").is_empty(), "{:?}", weak_tests(sound, "empty-loop"));
+}
+
+#[test]
+fn a_test_that_checks_only_that_something_is_not_empty_is_hinted() {
+    let weak = r#"
+#[test]
+fn not_empty() { let out = render().unwrap(); assert!(!out.is_empty(), "{out}"); }
+#[test]
+fn len_over_zero() { assert!(render().len() > 0); }
+#[test]
+fn len_of_one() { assert!(a().len() >= 1); assert_ne!(b().len(), 0); }
+"#;
+    assert_eq!(weak_tests(weak, "nonempty-only"), ["not_empty", "len_over_zero", "len_of_one"]);
+    let sound = r#"
+#[test]
+fn says_more() { let out = render(); assert!(!out.is_empty()); assert!(out.contains("<p>")); }
+#[test]
+fn is_empty() { assert!(render().is_empty()); }
+#[test]
+fn how_many() { assert!(render().len() > 3); }
+#[test]
+fn one_claim_of_two() { assert!(!a().is_empty() && a()[0] == 1); }
+"#;
+    assert!(weak_tests(sound, "nonempty-only").is_empty(), "{:?}", weak_tests(sound, "nonempty-only"));
+}
+
+#[test]
+fn a_test_that_swallows_the_error_around_its_only_assert_is_hinted() {
+    let weak = r#"
+#[test]
+fn if_ok() { if let Ok(n) = parse("1") { assert_eq!(n, 1); } }
+#[test]
+fn match_ok() { match parse("1") { Ok(n) => assert_eq!(n, 1), Err(_) => {} } }
+#[test]
+fn let_ok() { let Ok(n) = parse("1") else { return }; assert_eq!(n, 1); }
+#[test]
+fn caught() { let _ = std::panic::catch_unwind(|| assert_eq!(one(), 1)); }
+#[test]
+fn caught_ok() { std::panic::catch_unwind(|| assert_eq!(one(), 1)).ok(); }
+"#;
+    assert_eq!(weak_tests(weak, "swallowed-error"), ["if_ok", "match_ok", "let_ok", "caught", "caught_ok"]);
+    let sound = r#"
+#[test]
+fn else_fails() { if let Ok(n) = parse("1") { assert_eq!(n, 1); } else { panic!("no number"); } }
+#[test]
+fn err_checked() { match parse("1") { Ok(n) => assert_eq!(n, 1), Err(e) => panic!("{e}") } }
+#[test]
+fn beside() { if let Ok(n) = parse("1") { assert_eq!(n, 1); } assert!(parse("x").is_err()); }
+#[test]
+fn run_when_asked() { let Ok(p) = std::env::var("CHILD") else { return }; assert!(does(&p)); }
+#[test]
+fn skips_aloud() { let Ok(n) = tool() else { return skipped("no tool") }; assert_eq!(n, 1); }
+#[test]
+fn looked_at() { let r = std::panic::catch_unwind(|| assert_eq!(one(), 2)); assert!(r.is_err()); }
+"#;
+    assert!(weak_tests(sound, "swallowed-error").is_empty(), "{:?}", weak_tests(sound, "swallowed-error"));
 }
 
 #[test]

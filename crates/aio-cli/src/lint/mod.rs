@@ -39,6 +39,7 @@ pub(crate) mod rust;
 #[cfg(test)]
 pub const RENDERER_0_1: &str = "dioxus";
 mod secrets;
+mod vacuous;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};

@@ -27,7 +27,8 @@ pub struct Facts {
     /// Each fn's name, whether it checks (asserts, or is `#[track_caller]`),
     /// and the fns it calls: a test's check may be a helper's.
     pub helpers: Vec<(String, bool, HashSet<String>)>,
-    /// The tests that check nothing themselves, with the fns they call.
+    /// The tests that check nothing themselves, or may not (`vacuous`),
+    /// with the fns they call.
     pub idle: Vec<(Issue, HashSet<String>)>,
 }
 
@@ -76,7 +77,7 @@ fn test_item(item: &Item) -> bool {
     }
 }
 
-fn idents(ts: TokenStream, into: &mut HashSet<String>) {
+pub(super) fn idents(ts: TokenStream, into: &mut HashSet<String>) {
     for t in ts {
         match t {
             TokenTree::Ident(i) => _ = into.insert(i.to_string()),
@@ -241,14 +242,15 @@ impl<'ast> Visit<'ast> for Blocking {
 /// Tests that can pass without checking anything (aio's `check:vacuous`):
 /// a `#[test]` with no assertion, no `?`, no `unwrap`/`expect` and no
 /// harness wait in it (`no-assertions`; `#[should_panic]` is its check),
-/// and an `assert_eq!`/`assert_ne!` of a thing with itself (`self-comparison`).
+/// an `assert_eq!`/`assert_ne!` of a thing with itself (`self-comparison`),
+/// and asserts that may never run or say next to nothing ([`super::vacuous`]).
 struct Vacuous<'a> {
     file: &'a str,
     f: &'a mut Facts,
 }
 
 /// The names the tokens call: `f(`, `x.f(`, `T::f(` (pure).
-fn calls(ts: TokenStream, out: &mut HashSet<String>) {
+pub(super) fn calls(ts: TokenStream, out: &mut HashSet<String>) {
     let tt: Vec<TokenTree> = ts.into_iter().collect();
     let called =
         |i: usize| matches!(tt.get(i + 1), Some(TokenTree::Group(g)) if g.delimiter() == Delimiter::Parenthesis);
@@ -300,7 +302,7 @@ const CHECKS: [&str; 13] = [
 ];
 
 /// Do the tokens check anything (pure)?
-fn checks(ts: TokenStream) -> bool {
+pub(super) fn checks(ts: TokenStream) -> bool {
     let tt: Vec<TokenTree> = ts.into_iter().collect();
     tt.iter().enumerate().any(|(i, t)| match t {
         TokenTree::Ident(id) => {
@@ -335,6 +337,11 @@ impl Vacuous<'_> {
             )
             .fix("assert what it should prove (assert!, assert_eq!, expect, a TestUi wait)");
             self.f.idle.push((issue, called));
+        } else if !has(attrs, "should_panic")
+            && let Some(w) = super::vacuous::weak(block)
+        {
+            let msg = format!("test `{name}` {}", w.what);
+            self.f.idle.push((Issue::new(Severity::Hint, "testing", msg, self.file, w.line).fix(w.fix), w.calls));
         }
     }
 }

@@ -33,6 +33,10 @@ version may break things.
 - `TestUi::advance_until(step, limit, what, |ui| ..)`: moves the views'
   clock on, a step at a time, until the condition holds, for a view that
   polls or counts down (`until` only settles).
+- `ax lint` hints at three more shapes of a test that can pass without
+  checking anything: asserts only in a loop that may run zero times
+  (`empty-loop`), only that something isn't empty (`nonempty-only`), and
+  an error swallowed around the only assert (`swallowed-error`).
 - docs: a stream into an island, an island's state and methods, wasm and
   binary assets fetched from the app's own origin
   ([islands](docs/ui/islands.md)); a second device in one test, reading
@@ -401,6 +405,10 @@ version may break things.
   a quarter of the CPUs are always allowed, and more as the machine frees up.
 - A test that opens a second `TestUi` on a thread it started no longer
   waits for itself for good where one page at a time is allowed.
+- `ax lint` hinted at a class of the kit's look once per rule of it, with
+  what its other rules set still in the list, and at an assert in a loop
+  over a table in a typed `let` (`let cases: &[..] = &[..]`) or collected
+  from one.
 - `ax docs` (and `ax pin`'s check) in an app on a Mac or Windows said the
   app's own aio-rs isn't readable: it asked cargo for the crates of every
   system, and those another system alone builds were never fetched.
