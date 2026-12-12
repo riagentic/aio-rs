@@ -15,7 +15,8 @@ pub struct Places {
     pub bin: PathBuf,
     /// `<data home>`: `applications/` and `icons/` under it.
     pub share: PathBuf,
-    /// `<config home>`: `mimeapps.list`, the handlers of the apps' schemes.
+    /// `<config home>`: `mimeapps.list`, the handlers of the apps' schemes,
+    /// and `autostart/`, what starts at login.
     pub config: PathBuf,
     /// The shared runtime store (`aio::paths::electron_store`).
     pub store: PathBuf,
@@ -128,6 +129,8 @@ pub fn remove(p: &Places, id: &str, data: bool) -> Result<String, String> {
     }
     gone(&p.share.join("applications").join(format!("{id}.desktop")))?;
     gone(&p.share.join("icons/hicolor/256x256/apps").join(format!("{id}.png")))?;
+    // Its start at login (`desktop::start_at_login`), or the desktop names a program that is gone.
+    gone(&p.config.join("autostart").join(format!("{id}.desktop")))?;
     // Its schemes' handler lines: another app's stay.
     let list = p.config.join("mimeapps.list");
     if let Some(kept) = std::fs::read_to_string(&list).ok().and_then(|t| crate::build::unregistered(&t, id)) {
@@ -346,9 +349,13 @@ mod tests {
             ),
         )
         .unwrap();
+        let login = config.join("autostart/notes.desktop");
+        std::fs::create_dir_all(login.parent().unwrap()).unwrap();
+        std::fs::write(&login, "").unwrap();
         let uninstall = share.join("aio-rt/install/notes/current/uninstall.sh");
         let out = std::process::Command::new("sh").arg(&uninstall).envs(env).output().unwrap();
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert!(!login.exists(), "it starts at login no more");
         let text = std::fs::read_to_string(&mimeapps).unwrap();
         assert_eq!(text, "[Default Applications]\nx-scheme-handler/mail=mail.desktop\n[Added Associations]\n");
         assert!(!share.join("applications/notes.desktop").exists());
@@ -501,7 +508,11 @@ mod tests {
         )
         .unwrap();
         install(&p, "notes");
+        let login = |id: &str| p.config.join("autostart").join(format!("{id}.desktop"));
+        std::fs::create_dir_all(p.config.join("autostart")).unwrap();
+        ["notes", "mail"].iter().for_each(|id| std::fs::write(login(id), "").unwrap());
         remove(&p, "notes", false).unwrap();
+        assert!(!login("notes").exists() && login("mail").exists(), "it starts at login no more");
         assert_eq!(
             std::fs::read_to_string(&list).unwrap(),
             "[Default Applications]\nx-scheme-handler/m=mail.desktop\n"

@@ -229,6 +229,53 @@ version may break things.
   person: Wait, Reload or Quit.
 - `<app> --devtools` opens DevTools' keys (F12) for one run of any build,
   for field debugging; it opens no port.
+- `aio_shell::desktop::start_at_login(on, hidden)` and `starts_at_login()`:
+  the app starts when the person logs in (XDG autostart, a LaunchAgent,
+  the `Run` key), in the tray with the new launch flag `--hidden`.
+  the `Run` key), in the tray with the new launch flag `--hidden`. The
+  entry outlives an installed app's updates and goes with its uninstall.
+- Dev-build hints for silent traps: a signal, a memo or a cell's part read
+  in a view's body with nothing following it (`ui:body-read`, once per
+  place; `get_untracked()` is the snapshot on purpose), and a view reading
+  a cell when no view called `use_live()` (once per cell).
+- `act!(notes.add(text))`: the cell's module named, where more than one
+  client's `Ui` is in reach.
+- A release web page whose Rust panicked shows a plain "Something went
+  wrong" bar with a Reload button, where it showed a dead page
+  (`window.__aioCrashed` replaces it).
+- Two more dev tripwires in the page's audit, as aio has them: a control
+  left showing what its view does not hold (`control drift`), and a dark
+  OS with a page still light under the kit's light text.
+- `aio::ui::set_background(every)`: how often commits made off the UI
+  thread reach the views, per app (150 ms by default, `aio::ui::BACKGROUND`),
+  for a streaming UI.
+- `aio::use_css!("assets/style.css")`: the page's CSS by convention, the
+  scheme and aio's CSS taken from `[ui]` in `aio.toml`.
+- `e.prevent_default()` works where the page waits for the handler: a
+  `keydown` in a desktop window (answered within 50 ms) and every event of
+  a web build. `data-aio-prevent` stays for the rest; a dev build says once
+  per call (`ui:prevent-default`) when a call came too late to matter.
+  `air::Root::default_prevented()` and `air::PREVENTED` carry it for a host.
+
+### Changed
+
+- A `for` in `rsx!` with no `key:` on its row's first node compiles: its
+  rows are keyed by their place, as aio's are. A dev build says so once per
+  list (`ui:unkeyed-for`) and `ax lint` warns (it was an error), since the
+  place is the wrong key once rows are reordered, removed or edited.
+- New apps (`ax create`) take `[ui] theme = "auto"` and the short
+  `style { {aio::use_css!("assets/style.css")} }`: aio's look for plain
+  elements while `assets/style.css` holds no rule, then only the tokens and
+  the kit's controls, so an app's own CSS never meets a look it did not
+  ask for (aio's `theme: "auto"`). Existing apps keep what they have
+  (`theme = "full"` and the longer `use_css!` form work as before); to
+  move one, set `theme = "auto"` and use the short form.
+- A hot reload (`ax dev`, a markup edit or a patch) keeps the page's nodes
+  where the new view's are alike, as aio's does: focus, scroll, typed text,
+  a mounted island and a `<Browser>`'s `<webview>` survive a view edit.
+  Before, the whole page was removed and built again. A redraw of an
+  island's box (new props of its parent too) keeps the nodes its script
+  made.
 
 ### Fixed
 

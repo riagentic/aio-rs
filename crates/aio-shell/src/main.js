@@ -1014,6 +1014,10 @@ app.whenReady().then(() => {
   // click on the icon shows or hides the window. An item runs in the app
   // ({"t":"tray","i":n}); one with a route brings the window forward first.
   let tray = null
+  // Linux: a tray needs a host (a StatusNotifierWatcher on the session bus);
+  // without one the icon never shows, so close-to-tray and --hidden minimize
+  // instead of hiding. null: unknown (no dbus-send), hide.
+  let host = null
   // The tooltip the app set, kept until there is a tray to show it.
   let tip = null
   function tooltip(text) {
@@ -1026,11 +1030,7 @@ app.whenReady().then(() => {
     if (process.platform === 'linux' && (app.commandLine.getSwitchValue('ozone-platform') === 'headless' || !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY)) {
       return console.error('INFO  [aio-shell] tray: skipped, no display (headless)')
     }
-    // Linux: a tray needs a host (a StatusNotifierWatcher on the session
-    // bus); without one the icon never shows, so close-to-tray minimizes
-    // instead. null: unknown (no dbus-send), hide.
-    let host = null
-    if (TRAY.closeToTray && process.platform === 'linux') {
+    if (process.platform === 'linux') {
       require('node:child_process').execFile('dbus-send', ['--session', '--print-reply', '--dest=org.freedesktop.DBus',
         '/org/freedesktop/DBus', 'org.freedesktop.DBus.NameHasOwner', 'string:org.kde.StatusNotifierWatcher'],
       { timeout: 3000 }, (err, out) => {
@@ -1193,7 +1193,7 @@ app.whenReady().then(() => {
       // A start at login (--hidden): in the tray, no window until asked
       // for; with no tray to bring it back from, minimized.
       if (arg('hidden') === '1') {
-        if (!tray) w.minimize()
+        if (!tray || host === false) w.minimize()
       } else {
         if (SHELL.fullscreen) w.setFullScreen(true)
         else if (p.maximized) w.maximize()

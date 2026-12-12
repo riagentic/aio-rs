@@ -205,6 +205,7 @@ pub mod inspect;
 pub mod instance;
 #[cfg(all(test, unix))]
 mod islands;
+mod login;
 
 /// The windows of this process hear one diagnostic bus and one log sink,
 /// and a hot reload rebuilds every one of them: tests that open a window

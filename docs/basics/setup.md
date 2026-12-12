@@ -369,9 +369,9 @@ version itself; under a supervisor it only exits, so two processes never
 compete for one app's lock. A hand-written unit for an app built
 another way gets the same contract by setting the two variables and
 returning `aio::lifecycle::exit_code()` from `main`, as the service
-template does. A window app has no supervisor file: it starts at login
-the way the OS starts any app (Login Items, the Startup folder, an
-autostart `.desktop` entry); aio-rs adds no "start at login" switch.
+template does. A window app has no supervisor file: a setting of its own
+starts it at login (`aio_shell::desktop::start_at_login`,
+[the desktop page](../clients/desktop.md#start-at-login)).
 
 ## Uninstalling
 

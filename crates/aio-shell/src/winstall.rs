@@ -325,6 +325,8 @@ pub fn uninstall(cfg: &aio::config::Config) -> io::Result<()> {
     let (id, name) = (&cfg.app.id, &cfg.app.name);
     _ = std::fs::remove_file(shortcut(name, id));
     _ = Command::new("reg").args(["delete", &uninstall_key(id), "/f"]).output();
+    // Its start at login, if it asked for one.
+    _ = Command::new("reg").args(["delete", crate::login::RUN_KEY, "/v", id, "/f"]).output();
     // Its schemes' handlers, unless another app took one since.
     let exe = installed_exe(id).display().to_string();
     for s in &cfg.app.schemes {

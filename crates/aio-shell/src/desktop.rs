@@ -7,6 +7,8 @@ use aio::serde_json::{Value, json};
 use std::io;
 use tokio::sync::broadcast;
 
+pub use crate::login::{start_at_login, starts_at_login};
+
 /// A desktop notification. A click brings the window forward (also from
 /// the tray) and goes to `route`.
 #[derive(Clone, Debug, Default, PartialEq)]

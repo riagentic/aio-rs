@@ -360,6 +360,26 @@ showing it.
 `desktop::icon_state()` says what each shows now (aio's `iconState()`):
 `Own`, `Still` or `Animated { frames, fps }`, and the tooltip.
 
+### Start at login
+
+`aio_shell::desktop::start_at_login(on, hidden)` starts the app when the
+person logs in, or no longer. It uses the desktop's own per-user entry:
+an XDG autostart file on Linux, a LaunchAgent on macOS, the user's `Run`
+key on Windows. No service, no helper. `starts_at_login()` reads it back
+for a settings switch.
+
+A settings switch "Start with the computer, in the tray" calls
+`start_at_login(true, true)?` when turned on and `start_at_login(false,
+false)?` when turned off.
+
+With `hidden`, the entry launches the app with `--hidden`: the window
+starts in the tray and shows no splash. Give such an app a tray
+(`Window { tray }`); without one the window starts minimized. Any launch
+may pass `--hidden`. The entry names the program where it is installed
+now, through the `current` link of an installed Linux app, so it outlives
+updates: call it again after the app moved. `ax remove`, the bundle's
+`uninstall.sh` and Windows' uninstall take the entry with the app.
+
 ## Notifications
 
 A method tells the people using the app with `cx.tell(..)`: the tell is

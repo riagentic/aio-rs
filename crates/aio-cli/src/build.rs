@@ -199,7 +199,8 @@ pub fn uninstall_sh(app: &App, menu: bool) -> String {
          bin=\"${{XDG_BIN_HOME:-$HOME/.local/bin}}\"\ndata=\"${{XDG_DATA_HOME:-$HOME/.local/share}}\"\n\
          {HOMES}apps=\"${{AIORT_APPS_DIR:-$aio/apps}}\"\n\
          {store}\
-         rm -f \"$bin/{id}\" \"$data/applications/{id}.desktop\" \"$data/icons/hicolor/256x256/apps/{id}.png\"\n\
+         rm -f \"$bin/{id}\" \"$data/applications/{id}.desktop\" \"$data/icons/hicolor/256x256/apps/{id}.png\" \\\n\
+         \x20 \"${{XDG_CONFIG_HOME:-$HOME/.config}}/autostart/{id}.desktop\"\n\
          list=\"${{XDG_CONFIG_HOME:-$HOME/.config}}/mimeapps.list\"\n\
          ours='^x-scheme-handler/[^=]*={id_re}\\.desktop;\\{{0,1\\}}$'\n\
          if [ -f \"$list\" ] && grep -q \"$ours\" \"$list\"; then grep -v \"$ours\" \"$list\" > \"$list.aio-rt\" || true; cat \"$list.aio-rt\" > \"$list\"; rm -f \"$list.aio-rt\"; fi\n\
