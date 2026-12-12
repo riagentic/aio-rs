@@ -180,6 +180,11 @@ version may break things.
   an arm for them.
 - `Slider`: a themed `input type="range"` with `min`, `max`, `step`,
   `oninput(f64)` and `onchange(f64)`, named by its `Field`.
+- `aio::i18n` and `tr!`: a message catalog in a `static`, the language as
+  a signal (`set_lang`, which `<html lang>` follows), plural forms by
+  language (English, Czech, Slovak, Polish, Russian, Ukrainian, French and
+  the languages with none), `Catalog::missing()` for a test, and numbers
+  and dates as a language writes them. No dependency.
 - `aio::date`: the calendar aio-rs uses, public: the local date at an
   instant (`local`), the next local midnight (`next_day`), RFC 3339 to and
   from an instant, days to and from a date, the weekday, the UTC offset.

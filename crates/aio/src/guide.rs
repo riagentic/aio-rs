@@ -58,6 +58,8 @@ pages! {
     Islands = "ui/islands.md",
     #[cfg(feature = "kit")]
     Drawing = "ui/drawing.md",
+    #[cfg(feature = "kit")]
+    I18n = "ui/i18n.md",
     Release = "build/release.md",
     Targets = "build/targets.md",
     Build = "build/README.md",

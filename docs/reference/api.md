@@ -179,6 +179,7 @@ In `aio`: `aio::boot` (the boot report), `aio::paths` (where files are),
 | `aio::video` | frames into a video (`ax test --video`, `ax shot --video`) |
 | `aio::cli` | an app's own command line: `args`, `Spec`, prompts, tables, progress ([CLI apps](../clients/cli-apps.md)) |
 | `aio::fmt` | sizes, durations, counts as people read them; `or_dash` for a value that may be missing |
+| `aio::i18n`, `tr!` | a message catalog, the language signal, plurals, numbers and dates by language ([translations](../ui/i18n.md)) |
 | `aio::date` | the calendar with no dependency: the local date, the next local midnight, RFC 3339 ([dates](../ui/i18n.md#numbers-and-dates)) |
 | `aio::rusqlite` | the SQLite binding aio-rs stores with, for an app's own database: no version of the app's to keep in step |
 | `aio::update` | release manifests, signatures, the data gate, the `updates` cell |

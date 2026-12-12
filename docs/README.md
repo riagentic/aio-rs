@@ -54,6 +54,7 @@ New here? Read in this order: [setup](basics/setup.md) →
 - [Motion and animation](ui/animation.md): transitions, springs, moving rows.
 - [Islands and advanced views](ui/islands.md): other sites and foreign widgets in a view, portals, advanced patterns.
 - [Charts, heat maps and drawing](ui/drawing.md): `Chart`, `Heatmap`, `Canvas` with a draw-list made in Rust.
+- [Translations, dates and numbers](ui/i18n.md): a message catalog and `tr!`, plurals, the language signal, `aio::date`.
 - [Performance](performance.md): fine-grained reads, coalesced writes, memoizing, windowed lists; measuring.
 
 **Testing**

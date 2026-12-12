@@ -841,6 +841,9 @@ controls aio apps wrote by hand (`Tabs`' right-to-left keys, `Defer`,
 - **Data grids, date pickers**: neither has them; mount a library as an
   [island](islands.md). Charts, heat maps and 2-D drawing are the kit's
   own ([drawing](drawing.md)); aio had none.
+- **Translations**: `aio::i18n` ([translations](i18n.md)); aio had none.
+- **Icons, code highlighting grammars**: neither has them. `Markdown`'s
+  `highlight` takes a highlighter of the app's.
 
 ## Common mistakes
 
