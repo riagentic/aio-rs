@@ -90,6 +90,11 @@ version may break things.
   in force, in an app that takes the look beside its own CSS.
 - `ax dev <app> --rebuild`: build first, never start on the last build as
   it is.
+- `ax help --commands` lists the verbs by what you are doing (make an
+  app, run it, its state, its window, debug it, check it, ship it…);
+  `ax help <word>` for a word that is no verb lists the verbs about it
+  (`ax help screenshot`); a long usage (`ax help release`) shows one
+  optional part a line.
 - `ax state <app>` with no cell answers every cell's state as one object
   (as `ax snapshot <app>`); it was a usage error.
 - `ax eval <app> --file <file>` (`-`: stdin): the code from a file, for

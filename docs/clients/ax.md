@@ -2132,7 +2132,10 @@ ax version
 ```
 
 `ax help` (and a bare `ax`): the everyday verbs on one screen (aio's
-tiers); `--commands` (aio's `--all`, read the same): every verb with all it says; `ax help <verb>` or
+tiers); `--commands` (aio's `--all`, read the same): every verb with all it says, grouped by
+what you are doing (make an app, run it, its state, its window, debug it, check it, ship it);
+`ax help <word>` for a word that is no verb lists the verbs about it (`ax help screenshot`);
+a long usage shows one optional part a line; `ax help <verb>` or
 `ax <verb> --help`: one in full. `ax version`: the aio-rs version of this
 `ax`.
 

@@ -963,10 +963,125 @@ pub fn help() -> String {
     out
 }
 
-/// Every verb, each with all it says.
+/// The verbs by what a person is doing (aio's help groups), each group
+/// with the words it is searched by (`ax help <word>`). [`VERBS`] stays
+/// the one table: a group only names its verbs.
+const GROUPS: &[(&str, &str, &[&str])] = &[
+    (
+        "Make an app",
+        "new scaffold template generate",
+        &["create", "add", "pin", "config", "theme adopt", "tsgen", "testgen"],
+    ),
+    (
+        "Run it",
+        "launch background process quit daemon",
+        &["dev", "start", "stop", "restart", "kill", "watch", "status", "run", "ui", "open", "apps", "wait"],
+    ),
+    (
+        "Its state",
+        "store database undo history dispatch assert",
+        &[
+            "state",
+            "snapshot",
+            "snapshot save",
+            "snapshot load",
+            "call",
+            "expect",
+            "events",
+            "timeline",
+            "replay",
+            "record",
+            "persist",
+            "migrations",
+            "timetravel",
+            "schedules",
+            "sql",
+            "tables",
+            "data",
+            "backup",
+            "restore",
+            "import",
+        ],
+    ),
+    (
+        "Its window",
+        "click type screenshot page DOM javascript profile",
+        &["surface", "trigger", "expect-ui", "shot", "eval", "cpu", "components", "preview", "clients", "where"],
+    ),
+    (
+        "Debug it",
+        "why slow crash memory leak diagnose",
+        &["logs", "errors", "doctor", "health", "vitals", "heap", "top", "metrics", "cost", "report", "feedback"],
+    ),
+    ("Check it", "ci verify gate", &["test", "lint", "check", "smoke", "lab"]),
+    (
+        "Ship it",
+        "package installer publish sign deploy",
+        &["build", "release", "keygen", "update", "install", "installed", "remove", "uninstall"],
+    ),
+    (
+        "Other machines and apps",
+        "network device phone remote login",
+        &["pair", "trust", "auth", "profile", "discover", "peer", "control"],
+    ),
+    ("This machine", "tools toolchain disk", &["setup", "upgrade", "runtime", "prune", "agent", "help", "version"]),
+];
+
+/// `ax help <word>` for a word that is no verb: the verbs whose name, usage,
+/// words or group (its name, its search words) hold it, one line each
+/// (pure). None: nothing does.
+pub fn search(word: &str) -> Option<String> {
+    let w = word.to_lowercase();
+    let mut out = String::new();
+    for (group, keys, names) in GROUPS {
+        let whole = format!("{group} {keys}").to_lowercase().contains(&w);
+        for v in names.iter().filter_map(|n| find(n)) {
+            if whole || format!("{} {} {}", v.name, v.usage, v.about).to_lowercase().contains(&w) {
+                let first = v.about.split([';', ':']).next().unwrap_or_default().replace('\n', " ");
+                out.push_str(&format!("  ax {:<14}{first}\n", v.name));
+            }
+        }
+    }
+    (!out.is_empty())
+        .then(|| format!("no verb `{word}`; these have to do with it (ax help <verb>: one in full):\n\n{out}"))
+}
+
+/// A usage as `ax help <verb>` shows it (pure): a long one with each
+/// optional part on a line of its own, each `|` alternative a new line.
+fn usage_lines(usage: &str) -> String {
+    if usage.len() <= 100 {
+        return format!("ax {usage}");
+    }
+    let (mut out, mut depth) = (String::from("ax "), 0usize);
+    let mut chars = usage.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '[' | '(' => depth += 1,
+            ']' | ')' => depth = depth.saturating_sub(1),
+            ' ' if depth == 0 && chars.peek() == Some(&'[') => {
+                out.push_str("\n    ");
+                continue;
+            }
+            ' ' if depth == 0 && chars.peek() == Some(&'|') => {
+                chars.next();
+                chars.next_if_eq(&' ');
+                out.push_str("\nax ");
+                continue;
+            }
+            _ => {}
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Every verb, each with all it says, by what a person is doing ([`GROUPS`]).
 pub fn commands() -> String {
-    let mut out = String::from("ax — the aio-rs command\n\n");
-    for v in VERBS {
+    let mut out = String::from("ax — the aio-rs command\n");
+    for v in GROUPS.iter().flat_map(|(_, _, names)| names.iter()).filter_map(|n| find(n)) {
+        if let Some((group, ..)) = GROUPS.iter().find(|(_, _, names)| names.first() == Some(&v.name)) {
+            out.push_str(&format!("\n{group}\n"));
+        }
         let usage = format!("ax {}", v.usage);
         let about: Vec<&str> = v.about.lines().collect();
         let rest = if usage.len() < 34 {
@@ -1001,8 +1116,8 @@ pub fn verb_help(v: &Verb) -> String {
         _ => GLOBAL.join(" "),
     };
     format!(
-        "ax {}\n\n{}\n\n{} takes {takes}; every verb also: {also}\n{FOOT}",
-        v.usage,
+        "{}\n\n{}\n\n{} takes {takes}; every verb also: {also}\n{FOOT}",
+        usage_lines(v.usage),
         v.about.lines().map(|l| format!("  {l}")).collect::<Vec<_>>().join("\n"),
         v.name,
     )
@@ -1078,7 +1193,11 @@ fn read_one(args: &[String], here: &dyn Fn() -> Result<String, String>) -> Resul
             Some(_) if every && words.len() == 1 => Ok(Ask::Say(commands())),
             Some(_) => {
                 let name = words.join(" ");
-                find(&name).map(|v| Ask::Say(verb_help(v))).ok_or_else(|| format!("no verb `{name}`"))
+                find(&name)
+                    .map(verb_help)
+                    .or_else(|| search(&name))
+                    .map(Ask::Say)
+                    .ok_or_else(|| format!("no verb `{name}`"))
             }
         };
     }
@@ -1407,6 +1526,35 @@ mod tests {
         let day = said("help");
         assert!(day.lines().count() <= 30 && day.contains("  ax state     a cell's state"), "{day}");
         assert!(EVERYDAY.iter().all(|(v, _)| find(v).is_some()), "an everyday verb is a verb");
+        // Every verb is in one group, once; the groups head `ax help --commands`.
+        let mut grouped: Vec<&str> = GROUPS.iter().flat_map(|(_, _, n)| n.iter().copied()).collect();
+        let mut verbs: Vec<&str> = VERBS.iter().map(|v| v.name).collect();
+        grouped.sort();
+        verbs.sort();
+        assert_eq!(grouped, verbs);
+        let all = commands();
+        let at = |t: &str| all.find(t).unwrap_or_else(|| panic!("{t}"));
+        assert!(at("\nMake an app\n") < at("  ax create ") && at("  ax create ") < at("\nRun it\n"), "{all}");
+        assert!(at("\nShip it\n") < at("  ax release ") && at("  ax release ") < at("\nOther machines and apps\n"));
+        // A word that is no verb finds the verbs about it: in their text, or their group's words.
+        let found = search("screenshot").unwrap();
+        assert!(
+            found.contains("  ax shot ") && found.contains("  ax surface ") && !found.contains("  ax build "),
+            "{found}"
+        );
+        assert!(search("installer").unwrap().contains("  ax build "));
+        assert_eq!(search("zzzz"), None);
+        let asked = |w: &str| read(&["help".to_string(), w.to_string()], &|| Err("x".into()));
+        assert!(matches!(asked("screenshot"), Ok(Ask::Say(t)) if t.contains("  ax shot ")));
+        assert_eq!(asked("zzzz"), Err("no verb `zzzz`".into()));
+        // A long usage: one optional part a line; a short one as it is.
+        let release = verb_help(find("release").unwrap());
+        assert!(
+            release.starts_with("ax release <app>\n    [--channel c]\n    [--notes t]\n    [--key file]\n"),
+            "{release}"
+        );
+        assert!(release.contains("\n    [--web]\nax release\n    [--aio]\n    [--url u]"), "{release}");
+        assert!(verb_help(find("stop").unwrap()).starts_with(&format!("ax {}\n\n", find("stop").unwrap().usage)));
         assert_eq!(said(""), day);
         assert_eq!(said("--help"), day);
         let all = said("help --commands");
