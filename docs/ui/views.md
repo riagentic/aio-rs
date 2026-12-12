@@ -956,7 +956,10 @@ assert_eq!(ui.value("note"), "Hello [world]");
 
 `aio::kit::use_window_event(|e| ..)` hears the window's pointer, wheel, key
 and resize events (pointer moves at most every `kit::MOVE_MS`, 100 ms),
-under a `kit::GlobalKeys` around the app.
+under a `kit::GlobalKeys` around the app. `WindowEvent::Resize` is the
+window's viewport (`innerWidth`, `innerHeight`): told once at the start and
+then only when it changes, never because the content grew. An element's own
+size is its `onresize`.
 
 ## The window
 

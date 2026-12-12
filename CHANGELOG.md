@@ -539,6 +539,10 @@ version may break things.
   a quarter of the CPUs are always allowed, and more as the machine frees up.
 - A test that opens a second `TestUi` on a thread it started no longer
   waits for itself for good where one page at a time is allowed.
+- `WindowEvent::Resize` says the window's viewport (`innerWidth`,
+  `innerHeight`), and only when it changes. It was the size of the app's
+  root, so an app that grew its content on a resize heard resizes forever.
+  For an element's own size use its `onresize`.
 - `ax lint` hinted at a class of the kit's look once per rule of it, with
   what its other rules set still in the list, and at an assert in a loop
   over a table in a typed `let` (`let cases: &[..] = &[..]`) or collected

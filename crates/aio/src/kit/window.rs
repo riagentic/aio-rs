@@ -2,7 +2,7 @@
 //! removed with it, that hears what reaches the app root
 //! ([`GlobalKeys`](super::GlobalKeys)): every pointer move, press and key
 //! anywhere in the window that no handler stopped on its way up, and the
-//! window's size. The latest `f` runs, so it sees the latest render.
+//! window's size (its viewport's). The latest `f` runs, so it sees the latest render.
 use crate::ui::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -20,7 +20,9 @@ pub enum WindowEvent {
     /// One no global key binding took.
     KeyDown(KeyboardEvent),
     KeyUp(KeyboardEvent),
-    /// The window's new size in px (its first, too, once laid out).
+    /// The window's new size in CSS px, its viewport's (`innerWidth`,
+    /// `innerHeight`), and its first. Told only when it changes: content
+    /// that grows is no resize (an element's own size: its `onresize`).
     Resize {
         width: f64,
         height: f64,

@@ -1473,7 +1473,7 @@ fn window_listeners_hear_what_reaches_the_root_with_the_latest_render_until_unmo
     ui.press_key(Key::Character("s".into()), Modifiers::CONTROL);
     hears(&mut ui, &["key x", "saved"], "a key a global binding took doesn't reach the window");
     ui.resize(640, 480);
-    hears(&mut ui, &["size 640x300"], "the window's new size, as the root is laid out");
+    hears(&mut ui, &["size 640x480"], "the window's new size, whatever the root's");
     ui.click("stop");
     assert!(said().iter().all(|s| s != "click"), "an event stopped on its way up never reaches the window");
     ui.click("unmount");
@@ -1481,6 +1481,34 @@ fn window_listeners_hear_what_reaches_the_root_with_the_latest_render_until_unmo
     ui.hover("box");
     ui.click("box");
     assert!(said().is_empty(), "unmounted: nothing listens any more");
+}
+
+/// Grows by a line for each size it hears.
+#[component]
+fn Grows() -> View {
+    let mut lines = signal(|| 1);
+    use_window_event(move |e| {
+        if let WindowEvent::Resize { width, height } = e {
+            lines += 1;
+            log(format!("size {width}x{height}"));
+        }
+    });
+    rsx! { div { "data-t": "tall", style: "height: {lines.get() * 700}px" } }
+}
+
+#[test]
+fn the_windows_size_is_the_viewports_and_content_that_grows_on_it_is_no_resize() {
+    let _world = aio::testing::exclusive();
+    let mut ui = TestUi::new(|| styled(rsx! { GlobalKeys { Grows {} } }));
+    ui.until("its first size", || LOG.with_borrow(|l| !l.is_empty()));
+    ui.wait(Duration::from_millis(300));
+    let first = said();
+    assert_eq!(first.len(), 1, "told once, though the content grew: {first:?}");
+    ui.resize(640, 480);
+    hears(&mut ui, &["size 640x480"], "the window's own size");
+    ui.eval("dispatchEvent(new Event('resize')); true");
+    ui.wait(Duration::from_millis(300));
+    assert_eq!(said(), Vec::<String>::new(), "the same size is not told again");
 }
 
 #[component]

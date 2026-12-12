@@ -215,6 +215,17 @@ pub fn GlobalKeys(#[props(extends = GlobalAttributes)] attributes: Vec<Attribute
             sight.call(shown);
         }
     });
+    // The window's size, not the root's: that grows with its content, so an
+    // app that grows on a resize would hear one after the other, forever.
+    task(move || async move {
+        let mut e = eval(
+            "let w, h; const tell = () => { if (innerWidth === w && innerHeight === h) return; \
+             w = innerWidth; h = innerHeight; aio.send([w, h]) }; addEventListener('resize', tell); tell()",
+        );
+        while let Ok((width, height)) = e.recv::<(f64, f64)>().await {
+            tell.call(W::Resize { width, height });
+        }
+    });
     rsx! {
         div {
             class: "aio-keys",
@@ -242,11 +253,6 @@ pub fn GlobalKeys(#[props(extends = GlobalAttributes)] attributes: Vec<Attribute
             onclick: move |e| tell.call(W::Click(e)),
             onwheel: move |e| tell.call(W::Wheel(e)),
             ontouchstart: move |e| tell.call(W::Touch(e)),
-            onresize: move |e: ResizeEvent| {
-                if let Ok(s) = e.get_border_box_size() {
-                    tell.call(W::Resize { width: s.width, height: s.height })
-                }
-            },
             ..attributes,
             // The page tells the pointer's moves here, MOVE_MS apart.
             div { "data-aio-moves": "", hidden: true, onmousemove: move |e| tell.call(W::MouseMove(e)) }
