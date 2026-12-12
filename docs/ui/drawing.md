@@ -1,17 +1,17 @@
 # Charts, heat maps and drawing
 
-Three kit components (`aio::kit`, feature `draw`) draw data with no
-JavaScript in the app, the same page code on the desktop, Android and the
-web:
+Three kit components (`aio::kit`) draw data with no JavaScript in the
+app, the same page code on the desktop, Android and the web:
 
 | Need | Use | Drawn as |
 |---|---|---|
-| lines, bars, dots; linear, log or category axes | `Chart` | SVG: crisp, themed, text selectable |
+| lines, areas, bands, bars, dots; linear, log, time or category axes; reference lines | `Chart` | SVG: crisp, themed, text selectable |
 | a grid of values as colours (thousands of cells) | `Heatmap` | one canvas bitmap |
 | anything else 2-D (a gauge, a diagram, a sprite) | `Canvas` + `Draw` | a canvas, from a list made in Rust |
 
-They come with aio-rs's `draw` feature (it brings `kit`), so an app that
-draws nothing compiles none of them, not even in a debug build:
+`Chart` comes with the kit. `Heatmap` and `Canvas` come with aio-rs's
+`draw` feature (it brings `kit`), so an app that paints no canvas compiles
+neither, not even in a debug build:
 
 ```toml
 aio = { package = "aio-rs", git = "https://github.com/riagentic/aio-rs", features = ["draw"] }
@@ -59,25 +59,73 @@ assert!(ui.text("bars").contains("gemm"));
 # }
 ```
 
-- `Series::line`, `::bar`, `::scatter` (`name`, `points: Vec<(f64, f64)>`),
-  `.color(css)`; unset, series take `--aio-series-1` … `-8` in order (a
+Marks mix in one chart, in the order given: a band under a line, a line
+over bars, an area with a limit across it, on a time axis, with a readout
+of the app's own:
+
+```rust
+use aio::kit::{Axis, Chart, ChartHover, RefLine, Series};
+use aio::ui::prelude::*;
+
+#[component]
+fn Boiler() -> View {
+    let hour = 3_600_000.0;
+    let start = 1_773_014_400_000.0; // ms since the epoch
+    let temp: Vec<(f64, f64)> = (0..48).map(|i| (start + i as f64 * hour, 60.0 + (i % 12) as f64)).collect();
+    let range: Vec<(f64, f64, f64)> = temp.iter().map(|&(t, v)| (t, v - 4.0, v + 4.0)).collect();
+    let readout = signal(|| None::<ChartHover>);
+    rsx! {
+        Chart { "data-t": "boiler", label: "Boiler temperature",
+            series: vec![
+                Series::band("min to max", range),
+                Series::line("mean", temp.clone()),
+                Series::area("burner", temp.iter().map(|&(t, v)| (t, v - 50.0)).collect::<Vec<_>>()),
+            ],
+            refs: vec![RefLine::y(80.0, "limit").color("var(--aio-danger)"), RefLine::x(start + 24.0 * hour, "service")],
+            x: Axis::time(""), y: Axis::linear("°C"),
+            onhover: move |h| readout.set(h),
+        }
+        p { "data-t": "readout", {readout.get().map(|h| format!("{}: {:.0} °C", h.name, h.y))} }
+    }
+}
+
+# fn main() {
+let mut ui = aio::testing::TestUi::new(Boiler);
+assert_eq!(ui.count("[data-t=boiler] .aio-chart__ref"), 2);
+assert_eq!(ui.count("[data-t=boiler] .aio-chart__legend > span"), 3);
+# }
+```
+
+- `Series::line`, `::area` (a line filled down to 0, or to the axis's end
+  when 0 is off it), `::bar`, `::scatter` (`name`, `points: Vec<(f64,
+  f64)>`), `Series::band(name, [(x, low, high)])` (a range: min to max, a
+  confidence interval; give it before its line), `.color(css)`; unset, series take `--aio-series-1` … `-8` in order (a
   palette checked for colour-blind eyes, light and dark). A ninth series
   repeats the first colour: fold small ones into "other", or draw small
   multiples.
-- `Axis::linear(label)`, `Axis::log(label)`, `Axis::names(label, names)`
+- `Axis::linear(label)`, `Axis::log(label)`, `Axis::time(label)` (values
+  are instants in ms since the epoch; ticks at round times of this
+  machine's zone, named by their step: `14:30`, `03-09`, `2026-03`,
+  `2026`), `Axis::names(label, names)`
   (x = 0, 1, 2 … shown by name), `.range(min, max)`. Unset ends follow the
   data: y out to round ticks (and to 0 under bars), x to the data, a log
   axis to whole powers of ten. Ticks are 1, 2 or 5 × 10ⁿ; numbers read
   short (`1.5k`, `2M`, `0.001`: `aio::fmt::short`).
 - Non-finite points are skipped (a line breaks there), and points ≤ 0 on a
   log axis.
+- **Reference lines**: `refs: vec![RefLine::y(80.0, "limit"),
+  RefLine::x(now, "now")]`, `.color(css)`: a dashed line across the plot
+  with its label. The y axis reaches out to a horizontal one; a vertical
+  one off the x axis is left out.
 - **Hover**: the nearest point (within 32 px) is ringed and its series, x
-  and y show over it (`chartTip`).
+  and y show over it (`chartTip`). `onhover` gets it as a `ChartHover {
+  series, name, x, y }` (`None` when the pointer leaves), for a readout
+  of the app's own beside the chart. A band has no hover point.
 - **Size**: as wide as its box, `height` px tall (240). It lays out in real
   pixels for its width, so text stays its size.
 - **Accessible**: `role="img"`, `label` as its name (show a heading of
   your own), and a description a screen reader hears: each series' kind,
-  count and ranges.
+  count and ranges, and each reference line's value.
 - **Many points**: a line of more points than its plot has pixel columns
   keeps each column's first, lowest, highest and last point: the same
   picture, a path of a few thousand points instead of 100 000. Its x must

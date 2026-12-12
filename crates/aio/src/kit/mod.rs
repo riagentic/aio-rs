@@ -18,7 +18,6 @@ mod browser;
 #[cfg(feature = "draw")]
 mod canvas;
 mod change;
-#[cfg(feature = "draw")]
 mod chart;
 mod code;
 #[cfg(not(target_arch = "wasm32"))]
@@ -63,8 +62,7 @@ pub use browser::{Browser, Go, Guest, GuestEvent, GuestInput, HostKey, WEBVIEW_M
 #[cfg(feature = "draw")]
 pub use canvas::{Canvas, CanvasPointer, Draw, Pixels, PointerKind};
 pub use change::{use_on_change, use_on_change_now};
-#[cfg(feature = "draw")]
-pub use chart::{Axis, Chart, Mark, Scale, Series};
+pub use chart::{Axis, Chart, ChartHover, Mark, RefLine, Scale, Series};
 pub use code::{CodeArea, CodeAreaProps};
 #[cfg(not(target_arch = "wasm32"))]
 pub use connect::{ConnectPage, use_connect_page};

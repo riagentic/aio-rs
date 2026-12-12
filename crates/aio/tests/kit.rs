@@ -1000,6 +1000,53 @@ fn a_toast_shows_in_the_host_until_dismissed_or_its_time_is_up() {
     assert_eq!(ui.count(".aio-toast b"), 0, "a markup toast's handle dismisses it too");
 }
 
+fn mixed_chart() -> View {
+    let said = signal(String::new);
+    let day = 86_400_000.0;
+    // The middle point sits mid-plot: under the pointer of a hover.
+    let pts: Vec<(f64, f64)> =
+        (0..=10).map(|i| (i as f64 * day, if i == 5 { 4.0 } else { 2.0 + (i % 3) as f64 })).collect();
+    let range: Vec<(f64, f64, f64)> = pts.iter().map(|&(x, y)| (x, y - 1.0, y + 1.0)).collect();
+    rsx! {
+        div { style: "width: 600px",
+            Chart { "data-t": "mix", label: "Mixed",
+                series: vec![
+                    Series::band("range", range),
+                    Series::bar("count", pts.iter().map(|&(x, y)| (x, y / 2.0)).collect::<Vec<_>>()),
+                    Series::area("load", pts.clone()),
+                    Series::line("mean", pts.clone()),
+                ],
+                refs: vec![RefLine::y(8.0, "limit").color("red"), RefLine::x(4.0 * day, "now")],
+                x: Axis::time("when"),
+                onhover: move |h: Option<ChartHover>| said.set(h.map_or("none".into(), |h| format!("{} {} {}", h.series, h.name, h.y))),
+            }
+        }
+        p { "data-t": "said", "{said}" }
+    }
+}
+
+#[test]
+fn a_chart_mixes_marks_with_reference_lines_a_time_axis_and_a_hover_readout() {
+    let mut ui = TestUi::new(mixed_chart);
+    ui.until("drawn", || true);
+    assert_eq!(ui.count("[data-t=mix] svg path"), 5, "a band, bars, an area's fill and line, a line");
+    assert_eq!(ui.count("[data-t=mix] .aio-chart__legend > span"), 4);
+    let refs = ui.eval("[...document.querySelectorAll('[data-t=mix] .aio-chart__ref')].map(g => [g.textContent, g.querySelector('line').style.stroke])");
+    assert_eq!(refs, serde_json::json!([["limit", "red"], ["now", "var(--aio-muted, currentColor)"]]));
+    let ticks = ui.eval("[...document.querySelectorAll('[data-t=mix] svg > g > g > text')].map(t => t.textContent)");
+    let ticks: Vec<String> = serde_json::from_value(ticks).unwrap();
+    assert!(ticks.contains(&"8".to_string()), "the y axis reaches the limit: {ticks:?}");
+    let dates = ticks.iter().filter(|t| t.len() == 5 && t.as_bytes()[2] == b'-').count();
+    assert!(dates >= 3, "days on the time axis read as dates: {ticks:?}");
+    let desc = ui.text("css=[data-t=mix] desc");
+    assert!(desc.contains("limit (reference): y 8. now (reference): when 1970-01-0"), "{desc}");
+    ui.hover("mix");
+    ui.until_text("said", "2 load 4");
+    assert_eq!(ui.within("mix", |ui| ui.text("chartTip")).split(": ").last(), Some("4"), "the kit's own tip too");
+    ui.hover("said");
+    ui.until_text("said", "none");
+}
+
 fn docs() -> View {
     rsx! {
         Markdown { "data-t": "md", source: "# Hi\n\nSee [site](https://e.com) and [home](/h). <script>alert(1)</script> [x](javascript:alert(1))\n\n- a\n- b" }

@@ -9,7 +9,7 @@ cells (held resources, deferred content, sizes). Everything here is in
 
 | Need | aio-rs | aio |
 |---|---|---|
-| a chart, a heat map, a 2-D drawing | `Chart`, `Heatmap`, `Canvas` (feature `draw`, [drawing](drawing.md)): no JS | |
+| a chart, a heat map, a 2-D drawing | `Chart` (in the kit), `Heatmap`, `Canvas` (feature `draw`; [drawing](drawing.md)): no JS | |
 | a JS library or React component in a view | `WebIsland` + `Island::js` / `Island::react` | `island()`, `reactIsland()` |
 | a stream into an island (ticks, frames, samples) | `IslandPort`: `port.send(&v)`, `port.send_bytes(&b)` → its `on(data)` | |
 | an island's state and methods for `ax` and tests | its handle's `state()` and `call(method, args)` | |

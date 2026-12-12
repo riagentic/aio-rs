@@ -170,6 +170,14 @@ version may break things.
   (`- [ ]`, `- [x]`), and takes `highlight`: a fence's `(language, text)` to
   the elements of its code. `markdown::Block` has a `Table` variant,
   `markdown::Inline` a `Task` one: a `match` over either needs an arm for it.
+- `Chart` is in the kit: it no longer needs the `draw` feature (`Heatmap`
+  and `Canvas` still do). It draws areas (`Series::area`) and bands
+  (`Series::band`: a range between a low and a high), reference lines
+  (`refs: vec![RefLine::y(80.0, "limit")]`), a time axis (`Axis::time`:
+  ms since the epoch, ticks at round local times) and tells the point
+  under the pointer to `onhover`, for a readout of the app's own. `Mark`
+  has `Area` and `Band`, `Scale` has `Time`: a `match` over either needs
+  an arm for them.
 
 ### Fixed
 
