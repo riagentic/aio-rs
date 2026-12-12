@@ -8,7 +8,9 @@
 //!
 //! Only for a window app started without a terminal, release builds, on a
 //! desktop someone can answer (not Windows' session 0: ssh, a service),
-//! never under a supervisor, a smoke test or `AIORT_DIALOG=none`.
+//! never under a supervisor, a smoke test, `AIORT_DIALOG=none` or in a
+//! contained run (`AIORT_NO_OPEN`: an agent's `ax start`, which would wait
+//! on an OK nobody presses: it reads the log).
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -45,6 +47,7 @@ pub(crate) fn shown_here(
         && !is("AIORT_DIALOG", "none")
         && !is(crate::update::SUPERVISED, "1")
         && !is("AIORT_SMOKE", "1")
+        && env("AIORT_NO_OPEN").is_none_or(|v| v.is_empty())
         && crate::os::desktop(os, env).is_ok()
 }
 
@@ -179,6 +182,7 @@ mod tests {
             &[("DISPLAY", ":0"), ("AIORT_DIALOG", "none")][..],
             &[("DISPLAY", ":0"), ("AIO_SUPERVISED", "1")],
             &[("DISPLAY", ":0"), ("AIORT_SMOKE", "1")],
+            &[("DISPLAY", ":0"), ("AIORT_NO_OPEN", "1")],
         ] {
             let e = |k: &str| off.iter().find(|(n, _)| *n == k).map(|(_, v)| v.to_string());
             assert!(!shown_here("linux", &e, false, true, true), "{off:?}");

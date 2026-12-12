@@ -73,7 +73,8 @@ exits: a message box on Windows, an alert on macOS, a GTK dialog on Linux
 (zenity or yad where GTK can't draw). Only for a release build started
 without a terminal, on a desktop someone can answer; never under a
 supervisor, in a smoke test, in Windows' session 0 (ssh, a service) or
-with `AIORT_DIALOG=none`. The log has the same line (`Error: …`).
+with `AIORT_DIALOG=none` or `AIORT_NO_OPEN` (an agent's `ax start`, which then
+says why at once). The log has the same line (`Error: …`).
 
 ## Health
 

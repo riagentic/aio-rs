@@ -907,17 +907,40 @@ pub(crate) fn bind(
 fn newest(store: &Db, path: &Path, id: &str, version: u32, aio_file: bool) -> Result<(Option<Snap>, u64), Error> {
     let db = &store.conn();
     init(db, aio_file)?;
-    let base: Option<Snap> = db
-        .query_row("SELECT seq, v, state FROM snap WHERE cell = ?1 ORDER BY seq DESC LIMIT 1", [id], |r| {
+    let last: i64 = db.query_row("SELECT COALESCE(MAX(seq), 0) FROM log WHERE cell = ?1", [id], |r| r.get(0))?;
+    let read = || {
+        db.query_row("SELECT seq, v, state FROM snap WHERE cell = ?1 ORDER BY seq DESC LIMIT 1", [id], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?))
         })
-        .optional()?;
+        .optional()
+    };
+    let mut base: Option<Snap> = read()?;
+    // One that isn't JSON (written over by hand, a bad disk): the one before
+    // it and the events since make the same state, when the log has them all.
+    while let Some((seq, v, text)) = &base
+        && let Err(e) = serde_json::from_str::<serde::de::IgnoredAny>(text)
+        && let before = db.query_row(
+            "SELECT EXISTS (SELECT 1 FROM snap WHERE cell = ?1 AND seq < ?2) OR NOT EXISTS (SELECT 1 FROM floor WHERE cell = ?1)",
+            params![id, seq],
+            |r| r.get::<_, bool>(0),
+        )?
+        && before
+        && last >= *seq
+    {
+        keep_before(store, path, *v, *seq as u64)?;
+        let msg = format!(
+            "{id}: its snapshot at event {seq} is corrupt ({e}): it starts from the one before and the calls since; the file as it was is kept beside it (.bak)"
+        );
+        eprintln!("ERROR [aio] {msg}");
+        crate::report::problem("snapshot", &msg);
+        unsnap(db, id, *seq as u64)?;
+        base = read()?;
+    }
     if let Some((seq, v, _)) = &base
         && *v < version
     {
         keep_before(store, path, *v, *seq as u64)?;
     }
-    let last: i64 = db.query_row("SELECT COALESCE(MAX(seq), 0) FROM log WHERE cell = ?1", [id], |r| r.get(0))?;
     Ok((base, last as u64))
 }
 
@@ -1108,8 +1131,12 @@ fn ways_on(k: &Kind, v: u32, why: &dyn fmt::Display) -> String {
         false => "",
     };
     format!(
-        "{missing}\n{migrate}\n  to start this cell empty: ax reset <app> --cell {id} (the data is moved to a backup; `ax restore` brings it back)"
-    )
+        "{missing}\n{migrate}{}", start_over(id))
+}
+
+/// The way on for data nothing reads: the cell started over (pure).
+fn start_over(id: &str) -> String {
+    format!("\n  to start this cell empty: ax reset <app> --cell {id} (the data is moved to a backup; `ax restore` brings it back)")
 }
 
 /// The object at key path `p` of `v`.
@@ -1180,7 +1207,7 @@ fn fit(k: &Kind, old: &Value) -> serde_json::Result<(St, Vec<String>)> {
 /// the build's is refused, with the ways on ([`ways_on`]).
 fn decode_odd(k: &Kind, text: &str, v: u32) -> Result<(St, Odd), Error> {
     let mut old: Value = serde_json::from_str(text)
-        .map_err(|e| Error(format!("{}: corrupt snapshot: {e}{}", k.id, ways_on(k, v, &e))))?;
+        .map_err(|e| Error(format!("{}: corrupt snapshot: {e}{}", k.id, start_over(k.id))))?;
     // The fields a build carried for another ([`DOWNGRADED`]): said already.
     let said = old.as_object_mut().and_then(|m| m.remove(DOWNGRADED));
     let said = said.and_then(|s| serde_json::from_value(s).ok()).unwrap_or_default();
@@ -2167,8 +2194,8 @@ impl Core {
                 }
                 Err(e) => {
                     return Err(Error(format!(
-                        "{e}\n  to keep the call: start the build that wrote it once and stop it (its stop snapshots the state), then this one\n  to start this cell empty: ax reset <app> --cell {} (the data is moved to a backup; `ax restore` brings it back)",
-                        k.id
+                        "{e}\n  to keep the call: start the build that wrote it once and stop it (its stop snapshots the state), then this one{}",
+                        start_over(k.id)
                     )));
                 }
             };

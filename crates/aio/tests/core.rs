@@ -1012,6 +1012,35 @@ mod upgrade {
         }
     }
 
+    /// A snapshot that isn't JSON any more: the one before it and the log
+    /// make the same state; with the log folded, the refusal says the way on.
+    #[test]
+    fn a_corrupt_snapshot_boots_from_the_one_before_and_the_log() {
+        let (_d, p) = super::tmp();
+        let h = Handle::<Notes>::open(&p).unwrap();
+        h.push("a".into()).unwrap();
+        h.store(|s| s.checkpoint()).unwrap();
+        h.push("b".into()).unwrap();
+        drop(h);
+        let spoil = || {
+            let c = rusqlite::Connection::open(&p).unwrap();
+            let q = "UPDATE snap SET state = '{\"lines\": [' WHERE seq = (SELECT MAX(seq) FROM snap)";
+            assert_eq!(c.execute(q, []).unwrap(), 1);
+        };
+        spoil();
+        let h = Handle::<Notes>::open(&p).unwrap();
+        assert_eq!(h.state().lines, ["a", "b"]);
+        assert!(
+            p.parent().unwrap().read_dir().unwrap().any(|e| e.unwrap().path().extension().is_some_and(|x| x == "bak"))
+        );
+        h.store(|s| s.fold_before(i64::MAX)).unwrap();
+        drop(h);
+        spoil();
+        let e = Store::<Notes>::open(&p).err().unwrap().0;
+        assert!(e.starts_with("notes: corrupt snapshot: ") && e.contains("ax reset <app> --cell notes"), "{e}");
+        assert!(!e.contains("migrate"), "no code reads it: {e}");
+    }
+
     /// Two cells of a file on a new version: one copy of the file as it was.
     #[test]
     fn a_start_that_upgrades_many_cells_copies_the_file_once() {

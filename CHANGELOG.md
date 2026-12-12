@@ -407,6 +407,14 @@ version may break things.
   A cell the breaker (`Cells::trip_after(max, Some(window))`) disabled is
   enabled again `window` after the trip, unless the app disabled it
   meanwhile; with no window it waits for `Cells::enable`, as before.
+- A saved snapshot that isn't JSON any more no longer stops the app: the
+  cell starts from the one before it and the calls since, said in the log
+  and a report, the file as it was kept as `.bak`. Where the log no longer
+  holds them, the refusal names `ax reset`.
+- An app that stops on an error as it starts exits in a contained run (an
+  agent's `ax start`, `AIORT_NO_OPEN`), so `ax start` says why at once. It
+  showed its message on the nested display and waited for an OK, "up, but
+  its window isn't ready".
 - An effect started with no tokio runtime on the thread (a ported store's
   missed schedules firing as the cell opens at boot) runs on aio's own
   runtime; it was dropped with an error line.
