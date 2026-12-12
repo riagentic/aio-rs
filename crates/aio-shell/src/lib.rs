@@ -1865,6 +1865,62 @@ mod tests {
         );
     }
 
+    /// A frame over the IPC ceiling crosses in pieces under it, each its own
+    /// bytes, and the preload joins them; a key's answer carries a large
+    /// frame's length and the page pulls it; a huge frame is said, and
+    /// again only at twice the size.
+    #[test]
+    fn a_large_frame_crosses_in_pieces_and_a_huge_one_is_said() {
+        let (js, pre) = (include_str!("main.js"), include_str!("preload.js"));
+        let def = |src: &'static str, name: &str| {
+            let at = src.find(&format!("function {name}(")).unwrap();
+            &src[at..at + src[at..].find("\n}\n").unwrap() + 2]
+        };
+        let test = format!(
+            "{}\n{}\n{}\n{}\n
+             const f = Buffer.alloc(100000); for (let i = 0; i < f.length; i++) f[i] = i % 251;
+             const ps = pieces(f, 48 * 1024);
+             const got = [];
+             const piece = joined((n, b) => got.push([n, Buffer.compare(Buffer.from(b), f)]));
+             // Another frame's pieces between: each joins its own.
+             piece(8, 3, 0, new Uint8Array([1, 2]));
+             for (const [at, b] of ps) piece(7, f.length, at, b);
+             piece(8, 3, 2, new Uint8Array([3]));
+             const a = pulled(48 * 1024);
+             const slim = a.slim([[1, Buffer.alloc(10)], [2, f]]);
+             let back = Buffer.alloc(0), n = 0;
+             for (let p; (p = a.part(2, back.length)).length; n++) back = Buffer.concat([back, p]);
+             const said = [];
+             const huge = hugeFrames((m) => said.push(m.split(' (')[0]));
+             huge(Buffer.alloc(900 * 1024), true);
+             for (const kb of [255, 256, 300, 511, 512, 100]) huge(Buffer.alloc(kb * 1024));
+             console.log(JSON.stringify({{ sizes: ps.map(([at, b]) => [at, b.length, b.buffer.byteLength]), got,
+               slim: slim.map(([n, f]) => [n, typeof f === 'number' ? f : f.length, typeof f]),
+               back: [Buffer.compare(back, f), n, a.part(2, 0).length, a.part(9, 0).length], said }}));",
+            def(js, "pieces"),
+            def(js, "pulled"),
+            def(js, "hugeFrames"),
+            def(pre, "joined"),
+        );
+        let Ok(out) = std::process::Command::new("node").args(["-e", &test]).output() else {
+            return eprintln!("skipped: no node");
+        };
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let v: aio::serde_json::Value = aio::serde_json::from_slice(&out.stdout).unwrap();
+        use aio::serde_json::json;
+        // Each piece under the ceiling, in a buffer of its own size.
+        assert_eq!(v["sizes"], json!([[0, 49152, 49152], [49152, 49152, 49152], [98304, 1696, 1696]]), "{v}");
+        assert_eq!(v["got"][0], json!([7, 0]), "joined whole, another frame's pieces between: {v}");
+        assert_eq!(v["got"][1][0], 8, "{v}");
+        assert_eq!(v["slim"], json!([[1, 10, "object"], [2, 100000, "number"]]), "{v}");
+        assert_eq!(v["back"], json!([0, 3, 0, 0]), "pulled whole in 3 pieces, then forgotten: {v}");
+        assert_eq!(
+            v["said"],
+            json!(["a frame of 256 KB went to the page", "a frame of 512 KB went to the page"]),
+            "{v}"
+        );
+    }
+
     /// A key's answer resends exactly the frames the page has not applied:
     /// none to an up-to-date page, those from its `next` on to one held
     /// behind, within the bounds.
@@ -1898,7 +1954,7 @@ mod tests {
             (json!([2]), json!([2]), json!(1024)),
             "{v}"
         );
-        assert!(js.contains("keys.ask(e, bytes, recent.from(next, performance.now()))"));
+        assert!(js.contains(", bytes, recent.from(next, performance.now()))"));
     }
 
     /// A syntax error in the shell is a window that never opens (aio tests

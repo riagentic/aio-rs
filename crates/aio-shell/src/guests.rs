@@ -896,6 +896,60 @@ async fn a_page_held_past_the_resend_window_loses_no_frame() {
     _ = shell.child.kill().await;
 }
 
+/// A view whose every change is a frame of over 300 KB.
+fn large() -> View {
+    let n = signal(|| 0u32);
+    rsx! {
+        p { id: "k", onkeydown: move |_| n += 1, {format!("{}:{}", n.get(), "x".repeat(300_000))} }
+        button { id: "b", onclick: move |_| n += 1, "more" }
+    }
+}
+
+/// Frames over the IPC ceiling reach the page whole, pushed (a click's)
+/// and in a key's answer, in order, and the page holds no shared-memory
+/// file per frame (the leak seen with whole 235 KB frames in aio).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_large_frame_reaches_the_page_in_pieces_and_leaves_no_file_open() {
+    let _turn = crate::WINDOW_TURN.lock().await;
+    if !runtime::exe(&runtime::dir()).exists() {
+        return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
+    }
+    let (mut sh, d) = open(&Window::default(), large).await;
+    let shows = |n: u32| {
+        let len = 300_001 + n.to_string().len();
+        format!(
+            "(() => {{ const t = document.getElementById('k').textContent; return t.length === {len} && t.startsWith('{n}:x') && t.endsWith('x') }})()"
+        )
+    };
+    sh.until(&shows(0)).await;
+    // The page's renderer: the one of this run's profile.
+    let profile = d.path().join("profile").display().to_string();
+    let shm = || {
+        let mut open = 0;
+        for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+            let cmd = std::fs::read_to_string(e.path().join("cmdline")).unwrap_or_default();
+            if cmd.contains("--type=renderer") && cmd.contains(&profile) {
+                let fds = std::fs::read_dir(e.path().join("fd")).into_iter().flatten().flatten();
+                open += fds.filter(|f| std::fs::read_link(f.path()).is_ok_and(|t| t.starts_with("/dev/shm"))).count();
+            }
+        }
+        open
+    };
+    for n in 1..=60u32 {
+        sh.eval("document.getElementById('b').click()").await;
+        sh.until(&shows(n)).await;
+    }
+    // A key's answer of that size is in as its handler returns.
+    let key = "(() => { const p = document.getElementById('k'); \
+               p.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true })); return p.textContent.slice(0, 4) })()";
+    assert_eq!(sh.eval(key).await, json!("61:x"));
+    assert_eq!(sh.eval(key).await, json!("62:x"));
+    // Chromium keeps a few (they come and go): never one per frame.
+    assert!(shm() < 20, "{} shared-memory files open in the page after 62 large frames", shm());
+    assert!(sh.said("[vitals] a frame of 29"), "{}", sh.said.lock().unwrap().join("\n"));
+    _ = sh.child.kill().await;
+}
+
 /// The app's window closed by the person while a child window is open:
 /// the runtime ends (with the app), the child window with it.
 #[tokio::test(flavor = "multi_thread")]

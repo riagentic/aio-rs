@@ -215,6 +215,18 @@ version may break things.
   `innerHeight`), and only when it changes. It was the size of the app's
   root, so an app that grew its content on a resize heard resizes forever.
   For an element's own size use its `onresize`.
+- A refused `ax pin <version or checkout>` ended in a line on an app by
+  that name.
+- `ax shot` right after `ax start` was a blank window, and `ax wait
+  --idle` called it idle, in an app that computes before its view first
+  draws: both wait for that draw now.
+- The warning on a frame over 256 KB (`the view draws that much for one
+  change`) no longer names a page's first one: its whole stylesheet and
+  first screen go over once.
+- `ax lint` hinted at a class of the kit's look once per rule of it, with
+  what its other rules set still in the list, and at an assert in a loop
+  over a table in a typed `let` (`let cases: &[..] = &[..]`) or collected
+  from one.
 - `{{` and `}}` in a component's string prop (`source: "fn main() {{}}"`)
   stayed doubled when the string had no `{value}` beside them.
 - `GlobalKeys` and `Modal` took the focus from a field inside them as they
@@ -317,6 +329,10 @@ version may break things.
 - A page with a `<th scope="col">` threw in `TestUi` and `ax surface`
   (`Cannot read properties of undefined (reading 'some')`): the header's
   `scope` property was taken for one of the surface's own scopes.
+- A large frame for the page (over 48 KB) crosses Electron's IPC in pieces,
+  a key's answer too: Chromium hands a large message over as a
+  shared-memory file, and a page was seen holding one open per frame for
+  good. A frame over 256 KB is said once in the log (`[vitals]`).
 - The page's own `location.reload()` did nothing in the app's window (the
   shell refused it as a navigation): it reloads the page, and the app draws
   it anew.

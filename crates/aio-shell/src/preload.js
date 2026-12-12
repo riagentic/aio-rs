@@ -16,13 +16,45 @@ const take = (n, f) => {
   for (let g; (g = held.get(next)) !== undefined; next++) held.delete(next), onFrame ? onFrame(g) : early.push(g)
 }
 ipcRenderer.on('aio:wire', (_e, f, n) => take(n, f))
+// A large frame comes in pieces (main.js `pieces`, in order): whole once
+// its last one is here. `joined(take)` takes a piece.
+function joined(take) {
+  const parts = new Map()
+  return (n, len, at, bytes) => {
+    let p = parts.get(n)
+    if (!p) parts.set(n, (p = { buf: new Uint8Array(len), left: len }))
+    p.buf.set(bytes, at)
+    if ((p.left -= bytes.length) > 0) return
+    parts.delete(n)
+    take(n, p.buf)
+  }
+}
+const piece = joined(take)
+ipcRenderer.on('aio:part', (_e, n, len, at, bytes) => piece(n, len, at, bytes))
+// A large frame of a key's answer (main.js `pulled`: its length in place
+// of its bytes), pulled piece by piece.
+const whole = (n, len) => {
+  const buf = new Uint8Array(len)
+  for (let at = 0; at < len;) {
+    const part = ipcRenderer.sendSync('aio:part', n, at)
+    if (!part.length) return null
+    buf.set(part, at)
+    at += part.length
+  }
+  return buf
+}
 
 contextBridge.exposeInMainWorld('__aioWire', {
   send: (bytes) => ipcRenderer.send('aio:wire', bytes),
   // An event whose answer the page waits for (main.js `aio:ask`): its
   // frames, and those sent before it not yet here, are applied before
   // this returns.
-  ask: (bytes) => { for (const [n, f] of ipcRenderer.sendSync('aio:ask', bytes, next)) take(n, f) },
+  ask: (bytes) => {
+    for (const [n, f] of ipcRenderer.sendSync('aio:ask', bytes, next)) {
+      const g = typeof f === 'number' ? whole(n, f) : f
+      if (g) take(n, g)
+    }
+  },
   listen: (f) => {
     onFrame = f
     early.splice(0).forEach(f)

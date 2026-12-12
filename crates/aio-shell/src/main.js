@@ -376,6 +376,51 @@ function unapplied() {
   }
 }
 
+// A frame crosses to the page in messages of at most PART bytes: Chromium
+// hands a large IPC message over as a shared-memory file, and a renderer
+// was seen holding one open file per large frame for good (400 000 of
+// them after three days of 235 KB frames). `pieces`: a large frame's
+// [offset, its own copy of the bytes] (a view would carry its whole buffer).
+const PART = 48 * 1024
+function pieces(f, max) {
+  const out = []
+  for (let at = 0; at < f.length; at += max) out.push([at, new Uint8Array(f.subarray(at, at + max))])
+  return out
+}
+
+// A key's answer (`asks`) as it crosses: a frame over `max` goes as its
+// length, and the page pulls its bytes piece by piece (`part`), each
+// under `max`, before the answer returns. `slim` forgets what the answer
+// before it left unpulled (a page that went away).
+function pulled(max) {
+  const big = new Map()
+  return {
+    slim(frames) {
+      big.clear()
+      return frames.map(([n, f]) => f.length <= max ? [n, f] : (big.set(n, f), [n, f.length]))
+    },
+    part(n, at) {
+      const f = big.get(n)
+      if (!f) return new Uint8Array(0)
+      if (at + max >= f.length) big.delete(n)
+      return new Uint8Array(f.subarray(at, at + max))
+    },
+  }
+}
+
+// A frame over HUGE is said (`say`), then only one twice the largest
+// said: that much drawn per change is slow however it is carried. A
+// page's `first` is no change: its whole sheet and first screen, once.
+function hugeFrames(say) {
+  const HUGE = 256 * 1024
+  let most = HUGE / 2
+  return (f, first) => {
+    if (first || f.length < most * 2) return
+    most = f.length
+    say(`a frame of ${Math.round(f.length / 1024)} KB went to the page (over ${HUGE / 1024} KB): the view draws that much for one change. Draw what is on screen (a window of a long list, aio::kit::VirtualList), keep large data out of the markup`)
+  }
+}
+
 // Lines of text from the control socket (its encoding set), split at
 // once only when a read ends one: a long line is never re-split per read.
 function lines(onLine) {
@@ -651,9 +696,14 @@ app.whenReady().then(() => {
   // `next`: the first frame the page has not applied; the ones from it on
   // go first in the answer (`unapplied`), so a stream of frames (an
   // animation), or a page held past them (a busy script), can't hold it back.
+  // A large frame of the answer is pulled in pieces (`pulled`).
+  const answers = pulled(PART)
   ipcMain.on('aio:ask', (e, bytes, next) => {
     if (!w || e.sender !== w.webContents) return void (e.returnValue = [])
-    keys.ask(e, bytes, recent.from(next, performance.now()))
+    keys.ask({ set returnValue(frames) { e.returnValue = answers.slim(frames) } }, bytes, recent.from(next, performance.now()))
+  })
+  ipcMain.on('aio:part', (e, n, at) => {
+    e.returnValue = w && e.sender === w.webContents ? answers.part(n, at) : new Uint8Array(0)
   })
   // One connection to the app per page load: the app renders a fresh view
   // tree for each (its state is in its cells). Frames wait until the page
@@ -664,13 +714,20 @@ app.whenReady().then(() => {
   let early = []
   let sent = 0
   const recent = unapplied()
+  const huge = hugeFrames((m) => console.error(`WARN  [vitals] ${m}`))
+  let first = true
   const toPage = (f) => {
     sent++
+    huge(f, first)
+    first = false
     if (keys.held([sent, f])) return
-    w.webContents.send('aio:wire', f, sent)
+    // A large frame in pieces (`pieces`), which the preload joins.
+    if (f.length <= PART) w.webContents.send('aio:wire', f, sent)
+    else for (const [at, part] of pieces(f, PART)) w.webContents.send('aio:part', sent, f.length, at, part)
     recent.sent(sent, f, performance.now())
   }
   const connect = () => {
+    first = true
     const s = net.connect(arg('sock'))
     s.on('data', frames((f) => {
       if (s !== wire) return
