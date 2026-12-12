@@ -1029,6 +1029,29 @@ fn restore(t: &Target, file: &str) -> Out {
     })
 }
 
+/// `ax reset <app> [--cell <id>]`: the app's saved state, or one cell's,
+/// moved to a dated backup, so the next start is on its defaults.
+fn reset(t: &Target, cell: Option<&str>) -> Out {
+    let (app, store) = (&t.id, t.store());
+    // Holding the app's lock proves it isn't running.
+    let dirs = aio::paths::AppDirs::planned(app, t.plan.clone()).map_err(|e| e.to_string())?;
+    let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let file = backup_file(app, &store, ms as i64);
+    aio::paths::private_dir(file.parent().unwrap_or(Path::new("."))).map_err(|e| e.to_string())?;
+    let was = status::held(&dirs.data, app, "reset", || aio::backup::reset(app, &store, cell, &file, &dirs))
+        .and_then(|r| r)
+        .map_err(|e| e.to_string())?;
+    let what = cell.map_or(app.to_string(), |c| format!("{app}'s cell {c}"));
+    Ok(match was {
+        true => format!(
+            "reset {what}: it starts on its defaults\n  the data is kept in {}\n  put it back with: ax restore {app} {}",
+            file.display(),
+            file.display()
+        ),
+        false => format!("{app} has no saved data at {}: nothing to reset", store.display()),
+    })
+}
+
 fn pair(t: &Target, addr: &str, code: &str) -> Out {
     let app = &t.id;
     let tls = aio::rt().block_on(aio::connect::pair(&t.plan.data, app, addr, code)).map_err(|e| e.to_string())?;
@@ -2504,6 +2527,7 @@ fn run(args: &[String]) -> Result<String, Fail> {
         ("backup", [app]) => backup(&t(app)?, None, json),
         ("backup", [app, file]) => backup(&t(app)?, Some(file), json),
         ("restore", [app, file]) => restore(&t(app)?, file),
+        ("reset", [app]) => reset(&t(app)?, value("--cell")),
         // `verbs::read` lets through only what a verb's usage allows.
         _ => return Err(usage(format!("no way to run: ax {}", args.join(" ")))),
     };

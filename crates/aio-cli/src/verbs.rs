@@ -224,8 +224,8 @@ a11y, cell ids, plus clippy (exit 1: errors; `ax lint --help`)",
         "test <app> [filter] [--jobs n] [--video out] [--pace ms] [--video-scheme s] [--android] [--device serial] [--mutants]",
         "the app's tests (cargo test); its test binaries side by side
 while CPUs are free; --jobs n: n at once, and at most n UI pages open
-(AIO_TEST_JOBS; 1: one by one, the output as it comes); --video records each UI test, no test
-changed: out a folder (a video per test) or one .mp4/.webm, a frame per
+(AIO_TEST_JOBS; 1: one by one, the output as it comes); --video
+records each UI test, no test changed: out a folder (a video per test) or one .mp4/.webm, a frame per
 step, each --pace ms (800) on screen, drawn --video-scheme light or dark
 (aio's AIO_VIDEO_SCHEME; default: the test's own); --android: the emulator lane instead (its
 APK for the device built, installed, started: passed once its window is ready
@@ -745,6 +745,13 @@ link carrying the key (?token=)",
     v("backup", "backup <app> [file]", "copy the app's data (safe while it runs)"),
     v("restore", "restore <app> <file>", "put a backup back (the app must be closed; the data it replaces is kept)"),
     v(
+        "reset",
+        "reset <app> [--cell id]",
+        "start the app (or one cell) on its defaults: its saved state is moved
+to a dated backup, never deleted; ax restore puts it back. The app must be
+closed",
+    ),
+    v(
         "discover",
         "discover [--timeout ms]",
         "the aio-rs apps on this LAN that answer ([server] discover = true), within ms (1200)",
@@ -1058,6 +1065,7 @@ const GROUPS: &[(&str, &str, &[&str])] = &[
             "tables",
             "data",
             "backup",
+            "reset",
             "restore",
             "import",
         ],

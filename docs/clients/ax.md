@@ -774,7 +774,7 @@ One line an app, from its lock and `health.json`:
 | `started` | 0 | up and healthy (`started but … stuck`: exit 1) |
 | `starting` | 2 | locked, no health yet |
 | `stopping` | 2 | on its way down |
-| `maintenance` | 2 | `ax restore` holds it; wait and ask again |
+| `maintenance` | 2 | `ax restore` or `ax reset` holds it; wait and ask again |
 | `stopped` | 1 | not running; `crashed or killed, last seen …` when it didn't stop cleanly |
 
 For several apps: 0 when all are started, else 1 when any is stopped,
@@ -1973,11 +1973,12 @@ away (the program, its versions, menu entry, icon, cache, and of the
 shared runtime store what no other installed app names), never while it
 runs (`--force` stops it first, as `ax stop`); its data stays unless `--data`.
 
-### `ax backup`, `ax restore`
+### `ax backup`, `ax restore`, `ax reset`
 
 ```text
 ax backup <app> [file]
 ax restore <app> <file>
+ax reset <app> [--cell id]
 ```
 
 - `ax backup`: copies the app's data, safe while it runs. Default file:
@@ -1986,6 +1987,13 @@ ax restore <app> <file>
 - `ax restore`: puts a backup back. The app must be closed; meanwhile
   `ax status` says `maintenance`. The data it replaces is kept aside, and
   it says where.
+- `ax reset`: starts the app on its defaults, or with `--cell <id>` one
+  cell of it (its saved state, events and schedules; its `#[table]` rows
+  stay). The store is first copied to
+  `backups/<id>-<time>.aio-backup`, so the data is moved, never deleted,
+  and it prints the `ax restore` line that brings it back. The app must
+  be closed. A boot refused for data that clashes with the build names
+  it ([changing the shape](../persistence/README.md#changing-the-shape)).
 
 [Backups](../persistence/files.md#backups).
 
