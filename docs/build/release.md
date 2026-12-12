@@ -645,9 +645,29 @@ network = ["<owner>.github.io"]
   keystore it signs with a key made on first use in
   `~/.config/aio-rt/keys/<id>.android.p12`: keep it (Android updates an app
   only from the same key), but Play and other machines' builds won't match it.
-- **Windows and macOS**: an app's own bundles are not OS-signed yet, so
-  SmartScreen and Gatekeeper warn on first open. The update signature
-  above is separate and always checked.
+- **Windows and macOS**: aio-rs does not sign for the OS, so unsigned
+  bundles make SmartScreen and Gatekeeper warn on first open. The update
+  signature above is separate and always checked. Until `ax` signs, sign
+  by hand, between the build and the release: `ax build <app> --ship`,
+  sign the files in `dist/`, then `ax release <app> --no-build`, which
+  hashes the files as they will be downloaded. A file signed after the
+  release no longer matches its manifest.
+- **Windows (Authenticode)**: sign the one-click download with your own
+  tool: `signtool sign /fd SHA256 /tr <timestamp-url> /td SHA256
+  notes-1.4.7-windows-x64.exe`, or `osslsigncode` on Linux. A signed
+  download runs as an unsigned one: the signature goes after what the exe
+  carries (its compressed app, an offline build's runtime), and both are
+  still found. The signature covers the download whole; the installed
+  `notes.exe` it puts in place, and the exe inside the `.zip`, are not
+  signed one by one.
+- **macOS (Developer ID)**: unzip the bundle, sign the app
+  (`codesign --force --deep --options runtime --sign "Developer ID
+  Application: …" Notes.app`), have it notarized (`xcrun notarytool
+  submit … --wait`, then `xcrun stapler staple Notes.app`), and zip it
+  again with `ditto -c -k --keepParent Notes.app
+  notes-1.4.7-macos-arm64.zip`. An update checks the seal of the app it
+  installs (`codesign --verify --deep --strict`) before the swap: a
+  signed app changed afterwards is not installed.
 
 ## Developer paths
 

@@ -465,6 +465,16 @@ Support/aio/electron/`, `%LOCALAPPDATA%\aio\electron\`).
   remembered. `AIORT_MOVE_TO_APPLICATIONS=never` turns the offer off,
   `move` moves without asking (an unattended install). An update that
   can't replace the app is refused before it downloads, saying why.
+- Dragging `Notes.app` to the Trash removes the program only. What stays,
+  all under the user's `Library`: the app's home with its data and logs
+  (`Application Support/aio-rt/apps/<id>/`), its cache
+  (`Caches/aio-rt/<id>/`), its staged updates
+  (`Application Support/aio-rt/install/<id>/`) and the shared runtime
+  other aio-rs apps may use. To clean up: run
+  `Notes.app/Contents/MacOS/<id> --uninstall` before trashing it (the
+  runtime goes when no other app names it; `ax prune --yes` does the
+  same afterwards), then delete those three folders. The data is in the
+  first: keep it to keep the data.
 - Built on a Mac (`codesign`, `hdiutil`, `ditto`), on one over ssh, or
   as an unsealed `.zip` on Linux or Windows
   ([platforms](#other-operating-systems-platforms)).
