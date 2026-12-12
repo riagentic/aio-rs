@@ -387,6 +387,16 @@ mod tests {
         assert_eq!(e["method"], "Page.loadEventFired");
         let a: Value = aio::serde_json::from_str(&client.next_line().await.unwrap().unwrap()).unwrap();
         assert_eq!((a["id"].as_u64(), a["result"]["result"]["value"].as_u64()), (Some(2), Some(2)));
+        // A long line (a 2 MB script) goes through whole: the door sets no size limit.
+        let big = "x".repeat(2 << 20);
+        let sent = tokio::spawn(async move {
+            let line = json!({ "id": 3, "method": "Runtime.evaluate", "params": { "expression": big } });
+            cw.write_all(format!("{line}\n").as_bytes()).await.unwrap();
+            cw
+        });
+        let asked: Value = aio::serde_json::from_str(&runtime.next_line().await.unwrap().unwrap()).unwrap();
+        assert_eq!(asked["params"]["expression"].as_str().map(str::len), Some(2 << 20));
+        let cw = sent.await.unwrap();
         // Gone: the debugger is let go.
         drop((cw, client));
         assert_eq!(runtime.next_line().await.unwrap().as_deref(), Some(r#"{"t":"cdp-end"}"#));
