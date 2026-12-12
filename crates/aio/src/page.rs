@@ -422,9 +422,14 @@ pub const ENTER: &str = "document.addEventListener('keydown', (e) => {
   setTimeout(() => { form.addEventListener('keydown', done); form.addEventListener('input', done); });
 });";
 
-/// Ctrl+wheel is the app's (zoom), never a page scroll (aio prevented it too).
-pub const WHEEL: &str =
-    "document.addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });";
+/// Ctrl+wheel over an element whose view hears the wheel is that view's (a
+/// canvas, a [`ZoomPan`](crate::kit::ZoomPan) of its own zoom); elsewhere it
+/// zooms the page, as Ctrl with `+` and `-`. The root that tells the window's
+/// events ([`GlobalKeys`](crate::kit::GlobalKeys)) hears every wheel and takes none.
+pub const WHEEL: &str = "document.addEventListener('wheel', (e) => {
+  if (!e.ctrlKey) return;
+  for (let n = e.target; n && n !== document; n = n.parentNode) if (n.__airOn && n.__airOn.has('wheel') && !n.hasAttribute('data-aio-keys')) return e.preventDefault();
+}, { passive: false });";
 
 /// Chromium honors `autofocus` only at page load; views add fields later
 /// (a rename box), so the newest `autofocus` element is focused when it

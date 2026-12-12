@@ -2290,8 +2290,10 @@ impl Root {
         }
         let Some(raw) = Raw::decode(frame) else { return false };
         let flow: Rc<Flow> = Rc::default();
-        // The page waits for an asked event's answer; a handled submit it prevented itself.
-        let waits = frame[0] == ASKED || raw.name == "submit";
+        // The page waits for an asked event's answer; a handled submit, and a
+        // right click it did not ask about, it prevented itself.
+        let itself = raw.name == "submit" || (raw.name == "contextmenu" && frame[0] != ASKED);
+        let waits = frame[0] == ASKED || itself;
         flow.late.set(!waits);
         let mut took = false;
         batch(|| {
@@ -2316,7 +2318,7 @@ impl Root {
             }
         });
         // What a handler does later (after an `await`) is past the answer.
-        flow.late.set(raw.name != "submit");
+        flow.late.set(!itself);
         self.prevented.set(waits && flow.prevented.get());
         if !took && cfg!(feature = "dev") {
             stale(&raw.name, &raw.ids);

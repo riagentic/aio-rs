@@ -105,9 +105,9 @@ pub struct Window {
     pub no_zoom: bool,
     /// No default right-click menu. Unset, a right click in a text field
     /// offers Cut, Copy, Paste and Select all, a misspelt word its
-    /// spelling suggestions, and selected text Copy. An element that takes
-    /// the click itself (`data-aio-prevent="contextmenu"`) keeps its own
-    /// menu either way.
+    /// spelling suggestions, and selected text Copy. An element with an
+    /// `oncontextmenu` of its own, or `data-aio-prevent="contextmenu"`,
+    /// never gets it.
     pub no_context_menu: bool,
     /// Chromium switches the app ships with (`[window] switches`), from
     /// the allow-list of `AIORT_ELECTRON_ARGS` (display, GPU and

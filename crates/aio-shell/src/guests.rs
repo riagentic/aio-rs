@@ -1001,6 +1001,33 @@ async fn the_pages_zoom_scales_the_page_and_is_told_to_be_saved() {
     _ = sh.child.kill().await;
 }
 
+/// Ctrl with the wheel zooms the page but over an element that hears
+/// the wheel, and a right click a view hears brings no second menu.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_windows_wheel_and_right_click_leave_an_element_its_own() {
+    let _turn = crate::WINDOW_TURN.lock().await;
+    if !runtime::exe(&runtime::dir()).exists() {
+        return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
+    }
+    let page = || {
+        rsx! { aio::kit::GlobalKeys {
+            p { id: "p", "app" }
+            div { id: "own", style: "position:fixed;left:0;top:200px;width:200px;height:200px",
+                onwheel: |_| {}, oncontextmenu: |_| {}, "own" }
+        } }
+    };
+    let (mut sh, _d) = open(&Window::default(), page).await;
+    sh.until("document.getElementById('own') !== null").await;
+    // A wheel DevTools sends never zooms: whether the page lets the window have it.
+    for e in ["new WheelEvent('wheel', { ctrlKey: true, ", "new MouseEvent('contextmenu', { "] {
+        let taken = format!(
+            "['own', 'p'].map((i) => !document.getElementById(i).dispatchEvent({e}bubbles: true, cancelable: true }})))"
+        );
+        assert_eq!(sh.eval(&taken).await, json!([true, false]), "the view's own, and the window's: {e}");
+    }
+    _ = sh.child.kill().await;
+}
+
 /// A close the app holds closes nothing and is told to the app; the
 /// window hidden and shown is told; a file dropped on the page is told by
 /// its path; `quit` then ends the run, held or not.

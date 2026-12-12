@@ -220,8 +220,10 @@ version may break things.
   `..Default::default()`.
 - Page zoom in the app's window: Ctrl (Cmd) with `+`, `-`, `0`, or Ctrl
   with the wheel (not on a Mac), remembered with the window's place; `aio::ui::window::set_zoom`.
+  Ctrl with the wheel over an element that hears the wheel stays its own.
 - A default right-click menu: Cut, Copy, Paste and Select all in a text
   field, a misspelt word's spelling suggestions, Copy on selected text.
+  An element with an `oncontextmenu` keeps its own menu.
 - A window that stops responding for 10 s asks the person: Wait, Reload
   or Quit.
   An element with an `oncontextmenu` keeps its own menu.

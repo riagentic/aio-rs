@@ -345,7 +345,9 @@ fn too_late(at: &std::panic::Location<'_>) {
     crate::warn(
         "ui:prevent-default",
         &format!(
-            "`prevent_default()` at {at} did nothing: the page had moved on when the view heard the event (only a              desktop window's `keydown`, and a web build's events, wait for the handler's own run). Name what the              page must not do on the element instead: `\"data-aio-prevent\": \"ArrowUp Tab wheel\"` (said once \
+            "`prevent_default()` at {at} did nothing: the page had moved on when the view heard the event (only a \
+             desktop window's `keydown`, and a web build's events, wait for the handler's own run). Name what the \
+             page must not do on the element instead: `\"data-aio-prevent\": \"ArrowUp Tab wheel\"` (said once \
              per call)"
         ),
     );

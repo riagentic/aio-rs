@@ -122,7 +122,9 @@
   const handle = (e, t = at(e)) => {
     const ids = []
     // AIR's SPA defaults: a handled submit never navigates, nor a link
-    // handled by itself or what is in it (not a box around it that hears clicks).
+    // handled by itself or what is in it (not a box around it that hears
+    // clicks); a handled right click opens the view's menu, not the window's
+    // too (in a web build, whose views run in the page, the handler says).
     const link = e.type === 'click' && t.closest && t.closest('a[href]')
     let own = false
     const path = t === e.target ? e.composedPath() : []
@@ -133,7 +135,7 @@
       if (!e.bubbles && n === t) break
     }
     if (!ids.length) return
-    if (e.type === 'submit' || own) e.preventDefault()
+    if (e.type === 'submit' || own || (e.type === 'contextmenu' && !window.__aioWire.sync)) e.preventDefault()
     send(ids, e, t)
   }
   window.__airRoute = handle
