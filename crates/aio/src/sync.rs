@@ -1491,24 +1491,29 @@ impl RawRemote {
                     let fs = lock(&self.inner.refusals).clone();
                     fs.iter().for_each(|f| f(method, e));
                 }
-                if r.is_err() {
+                let refused = r.is_err();
+                if refused {
                     lock(&self.inner.streams).remove(&op);
                 }
-                if let Err(e) = &r
-                    && let Some(end) = lock(&self.inner.ends).remove(&op)
-                {
-                    end.send(Err(e.clone()));
+                // Re-sent, it ran before: applied, but its answer went
+                // with that link (`ok` is no answer, never `null`).
+                let r = match r {
+                    Ok(_) if m["again"] == true => Err(Rejected::lost(format!(
+                        "{}: ran before, when this call was first sent; its answer went with that link",
+                        method.as_deref().unwrap_or("call")
+                    ))),
+                    r => r,
+                };
+                // A plain method's end is its reply; an async one's comes after it.
+                let end = {
+                    let mut ends = lock(&self.inner.ends);
+                    let now = |e: &crate::Reply| refused || (self.inner.kind.async_mode)(e.method()).is_none();
+                    ends.get(&op).is_some_and(now).then(|| ends.remove(&op)).flatten()
+                };
+                if let Some(end) = end {
+                    end.send(r.clone());
                 }
                 if let Some(tx) = lock(&self.inner.waiting).remove(&op) {
-                    // Re-sent, it ran before: applied, but its answer went
-                    // with that link (`ok` is no answer, never `null`).
-                    let r = match r {
-                        Ok(_) if m["again"] == true => Err(Rejected::lost(format!(
-                            "{}: ran before, when this call was first sent; its answer went with that link",
-                            method.as_deref().unwrap_or("call")
-                        ))),
-                        r => r,
-                    };
                     _ = tx.send(r);
                 }
             }
@@ -2463,6 +2468,11 @@ impl<T: Cell> Door<T> for Remote<T> {
         let (end, answer) = crate::Reply::new(method);
         self.raw.predict(method, args, None, Some(end), None)?;
         Ok(answer)
+    }
+
+    fn __confirmed(&self, method: &str, args: Value) -> Result<(Value, crate::Answer)> {
+        let (end, answer) = crate::Reply::new(method);
+        self.raw.predict(method, args, None, Some(end), None).map(|(_, out)| (out, answer))
     }
 
     fn read<R>(&self, f: impl FnOnce(&T) -> R) -> R {

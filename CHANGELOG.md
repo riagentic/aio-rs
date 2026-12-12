@@ -85,6 +85,11 @@ version may break things.
   (`let x: T = loop { .. break v; .. };`). An untyped `let` in a loop's
   body needs a type only when it is used after an await.
 
+- `aio::confirmed(&door, |t| t.add(title))?.await`: a plain method's
+  typed call with the server's answer (or refusal) to await, as aio's
+  `await cell.add(title)`; on a synced copy, native and in a page, a
+  view's `Ui` or a local cell. Typed calls still return the copy's
+  prediction at once.
 - `#[methods(client)]` opens every method of a cell to synced clients at
   once, as aio's cells are (`#[methods(client(role = "member"))]`: to a
   role); a method's own `#[client(..)]` holds, hooks and schedules stay

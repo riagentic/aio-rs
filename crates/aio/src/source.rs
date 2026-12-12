@@ -764,6 +764,14 @@ impl<T: Cell> Door<T> for Source<T> {
         }
     }
 
+    fn __confirmed(&self, method: &str, args: Value) -> Result<(Value, crate::Answer)> {
+        match self {
+            Self::Local(h) => h.__confirmed(method, args),
+            #[cfg(server)]
+            Self::Remote(r) => r.__confirmed(method, args),
+        }
+    }
+
     fn read<R>(&self, f: impl FnOnce(&T) -> R) -> R {
         f(&self.state())
     }

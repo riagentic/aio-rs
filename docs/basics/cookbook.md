@@ -274,7 +274,7 @@ rt.block_on(async {
 ```
 
 - `#[client(predict = false)]` waits for the server instead (payments).
-  `remote.call_confirmed(..)` waits for one call's answer.
+  `aio::confirmed(&remote, |t| t.add(x))?.await` is one call's answer.
 - A standalone app commits in-process before the call returns, so there
   is nothing to predict.
 - What a copy doesn't predict (a server fn's effect, a `predict = false`

@@ -26,4 +26,9 @@ impl Votes {
         self.n += 1;
         Ok(())
     }
+
+    /// Not `#[client]`: fine on the page's copy, refused by the server.
+    pub fn wipe(&mut self) {
+        self.n = 0;
+    }
 }

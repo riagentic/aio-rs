@@ -111,7 +111,7 @@ person picks one on its connect page; either is reached with no
 | Thing | Crosses? |
 |---|---|
 | a call's method name and arguments | yes, as JSON (`#[data]` types), with the ids and random numbers the copy's prediction used |
-| a method's return value | the copy's call returns its own prediction at once; the server's answer comes back in the call's reply (`call_confirmed`) |
+| a method's return value | the copy's call returns its own prediction at once; the server's answer comes back in the call's reply (`aio::confirmed`) |
 | the state | the viewer's view of it (`visible`, no `#[server]` fields): in full on connect, then patches of what changed |
 | a refusal | `aio::Rejected { why, code }`: the method's own reason, or a code (below) |
 | effects, schedules | no: a predicted call runs none on the copy; the server runs the call and its effects |
@@ -176,16 +176,19 @@ rt.block_on(async {
     assert_eq!(ana.add(2).unwrap(), 2, "the copy's answer, at once");
     assert!(ana.add(0).is_err(), "refused on the copy: never sent");
 
+    let answer = aio::confirmed(&ana, |n| n.add(3)).unwrap(); // shown at once too
+    assert_eq!(answer.await, Ok(5), "the server's answer");
+
     let a = ana.clone(); // call_confirmed blocks: off the async threads
-    let answer = tokio::task::spawn_blocking(move || a.call_confirmed("add", serde_json::json!([3])));
-    assert_eq!(answer.await.unwrap().unwrap(), serde_json::json!(5), "the server's answer");
+    let answer = tokio::task::spawn_blocking(move || a.call_confirmed("add", serde_json::json!([1])));
+    assert_eq!(answer.await.unwrap().unwrap(), serde_json::json!(6), "the same, as JSON");
 
     ana.reset().unwrap(); // predicted; the server refuses it: not #[client]
     // Wait for the refusal itself: the call leaves `pending` just before its
     // callback is told, so an empty queue alone doesn't mean it was heard.
     until(|| ana.pending() == 0 && !refused.lock().unwrap().is_empty()).await;
     assert_eq!(*refused.lock().unwrap(), [("reset".to_string(), Some(Code::AccessDenied))]);
-    assert_eq!(ana.state().n, 5, "the copy rolled back");
+    assert_eq!(ana.state().n, 6, "the copy rolled back");
 });
 # }
 ```
@@ -194,6 +197,14 @@ rt.block_on(async {
   returns what it returned there. A refusal there is returned at once and
   nothing is sent. Otherwise the call waits in `pending()` until the
   server's reply; a refusal then reaches `on_refused(|method, why| ..)`.
+- `aio::confirmed(&ana, |n| n.add(2))?.await` is the same call, shown at
+  once and queued the same, with the server's answer to await: the
+  method's value there, typed, or the server's refusal (aio's `await
+  cell.add(2)`). It works on any door: a copy, a `Source`, a view's `Ui`
+  (`aio::confirmed(&Ui, |n| n.add(2))` in a `spawn`), native and in a
+  page; on a local cell the call's own value is the answer. Offline it
+  waits for the link: put it in a timeout where that is too long. An
+  async method's typed call gives the server's end without it.
 - `remote.call_confirmed(method, args)` waits for the server's answer
   (15 s, `aio::sync::CALL_TIMEOUT`, unless `[client] timeouts` says
   otherwise) and returns it as JSON. A link that drops meanwhile doesn't
@@ -626,13 +637,14 @@ waiting call (`on_conflict`) and may show a field merged while it waits
   with `visible` or `#[server]`.
 - `predict = true` (the default) on a call whose result the client can't
   know (a payment's approval): use `predict = false` or a server function.
-- `call_confirmed` on an async task's thread: it blocks; wrap it in
-  `spawn_blocking`, or use `remote.run` for a server function.
+- `call_confirmed` on an async task's thread: it blocks; await
+  `aio::confirmed` there.
 - Reading a copy's typed call result as the server's word: it is the
-  copy's prediction. Use `call_confirmed` when the server's answer counts.
+  copy's prediction. Await `aio::confirmed` when the server's answer counts.
 - Sending one user's data in a tell: every client of the cell shows it.
 - Expecting a refused prediction to reach the caller: it was accepted on
-  the copy; the server's refusal reaches `on_refused`, so listen there.
+  the copy; the server's refusal reaches `on_refused`, so listen there,
+  or await `aio::confirmed`.
 
 ## Limits
 
@@ -651,7 +663,8 @@ What aio has and aio-rs does not, or does differently:
   aio drops the new op and aio-rs refuses the call, said to the caller.
 - **Typed calls return the prediction.** aio's `await cell.method()` in a
   page resolves with the server's answer; aio-rs's typed call returns at
-  once with the copy's own, and `call_confirmed` is the server's answer.
+  once with the copy's own, and `aio::confirmed(&copy, |n| n.add(2))` is
+  the server's to await.
 - **Tells go to every client of the cell**, as aio's `notify` does: no
   per-user tells.
 

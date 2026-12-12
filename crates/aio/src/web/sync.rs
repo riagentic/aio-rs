@@ -322,6 +322,8 @@ impl<T: Cell> Drop for Remote<T> {
     }
 }
 
+type Confirmed<T> = fn(&Remote<T>, &str, Value) -> Result<(Value, crate::Answer)>;
+
 /// A copy as a [`super::Source`] reaches it: by this table, which only
 /// [`Remote::open_at`] names, so a page that opens no copy (a standalone
 /// app's) links none of sync (~30 KB of its wasm).
@@ -333,6 +335,7 @@ pub(super) struct Via<T: Cell> {
     pub listen: fn(&Remote<T>, Listener<T>),
     pub call: fn(&Remote<T>, &str, Value) -> Result<Value>,
     pub ask: fn(&Remote<T>, &str, Value) -> Result<crate::Answer>,
+    pub confirmed: Confirmed<T>,
     pub own: fn(&Remote<T>, &str, Owned),
     drop: fn(&mut Remote<T>),
 }
@@ -346,6 +349,7 @@ impl<T: Cell> Remote<T> {
         listen: |r, f| r.listen(move |s| f(s)),
         call: <Self as Door<T>>::call,
         ask: <Self as Door<T>>::ask,
+        confirmed: <Self as Door<T>>::__confirmed,
         own: <Self as Door<T>>::own,
         // SAFETY: called once, by `Remote`'s drop; `inner` is not used after.
         drop: |r| unsafe { std::mem::ManuallyDrop::drop(&mut r.inner) },
@@ -828,16 +832,28 @@ impl<T: Cell> Remote<T> {
                         c.reshow();
                     }
                 });
-                if let Some(e) = m.get("err").and_then(Value::as_str) {
-                    let e = Rejected { why: e.into(), code: crate::Code::of(&m["code"]) };
-                    if let Some(end) = lock(&self.inner.ends).remove(&op) {
-                        end.send(Err(e.clone()));
-                    }
-                    if let Some(method) = method {
-                        say(&format!("sync {}: the server refused {method}: {e}", T::ID));
-                        let fs = lock(&self.inner.refusals).clone();
-                        fs.iter().for_each(|f| f(&method, &e));
-                    }
+                let err = m.get("err").and_then(Value::as_str);
+                let err = err.map(|e| Rejected { why: e.into(), code: crate::Code::of(&m["code"]) });
+                // A plain method's end is its reply; an async one's comes after it.
+                let end = {
+                    let mut ends = lock(&self.inner.ends);
+                    let now = |e: &crate::Reply| err.is_some() || T::async_mode(e.method()).is_none();
+                    ends.get(&op).is_some_and(now).then(|| ends.remove(&op)).flatten()
+                };
+                if let Some(end) = end {
+                    end.send(match &err {
+                        Some(e) => Err(e.clone()),
+                        None if m["again"] == true => Err(Rejected::lost(format!(
+                            "{}: ran before, when this call was first sent; its answer went with that link",
+                            end.method()
+                        ))),
+                        None => Ok(m["ok"].clone()),
+                    });
+                }
+                if let (Some(e), Some(method)) = (err, method) {
+                    say(&format!("sync {}: the server refused {method}: {e}", T::ID));
+                    let fs = lock(&self.inner.refusals).clone();
+                    fs.iter().for_each(|f| f(&method, &e));
                 }
             }
             // An async method's end, after its reply.
@@ -1254,6 +1270,11 @@ impl<T: Cell> Door<T> for Remote<T> {
         let (end, answer) = crate::Reply::new(method);
         self.predict(method, args, Some(end))?;
         Ok(answer)
+    }
+
+    fn __confirmed(&self, method: &str, args: Value) -> Result<(Value, crate::Answer)> {
+        let (end, answer) = crate::Reply::new(method);
+        self.predict(method, args, Some(end)).map(|v| (v, answer))
     }
 
     fn read<R>(&self, f: impl FnOnce(&T) -> R) -> R {

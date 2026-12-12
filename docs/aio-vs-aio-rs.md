@@ -408,8 +408,8 @@ construct-by-construct tables are in the
   a method that touches it is `#[client(predict = false)]`.
   [visibility](state/visibility.md)
 - **A typed call of a plain method on a copy returns the prediction**;
-  `call_confirmed` is the server's answer (aio's `await` gives the
-  server's). An async method's `Answer` is the server's end.
+  `aio::confirmed(&copy, |t| t.add(x))?.await` is the server's answer
+  (aio's `await` gives the server's). An async method's `Answer` is the server's end.
   [sync](state/sync.md#limits)
 - **A full offline queue refuses new calls** (5000, ten times aio's `pendingCap`)
   unless `[client] retention` lets the oldest past it go; it can be kept

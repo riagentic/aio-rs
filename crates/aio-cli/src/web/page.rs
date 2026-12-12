@@ -156,6 +156,17 @@ pub fn vote() -> bool {
     VOTES.with_borrow(|v| v.as_ref().is_some_and(|v| v.vote().is_ok()))
 }
 
+/// The server's answer to a vote and to a call it refuses (`aio::confirmed`).
+#[wasm_bindgen]
+pub async fn voted() -> String {
+    let Some(v) = VOTES.with_borrow(Clone::clone) else { return "not served".into() };
+    let (yes, no) = (aio::confirmed(&v, |v| v.vote()), aio::confirmed(&v, |v| v.wipe()));
+    match (yes, no) {
+        (Ok(yes), Ok(no)) => format!("{:?} {:?}", yes.await, no.await.map_err(|e| e.code)),
+        (yes, no) => format!("{yes:?} {no:?}"),
+    }
+}
+
 /// `aio::secrets` in the page: `op` (`set`, `bio`, `get`, `delete`) of
 /// secret `name`, its answer or its error's kind and words, as JSON.
 #[wasm_bindgen]

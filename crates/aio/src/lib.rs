@@ -196,9 +196,9 @@ macro_rules! theme {
     }};
 }
 pub use aio_macros::{cell, data, methods};
-pub use answer::{Answer, Parts};
+pub use answer::{Answer, Parts, confirmed};
 #[doc(hidden)]
-pub use answer::{Reply, Step, call_key, finish, split_first, ttl_key};
+pub use answer::{Confirming, Reply, Step, call_key, finish, split_first, ttl_key};
 #[cfg(all(feature = "outbound", not(target_arch = "wasm32")))]
 pub use capabilities::fetch;
 pub use cx::{Backoff, By, Cx, Inputs, On, Plan};
@@ -1134,6 +1134,13 @@ pub trait Door<T: Cell> {
             None => Ok(v),
             Some(_) => Err(Rejected::new(format!("{method}: this door can't follow an async method to its end"))),
         }))
+    }
+    /// `call`, and its answer from where the cell lives: what it gave here,
+    /// and the server's on a synced copy ([`confirmed`]).
+    #[doc(hidden)]
+    fn __confirmed(&self, method: &str, args: Value) -> Result<(Value, Answer)> {
+        let v = self.call(method, args)?;
+        Ok((v.clone(), Answer::ready(Ok(v))))
     }
     /// Read the current state. `f` must not call the same door.
     fn read<R>(&self, f: impl FnOnce(&T) -> R) -> R;

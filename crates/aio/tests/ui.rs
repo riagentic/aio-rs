@@ -622,6 +622,11 @@ mod handle_names {
         assert_eq!(ui.text("said"), "start 7");
         ui.click("read");
         assert_eq!(ui.text("said"), "read");
+        // The views' door gives a call's answer to await too.
+        let mut answer = ui.run(|| aio::confirmed(&Ui, |t| t.start(9)).unwrap());
+        assert_eq!(answer.now(), Some(Ok(())));
+        ui.settle();
+        assert_eq!(ui.text("said"), "start 9");
     }
 }
 

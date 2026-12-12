@@ -246,6 +246,42 @@ impl Stock {
         self.n -= 1;
         Ok(())
     }
+
+    pub fn wipe(&mut self) {
+        self.n = 0;
+    }
+}
+
+/// `aio::confirmed`: a plain method's typed call, shown at once, its answer
+/// the server's (aio's `await cell.add(x)`).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plain_call_gives_the_server_s_answer_to_await() {
+    let (h, addr) = server().await;
+    let ana = Remote::<Board>::connect(&addr, "secret", "ana").await.unwrap();
+    let asked = aio::confirmed(&ana, |b| b.add("hello".into())).unwrap();
+    assert_eq!(ana.state().notes.len(), 1, "shown at once, as any call");
+    let id = asked.await.unwrap();
+    assert!(h.state().notes.contains_key(&id), "the server ran it by then");
+    // Refused by the copy already: nothing sent.
+    assert_eq!(aio::confirmed(&ana, |b| b.add(String::new())).unwrap_err().why, "empty note");
+    // Fine on the copy, refused by the server: its refusal, to this caller.
+    let (srv, addr) = stock().await;
+    let bo = Remote::<Stock>::connect(&addr, "secret", "bo").await.unwrap();
+    assert_eq!(aio::confirmed(&bo, |s| s.put()).unwrap().await, Ok(()));
+    let e = aio::confirmed(&bo, |s| s.wipe()).unwrap().await.unwrap_err();
+    assert_eq!(e.code, Some(aio::Code::AccessDenied));
+    until("rolled back", || bo.state().n == 1).await;
+    // A local cell's own value is the answer; a closure that calls nothing is said.
+    assert_eq!(aio::confirmed(&srv, |s| s.take()).unwrap().await, Ok(()));
+    assert!(aio::confirmed(&srv, |_| Ok(())).unwrap_err().why.contains("made no call"));
+}
+
+async fn stock() -> (Handle<Stock>, String) {
+    let h = Handle::<Stock>::memory();
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap().to_string();
+    tokio::spawn(serve(h.clone(), l, "secret".into()));
+    (h, addr)
 }
 
 /// Every method open, one by its own rule.

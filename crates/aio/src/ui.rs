@@ -1127,6 +1127,9 @@ impl<T: crate::Cell, D: crate::Door<T>> crate::Door<T> for Current<T, D> {
     fn ask(&self, method: &str, args: serde_json::Value) -> crate::Result<crate::Answer> {
         self.door.ask(method, args)
     }
+    fn __confirmed(&self, method: &str, args: serde_json::Value) -> crate::Result<(serde_json::Value, crate::Answer)> {
+        self.door.__confirmed(method, args)
+    }
     fn read<R>(&self, f: impl FnOnce(&T) -> R) -> R {
         self.door.read(f)
     }
@@ -1403,6 +1406,22 @@ macro_rules! client {
                 let h = HANDLE.get_untracked();
                 let shown = $crate::ui::DEV.then(|| args.clone());
                 let r = $crate::Door::ask(&h, method, args);
+                if let (Some(a), Ok(_)) = (shown, &r) {
+                    $crate::kit::redux::called(<$cell as $crate::CellData>::ID, method, a);
+                }
+                tell(true);
+                r
+            }
+
+            fn __confirmed(
+                &self,
+                method: &str,
+                args: $crate::serde_json::Value,
+            ) -> $crate::Result<($crate::serde_json::Value, $crate::Answer)> {
+                let _ = PARTS.read_untracked();
+                let h = HANDLE.get_untracked();
+                let shown = $crate::ui::DEV.then(|| args.clone());
+                let r = $crate::Door::__confirmed(&h, method, args);
                 if let (Some(a), Ok(_)) = (shown, &r) {
                     $crate::kit::redux::called(<$cell as $crate::CellData>::ID, method, a);
                 }

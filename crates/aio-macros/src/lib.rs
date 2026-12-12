@@ -1179,7 +1179,7 @@ fn expand(imp: &mut ItemImpl) -> syn::Result<Tokens> {
                 if ok.as_ref().is_some_and(|t| quote!(#t).to_string() != "()") {
                     return Err(syn::Error::new(
                         f.sig.output.span(),
-                        "a predict = false method returns nothing: its answer comes from the server later (call_confirmed)",
+                        "a predict = false method returns nothing: its answer comes from the server later (aio::confirmed)",
                     ));
                 }
                 unpredicted.push(mname.clone());

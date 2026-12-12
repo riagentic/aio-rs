@@ -450,6 +450,48 @@ impl<R: DeserializeOwned> Future for Answer<R> {
     }
 }
 
+/// A plain method's answer from where the cell lives, aio's `await
+/// cell.add(x)`: `aio::confirmed(&todo, |t| t.add(title))?.await?`. On a
+/// synced copy a typed call returns the copy's own prediction at once; this
+/// makes the same call (shown at once, queued offline, rolled back when
+/// refused) and gives the server's value, or its refusal, to `.await`. `Err`
+/// here: refused by the copy already, nothing sent. Offline the answer comes
+/// once the link is back. On a local cell ([`crate::Handle`]) the call's
+/// value is the answer. One call in `f`; an async method's own call gives
+/// its [`Answer`] without this.
+pub fn confirmed<T: crate::Typed, D: crate::Door<T>, R: DeserializeOwned>(
+    door: &D,
+    f: impl FnOnce(T::Calls<Confirming<'_, D>>) -> Result<R>,
+) -> Result<Answer<R>> {
+    let answer = std::rc::Rc::default();
+    f(T::calls(Confirming { door, answer: std::rc::Rc::clone(&answer) }))?;
+    answer.take().map(Answer::typed).ok_or_else(|| Rejected::new("aio::confirmed: the closure made no call"))
+}
+
+/// The door [`confirmed`] calls through: it keeps the call's answer.
+#[doc(hidden)]
+pub struct Confirming<'a, D> {
+    door: &'a D,
+    answer: std::rc::Rc<std::cell::Cell<Option<Answer>>>,
+}
+
+impl<T: crate::Cell, D: crate::Door<T>> crate::Door<T> for Confirming<'_, D> {
+    fn call(&self, method: &str, args: Value) -> Result<Value> {
+        let (v, answer) = self.door.__confirmed(method, args)?;
+        self.answer.set(Some(answer));
+        Ok(v)
+    }
+    fn ask(&self, method: &str, args: Value) -> Result<Answer> {
+        self.door.ask(method, args)
+    }
+    fn read<R>(&self, f: impl FnOnce(&T) -> R) -> R {
+        self.door.read(f)
+    }
+    fn own(&self, key: &str, res: Option<Box<dyn std::any::Any + Send>>) {
+        self.door.own(key, res)
+    }
+}
+
 /// Where an async method's code goes next.
 #[doc(hidden)]
 pub enum Step<S, R> {

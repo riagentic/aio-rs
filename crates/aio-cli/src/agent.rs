@@ -417,7 +417,8 @@ once at the root · another module: use crate::prelude::*; · data-t on what tes
 #[client] methods only, by role · visible = f per viewer · clients predict, the server confirms ·
 offline calls wait (5000; full: refused)",
         body: "- A shared cell is served on GET /ws: each client gets a snapshot of its view,
-  then patches. A client (aio::sync::Remote) predicts a call at once and the
+  then patches. A client (aio::sync::Remote) predicts a call at once
+  (aio::confirmed(&r, |t| t.add(x))?.await is the server's answer) and the
   server confirms it; a refusal rolls the prediction back.
 - The network may call only #[client] methods (#[methods(client)]: all of the
   cell's), as their role/allow say; the

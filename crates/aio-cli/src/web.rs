@@ -1958,6 +1958,11 @@ pub(crate) mod browser {
         until(&mut a, VOTES, json!({ "n": 1, "online": true })).await;
         changed_to(&votes, |v| v.n == 1).await;
         assert_eq!(votes.state().n, 1);
+        // A plain call's answer is the server's to await, its refusal too.
+        let said = b.eval(&format!("{APP}.then((m) => m.voted())")).await.unwrap();
+        assert_eq!(said, json!("Ok(()) Err(Some(AccessDenied))"));
+        until(&mut a, VOTES, json!({ "n": 2, "online": true })).await;
+        assert_eq!(votes.state().n, 2);
         // The page's language and direction, as aio.toml says them.
         let html = "[document.documentElement.lang, document.documentElement.dir]";
         assert_eq!(a.eval(html).await.unwrap(), json!(["cs", "auto"]));

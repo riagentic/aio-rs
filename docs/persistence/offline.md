@@ -208,7 +208,9 @@ an "offline" badge or a "3 changes not sent" line reads one value.
   made. Calls from different copies interleave in the order the server
   gets them.
 - **Waiting for the answer.** A normal call returns the predicted result
-  at once. `remote.call_confirmed(method, args)` waits for the server's
+  at once. `aio::confirmed(&remote, |n| n.add(x))?.await` is the server's
+  answer, however long the link is away.
+  `remote.call_confirmed(method, args)` waits for the server's
   answer instead (15 s by default, `[client.timeouts]` per method, `"off"`
   for no limit). Past its wait it returns an error, but the call stays
   queued and still goes when the link is back. `#[client(predict = false)]` on a method makes it never shown
