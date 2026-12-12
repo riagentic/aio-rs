@@ -133,8 +133,8 @@ other edit builds anew and the tabs reload",
     v("installed", "installed", "the apps installed from a bundle on this machine"),
     v(
         "remove",
-        "remove <app> [--data]",
-        "take an installed app away (not while it runs); its data stays, unless --data",
+        "remove <app> [--data] [--force]",
+        "take an installed app away (not while it runs; --force: stop it first); its data stays, unless --data",
     ),
     v(
         "smoke",
@@ -756,10 +756,8 @@ const MOVED: &[(&str, &str)] = &[
     ),
     ("prune versions", "ax has no version store to prune: an app pins aio-rs in its Cargo.lock"),
     ("theme", "ax theme adopt <app> [--force]: aio-rs's theme into the app, as its own file"),
-    ("instances", "ax apps: every app and private instance on this machine, and which run"),
     ("actions", "ax events <app> [cell]: the newest events; ax timeline <app>: each with its diff"),
     ("client", "ax components <app>: the window's component tree (ax surface <app>: what it shows)"),
-    ("compile", "ax build <app> (--targets a,b: some of its [build] targets)"),
     ("publish", "ax release <app> [--channel c] [--dir d] [--notes t] [--key file] [--app-version v]"),
     (
         "migrate",
@@ -779,9 +777,6 @@ const MOVED: &[(&str, &str)] = &[
 /// aio's flags that ax spells otherwise, by verb, and the ax form an
 /// unknown one names instead of the nearest spelling.
 const AIO_FLAGS: &[(&str, &str, &str)] = &[
-    ("logs", "--lines", "--last N"),
-    ("errors", "--lines", "--last N"),
-    ("timeline", "--lines", "--last N"),
     ("logs", "--filter", "a word: ax logs <app> <word>"),
     ("state", "--offline", "none: a stopped app's state is read from its store"),
     ("state", "--wait", "--watch: a line now and after each change"),

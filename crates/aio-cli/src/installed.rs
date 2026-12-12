@@ -91,21 +91,28 @@ pub fn list(p: &Places, json: bool) -> String {
     if lines.is_empty() { "no apps installed from a bundle".into() } else { lines.join("\n") }
 }
 
+/// App `id` is installed from a bundle or an AppImage, else why not.
+pub fn there(p: &Places, id: &str) -> Result<(), String> {
+    // A path is no id: joined, it would name a folder outside aio's.
+    aio_config::paths::id_ok(id).map_err(|e| e.to_string())?;
+    let record = |dir: &str| p.install.join(dir).join("installed.json");
+    match record(id).is_file() || record(&format!("{id}-appimage")).is_file() {
+        true => Ok(()),
+        false => Err(format!("{id} is not installed from a bundle (no {})", record(id).display())),
+    }
+}
+
 /// Take app `id` away: what `uninstall.sh` takes (its cache too, and of the
 /// shared runtime store what no other installed app names), and with
 /// `data` its data home. Never while it runs, never an app not installed.
 pub fn remove(p: &Places, id: &str, data: bool) -> Result<String, String> {
-    // A path is no id: joined, it would name a folder outside aio's.
-    aio_config::paths::id_ok(id).map_err(|e| e.to_string())?;
+    there(p, id)?;
     let home = p.apps.join(id);
     if aio::paths::running(&home.join("data")) {
-        return Err(format!("{id} is running: ax stop {id} first"));
+        return Err(format!("{id} is running: ax stop {id} first, or ax remove {id} --force (stops it, then removes)"));
     }
     let installed = p.install.join(id);
     let image = p.install.join(format!("{id}-appimage"));
-    if !installed.join("installed.json").is_file() && !image.join("installed.json").is_file() {
-        return Err(format!("{id} is not installed from a bundle (no {})", installed.join("installed.json").display()));
-    }
     let gone = |f: &Path| match std::fs::remove_file(f) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("{}: {e}", f.display())),
         _ => Ok(()),
@@ -482,6 +489,7 @@ mod tests {
         assert!(!p.install.join("notes").exists() && !p.share.join("applications/notes.desktop").exists());
         assert!(std::fs::symlink_metadata(p.bin.join("notes")).is_err());
         assert!(p.apps.join("notes/data").exists(), "the data stays");
+        assert!(there(&p, "notes").is_err() && there(&p, "mail").is_ok());
         let again = remove(&p, "notes", false);
         assert!(again.as_ref().is_err_and(|e| e.contains("not installed")), "{again:?}");
         // Its schemes' handler lines go with it; another app's stay.

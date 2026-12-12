@@ -1322,7 +1322,16 @@ fn run(args: &[String]) -> Result<String, Fail> {
             None => release::status(&app_id(name)?),
         },
         ("installed", []) => Ok(installed::list(&places(), json)),
-        ("remove", [name]) => installed::remove(&places(), &app_id(name)?, has("--data")),
+        ("remove", [name]) => {
+            let (p, id) = (places(), app_id(name)?);
+            // --force: a running app is asked to stop first (as `ax stop`), then
+            // removed; never one that runs from its sources alone (nothing to remove).
+            installed::there(&p, &id)?;
+            if has("--force") && aio::paths::running(&p.apps.join(&id).join("data")) {
+                stop::stopped(name, &t(name)?, false, Some(std::time::Duration::from_secs(15)))?;
+            }
+            installed::remove(&p, &id, has("--data"))
+        }
         ("install", [app]) if !has("--android") => {
             let (built, out) = build::make(app, None, None)?;
             let running = aio::paths::running(&places().apps.join(&built.app.id).join("data"));
