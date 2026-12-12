@@ -91,9 +91,9 @@ pub fn Modal(
                     "aria-modal": "true",
                     "aria-labelledby": title.is_some().then(|| format!("{id}-title")),
                     tabindex: "-1",
-                    onmounted: move |e| async move {
+                    onmounted: move |e| {
                         *dialog.write() = Some(e.data());
-                        _ = e.set_focus(true).await;
+                        e.run(super::FOCUS_IN)
                     },
                     // A click in the dialog is not a click on the backdrop.
                     onclick: |e| e.stop_propagation(),

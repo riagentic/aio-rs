@@ -220,9 +220,9 @@ pub fn GlobalKeys(#[props(extends = GlobalAttributes)] attributes: Vec<Attribute
             class: "aio-keys",
             "data-aio-keys": "",
             tabindex: "-1",
-            onmounted: move |e| async move {
+            onmounted: move |e| {
                 _ = eval(&PAGE_KEYS.replace("MOVE_MS", &MOVE_MS.to_string()));
-                _ = e.set_focus(true).await
+                e.run(super::FOCUS_IN)
             },
             onkeydown: move |e| {
                 if !keys.fire(e.clone()) {

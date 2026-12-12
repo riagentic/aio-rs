@@ -99,6 +99,10 @@ pub use vlist::{VirtualList, window};
 pub use window::{WindowEvent, use_window_event, use_window_listener};
 pub use zoom::{ZoomPan, ZoomView, fit_view, zoom_at};
 
+/// The focus to an element as it is drawn, unless it is inside it already
+/// (an `autofocus` field; the one typed in, when a hot reload draws it again).
+const FOCUS_IN: &str = "if (!el.contains(document.activeElement)) el.focus()";
+
 /// The kit's stylesheet: every component's classes (`.aio-*`), and nothing
 /// else: a plain element keeps its browser look. Hue-free: the colours are
 /// tokens. The look of plain elements is [`theme::LOOK`].

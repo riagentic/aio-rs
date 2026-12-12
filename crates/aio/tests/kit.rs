@@ -4236,3 +4236,24 @@ fn a_page_with_a_scoped_table_header_is_readable() {
     let ui = TestUi::new(|| rsx! { table { thead { tr { th { scope: "col", "data-t": "head", "Name" } } } } });
     assert_eq!(ui.text("head"), "Name");
 }
+
+/// The app's root and a dialog take the focus as they are drawn, but not
+/// from a field inside them.
+#[test]
+fn the_root_and_a_dialog_leave_the_focus_of_a_field_inside() {
+    fn inside() -> View {
+        let open = signal(|| false);
+        rsx! { GlobalKeys {
+            input { "data-t": "first", "aria-label": "First", autofocus: true }
+            button { "data-t": "ask", onclick: move |_| open.set(true), "Ask" }
+            Modal { open: open.get(), title: "Name", input { "data-t": "name", "aria-label": "Name", autofocus: true } }
+        } }
+    }
+    let mut ui = TestUi::new(inside);
+    let at = "document.activeElement.dataset.t";
+    ui.settle();
+    assert_eq!(ui.eval(at), "first");
+    ui.click("ask");
+    ui.settle();
+    assert_eq!(ui.eval(at), "name");
+}
