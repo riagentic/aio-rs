@@ -505,7 +505,7 @@ assert!(h.state().output.as_deref().is_some_and(|o| o.starts_with("cargo")));
 |---|---|
 | `Command::new(p).args(..).cwd(..).env(k, v)` | the program, its arguments as a list (never through a shell), its folder, its environment: the app's without aio-rs's own `AIORT_*` settings |
 | `.run(timeout)` | to its end: `Output { status, stdout, stderr, timed_out }`. A timeout (on the wall clock, also in `TestCells`) kills the whole tree on time and keeps what it wrote. A program that fails is an `Output`; one that can't start is an error. |
-| `.stdin()` | a pipe to its stdin: `child.write(bytes).await`, `child.close_stdin()` (a filter like `sort` goes on from its end). Off by default: a program reading a pipe nobody writes waits forever. |
+| `.stdin()` | a pipe to its stdin: `child.write(bytes).await`; `child.send(bytes)` from a method or a view, where nothing can await (queued, written in the order asked); `child.close_stdin()` once that is written (a filter like `sort` goes on from its end). Off by default: a program reading a pipe nobody writes waits forever. |
 | `.on_line(f)` | each line of its output (`\n`, `\r\n` or `\r`: a progress bar that rewrites its line) to `f(line, Stream)` as it comes, with `run` too |
 | `.spawn()` | a `Child` while it runs |
 | `child.pause()`, `resume()` | the whole tree stopped and resumed (SIGSTOP to its group; Windows: an error) |
@@ -516,7 +516,10 @@ assert!(h.state().output.as_deref().is_some_and(|o| o.starts_with("cargo")));
   only the process you can see.
 - **Dropped is killed**: a `Child` dropped (an effect aborted or timed out
   at its next await) takes its tree with it. One still running when the
-  app stops is killed then, and the log names it. On Unix the program is
+  app stops is killed then, and the log names it. An app that ends with
+  no stop (a crash, `kill -9`) takes its programs with it too: Windows
+  ends the job, and on Unix a small `sh` watchdog, started with the first
+  program, kills each tree left once the app is gone. On Unix the program is
   reaped only after its group's last signal (its grace after the drop),
   so its pid, the group's id, is never another process's by then: a kill
   never reaches a stranger that took the pid over.

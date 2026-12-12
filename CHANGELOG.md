@@ -114,6 +114,10 @@ version may break things.
   (`-----BEGIN PRIVATE KEY-----`), as PKCS#8 without its public key (as openssl
   writes it) and as a JWK, beside the base64 PKCS#8 `ax keygen` writes;
   a file that is none of them is told the forms.
+- `aio::process::Child::send(bytes)`: a write to a program's stdin from a
+  cell method or a view, with no `await`. Writes are queued and reach the
+  program in the order asked, `write`s among them, so an app needs no
+  runtime plumbing of its own for it.
 
 ### Fixed
 
@@ -149,6 +153,10 @@ version may break things.
 - A macOS build from Linux or Windows failed to link when a dependency
   is also a `cdylib` (`unsupported linker arg: -exported_symbols_list`):
   the export list of that dylib, which is never shipped, is left out.
+- Unix: a program started with `aio::process` kept running when the app
+  ended with no stop (a crash, `kill -9`); only Windows ended it, with its
+  job. A small `sh` watchdog, started with the app's first program, now
+  kills each tree still running once the app is gone.
 - Windows: an app whose home was made by an elevated run (owned by the
   Administrators group) stopped at start from a plain run with only
   "Access is denied. (os error 5)": the folder's access list could not be

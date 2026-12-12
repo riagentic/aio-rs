@@ -4,8 +4,12 @@
 //! lines while it runs (`\r` ends one too: a progress bar that rewrites
 //! its line); its stdin when asked for; paused and resumed as a group;
 //! killed when its [`Child`] is dropped (an aborted effect), and at the
-//! app's stop, named, if it still runs then. A program runs on the wall
-//! clock: its timeout too, also under `TestCells`' virtual one.
+//! app's stop, named, if it still runs then; also when the app ends with no
+//! stop at all (a crash, a kill): Windows ends the job with its last
+//! handle, and on Unix one small `sh` watchdog per app, which reads a pipe
+//! only the app holds, kills each tree still running once the pipe closes.
+//! A program runs on the wall clock: its timeout too, also under
+//! `TestCells`' virtual one.
 //!
 //! On Windows no child opens a console window: each starts with
 //! `CREATE_NO_WINDOW`, and a release app (the `windows_subsystem` exe,
@@ -175,7 +179,30 @@ impl Command {
         };
         let out = read(child.stdout.take().map(|s| Box::new(s) as _), Stream::Stdout);
         let err = read(child.stderr.take().map(|s| Box::new(s) as _), Stream::Stderr);
-        let stdin = child.stdin.take();
+        let stdin = child.stdin.take().map(|mut w| {
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Queued>();
+            // One writer, so writes keep the order they were asked in. It
+            // ends at the first failed write: the next one is an error.
+            tokio::spawn(async move {
+                while let Some((data, done)) = rx.recv().await {
+                    let r = async {
+                        w.write_all(&data).await?;
+                        w.flush().await
+                    }
+                    .await;
+                    let failed = r.is_err();
+                    if let Some(done) = done {
+                        _ = done.send(r);
+                    }
+                    if failed {
+                        return;
+                    }
+                }
+            });
+            tx
+        });
+        #[cfg(unix)]
+        dog::tell('a', pid);
         let group = Arc::new(Group {
             pid,
             name,
@@ -240,11 +267,14 @@ pub struct Child {
     child: tokio::process::Child,
     #[cfg(unix)]
     exit: Exit,
-    stdin: Option<tokio::process::ChildStdin>,
+    stdin: Option<tokio::sync::mpsc::UnboundedSender<Queued>>,
     readers: [Option<tokio::task::JoinHandle<()>>; 2],
     group: Arc<Group>,
     status: Option<ExitStatus>,
 }
+
+/// Bytes for a program's stdin, and who waits to hear them written.
+type Queued = (Vec<u8>, Option<tokio::sync::oneshot::Sender<io::Result<()>>>);
 
 /// Unix: the program's exit, read without reaping it ([`Group`]).
 #[cfg(unix)]
@@ -296,16 +326,31 @@ impl Child {
     /// Write to its stdin ([`Command::stdin`]); an error once it has exited
     /// or [`close_stdin`](Self::close_stdin) ran, never a lost write.
     pub async fn write(&mut self, data: impl AsRef<[u8]>) -> io::Result<()> {
-        let name = &self.group.name;
-        let w = self.stdin.as_mut().ok_or_else(|| {
-            io::Error::new(io::ErrorKind::BrokenPipe, format!("{name}: no stdin (Command::stdin) or it was closed"))
-        })?;
-        w.write_all(data.as_ref()).await?;
-        w.flush().await
+        let (done, written) = tokio::sync::oneshot::channel();
+        self.queue(data.as_ref(), Some(done))?;
+        written.await.unwrap_or_else(|_| Err(self.no_stdin()))
     }
 
-    /// End its stdin: a program that reads to the end (`sort`, a filter)
-    /// goes on from here.
+    /// Queue `data` for its stdin and return at once: for a cell method or
+    /// a view, where nothing can `await`. Writes reach the program in the
+    /// order they were asked, [`write`](Self::write)s among them. An error
+    /// once its stdin is closed or a write before failed (it exited).
+    pub fn send(&self, data: impl AsRef<[u8]>) -> io::Result<()> {
+        self.queue(data.as_ref(), None)
+    }
+
+    fn queue(&self, data: &[u8], done: Option<tokio::sync::oneshot::Sender<io::Result<()>>>) -> io::Result<()> {
+        let w = self.stdin.as_ref().ok_or_else(|| self.no_stdin())?;
+        w.send((data.to_vec(), done)).map_err(|_| self.no_stdin())
+    }
+
+    fn no_stdin(&self) -> io::Error {
+        let name = &self.group.name;
+        io::Error::new(io::ErrorKind::BrokenPipe, format!("{name}: no stdin (Command::stdin) or it was closed"))
+    }
+
+    /// End its stdin, once what was queued is written: a program that reads
+    /// to the end (`sort`, a filter) goes on from here.
     pub fn close_stdin(&mut self) {
         self.stdin = None;
     }
@@ -369,6 +414,58 @@ impl Drop for Child {
         lock().retain(|x| !Arc::ptr_eq(x, g));
         // A child that exited may leave a tree: the group gets it all the same.
         g.end();
+    }
+}
+
+/// The tree is no longer the watchdog's to kill: its id may be another's
+/// once the program is reaped.
+#[cfg(unix)]
+impl Drop for Group {
+    fn drop(&mut self) {
+        dog::tell('r', self.pid);
+    }
+}
+
+/// Unix: the app's watchdog, started with its first program. It reads the
+/// groups to kill (`a <pid>`, `r <pid>`: no longer) from a pipe whose only
+/// writer is the app; the pipe closes when the app ends, however it does,
+/// and what is left of each group is killed. In a group of its own, so a
+/// terminal's Ctrl-C leaves it to do that.
+#[cfg(unix)]
+mod dog {
+    use std::io::Write;
+    use std::process::{ChildStdin, Stdio};
+    use std::sync::{Mutex, OnceLock};
+
+    const SCRIPT: &str = r#"l=; while read -r op p; do case $op in a) l="$l $p";; r) n=; for x in $l; do [ "$x" = "$p" ] || n="$n $x"; done; l=$n;; esac; done; for x in $l; do kill -KILL "-$x" 2>/dev/null; done"#;
+
+    /// A watchdog's pipe: closed (dropped), it kills what it was told of.
+    pub(super) fn start() -> std::io::Result<ChildStdin> {
+        use std::os::unix::process::CommandExt;
+        let sh = if cfg!(target_os = "android") { "/system/bin/sh" } else { "/bin/sh" };
+        let mut cmd = std::process::Command::new(sh);
+        crate::lifecycle::scrub(&mut cmd, false);
+        cmd.args(["-c", SCRIPT]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);
+        cmd.spawn()?.stdin.take().ok_or_else(|| std::io::Error::other("no pipe"))
+    }
+
+    pub(super) fn say(dog: &mut ChildStdin, op: char, pid: u32) {
+        _ = writeln!(dog, "{op} {pid}");
+    }
+
+    /// Tell the app's watchdog; without one (no `sh`), said once, programs
+    /// end only at the app's own stop.
+    pub(super) fn tell(op: char, pid: u32) {
+        static DOG: OnceLock<Option<Mutex<ChildStdin>>> = OnceLock::new();
+        let dog = DOG.get_or_init(|| {
+            start()
+                .map_err(|e| eprintln!("WARN  [aio] no watchdog for the programs the app runs: {e}; a crash leaves them running"))
+                .ok()
+                .map(Mutex::new)
+        });
+        if let Some(d) = dog {
+            say(&mut d.lock().unwrap_or_else(|e| e.into_inner()), op, pid);
+        }
     }
 }
 
@@ -1029,6 +1126,47 @@ mod tests {
         let pid = c.id();
         drop(c);
         assert!(!lock().iter().any(|g| g.pid == pid));
+    }
+
+    /// A view or a method queues its writes without waiting: they reach the
+    /// program in the order asked, `write`s among them.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn writes_queued_without_waiting_reach_its_stdin_in_order() {
+        let got = Arc::new(Mutex::new(vec![]));
+        let keep = got.clone();
+        let on_line = move |l: &str, _| keep.lock().unwrap().push(l.to_string());
+        let mut c = Command::new("cat").stdin().on_line(on_line).spawn().unwrap();
+        for i in 0..200 {
+            c.send(format!("{i}\n")).unwrap();
+        }
+        c.write("mid\n").await.unwrap();
+        c.send("last\n").unwrap();
+        c.close_stdin();
+        assert!(c.send("late").is_err(), "closed: an error, never lost silently");
+        assert!(c.wait().await.unwrap().success());
+        let want: Vec<String> = (0..200).map(|i| i.to_string()).chain(["mid".into(), "last".into()]).collect();
+        assert_eq!(*got.lock().unwrap(), want);
+    }
+
+    /// The app gone with no stop (a crash, a kill): its pipe to the
+    /// watchdog closes, and the trees still running are killed; one that
+    /// ended before is left alone.
+    #[cfg(unix)]
+    #[test]
+    fn a_program_still_running_when_its_app_dies_is_killed() {
+        use std::os::unix::process::CommandExt;
+        let sleep = || std::process::Command::new("sleep").arg("30").process_group(0).spawn().unwrap();
+        let (mut dog, mut kept, mut freed) = (dog::start().unwrap(), sleep(), sleep());
+        dog::say(&mut dog, 'a', kept.id());
+        dog::say(&mut dog, 'a', freed.id());
+        dog::say(&mut dog, 'r', freed.id());
+        drop(dog);
+        use std::os::unix::process::ExitStatusExt;
+        assert_eq!(kept.wait().unwrap().signal(), Some(libc::SIGKILL));
+        assert_eq!(freed.try_wait().unwrap(), None, "no longer the app's: left running");
+        freed.kill().unwrap();
+        freed.wait().unwrap();
     }
 
     /// Cut short while its output is still being read (the program exited,
