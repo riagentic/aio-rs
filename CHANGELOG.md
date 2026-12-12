@@ -80,6 +80,8 @@ version may break things.
   `ureq`, a JS bundler in `[build] css`; and a warning for own update
   handover code beside `[app] port_of` (it ran twice)
   ([lint](docs/testing/lint.md#builtin)).
+- `ax lint` warns on `className` and `htmlFor` in `rsx!`: React's
+  spelling, an attribute that does nothing.
 - `ax dev <app> --rebuild`: build first, never start on the last build as
   it is.
 - `ax release --key` (and the keys folder) takes an Ed25519 key as PEM

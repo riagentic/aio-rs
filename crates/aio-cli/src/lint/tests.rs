@@ -1692,3 +1692,28 @@ fn every_gain_names_what_this_aio_rs_has() {
     assert_eq!(builtin::gains("0.1.0", Some("0.2.0")).len(), 3);
 }
 
+#[test]
+fn reacts_spelling_of_an_attribute_is_a_warning() {
+    let view = r#"
+use aio::ui::prelude::*;
+fn view() -> Element {
+    rsx! {
+        div { className: "box",
+            label { htmlFor: "n", "Name" }
+            input { id: "n", tabIndex: 0 }
+            svg { viewBox: "0 0 1 1" }
+            label { r#for: "n", class: "ok", "Fine" }
+        }
+    }
+}
+"#;
+    let d = project(&[("src/ui.rs", view)]);
+    let r = lint(d.path());
+    let w: Vec<_> = r.issues.iter().filter(|i| i.message.contains("React's spelling")).collect();
+    let at: Vec<_> = w.iter().map(|i| (i.line.unwrap(), i.fix.as_deref().unwrap())).collect();
+    assert_eq!(at.len(), 2, "{at:?}");
+    assert!(at[0].0 == 5 && at[0].1.contains("class:"), "{at:?}");
+    assert!(at[1].0 == 6 && at[1].1.contains("r#for"), "{at:?}");
+    assert!(w.iter().all(|i| i.severity == Severity::Warn && i.area == "render"));
+}
+

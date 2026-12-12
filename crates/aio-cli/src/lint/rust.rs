@@ -1410,6 +1410,15 @@ fn a11y(nodes: &[Node], within: Within, out: &mut Found) {
                         "text as a child; else set it from a page script (`aio::ui::eval` with `aio.node(id)`)",
                     ));
                 }
+                for (name, html) in a.iter().filter_map(|(k, _)| Some((k, react(k)?))) {
+                    out.push((
+                        line,
+                        Severity::Warn,
+                        "render",
+                        format!("<{tag}>'s `{name}` is React's spelling: here it is an attribute of that exact name, which does nothing"),
+                        html,
+                    ));
+                }
                 let within = Within { label: within.label || tag == "label", form: within.form || tag == "form" };
                 a11y(children, within, out);
             }
@@ -1438,6 +1447,17 @@ fn unset(name: &str) -> Option<&'static str> {
         "innerText" | "inner-text" => Some("innerText"),
         "scrollTop" | "scroll-top" => Some("scrollTop"),
         "scrollLeft" | "scroll-left" => Some("scrollLeft"),
+        _ => None,
+    }
+}
+
+/// React's spelling of an attribute, with what to write: HTML's own name.
+/// Other camelCase names are left: SVG has its own (`viewBox`), HTML
+/// reads `tabIndex` as `tabindex`, and air refuses `onClick` as it compiles.
+fn react(name: &str) -> Option<&'static str> {
+    match name {
+        "className" => Some("`class: \"…\"`"),
+        "htmlFor" => Some("`r#for: \"…\"`"),
         _ => None,
     }
 }
