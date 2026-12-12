@@ -628,6 +628,8 @@ version may break things.
 ## [0.6.6] - 2026-12-09
 
 `ax` starts an app on an older aio-rs, the one it was built against, as old aio does.
+- `ax <verb> | head` no longer ends in a panic when the reader closes the
+  pipe early.
 
 ### Fixed
 

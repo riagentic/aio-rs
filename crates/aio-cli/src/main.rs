@@ -2569,6 +2569,16 @@ fn piped_json(args: &[String], terminal: bool, output: Option<&str>) -> bool {
     }
 }
 
+/// The answer on stdout. A reader that had enough (`ax docs islands | head`)
+/// closes the pipe: no failure, where `println!` panics.
+fn print_to(out: &mut impl std::io::Write, text: &str) {
+    if let Err(e) = writeln!(out, "{text}").and_then(|()| out.flush())
+        && e.kind() != std::io::ErrorKind::BrokenPipe
+    {
+        eprintln!("ax: can't write the answer: {e}");
+    }
+}
+
 fn main() -> ExitCode {
     // ax as its own hot-patch build's rustc wrapper or linker: first, as little as can be.
     if let Some(code) = hotpatch::hook() {
@@ -2637,9 +2647,9 @@ fn main() -> ExitCode {
     let quiet =
         args.iter().take_while(|a| *a != "--").any(|a| a == "--quiet") && args.first().is_some_and(|a| a != "dev");
     match (&out, json) {
-        (_, true) => println!("{}", as_json(code, &out)),
+        (_, true) => print_to(&mut std::io::stdout(), &as_json(code, &out)),
         (Ok(_), false) if quiet => {}
-        (Ok(text), false) if !text.is_empty() => println!("{text}"),
+        (Ok(text), false) if !text.is_empty() => print_to(&mut std::io::stdout(), text),
         (Ok(_), false) => {}
         (Err(e), false) => eprintln!("ax: {e}"),
     }
@@ -2722,6 +2732,16 @@ mod tests {
         assert_eq!(build_version(None, s("2.0.0"), s("3.0.0")), s("2.0.0"));
         assert_eq!(build_version(None, None, s("3.0.0")), s("3.0.0"), "aio's AIO_BUILD_VERSION");
         assert_eq!(build_version(None, None, None), None);
+    }
+
+    #[test]
+    fn a_closed_pipe_ends_the_answer_without_a_panic() {
+        let (read, mut write) = std::io::pipe().unwrap();
+        drop(read);
+        print_to(&mut write, "a long answer");
+        let mut kept = vec![];
+        print_to(&mut kept, "x");
+        assert_eq!(kept, b"x\n");
     }
 
     #[test]
