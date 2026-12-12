@@ -19,8 +19,10 @@ a served app adds. A standalone desktop app opens no TCP port at all.
 | `ax ui --browser` | the app manager's tabs | a loopback port | a key made for the run | while it runs |
 
 - **The private socket dir** is `$XDG_RUNTIME_DIR/aio-rt/<id>-<hash of the
-  data dir>` (else the temp dir), mode 0700, so no other user can open a
-  socket in it. When that base is too long for a socket in it (a Unix socket
+  data dir>`, mode 0700, so no other user can open a socket in it. With no
+  `XDG_RUNTIME_DIR` it is `<temp dir>/aio-rt-<uid>/<id>-<hash>`: the temp
+  dir is every user's, so each user has their own folder there, and a
+  folder another user owns is refused. When that base is too long for a socket in it (a Unix socket
   path takes 107 bytes on Linux, 103 on macOS), it is
   `/tmp/aio-rt-<uid>/<id, 40 bytes at most>-<hash>` instead, as aio fell back
   to `/tmp/aio`. Each door is `<dir>/<name>.sock`

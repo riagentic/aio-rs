@@ -149,6 +149,15 @@ version may break things.
 - A macOS build from Linux or Windows failed to link when a dependency
   is also a `cdylib` (`unsupported linker arg: -exported_symbols_list`):
   the export list of that dylib, which is never shipped, is left out.
+- With no `XDG_RUNTIME_DIR` (a `su` or `sudo -u` shell, a cron job, a
+  container) every user's apps put their sockets under one `/tmp/aio-rt`:
+  the first user owned it and no other user's app could start. Each user
+  now has `<temp dir>/aio-rt-<uid>/`. An app and an `ax` from before this
+  change do not find each other there: update both.
+
+  now has `<temp dir>/aio-rt-<uid>/`. A newer `ax` or peer still finds an
+  app built before this change where it put its sockets (read only, and
+  only in a dir of the same user's).
 - `ax record` of a range holding a time-travel move that changed the state
   (an undo, redo, go-to or a load) still wrote its state assertion as exact:
   the test makes the calls again but skips the move, so that assertion could

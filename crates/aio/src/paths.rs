@@ -683,28 +683,85 @@ pub fn short_temp() -> PathBuf {
 
 /// A short, private dir for the app's sockets (Unix socket paths must stay
 /// under ~100 bytes, so never inside a deep data dir): `$XDG_RUNTIME_DIR/
-/// aio-rt/<id>-<hash of the data dir>`, else the temp dir; when that is too
-/// long for a socket in it, `/tmp/aio-rt-<uid>/<id, 40 bytes at most>-<hash>`
-/// (aio's fallback, `resolveSocketPath`). Mode 0700.
+/// aio-rt/<id>-<hash of the data dir>`; with no `XDG_RUNTIME_DIR`, the temp
+/// dir's `aio-rt-<uid>/` on Unix (the temp dir is every user's: each has
+/// their own), `aio-rt/` on Windows; when that is too long for a socket in
+/// it, `/tmp/aio-rt-<uid>/<id, 40 bytes at most>-<hash>` (aio's fallback,
+/// `resolveSocketPath`). Mode 0700; a dir another user owns is refused.
 pub fn sockets(id: &str, data: &std::path::Path) -> io::Result<PathBuf> {
-    let dir = sockets_at(id, data);
+    let dir = sockets_now(id, data).0;
     private_dir(parent(&dir))?;
     private_dir(&dir)?;
     Ok(dir)
 }
 
-/// Where [`sockets`] puts them, without making anything.
+/// Where an app's sockets are, without making anything: where [`sockets`]
+/// puts them; or, while that dir is not there, where an app built on
+/// aio-rs before 0.7 put them with no `XDG_RUNTIME_DIR` (the temp dir's
+/// shared `aio-rt/`), when that dir is this user's own. So a newer `ax` or
+/// peer still finds an older running app. Nothing is ever made or written
+/// in the old place.
 pub fn sockets_at(id: &str, data: &std::path::Path) -> PathBuf {
+    let (now, before) = sockets_now(id, data);
+    or_before(now, before)
+}
+
+/// `now`, or `before` (where older builds had it) while `now` is not there
+/// and `before` is a real dir of this user's.
+fn or_before(now: PathBuf, before: Option<PathBuf>) -> PathBuf {
+    match before {
+        Some(b) if !now.exists() && mine(&b) => b,
+        _ => now,
+    }
+}
+
+/// Is `d` a real dir (no link) this Unix user owns?
+fn mine(d: &std::path::Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        // SAFETY: getuid has no preconditions.
+        std::fs::symlink_metadata(d).is_ok_and(|m| m.is_dir() && m.uid() == unsafe { libc::getuid() })
+    }
+    #[cfg(not(unix))]
+    {
+        _ = d;
+        false
+    }
+}
+
+/// Where [`sockets`] puts an app's dir, and where a build before 0.7 put
+/// it when that differs (no `XDG_RUNTIME_DIR` on Unix).
+fn sockets_now(id: &str, data: &std::path::Path) -> (PathBuf, Option<PathBuf>) {
     // FNV-1a: stable across runs and builds (std's hasher isn't). Over the
     // path rebuilt from its parts: `a/b` and `a\b` are one folder on Windows.
     let data: PathBuf = data.components().collect();
     let h = data.to_string_lossy().bytes().fold(0x811c_9dc5u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193));
-    socket_dir(&runtime(), id, h, uid())
+    let (base, own) = runtime();
+    let now = socket_dir(&base, id, h, uid(), own);
+    let before = socket_dir(&base, id, h, uid(), true);
+    let moved = before != now;
+    (now, moved.then_some(before))
 }
 
-/// The base of the apps' socket dirs: `XDG_RUNTIME_DIR`, else the temp dir.
-fn runtime() -> PathBuf {
-    env("XDG_RUNTIME_DIR").unwrap_or_else(std::env::temp_dir)
+/// The base of the apps' socket dirs, and whether it is this user's alone:
+/// `XDG_RUNTIME_DIR` (theirs), else the temp dir (every user's).
+fn runtime() -> (PathBuf, bool) {
+    match env("XDG_RUNTIME_DIR") {
+        Some(d) => (d, true),
+        None => (std::env::temp_dir(), false),
+    }
+}
+
+/// The folder under `base` that holds the apps' socket dirs: `aio-rt`, or
+/// for a Unix user (`uid`) in a base every user shares (not `own`),
+/// `aio-rt-<uid>`, so the first user to start an app does not own the
+/// folder the next one needs. Pure.
+fn runtime_root(base: &std::path::Path, uid: Option<u32>, own: bool) -> PathBuf {
+    match uid {
+        Some(uid) if !own => base.join(format!("aio-rt-{uid}")),
+        _ => base.join("aio-rt"),
+    }
 }
 
 /// A Unix user's id (`None` elsewhere: a pipe's name has no length limit).
@@ -751,7 +808,10 @@ pub(crate) fn unfile_running() {
 /// it reaches out ([`reach_running_apps`]).
 pub fn instances(app: &str) -> Vec<(String, PathBuf, PathBuf)> {
     // Both bases [`socket_dir`] picks from, whatever the id's length.
-    let mut roots = vec![runtime().join("aio-rt")];
+    let (base, own) = runtime();
+    let mut roots = vec![runtime_root(&base, uid(), own)];
+    // Where a build before 0.7 filed it (read only), if that is this user's.
+    roots.extend(Some(runtime_root(&base, uid(), true)).filter(|old| !own && mine(old)));
     roots.extend(uid().map(|u| PathBuf::from(format!("/tmp/aio-rt-{u}"))));
     let mut found: Vec<(String, PathBuf, PathBuf)> = roots
         .iter()
@@ -769,12 +829,12 @@ pub fn instances(app: &str) -> Vec<(String, PathBuf, PathBuf)> {
     found
 }
 
-/// `<base>/aio-rt/<id>-<h>`, or for a Unix user (`uid`) whose base leaves no
+/// `<`[`runtime_root`]`>/<id>-<h>`, or for a Unix user (`uid`) whose base leaves no
 /// room for a 24-byte socket name (`cell-<name>.sock`) in aio's 100 bytes of
 /// path (`ipc::SUN_PATH` is 108 on Linux, 104 on macOS),
 /// `/tmp/aio-rt-<uid>/<id, 40 bytes at most>-<h>`. Pure.
-fn socket_dir(base: &std::path::Path, id: &str, h: u32, uid: Option<u32>) -> PathBuf {
-    let dir = base.join("aio-rt").join(format!("{id}-{h:08x}"));
+fn socket_dir(base: &std::path::Path, id: &str, h: u32, uid: Option<u32>, own: bool) -> PathBuf {
+    let dir = runtime_root(base, uid, own).join(format!("{id}-{h:08x}"));
     match uid {
         Some(uid) if dir.as_os_str().len() + "/".len() + 24 > 100 => {
             let id: String = id.char_indices().take_while(|(i, c)| i + c.len_utf8() <= 40).map(|(_, c)| c).collect();
@@ -1622,15 +1682,15 @@ mod tests {
     fn a_base_too_long_for_sockets_falls_back_to_a_short_private_dir() {
         let p = std::path::Path::new;
         let short = p("/run/user/1000");
-        assert_eq!(socket_dir(short, "notes", 0xab, Some(1000)), p("/run/user/1000/aio-rt/notes-000000ab"));
+        assert_eq!(socket_dir(short, "notes", 0xab, Some(1000), true), p("/run/user/1000/aio-rt/notes-000000ab"));
         // An agent's scratch folder as XDG_RUNTIME_DIR or TMPDIR (aio's
         // `resolveSocketPath` fallback): every name the app binds fits.
         let long = p("/tmp/agent-1000/a-project-folder-of-some-length/0123456789abcdef/scratchpad");
-        let dir = socket_dir(long, "notes", 0xab, Some(1000));
+        let dir = socket_dir(long, "notes", 0xab, Some(1000), true);
         assert_eq!(dir, p("/tmp/aio-rt-1000/notes-000000ab"));
         // A long id is cut to 40 bytes there, on a char boundary.
         let id = format!("{}é{}", "a".repeat(39), "b".repeat(30));
-        let cut = socket_dir(long, &id, 0xab, Some(1000));
+        let cut = socket_dir(long, &id, 0xab, Some(1000), true);
         assert_eq!(cut, PathBuf::from(format!("/tmp/aio-rt-1000/{}-000000ab", "a".repeat(39))));
         for d in [&dir, &cut] {
             let longest = d.join("cell-0123456789abcd.sock");
@@ -1641,10 +1701,41 @@ mod tests {
         }
         // The edge: room for exactly a 24-byte name stays.
         let edge = p("/x").join("y".repeat(50)); // + "/aio-rt/notes-000000ab": 75 bytes
-        assert_eq!(socket_dir(&edge, "notes", 0xab, Some(1)).as_os_str().len(), 75);
-        assert!(socket_dir(&edge.join("z"), "notes", 0xab, Some(1)).starts_with("/tmp/aio-rt-1"));
+        assert_eq!(socket_dir(&edge, "notes", 0xab, Some(1), true).as_os_str().len(), 75);
+        assert!(socket_dir(&edge.join("z"), "notes", 0xab, Some(1), true).starts_with("/tmp/aio-rt-1"));
+        // No XDG_RUNTIME_DIR: the temp dir is every user's, so each user has
+        // their own folder in it (the first one's `aio-rt` shut the next out).
+        let tmp = p("/tmp");
+        assert_eq!(socket_dir(tmp, "notes", 0xab, Some(1000), false), p("/tmp/aio-rt-1000/notes-000000ab"));
+        assert_ne!(socket_dir(tmp, "notes", 0xab, Some(1001), false), socket_dir(tmp, "notes", 0xab, Some(1000), false));
+        assert_eq!(socket_dir(tmp, "notes", 0xab, None, false), p("/tmp/aio-rt/notes-000000ab"));
         // Windows pipes take any length.
-        assert!(socket_dir(long, "notes", 0xab, None).starts_with(long));
+        assert!(socket_dir(long, "notes", 0xab, None, true).starts_with(long));
+    }
+
+    /// An app built before 0.7 runs with its sockets in the shared place: a
+    /// newer ax or peer finds them there while the per-user dir is not
+    /// there, only in a real dir of this user's, and makes nothing in it.
+    #[cfg(unix)]
+    #[test]
+    fn an_older_apps_sockets_are_found_where_it_put_them() {
+        let t = tempfile::tempdir().unwrap();
+        let (now, before) = (t.path().join("aio-rt-1000/notes-ab"), t.path().join("aio-rt/notes-ab"));
+        let found = || or_before(now.clone(), Some(before.clone()));
+        assert_eq!(found(), now, "neither is there: the new place");
+        std::fs::create_dir_all(&before).unwrap();
+        assert_eq!(found(), before, "the older app's");
+        assert_eq!(std::fs::read_dir(&before).unwrap().count(), 0, "nothing made in it");
+        assert!(!now.exists(), "nor the new one, by looking");
+        // A link there is not a dir of this user's (another user could plant one).
+        let link = t.path().join("aio-rt/link-ab");
+        std::os::unix::fs::symlink(&before, &link).unwrap();
+        assert_eq!(or_before(now.clone(), Some(link)), now);
+        assert_eq!(or_before(now.clone(), Some(std::path::PathBuf::from("/"))), now, "another user's (root's)");
+        // The app updated and started: its own dir wins from then on.
+        std::fs::create_dir_all(&now).unwrap();
+        assert_eq!(found(), now);
+        assert_eq!(or_before(now.clone(), None), now, "XDG_RUNTIME_DIR, Windows: one place");
     }
 
     #[test]
