@@ -435,6 +435,13 @@ nothing (`ax upgrade` first). `--json`: the facts, or what moved
 `todo`, `rewriteRefused`, `migration`, `notRewritten` too), as one
 object.
 
+The text `ax create` wrote about the app's aio-rs follows the move: each
+link into aio-rs's guide (`…/blob/v0.5.0/docs/…`) in the app's
+`AGENTS.md`, `README.md` and `aio.toml`, the brief's `Its aio-rs: …`
+line and the README's `takes aio-rs from git (…)`. The app's own words
+stay. A move to a checkout leaves the text on its release. `--json`:
+the files, as `restamped`.
+
 ```text
 $ ax pin notes
   aio-rs    v0.1.0  Cargo.toml, app/Cargo.toml

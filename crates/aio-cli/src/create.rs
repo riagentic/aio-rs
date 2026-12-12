@@ -274,7 +274,7 @@ impl Aio {
     }
 
     /// Where its guide is read: its release's (a checkout's: this ax's).
-    fn docs(&self) -> String {
+    pub(crate) fn docs(&self) -> String {
         match self {
             Aio::Tag(r) | Aio::Branch(r) => format!("{REPO}/blob/{r}/docs"),
             Aio::Path(_) => format!("{REPO}/blob/v{}/docs", env!("CARGO_PKG_VERSION")),
@@ -467,6 +467,32 @@ const TAILWIND_SOURCE: &str = "/* The stylesheet's source: `[build] css` (Tailwi
 
 ";
 
+/// The README's say where the app takes aio-rs from (`ax pin` moves it too).
+pub fn readme_from(aio: &Aio) -> String {
+    match aio {
+        Aio::Path(_) => format!(
+            "Cargo.toml takes aio-rs from a checkout ({aio}): a clone builds only with that\ncheckout beside it."
+        ),
+        _ => format!(
+            "A fresh clone builds as it is: Cargo.toml takes aio-rs from git ({aio}), Cargo.lock\npins its commit."
+        ),
+    }
+}
+
+/// The same, over Cargo.toml's `[dependencies]`.
+pub fn manifest_from(aio: &Aio) -> &'static str {
+    match aio {
+        Aio::Path(_) => {
+            "# aio-rs from a checkout beside the app (co-developing it): a clone builds\n\
+             # only with that checkout beside it. `ax pin <version>` moves it to a release."
+        }
+        _ => {
+            "# aio-rs from git: a clone builds anywhere, Cargo.lock pins the commit.\n\
+             # `ax pin` says which; `ax pin <version>` moves it."
+        }
+    }
+}
+
 /// The README of app `n` (aio's, per kind).
 fn readme(n: &New, ui: bool) -> String {
     let name = n.name;
@@ -504,17 +530,7 @@ fn readme(n: &New, ui: bool) -> String {
         }
         false => "",
     };
-    let from = match &n.aio {
-        Aio::Path(_) => format!(
-            "Cargo.toml takes aio-rs from a checkout ({}): a clone builds only with that\n\
-             checkout beside it.",
-            n.aio
-        ),
-        _ => format!(
-            "A fresh clone builds as it is: Cargo.toml takes aio-rs from git ({}), Cargo.lock\npins its commit.",
-            n.aio
-        ),
-    };
+    let from = readme_from(&n.aio);
     format!(
         "# {name}\n\n\
          An [aio-rs]({REPO}) app ({}): {what}.\n\n\
@@ -757,14 +773,7 @@ overflow-checks = false
             _ if views => web,
             _ => String::new(),
         },
-        from = match n.aio {
-            Aio::Path(_) =>
-                "# aio-rs from a checkout beside the app (co-developing it): a clone builds\n\
-                             # only with that checkout beside it. `ax pin <version>` moves it to a release.",
-            _ =>
-                "# aio-rs from git: a clone builds anywhere, Cargo.lock pins the commit.\n\
-                  # `ax pin` says which; `ax pin <version>` moves it.",
-        }
+        from = manifest_from(&n.aio)
     );
     let launcher = format!(
         r#"# The launcher alone: the app is the `{name}` library, so `ax dev` can

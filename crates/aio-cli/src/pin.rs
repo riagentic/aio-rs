@@ -575,6 +575,16 @@ pub fn pin(
         ));
     }
     breaks::write(&plan).map_err(|e| format!("pinned to {to}, but a rewrite of what it changed failed: {e}"))?;
+    // The version text and guide links `ax create` wrote beside each manifest.
+    let mut restamped = vec![];
+    for (manifest, _) in create::manifests(root) {
+        for name in STAMPED {
+            let file = manifest.with_file_name(name);
+            let Some(new) = std::fs::read_to_string(&file).ok().and_then(|t| restamp(&t, to)) else { continue };
+            write(&file, &new)?;
+            restamped.push(file.strip_prefix(root).unwrap_or(&file).to_string_lossy().replace('\\', "/"));
+        }
+    }
     let pages: Vec<String> = crossed.iter().map(|(r, _)| breaks::page_url(r)).fold(vec![], |mut v, p| {
         if !v.contains(&p) {
             v.push(p);
@@ -611,6 +621,7 @@ pub fn pin(
             "hiddenInUse": hidden,
             "rewritten": rewritten,
             "todo": todo,
+            "restamped": restamped,
             "rewriteRefused": refused,
             "migration": pages,
             "notRewritten": unknown,
@@ -625,6 +636,9 @@ pub fn pin(
         out.push_str(&format!("  (resolved from \"{requested}\")"));
     }
     out.push_str(&format!("\n  recorded in {}", files.join(", ")));
+    if !restamped.is_empty() {
+        out.push_str(&format!("\n  its version text and guide links follow in {}", restamped.join(", ")));
+    }
     if !gone.is_empty() {
         out.push_str(&format!("\n  --force: the app uses what it removed:\n    {}", gone.join("\n    ")));
     }
@@ -658,6 +672,68 @@ pub fn pin(
     }
     out.push_str("\n  commit Cargo.toml and Cargo.lock so a clone builds against the same version");
     Ok(out)
+}
+
+/// The files beside an app's Cargo.toml where `ax create` wrote which aio-rs
+/// the app is on.
+const STAMPED: [&str; 4] = ["AGENTS.md", "README.md", "aio.toml", "Cargo.toml"];
+
+/// `text` (one of [`STAMPED`]) with the aio-rs version text `ax create`
+/// wrote moved to `to` (pure): each link into aio-rs's guide at a release
+/// or `main` (`…/blob/v0.5.0/docs/…`), the brief's `Its aio-rs: …` and
+/// the README's `takes aio-rs from git (…)`, what the README and Cargo.toml
+/// say of an app on a checkout, and the 0.1 template's guide by a
+/// checkout's absolute path. None: nothing to move, or `to` is a
+/// checkout (this machine only: the text stays its release's).
+pub fn restamp(text: &str, to: &Aio) -> Option<String> {
+    if let Aio::Path(_) = to {
+        return None;
+    }
+    let docs = to.docs();
+    let (base, mut out, mut rest) = (format!("{}/blob/", create::REPO), String::with_capacity(text.len()), text);
+    while let Some(at) = rest.find(&base) {
+        let after = &rest[at + base.len()..];
+        match after.split_once("/docs") {
+            Some((r, tail)) if r == "main" || aio::update::parse_version(r).is_some() => {
+                out.push_str(&rest[..at]);
+                out.push_str(&docs);
+                rest = tail;
+            }
+            _ => {
+                out.push_str(&rest[..at + base.len()]);
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    for (open, close) in [("Its aio-rs: ", " (`ax pin`"), ("takes aio-rs from git (", "), Cargo.lock")] {
+        let Some(s) = out.find(open).map(|i| i + open.len()) else { continue };
+        let line = out[s..].find('\n').map_or(out.len(), |n| s + n);
+        if let Some(e) = out[s..line].find(close) {
+            out.replace_range(s..s + e, &to.to_string());
+        }
+    }
+    // An app made on a checkout: no clone needs that folder any more.
+    for (open, close, now) in [
+        ("Cargo.toml takes aio-rs from a checkout (", "checkout beside it.", create::readme_from(to)),
+        ("# aio-rs from a checkout beside the app", "moves it to a release.", create::manifest_from(to).into()),
+    ] {
+        let Some(s) = out.find(open) else { continue };
+        let end = out[s..].find("\n\n").map_or(out.len(), |n| s + n);
+        if let Some(e) = out[s..end].find(close) {
+            out.replace_range(s..s + e + close.len(), &now);
+        }
+    }
+    // aio-rs 0.1: "`<checkout>/docs/README.md`", a folder of the machine it was made on.
+    let guide = "/docs/README.md`";
+    if let Some(e) = out.find(guide)
+        && let Some(s) = out[..e].rfind('`')
+        && out[s + 1..].starts_with(['/', '~'])
+        && !out[s..e].contains(char::is_whitespace)
+    {
+        out.replace_range(s..e + guide.len(), &format!("{docs}/README.md"));
+    }
+    (out != text).then_some(out)
 }
 
 /// The public API an aio-rs release has: each item's path (`aio::Cx::now`,
@@ -1550,6 +1626,56 @@ version = "0.1.0"
                 .unwrap_err()
                 .contains("no aio-rs dependency")
         );
+    }
+
+    #[test]
+    fn a_move_takes_the_version_text_ax_create_wrote_along() {
+        let d = tempfile::tempdir().unwrap();
+        let made = create::run(d.path(), &create::New::of("notes"), (&d.path().join("t"), &d.path().join("i")), false)
+            .unwrap();
+        let root = made.at;
+        let old = format!("v{}", env!("CARGO_PKG_VERSION"));
+        let read = |f: &str| std::fs::read_to_string(root.join(f)).unwrap();
+        std::fs::write(root.join("README.md"), read("README.md") + "\nWritten on aio-rs v0.1.0, see docs/README.md.\n")
+            .unwrap();
+        let no_lock = |_: &Path, _: &Aio| Ok(None);
+        let to = Aio::Tag("v9.9.9".into());
+        let said = pin(&root, "9.9.9", &to, None, no_lock, no_api, false, false).unwrap();
+        assert!(said.contains("its version text and guide links follow in AGENTS.md, README.md, aio.toml"), "{said}");
+        for f in &STAMPED[..3] {
+            let t = read(f);
+            assert!(t.contains("/blob/v9.9.9/docs/") && !t.contains(&old), "{f}: {t}");
+        }
+        assert!(read("AGENTS.md").contains("- Its aio-rs: aio-rs v9.9.9 (`ax pin` says which and moves it)."));
+        assert!(read("README.md").contains("takes aio-rs from git (aio-rs v9.9.9), Cargo.lock"));
+        assert!(
+            read("README.md").ends_with("Written on aio-rs v0.1.0, see docs/README.md.\n"),
+            "the app's own words stay"
+        );
+        // Again: nothing to move. A branch and back; a checkout leaves the text.
+        let j: Value =
+            serde_json::from_str(&pin(&root, "9.9.9", &to, None, no_lock, no_api, false, true).unwrap()).unwrap();
+        assert_eq!(j["restamped"], json!([]));
+        let main = restamp(&read("AGENTS.md"), &Aio::Branch("main".into())).unwrap();
+        assert!(
+            main.contains("Its aio-rs: aio-rs main (a branch) (`ax pin`") && main.contains("/blob/main/docs/README.md")
+        );
+        assert_eq!(restamp(&main, &to).unwrap(), read("AGENTS.md"));
+        assert_eq!(restamp(&main, &Aio::Path("../aio-rs/crates".into())), None);
+        // Made on a checkout: the texts of an app on a release.
+        let on = Aio::Path("../aio-rs/crates".into());
+        assert_eq!(
+            restamp(&format!("{} `ax pin` says", create::readme_from(&on)), &to).unwrap(),
+            format!("{} `ax pin` says", create::readme_from(&to))
+        );
+        assert_eq!(restamp(create::manifest_from(&on), &to).unwrap(), create::manifest_from(&to));
+        // aio-rs 0.1's brief named the guide by a folder of the machine that made the app.
+        let first = "The guide: `/src/aio/docs/README.md`. Ours: `docs/README.md`, `notes/docs/README.md`.";
+        assert_eq!(
+            restamp(first, &to).unwrap(),
+            "The guide: https://github.com/riagentic/aio-rs/blob/v9.9.9/docs/README.md. Ours: `docs/README.md`, `notes/docs/README.md`."
+        );
+        assert_eq!(restamp("See https://github.com/riagentic/aio-rs/blob/v0.5.0/CHANGELOG.md and /docs.", &to), None);
     }
 
     #[test]
