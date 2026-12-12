@@ -1728,6 +1728,38 @@ fn run(args: &[String]) -> Result<String, Fail> {
         }
         ("report", [app]) => report(&t(app)?.plan.data, None, json),
         ("report", [app, id]) => report(&t(app)?.plan.data, Some(id), json),
+        // What lives in an island of the window (`island:<path>`): its
+        // handle's `state()` and `call(method, args)`, through the page.
+        ("state", [app, cell, path @ ..]) if cell.starts_with(surface::ISLAND) && !has("--watch") => {
+            let (at, n) = (reach(&t(app)?)?, window()?);
+            let name = &cell[surface::ISLAND.len()..];
+            let v = aio::rt().block_on(async { surface::island(&mut cdp::window(&at, n).await?, name, None).await })?;
+            live::show(
+                &format!("{cell} (live: the island's state())"),
+                &v,
+                path.first().copied().or(json.then_some("")),
+            )
+        }
+        ("call", [app, cell, method, words @ ..]) if cell.starts_with(surface::ISLAND) => {
+            let args = call_body(words, value("--args"), value("--body"))?;
+            let (at, n) = (reach(&t(app)?)?, window()?);
+            let name = &cell[surface::ISLAND.len()..];
+            let v = aio::rt().block_on(async {
+                surface::island(&mut cdp::window(&at, n).await?, name, Some((method, &args))).await
+            })?;
+            live::show("", &v, Some(""))
+        }
+        ("expect", [app, cell, path, op, want @ ..]) if cell.starts_with(surface::ISLAND) => {
+            let wait = secs(value("--wait"), std::time::Duration::ZERO).map_err(usage)?;
+            let want = want.first().copied();
+            live::expect_usage(op, want)?;
+            let (at, n) = (reach(&t(app)?)?, window()?);
+            let name = &cell[surface::ISLAND.len()..];
+            aio::rt().block_on(async {
+                let mut s = cdp::window_within(&at, n, wait).await?;
+                surface::expect_island(&mut s, (name, path, op, want), wait).await
+            })
+        }
         ("state", [app, cell, path @ ..]) if has("--watch") => {
             live::watch(&door(&t(app)?, cell)?, cell, path.first().copied(), &user(value("--as")))
         }

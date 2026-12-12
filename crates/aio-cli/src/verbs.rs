@@ -288,7 +288,9 @@ its tests are); --from: another store or backup file",
         "a cell's state, live from the running app (as user, default
 you), else its newest stored snapshot; path: keys, indexes,
 * (notes.*.text), filters (notes[?done=true].text, [?k], [?k!=v]),
-picks (owner.{id,name}); --watch: a line now and after each change",
+picks (owner.{id,name}); --watch: a line now and after each change;
+cell island:<path>: what the island at that element of the window says
+of itself (its handle's state()); ax call and ax expect take it too",
     ),
     v("snapshot", "snapshot <app> [--as user]", "every cell's state as one JSON object (live, else stored)"),
     v(
@@ -923,7 +925,9 @@ fn dotted(w: &str) -> Option<(String, String)> {
         s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
             && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
     };
-    (name(cell) && name(method)).then(|| (cell.to_string(), method.to_string()))
+    // `island:<path>` is one name: an island of the window, not a cell's method.
+    (name(cell) && name(method) && !w.starts_with(crate::surface::ISLAND))
+        .then(|| (cell.to_string(), method.to_string()))
 }
 
 fn global(name: &str) -> Option<bool> {
@@ -1327,6 +1331,7 @@ mod tests {
         assert_eq!(run("call counter.add"), ["call", "--", "here-app", "counter", "add"]);
         assert_eq!(run("call --app app notes:add milk"), ["call", "--", "app", "notes", "add", "milk"]);
         assert_eq!(run("call app counter set 1.5"), ["call", "--", "app", "counter", "set", "1.5"]);
+        assert_eq!(run("call app island:game step 2"), ["call", "--", "app", "island:game", "step", "2"]);
         assert_eq!(run("call ./app counter add"), ["call", "--", "./app", "counter", "add"]);
         assert_eq!(run("call app --fn files.list x.y"), ["call", "--fn", "files.list", "--", "app", "x.y"]);
         // No app here: which one, and the verb's form, not a bare "no app here".

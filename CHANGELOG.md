@@ -20,6 +20,10 @@ version may break things.
   `ax` and a test read and call of what lives in the island.
   `TestUi::island_state(t)` and `TestUi::island_call(t, method, &args)`
   reach them; the page reader has them as op `island`.
+- `ax state <app> island:<path>`, `ax call <app> island:<path> <method>
+  [arg…]` and `ax expect <app> island:<path> <path> <op> [value]` read,
+  call and assert on what lives in an island of the window, by an
+  element's path, as on a cell.
 - Several `TestUi`s may be mounted beside each other on a test's thread:
   each is an app instance with its own views, globals, page and cells, so
   a second device is a second `TestUi`.

@@ -375,6 +375,45 @@ pub async fn expect(
     }
 }
 
+/// A cell name that is an island of the window, by an element's path:
+/// `ax state <app> island:game`, `ax call <app> island:game retune 2`.
+pub const ISLAND: &str = "island:";
+
+/// What the island at `path` says of itself (its handle's `state()`), or
+/// with `call` the answer of its `call(method, args)` (a promise awaited).
+pub async fn island(s: &mut Session, path: &str, call: Option<(&str, &Value)>) -> Result<Value, String> {
+    let arg = match call {
+        Some((method, args)) => json!({ "path": path, "method": method, "args": args }),
+        None => json!({ "path": path }),
+    };
+    page(s, "island", arg).await
+}
+
+/// `ax expect` on an island's state: does the value at `at` of what the
+/// island at `path` says pass `op` against `raw`? Asked again until it
+/// does or `wait` is up, as a cell's.
+pub async fn expect_island(
+    s: &mut Session,
+    (path, at, op, raw): (&str, &str, &str, Option<&str>),
+    wait: Duration,
+) -> Result<String, String> {
+    let line = format!("{at} {op}{}", raw.map_or(String::new(), |r| format!(" {r}")));
+    let end = tokio::time::Instant::now() + wait;
+    loop {
+        let why = match island(s, path, None).await {
+            Ok(v) => match crate::live::compare(crate::live::pick(&v, at).ok().as_ref(), op, raw) {
+                (true, _) => return Ok(format!("PASS  {line}")),
+                (false, why) => why,
+            },
+            Err(e) => e,
+        };
+        if tokio::time::Instant::now() >= end {
+            return Err(format!("FAIL  {line}: {why}"));
+        }
+        tokio::time::sleep(POLL).await;
+    }
+}
+
 /// What a failed check saw (pure): what the element shows, else why there is none.
 fn seen(op: &str, got: &Value) -> String {
     match got["why"].as_str() {
@@ -760,6 +799,38 @@ mod tests {
                 "{e}"
             );
             assert!(expect(&mut s, ("tabs/gpu", "present", None), now).await.is_ok(), "a path names one");
+        });
+    }
+
+    /// An island's handle is read and called through the page (skipped
+    /// without Chromium).
+    #[cfg(unix)]
+    #[test]
+    fn an_islands_state_and_methods_are_reached_by_its_elements_path() {
+        let html = concat!(
+            r#"<div data-t="game" data-aio-island="i1"><b data-t="hud">hud</b></div><p data-t="plain">p</p>"#,
+            r#"<script>let tick = 3; window.__aioIslands = { mods: {}, out: {}, live: { i1: {"#,
+            r#" state: () => ({ tick, units: [{ hp: 5 }] }),"#,
+            r#" call: (m, a) => { if (m !== 'step') throw new Error('no method ' + m); tick += a[0]; return Promise.resolve(tick); } } } };"#,
+            r#"setTimeout(() => { tick = 99; }, 300);</script>"#,
+        );
+        let Some(page) = crate::cdp::tests::Chromium::open(html) else { return };
+        aio::rt().block_on(async {
+            let mut s = page.session().await;
+            assert_eq!(island(&mut s, "game", None).await.unwrap(), json!({ "tick": 3, "units": [{ "hp": 5 }] }));
+            assert_eq!(island(&mut s, "hud", Some(("step", &json!([4])))).await.unwrap(), json!(7), "from inside it");
+            let e = island(&mut s, "game", Some(("jump", &json!([])))).await.unwrap_err();
+            assert!(e.contains("threw in call: no method jump"), "{e}");
+            let e = island(&mut s, "plain", None).await.unwrap_err();
+            assert!(e.contains("is in no mounted island"), "{e}");
+            let now = Duration::ZERO;
+            assert_eq!(
+                expect_island(&mut s, ("game", "units.0.hp", "gte", Some("5")), now).await,
+                Ok("PASS  units.0.hp gte 5".into())
+            );
+            let e = expect_island(&mut s, ("game", "tick", "eq", Some("8")), now).await.unwrap_err();
+            assert!(e.starts_with("FAIL  tick eq 8: "), "{e}");
+            assert!(expect_island(&mut s, ("game", "tick", "eq", Some("99")), Duration::from_secs(5)).await.is_ok());
         });
     }
 

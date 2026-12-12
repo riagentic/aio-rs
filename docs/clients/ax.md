@@ -939,6 +939,19 @@ ax state notes todo count --watch
 Quote a path with `?`, `*`, `{` or `[` in it: the shell reads them. A path
 that misses says how far it got and prints the syntax.
 
+**What lives in an island.** A cell named `island:<path>` is the island
+at that element of the window (`<path>` as `ax trigger`'s): `ax state`
+prints what its handle's `state()` says, `ax call` calls its
+`call(method, args)`, `ax expect` asserts on its state, each through the
+window's page ([islands](../ui/islands.md#state-and-methods-for-ax-and-tests)).
+It is a read of now: `--watch`, `--as` and `ax events` are a cell's.
+
+```sh
+ax state game island:match tick
+ax call game island:match retune '{"speed":2}'
+ax expect game island:match units.0.hp gte 5 --wait 10
+```
+
 ### `ax snapshot`, `ax snapshot save`, `ax snapshot load`
 
 ```text
