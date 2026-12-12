@@ -124,6 +124,11 @@ thread 'main' panicked at src/lib.rs:12:23: index out of bounds
   → fix: return Err (aio::reject!) for an expected failure; a panic is a bug
 ```
 
+A web page (wasm) whose Rust panics is dead, since no handler runs again:
+a release page says so in a bar with a Reload button (`#aio-crashed`; the
+page's own notice instead with `window.__aioCrashed = (why) => { … }`),
+and its console has the place.
+
 `unwrap()` on user input, indexing past the end and `expect` on a file
 that may be missing are panics. Use `ensure!`, `.get(i)` and `?`.
 

@@ -447,8 +447,58 @@ fn panicked(info: &std::panic::PanicHookInfo) {
     web_sys::console::error_1(&format!("[aio] {text}").into());
     let diag = web_sys::window().and_then(|w| js_sys::Reflect::get(&w, &"__aioDiag".into()).ok());
     if let Some(f) = diag.and_then(|f| f.dyn_into::<js_sys::Function>().ok()) {
-        _ = f.call3(&wasm_bindgen::JsValue::NULL, &"panic".into(), &text.into(), &wasm_bindgen::JsValue::TRUE);
+        _ = f.call3(&wasm_bindgen::JsValue::NULL, &"panic".into(), &text.clone().into(), &wasm_bindgen::JsValue::TRUE);
     }
+    // A dev page's overlay shows it; a release page says it is dead.
+    if !cfg!(feature = "dev") {
+        crashed(&text);
+    }
+}
+
+/// A release page whose Rust panicked is dead (wasm aborts: no handler
+/// runs again): it says so in plain DOM, with a button that loads it
+/// again. The page's own notice instead, if it set one:
+/// `window.__aioCrashed = (why) => { … }` (its words, its look).
+#[cfg(all(target_arch = "wasm32", feature = "web", feature = "kit"))]
+fn crashed(why: &str) {
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen::prelude::*;
+    let Some(w) = web_sys::window() else { return };
+    let own = js_sys::Reflect::get(&w, &"__aioCrashed".into()).ok();
+    if let Some(f) = own.and_then(|f| f.dyn_into::<js_sys::Function>().ok()) {
+        _ = f.call1(&JsValue::NULL, &why.into());
+        return;
+    }
+    let Some(d) = w.document() else { return };
+    let Some(root) = d.document_element().filter(|_| d.get_element_by_id("aio-crashed").is_none()) else { return };
+    let (Ok(bar), Ok(again)) = (d.create_element("div"), d.create_element("button")) else { return };
+    bar.set_id("aio-crashed");
+    _ = bar.set_attribute("role", "alert");
+    bar.set_text_content(Some("Something went wrong. "));
+    again.set_text_content(Some("Reload"));
+    // Through the style object: a page's policy may refuse a style attribute.
+    let look = [
+        (
+            &bar,
+            "position:fixed;inset:auto 0 0 0;z-index:2147483647;padding:12px 16px;text-align:center;\
+                background:#b3261e;color:#fff;font:14px/1.4 system-ui,sans-serif",
+        ),
+        (
+            &again,
+            "margin-inline-start:8px;padding:4px 12px;font:inherit;color:#b3261e;background:#fff;\
+                  border:0;border-radius:4px;cursor:pointer",
+        ),
+    ];
+    for (el, css) in look {
+        if let Ok(style) = js_sys::Reflect::get(el, &"style".into()) {
+            _ = js_sys::Reflect::set(&style, &"cssText".into(), &css.into());
+        }
+    }
+    let reload = Closure::<dyn Fn()>::new(|| _ = web_sys::window().map(|w| w.location().reload()));
+    _ = again.add_event_listener_with_callback("click", reload.as_ref().unchecked_ref());
+    reload.forget();
+    _ = bar.append_child(&again);
+    _ = root.append_child(&bar);
 }
 
 /// Say the app's view is drawn: `aio:mounted` on the document.

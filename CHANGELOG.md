@@ -276,6 +276,9 @@ version may break things.
   a cell when no view called `use_live()` (once per cell).
 - `act!(notes.add(text))`: the cell's module named, where more than one
   client's `Ui` is in reach.
+- A release web page whose Rust panicked shows a plain "Something went
+  wrong" bar with a Reload button, where it showed a dead page
+  (`window.__aioCrashed` replaces it).
 - `e.prevent_default()` works where the page waits for the handler: a
   `keydown` in a desktop window (answered within 50 ms) and every event of
   a web build. `data-aio-prevent` stays for the rest; a dev build says once
