@@ -179,6 +179,19 @@ ui.until_text("meter", "2 / 67");
   `resource`, a task reading a channel. A port only carries it into the
   page.
 
+**Cost.** A message costs its own bytes on the window's wire and one
+`on` call: an 8 KB frame is 8 198 bytes as bytes and 8 214 as JSON,
+whatever the island's props hold, where a prop change sends all the
+props again and calls `update`. Measured in a UI test's page (a debug
+build on a busy machine, median of 200, one 8 KB message per frame, the
+test's round trip per message included): 0.62 ms as bytes, 0.73 ms as
+JSON; the same 8 KB as the island's only prop took 0.78 ms. So a stream
+that is the whole of the props gains little, and one beside other props
+(a scene of 200 KB and a tick of 8 KB) sends the tick alone. A 20 Hz
+stream of 8 KB frames is about 1.5 % of one core at that cost.
+`cargo test -p aio-rs -F kit --test kit a_ports_message -- --nocapture`
+prints the numbers on your machine.
+
 ### State and methods for `ax` and tests
 
 What lives in an island (a wasm world, an editor's document) is not in a

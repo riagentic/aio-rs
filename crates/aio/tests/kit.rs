@@ -2857,6 +2857,73 @@ fn an_islands_state_and_methods_are_read_and_called_by_its_handle() {
     assert!(why.contains("has no state(): its mount returns none"), "{why}");
 }
 
+/// An island that counts what reaches it, by its port and by its props.
+const SINK: Island = Island::js(
+    "return () => { let on = 0, updates = 0, bytes = 0;
+       return { on: (d) => { on++; bytes += d instanceof Uint8Array ? d.length : d.frame.length; },
+         update: (p) => { updates++; bytes += p.frame.length; }, state: () => ({ on, updates, bytes }) }; };",
+);
+
+#[derive(aio::serde::Serialize, Clone, PartialEq)]
+#[serde(crate = "aio::serde")]
+struct Frame {
+    frame: String,
+}
+
+thread_local! {
+    /// The stream test's way in: its view's port, and the signal its props read.
+    static STREAM: RefCell<Option<(IslandPort, Signal<String>)>> = const { RefCell::new(None) };
+}
+
+fn stream() -> View {
+    let port = use_island_port();
+    let frame = signal(String::new);
+    once(|| STREAM.set(Some((port.clone(), frame))));
+    rsx! { WebIsland::<Frame, ()> { island: SINK, props: Frame { frame: frame.get() }, port: port, "data-t": "sink" } }
+}
+
+/// What docs/ui/islands.md states of a port: a message costs its bytes on
+/// the wire and one `on`, never an `update`.
+/// `cargo test -p aio-rs -F kit --test kit a_ports_message -- --nocapture` prints the times.
+#[test]
+fn a_ports_message_costs_its_own_bytes_on_the_wire_and_no_update() {
+    const N: usize = 200;
+    const SIZE: usize = 8 * 1024;
+    let mut ui = TestUi::new(stream);
+    ui.until("the island mounted", || true);
+    let (port, frame) = STREAM.take().expect("the view ran");
+    let timed = |ui: &mut TestUi, send: &dyn Fn(usize)| {
+        let sent = ui.wire_bytes();
+        let mut took: Vec<Duration> = (0..N)
+            .map(|i| {
+                let t = std::time::Instant::now();
+                ui.run(|| send(i));
+                t.elapsed()
+            })
+            .collect();
+        took.sort();
+        (took[N / 2], (ui.wire_bytes() - sent) / N)
+    };
+    let text = |i: usize| format!("{i:08}").repeat(SIZE / 8);
+    // Each way once before it is timed: the page's first parse, its first `on`.
+    ui.run(|| port.send(&Frame { frame: text(N) }));
+    ui.run(|| port.send_bytes(&vec![0; SIZE]));
+    ui.run(|| frame.set(text(N)));
+    let json = timed(&mut ui, &|i| port.send(&Frame { frame: text(i) }));
+    let bytes = timed(&mut ui, &|i| port.send_bytes(&vec![i as u8; SIZE]));
+    let props = timed(&mut ui, &|i| frame.set(text(i)));
+    println!(
+        "a {SIZE} byte message, median of {N}: port JSON {json:?}, port bytes {bytes:?}, props {props:?} (time, wire bytes)"
+    );
+    assert_eq!(
+        ui.island_state("sink"),
+        aio::serde_json::json!({ "on": 2 * N + 2, "updates": N + 1, "bytes": 3 * (N + 1) * SIZE }),
+        "each message reached `on` once, whole; only a prop change is an `update`"
+    );
+    assert!(bytes.1 < SIZE + 32, "bytes go as they are: {} on the wire for {SIZE}", bytes.1);
+    assert!(json.1 < SIZE + 64, "JSON goes once: {} on the wire for {SIZE}", json.1);
+}
+
 /// A version 2 code of "https://example.org/r/42", as python-qrcode drew it.
 const CODE: [&str; 25] = [
     "#######.##.###....#######",
