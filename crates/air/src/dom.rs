@@ -1502,6 +1502,28 @@ fn repeated(site: &'static crate::hot::At, comp: &str, row: usize, key: &str) {
     dom(|d| d.faults.push(msg));
 }
 
+/// The `for` at `site` has no `key:` on its row's first element or
+/// component: `rsx!` keys its rows by their place (AIR's index key). A dev
+/// build says so once per list site (AIR's missing-key warning); `ax lint`
+/// says it of the source.
+#[doc(hidden)]
+pub fn unkeyed(site: &'static crate::hot::At) {
+    thread_local!(static SAID: RefCell<std::collections::HashSet<usize>> = RefCell::default());
+    if !cfg!(feature = "dev") || !SAID.with_borrow_mut(|s| s.insert(site as *const _ as usize)) {
+        return;
+    }
+    crate::warn(
+        "ui:unkeyed-for",
+        &format!(
+            "air: the `for` at {}:{}:{} has no `key:` on its row's first element or component (`li {{ key: row.id, \
+             … }}`): its rows are keyed by their place, which is wrong once rows are reordered, removed or edited \
+             (a row's state, a field's text, its focus stay at the place, not with the item). A row that starts \
+             with an `if`, a `match`, a `{{…}}` or text goes in an element that has the key",
+            site.file, site.line, site.col
+        ),
+    );
+}
+
 /// A list's rows in the page; the list's owner ending ends them (they
 /// are its, not a run's).
 fn placed_rows() -> Rc<RefCell<Vec<Placed>>> {

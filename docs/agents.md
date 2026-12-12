@@ -73,8 +73,8 @@ person does.
 ## The brief's view examples
 
 Every example `ax agent ui` shows in backticks is in a block below: the
-first compiles and runs (a doctest of aio-rs), each after it fails to
-compile, as the brief's "NO" says. A test of `ax` checks that each of the
+first compiles and runs (a doctest of aio-rs); each after it compiles
+with a warning or fails to compile, as the brief says of it. A test of `ax` checks that each of the
 brief's examples is here, so the brief can't show code that doesn't build.
 
 ```rust
@@ -164,9 +164,11 @@ assert_eq!(ui.read(&REPORT), Some(500500));
 # }
 ```
 
-A `for` row with no `key:`:
+A `for` row with no `key:` compiles, keyed by its place. That is the
+wrong key once rows are reordered, removed or edited (a row's state stays
+at the place): a dev build and `ax lint` warn. Give the row a key.
 
-```rust,compile_fail
+```rust
 use aio::ui::prelude::*;
 fn rows() -> View {
     rsx! { ul { for n in 0..3 { li { "{n}" } } } }
@@ -182,9 +184,11 @@ fn count(mut n: u32) -> View {
 }
 ```
 
-A row that is a block: the key inside it keys nothing.
+A row that is a block: the key inside it keys nothing, so its rows are
+keyed by their place too (`ax lint` warns). Work a row's values out in its
+component.
 
-```rust,compile_fail
+```rust
 use aio::ui::prelude::*;
 #[derive(Clone, PartialEq)]
 struct Item {

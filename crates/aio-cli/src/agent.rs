@@ -280,10 +280,12 @@ once at the root · another module: use crate::prelude::*; · data-t on what tes
   (a branch is made again only when what it binds changes), a list
   `for t in items.get() { li { key: \"{t.id}\", \"{t.title}\" } }` (rows Clone +
   PartialEq), its rows by a component `for t in items.get() { Row { key: \"{t.id}\", item: t } }`.
-- NO, a compile error: a row with no key `for n in 0..3 { li { \"{n}\" } }`;
-  a while or a loop `while n > 0 { p { \"{n}\" } }`; a row that is a block
-  (its key keys nothing) `for t in items.get() { { let id = t.id; rsx! { li { key: \"{id}\" } } } }`:
-  work a row's values out in its component; a field that isn't Copy moved
+- A row with no key `for n in 0..3 { li { \"{n}\" } }` compiles, keyed by its
+  place (wrong once rows are reordered, removed or edited: ax lint and a dev build warn);
+  so does a row that is a block (its key keys nothing)
+  `for t in items.get() { { let id = t.id; rsx! { li { key: \"{id}\" } } } }`:
+  work a row's values out in its component.
+- NO, a compile error: a while or a loop `while n > 0 { p { \"{n}\" } }`; a field that isn't Copy moved
   out of the state `let title = todo().title;` (E0507).
 - aio::client!(Todo, todo) makes SOURCE/HANDLE, part(|t| &t.items) (a handle:
   .get()/.with(|v| ..); a hole reading it runs again only when that top-level
@@ -747,7 +749,7 @@ mod tests {
                 *(if no { &mut refused } else { &mut shown }) += 1;
             }
         }
-        assert!(shown >= 10 && refused >= 4, "{shown} examples, {refused} refused");
+        assert!(shown >= 10 && refused >= 2, "{shown} examples, {refused} refused");
         // The rules 0.4.2's brief had wrong: markup it said didn't exist.
         assert!(!ui.contains("no if let") && ui.contains("`if let Some(n)") && ui.contains("`match page.get()"));
         // The test section's: typed calls, not the by-name ones a guess makes.

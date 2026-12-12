@@ -2646,7 +2646,7 @@ mod tests {
             let hinted = with_hints(&said, &|| declared(&[d.path().to_path_buf()]));
             assert_eq!(hinted, said, "{example}: a hint where aio has nothing to say");
         }
-        let told: [(&str, &[&str]); 19] = [
+        let told: [(&str, &[&str]); 18] = [
             ("borrow_local", &["E0597", owned]),
             ("temporary", &["E0716", owned]),
             (
@@ -2661,7 +2661,6 @@ mod tests {
             ("private_method", &["no method named `bump`", "= ax: a Handle calls the pub fns"]),
             ("reserved_name", &["`state` is also `aio::Handle::state`", "#[name(\"state\")]"]),
             ("handler_no_arg", &["E0593", "take and ignore the expected argument"]),
-            ("for_no_key", &["a `for` in rsx! needs `key:`"]),
             ("signal_assign", &["expected `Signal<String>`, found `String`", part]),
             ("no_component", &["`String` is no component's props: is the fn a `#[component]`?"]),
             ("no_methods", &["`C` has no methods a handle calls: its impl needs `#[aio::methods]`"]),

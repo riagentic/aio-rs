@@ -348,7 +348,7 @@ compile error naming it.
 | a value that may be absent | `if let Some(n) = note.get() { p { "{n}" } }`: made again when what it binds changes |
 | a match | `match page.get() { Page::A => { A {} } Page::B(id) if id > 9 => p { "{id}" }, _ => {} }`: an arm's view is kept until another arm matches (one that binds names: until they change) |
 | a repeat | `for`, never `while` or `loop` (refused): a view says what shows, not how long to repeat |
-| a list | `for x in xs.get() { li { key: "{x.id}", .. } }` (`key:` on every row's first node: `rsx!` refuses a row without one; items are `Clone + PartialEq`). A row's component keeps its state by its key while rows move, come and go |
+| a list | `for x in xs.get() { li { key: "{x.id}", .. } }` (`key:` on every row's first node: a row without one is keyed by its place, and a dev build and `ax lint` warn; items are `Clone + PartialEq`). A row's component keeps its state by its key while rows move, come and go |
 | a fresh start | `key:` outside a list: `Editor { key: "{doc.id}", .. }` is made again (its state afresh) when the key changes |
 | several roots | a component may return them side by side: `rsx! { A {} B {} }` |
 | an element made elsewhere | `{elem}` where `elem: View` |
@@ -1037,7 +1037,9 @@ impl without `#[aio::methods]`).
 - `e.prevent_default()` on a click, a wheel or a pointer event in a window
   comes too late (a dev build says so): put `data-aio-prevent` on the
   element ([kit](kit.md#keys)). On a `keydown` it works.
-- A `for` row without `key:` on its first node: `rsx!` refuses it.
+- A `for` row without `key:` on its first node: its rows are keyed by
+  their place, which is wrong once rows are reordered, removed or edited
+  (a row's state stays at the place). A dev build and `ax lint` say so.
 - Two rows with one key (`key: "{s.line}"` where lines repeat): a test
   (`TestUi`, `TestPage`) fails, naming the component and the `for`'s
   `file:line:col`; a window draws every row, the second keyed by its

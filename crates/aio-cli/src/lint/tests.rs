@@ -387,17 +387,18 @@ fn App() -> Element {
         [
             (
                 5,
-                "<li> in a for loop has no key: a removed or moved row would hand its state to the next (air refuses it)"
+                "<li> in a for loop has no key: its rows are keyed by their place, so a removed, moved or edited row hands its state to the next"
             ),
             (
                 7,
-                "<Row> in a for loop has no key: a removed or moved row would hand its state to the next (air refuses it)"
+                "<Row> in a for loop has no key: its rows are keyed by their place, so a removed, moved or edited row hands its state to the next"
             ),
         ],
         "{:?}",
         r.issues
     );
-    assert!(r.issues.iter().filter(|i| i.area == "render").all(|i| i.severity == Severity::Error));
+    // It compiles (rows keyed by their place): a warning, never silent.
+    assert!(r.issues.iter().filter(|i| i.area == "render").all(|i| i.severity == Severity::Warn));
 }
 
 #[test]

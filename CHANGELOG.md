@@ -295,6 +295,10 @@ version may break things.
 
 ### Changed
 
+- A `for` in `rsx!` with no `key:` on its row's first node compiles: its
+  rows are keyed by their place, as aio's are. A dev build says so once per
+  list (`ui:unkeyed-for`) and `ax lint` warns (it was an error), since the
+  place is the wrong key once rows are reordered, removed or edited.
 - New apps (`ax create`) take `[ui] theme = "auto"` and the short
   `style { {aio::use_css!("assets/style.css")} }`: aio's look for plain
   elements while `assets/style.css` holds no rule, then only the tokens and

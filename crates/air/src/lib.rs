@@ -21,16 +21,18 @@
 //! assert_eq!(page.text("count"), "1");
 //! ```
 //!
-//! A row of a `for` needs its `key:` (a compile error without one):
+//! A row of a `for` takes a `key:` (`li { key: "{row.id}", … }`). Without
+//! one its rows are keyed by their place, which is wrong once rows are
+//! reordered, removed or edited: a dev build and `ax lint` say so.
 //!
-//! ```compile_fail
+//! ```
 //! use air::{View, rsx};
 //! fn list() -> View {
 //!     rsx! { ul { for n in 0..3 { li { "{n}" } } } }
 //! }
 //! ```
 //!
-//! and so is a `while` or `loop` (a view says what shows: a `for` over the items):
+//! A `while` or `loop` is a compile error (a view says what shows: a `for` over the items):
 //!
 //! ```compile_fail
 //! use air::{View, rsx};
@@ -253,7 +255,7 @@ pub mod __rt {
     pub const DEV: bool = cfg!(feature = "dev");
     pub use crate::dom::{
         AttrSlot, Range, Template, attr, attr_of, branch, child, comp, each, handler, handler_fn, keyed, mounted,
-        mounted_fn, on, show, text, text_of, tpl, view,
+        mounted_fn, on, show, text, text_of, tpl, unkeyed, view,
     };
     pub use crate::event::{
         DragData, FormData, KeyboardData, MouseData, PlainData, PointerData, ResizeData, ScrollData, VisibleData,

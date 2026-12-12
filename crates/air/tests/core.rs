@@ -1051,3 +1051,27 @@ fn a_bodys_read_that_follows_nothing_is_said_once_per_place() {
     }
     drop((a, b));
 }
+
+#[test]
+fn a_for_with_no_key_is_keyed_by_place_and_a_dev_build_says_so() {
+    static HEARD: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+    air::on_warn(|k, m| HEARD.lock().unwrap().push((k.into(), m.into())));
+    let rows = air::detached(|| Signal::new(vec!["a", "b", "c"]));
+    let list = move || rsx! { ul { "data-t": "list", for r in rows.get() { li { "{r}" } } } };
+    let mut page = TestPage::mount(list);
+    assert_eq!(page.texts("list"), ["a", "b", "c"]);
+    // By place: a row removed in the middle is the last place gone, the others redrawn.
+    page.root().within(|| rows.set(vec!["a", "c"]));
+    page.flush();
+    assert_eq!(page.texts("list"), ["a", "c"]);
+    page.root().within(|| rows.set(vec!["c", "a", "d"]));
+    page.flush();
+    assert_eq!(page.texts("list"), ["c", "a", "d"]);
+    drop(TestPage::mount(list));
+    let heard = HEARD.lock().unwrap();
+    let said: Vec<_> = heard.iter().filter(|(k, _)| k == "ui:unkeyed-for").collect();
+    assert_eq!(said.len(), usize::from(cfg!(feature = "dev")), "once per list, in a dev build: {heard:?}");
+    if let Some((_, m)) = said.first() {
+        assert!(m.contains("no `key:`") && m.contains("reordered, removed or edited"), "{m}");
+    }
+}

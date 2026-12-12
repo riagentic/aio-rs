@@ -1174,18 +1174,18 @@ fn misused(tag: &str, a: &Attrs, within: Within) -> Vec<(String, &'static str)> 
 
 /// A list's items without a `key` (aio's missing-key tripwire): matched by
 /// place, a row removed or moved would hand its state (a field's text,
-/// focus, a component's signals) to its neighbour, so air refuses it.
+/// focus, a component's signals) to its neighbour. `rsx!` keys such rows
+/// by their place and a dev build says so: a warning here.
 fn unkeyed(roots: &[Node]) -> Found {
     // The body's first node keys each pass: only that one takes a key.
     let missing = match roots.first() {
         Some(n @ (Node::El { key: None, .. } | Node::Comp { key: None, .. })) => name_of(n),
         // A block's rsx! is a node inside the pass's unkeyed one: its key keys nothing.
         Some(Node::Expr(e, _)) => {
-            let msg =
-                "a for loop over a block keys nothing (the block's rsx! sits inside an unkeyed node): air refuses it";
+            let msg = "a for loop over a block keys nothing (the block's rsx! sits inside an unkeyed node): its rows are keyed by their place";
             return vec![(
                 line_of(e),
-                Severity::Error,
+                Severity::Warn,
                 "render",
                 msg.into(),
                 "work out a row's values in its own component, keyed: for it in items { Row { key: \"{it.id}\", it } } (a {items.map(..)} hole keys nothing either: it makes every row again)",
@@ -1195,9 +1195,9 @@ fn unkeyed(roots: &[Node]) -> Found {
     };
     let say = |(what, line)| {
         let msg = format!(
-            "<{what}> in a for loop has no key: a removed or moved row would hand its state to the next (air refuses it)"
+            "<{what}> in a for loop has no key: its rows are keyed by their place, so a removed, moved or edited row hands its state to the next"
         );
-        (line, Severity::Error, "render", msg, "key: \"{item.id}\"")
+        (line, Severity::Warn, "render", msg, "key: \"{item.id}\"")
     };
     missing.map(say).into_iter().collect()
 }

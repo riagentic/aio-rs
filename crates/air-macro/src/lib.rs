@@ -2305,16 +2305,15 @@ impl Tpl {
                         quote!(air::__rt::comp(#id, #name, #key, #cpath, { #c move || #props });)
                     }
                     Node::For { at, pat, expr, body: rows } => {
+                        // No `key:` on the row's first element or component: the rows
+                        // are keyed by their place (AIR's index key), and a dev build
+                        // says so (`air::__rt::unkeyed`; `ax lint` too).
                         let key = match rows.first() {
-                            Some(Node::El { key: Some(k), .. } | Node::Comp { key: Some(k), .. }) => k.clone(),
-                            _ => {
-                                return self.holes.push(quote_spanned!(*at=> ::core::compile_error!(
-                                    "air: a `for` in rsx! needs `key:` on its row's first element or component \
-                                     (`li { key: row.id, … }`); a row that starts with an `if`, a `match`, a `{…}` \
-                                     or text goes in an element that has the key"
-                                );));
-                            }
+                            Some(Node::El { key: Some(k), .. } | Node::Comp { key: Some(k), .. }) => Some(k.clone()),
+                            _ => None,
                         };
+                        let keyed = key.is_some();
+                        let key = key.unwrap_or_default();
                         let (mut ce, mut ck, mut cr) = (vec![], vec![], vec![]);
                         captures(expr, &mut ce);
                         let mut b = vec![];
@@ -2329,6 +2328,13 @@ impl Tpl {
                         let file = HOT.with_borrow(|h| h.at.as_ref().map(|a| a.0.clone())).unwrap_or_default();
                         let (line, col) = line_col(*at);
                         let site = quote!(&air::__rt::At { file: #file, line: #line, col: #col, idx: 0 });
+                        if !keyed {
+                            return self.holes.push(quote!(air::__rt::unkeyed(#site);
+                                #[allow(unused_variables)] air::__rt::each(#id, #site,
+                                { #ce move || { #ce ::std::iter::Iterator::enumerate(::std::iter::IntoIterator::into_iter(#expr)).collect::<::std::vec::Vec<_>>() } },
+                                |row: &(usize, _)| row.0,
+                                { #cr move |(_, #pat)| #view });));
+                        }
                         quote!(#[allow(unused_variables)] air::__rt::each(#id, #site,
                             { #ce move || { #ce ::std::iter::IntoIterator::into_iter(#expr).collect::<::std::vec::Vec<_>>() } },
                             { #ck move |#pat: &_| (#key).to_owned() },
@@ -2717,9 +2723,9 @@ mod tests {
     }
 
     #[test]
-    fn a_for_without_a_key_is_said_at_its_for() {
-        assert_eq!(error_at("ul {\n    for x in xs { li { \"x\" } }\n}"), Some((2, 4)));
-        assert_eq!(error_at("ul { for x in xs { if x { li { key: x } } } }"), Some((1, 5)), "a row that is an `if`");
+    fn a_for_without_a_key_compiles_keyed_by_place() {
+        assert_eq!(error_at("ul {\n    for x in xs { li { \"x\" } }\n}"), None, "a dev build and `ax lint` say it");
+        assert_eq!(error_at("ul { for x in xs { if x { li { key: x } } } }"), None, "a row that is an `if`");
         assert_eq!(error_at("ul { for x in xs { li { key: x } } }"), None);
     }
 
