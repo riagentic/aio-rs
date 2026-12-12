@@ -40,6 +40,43 @@ pub(crate) fn own(st: &mut St) -> &mut dyn AnyCell {
     Arc::get_mut(st).expect("a state copy nothing else holds")
 }
 
+/// The last two states [`changed`] compared on this thread, and the fields
+/// that differ. `Weak`: kept, no other state gets their addresses.
+#[cfg(feature = "kit")]
+type Compared = (std::sync::Weak<dyn AnyCell>, std::sync::Weak<dyn AnyCell>, u64);
+#[cfg(feature = "kit")]
+thread_local!(static COMPARED: std::cell::RefCell<Option<Compared>> = const { std::cell::RefCell::new(None) });
+
+/// `now`'s [`AnyCell::changed_fields`] since `was`, both done changing. On a
+/// views' thread it is kept for the views, told of the call next
+/// ([`compared`]): a step compares a big state once, not once each.
+pub(crate) fn changed(now: &St, was: &St) -> u64 {
+    #[cfg(feature = "kit")]
+    if air::in_views() {
+        let mask = now.changed_fields(&**was);
+        COMPARED.set(Some((Arc::downgrade(now), Arc::downgrade(was), mask)));
+        return mask;
+    }
+    now.changed_fields(&**was)
+}
+
+/// [`changed`]'s answer for these two states, if they are the last it compared here.
+#[cfg(feature = "kit")]
+pub(crate) fn compared<T>(now: &Arc<T>, was: &Arc<T>) -> Option<u64> {
+    let is = |w: &std::sync::Weak<dyn AnyCell>, a: &Arc<T>| std::ptr::addr_eq(w.as_ptr(), Arc::as_ptr(a));
+    COMPARED.with_borrow(|c| c.as_ref().filter(|(n, w, _)| is(n, now) && is(w, was)).map(|c| c.2))
+}
+
+/// Is `now` equal to `was` (both done changing)? Asked on a views' thread,
+/// the fields that differ are kept for them ([`changed`]).
+pub(crate) fn unchanged(now: &St, was: &St) -> bool {
+    #[cfg(feature = "kit")]
+    if !now.kind().fields.is_empty() && air::in_views() {
+        return changed(now, was) == 0;
+    }
+    now.same(&**was)
+}
+
 /// `st` as cell `T`'s state.
 pub(crate) fn typed<T: Cell>(st: St) -> Arc<T> {
     let any: Arc<dyn Any + Send + Sync> = st;

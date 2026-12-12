@@ -478,6 +478,10 @@ version may break things.
 - An effect started with no tokio runtime on the thread (a ported store's
   missed schedules firing as the cell opens at boot) runs on aio's own
   runtime; it was dropped with an error line.
+- A `#[coalesce]` call from a view compares the state once, not twice:
+  the views are told which fields changed by the comparison the call made.
+  A step beside a plain `Vec` of 1000 rows compares 1000 rows, not 2000
+  (a field held as `aio::Big` compares none, as before).
 
 ### Fixed
 

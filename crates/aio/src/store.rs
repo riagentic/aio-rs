@@ -1417,12 +1417,12 @@ fn shaped(st: &dyn AnyCell) -> Result<Option<Value>, Error> {
 /// `Err(prev)`: the cell's shape needs the whole (its `save`, a
 /// `persist(include)` of its own), or a slice did not serialize.
 #[allow(clippy::type_complexity)]
-fn quick_saved(next: &dyn AnyCell, was: &dyn AnyCell, mut prev: Value) -> std::result::Result<Quick, Value> {
+fn quick_saved(next: &St, was: &St, mut prev: Value) -> std::result::Result<Quick, Value> {
     let k = next.kind();
     if !k.persist_include.is_empty() || !prev.is_object() || next.save().is_some() {
         return Err(prev);
     }
-    let mask = next.changed_fields(was);
+    let mask = crate::kind::changed(next, was);
     let changed =
         |name: &str| k.fields.iter().position(|f| f.name == name).is_none_or(|i| mask & (1 << i.min(63)) != 0);
     let mut news = vec![];
@@ -2830,7 +2830,7 @@ impl Core {
     /// A coalesced call: its state is shown at once, its event waits (see
     /// [`Self::flush`]). One that changes nothing is not even held.
     fn hold(&mut self, by: &By, method: &str, args: Value, at: i64, next: St) -> Result {
-        if next.same(&*self.state) {
+        if crate::kind::unchanged(&next, &self.state) {
             return Ok(());
         }
         let mut h = match self.held.take() {
@@ -2997,7 +2997,7 @@ impl Core {
         // aio-rs's own file keeps its bound tables too.
         let bound = (self.aio_kv.is_some() || !k.tables.is_empty()) && !same_saved;
         let quick = match (self.aio_kv.is_some() && !k.aio_cells.is_empty(), self.saved.take()) {
-            (true, Some(prev)) => quick_saved(&*next, &*self.state, prev).map_err(|prev| self.saved = Some(prev)).ok(),
+            (true, Some(prev)) => quick_saved(&next, &self.state, prev).map_err(|prev| self.saved = Some(prev)).ok(),
             (_, prev) => {
                 self.saved = prev;
                 None

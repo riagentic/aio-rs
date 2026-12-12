@@ -1027,9 +1027,17 @@ impl<T: crate::CellData> Parts<T> {
         if !urgent {
             self.told = Some(clock::Instant::now());
         }
+        let fields = |was: &std::sync::Arc<T>| {
+            // The call itself often compared them (a held key's): once is enough.
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(known) = crate::kind::compared(&now, was) {
+                return known;
+            }
+            now.changed_fields(was)
+        };
         let mask = match T::FIELDS.is_empty() {
             true => !0,
-            false => now.changed_fields(&self.shown),
+            false => fields(&self.shown),
         };
         self.shown = now;
         let bump = self.sigs.iter().enumerate().filter(|(i, _)| mask & (1u64 << (*i).min(63)) != 0).map(|(_, s)| *s);

@@ -11,6 +11,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 static COMPARED: AtomicUsize = AtomicUsize::new(0);
+// Counted from `Some(0)` on: the tests of this file share `Row`.
+thread_local!(static ON_THIS_THREAD: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) });
 
 #[aio::data]
 #[derive(Clone, Debug, Default)]
@@ -20,7 +22,10 @@ pub struct Row {
 
 impl PartialEq for Row {
     fn eq(&self, other: &Self) -> bool {
-        COMPARED.fetch_add(1, Ordering::Relaxed);
+        match ON_THIS_THREAD.get() {
+            Some(n) => ON_THIS_THREAD.set(Some(n + 1)),
+            None => _ = COMPARED.fetch_add(1, Ordering::Relaxed),
+        }
         self.name == other.name
     }
 }
@@ -106,6 +111,67 @@ fn a_step_that_leaves_a_big_field_compares_none_of_it() {
     let json = aio::serde_json::to_value(&*renamed).unwrap();
     assert_eq!(json["rows"][5]["name"], "Renamed");
     assert_eq!(aio::serde_json::from_value::<List>(json).unwrap(), *renamed);
+}
+
+/// The same rows held plainly: a call's state shares nothing with the one before.
+mod plain {
+    use super::*;
+
+    #[aio::cell(id = "plain")]
+    pub struct Plain {
+        pub rows: Vec<Row>,
+        pub cursor: usize,
+    }
+
+    #[aio::methods]
+    impl Plain {
+        pub fn fill(&mut self, n: usize) {
+            self.rows = (0..n).map(|i| Row { name: format!("Account {i}") }).collect();
+        }
+
+        #[coalesce]
+        pub fn down(&mut self) {
+            self.cursor += 1;
+        }
+
+        #[coalesce]
+        pub fn rename_last(&mut self) {
+            self.rows.last_mut().expect("filled").name.push('!');
+        }
+    }
+
+    aio::client!(Plain, plain);
+
+    #[component]
+    fn App() -> View {
+        use_live();
+        let (rows, cursor) = (part(|p| &p.rows), part(|p| &p.cursor));
+        rsx! {
+            button { "data-t": "down", onclick: |_| _ = act!(down()), "{cursor}" }
+            button { "data-t": "rename", onclick: |_| _ = act!(rename_last()),
+                {rows.with(|r| r.last().map(|r| r.name.clone()).unwrap_or_default())}
+            }
+        }
+    }
+
+    /// The views are told which fields a call changed by the comparison the
+    /// call made: one of the whole state, not one each.
+    #[test]
+    fn a_call_from_a_view_compares_a_plain_field_once() {
+        ON_THIS_THREAD.set(Some(0));
+        let h = aio::Handle::<Plain>::memory();
+        h.fill(100).unwrap();
+        assert!(SOURCE.set(aio::Source::Local(h)).is_ok());
+        let mut p = air::testing::TestPage::mount(|| rsx! { App {} });
+        ON_THIS_THREAD.set(Some(0));
+        p.click("down");
+        assert_eq!(ON_THIS_THREAD.get(), Some(100), "the 100 rows once");
+        assert_eq!(p.text("down"), "1");
+        p.click("rename");
+        p.click("down");
+        p.click("rename");
+        assert_eq!((p.text("down"), p.text("rename")), ("2".into(), "Account 99!!".into()));
+    }
 }
 
 /// A value slow to compare (1 ms).
