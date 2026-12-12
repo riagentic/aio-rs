@@ -512,11 +512,17 @@ fn state(t: &Target, cell: &str, path: Option<&str>, as_user: Option<&str>) -> O
     live::show(&format!("{head} (stored: {away})"), &st, path)
 }
 
-/// Every cell of the store as one JSON object: `live`'s view of a cell
-/// when it has one, else its newest stored snapshot (`null`: none yet).
-fn dump(db: &Connection, live: &dyn Fn(&str) -> Option<serde_json::Value>) -> Out {
+/// Whether `word`, read as a cell, is the app's own name: in the app's folder
+/// one word after `ax state` is a cell, unless the app has none by that name.
+fn names_app(t: &Target, word: &str) -> bool {
+    (word == t.name || word == t.id) && !doors(t).iter().any(|c| c == word)
+}
+
+/// `cells` as one JSON object: `live`'s view of a cell when it has one, else
+/// its newest stored snapshot (`null`: none yet).
+fn dump(db: &Connection, cells: Vec<String>, live: &dyn Fn(&str) -> Option<serde_json::Value>) -> Out {
     let mut all = serde_json::Map::new();
-    for cell in metrics::cells(db)? {
+    for cell in cells {
         let v = live(&cell).or_else(|| stored(db, &cell).ok().map(|(_, v)| v)).unwrap_or_default();
         all.insert(cell, v);
     }
@@ -529,7 +535,8 @@ fn snapshot(t: &Target, as_user: Option<&str>) -> Out {
         let link = door(t, cell).ok()?;
         aio::rt().block_on(aio::sync::Live::connect(&link, cell, &user(as_user))).ok().map(|l| l.view().clone())
     };
-    dump(&open(&t.store())?, &live)
+    // A cell that kept nothing yet (or never does) is in no store: its door is open.
+    dump(&open(&t.store())?, doors(t), &live)
 }
 
 /// `ax snapshot save <app> [file]`: the snapshot as a file (a new one).
@@ -1776,6 +1783,7 @@ fn run(args: &[String]) -> Result<String, Fail> {
         // Under --json, the state alone (the path "" is all of it).
         // No cell: every cell's (aio's bare `am state`), as `ax snapshot`.
         ("state", [app]) if !has("--watch") => snapshot(&t(app)?, value("--as")),
+        ("state", [app, cell]) if names_app(&t(app)?, cell) => snapshot(&t(app)?, value("--as")),
         ("state", [app, cell]) => state(&t(app)?, cell, json.then_some(""), value("--as")),
         ("state", [app, cell, path]) => state(&t(app)?, cell, Some(path), value("--as")),
         ("call", [app, words @ ..]) if value("--fn").is_some() => {
@@ -2819,6 +2827,29 @@ mod tests {
         h.call("set", serde_json::json!(["x".repeat(500)])).unwrap();
         drop(h);
         (d, p)
+    }
+
+    #[test]
+    fn every_cells_state_has_the_ones_the_store_holds_nothing_of() {
+        let (_d, p) = store();
+        let cells = ["notes", "tabs"].map(String::from).to_vec();
+        let live = |c: &str| (c == "tabs").then(|| serde_json::json!({ "open": 2 }));
+        let all: serde_json::Value = serde_json::from_str(&dump(&open(&p).unwrap(), cells, &live).unwrap()).unwrap();
+        assert_eq!(all["tabs"]["open"], 2);
+        assert!(all["notes"].is_object(), "{all}");
+    }
+
+    #[test]
+    fn the_apps_own_name_is_no_cell_unless_it_has_one() {
+        let d = tempfile::tempdir().unwrap();
+        let home = aio::paths::Ask { home: Some(d.path().display().to_string()), ..Default::default() };
+        let notes = target::of("notes", &home).unwrap();
+        assert!(names_app(&notes, "notes") && !names_app(&notes, "todo"));
+        std::fs::create_dir_all(&notes.plan.data).unwrap();
+        let h = Handle::<Notes>::open(notes.store()).unwrap();
+        h.call("set", serde_json::json!(["hello"])).unwrap();
+        drop(h);
+        assert!(!names_app(&notes, "notes"), "its cell of that name");
     }
 
     #[test]
