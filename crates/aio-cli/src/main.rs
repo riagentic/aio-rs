@@ -2593,6 +2593,10 @@ fn main() -> ExitCode {
     if let Some(code) = prebuilt::hook() {
         return code;
     }
+    // ax as cargo's runner for `ax test`: which test binaries there are.
+    if let Some(code) = testrun::hook() {
+        return code;
+    }
     // ax as a macOS cross build's C compiler and linker (zig's).
     if let Some(code) = zig::hook() {
         return code;

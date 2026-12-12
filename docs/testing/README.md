@@ -71,10 +71,15 @@ cargo test -p notes --lib          # plain cargo works too
 - `--video out` records each UI test without changing it (a folder: one
   video per test; a `.mp4` or `.webm` file: one video), `--pace ms` per
   step on screen (800). See [a video of a test](ui.md#a-video-of-a-test).
-- Built once, the app's test binaries run one after another, each as
-  `cargo test` runs it, their output shown as it comes. `--jobs n` (or
-  `AIO_TEST_JOBS=n`) runs n side by side, each one's output shown whole
-  as it ends, and opens at most n UI pages at once.
+- Built once, the app's test binaries run side by side where CPUs are
+  free (half of the free ones at once, at least a quarter of all), each
+  as `cargo test` runs it: its folder, its variables. Each one's output
+  shows whole as it ends, and a failure at the end names the targets.
+  Tests of two files may then run at the same time: give each its own
+  port and files, as tests in one file need. `--jobs n` (or
+  `AIO_TEST_JOBS=n`) runs n at once and opens at most n UI pages at once;
+  `--jobs 1` runs them one by one, their output shown as it comes, and so
+  do `--video` and `-- --nocapture`.
 - UI tests need the pinned Electron runtime: `ax setup` fetches it once.
   They run headless, in parallel like any test (a hidden page per
   `TestUi`). The browser is kept warm between runs: one per user (its

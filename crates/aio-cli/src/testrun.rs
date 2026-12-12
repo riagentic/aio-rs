@@ -4,10 +4,11 @@
 //! test) or one .mp4/.webm file, each step `--pace` ms on screen. Every
 //! package of the app is tested (its library holds the tests, its launcher
 //! the binary), and a run in which no test ran fails: a green run tested.
-//! Built once, its test binaries then run one after another, as cargo
-//! runs them, their output shown as it comes; `--jobs n` (or
-//! `AIO_TEST_JOBS`) runs n side by side, each one's output shown whole as
-//! it ends, and opens at most n UI tests' pages at once on the machine.
+//! Built once, its test binaries then run as cargo runs them, side by side
+//! where CPUs are free ([`at_once`]), each one's output shown whole as it
+//! ends; `--jobs n` (or `AIO_TEST_JOBS`) runs n at once, and opens at most
+//! n UI tests' pages at once on the machine. One at a time, the output
+//! shows as it comes.
 use std::io::BufRead;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
@@ -122,10 +123,7 @@ pub fn has_docs(lib: &Path) -> bool {
 }
 
 /// How many test binaries run at once (and pages open on the machine),
-/// and who said so: `--jobs`, else `AIO_TEST_JOBS`; `None`: one binary
-/// at a time, the pages as many as the CPUs free. Side by side was no
-/// faster on a loaded machine (16 binaries of one UI test each, best of
-/// 3: 13.6 s one at a time, 14.7 s four at a time), so it is asked for.
+/// and who said so: `--jobs`, else `AIO_TEST_JOBS`; `None`: [`at_once`].
 fn jobs(flag: Option<&str>) -> Result<Option<(usize, &'static str)>, String> {
     let n = |v: &str| v.trim().parse::<usize>().ok().filter(|n| *n > 0);
     match (flag, std::env::var("AIO_TEST_JOBS").ok().as_deref().and_then(n)) {
@@ -134,56 +132,184 @@ fn jobs(flag: Option<&str>) -> Result<Option<(usize, &'static str)>, String> {
     }
 }
 
-/// Run each of `runs` (cargo's arguments), `jobs` at once: one at a time
-/// its output shows as it comes, side by side each one's shows whole as it
-/// ends. Did all pass, and what libtest said.
-fn side_by_side(runs: Vec<Vec<String>>, jobs: usize, env: &[(&str, String)]) -> (bool, String) {
-    let cargo = |a: &[String]| {
-        let mut c = Command::new("cargo");
-        c.args(a).envs(env.iter().map(|(k, v)| (k, v)));
+/// The test binaries at once with none asked for (pure): half the CPUs
+/// `free` (each runs its own tests in parallel), on a busy machine a
+/// quarter of its `cpus`; one where its output is to be seen as it comes (`watched`: a video,
+/// `--nocapture`).
+fn at_once(runs: usize, free: usize, cpus: usize, watched: bool) -> usize {
+    if watched { 1 } else { runs.min((free / 2).max(cpus / 4)).max(1) }
+}
+
+/// One test binary as cargo runs it, or cargo with the doc tests.
+#[derive(Debug, PartialEq, aio::serde::Serialize, aio::serde::Deserialize)]
+#[serde(crate = "aio::serde")]
+struct Run {
+    /// cargo's line for it (`Running unittests src/lib.rs (…)`); empty: it says its own.
+    #[serde(default)]
+    title: String,
+    argv: Vec<String>,
+    dir: std::path::PathBuf,
+    /// The variables it runs with (cargo's `CARGO_PKG_NAME`…).
+    env: Vec<(String, String)>,
+}
+
+impl Run {
+    /// Which it is, for a person: `tests/ui.rs`, `unittests src/lib.rs`,
+    /// else its cargo flags (`--doc`).
+    fn name(&self) -> String {
+        let of = self.title.trim().trim_start_matches("Running ").split(" (").next().unwrap_or_default();
+        match of {
+            "" if self.argv.iter().any(|a| a == "--doc") => "the doc tests".into(),
+            "" => self.argv.join(" "),
+            of => of.into(),
+        }
+    }
+
+    fn command(&self, env: &[(&str, String)]) -> Command {
+        let mut c = Command::new(&self.argv[0]);
+        c.args(&self.argv[1..]).current_dir(&self.dir).envs(self.env.iter().cloned());
+        c.envs(env.iter().map(|(k, v)| (k, v)));
         c
+    }
+}
+
+/// What starts the line [`hook`] says a test binary on.
+const NOTED: &str = "ax __test-run ";
+
+/// `ax __test-run <binary> args…`, as cargo's runner: says the binary, its
+/// arguments, folder and variables, and runs nothing. `None`: ax isn't that.
+pub fn hook() -> Option<std::process::ExitCode> {
+    let mut args = std::env::args().skip(1);
+    if args.next()? != "__test-run" {
+        return None;
+    }
+    let env = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)));
+    let (argv, env) = (args.collect(), env.collect());
+    let run = Run { title: String::new(), argv, dir: std::env::current_dir().unwrap_or_default(), env };
+    println!("{NOTED}{}", aio::serde_json::to_string(&run).expect("text alone"));
+    Some(std::process::ExitCode::SUCCESS)
+}
+
+/// The test binaries `cargo args…` runs with `tail`, found by one pass of
+/// cargo with [`hook`] as its runner: a cargo each held the build folder's
+/// lock while its tests ran, so they never ran side by side. `None`: the
+/// workspace has a runner of its own, which cargo takes before this one
+/// (it was only asked to `--list`), or cargo failed.
+fn collect(args: &[String], tail: &[String]) -> Result<Option<Vec<Run>>, String> {
+    let ax = std::env::current_exe().map_err(|e| e.to_string())?;
+    let runner = aio::serde_json::json!([ax, "__test-run"]);
+    let out = Command::new("cargo")
+        .args(args)
+        .args(["--no-fail-fast", "--config", &format!("target.'cfg(all())'.runner={runner}")])
+        .args(tail)
+        .args((!tail.iter().any(|a| a == "--")).then_some("--"))
+        .arg("--list")
+        .output()
+        .map_err(|e| format!("can't run cargo: {e}"))?;
+    let (said, noted) = (String::from_utf8_lossy(&out.stderr), String::from_utf8_lossy(&out.stdout));
+    Ok(Some(noted_runs(&noted, &said)).filter(|r| out.status.success() && !r.is_empty()))
+}
+
+/// The runs [`hook`] said (`noted`), each with cargo's line for it in `said` (pure).
+fn noted_runs(noted: &str, said: &str) -> Vec<Run> {
+    let titles = said.lines().filter(|l| l.trim_start().starts_with("Running "));
+    let runs = noted.lines().filter_map(|l| aio::serde_json::from_str::<Run>(l.strip_prefix(NOTED)?).ok());
+    runs.zip(titles.map(Some).chain(std::iter::repeat(None)))
+        .map(|(mut r, t)| {
+            // This pass's own `--list`.
+            r.argv.pop();
+            Run { title: t.unwrap_or_default().into(), ..r }
+        })
+        .collect()
+}
+
+/// Run each of `runs`, `jobs` at once: one at a time its output shows as
+/// it comes, side by side each one's shows whole as it ends (but for a UI
+/// test waiting for its turn, told at once). Those that failed, and what
+/// libtest said.
+fn side_by_side(runs: &[Run], jobs: usize, env: &[(&str, String)]) -> (Vec<String>, String) {
+    let (mut bad, mut said) = (vec![], String::new());
+    let titled = |r: &Run| {
+        if !r.title.is_empty() {
+            eprintln!("{}", r.title);
+        }
     };
-    let (mut ok, mut said) = (true, String::new());
     if jobs == 1 || runs.len() == 1 {
-        for a in &runs {
-            let Ok(mut child) = cargo(a).stdout(Stdio::piped()).spawn() else {
-                ok = false;
-                continue;
+        for r in runs {
+            titled(r);
+            let mut child = match r.command(env).stdout(Stdio::piped()).spawn() {
+                Ok(c) => c,
+                Err(e) => {
+                    bad.push(format!("{} ({e})", r.name()));
+                    continue;
+                }
             };
             for line in std::io::BufReader::new(child.stdout.take().expect("piped")).lines().map_while(Result::ok) {
                 println!("{line}");
                 said.push_str(&line);
                 said.push('\n');
             }
-            ok &= child.wait().is_ok_and(|s| s.success());
+            if !child.wait().is_ok_and(|s| s.success()) {
+                bad.push(r.name());
+            }
         }
-        return (ok, said);
+        return (bad, said);
     }
     let queue = std::sync::Mutex::new(runs.iter());
-    let (to, done) = std::sync::mpsc::channel::<std::io::Result<Output>>();
+    let (to, done) = std::sync::mpsc::channel::<(&Run, std::io::Result<Output>)>();
     std::thread::scope(|s| {
         for _ in 0..jobs {
-            let (to, queue, cargo) = (to.clone(), &queue, &cargo);
+            let (to, queue) = (to.clone(), &queue);
             s.spawn(move || {
-                while let Some(a) = queue.lock().unwrap_or_else(|e| e.into_inner()).next() {
-                    _ = to.send(cargo(a).output());
+                loop {
+                    // The queue let go before the run, not after it.
+                    let Some(r) = queue.lock().unwrap_or_else(|e| e.into_inner()).next() else { break };
+                    _ = to.send((r, output(r.command(env))));
                 }
             });
         }
         drop(to);
-        for o in done {
-            let Ok(o) = o else {
-                ok = false;
-                continue;
+        for (r, o) in done {
+            titled(r);
+            let o = match o {
+                Ok(o) => o,
+                Err(e) => {
+                    bad.push(format!("{} ({e})", r.name()));
+                    continue;
+                }
             };
             let out = String::from_utf8_lossy(&o.stdout);
             eprint!("{}", String::from_utf8_lossy(&o.stderr));
             print!("{out}");
-            ok &= o.status.success();
+            if !o.status.success() {
+                bad.push(r.name());
+            }
             said.push_str(&out);
         }
     });
-    (ok, said)
+    (bad, said)
+}
+
+/// `cmd`'s output, its `[TestUi]` lines (a test waits for its turn) shown
+/// as they come.
+fn output(mut cmd: Command) -> std::io::Result<Output> {
+    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let err = child.stderr.take().expect("piped");
+    let heard = std::thread::spawn(move || {
+        let mut kept = vec![];
+        let mut r = std::io::BufReader::new(err);
+        let mut line = vec![];
+        while r.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
+            match line.starts_with(b"[TestUi] ") {
+                true => eprint!("{}", String::from_utf8_lossy(&line)),
+                false => kept.extend_from_slice(&line),
+            }
+            line.clear();
+        }
+        kept
+    });
+    let o = child.wait_with_output()?;
+    Ok(Output { stderr: heard.join().unwrap_or_default(), ..o })
 }
 
 /// `cargo mutants`' arguments for the app's packages (pure).
@@ -283,20 +409,37 @@ pub fn run(
     env.extend(scheme.map(|s| ("AIO_TEST_VIDEO_SCHEME", s.to_string())));
     // Each target as `cargo test` runs it: its folder, its variables.
     let features = video.map_or(vec![], |_| vec!["--features".to_string(), format!("{aio}/video")]);
-    let runs = targets(&meta, &all, &has_docs).into_iter().map(|t| {
-        [args(&all, &aio, None, false), t, features.clone(), crate::dev::layout(), tail(filter, pass)].concat()
-    });
-    let runs: Vec<_> = runs.collect();
-    let at_once = jobs.map_or(1, |(n, _)| n.min(runs.len()));
-    if let Some((n, by)) = jobs.filter(|_| at_once > 1) {
+    let tail = tail(filter, pass);
+    let cargo = |t: Vec<String>| [args(&all, &aio, None, false), t, features.clone(), crate::dev::layout()].concat();
+    let by_cargo = |t: Vec<String>| Run {
+        title: String::new(),
+        argv: [vec!["cargo".into()], cargo(t), tail.clone()].concat(),
+        dir: std::env::current_dir().unwrap_or_default(),
+        env: vec![],
+    };
+    let (docs, bins): (Vec<_>, Vec<_>) =
+        targets(&meta, &all, &has_docs).into_iter().partition(|t| t.iter().any(|f| f == "--doc"));
+    let found = if bins.is_empty() { Some(vec![]) } else { collect(&cargo(bins.concat()), &tail)? };
+    let found = found.unwrap_or_else(|| bins.into_iter().map(by_cargo).collect());
+    let runs: Vec<Run> = found.into_iter().chain(docs.into_iter().map(by_cargo)).collect();
+    let watched = video.is_some() || pass.contains(&"--nocapture") || pass.contains(&"--show-output");
+    let at_once = jobs.map_or_else(
+        || {
+            let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
+            if runs.len() > 1 { at_once(runs.len(), aio::testing::free_cpus(), cpus, watched) } else { 1 }
+        },
+        |(n, _)| n.min(runs.len()),
+    );
+    if at_once > 1 {
+        let by = jobs.map_or("--jobs 1: one by one".into(), |(n, by)| format!("{by} {n}"));
         eprintln!(
-            "ax test: {} test targets, {at_once} at a time ({by} {n}): each one's output shows when it ends",
+            "ax test: {} test targets, {at_once} at a time ({by}): each one's output shows when it ends",
             runs.len()
         );
     }
-    let (ok, out) = side_by_side(runs, at_once, &env);
-    match (ok, ran(&out)) {
-        (false, _) => Err(format!("{name}: tests failed")),
+    let (bad, out) = side_by_side(&runs, at_once, &env);
+    match (bad.is_empty(), ran(&out)) {
+        (false, _) => Err(format!("{name}: tests failed: {}", bad.join(", "))),
         (true, 0) if pass.contains(&"--list") => Ok(format!("{name}: listed")),
         (true, 0) => Err(match filter {
             Some(f) => format!("{name}: no test matches `{f}` (in {})", all.join(", ")),
@@ -363,6 +506,56 @@ mod tests {
         // A library whose source has no doc test: rustdoc isn't run for nothing.
         let got = targets(&meta, &["notes".into()], &|lib| lib != Path::new("/w/notes/src/lib.rs"));
         assert_eq!(got, [vec!["--lib"], vec!["--test", "ui"]]);
+    }
+
+    #[test]
+    fn a_binary_cargo_would_run_is_run_as_it_would() {
+        let run = json!({ "argv": ["/t/notes-1", "adds", "--list"], "dir": "/w/notes", "env": [["CARGO_PKG_NAME", "notes"]] });
+        let noted = format!("{NOTED}{run}\n{NOTED}{run}\nother\n");
+        let said = "    Finished `test` profile\n     Running unittests src/lib.rs (/t/notes-1)\n";
+        let got = noted_runs(&noted, said);
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0].title, "     Running unittests src/lib.rs (/t/notes-1)");
+        assert_eq!((&got[0].argv[..], got[1].title.as_str()), (&["/t/notes-1".to_string(), "adds".into()][..], ""));
+        assert_eq!(got[0].env, [("CARGO_PKG_NAME".to_string(), "notes".to_string())]);
+    }
+
+    #[test]
+    fn binaries_run_side_by_side_where_cpus_are_free_unless_the_output_is_watched() {
+        assert_eq!(at_once(14, 8, 8, false), 4);
+        assert_eq!(at_once(2, 32, 32, false), 2, "no more than there are");
+        assert_eq!(at_once(14, 1, 8, false), 2, "a busy machine");
+        assert_eq!(at_once(14, 1, 2, false), 1);
+        assert_eq!(at_once(14, 32, 32, true), 1, "a video, --nocapture: as it comes");
+    }
+
+    /// Really side by side: each of two waits for what the other does. And
+    /// each runs in its folder with its variables, a failure told and counted.
+    #[cfg(unix)]
+    #[test]
+    fn runs_side_by_side_meet_and_one_that_fails_fails_all() {
+        let d = tempfile::tempdir().unwrap();
+        let sh = |script: &str| Run {
+            title: String::new(),
+            argv: ["sh", "-c", script].map(String::from).to_vec(),
+            dir: d.path().into(),
+            env: vec![("WHO".into(), "cargo's".into())],
+        };
+        let meet = |mine: &str, other: &str| {
+            sh(&format!(
+                "touch {mine}; n=0; until [ -e {other} ]; do n=$((n+1)); [ $n -gt 600 ] && exit 1; sleep 0.05; done; echo $WHO $EXTRA"
+            ))
+        };
+        let env = [("EXTRA", "ax's".to_string())];
+        let (bad, said) = side_by_side(&[meet("a", "b"), meet("b", "a")], 2, &env);
+        assert!(bad.is_empty(), "they never met");
+        assert_eq!(said, "cargo's ax's\ncargo's ax's\n");
+        for jobs in [1, 2] {
+            let one = Run { title: "     Running tests/one.rs (/t/one-1)".into(), ..sh("echo one; exit 3") };
+            let (bad, said) = side_by_side(&[one, sh("echo two")], jobs, &[]);
+            assert_eq!(bad, ["tests/one.rs"]);
+            assert!(said.contains("one") && said.contains("two"), "{jobs}: the rest still run");
+        }
     }
 
     #[test]

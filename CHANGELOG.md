@@ -41,6 +41,7 @@ version may break things.
   leak sanitizers): effects still running, tasks spawned in a `TestCells`
   or `TestUi`, and on Linux the child processes its thread started.
   `AIO_TEST_LEAKS=fail` fails such a test.
+- `ax test` names the test targets that failed in its last line.
 - docs: a stream into an island, an island's state and methods, wasm and
   binary assets fetched from the app's own origin
   ([islands](docs/ui/islands.md)); a second device in one test, reading
@@ -77,6 +78,11 @@ version may break things.
 
 ### Changed
 
+- `ax test` runs an app's test binaries side by side while CPUs are free
+  (it ran them one by one), and `--jobs n` really does: cargo's lock on the
+  build folder had kept them in turn. An app of 14 test targets: 12 s one
+  by one, 3.5 s four at a time, on 8 busy cores. Tests of two files that
+  share a port or a file need their own, or `ax test <app> --jobs 1`.
 - A keyed row whose item changed is still made anew, but its new view
   now takes the old row's place in the page node by node, as a component
   drawn again with new props does: the field a person types in, the row
