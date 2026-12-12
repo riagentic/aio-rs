@@ -1001,10 +1001,11 @@ async fn the_pages_zoom_scales_the_page_and_is_told_to_be_saved() {
     _ = sh.child.kill().await;
 }
 
-/// Ctrl with the wheel zooms the page but over an element that hears
+/// A key `ax trigger` sends reaches the window's own keys as a keyboard's
+/// does, Ctrl with the wheel zooms the page but over an element that hears
 /// the wheel, and a right click a view hears brings no second menu.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_windows_wheel_and_right_click_leave_an_element_its_own() {
+async fn the_windows_keys_wheel_and_right_click_leave_an_element_its_own() {
     let _turn = crate::WINDOW_TURN.lock().await;
     if !runtime::exe(&runtime::dir()).exists() {
         return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
@@ -1018,6 +1019,12 @@ async fn the_windows_wheel_and_right_click_leave_an_element_its_own() {
     };
     let (mut sh, _d) = open(&Window::default(), page).await;
     sh.until("document.getElementById('own') !== null").await;
+    for (k, pct) in [("=", 110), ("+", 125), ("-", 110), ("0", 100)] {
+        let p = json!({ "type": "rawKeyDown", "key": k, "modifiers": 2 });
+        let v = sh.ask(json!({ "t": "cdp", "method": "Input.dispatchKeyEvent", "params": p }), "cdp").await;
+        assert!(v["error"].is_null(), "{v}");
+        sh.until(&format!("Math.round(devicePixelRatio * 100) === {pct}")).await;
+    }
     // A wheel DevTools sends never zooms: whether the page lets the window have it.
     for e in ["new WheelEvent('wheel', { ctrlKey: true, ", "new MouseEvent('contextmenu', { "] {
         let taken = format!(

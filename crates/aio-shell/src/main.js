@@ -650,6 +650,7 @@ app.whenReady().then(() => {
   let held = false
   let zoom = 100
   let setZoom = () => {}
+  let windowKey = () => false
   // Text whole: a character the socket splits in two waits for its rest.
   ctl.setEncoding('utf8')
   ctl.on('data', lines(line))
@@ -913,6 +914,9 @@ app.whenReady().then(() => {
       dbg.removeAllListeners('message')
       dbg.on('message', (_e, method, params) => tell({ t: 'cdp-event', method, params }))
     }
+    // A key sent this way (`ax trigger`) comes past 'before-input-event':
+    // the window's own keys take it here, as they take a keyboard's.
+    if (m.method === 'Input.dispatchKeyEvent' && windowKey(G.keyInput(m.params))) return answer({ result: {} })
     dbg.sendCommand(m.method, m.params).then((result) => answer({ result }), (e) => answer({ error: e.message }))
   }
   function undevtools() {
@@ -1290,16 +1294,17 @@ app.whenReady().then(() => {
     })
     // The window's own keys (guest.js shortcut).
     const dev = arg('dev') === '1'
-    w.webContents.on('before-input-event', (e, i) => {
+    windowKey = (i) => {
       const k = G.shortcut(i, SHELL.keys, dev, SHELL.devtools || arg('devtools') === '1', SHELL.zoom)
-      if (!k) return
-      e.preventDefault()
+      if (!k) return false
       if (k.startsWith('zoom-')) setZoom(G.zoom(zoom, k === 'zoom-in' ? 1 : k === 'zoom-out' ? -1 : 0))
       if (k === 'reload') reload(true)
       if (k === 'print') line('print')
       if (k === 'devtools') w.webContents.toggleDevTools()
       if (k === 'clear') w.webContents.session.clearCache().then(() => w.webContents.session.clearStorageData()).then(() => reload(true))
-    })
+      return true
+    }
+    w.webContents.on('before-input-event', (e, i) => { if (windowKey(i)) e.preventDefault() })
     // Ctrl with the wheel zooms too (Chromium asks; the shell decides).
     w.webContents.on('zoom-changed', (_e, dir) => { if (SHELL.zoom) setZoom(G.zoom(zoom, dir === 'in' ? 1 : -1)) })
     // The default right-click menu (guest.js contextMenu), unless the app

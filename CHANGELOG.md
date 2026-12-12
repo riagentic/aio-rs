@@ -375,6 +375,9 @@ version may break things.
   waits for itself for good where one page at a time is allowed.
 - Windows: the first start after an update ran the app as `\\?\C:\…`, so
   its own path (its login entry, what it starts) read that way.
+- `ax trigger <app> window press ctrl+r` (and the window's other keys: zoom,
+  print, DevTools) did nothing: a key sent to the page passed the window's
+  own keys by. They take it now, as a keyboard's.
 - `ax snapshot <app>` (and `ax state <app>` with no cell) left out a cell
   with nothing in the store: one changed a moment ago, or one that is
   never saved. And `ax state notes` in the folder of `notes` was read as

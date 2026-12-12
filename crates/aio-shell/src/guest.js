@@ -87,6 +87,12 @@ exports.shortcut = (input, keys, dev, devtools, zoom) => {
   return null
 }
 
+// A DevTools `Input.dispatchKeyEvent` as the input `shortcut` reads.
+exports.keyInput = (p) => ({
+  type: p.type === 'keyUp' ? 'keyUp' : p.type === 'char' ? 'char' : 'keyDown', key: p.key,
+  alt: !!(p.modifiers & 1), control: !!(p.modifiers & 2), meta: !!(p.modifiers & 4), shift: !!(p.modifiers & 8),
+})
+
 // The page's zoom after a step (`dir`: 1 in, -1 out, 0 back to 100), in
 // percent, along a browser's steps; one off them moves to the next.
 const ZOOMS = [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300]
