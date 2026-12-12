@@ -435,6 +435,7 @@ fn start(page: String) -> Result<Browser, String> {
         return Err("[TestUi] the browser's pipes".into());
     };
     record(&dir, child.id());
+    super::leaks::ours(child.id());
     let child = Arc::new(Mutex::new(child));
     let tail: Arc<Mutex<VecDeque<String>>> = Arc::default();
     let t = tail.clone();
@@ -667,6 +668,7 @@ mod warm {
         let spawned = crate::process::spawn_detached(&mut cmd, None, None);
         let mut child = spawned.map_err(|e| format!("{} did not start: {e}", exe.display()))?;
         record(&folder, child.id());
+        super::super::leaks::ours(child.id());
         let until = std::time::Instant::now() + super::wait();
         loop {
             if let Ok(b) = greeted() {

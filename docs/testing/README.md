@@ -102,6 +102,28 @@ cargo test -p notes --lib          # plain cargo works too
   (the template's shape), cross-cell and server tests in `tests/*.rs`.
   `cargo test --lib` is the fast loop; the whole run is the gate.
 
+## What a test leaves running
+
+A test that ends while something it started still runs is named on
+stderr (aio's leak sanitizers):
+
+```text
+[aio test] tests::loads left running: effect Feed.fetch, a task (tokio::spawn),
+process `sleep 600` (pid 4242). End what a test starts (…)
+```
+
+- What is seen: an effect still running and a task an effect or a view
+  spawned (`tokio::spawn`), as the `TestCells` or `TestUi` goes; a child
+  process the test's thread started, as the test ends (Linux). What a
+  cell owns (`own`) ends with it, a child killed but not waited for is
+  no leak, and a test that failed is told nothing more.
+- What isn't: threads, open files and sockets, and processes a thread of
+  the test's own started. Nothing says which of the tests running side by
+  side they are of.
+- `AIO_TEST_LEAKS=fail` fails such a test, for a CI run: there a child
+  process must have ended as the test's last `TestCells` or `TestUi` goes,
+  so declare its guard after the harness, or before it starts it.
+
 ## Cells
 
 ```rust

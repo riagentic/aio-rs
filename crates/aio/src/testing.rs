@@ -9,6 +9,7 @@
 mod browser;
 #[cfg(feature = "kit")]
 mod electron;
+mod leaks;
 #[cfg(server)]
 mod sim;
 #[cfg(feature = "kit")]
@@ -376,6 +377,8 @@ pub struct TestCells {
     epoch: (tokio::time::Instant, i64),
     /// Effects' timers on the wall clock ([`TestCells::real_time`]).
     real: bool,
+    /// The tasks `start` made (the cells' schedulers), no leak of the test's.
+    schedulers: usize,
     /// Its own world: no test reaches the user's data (`paths::sandbox`).
     _sandbox: crate::paths::Sandbox,
 }
@@ -401,6 +404,7 @@ impl TestCells {
     }
 
     fn on(real: bool) -> Self {
+        leaks::enter();
         let rt =
             tokio::runtime::Builder::new_current_thread().enable_all().start_paused(!real).build().expect("runtime");
         let start = rt.block_on(async { tokio::time::Instant::now() });
@@ -413,6 +417,7 @@ impl TestCells {
             clock,
             epoch: (start, at),
             real,
+            schedulers: 0,
             _sandbox: crate::paths::sandbox().expect("a test sandbox"),
         }
     }
@@ -442,7 +447,10 @@ impl TestCells {
     /// scheduler, on this clock.
     pub fn start(&mut self, cells: Cells) -> Result<Cells, Error> {
         let _in = self.rt.enter();
-        cells.start()
+        let before = self.rt.metrics().num_alive_tasks();
+        let started = cells.start();
+        self.schedulers += self.rt.metrics().num_alive_tasks().saturating_sub(before);
+        started
     }
 
     /// Take the failures of the cells' schedules and effects so far
@@ -1419,6 +1427,14 @@ impl Drop for TestCells {
     fn drop(&mut self) {
         let mut failed = self.failures();
         failed.extend(crate::perf::watched(true));
+        if std::thread::panicking() {
+            return leaks::leave(vec![]);
+        }
+        let effects: Vec<String> = self.cells.iter().flat_map(|c| c.running()).collect();
+        // What a cell owns (`own`) ends with it.
+        self.cells.clear();
+        let left = leaks::tasks(&self.rt, self.schedulers + effects.len());
+        leaks::leave(effects.into_iter().map(|e| format!("effect {e}")).chain(left).collect());
         if !failed.is_empty() && !std::thread::panicking() {
             panic!("failed and never looked at (take them with `failures`): {}", failed.join("; "));
         }

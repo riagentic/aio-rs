@@ -37,6 +37,10 @@ version may break things.
   checking anything: asserts only in a loop that may run zero times
   (`empty-loop`), only that something isn't empty (`nonempty-only`), and
   an error swallowed around the only assert (`swallowed-error`).
+- A test that leaves something running is told what, as it ends (aio's
+  leak sanitizers): effects still running, tasks spawned in a `TestCells`
+  or `TestUi`, and on Linux the child processes its thread started.
+  `AIO_TEST_LEAKS=fail` fails such a test.
 - docs: a stream into an island, an island's state and methods, wasm and
   binary assets fetched from the app's own origin
   ([islands](docs/ui/islands.md)); a second device in one test, reading

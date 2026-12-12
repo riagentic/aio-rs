@@ -157,6 +157,7 @@ impl Mount {
     #[track_caller]
     fn mount(mut self, app: std::rc::Rc<dyn Fn() -> View>) -> TestUi {
         let sandbox = crate::paths::sandbox().expect("a test sandbox");
+        super::leaks::enter();
         if let Some(p) = self.saved.as_mut().filter(|p| p.as_os_str().is_empty()) {
             let dir = sandbox.root().join(format!("ui-{}", crate::uuid_v4().simple()));
             std::fs::create_dir_all(&dir).expect("the test's store folder");
@@ -534,6 +535,7 @@ impl Drop for TestUi {
             _ => UNSEEN.with_borrow_mut(|u| u.as_mut().map(std::mem::take).unwrap_or_default()),
         };
         let unseen = [mine, wire_refusals(), self.offline(), self.thrown()].concat();
+        super::leaks::leave(super::leaks::tasks(&self.rt, 0).into_iter().collect());
         if !unseen.is_empty() && !std::thread::panicking() {
             panic!("refused and never looked at (take them with `failures`): {}", unseen.join("; "));
         }
@@ -696,6 +698,8 @@ impl TestUi {
         let Some(Again { mount, app }) = self.again.take() else {
             panic!("restart starts the app again from its saved cells: mount it with Mount::default().saved()")
         };
+        // One test still: what it left is told at its end, not here.
+        super::leaks::enter();
         // The world (its store) outlives the app between the two.
         let world = crate::paths::sandbox().expect("a test sandbox");
         let open = SAVED.take().map(|(_, open)| open).unwrap_or_default();
@@ -710,6 +714,7 @@ impl TestUi {
         drop(open);
         let ui = mount.mount(app);
         drop(world);
+        super::leaks::leave(vec![]);
         ui
     }
 

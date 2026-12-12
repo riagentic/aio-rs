@@ -624,6 +624,7 @@ row is missing; what aio still has is [above](#what-aio-has-that-aio-rs-doesnt).
 | Page fetch stubs | `testUI({ fetch })` | `Mount::fetch(host, answer)` | ✅ |
 | Boot smoke in a test | `smoke()` | `testing::smoke(bundle)`, `ax smoke` (also a `.deb`'s menu entry, page errors) | ✅ |
 | Proving the tests | `check:mutations`, `check:vacuous` | `scripts/mutants` (source and a built `.deb`), `ax lint` (no-assertions, self-comparison, empty-loop, nonempty-only, swallowed-error) | ✅ |
+| Leaks of a test | Deno's sanitizers: timers, files, sockets and processes, per test, on in the repo's own gate | effects, tasks and (Linux) child processes named as the test ends, with no setting; `AIO_TEST_LEAKS=fail`; files, sockets and threads not seen | 🔄 |
 | Browser tests | `testBrowser` | `TestBrowser` | ✅ |
 | Lint | `aiol`, perf hints, `[fixable]` marks | the compiler + `ax lint`: a `perf` warning for blocking I/O in async code, `[fixable: --safe-fix]` / `[fixable: --fix]` per finding | ✅ |
 | One-command check | `deno task check`, `deno task test` | `ax check <app>` (fmt, lint, tests; `--release`: size and smoke too) | ✅ |
