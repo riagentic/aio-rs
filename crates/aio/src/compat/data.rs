@@ -880,17 +880,85 @@ pub(crate) fn method_of(k: &crate::kind::Kind, cell: &str, method: &str) -> Opti
     })
 }
 
-/// aio's journal lines that carry no change to a cell (`journal.ts`).
-const JOURNAL_NO_OPS: [&str; 2] = ["__aioSyncIntent", "__aioSyncApplied"];
-
 /// One aio journal entry past the store's watermark, as aio-rs replays it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Journaled {
     /// `<cell>:<method>`: the call, its arguments, who made it, when.
     Call { seq: i64, method: String, args: Value, by: crate::By, at: i64 },
+    /// aio's time travel (or a cell's reaction): the saved fields it left the
+    /// cell with, by field as the cell's state holds them.
+    State { seq: i64, saved: Map<String, Value>, at: i64 },
+    /// A call this build can't run: set aside in the cell's log, said.
+    Aside { seq: i64, method: String, args: Value, by: crate::By, at: i64, why: String },
     /// No change to replay: aio's own bookkeeping, a call on a cell that saves
-    /// nothing, or a call whose arguments aio withheld (said).
+    /// nothing, or one the port's hook skips (said).
     Skip { seq: i64, why: Option<String> },
+}
+
+impl Journaled {
+    pub(crate) fn seq(&self) -> i64 {
+        match self {
+            Self::Call { seq, .. } | Self::State { seq, .. } | Self::Aside { seq, .. } | Self::Skip { seq, .. } => *seq,
+        }
+    }
+}
+
+/// A journal entry, and what of it is for other cells than the one asking.
+#[derive(Debug)]
+struct Line {
+    seq: i64,
+    line: Value,
+    rest: Option<Value>,
+}
+
+/// aio's journal past the store's watermark, as one cell replays it.
+#[derive(Debug, Default)]
+pub(crate) struct Tail {
+    /// The cell's entries, in order; empty: the tail is left to other cells.
+    pub(crate) items: Vec<Journaled>,
+    /// Calls of other cells in it: they wait in the store for their own.
+    pub(crate) others: Vec<String>,
+    /// Why none of the file's entries may run ([`journal_tail`]).
+    pub(crate) gap: Option<String>,
+    pub(crate) journal: PathBuf,
+    lines: Vec<Line>,
+    /// The store holds entries that wait ([`WAITS`]), or will.
+    waits: bool,
+    wm: i64,
+    /// The newest entry, or the last one the journal dropped.
+    pub(crate) last: i64,
+}
+
+/// How far the store's snapshot holds aio's journal once a commit is done:
+/// its watermark, and the entries below it that wait for their own cell.
+#[derive(Clone, Debug)]
+pub(crate) struct Folded {
+    wm: i64,
+    waits: Option<Value>,
+}
+
+impl Tail {
+    /// The store's place in the journal once the cell's entries up to `seq` ran.
+    pub(crate) fn folded(&self, seq: i64) -> Folded {
+        let wait = |l: &Line| match l.seq <= seq {
+            true => l.rest.clone(),
+            false => (l.seq <= self.wm).then(|| l.line.clone()),
+        };
+        Folded { wm: self.wm.max(seq), waits: self.waits.then(|| self.lines.iter().filter_map(wait).collect()) }
+    }
+
+    /// The journal as this boot read it, kept beside it: aio drops the
+    /// entries the watermark passed at its next save. Named as aio names its
+    /// own copy, so aio's cleaning of old journals reaches it. What to say.
+    pub(crate) fn keep(&self) -> String {
+        let mut to = self.journal.as_os_str().to_owned();
+        to.push(format!(".unreplayed-{}", self.last));
+        let to = PathBuf::from(to);
+        match if to.exists() { Ok(0) } else { std::fs::copy(&self.journal, &to) } {
+            Ok(_) => format!("a copy of the journal is kept as {}", to.display()),
+            Err(e) => format!("copying the journal to {} failed ({e})", to.display()),
+        }
+    }
 }
 
 /// What an app says of an aio journal call aio-rs can't run as it is named
@@ -903,7 +971,8 @@ pub enum Replay {
     /// Nothing to run (its change is the port's no more, or comes back
     /// another way): skipped, the reason said at boot.
     Skip(String),
-    /// Refused as without a hook: the boot asks for the aio app first.
+    /// Not run, as without a hook: the call is set aside in the cell's log
+    /// ([`crate::PARKED`]), said at boot; another cell's is left to it.
     Refuse,
 }
 
@@ -913,11 +982,11 @@ static HOOK: std::sync::RwLock<Option<Hook>> = std::sync::RwLock::new(None);
 
 /// How this port replays an aio crash journal's call it can't run as named:
 /// `f(cell, method, args)`, asked once per such call when the store opens
-/// (set it in `main`, before the store opens). Without it such a call
-/// refuses the boot: start the aio app once and stop it. aio's journal
-/// holds its last debounce window (100 ms by default) of calls not yet in
-/// the snapshot; a [`Replay::Skip`]ped one is gone for aio too, once this
-/// store has written.
+/// (set it in `main`, before the store opens). Without it such a call is set
+/// aside in the cell's log ([`crate::PARKED`]) and the cell boots without what
+/// it did. aio's journal holds its last debounce window (100 ms by default)
+/// of calls not yet in the snapshot; a [`Replay::Skip`]ped one is gone for
+/// aio too, once this store has written.
 pub fn on_journal(f: impl Fn(&str, &str, &Value) -> Replay + Send + Sync + 'static) {
     *HOOK.write().unwrap_or_else(|e| e.into_inner()) = Some(std::sync::Arc::new(f));
 }
@@ -935,15 +1004,7 @@ pub fn replaying() -> Option<&'static str> {
 }
 
 /// The hook's answer for `cell:method` (None: no hook, or it refused).
-fn hooked(
-    k: &crate::kind::Kind,
-    own: bool,
-    seq: i64,
-    kind: &str,
-    cell: &str,
-    method: &str,
-    e: &Value,
-) -> Option<Result<Journaled, String>> {
+fn hooked(k: &crate::kind::Kind, own: bool, seq: i64, cell: &str, method: &str, e: &Value) -> Option<Journaled> {
     let hook = HOOK.read().unwrap_or_else(|e| e.into_inner()).clone()?;
     REPLAYING.set(Some(k.id));
     let answer = hook(cell, method, &args_of(e));
@@ -953,12 +1014,13 @@ fn hooked(
         // Another cell's call, as a method this cell lacks: that cell's.
         Replay::As(m, _) if !own && !k.methods.contains(&m.as_str()) => None,
         Replay::Skip(why) => {
-            Some(Ok(Journaled::Skip { seq, why: Some(format!("journal entry {seq} ({kind}): {why}")) }))
+            Some(Journaled::Skip { seq, why: Some(format!("journal entry {seq} ({cell}:{method}): {why}")) })
         }
         Replay::As(m, _) if !k.methods.contains(&m.as_str()) => {
-            Some(Err(format!("journal entry {seq} ({kind}): the port named `{m}`, no method of {}", k.id)))
+            let name = if cell == k.id { method.to_string() } else { format!("{cell}:{method}") };
+            Some(aside_of(seq, &name, e, format!("the port named `{m}` for it, no method of {}", k.id)))
         }
-        Replay::As(method, args) => Some(Ok(call_of(seq, method, args, e))),
+        Replay::As(method, args) => Some(call_of(seq, method, args, e)),
     }
 }
 
@@ -969,14 +1031,23 @@ fn args_of(e: &Value) -> Value {
     }
 }
 
+fn by_of(e: &Value) -> crate::By {
+    e["user"]["id"].as_str().map_or(crate::By::System, |u| crate::By::User(u.into()))
+}
+
 fn call_of(seq: i64, method: String, args: Value, e: &Value) -> Journaled {
-    Journaled::Call {
-        seq,
-        method,
-        args,
-        by: e["user"]["id"].as_str().map_or(crate::By::System, |u| crate::By::User(u.into())),
-        at: e["ts"].as_i64().unwrap_or(0),
-    }
+    Journaled::Call { seq, method, args, by: by_of(e), at: e["ts"].as_i64().unwrap_or(0) }
+}
+
+/// Entry `e` as one that can't run (`why`): its arguments, or what else it
+/// holds as the only one.
+fn aside_of(seq: i64, method: &str, e: &Value, why: String) -> Journaled {
+    let args = match &e["payload"] {
+        Value::Null => json!([]),
+        p if p["args"].is_array() => p["args"].clone(),
+        p => json!([p]),
+    };
+    Journaled::Aside { seq, method: method.into(), args, by: by_of(e), at: e["ts"].as_i64().unwrap_or(0), why }
 }
 
 /// The cells whose version stamp on journal entry `e` (`"v": {cell: n}`)
@@ -1011,18 +1082,124 @@ pub(crate) fn journal_of(store: &Path) -> PathBuf {
     }
 }
 
+/// The field of cell `k`'s state that aio cell `cell`'s slice is: `None` the
+/// whole state, outer `None` no cell of `k`'s.
+fn field_of(k: &crate::kind::Kind, cell: &str) -> Option<Option<&'static str>> {
+    match k.aio_cells.iter().find(|s| s.cell == cell) {
+        Some(s) => Some(Some(s.field)),
+        None => (cell == k.id).then_some(None),
+    }
+}
+
+/// A time-travel (or reaction) line for cell `k`: the saved fields it holds
+/// of `k`'s slices, and the line without them, for the other cells it names.
+fn jumped(k: &crate::kind::Kind, seq: i64, e: &Value) -> (Option<Journaled>, Option<Value>) {
+    let (mut mine, mut held, mut others) = (Map::new(), false, false);
+    let (mut rest, mut deltas) = (e.clone(), false);
+    for part in ["cells", "keyframes", "deltas"] {
+        let Some(cells) = rest["payload"].get_mut(part).and_then(Value::as_object_mut) else { continue };
+        held |= !cells.is_empty();
+        cells.retain(|cell, fields| {
+            let Some(field) = field_of(k, cell) else {
+                others = true;
+                return true;
+            };
+            match (part, field) {
+                ("deltas", _) => deltas = true,
+                (_, Some(field)) => _ = mine.insert(field.into(), fields.take()),
+                (_, None) => mine.extend(fields.as_object_mut().map(std::mem::take).unwrap_or_default()),
+            }
+            false
+        });
+    }
+    let kind = e["type"].as_str().unwrap_or_default();
+    let aside = |why: String| Some(aside_of(seq, kind, e, why));
+    let stale = stale(k, e);
+    let own = match () {
+        _ if !held => aside("it carries no state".into()),
+        _ if deltas => aside("it carries only what changed since an entry before it".into()),
+        _ if mine.is_empty() => None,
+        _ if !stale.is_empty() => aside(format!("it was written at another version ({})", stale.join(", "))),
+        _ => Some(Journaled::State { seq, saved: mine, at: e["ts"].as_i64().unwrap_or(0) }),
+    };
+    (own, others.then_some(rest))
+}
+
+/// Journal entry `e` for cell `k` (pure but for the port's hook): what it
+/// does here, and what of it is for other cells. An entry of no cell at all
+/// is the first asker's.
+fn entry(k: &crate::kind::Kind, seq: i64, e: &Value, retired: i64) -> (Option<Journaled>, Option<Value>) {
+    let kind = e["type"].as_str().unwrap_or_default();
+    let nothing = || (Some(Journaled::Skip { seq, why: None }), None);
+    // A call on a cell that saves nothing (aio's `unstored`), any cell's: no
+    // stored state to replay. An older aio's line below the marker of a boot
+    // that recovered it (`__aioLegacyRecovered`): what it did is in later ones.
+    if e["unstored"] == true || (e["fmt"].is_null() && seq < retired) {
+        return nothing();
+    }
+    let Some((cell, m)) = kind.split_once(':') else {
+        // aio's bookkeeping: a no-op to every build of aio's, too.
+        return match kind.starts_with("__") {
+            true => nothing(),
+            false => (Some(aside_of(seq, kind, e, "it is no cell's call".into())), None),
+        };
+    };
+    if kind == TIME_TRAVEL {
+        return jumped(k, seq, e);
+    }
+    if cell == "aio" {
+        return (Some(aside_of(seq, kind, e, "it is aio's own, no cell's call".into())), None);
+    }
+    if field_of(k, cell).is_none() {
+        // Another cell's call: the port's hook may own it (a cell it folded in).
+        return match hooked(k, false, seq, cell, m, e) {
+            Some(j) => (Some(j), None),
+            None => (None, Some(e.clone())),
+        };
+    }
+    let (stale, name) = (stale(k, e), if cell == k.id { m } else { kind });
+    let own = match method_of(k, cell, m) {
+        _ if e["redacted"] == true => {
+            aside_of(seq, name, e, "aio withheld its arguments (redactActions), so it can't run again".into())
+        }
+        _ if !stale.is_empty() => aside_of(
+            seq,
+            name,
+            e,
+            format!(
+                "it ran at another version ({}): its method's old code on the old shape, so it can't run again",
+                stale.join(", ")
+            ),
+        ),
+        None => aside_of(seq, name, e, "it is aio's own, no method".into()),
+        Some(method) if !k.methods.contains(&method.as_str()) => {
+            let why = format!("{} has no method `{method}` to run it again", k.id);
+            hooked(k, true, seq, cell, m, e).unwrap_or_else(|| aside_of(seq, name, e, why))
+        }
+        Some(method) => call_of(seq, method, args_of(e), e),
+    };
+    (Some(own), None)
+}
+
+/// aio's journal line of a time-travel jump, or of a cell's reaction: the
+/// saved fields of every cell it changed.
+const TIME_TRAVEL: &str = "aio:__timeTravel";
+
 /// What `journal` (aio's `journal.ts`, one JSON entry a line; see
-/// [`journal_of`]) holds past `wm` (the store's `__journal_wm`) for cell type
-/// `T`, in order; empty when it holds nothing of `T`'s cells. Refused when
-/// aio-rs can't replay it as aio would: a store older than what the journal
-/// already dropped (`<journal>.base`), an entry that isn't a plain call (a
-/// time-travel or write-set line, an action without a cell), or a tail mixing
-/// `T`'s calls with another cell's (only aio could then move the watermark).
-/// A torn line (a crash mid-append) is skipped, as aio does.
-pub(crate) fn journal_tail(k: &crate::kind::Kind, journal: &Path, wm: i64) -> Result<Vec<Journaled>, String> {
-    let text = match std::fs::read_to_string(journal) {
+/// [`journal_of`]) holds past `kv`'s watermark for cell `k`, in order, with
+/// the entries that wait in the store for it; empty when neither holds
+/// anything of `k`'s. An entry that can't run again is an
+/// [`Journaled::Aside`], as aio skips it; other cells' entries wait for
+/// their own cells' stores once `k`'s ran. A store older than what the
+/// journal already dropped (`<journal>.base`) runs none of it, as in aio: a
+/// call would run on a state it never ran on. A torn line (a crash
+/// mid-append) is skipped, as aio does.
+pub(crate) fn journal_tail(k: &crate::kind::Kind, db: &Connection, kv: &Kv, journal: PathBuf) -> Result<Tail, String> {
+    let wm = kv.journal_wm(db)?;
+    let waiting = kv.journal_waits(db)?;
+    let text = match std::fs::read(&journal) {
         Ok(t) => t,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => vec![],
         Err(e) => return Err(format!("{}: {e}", journal.display())),
     };
     let beside = |ext: &str| {
@@ -1036,16 +1213,12 @@ pub(crate) fn journal_tail(k: &crate::kind::Kind, journal: &Path, wm: i64) -> Re
         .ok()
         .and_then(|t| t.trim().parse::<i64>().ok())
         .map_or(wm, |f| f.max(wm));
-    if let Ok(b) = std::fs::read(beside(".base"))
-        && let Some(dropped) = serde_json::from_slice::<Value>(&b).ok().and_then(|v| v["wm"].as_i64())
-        && dropped > wm
-    {
-        return Err(format!(
-            "its journal dropped calls up to {dropped} but the store holds only up to {wm} (the store was put back to an older copy)"
-        ));
-    }
-    let mut lines = vec![];
-    for (i, line) in text.lines().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
+    let dropped = std::fs::read(beside(".base"))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok()?["wm"].as_i64())
+        .filter(|dropped| *dropped > wm);
+    let mut lines = waiting.clone();
+    for (i, line) in String::from_utf8_lossy(&text).lines().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
         match serde_json::from_str::<Value>(line) {
             Ok(e) if e["type"] == "__aioBatch" => lines.extend(e["entries"].as_array().cloned().unwrap_or_default()),
             Ok(e) => lines.push(e),
@@ -1056,73 +1229,38 @@ pub(crate) fn journal_tail(k: &crate::kind::Kind, journal: &Path, wm: i64) -> Re
             ),
         }
     }
-    let (mut ours, mut others) = (vec![], vec![]);
-    for e in lines {
-        let Some(seq) = e["seq"].as_i64().filter(|s| *s > wm) else { continue };
-        let kind = e["type"].as_str().unwrap_or_default();
-        let Some((cell, m)) = kind.split_once(':') else {
-            match JOURNAL_NO_OPS.contains(&kind) {
-                true => ours.push(Journaled::Skip { seq, why: None }),
-                false => return Err(format!("journal entry {seq} ({kind}) is no call aio-rs can replay")),
-            }
-            continue;
-        };
-        // A call on a cell that saves nothing (aio's `unstored`), any cell's:
-        // no stored state to replay, never another cell's data to wait for.
-        if e["unstored"] == true {
-            ours.push(Journaled::Skip { seq, why: None });
-            continue;
+    let seq_of = |e: &Value| e["seq"].as_i64();
+    let last = lines.iter().filter_map(seq_of).chain(dropped).max().unwrap_or(0);
+    let retired = lines.iter().filter(|e| e["type"] == "__aioLegacyRecovered").filter_map(seq_of).max().unwrap_or(0);
+    let mut tail = Tail { journal, wm, last, waits: !waiting.is_empty(), ..Tail::default() };
+    for (i, line) in lines.into_iter().enumerate() {
+        let waited = i < waiting.len();
+        let Some(seq) = seq_of(&line).filter(|s| waited || (*s > wm && dropped.is_none())) else { continue };
+        let (own, rest) = entry(k, seq, &line, retired);
+        if let Some(e) = rest.as_ref().filter(|_| !waited) {
+            tail.others.push(e["type"].as_str().unwrap_or_default().into());
         }
-        let Some(method) = method_of(k, cell, m) else {
-            match m.starts_with("__") && (cell == k.id || k.aio_cells.iter().any(|s| s.cell == cell)) || cell == "aio" {
-                true => {
-                    return Err(format!("journal entry {seq} ({kind}) carries state, not a call aio-rs can replay"));
-                }
-                // Another cell's call: the port's hook may own it (a cell it folded in).
-                false => match hooked(k, false, seq, kind, cell, m, &e) {
-                    Some(j) => ours.push(j?),
-                    None => others.push(kind.to_string()),
-                },
-            }
-            continue;
-        };
-        let stale = stale(k, &e);
-        let j = match e["redacted"] == true {
-            true => Journaled::Skip {
-                seq,
-                why: Some(format!(
-                    "journal entry {seq} ({kind}): aio withheld its arguments (redactActions), so it can't run again: skipped, as aio does"
-                )),
-            },
-            false if !stale.is_empty() => Journaled::Skip {
-                seq,
-                why: Some(format!(
-                    "journal entry {seq} ({kind}) ran at another version ({}): its method's old code on the old shape, so it can't run again: skipped, as aio does",
-                    stale.join(", ")
-                )),
-            },
-            // Refused here, before anything is written: a write would tell aio
-            // the store moved past its journal, and aio would then drop it.
-            false if !k.methods.contains(&method.as_str()) => match hooked(k, true, seq, kind, cell, m, &e) {
-                Some(j) => j?,
-                None => {
-                    return Err(format!(
-                        "journal entry {seq} ({kind}) has no method `{method}` of {} to run it again",
-                        k.id
-                    ));
-                }
-            },
-            false => call_of(seq, method, args_of(&e), &e),
-        };
-        ours.push(j);
+        tail.items.extend(own);
+        tail.lines.push(Line { seq, line, rest });
     }
-    let calls = ours.iter().any(|j| matches!(j, Journaled::Call { .. }));
-    match (calls, others.first()) {
-        (true, Some(other)) => Err(format!("its journal holds calls of {} and of another cell ({other})", k.id)),
-        (false, _) => Ok(vec![]),
-        (true, None) => Ok(ours),
+    tail.items.sort_by_key(Journaled::seq);
+    tail.gap = dropped.map(|dropped| {
+        format!(
+            "the old aio app's journal dropped its calls up to {dropped}, but the store holds only those up to {wm} (it was put back to an older copy): running the later ones would make a state that never was, so none runs, as in aio"
+        )
+    });
+    // Nothing of this cell's: the tail is its own cells' to run.
+    if tail.gap.is_none() && tail.items.iter().all(|j| matches!(j, Journaled::Skip { why: None, .. })) {
+        return Ok(Tail::default());
     }
+    tail.waits |= !tail.others.is_empty();
+    Ok(tail)
 }
+
+/// The `aio_kv` row (`<app>:<this>`) of journal entries below the watermark
+/// that wait for the store of the cell they are of. aio reads its own names
+/// only, and leaves it.
+const WAITS: &str = "__journal_waits";
 
 impl Kv {
     /// aio's journal watermark (`<app>:__journal_wm`): the last journal
@@ -1131,10 +1269,25 @@ impl Kv {
         Ok(get(db, &format!("{}:__journal_wm", self.app))?.and_then(|v| v.as_i64()).unwrap_or(0))
     }
 
-    /// Move aio's journal watermark to `seq`, in `db`'s transaction (with the
-    /// snapshot that holds the entries up to it, as aio writes it).
-    pub(crate) fn set_journal_wm(&self, db: &Connection, seq: i64) -> Result<(), String> {
-        put(db, &format!("{}:__journal_wm", self.app), &json!(seq))
+    /// The journal entries that wait for their own cell's store ([`WAITS`]).
+    fn journal_waits(&self, db: &Connection) -> Result<Vec<Value>, String> {
+        let got = get(db, &format!("{}:{WAITS}", self.app))?;
+        Ok(got.and_then(|v| v.as_array().cloned()).unwrap_or_default())
+    }
+
+    /// Move aio's journal watermark as `to` says, in `db`'s transaction (with
+    /// the snapshot that holds the entries up to it, as aio writes it).
+    pub(crate) fn set_journal(&self, db: &Connection, to: &Folded) -> Result<(), String> {
+        put(db, &format!("{}:__journal_wm", self.app), &json!(to.wm))?;
+        to.waits.as_ref().map_or(Ok(()), |w| self.set_waits(db, w))
+    }
+
+    fn set_waits(&self, db: &Connection, waits: &Value) -> Result<(), String> {
+        let key = format!("{}:{WAITS}", self.app);
+        match waits.as_array().is_some_and(Vec::is_empty) {
+            true => db.execute("DELETE FROM aio_kv WHERE k = ?1", [key]).map(drop).map_err(|e| format!("storage: {e}")),
+            false => put(db, &key, waits),
+        }
     }
 
     /// Read only: app `app`'s snapshot layout, or what makes aio refuse the
@@ -1319,6 +1472,13 @@ impl Kv {
         gone.iter().for_each(|c| _ = versions.remove(*c));
         if versions.len() < n {
             put(db, &format!("{}:__versions", self.app), &Value::Object(versions))?;
+            was = true;
+        }
+        let waits = self.journal_waits(db)?;
+        let of = |e: &Value| gone.iter().any(|c| e["type"].as_str().is_some_and(|t| t.split(':').next() == Some(c)));
+        if waits.iter().any(of) {
+            let kept = waits.into_iter().filter(|e| !of(e)).collect();
+            self.set_waits(db, &kept)?;
             was = true;
         }
         Ok(was)

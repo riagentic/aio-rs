@@ -437,6 +437,14 @@ version may break things.
   builds alike. A `shared` cell keeps the quarantine. And a running app's
   cell is snapshotted once its calls pause for a second (longer for a big
   state), so a boot after a kill has next to nothing to replay.
+- A port boots whatever the old aio app's journal holds after a crash. A
+  call it can't run (no such method, refused by the new code, its arguments
+  withheld) is set aside as `$parked:<method>` like any logged call that no
+  longer applies, said once, and the journal is copied to
+  `<journal>.unreplayed-<n>`, as aio does; it refused the boot with "start
+  the aio app once". Time-travel entries are applied, calls of several
+  cells run each in its own cell's store, and `Replay::Refuse` in
+  `on_journal` now means "set aside".
 - The copies set aside beside a store no longer pile up: a boot keeps the
   newest three of each kind (`state.db.v<n>-<seq>.bak`, `.damaged-<ms>`,
   `.replaced-<ms>`), and a start that upgrades many cells makes one

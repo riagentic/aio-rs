@@ -447,31 +447,161 @@ fn a_journal_of_another_cells_calls_is_left_to_aio() {
     assert_eq!(kv(&db)[WM], json!(10), "the watermark is the inbox's to move");
 }
 
+/// `inbox` of a build after the aio app: `post` refuses what it took
+/// before, and aio's `archive` is gone.
+#[cell(persist, id = "inbox")]
+pub struct Picky {
+    posts: Vec<String>,
+}
+
+#[methods]
+impl Picky {
+    pub fn post(&mut self, t: String) -> Result {
+        if t.len() > 3 {
+            reject!("too long: {t}");
+        }
+        self.posts.push(t);
+        Ok(())
+    }
+}
+
+/// The journal copies beside the store at `db`.
+fn journal_copies(db: &Path) -> Vec<PathBuf> {
+    let all = std::fs::read_dir(db.parent().unwrap()).unwrap().map(|e| e.unwrap().path());
+    all.filter(|p| p.to_string_lossy().contains("journal.unreplayed-")).collect()
+}
+
 #[test]
-fn a_journal_aio_rs_cant_replay_refuses_the_boot_and_keeps_the_file() {
-    let line = |l: &str| format!("{l}\n");
-    for (tail, why) in [
-        (line(r#"{"seq":11,"type":"aio:__timeTravel","payload":{},"ts":1}"#), "carries state"),
-        (line(r#"{"seq":11,"type":"inbox:__setPosts","payload":{},"ts":1}"#), "carries state"),
-        (line(r#"{"seq":11,"type":"custom","payload":{},"ts":1}"#), "no call aio-rs can replay"),
-        (line(r#"{"seq":11,"type":"inbox:archive","payload":{"args":[]},"ts":1}"#), "no method `archive`"),
-        (
-            line(r#"{"seq":11,"type":"inbox:post","payload":{"args":["a"]},"ts":1}"#)
-                + &line(r#"{"seq":12,"type":"tally:onAdd","payload":{"args":[]},"ts":1}"#),
-            "and of another cell (tally:onAdd)",
-        ),
+fn a_journal_call_the_build_cant_run_is_set_aside_and_the_port_boots() {
+    let post = |seq: u32, t: &str| {
+        format!(r#"{{"seq":{seq},"type":"inbox:post","payload":{{"args":["{t}"]}},"user":{{"id":"ana"}},"ts":7}}"#)
+    };
+    for (line, method, args) in [
+        (r#"{"seq":11,"type":"inbox:__setPosts","payload":{"x":1},"ts":7}"#.into(), "__setPosts", json!([{ "x": 1 }])),
+        (r#"{"seq":11,"type":"custom","payload":{},"ts":7}"#.into(), "custom", json!([{}])),
+        (r#"{"seq":11,"type":"aio:other","payload":{"args":[1]},"ts":7}"#.into(), "aio:other", json!([1])),
+        (r#"{"seq":11,"type":"aio:__timeTravel","payload":{},"ts":7}"#.into(), "aio:__timeTravel", json!([{}])),
+        (r#"{"seq":11,"type":"inbox:archive","payload":{"args":[3]},"ts":7}"#.into(), "archive", json!([3])),
+        // A method the new code refuses, one whose arguments don't fit it.
+        (post(11, "a long one"), "post", json!(["a long one"])),
+        (r#"{"seq":11,"type":"inbox:post","payload":{"args":[{"t":1}]},"ts":7}"#.into(), "post", json!([{ "t": 1 }])),
     ] {
         let (_d, db) = crashed();
-        std::fs::write(db.with_file_name("journal"), tail).unwrap();
-        let before = dump(&db);
-        let e = Store::<Inbox>::open_aio(&db, APP).err().unwrap().0;
-        assert!(e.contains(why) && e.contains("start the aio app once"), "{e}");
-        assert_eq!(dump(&db), before);
+        let journal = format!("{line}\n{}\n", post(12, "ok"));
+        std::fs::write(db.with_file_name("journal"), &journal).unwrap();
+        let s = Store::<Picky>::open_aio(&db, APP).unwrap_or_else(|e| panic!("{method}: {e}"));
+        assert_eq!(s.state().posts.len(), 11, "{method}");
+        assert_eq!(s.state().posts[10], "ok", "the calls after it run");
+        let parked = s.parked().unwrap();
+        assert_eq!(parked.iter().map(|e| e.method.as_str()).collect::<Vec<_>>(), [format!("$parked:{method}")]);
+        assert_eq!((&parked[0].args, parked[0].at), (&args, 7));
+        assert_eq!(s.state_at(s.seq()).unwrap().posts.len(), 11, "a replay skips it");
+        drop(s);
+        // aio's next boot: its file reads, and it replays nothing twice.
+        assert_eq!(kv(&db)[WM], json!(12));
+        assert_eq!(aio_reads(&db, APP)["inbox"]["posts"].as_array().unwrap().len(), 11);
+        assert_eq!(std::fs::read_to_string(db.with_file_name("journal")).unwrap(), journal, "aio's file as it was");
+        let copies = journal_copies(&db);
+        assert_eq!(copies.len(), 1);
+        assert_eq!(std::fs::read_to_string(&copies[0]).unwrap(), journal);
+        // Once: the next boot finds it done.
+        let s = Store::<Picky>::open_aio(&db, APP).unwrap();
+        assert_eq!((s.state().posts.len(), s.parked().unwrap().len()), (11, 1));
+        drop(s);
+        assert_eq!(journal_copies(&db).len(), 1);
     }
-    // The store put back to before what the journal dropped: a gap only aio may judge.
+}
+
+#[test]
+fn a_kill_right_after_a_set_aside_call_replays_nothing_twice() {
+    let (_d, db) = crashed();
+    let lines = [
+        r#"{"seq":11,"type":"inbox:post","payload":{"args":["a"]},"ts":1}"#,
+        r#"{"seq":12,"type":"inbox:archive","payload":{"args":[]},"ts":1}"#,
+        r#"{"seq":13,"type":"inbox:post","payload":{"args":["b"]},"ts":1}"#,
+    ];
+    std::fs::write(db.with_file_name("journal"), lines.join("\n")).unwrap();
+    std::mem::forget(Store::<Inbox>::open_aio(&db, APP).unwrap());
+    let s = Store::<Inbox>::open_aio(&db, APP).unwrap();
+    assert_eq!(s.state().posts[10..], ["a", "b"]);
+    assert_eq!(s.parked().unwrap().len(), 1);
+}
+
+#[test]
+fn a_journal_of_two_cells_calls_runs_each_in_its_own_store_once() {
+    let lines = [
+        r#"{"seq":11,"type":"inbox:post","payload":{"args":["a"]},"ts":1}"#,
+        r#"{"seq":12,"type":"tally:onAdd","payload":{"args":[]},"ts":1}"#,
+        r#"{"seq":13,"type":"gone:set","payload":{"args":[1]},"ts":1}"#,
+        r#"{"seq":14,"type":"inbox:post","payload":{"args":["b"]},"ts":1}"#,
+        r#"{"seq":15,"type":"tally:on_add","payload":{"args":[]},"ts":1}"#,
+    ];
+    for inbox_first in [true, false] {
+        let (_d, db) = crashed();
+        std::fs::write(db.with_file_name("journal"), lines.join("\n")).unwrap();
+        let inbox = || {
+            let s = Store::<Inbox>::open_aio(&db, APP).unwrap();
+            assert_eq!(s.state().posts[10..], ["a", "b"]);
+        };
+        let tally = || {
+            let s = Store::<Tally>::open_aio(&db, APP).unwrap();
+            assert_eq!(s.state().n, 22, "on_add ran");
+            assert_eq!(s.parked().unwrap()[0].method, "$parked:onAdd", "aio's own name is no method here");
+        };
+        if inbox_first {
+            inbox()
+        } else {
+            tally()
+        }
+        if inbox_first {
+            tally()
+        } else {
+            inbox()
+        }
+        // Both again: nothing runs twice.
+        inbox();
+        tally();
+        assert_eq!(kv(&db)[WM], json!(15));
+        // The call of a cell this build hasn't waits for one that has it.
+        let waits = &kv(&db)["sync-listener-journal-probe:__journal_waits"];
+        assert_eq!(waits.as_array().unwrap().iter().map(|e| &e["seq"]).collect::<Vec<_>>(), [&json!(13)]);
+        assert_eq!(aio_reads(&db, APP)["tally"]["n"], json!(22));
+    }
+}
+
+#[test]
+fn aios_time_travel_in_its_journal_is_the_state_it_left() {
+    let lines = [
+        r#"{"seq":11,"type":"aio:__timeTravel","payload":{"cmd":"undo","cells":{"inbox":{"posts":["x"]},"tally":{"n":5}}},"ts":1}"#,
+        r#"{"seq":12,"type":"inbox:post","payload":{"args":["y"]},"ts":1}"#,
+    ];
+    let (_d, db) = crashed();
+    std::fs::write(db.with_file_name("journal"), lines.join("\n")).unwrap();
+    assert_eq!(Store::<Inbox>::open_aio(&db, APP).unwrap().state().posts, ["x", "y"]);
+    assert_eq!(Store::<Tally>::open_aio(&db, APP).unwrap().state().n, 5);
+    assert_eq!(Store::<Inbox>::open_aio(&db, APP).unwrap().state().posts, ["x", "y"]);
+    // One cell of many aio cells takes both at once.
+    let (_d, db) = crashed();
+    std::fs::write(db.with_file_name("journal"), lines.join("\n")).unwrap();
+    let s = Store::<Desk>::open_aio(&db, APP).unwrap();
+    assert_eq!((s.state().tally.n, s.state().inbox.posts.as_slice()), (5, &["x".to_string()][..]));
+    assert_eq!(s.parked().unwrap()[0].method, "$parked:inbox:post", "the desk has no such method");
+    drop(s);
+    assert!(!kv(&db).contains_key("sync-listener-journal-probe:__journal_waits"));
+}
+
+/// The store put back to before what the journal dropped: nothing of it runs
+/// (a call would run on a state it never ran on), as in aio.
+#[test]
+fn a_journal_across_a_gap_is_not_run_and_its_copy_kept() {
     let (_d, db) = crashed();
     std::fs::write(db.with_file_name("journal.base"), r#"{"wm":11,"cells":{}}"#).unwrap();
-    assert!(Store::<Inbox>::open_aio(&db, APP).err().unwrap().0.contains("put back to an older copy"));
+    let s = Store::<Inbox>::open_aio(&db, APP).unwrap();
+    assert_eq!(s.state().posts.len(), 10);
+    drop(s);
+    assert_eq!(kv(&db)[WM], json!(12), "past it for aio too");
+    assert_eq!(journal_copies(&db).len(), 1);
+    assert_eq!(Store::<Inbox>::open_aio(&db, APP).unwrap().state().posts.len(), 10);
 }
 
 #[test]
@@ -1769,16 +1899,15 @@ fn a_ports_hook_runs_renamed_calls_and_skips_what_it_folded() {
     drop(s);
     assert_eq!(kv(&db)[WM], json!(10));
     assert_eq!(Store::<Inbox>::open_aio(&db, APP).unwrap().state().posts.last().unwrap(), "renamed");
-    // A name the hook gives that the cell lacks refuses, the file kept.
+    // A name the hook gives that the cell lacks: the call is set aside.
     on_journal(|cell, method, _| match (cell, method) {
         ("inbox", "addPost") => Replay::As("nope".into(), json!([])),
         _ => Replay::Refuse,
     });
     let (_d, db) = crashed();
     std::fs::write(db.with_file_name("journal"), lines[0]).unwrap();
-    let before = dump(&db);
-    assert!(Store::<Inbox>::open_aio(&db, APP).err().unwrap().0.contains("the port named `nope`"));
-    assert_eq!(dump(&db), before);
+    let s = Store::<Inbox>::open_aio(&db, APP).unwrap();
+    assert_eq!((s.state().posts.len(), s.parked().unwrap()[0].method.as_str()), (10, "$parked:addPost"));
 }
 
 /// A port cell of its own with a method named as inbox's.

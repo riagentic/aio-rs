@@ -64,9 +64,9 @@ talk to each other, so an app can move one piece at a time.
   `profile`.
 - **aio's journal.** Calls a crash left in aio's journal past its save are
   replayed at the port's boot, as aio's next boot would, and the
-  watermark moved with them; a tail aio-rs can't replay (time-travel or
-  write-set lines, calls of cells of another store) refuses the boot:
-  start the aio app once.
+  watermark moved with them. One that can't run (no such method, refused
+  by the new code) is set aside as `$parked:<method>`, said, and the
+  journal copied, as aio skips it and keeps a copy.
 - **Not ported:** the `__shapes` stamps of aio's dev-mode shape check.
   aio's `profiles: false` is `[app] profiles = false`, `appDir` `[home]
   dir`.
@@ -519,7 +519,7 @@ row is missing; what aio still has is [above](#what-aio-has-that-aio-rs-doesnt).
 | Data from a newer build (rollback) | boots, parks `__downgraded:<cell>` | the same; refused only when it doesn't fit | ✅ |
 | A new build on older data | `deepMerge(declared, stored)`: new fields at their defaults, undeclared ones dropped, a type clash keeps the default | new fields at their defaults; undeclared ones kept in every save; a type clash refuses and names `migrate` and `ax reset` | ✅ |
 | Start over | delete the home by hand | `ax reset <app> [--cell id]`: the data moved to a backup | ✅ |
-| aio's journal tail after a crash | replayed | replayed by the port | ✅ |
+| aio's journal tail after a crash | replayed; a call that can't run is skipped, a copy kept | replayed by the port; a call that can't run is set aside (`$parked:<method>`), a copy kept | ✅ |
 | Migrations | `version`, `onMigrate` | `#[cell(version, migrate)]` | ✅ |
 | Integrity check | `checkIntegrityOnBoot`, from a rolling snapshot | every boot, with recovery from the good copy (daily, or every `[data] snapshot_every`, each copy checked) | ✅ |
 | A logged call that no longer applies | skipped with a warning, a copy kept; a synced cell stops (quarantined in prod, dev refuses the boot) | set aside in the log (`$parked:<method>`, `Store::parked`), said, the cell boots; a `shared` cell: quarantined in a release build, refused in a debug one (`Store::quarantined`) | ✅ |

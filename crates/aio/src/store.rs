@@ -236,7 +236,7 @@ pub(crate) struct Core {
     coalesce: std::time::Duration,
     /// aio's journal watermark the next commit writes (an aio journal's
     /// entry replayed at boot), in the transaction with what it did.
-    journal_wm: Option<i64>,
+    journal: Option<crate::compat::data::Folded>,
     /// Booted on a newer build's data (a rollback): its version and its saved
     /// state, whose fields this build doesn't declare every snapshot keeps,
     /// stamped with that version (never lowered: rolling forward again
@@ -335,7 +335,7 @@ pub(crate) struct Mark {
     committed: usize,
     to_react: usize,
     held: Option<Held>,
-    journal_wm: Option<i64>,
+    journal: Option<crate::compat::data::Folded>,
     idle: Idle,
 }
 
@@ -1020,23 +1020,6 @@ pub(crate) fn forget(path: &Path, aio: Option<&str>, cell: &str) -> Result<(), E
     }
     tx.commit()?;
     Ok(())
-}
-
-/// The journal beside aio's file at `path` past its watermark, as cell `k`
-/// replays it ([`crate::compat::data::journal_tail`]).
-fn journal_tail(
-    k: &Kind,
-    db: &Connection,
-    kv: &crate::compat::data::Kv,
-    path: &Path,
-) -> Result<Vec<crate::compat::data::Journaled>, Error> {
-    let wm = kv.journal_wm(db).map_err(Error)?;
-    crate::compat::data::journal_tail(k, &crate::compat::data::journal_of(path), wm).map_err(|e| {
-        Error(format!(
-            "{}: {e}: start the aio app once and stop it (it folds its journal into the snapshot), then open it here",
-            crate::paths::parent(path).display()
-        ))
-    })
 }
 
 /// What a decode found beside the state ([`decode_odd`]).
@@ -2104,7 +2087,7 @@ impl Core {
             max_events: None,
             max_bytes: None,
             coalesce: PERSIST_DEBOUNCE,
-            journal_wm: None,
+            journal: None,
             ahead: None,
             carried: vec![],
             idle: Idle::default(),
@@ -2128,7 +2111,12 @@ impl Core {
         }
         let c = db.conn();
         // aio's journal past its save, read (or refused) before anything is written.
-        let tail = aio_kv.as_ref().map(|kv| journal_tail(k, &c, kv, path)).transpose()?.unwrap_or_default();
+        let tail = aio_kv
+            .as_ref()
+            .map(|kv| crate::compat::data::journal_tail(k, &c, kv, crate::compat::data::journal_of(path)))
+            .transpose()
+            .map_err(|e| Error(format!("{}: aio's journal can't be read: {e}", k.id)))?
+            .unwrap_or_default();
         // aio's data that doesn't fit refuses the boot before anything is written.
         let whole = aio_kv.is_some() && k.aio_cells.is_empty();
         // What the saved data holds beside this build's shape: aio's slice's
@@ -2279,7 +2267,7 @@ impl Core {
             max_events: None,
             max_bytes: None,
             coalesce: PERSIST_DEBOUNCE,
-            journal_wm: None,
+            journal: None,
             ahead,
             carried: odd.carried,
             idle: Idle::default(),
@@ -2364,7 +2352,7 @@ impl Core {
             s.commit(&By::System, RESTORE, &Value::Null, &Asks::default(), now_ms(), back, None, &[])
                 .map_err(|e| Error(format!("{}: restore: {e}", k.id)))?;
         }
-        s.replay_journal(tail)?;
+        s.replay_journal(&tail)?;
         refresh_good(&s.db.conn(), path)?;
         bound::thin_aside(path);
         Ok(s)
@@ -2374,47 +2362,125 @@ impl Core {
     /// save) run again as aio's next boot would run them: each call through
     /// this build's method, at its time, as its caller, its effects dropped
     /// (replay never runs I/O again), the watermark moved in the transaction
-    /// of each. A tail aio-rs can't replay refuses the boot, the file kept.
-    fn replay_journal(&mut self, tail: Vec<crate::compat::data::Journaled>) -> Result<(), Error> {
+    /// of each. One that can't run is set aside in the log ([`PARKED`]) and
+    /// the journal copied, as aio skips it and keeps a copy: only a store
+    /// that can't write refuses the boot.
+    fn replay_journal(&mut self, tail: &crate::compat::data::Tail) -> Result<(), Error> {
+        use crate::compat::data::Journaled;
         let k = self.kind;
-        let Some(kv) = self.aio_kv.clone() else { return Ok(()) };
-        let Some(last) = tail.last().map(|j| match j {
-            crate::compat::data::Journaled::Call { seq, .. } | crate::compat::data::Journaled::Skip { seq, .. } => *seq,
-        }) else {
+        let Some(kv) = self.aio_kv.clone().filter(|_| !tail.items.is_empty() || tail.gap.is_some()) else {
             return Ok(());
         };
-        let effects = self.effects.len();
-        for j in &tail {
-            match j {
-                crate::compat::data::Journaled::Skip { why, .. } => {
+        if let Some(gap) = &tail.gap {
+            let msg = format!("{}: {gap}; {}", k.id, tail.keep());
+            eprintln!("ERROR [aio] {msg}");
+            crate::report::problem("journal", &msg);
+        }
+        let (effects, mut ran, mut odd) = (self.effects.len(), 0, Odd::default());
+        for j in &tail.items {
+            self.flush().map_err(|e| Error(e.why))?;
+            self.journal = Some(tail.folded(j.seq()));
+            let out = match j {
+                Journaled::Skip { why, .. } => {
                     if let Some(why) = why {
                         eprintln!("WARN  [aio] {}: {why}", k.id);
                     }
+                    continue;
                 }
-                crate::compat::data::Journaled::Call { seq, method, args, by, at } => {
-                    self.flush().map_err(|e| Error(e.why))?;
-                    self.journal_wm = Some(*seq);
-                    self.run(by, method, args.clone(), *at, None).map_err(|e| {
-                        Error(format!(
-                            "{}: aio's journal entry {seq} ({method}) doesn't run again here: {e}; start the aio app once and stop it, then open it here",
-                            k.id
-                        ))
-                    })?;
+                Journaled::Call { method, args, by, at, .. } => self.run(by, method, args.clone(), *at, None).map(drop),
+                Journaled::State { saved, at, .. } => self.jumped(saved, *at),
+                Journaled::Aside { why, .. } => Err(Rejected::new(why)),
+            };
+            let e = match out {
+                Ok(()) => {
+                    ran += 1;
+                    continue;
                 }
-            }
+                Err(e) if e.code == Some(crate::Code::PersistError) => return Err(Error(format!("{}: {e}", k.id))),
+                Err(e) => e.why,
+            };
+            let (method, args, by, at) = match j {
+                Journaled::Call { method, args, by, at, .. } | Journaled::Aside { method, args, by, at, .. } => {
+                    (method.as_str(), args.clone(), by.clone(), *at)
+                }
+                Journaled::State { saved, at, .. } => (REWIND, serde_json::json!([saved]), By::System, *at),
+                Journaled::Skip { .. } => continue,
+            };
+            let seq = self.set_aside(&kv, tail.folded(j.seq()), method, args, &by, at)?;
+            odd.parked.push((seq, method.into(), e));
         }
         self.flush().map_err(|e| Error(e.why))?;
         self.effects.truncate(effects);
         // Entries past the last call (skipped ones): the watermark alone.
-        self.journal_wm = None;
+        self.journal = None;
         let c = self.db.conn();
-        if kv.journal_wm(&c).map_err(Error)? < last {
-            kv.set_journal_wm(&c, last).map_err(Error)?;
-        }
+        let tx = Atomic::new(&c)?;
+        kv.set_journal(&tx, &tail.folded(tail.last)).map_err(Error)?;
+        tx.commit()?;
         drop(c);
-        let calls = tail.iter().filter(|j| matches!(j, crate::compat::data::Journaled::Call { .. })).count();
-        eprintln!("INFO  [aio] {}: replayed {calls} calls of aio's journal (up to entry {last})", k.id);
+        if let Some(aside) = odd.aside(k.id) {
+            let msg = format!("{aside}; they are the old aio app's, from its journal: {}", tail.keep());
+            eprintln!("ERROR [aio] {msg}");
+            crate::report::problem("parked", &msg);
+        }
+        if !tail.others.is_empty() {
+            eprintln!(
+                "WARN  [aio] {}: aio's journal also holds calls of other cells ({}): they wait in the store and run as that cell's store opens; those of a cell this build has no more never do, so {}",
+                k.id,
+                tail.others.join(", "),
+                tail.keep()
+            );
+        }
+        eprintln!("INFO  [aio] {}: replayed {ran} calls of aio's journal (up to entry {})", k.id, tail.last);
         Ok(())
+    }
+
+    /// aio's time travel, from its journal: the state with the `saved`
+    /// fields it left, as a rewind event.
+    fn jumped(&mut self, saved: &serde_json::Map<String, Value>, at: i64) -> Result<()> {
+        let (k, not) = (self.kind, |e: Error| Rejected::new(e.0));
+        let mut all = json(&*self.state).map_err(not)?;
+        for (f, v) in saved {
+            // A slice's fields go over the ones it has, as aio puts them.
+            match (k.aio_cells.iter().any(|s| s.field == f), all.get_mut(f).and_then(Value::as_object_mut), v) {
+                (true, Some(slice), Value::Object(v)) => slice.extend(v.clone()),
+                _ => all[f] = v.clone(),
+            }
+        }
+        let st = repaired(decode(k, &all.to_string(), k.version).map_err(not)?);
+        st.check()?;
+        let args = serde_json::json!({ "v1": k.version, "state": crate::kind::json(&*st)? });
+        self.commit(&By::System, REWIND, &args, &Asks::default(), at, st, None, &[])
+    }
+
+    /// A call of aio's journal that can't run, kept in the log under
+    /// [`PARKED`] (a `#[redact]` method's without its arguments), aio's
+    /// watermark past it in the same transaction. Its event.
+    fn set_aside(
+        &mut self,
+        kv: &crate::compat::data::Kv,
+        to: crate::compat::data::Folded,
+        method: &str,
+        args: Value,
+        by: &By,
+        at: i64,
+    ) -> Result<u64, Error> {
+        let k = self.kind;
+        self.journal = None;
+        let args = if (k.redacts)(method) { serde_json::json!([REDACTED]) } else { args };
+        let by = serde_json::to_string(by).map_err(|e| Error(e.to_string()))?;
+        let c = self.db.conn();
+        let tx = Atomic::new(&c)?;
+        tx.execute(
+            "INSERT INTO log (cell, method, args, inputs, by, at, v) VALUES (?1, ?2, ?3, '{}', ?4, ?5, ?6)",
+            params![k.id, format!("{PARKED}{method}"), args.to_string(), by, at, k.version],
+        )?;
+        self.seq = tx.last_insert_rowid() as u64;
+        kv.set_journal(&tx, &to).map_err(Error)?;
+        tx.commit()?;
+        drop(c);
+        self.unsnapped += 1;
+        Ok(self.seq)
     }
 
     /// The time this store's calls see: the wall clock, or a test's.
@@ -2894,7 +2960,7 @@ impl Core {
             quick,
             kv_state,
             kv_prev: kv_prev.as_ref(),
-            journal_wm: self.journal_wm,
+            journal: self.journal.clone(),
             loose: self.idle.loose,
             op: asks.op.as_deref(),
             fired,
@@ -2905,7 +2971,7 @@ impl Core {
         // A test reads the schedules a call set as values (`TestCells::last_asked`).
         #[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
         self.effects.extend(asks.plans.iter().map(|p| Box::new(p.clone()) as Box<dyn std::any::Any + Send>));
-        self.journal_wm = None;
+        self.journal = None;
         for ((m, a, t), s) in earlier.iter().zip(logged_seqs) {
             let ev = Event {
                 seq: s,
@@ -3016,7 +3082,7 @@ impl Core {
             committed: self.committed.len(),
             to_react: self.to_react.as_ref().map_or(0, Vec::len),
             held: self.held.clone(),
-            journal_wm: self.journal_wm,
+            journal: self.journal.clone(),
             idle: self.idle,
         }
     }
@@ -3035,7 +3101,7 @@ impl Core {
         }
         self.took.retain(|(s, _)| *s <= m.seq);
         self.held = m.held;
-        self.journal_wm = m.journal_wm;
+        self.journal = m.journal;
         self.idle = m.idle;
         self.saved = None;
     }
@@ -3678,7 +3744,7 @@ struct Write<'a> {
     /// What is saved of the new state, and of the one before.
     kv_state: Option<Value>,
     kv_prev: Option<&'a Value>,
-    journal_wm: Option<i64>,
+    journal: Option<crate::compat::data::Folded>,
     /// The snapshot that goes with this commit ([`Idle::loose`]).
     loose: Option<u64>,
     op: Option<&'a str>,
@@ -3734,8 +3800,8 @@ fn written(c: &Kept, w: Write<'_>) -> Result<(Vec<u64>, u64, Value)> {
         _ => Ok(Value::Null),
     }
     .map_err(Rejected::new)?;
-    if let (Some(kv), Some(wm)) = (w.kv, w.journal_wm) {
-        kv.set_journal_wm(&tx, wm).map_err(Rejected::new)?;
+    if let (Some(kv), Some(to)) = (w.kv, &w.journal) {
+        kv.set_journal(&tx, to).map_err(Rejected::new)?;
     }
     if let Some(op) = w.op {
         tx.with("INSERT INTO ops (cell, op, seq) VALUES (?1, ?2, ?3)", |s| s.execute(params![w.cell, op, seq as i64]))
