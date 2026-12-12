@@ -529,10 +529,13 @@ fn lay_out(
 fn rebuilt(old: Option<&str>, version: &str, sha256: &str) -> Option<String> {
     let old: up::Manifest = aio::serde_json::from_str(old?).ok()?;
     (old.release.version == version && old.release.sha256 != sha256).then(|| {
+        // The next build number, when the version ends in one: no commit needed to name it.
+        let next = version.rsplit_once('.').and_then(|(base, n)| Some(format!("{base}.{}", n.parse::<u64>().ok()? + 1)));
+        let named = next.map_or(String::new(), |n| format!(", or name the next one: --app-version {n}"));
         format!(
             "{version} is released here already with other bytes: an install that has {version} would never be offered \
              these. A new build is a new version: commit (git commit --allow-empty -m rebuild raises the build number), \
-             then release again"
+             then release again{named}"
         )
     })
 }
@@ -1818,6 +1821,7 @@ mod tests {
         };
         let e = again().unwrap_err();
         assert!(e.starts_with("1.1.0 is released here already with other bytes") && e.contains("--allow-empty"), "{e}");
+        assert!(e.ends_with("or name the next one: --app-version 1.1.1"), "{e}");
         assert_eq!(std::fs::read(out.join("notes-1.1.0-linux-x64.tar.gz")).unwrap(), new, "nothing replaced");
         std::fs::write(&built, &new).unwrap();
         assert_eq!(again().unwrap().1.release.sha256, sha256_hex(&new));

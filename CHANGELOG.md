@@ -94,6 +94,8 @@ version may break things.
   where it was refused: the verbs `instances` (`ax apps`) and `compile`
   (`ax build`), and `--lines` of `logs`, `errors` and `timeline` (`--last`).
   What takes other words or flags is still refused with the ax form.
+- `ax release` of a version already released with other bytes names the
+  way on without a commit too: `--app-version <the next build>`.
 - `ax remove <app> --force` stops a running app first, then removes it.
 - `ax help --commands` lists the verbs by what you are doing (make an
   app, run it, its state, its window, debug it, check it, ship it…);
