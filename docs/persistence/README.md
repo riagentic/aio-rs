@@ -472,6 +472,9 @@ does (aio's `deepMerge(declared, stored)`):
 |---|---|---|
 | declares a new field | lacks it | the field takes the cell's declared default, in a nested struct too; in an item of a list or a map, [its type's](#a-field-inside-a-collection) |
 | no longer declares a field | still holds it | it boots; every save keeps the field, so a build that declares it again (a rollback, a rename put right) finds it; said once |
+| declares a new column of a [`#[table]`](sql.md) field | lacks it | the rows take the column's declared default; without one a `NOT NULL` column reads as empty (`0`, `""`, `false`), a nullable one as null |
+| no longer declares a column | still holds it | it boots; the column stays in the table with its data, unused; said once |
+| no longer declares the column that is the table's key, or declares a key its rows lack | has rows | refused: rows can't be told apart without it |
 | has one more enum variant | holds another | it boots |
 | no longer has an enum variant | holds that one | refused, as a type clash |
 | declares another type for a field | holds the old type | refused, the file kept: the message gives the `migrate` to write and `ax reset` |
@@ -557,8 +560,10 @@ the port doesn't declare stay in its slice.
   kept first as `state.db.v<version>-<seq>.bak`, said in the log. A field
   of a map's entry is kept while the entry is.
 - A column of a `#[table]` field (or of aio's `db:` table) the build no
-  longer declares still refuses the boot: its rows are written whole, so
-  an edited row would lose the column. Declare it, or bump the version.
+  longer declares stays in its table, and each row keeps its value when
+  it is written again
+  ([changing the columns](sql.md#a-cells-rows-as-a-table)). The file as it
+  was is kept first as `.bak`.
 
 To drop a field for good, bump the cell's version; with no `migrate`, the
 new version reads what it declares and drops the rest:

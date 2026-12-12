@@ -128,12 +128,17 @@ pub(crate) struct Tx {
 #[derive(Clone, Copy)]
 #[allow(clippy::type_complexity)]
 pub(crate) struct BoundCode {
-    pub declare: fn(&rusqlite::Connection, &[(&str, &Bound)]) -> std::result::Result<(), crate::store::Error>,
+    pub declare: fn(
+        &rusqlite::Connection,
+        &[(&str, &Bound)],
+        &mut dyn FnMut() -> std::result::Result<(), String>,
+    ) -> std::result::Result<(), crate::store::Error>,
     pub bind: fn(
         &rusqlite::Connection,
         &str,
         u32,
         &[Bound],
+        &mut dyn FnMut() -> std::result::Result<(), String>,
     ) -> std::result::Result<Option<(Value, u32)>, crate::store::Error>,
 }
 

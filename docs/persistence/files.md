@@ -190,8 +190,8 @@ ax reset notes --cell inbox   # one cell's saved state and history only
 - `--cell <id>` resets one cell: its saved state, its events and its
   schedules go (in a ported app's file, aio's slice of it too), the other
   cells stay. The rows of its `#[table]` fields stay: they are the app's
-  SQL tables. A cell the store doesn't hold is refused, with the ones it
-  does.
+  SQL tables (`ax reset <app>` takes them too). A cell the store doesn't
+  hold is refused, with the ones it does.
 - It is the way past a boot refused for data whose types clash with the
   build, when the data isn't worth a `migrate`: the refusal names it.
 - A ported app's store is the aio app's too: a reset starts both over.

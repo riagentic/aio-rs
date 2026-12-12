@@ -79,4 +79,4 @@ dev = ".notes-dev"         # a debug build's home, without a profile
 
 ## What makes aio refuse a file (aio-rs never does these)
 
-`<appId>:__schema` > 1 · `aio_schema.version` > 1 (apps with `db:` tables or sync cells) · a snapshot that isn't a JSON object · `meta.json` with another appId/profile · the home lock held · (dev only) a changed shape without a matching `__shapes` stamp · a declared `db:` table changed so a NOT NULL column can't be filled.
+`<appId>:__schema` > 1 · `aio_schema.version` > 1 (apps with `db:` tables or sync cells) · a snapshot that isn't a JSON object · `meta.json` with another appId/profile · the home lock held · (dev only) a changed shape without a matching `__shapes` stamp · a declared `db:` table whose primary key was removed or added while it has rows (other column changes boot: [SQL](../persistence/sql.md)).

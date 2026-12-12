@@ -242,6 +242,9 @@ pub(crate) struct Core {
     /// stamped with that version (never lowered: rolling forward again
     /// migrates nothing twice).
     ahead: Option<(u32, Value)>,
+    /// The columns this boot found ([`Odd::columns`]), said: every snapshot
+    /// tells the next boot.
+    columns: Vec<String>,
     /// Saved fields this build doesn't declare ([`Odd::carried`]): every
     /// snapshot keeps them.
     carried: Vec<(Vec<String>, Value)>,
@@ -843,9 +846,14 @@ fn open(
         db.execute_batch(crate::compat::data::KV_TABLE)?;
         if let Some(code) = code {
             let own = tables.iter().map(|t| (id, t));
+            let last = || match has_table(&db, "log") {
+                Ok(true) => db.query_row("SELECT COALESCE(MAX(seq), 0) FROM log", [], |r| r.get::<_, i64>(0)),
+                _ => Ok(0),
+            };
             (code.declare)(
                 &db,
                 &own.chain(slices.iter().flat_map(|s| s.tables.iter().map(|t| (s.cell, t)))).collect::<Vec<_>>(),
+                &mut || keep_before(&file, path, version, last().unwrap_or(0) as u64).map_err(|e| e.0),
             )?;
         }
     }
@@ -874,15 +882,21 @@ fn open(
 }
 
 /// Bound tables `(cell, binding)` made or brought to their declared shape
-/// (aio's `initSchema`); never one of aio-rs's own tables.
-pub(crate) fn declare(db: &Connection, tables: &[(&str, &crate::compat::data::Bound)]) -> Result<(), Error> {
+/// (aio's `initSchema`); never one of aio-rs's own tables. `keep` keeps the
+/// file as it is, before a change of a column there.
+pub(crate) fn declare(
+    db: &Connection,
+    tables: &[(&str, &crate::compat::data::Bound)],
+    keep: &mut dyn FnMut() -> Result<(), String>,
+) -> Result<(), Error> {
     for &(cell, &(field, table, _, cols)) in tables {
         if TABLES.contains(&table) {
             return Err(Error(format!("{cell}.{field}: table {table} is aio-rs's own; bind the field to another")));
         }
         if let Some(cols) = cols {
             let cols = cols.sql().map_err(|e| Error(format!("{cell}.{field}: table {table}: {e}")))?;
-            crate::compat::data::declare(db, table, &cols).map_err(|e| Error(format!("{cell}.{field}: {e}")))?;
+            crate::compat::data::declare(db, table, &cols, keep)
+                .map_err(|e| Error(format!("{cell}.{field}: {e}")))?;
         }
     }
     Ok(())
@@ -895,8 +909,9 @@ pub(crate) fn bind(
     id: &str,
     version: u32,
     tables: &[crate::compat::data::Bound],
+    keep: &mut dyn FnMut() -> Result<(), String>,
 ) -> Result<Option<(Value, u32)>, Error> {
-    declare(db, &tables.iter().map(|t| (id, t)).collect::<Vec<_>>())?;
+    declare(db, &tables.iter().map(|t| (id, t)).collect::<Vec<_>>(), keep)?;
     let got = crate::compat::data::bound(db, tables).map_err(Error)?;
     Ok((!got.is_empty()).then_some((Value::Object(got), version)))
 }
@@ -1034,7 +1049,10 @@ struct Odd {
     dropped: Vec<String>,
     /// Declared fields the data lacked, read at the cell's default.
     filled: Vec<String>,
-    /// The carried paths an earlier boot said ([`DOWNGRADED`]).
+    /// Columns of bound tables this build doesn't declare (`field.column`):
+    /// they stay in the file with their data.
+    columns: Vec<String>,
+    /// The paths and columns an earlier boot said ([`DOWNGRADED`]).
     said: Vec<String>,
     /// Logged calls that no longer apply to the build: their event, method and why.
     parked: Vec<(u64, String, String)>,
@@ -1052,6 +1070,14 @@ impl Odd {
         self.dropped.extend(new.dropped);
         self.dropped.sort();
         self.dropped.dedup();
+        self.columns.extend(new.columns);
+        self.columns.sort();
+        self.columns.dedup();
+    }
+
+    /// The columns no earlier boot said.
+    fn unsaid(&self) -> Vec<&str> {
+        self.columns.iter().filter(|c| !self.said.contains(c)).map(String::as_str).collect()
     }
 
     /// The calls set aside, in one line however many they are.
@@ -1078,6 +1104,12 @@ impl Odd {
             out.push(format!(
                 "the saved data has fields this build doesn't declare ({}): they are kept in every save, for a build that declares them (to drop them for good, bump the cell's version)",
                 new.join(", ")
+            ));
+        }
+        if !self.unsaid().is_empty() {
+            out.push(format!(
+                "its tables have columns this build doesn't declare ({}): they stay in the file with their data, unused, for a build that declares them; the file from before is kept beside it (.bak)",
+                self.unsaid().join(", ")
             ));
         }
         if !self.dropped.is_empty() {
@@ -1114,12 +1146,20 @@ fn ways_on(k: &Kind, v: u32, why: &dyn fmt::Display) -> String {
         false => "",
     };
     format!(
-        "{missing}\n{migrate}{}", start_over(id))
+        "{missing}\n{migrate}{}", start_over(k))
 }
 
 /// The way on for data nothing reads: the cell started over (pure).
-fn start_over(id: &str) -> String {
-    format!("\n  to start this cell empty: ax reset <app> --cell {id} (the data is moved to a backup; `ax restore` brings it back)")
+fn start_over(k: &Kind) -> String {
+    // A cell's reset leaves its tables' rows: they are the app's.
+    if !k.tables.is_empty() || k.aio_cells.iter().any(|s| !s.tables.is_empty()) {
+        return "\n  to start the app empty, its tables too: ax reset <app> (the data is moved to a backup; `ax restore` brings it back)"
+            .into();
+    }
+    format!(
+        "\n  to start this cell empty: ax reset <app> --cell {} (the data is moved to a backup; `ax restore` brings it back)",
+        k.id
+    )
 }
 
 /// The object at key path `p` of `v`.
@@ -1152,6 +1192,11 @@ fn gaps(declared: &Value, old: &Value, at: &mut Vec<String>, out: &mut Vec<(Vec<
     }
 }
 
+/// Cell `k`'s bound tables, its own (`""`) and each `#[aio_cell]` field's.
+fn bound_tables(k: &Kind) -> impl Iterator<Item = (&'static str, &'static [crate::compat::data::Bound])> {
+    [("", k.tables)].into_iter().chain(k.aio_cells.iter().map(|s| (s.field, s.tables)))
+}
+
 /// `old` as cell `k`. Data that lacks a field of a nested struct reads it
 /// at the cell's declared default (aio's `deepMerge(declared, stored)`):
 /// the paths filled, the fewest that make it fit. A list has no declared
@@ -1162,6 +1207,29 @@ fn fit(k: &Kind, old: &Value) -> serde_json::Result<(St, Vec<String>)> {
         Ok(st) => return Ok((st, vec![])),
         Err(e) => e,
     };
+    // Rows of a bound table saved before a column was declared; a `JSON` one
+    // is whatever empty value its field reads.
+    let (mut rows, mut filled) = (old.clone(), vec![]);
+    for empty in [None, Some(serde_json::json!([])), Some(serde_json::json!({}))] {
+        (rows, filled) = (old.clone(), vec![]);
+        for (of, tables) in bound_tables(k) {
+            for &(field, table, _, cols) in tables {
+                let slice = if of.is_empty() { Some(&mut rows) } else { rows.get_mut(of) };
+                if let (Some(held), Some(Ok(cols))) = (slice.and_then(|s| s.get_mut(field)), cols.map(|c| c.sql())) {
+                    let new = crate::compat::data::filled(held, table, &cols, empty.as_ref()).unwrap_or_default();
+                    let of = if of.is_empty() { String::new() } else { format!("{of}.") };
+                    filled.extend(new.iter().map(|c| format!("{of}{field}.{c}")));
+                }
+            }
+        }
+        if filled.is_empty() {
+            break;
+        }
+        if let Ok(st) = (k.from_json)(rows.clone()) {
+            return Ok((st, filled));
+        }
+    }
+    let old = &rows;
     let (Ok(declared), mut all) = ((k.default)().to_json(), vec![]) else { return Err(e) };
     gaps(&declared, old, &mut vec![], &mut all);
     let mut v = old.clone();
@@ -1169,7 +1237,6 @@ fn fit(k: &Kind, old: &Value) -> serde_json::Result<(St, Vec<String>)> {
     if all.is_empty() || (k.from_json)(v.clone()).is_err() {
         return Err(e);
     }
-    let mut filled = vec![];
     for (p, _) in &all {
         let mut without = v.clone();
         if let Some((last, parent)) = p.split_last()
@@ -1190,7 +1257,7 @@ fn fit(k: &Kind, old: &Value) -> serde_json::Result<(St, Vec<String>)> {
 /// the build's is refused, with the ways on ([`ways_on`]).
 fn decode_odd(k: &Kind, text: &str, v: u32) -> Result<(St, Odd), Error> {
     let mut old: Value = serde_json::from_str(text)
-        .map_err(|e| Error(format!("{}: corrupt snapshot: {e}{}", k.id, start_over(k.id))))?;
+        .map_err(|e| Error(format!("{}: corrupt snapshot: {e}{}", k.id, start_over(k))))?;
     // The fields a build carried for another ([`DOWNGRADED`]): said already.
     let said = old.as_object_mut().and_then(|m| m.remove(DOWNGRADED));
     let said = said.and_then(|s| serde_json::from_value(s).ok()).unwrap_or_default();
@@ -1223,32 +1290,30 @@ fn decode_odd(k: &Kind, text: &str, v: u32) -> Result<(St, Odd), Error> {
     let now = st.to_json().map_err(|e| Error(format!("{}: unserializable state: {e}", k.id)))?;
     let mut odd = Odd { filled, said, ..Odd::default() };
     let lost = undeclared(&old, &now);
-    // A column of a bound table is the exception: a row written again would
-    // lose it (its rows are replaced whole), so it is declared or dropped on
-    // purpose.
+    // A column of a bound table stays in its table (`compat::data::sync`
+    // keeps it); a field inside one goes as its row is next written.
     let key = |s: Option<&crate::patch::Step>| match s {
         Some(crate::patch::Step::Key(k)) => k.clone(),
         _ => String::new(),
     };
-    let bound = |p: &Vec<crate::patch::Step>| {
+    // How many steps lead to the table's rows, for a path into one.
+    let rows = |p: &[crate::patch::Step]| {
         let (a, b) = (key(p.first()), key(p.get(1)));
-        k.tables.iter().any(|t| t.0 == a)
-            || k.aio_cells.iter().any(|s| s.field == a && s.tables.iter().any(|t| t.0 == b))
+        match k.aio_cells.iter().find(|s| s.field == a) {
+            Some(s) => s.tables.iter().any(|t| t.0 == b).then_some(2),
+            None => k.tables.iter().any(|t| t.0 == a).then_some(1),
+        }
     };
-    let columns: Vec<String> = lost.iter().filter(|p| bound(p)).map(|p| dotted(p)).collect();
-    if !columns.is_empty() {
-        let next = k.version + 1;
-        let then = match k.migrates {
-            true => format!(", and its `migrate` gets them in `old` at `from` = {v}"),
-            false => ", which then reads what it declares and drops the rest".into(),
-        };
-        return Err(Error(format!(
-            "{}: the saved data has fields this build doesn't declare ({}); declare them again, or drop them on purpose: #[cell(.., version = {next})] on the cell{then} (docs/persistence/README.md#dropping-a-field)",
-            k.id,
-            columns.join(", ")
-        )));
-    }
     for path in lost {
+        if let Some(n) = rows(&path).filter(|n| path.len() > n + 1) {
+            let mut at = path.clone();
+            // The row's place is no part of the column's name.
+            at.remove(n);
+            if !odd.columns.contains(&dotted(&at)) {
+                odd.columns.push(dotted(&at));
+            }
+            continue;
+        }
         let keys: Option<Vec<String>> = path
             .iter()
             .map(|s| match s {
@@ -2089,6 +2154,7 @@ impl Core {
             coalesce: PERSIST_DEBOUNCE,
             journal: None,
             ahead: None,
+            columns: vec![],
             carried: vec![],
             idle: Idle::default(),
             pinned: false,
@@ -2136,7 +2202,8 @@ impl Core {
         retire(k, &c, aio_kv.as_ref())?;
         let seed = match (&aio_kv, k.bound_code) {
             (None, Some(code)) if !k.tables.is_empty() => {
-                (code.bind)(&c, k.id, k.version, k.tables)?.map(|(raw, v)| (None, raw, v))
+                let mut keep = || keep_before(&db, path, k.version, last).map_err(|e| e.0);
+                (code.bind)(&c, k.id, k.version, k.tables, &mut keep)?.map(|(raw, v)| (None, raw, v))
             }
             _ => seed,
         };
@@ -2183,10 +2250,35 @@ impl Core {
                 Err(e) => {
                     return Err(Error(format!(
                         "{e}\n  to keep the call: start the build that wrote it once and stop it (its stop snapshots the state), then this one{}",
-                        start_over(k.id)
+                        start_over(k)
                     )));
                 }
             };
+        // The columns of its tables the build no longer declares, whoever
+        // wrote them last.
+        odd.columns.extend(found.columns);
+        for (of, tables) in bound_tables(k) {
+            let name = |c: &str| if of.is_empty() { c.to_string() } else { format!("{of}.{c}") };
+            let columns = crate::compat::data::unused(&c, tables).map_err(Error)?;
+            odd.columns.extend(columns.iter().map(|(c, _)| name(c)));
+            let mut key = columns.into_iter().find(|(_, key)| *key).map(|(c, _)| name(&c));
+            for c in &odd.columns {
+                if let Some((field, col)) = c.strip_prefix(&name("")).and_then(|c| c.rsplit_once('.'))
+                    && crate::compat::data::keyed_by(&db.conn(), tables, field, col).map_err(Error)?
+                {
+                    key = Some(c.clone());
+                }
+            }
+            if let Some(key) = key {
+                return Err(Error(format!(
+                    "{}: the rows of its table are told apart by {key}, part of the primary key, which this build doesn't declare: rows written without it would lose it or each other. Declare the column again, or give the field a table of another name{}",
+                    k.id,
+                    start_over(k)
+                )));
+            }
+        }
+        odd.columns.sort();
+        odd.columns.dedup();
         // aio's slice says what an aio file holds; the snapshot and the
         // events after it, the rest.
         odd.said.extend(found.said);
@@ -2199,9 +2291,19 @@ impl Core {
             (odd.dropped, odd.filled) = (found.dropped, found.filled);
         }
         odd.parked = found.parked;
+        // A table's rows hold what was filled in once they are next written:
+        // until then each boot fills it again, said once.
+        let in_table = |c: &String| {
+            bound_tables(k).any(|(of, tables)| {
+                let rest = c.strip_prefix(of).map(|c| c.trim_start_matches('.'));
+                tables.iter().any(|t| rest.is_some_and(|c| c.split('.').next() == Some(t.0)))
+            })
+        };
+        let filled: Vec<String> = odd.filled.iter().filter(|c| in_table(c)).cloned().collect();
+        odd.filled.retain(|c| !odd.said.contains(c));
         // A field in a list's item goes with this boot's save: the file as
         // it was is kept first.
-        if !odd.dropped.is_empty() {
+        if !odd.dropped.is_empty() || !odd.unsaid().is_empty() {
             keep_before(&db, path, k.version, last)?;
         }
         let news = odd.news(k.id);
@@ -2269,6 +2371,7 @@ impl Core {
             coalesce: PERSIST_DEBOUNCE,
             journal: None,
             ahead,
+            columns: odd.columns.into_iter().chain(filled).collect(),
             carried: odd.carried,
             idle: Idle::default(),
             pinned: skipped > 0,
@@ -2425,7 +2528,7 @@ impl Core {
         }
         if !tail.others.is_empty() {
             eprintln!(
-                "WARN  [aio] {}: aio's journal also holds calls of other cells ({}): they wait in the store and run as that cell's store opens; those of a cell this build has no more never do, so {}",
+                "WARN  [aio] {}: aio's journal also holds calls of other cells ({}): they wait in the store and run as that cell's store opens, those of a cell this build no longer has never; {}",
                 k.id,
                 tail.others.join(", "),
                 tail.keep()
@@ -3328,12 +3431,13 @@ impl Core {
         // `log_changes`: the events after it need only what is saved.
         let Some(text) = snapshot(&*self.state, exact && !k.log_changes)? else { return Ok(()) };
         let (v, text) = match &self.ahead {
-            None if self.carried.is_empty() => (k.version, text),
+            None if self.carried.is_empty() && self.columns.is_empty() => (k.version, text),
             None => {
                 let mut mine: Value = serde_json::from_str(&text).map_err(|e| Error(e.to_string()))?;
                 carry(&mut mine, &self.carried);
                 if let Some(m) = mine.as_object_mut() {
-                    let said: Vec<String> = self.carried.iter().map(|(p, _)| p.join(".")).collect();
+                    let carried = self.carried.iter().map(|(p, _)| p.join("."));
+                    let said: Vec<String> = carried.chain(self.columns.iter().cloned()).collect();
                     m.insert(DOWNGRADED.into(), said.into());
                 }
                 (k.version, mine.to_string())

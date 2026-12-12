@@ -1097,13 +1097,11 @@ fn a_declared_table_is_made_and_a_stored_one_gains_what_it_lacks() {
 }
 
 #[test]
-fn a_column_rows_cant_fill_refuses_the_boot_unless_the_table_is_empty() {
-    // Rows, and a NOT NULL column without a default to add: refused, nothing changed.
+fn a_column_rows_cant_fill_reads_as_empty_and_an_empty_table_is_made_again() {
+    // Rows, and a NOT NULL column without a default to add: they read it as empty.
     let (_d, p) = shaped_file("id INTEGER PRIMARY KEY, name TEXT NOT NULL", "INSERT INTO contacts VALUES (1, 'Bo');");
-    let before = ddl(&p);
-    let e = Store::<Strict>::open_aio(&p, "app").err().unwrap().0;
-    assert!(e.contains("shelf.contacts: aio table contacts: it lacks column(s) email and holds 1 row(s)"), "{e}");
-    assert_eq!(ddl(&p), before);
+    let s = Store::<Strict>::open_aio(&p, "app").unwrap();
+    assert_eq!(s.state().contacts, [Contact { id: 1, name: "Bo".into(), email: Some(String::new()) }]);
     // Empty: made again in the declared shape, its own index kept.
     let (_d, p) =
         shaped_file("id INTEGER PRIMARY KEY, name TEXT NOT NULL", "CREATE UNIQUE INDEX by_name ON contacts (name);");
@@ -1114,22 +1112,365 @@ fn a_column_rows_cant_fill_refuses_the_boot_unless_the_table_is_empty() {
 }
 
 #[test]
-fn a_stored_not_null_column_no_longer_declared_refuses_the_boot() {
-    let rows = "INSERT INTO contacts VALUES (1, 'Bo', NULL, '555');";
-    let (_d, p) = shaped_file("id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT, phone TEXT NOT NULL", rows);
-    let e = Store::<Shelf>::open_aio(&p, "app").err().unwrap().0;
-    assert!(e.contains("a NOT NULL column phone the app no longer declares"), "{e}");
-    // With a default, the schema passes (new rows get the default); its
-    // stored values are data no field declares, kept by refusing the boot.
+fn a_stored_column_with_a_default_no_longer_declared_gives_new_rows_its_default() {
     let (_d, p) =
-        shaped_file("id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT, phone TEXT NOT NULL DEFAULT ''", rows);
-    let e = Store::<Shelf>::open_aio(&p, "app").err().unwrap().0;
-    assert!(e.contains("fields this build doesn't declare (contacts.0.phone)"), "{e}");
-    let (_d, p) =
-        shaped_file("id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT, phone TEXT NOT NULL DEFAULT ''", "");
+        shaped_file("id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT, phone TEXT NOT NULL DEFAULT '-'", "");
     let mut s = Store::<Shelf>::open_aio(&p, "app").unwrap();
     s.call(&By::Test, "add", json!([1, "Cy"])).unwrap();
-    assert_eq!(table(&p, "contacts"), ["Integer(1)|Text(\"Cy\")|Null|Text(\"\")"]);
+    assert_eq!(table(&p, "contacts"), ["Integer(1)|Text(\"Cy\")|Null|Text(\"-\")"]);
+}
+
+/// The `.bak` copies beside the store at `p`.
+fn baks(p: &Path) -> Vec<PathBuf> {
+    let all = std::fs::read_dir(p.parent().unwrap()).unwrap().map(|e| e.unwrap().path());
+    all.filter(|p| p.to_string_lossy().ends_with(".bak")).collect()
+}
+
+/// Two builds of one app, the second without columns the first declares, or
+/// with ones it lacks.
+mod shapes {
+    use super::*;
+    use aio::columns::{Col, boolean, integer, json, pk, real, refs, text};
+
+    /// A row type and a cell `crew` of its rows, in table `crew` as declared.
+    macro_rules! build {
+        ($m:ident, $cols:expr, { $($f:ident: $t:ty),* }) => {
+            pub mod $m {
+                use super::*;
+                pub const COLS: &[Col] = $cols;
+                #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+                pub struct Row { $(pub $f: $t),* }
+                #[cell(persist, id = "crew", version = 0)]
+                pub struct Crew {
+                    #[table("crew", columns = COLS)]
+                    pub rows: Vec<Row>,
+                }
+                #[methods]
+                impl Crew {
+                    pub fn put(&mut self, row: Value) -> Result {
+                        self.rows.push(serde_json::from_value(row).map_err(|e| Rejected::new(e.to_string()))?);
+                        Ok(())
+                    }
+                    pub fn rename(&mut self, i: usize, name: String) {
+                        self.rows[i].name = name;
+                    }
+                    pub fn remove(&mut self, i: usize) {
+                        self.rows.remove(i);
+                    }
+                }
+            }
+        };
+    }
+
+    build!(wide, &[pk("id"), text("name"), text("phone"), integer("score"), json("tags")],
+        { id: i64, name: String, phone: String, score: i64, tags: Vec<String> });
+    build!(narrow, &[pk("id"), text("name")], { id: i64, name: String });
+    build!(keyless, &[text("name"), text("phone")], { name: String, phone: String });
+    build!(keyless_narrow, &[text("name")], { name: String });
+    build!(ruled, &[pk("id"), text("name"), text("mail").unique(), refs("team", "teams")],
+        { id: i64, name: String, mail: String, team: i64 });
+    build!(no_key, &[text("name"), text("phone"), integer("score"), json("tags")],
+        { name: String, phone: String, score: i64, tags: Vec<String> });
+    build!(grown,
+        &[pk("id"), text("name"), text("state").default_text("open"), integer("n"), real("r"), boolean("on"),
+          json("tags"), text("note").nullable()],
+        { id: i64, name: String, state: String, n: i64, r: f64, on: bool, tags: Vec<String>, note: Option<String> });
+
+    /// Store `T` on an aio file, or on aio-rs's own.
+    fn open<T: Cell>(p: &Path, aio: bool) -> std::result::Result<Store<T>, aio::Error> {
+        if aio { Store::<T>::open_aio(p, "app") } else { Store::<T>::open(p) }
+    }
+
+    fn call<T: Cell>(s: &mut Store<T>, m: &str, args: Value) {
+        s.call(&By::Test, m, args).unwrap_or_else(|e| panic!("{m}: {e}"));
+    }
+
+    /// Runs `f` on each kind of file, the first build stopped, or killed.
+    fn each(f: impl Fn(&Path, bool, bool)) {
+        for (aio, killed) in [(false, false), (false, true), (true, false), (true, true)] {
+            let d = tempfile::tempdir().unwrap();
+            f(&d.path().join("state.db"), aio, killed);
+        }
+    }
+
+    fn end<T: Cell>(s: Store<T>, killed: bool) {
+        if killed { std::mem::forget(s) } else { drop(s) }
+    }
+
+    #[test]
+    fn a_removed_column_keeps_its_data_and_never_stops_a_boot_or_an_insert() {
+        each(|p, aio, killed| {
+            let mut s = open::<wide::Crew>(p, aio).unwrap();
+            call(&mut s, "put", json!([{ "id": 1, "name": "ada", "phone": "555", "score": 9, "tags": ["x"] }]));
+            call(&mut s, "put", json!([{ "id": 2, "name": "bo", "phone": "556", "score": 8, "tags": [] }]));
+            end(s, killed);
+            let mut s = open::<narrow::Crew>(p, aio).unwrap_or_else(|e| panic!("aio {aio}, killed {killed}: {e}"));
+            assert_eq!(baks(p).len(), 1, "the file from before is kept");
+            call(&mut s, "put", json!([{ "id": 3, "name": "cy" }]));
+            call(&mut s, "rename", json!([0, "Ada"]));
+            assert_eq!(
+                table(p, "crew"),
+                [
+                    r#"Integer(1)|Text("Ada")|Text("555")|Integer(9)|Text("[\"x\"]")"#,
+                    r#"Integer(2)|Text("bo")|Text("556")|Integer(8)|Text("[]")"#,
+                    r#"Integer(3)|Text("cy")|Text("")|Integer(0)|Text("")"#,
+                ]
+            );
+            drop(s);
+            // Said once: the next boot finds it written and copies nothing.
+            let s = open::<narrow::Crew>(p, aio).unwrap();
+            assert_eq!((s.state().rows.len(), baks(p).len()), (3, 1));
+            drop(s);
+            let c = rusqlite::Connection::open(p).unwrap();
+            let q = "SELECT json_extract(state, '$.__downgraded') FROM snap ORDER BY seq DESC LIMIT 1";
+            let said: String = c.query_row(q, [], |r| r.get(0)).unwrap();
+            assert_eq!(said, r#"["rows.phone","rows.score","rows.tags"]"#);
+            drop(c);
+            // The build before, back: its columns hold what they held.
+            let s = open::<wide::Crew>(p, aio).unwrap_or_else(|e| panic!("aio {aio}, back: {e}"));
+            let row = |id, name: &str, phone: &str, score, tags: &[&str]| wide::Row {
+                id,
+                name: name.into(),
+                phone: phone.into(),
+                score,
+                tags: tags.iter().map(|t| t.to_string()).collect(),
+            };
+            assert_eq!(
+                s.state().rows,
+                [row(1, "Ada", "555", 9, &["x"]), row(2, "bo", "556", 8, &[]), row(3, "cy", "", 0, &[])]
+            );
+        });
+    }
+
+    #[test]
+    fn rows_without_a_key_keep_a_removed_columns_data_while_they_stay_as_they_are() {
+        each(|p, aio, killed| {
+            let mut s = open::<keyless::Crew>(p, aio).unwrap();
+            for (n, t) in [("ada", "1"), ("bo", "2"), ("ada", "3")] {
+                call(&mut s, "put", json!([{ "name": n, "phone": t }]));
+            }
+            end(s, killed);
+            let mut s = open::<keyless_narrow::Crew>(p, aio).unwrap();
+            call(&mut s, "put", json!([{ "name": "cy" }]));
+            let row = |n: &str, t: &str| format!("Text({n:?})|Text({t:?})");
+            assert_eq!(table(p, "crew"), [row("ada", "1"), row("ada", "3"), row("bo", "2"), row("cy", "")]);
+            // An edited row is a new one: what it held is in the .bak alone.
+            call(&mut s, "rename", json!([1, "Bo"]));
+            assert_eq!(table(p, "crew"), [row("Bo", ""), row("ada", "1"), row("ada", "3"), row("cy", "")]);
+            let names: Vec<_> = s.state().rows.iter().map(|r| r.name.clone()).collect();
+            drop(s);
+            let s = open::<keyless_narrow::Crew>(p, aio).unwrap();
+            assert_eq!(s.state().rows.iter().map(|r| r.name.clone()).collect::<Vec<_>>(), names, "in their order");
+            assert_eq!(table(&baks(p)[0], "crew"), [row("ada", "1"), row("ada", "3"), row("bo", "2")]);
+        });
+    }
+
+    /// A removed column a neutral value would break a rule of (two rows of
+    /// one empty `mail` replace each other): its `NOT NULL` goes instead.
+    #[test]
+    fn a_removed_column_with_a_rule_of_its_own_takes_null() {
+        each(|p, aio, killed| {
+            let mut s = open::<ruled::Crew>(p, aio).unwrap();
+            let c = rusqlite::Connection::open(p).unwrap();
+            c.execute_batch("CREATE TABLE teams (id INTEGER PRIMARY KEY); INSERT INTO teams VALUES (7)").unwrap();
+            drop(c);
+            call(&mut s, "put", json!([{ "id": 1, "name": "ada", "mail": "a@x", "team": 7 }]));
+            end(s, killed);
+            let mut s = open::<narrow::Crew>(p, aio).unwrap_or_else(|e| panic!("aio {aio}, killed {killed}: {e}"));
+            for id in [2, 3] {
+                call(&mut s, "put", json!([{ "id": id, "name": "new" }]));
+            }
+            call(&mut s, "rename", json!([0, "Ada"]));
+            let new = |id| format!(r#"Integer({id})|Text("new")|Null|Null"#);
+            let ada = r#"Integer(1)|Text("Ada")|Text("a@x")|Integer(7)"#.to_string();
+            assert_eq!(table(p, "crew"), [ada.clone(), new(2), new(3)]);
+            assert_eq!(baks(p).len(), 1);
+            drop(s);
+            let s = open::<narrow::Crew>(p, aio).unwrap();
+            assert_eq!((s.state().rows.len(), baks(p).len()), (3, 1));
+            drop(s);
+            assert_eq!(table(p, "crew")[0], ada);
+        });
+    }
+
+    #[test]
+    fn an_added_column_takes_its_declared_default_else_an_empty_value() {
+        each(|p, aio, killed| {
+            let mut s = open::<narrow::Crew>(p, aio).unwrap();
+            call(&mut s, "put", json!([{ "id": 1, "name": "ada" }]));
+            end(s, killed);
+            let mut s = open::<grown::Crew>(p, aio).unwrap_or_else(|e| panic!("aio {aio}, killed {killed}: {e}"));
+            let ada = grown::Row { id: 1, name: "ada".into(), state: "open".into(), ..Default::default() };
+            assert_eq!(s.state().rows, std::slice::from_ref(&ada));
+            let events = s.events().unwrap().len();
+            drop(s);
+            let again = open::<grown::Crew>(p, aio).unwrap();
+            assert_eq!(again.events().unwrap().len(), events, "read the same, nothing changed");
+            s = again;
+            call(&mut s, "rename", json!([0, "Ada"]));
+            drop(s);
+            let s = open::<grown::Crew>(p, aio).unwrap();
+            assert_eq!(s.state().rows, [grown::Row { name: "Ada".into(), ..ada }]);
+        });
+    }
+
+    /// Rows without their key can't be told apart: the boot refuses, the rows
+    /// as they were, and says the ways on.
+    #[test]
+    fn a_removed_or_added_primary_key_refuses_with_the_way_on() {
+        each(|p, aio, killed| {
+            let mut s = open::<wide::Crew>(p, aio).unwrap();
+            call(&mut s, "put", json!([{ "id": 4, "name": "ada", "phone": "5", "score": 9, "tags": [] }]));
+            end(s, killed);
+            let before = table(p, "crew");
+            let e = open::<no_key::Crew>(p, aio).err().expect("refused").0;
+            assert!(e.contains("rows.id") && e.contains("primary key") && e.contains("ax reset <app>"), "{e}");
+            assert_eq!(table(p, "crew"), before);
+            assert_eq!(open::<wide::Crew>(p, aio).unwrap().state().rows[0].id, 4);
+        });
+        each(|p, aio, killed| {
+            let mut s = open::<keyless::Crew>(p, aio).unwrap();
+            call(&mut s, "put", json!([{ "name": "ada", "phone": "5" }]));
+            end(s, killed);
+            let e = open::<wide::Crew>(p, aio).err().expect("refused").0;
+            assert!(e.contains("lacks its primary key id") && e.contains("ax reset <app>"), "{e}");
+        });
+    }
+
+    /// One port cell of many aio cells: a slice's table as a cell's own.
+    #[cell(persist, id = "ship")]
+    pub struct Ship {
+        #[aio_cell]
+        crew: narrow::Crew,
+        note: String,
+    }
+
+    #[methods]
+    impl Ship {
+        pub fn rename(&mut self, i: usize, name: String) {
+            self.crew.rows[i].name = name;
+        }
+    }
+
+    #[test]
+    fn a_slices_table_keeps_a_removed_columns_data() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("state.db");
+        let mut s = open::<wide::Crew>(&p, true).unwrap();
+        call(&mut s, "put", json!([{ "id": 1, "name": "ada", "phone": "555", "score": 9, "tags": [] }]));
+        drop(s);
+        let mut s = open::<Ship>(&p, true).unwrap();
+        call(&mut s, "rename", json!([0, "Ada"]));
+        drop(s);
+        assert_eq!(table(&p, "crew"), [r#"Integer(1)|Text("Ada")|Text("555")|Integer(9)|Text("[]")"#]);
+        assert_eq!(baks(&p).len(), 1);
+        drop(open::<Ship>(&p, true).unwrap());
+        assert_eq!(baks(&p).len(), 1, "said and copied once");
+    }
+
+    #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+    pub struct Opt {
+        id: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mail: Option<String>,
+    }
+
+    macro_rules! mails {
+        ($t:ident, $($cell:tt)*) => {
+            #[cell(persist, id = "mails", $($cell)*)]
+            pub struct $t {
+                #[table("mails", columns = "id INTEGER PRIMARY KEY, mail TEXT, old TEXT")]
+                rows: Vec<Opt>,
+            }
+            #[methods]
+            impl $t {
+                pub fn set(&mut self, id: i64, mail: Option<String>) {
+                    self.rows.retain(|r| r.id != id);
+                    self.rows.push(Opt { id, mail });
+                }
+            }
+        };
+    }
+    mails!(Mails, version = 1);
+    mails!(Cleared, version = 2, migrate = clear);
+
+    fn clear(old: Value, _: u32) -> std::result::Result<Cleared, String> {
+        let mut c: Cleared = serde_json::from_value(old).map_err(|e| e.to_string())?;
+        c.rows.iter_mut().for_each(|r| r.mail = None);
+        Ok(c)
+    }
+
+    /// A declared column a row leaves out (`skip_serializing_if`) is cleared,
+    /// never taken for one the build doesn't know.
+    #[test]
+    fn a_value_cleared_by_a_call_or_a_migrate_is_gone_from_its_column() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("state.db");
+        let mut s = Store::<Mails>::open(&p).unwrap();
+        for id in [1, 2] {
+            call(&mut s, "set", json!([id, "a@x"]));
+        }
+        call(&mut s, "set", json!([1, null]));
+        assert_eq!(table(&p, "mails")[0], "Integer(1)|Null|Null");
+        drop(s);
+        assert!(Store::<Cleared>::open(&p).unwrap().state().rows.iter().all(|r| r.mail.is_none()));
+        assert_eq!(table(&p, "mails")[1], "Integer(2)|Null|Null");
+    }
+
+    /// A default SQLite works out per row can't be added to rows in one step.
+    #[test]
+    fn a_column_added_with_a_computed_default_fills_the_rows() {
+        let (_d, p) =
+            shaped_file("id INTEGER PRIMARY KEY, name TEXT NOT NULL", "INSERT INTO contacts VALUES (1, 'Bo');");
+        let s = Store::<Stamped>::open_aio(&p, "app").unwrap();
+        assert!(s.state().contacts[0].email.as_ref().is_some_and(|t| t.len() == 19), "{:?}", s.state().contacts);
+    }
+}
+
+#[cell(persist, id = "shelf", version = 0)]
+pub struct Stamped {
+    #[table(
+        "contacts",
+        columns = "id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP"
+    )]
+    contacts: Vec<Contact>,
+}
+
+#[methods]
+impl Stamped {}
+
+/// aio's own table, bound without `columns`: what the row type lacks stays.
+#[test]
+fn an_aio_tables_column_the_row_type_lacks_keeps_its_data() {
+    #[cell(persist, id = "book", version = 0)]
+    pub struct Names {
+        #[table("contacts")]
+        contacts: Vec<Person>,
+    }
+    #[methods]
+    impl Names {
+        pub fn add(&mut self, id: i64, name: String) {
+            self.contacts.push(Person { id, name });
+        }
+        pub fn rename(&mut self, i: usize, name: String) {
+            self.contacts[i].name = name;
+        }
+    }
+    let (_d, p) = bound_file(true);
+    let c = rusqlite::Connection::open(&p).unwrap();
+    c.execute_batch(
+        "DROP TABLE contacts; CREATE TABLE contacts (id INTEGER PRIMARY KEY, name TEXT NOT NULL, phone TEXT NOT NULL);
+         INSERT INTO contacts VALUES (1, 'Ada', '555');",
+    )
+    .unwrap();
+    drop(c);
+    let mut s = Store::<Names>::open_aio(&p, "app").unwrap();
+    s.call(&By::Test, "rename", json!([0, "Ida"])).unwrap();
+    s.call(&By::Test, "add", json!([2, "Bo"])).unwrap();
+    assert_eq!(table(&p, "contacts"), [r#"Integer(1)|Text("Ida")|Text("555")"#, r#"Integer(2)|Text("Bo")|Text("")"#]);
+    drop(s);
+    assert_eq!(Store::<Names>::open_aio(&p, "app").unwrap().state().contacts.len(), 2);
+    assert_eq!(baks(&p).len(), 1);
 }
 
 #[test]
@@ -1152,12 +1493,12 @@ fn an_aio_rs_stores_bound_tables_are_its_fields_both_ways() {
     drop(s);
     // Unchanged: no new event.
     assert_eq!(Store::<Shelf>::open(&p).unwrap().events().unwrap().len(), 3);
-    // A stored NOT NULL column without a default it doesn't declare: refused (aio's rule).
+    // Empty, with a NOT NULL column it doesn't declare: made again as declared.
     let c = rusqlite::Connection::open(&p).unwrap();
-    c.execute_batch("DELETE FROM contacts; ALTER TABLE contacts ADD COLUMN phone TEXT NOT NULL").unwrap();
+    c.execute_batch("DROP TABLE contacts; CREATE TABLE contacts (id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT, phone TEXT NOT NULL)").unwrap();
     drop(c);
-    let e = Store::<Shelf>::open(&p).err().unwrap().0;
-    assert!(e.contains("a NOT NULL column phone the app no longer declares"), "{e}");
+    assert!(Store::<Shelf>::open(&p).unwrap().state().contacts.is_empty());
+    assert!(!ddl(&p).contains("phone"), "{}", ddl(&p));
 }
 
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]

@@ -471,35 +471,47 @@ fn affinity(ty: &str) -> &'static str {
     }
 }
 
+/// Table `table`'s columns as `cols` (its SQL column list) declares them,
+/// with the database in memory that made them.
+fn declared(table: &str, cols: &str) -> Result<(Vec<Column>, Connection), String> {
+    let scratch = Connection::open_in_memory().map_err(|e| format!("storage: {e}"))?;
+    scratch
+        .execute_batch(&format!("CREATE TABLE {} ({cols})", quoted(table)))
+        .map_err(|e| format!("aio table {table}: its columns don't make a table: {e}"))?;
+    Ok((table_info(&scratch, table)?, scratch))
+}
+
 /// aio's `initSchema` for one bound table: made as `cols` (its SQL column
-/// list) declares it, and a stored older shape brought to it wherever no
-/// data is lost (aio's `reconcileTable`): a column renamed only in case takes
-/// the declared case; a missing column is added, or the whole table made
-/// again when it holds no rows (its indexes and triggers with it); a
-/// missing one that rows can't fill (NOT NULL without a default), or a
-/// stored NOT NULL column without a default that is no longer declared
-/// (every write would fail on it), refuses the boot. A changed type or
-/// nullability, and a stored column no longer declared, are only said:
-/// SQLite keeps what is stored.
-pub(crate) fn declare(db: &Connection, table: &str, cols: &str) -> Result<(), String> {
+/// list) declares it, and a stored older shape brought to it without losing
+/// data (aio's `reconcileTable`, looser): a column renamed only in case takes
+/// the declared case; a missing column is added with its default (a `NOT
+/// NULL` one without a default holds NULL in the rows there, read as
+/// [`filled`] says); an empty table that lacks something, or has what no
+/// write fills, is made again (its indexes and triggers with it). A stored
+/// column no longer declared stays with its data; when its `NOT NULL` can't
+/// be met by a neutral value ([`bound_by`]), the rule goes, `keep` having
+/// kept the file first. Only a missing primary key refuses: rows have no
+/// value for it. A changed type or nullability is only said.
+pub(crate) fn declare(
+    db: &Connection,
+    table: &str,
+    cols: &str,
+    keep: &mut dyn FnMut() -> Result<(), String>,
+) -> Result<(), String> {
     let refused = |why: String| format!("aio table {table}: {why}");
     let made = format!("CREATE TABLE IF NOT EXISTS {} ({cols})", quoted(table));
-    let want = {
-        let scratch = Connection::open_in_memory().map_err(|e| format!("storage: {e}"))?;
-        scratch.execute_batch(&made).map_err(|e| refused(format!("its columns don't make a table: {e}")))?;
-        table_info(&scratch, table)?
-    };
+    let (want, _) = declared(table, cols)?;
     if !has_table(db, table)? {
         return db.execute_batch(&made).map_err(|e| refused(e.to_string()));
     }
     let st = |e: rusqlite::Error| refused(e.to_string());
-    let declared = |n: &str| want.iter().any(|c| c.name == n);
+    let is_declared = |n: &str| want.iter().any(|c| c.name == n);
     let mut have = table_info(db, table)?;
     for w in &want {
         let Some(s) = have.iter_mut().find(|s| s.name != w.name && s.name.eq_ignore_ascii_case(&w.name)) else {
             continue;
         };
-        if declared(&s.name) {
+        if is_declared(&s.name) {
             continue;
         }
         db.execute_batch(&format!(
@@ -522,35 +534,72 @@ pub(crate) fn declare(db: &Connection, table: &str, cols: &str) -> Result<(), St
         }
     }
     let missing: Vec<&Column> = want.iter().filter(|w| !have.iter().any(|s| s.name == w.name)).collect();
-    if !missing.is_empty() {
-        let n: i64 = db.query_row(&format!("SELECT COUNT(*) FROM {}", quoted(table)), [], |r| r.get(0)).map_err(st)?;
-        if n == 0 {
-            return remake(db, table, &made).map_err(refused);
-        }
-        let blocked: Vec<&str> = missing.iter().filter(|c| !c.addable()).map(|c| c.name.as_str()).collect();
-        if !blocked.is_empty() {
-            return Err(refused(format!(
-                "it lacks column(s) {} and holds {n} row(s), so SQLite has nothing to put in them: give them a \
-                 DEFAULT or make them nullable, or migrate the table with aio::db",
-                blocked.join(", ")
-            )));
-        }
-        for c in missing {
-            db.execute_batch(&format!("ALTER TABLE {} ADD COLUMN {}", quoted(table), c.sql())).map_err(st)?;
-            crate::warn!(cat: "db", "table {table}: column {} added", c.name);
-        }
+    let unmet: Vec<&Column> =
+        have.iter().filter(|s| !is_declared(&s.name) && s.not_null && s.default.is_none()).collect();
+    if missing.is_empty() && unmet.is_empty() {
+        return Ok(());
     }
-    for s in have.iter().filter(|s| !declared(&s.name)) {
-        if s.not_null && s.default.is_none() {
-            return Err(refused(format!(
-                "it has a NOT NULL column {0} the app no longer declares, so every write would fail: declare it again, \
-                 or drop it (ALTER TABLE {table} DROP COLUMN {0}); aio never drops a column on its own",
-                s.name
-            )));
+    let n: i64 = db.query_row(&format!("SELECT COUNT(*) FROM {}", quoted(table)), [], |r| r.get(0)).map_err(st)?;
+    if n == 0 {
+        return remake(db, table, &made).map_err(refused);
+    }
+    if let Some(c) = missing.iter().find(|c| c.pk) {
+        return Err(refused(format!(
+            "it holds {n} row(s) and lacks its primary key {0}, which no default can fill: declare the key it has, or \
+             move its rows to a new table\n  to start the app empty: ax reset <app> (the data is moved to a backup; \
+             `ax restore` brings it back)",
+            c.name
+        )));
+    }
+    for c in missing {
+        let (t, name) = (quoted(table), quoted(&c.name));
+        let added = match c.addable() {
+            true => db.execute_batch(&format!("ALTER TABLE {t} ADD COLUMN {}", c.sql())),
+            false => Err(rusqlite::Error::InvalidQuery),
+        };
+        // A default SQLite works out for each row (CURRENT_TIMESTAMP) can't be
+        // added to rows: they get it once.
+        if added.is_err() {
+            let fill = c.default.as_ref().map_or(String::new(), |d| format!("UPDATE {t} SET {name} = ({d});"));
+            let tx = db.unchecked_transaction().map_err(st)?;
+            tx.execute_batch(&format!("ALTER TABLE {t} ADD COLUMN {name} {}; {fill}", c.ty)).map_err(st)?;
+            tx.commit().map_err(st)?;
         }
-        crate::warn!(cat: "db", "table {table}: column {} is no longer declared; new rows leave it empty", s.name);
+        let rows = match &c.default {
+            Some(d) => format!("its {n} row(s) take its default {d}"),
+            None if c.not_null => {
+                format!(
+                    "its {n} row(s) read it as empty (0, '', false): a DEFAULT in its declaration says another value"
+                )
+            }
+            None => format!("its {n} row(s) have none (null)"),
+        };
+        crate::warn!(cat: "db", "table {table}: column {} added; {rows}", c.name);
+    }
+    for c in unmet.into_iter().filter(|c| !c.pk) {
+        if !bound_by(db, table, &c.name)? {
+            continue;
+        }
+        keep()?;
+        db.execute_batch(&format!("ALTER TABLE {} ALTER COLUMN {} DROP NOT NULL", quoted(table), quoted(&c.name)))
+            .map_err(st)?;
+        crate::warn!(cat: "db", "table {table}: column {} is no longer declared: its NOT NULL is dropped, so new rows can leave it empty; its data stays", c.name);
     }
     Ok(())
+}
+
+/// Whether a rule of `table` may refuse column `col` a neutral value (or
+/// drop another row for it): a unique index, a foreign key, a `CHECK`. NULL
+/// passes all of them.
+fn bound_by(db: &Connection, table: &str, col: &str) -> Result<bool, String> {
+    db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM pragma_index_list(?1) l, pragma_index_info(l.name) i WHERE l.\"unique\" AND i.name = ?2)
+             OR EXISTS (SELECT 1 FROM pragma_foreign_key_list(?1) WHERE \"from\" = ?2 COLLATE NOCASE)
+             OR EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1 AND sql LIKE '%CHECK%')",
+        [table, col],
+        |r| r.get(0),
+    )
+    .map_err(|e| format!("storage: {e}"))
 }
 
 /// An empty table made again in its declared shape, its own indexes and
@@ -604,19 +653,29 @@ impl Kind {
     }
 }
 
-/// One of a table's columns: its name, whether it is the primary key, its kind.
-type Col = (String, bool, Kind);
+/// One of a table's columns: its name, whether it is the primary key, its
+/// kind, and for a `NOT NULL` one without a default the neutral value that
+/// meets it.
+type Col = (String, bool, Kind, Option<rusqlite::types::Value>);
+
+/// The neutral value of a column of type `ty`: an empty text, or 0.
+fn neutral(ty: &str) -> rusqlite::types::Value {
+    match (Kind::of(ty), affinity(ty)) {
+        (Kind::Json, _) | (_, "TEXT" | "BLOB") => String::new().into(),
+        _ => 0.into(),
+    }
+}
 
 /// Table `table`'s columns; `None`: no such table.
 fn columns(db: &Connection, table: &str) -> Result<Option<Vec<Col>>, String> {
     if !has_table(db, table)? {
         return Ok(None);
     }
-    let mut q = db.prepare(&format!("PRAGMA table_info({})", quoted(table))).map_err(|e| format!("storage: {e}"))?;
-    let mut cols: Vec<Col> = q
-        .query_map([], |r| Ok((r.get::<_, String>(1)?, r.get::<_, i64>(5)? > 0, Kind::of(&r.get::<_, String>(2)?))))
-        .and_then(|r| r.collect::<Result<Vec<_>, _>>())
-        .map_err(|e| format!("storage: {e}"))?;
+    let col = |c: Column| {
+        let need = (c.not_null && c.default.is_none()).then(|| neutral(&c.ty));
+        (c.name, c.pk, Kind::of(&c.ty), need)
+    };
+    let mut cols: Vec<Col> = table_info(db, table)?.into_iter().map(col).collect();
     // A key of many columns is no one column's: such rows are written whole.
     if cols.iter().filter(|c| c.1).count() > 1 {
         cols.iter_mut().for_each(|c| c.1 = false);
@@ -649,6 +708,7 @@ fn rows(db: &Connection, table: &str, cols: &[Col]) -> Result<Vec<Value>, String
             for (i, (n, kind)) in names.iter().enumerate() {
                 let v = match (r.get_ref(i)?, kind) {
                     (ValueRef::Integer(b @ (0 | 1)), Kind::Bool) => json!(b == 1),
+                    (ValueRef::Text([]), Kind::Json) => Value::Null,
                     (ValueRef::Text(t), Kind::Json) => {
                         serde_json::from_slice(t).unwrap_or_else(|_| json!(String::from_utf8_lossy(t)))
                     }
@@ -702,10 +762,49 @@ fn rows_of(v: &Value, key: Option<&str>) -> Result<Vec<Row>, String> {
     }
 }
 
+/// The stored columns the app doesn't know: in none of the rows before nor
+/// of the new ones, nor `known`. A key is never one.
+fn unknown<'a>(cols: &'a [Col], known: &[String], of: &[&Value]) -> Vec<&'a Col> {
+    let mut left: Vec<&Col> = cols.iter().filter(|c| !c.1 && !known.contains(&c.0)).collect();
+    let mut seen = |r: &Value| {
+        if let Some(r) = r.as_object().filter(|_| !left.is_empty()) {
+            left.retain(|c| !r.contains_key(&c.0));
+        }
+    };
+    for rows in of {
+        match rows {
+            Value::Array(a) => a.iter().for_each(&mut seen),
+            Value::Object(m) => m.values().for_each(&mut seen),
+            _ => {}
+        }
+    }
+    left
+}
+
+/// A row's values as a key, for a row without one (pure): the empty ones
+/// left out (a column added since holds NULL, read as empty), a number the
+/// same whether the column stored it whole or not.
+fn content(r: &Map<String, Value>, but: &[&Col]) -> String {
+    let said = |v: &Value| match v {
+        Value::Null | Value::Bool(false) => None,
+        Value::String(s) if s.is_empty() => None,
+        Value::Number(n) => match n.as_i64().map_or_else(|| n.as_f64().unwrap_or(0.0).to_string(), |n| n.to_string()) {
+            n if n == "0" => None,
+            n => Some(n),
+        },
+        v => Some(v.to_string()),
+    };
+    let kept = r.iter().filter(|(k, _)| !but.iter().any(|c| c.0 == **k));
+    let vals: std::collections::BTreeMap<_, _> = kept.filter_map(|(k, v)| Some((k, said(v)?))).collect();
+    format!("{vals:?}")
+}
+
 /// Write `new`'s rows into `table` (columns `cols`): with a key and the
 /// rows synced before (`old`), only what changed; else all of them. A row
 /// aio couldn't store (a column the table lacks, a value SQLite can't hold)
-/// refuses the commit, as aio refuses it.
+/// refuses the commit, as aio refuses it. A column the app doesn't know
+/// (`left`: [`unknown`]) keeps what its row held, found by the key, or
+/// without one by the row's other values; in a new row it is empty.
 fn sync(
     db: &Connection,
     table: &str,
@@ -713,7 +812,9 @@ fn sync(
     key: Option<&str>,
     old: Option<&Value>,
     new: &Value,
+    left: &[&Col],
 ) -> Result<(), String> {
+    use rusqlite::types::Value as Sql;
     let pk = key.or_else(|| cols.iter().find(|c| c.1).map(|c| c.0.as_str()));
     let keyed = |v: &Value| rows_of(v, pk);
     let new = keyed(new)?;
@@ -727,9 +828,19 @@ fn sync(
             v => v.to_string().into(),
         }
     };
-    let upsert = |r: &Map<String, Value>| -> Result<(), String> {
+    let mut neutral: Vec<(&str, &Sql)> = vec![];
+    for c in left {
+        if let Some(v) = &c.3
+            && !bound_by(db, table, &c.0)?
+        {
+            neutral.push((&c.0, v));
+        }
+    }
+    let left_sql = left.iter().map(|c| quoted(&c.0)).collect::<Vec<_>>().join(", ");
+    let left_of = |r: &rusqlite::Row<'_>| (0..left.len()).map(|i| r.get::<_, Sql>(i)).collect::<Result<Vec<_>, _>>();
+    let upsert = |r: &Map<String, Value>, held: Option<Vec<Sql>>| -> Result<(), String> {
         let mut names = vec![];
-        let mut vals: Vec<rusqlite::types::Value> = vec![];
+        let mut vals: Vec<Sql> = vec![];
         for (k, v) in r {
             let Some(col) = cols.iter().find(|c| c.0 == *k) else {
                 return Err(format!("the table has no column {k}"));
@@ -748,6 +859,18 @@ fn sync(
                     ));
                 }
             });
+        }
+        match held {
+            Some(held) => {
+                names.extend(left.iter().map(|c| quoted(&c.0)));
+                vals.extend(held);
+            }
+            None => {
+                for (c, v) in &neutral {
+                    names.push(quoted(c));
+                    vals.push((*v).clone());
+                }
+            }
         }
         let marks = vec!["?"; names.len()].join(", ");
         let sql = format!("INSERT OR REPLACE INTO {} ({}) VALUES ({marks})", quoted(table), names.join(", "));
@@ -771,14 +894,35 @@ fn sync(
                 db.execute(&sql, [bind(&r[pk])]).map_err(st)?;
             }
             let old: std::collections::HashMap<_, _> = old.into_iter().collect();
+            let held = format!("SELECT {left_sql} FROM {} WHERE {} = ?1", quoted(table), quoted(pk));
             for (_, r) in new.iter().filter(|(k, r)| old.get(k) != Some(r)) {
-                upsert(r)?;
+                let held = match left.is_empty() {
+                    true => None,
+                    false => db.query_row(&held, [bind(&r[pk])], left_of).optional().map_err(st)?,
+                };
+                upsert(r, held)?;
             }
         }
         None => {
+            let by = pk.filter(|pk| distinct(pk, &new));
+            let name = |r: &Map<String, Value>| match by {
+                Some(pk) => key_of(&r[pk]),
+                None => content(r, left),
+            };
+            let mut held: std::collections::HashMap<String, std::collections::VecDeque<Vec<Sql>>> = Default::default();
+            if !left.is_empty() {
+                let mut q = db.prepare(&format!("SELECT {left_sql} FROM {}", quoted(table))).map_err(st)?;
+                let kept = q.query_map([], left_of).and_then(|r| r.collect::<Result<Vec<_>, _>>()).map_err(st)?;
+                for (r, kept) in rows(db, table, cols)?.iter().zip(kept) {
+                    if let Some(r) = r.as_object().filter(|r| by.is_none_or(|pk| r.contains_key(pk))) {
+                        held.entry(name(r)).or_default().push_back(kept);
+                    }
+                }
+            }
             db.execute(&format!("DELETE FROM {}", quoted(table)), []).map_err(st)?;
             for (_, r) in &new {
-                upsert(r)?;
+                let held = held.get_mut(&name(r)).filter(|_| !left.is_empty()).and_then(|h| h.pop_front());
+                upsert(r, held)?;
             }
         }
     }
@@ -787,20 +931,87 @@ fn sync(
     Ok(())
 }
 
+/// A value missing from rows (or NULL: the column was added to rows that had
+/// none) of a column declared `NOT NULL`, read as its declared default, else
+/// as empty: `0`, `""`, `false`; of a `JSON` column, `json`, or left out (the
+/// row type's own default). The columns filled.
+pub(crate) fn filled(rows: &mut Value, table: &str, cols: &str, json: Option<&Value>) -> Result<Vec<String>, String> {
+    let mut rows: Vec<_> = match rows {
+        Value::Array(a) => a.iter_mut().filter_map(Value::as_object_mut).collect(),
+        Value::Object(m) => m.values_mut().filter_map(Value::as_object_mut).collect(),
+        _ => vec![],
+    };
+    let (cols, scratch) = declared(table, cols)?;
+    let mut out = vec![];
+    for c in cols.iter().filter(|c| c.not_null && !c.pk) {
+        let mut lacks: Vec<_> = rows.iter_mut().filter(|r| r.get(&c.name).is_none_or(Value::is_null)).collect();
+        if lacks.is_empty() {
+            continue;
+        }
+        let v = match &c.default {
+            Some(d) => scratch
+                .query_row(&format!("SELECT ({d})"), [], |r| Ok(plain(r.get_ref(0)?)))
+                .map_err(|e| format!("aio table {table}: the default of {}: {e}", c.name))?,
+            None => plain(rusqlite::types::ValueRef::from(&neutral(&c.ty))),
+        };
+        let v = match (Kind::of(&c.ty), v) {
+            (Kind::Bool, v) => Some(json!(v.as_i64().is_some_and(|n| n != 0))),
+            (Kind::Json, v) => v.as_str().and_then(|t| serde_json::from_str(t).ok()).or_else(|| json.cloned()),
+            (_, v) => Some(v),
+        };
+        for r in &mut lacks {
+            match &v {
+                Some(v) => _ = r.insert(c.name.clone(), v.clone()),
+                None => _ = r.remove(&c.name),
+            }
+        }
+        out.push(c.name.clone());
+    }
+    Ok(out)
+}
+
+/// The columns `(field.column, part of the key)` of these bound tables that
+/// hold data and that `columns` no longer declares; a table bound without
+/// `columns` declares none.
+pub(crate) fn unused(db: &Connection, tables: &[Bound]) -> Result<Vec<(String, bool)>, String> {
+    let mut out = vec![];
+    for &(field, table, _, cols) in tables {
+        let Some(cols) = cols else { continue };
+        let (want, _) = declared(table, &cols.sql()?)?;
+        for c in table_info(db, table)?.into_iter().filter(|c| !want.iter().any(|w| w.name == c.name)) {
+            let sql = format!("SELECT EXISTS (SELECT 1 FROM {} WHERE {} IS NOT NULL)", quoted(table), quoted(&c.name));
+            if db.query_row(&sql, [], |r| r.get(0)).map_err(|e| format!("storage: {e}"))? {
+                out.push((format!("{field}.{}", c.name), c.pk));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Is `col` part of the primary key of the table bound to field `field`?
+pub(crate) fn keyed_by(db: &Connection, tables: &[Bound], field: &str, col: &str) -> Result<bool, String> {
+    let Some(t) = tables.iter().find(|t| t.0 == field) else { return Ok(false) };
+    Ok(table_info(db, t.1)?.iter().any(|c| c.name == col && c.pk))
+}
+
 /// The bound fields' rows, by field, as aio places them: of each table the
 /// file has, but an empty one never synced (the field keeps its own value).
 pub(crate) fn bound(db: &Connection, tables: &[Bound]) -> Result<Map<String, Value>, String> {
     let mut got = Map::new();
-    for &(field, table, key, _) in tables {
+    for &(field, table, key, declared) in tables {
         let Some(cols) = columns(db, table)? else { continue };
         let rows = rows(db, table, &cols)?;
         if rows.is_empty() && !synced(db, table)? {
             continue;
         }
-        let v = match key {
+        let nulls = rows.iter().filter_map(Value::as_object).any(|r| r.values().any(Value::is_null));
+        let mut v = match key {
             Some(k) => Value::Object(rows.into_iter().map(|r| (key_of(&r[k]), r)).collect()),
             None => Value::Array(rows),
         };
+        if let Some(cols) = declared.filter(|_| nulls) {
+            filled(&mut v, table, &cols.sql()?, None)?;
+        }
         got.insert(field.into(), v);
     }
     Ok(got)
@@ -816,12 +1027,20 @@ pub(crate) fn write_bound(
     prev: Option<&Value>,
     tables: &[Bound],
 ) -> Result<(), String> {
-    for &(field, table, key, _) in tables {
+    for &(field, table, key, declared_as) in tables {
         let Some(cols) = columns(db, table)? else { continue };
         let new = state.as_object_mut().and_then(|m| m.remove(field)).unwrap_or(Value::Null);
-        let old = prev.and_then(|p| p.get(field)).filter(|_| synced(db, table).unwrap_or(false));
+        let was = prev.and_then(|p| p.get(field));
+        let old = was.filter(|_| synced(db, table).unwrap_or(false));
         if old != Some(&new) {
-            sync(db, table, &cols, key, old, &new).map_err(|e| format!("{cell}.{field} (aio table {table}): {e}"))?;
+            // The rows before say what the app knows; without them, what it declares.
+            let known = match (was, declared_as) {
+                (None, Some(c)) => declared(table, &c.sql()?)?.0.into_iter().map(|c| c.name).collect(),
+                _ => vec![],
+            };
+            let left = unknown(&cols, &known, &[was.unwrap_or(&Value::Null), &new]);
+            sync(db, table, &cols, key, old, &new, &left)
+                .map_err(|e| format!("{cell}.{field} (aio table {table}): {e}"))?;
         }
     }
     Ok(())

@@ -527,6 +527,7 @@ row is missing; what aio still has is [above](#what-aio-has-that-aio-rs-doesnt).
 | Timed backups | a recipe | `[data] backup_every`, `backup_keep` | ➕ |
 | State export over HTTP | `/__aio/snapshot` (dev) | `/__aio/snapshot` (dev), `Handle::export_snapshot`, `load_snapshot` | ✅ |
 | Bound tables | `db:` tables (flat rows) | `#[table]`; bools, lists, nested values in `BOOLEAN`/`JSON` columns | ➕ |
+| A changed table | a removed `NOT NULL` column, or an added one without a default, refuses the boot | boots: the removed column keeps its data, the added one reads as its default or empty; only a changed primary key refuses | ➕ |
 | Schema builder | column helpers | `aio::columns` (`pk`, `text`, `refs`, …) | ✅ |
 | Raw SQL, live queries | `createDB`, `reactiveDB` | `aio::db::Db`, live queries woken by any `Db` of the file | ✅ |
 | Query builder | `where` objects, `orderBy`, `limit`, `offset` | `aio::db::Select` with `Where` (`eq`, `ne`, `lt`, `lte`, `gt`, `gte`, `like`, `is_in`, `and`, `or`) or aio's JSON object (`Where::object`); values always parameters, names plain identifiers only | ✅ |

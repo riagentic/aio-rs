@@ -101,15 +101,30 @@ rt.block_on(async {
 - **Without `columns`** the field is a table only if the file already has
   it (a ported aio app's `db:` table); otherwise it stays in the
   snapshot like any field.
-- **Changing the columns.** At boot a stored table is brought to the
-  declared shape where no data is lost: a column renamed only in case
-  takes the declared case; a missing column is added (or the whole
-  table made again when it holds no rows); a missing column that rows
-  can't fill (`NOT NULL` without a `DEFAULT`) refuses the boot, as does
-  a stored `NOT NULL` column without a default that is no longer
-  declared. A changed type or nullability, and a stored column no longer
-  declared, are said in the log and left as SQLite keeps them: aio-rs
-  never drops a column on its own.
+- **Changing the columns.** A build with other columns boots on the table
+  the build before it left, and no data goes:
+  - A new column is added. The rows there take its declared default;
+    without one a `NOT NULL` column reads as empty (`0`, `""`, `false`,
+    an empty list), a nullable one as null. Give it a default
+    (`.default_text("open")`) when empty isn't right.
+  - A column no longer declared stays, with its data, unused: the log says
+    so once, and the file from before is kept as `.bak`. A changed row
+    keeps its value, found by the primary key (or `key = "col"`); in a
+    table without a key, a row that is edited is a new row, and its old
+    value is in the `.bak` alone. A field inside a `JSON` column goes when
+    its row is next written.
+  - A new row leaves such a column at its default, or empty when it is
+    `NOT NULL` without one. Where an empty value would break a rule of
+    the column (`UNIQUE`, `REFERENCES`, a `CHECK` in the table), the boot
+    drops the column's `NOT NULL` instead, and new rows hold null there.
+  - A column renamed only in case takes the declared case; a table with
+    no rows that lacks a column is made again. A changed type or
+    nullability is said and left as SQLite keeps it. aio-rs never drops
+    a column on its own: `ALTER TABLE .. DROP COLUMN` does, when you are
+    sure.
+  - Refused, the rows untouched: a primary key no longer declared, or a
+    new one on a table with rows, since nothing then tells the rows
+    apart. Declare the key again, or start over with `ax reset <app>`.
 - **Rows written from outside.** The rows are read at boot; if they
   differ from the state (another tool wrote the table), the difference
   comes in as one new event. Write through methods, not SQL, so every

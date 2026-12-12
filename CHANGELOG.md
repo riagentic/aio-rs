@@ -425,8 +425,7 @@ version may break things.
   `#[serde(default)]`, and a `#[data]` struct that derives `Default` reads
   every missing field at that default (items of lists, method arguments).
   Only a real type clash refuses, and the message prints the `version` and
-  `migrate` lines to add and `ax reset <app> --cell <id>`. Still refused:
-  a column of a `#[table]` field the build no longer declares. A test
+  `migrate` lines to add and `ax reset <app> --cell <id>`. A test
   that expected `TestCells::saved` to refuse an undeclared field now gets
   the cell.
 - A logged call that no longer applies to the build (its method removed,
@@ -437,6 +436,14 @@ version may break things.
   builds alike. A `shared` cell keeps the quarantine. And a running app's
   cell is snapshotted once its calls pause for a second (longer for a big
   state), so a boot after a kill has next to nothing to replay.
+- A build with other columns in a `#[table]` boots. A column it no longer
+  declares stays in the table with its data, unused (said once, the file
+  from before kept as `.bak`), and inserts work though it is `NOT NULL`;
+  it refused the boot. An added column takes its declared default, or
+  reads as empty when it is `NOT NULL` without one; that refused the boot
+  of a table with rows. Still refused, the rows untouched: a primary key
+  removed, or added to a table with rows
+  ([changing the columns](docs/persistence/sql.md#a-cells-rows-as-a-table)).
 - A port boots whatever the old aio app's journal holds after a crash. A
   call it can't run (no such method, refused by the new code, its arguments
   withheld) is set aside as `$parked:<method>` like any logged call that no
