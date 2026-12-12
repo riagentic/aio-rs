@@ -118,7 +118,10 @@ objects, and the patch's stub and link take ~0.4 s where they took
   the build folder's `aio/warm-<app>.log`. Either way the next `ax dev`
   launches what was built: ~0.35 s. With nothing changed since (its
   sources, manifests, the lock and every file the build read, as ax
-  checks them) it runs no cargo first.
+  checks them) it runs no cargo first. "Since" is since that build
+  began: a file it read (an `include_str!` bundle) saved while it ran
+  counts as changed. `ax dev <app> --rebuild` builds first whatever ax
+  finds.
   On macOS the system checks a new binary whole at its first start, and
   a binary the linker just wrote isn't in memory yet, so that check reads
   it from disk slowly: ax reads it through once before it starts it

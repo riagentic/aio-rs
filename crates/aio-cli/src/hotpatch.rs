@@ -571,7 +571,7 @@ pub fn fat_build(req: &Request) -> Result<Fat, Refused> {
         let saved = std::fs::hard_link(&c.exe, &c.kept_exe).or_else(|_| std::fs::copy(&c.exe, &c.kept_exe).map(|_| ()));
         if let (Ok(()), Some(st)) = (saved, stamp_of(&c.link_file)) {
             let _ = std::fs::write(&c.stamp_file, &st);
-            keep_sources(&c.scope, &st, &c.read);
+            keep_sources(&c.scope, &st, &c.read, c.began);
         }
     }
     let link = started.elapsed();
@@ -622,7 +622,7 @@ pub fn refresh(req: &Request) -> Result<bool, Refused> {
     std::fs::rename(&out, &c.kept_exe).map_err(|e| format!("hot-patch: {}: {e}", c.kept_exe.display()))?;
     if let Some(st) = stamp_of(&c.link_file) {
         let _ = std::fs::write(&c.stamp_file, &st);
-        keep_sources(&c.scope, &st, &c.read);
+        keep_sources(&c.scope, &st, &c.read, c.began);
     }
     Ok(true)
 }
@@ -655,30 +655,35 @@ pub fn sources_of(dirs: &[PathBuf]) -> BTreeMap<PathBuf, String> {
 /// The kept fat binary's sources, beside it: valid while its stamp is `stamp`.
 const SOURCES: &str = "fat-sources.json";
 
-fn keep_sources(scope: &Path, stamp: &str, read: &BTreeMap<PathBuf, String>) {
-    let json = serde_json::json!({ "stamp": stamp, "files": read });
+fn keep_sources(scope: &Path, stamp: &str, read: &BTreeMap<PathBuf, String>, began: SystemTime) {
+    let ms = began.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    let json = serde_json::json!({ "stamp": stamp, "files": read, "began": ms });
     let _ = write_new(&scope.join(SOURCES), json.to_string().as_bytes());
 }
 
-/// The sources the kept binary of `scope` was built from, if its stamp is still the build's.
-fn kept_sources(scope: &Path) -> Option<BTreeMap<PathBuf, String>> {
+/// The sources the kept binary of `scope` was built from, if its stamp is
+/// still the build's, and when that build's cargo began (None: kept by an
+/// older ax).
+fn kept_sources(scope: &Path) -> Option<(BTreeMap<PathBuf, String>, Option<SystemTime>)> {
     let stamped = std::fs::read_to_string(scope.join("fat.stamp")).ok()?;
     let v: serde_json::Value = serde_json::from_slice(&std::fs::read(scope.join(SOURCES)).ok()?).ok()?;
     (v["stamp"] == stamped.as_str()).then_some(())?;
-    serde_json::from_value(v["files"].clone()).ok()
+    let began = v["began"].as_u64().map(|ms| SystemTime::UNIX_EPOCH + Duration::from_millis(ms));
+    Some((serde_json::from_value(v["files"].clone()).ok()?, began))
 }
 
 /// The last fat build of `req` in build folder `target`, as it was kept,
 /// without cargo: its binary back where cargo puts it, what a patch is made
-/// from, and the sources it was built from. `None`: there is none whole
-/// (never built, a build failed or runs now, built by an older ax).
-pub fn last(target: &Path, req: &Request) -> Option<(Fat, BTreeMap<PathBuf, String>)> {
+/// from, the sources it was built from, and when its build began. `None`:
+/// there is none whole (never built, a build failed or runs now, built by
+/// an older ax).
+pub fn last(target: &Path, req: &Request) -> Option<(Fat, BTreeMap<PathBuf, String>, Option<SystemTime>)> {
     host().ok()?;
     let scope = scope_of(target, req);
     let lock = std::fs::File::create(scope.join("fat.lock")).ok()?;
     lock.try_lock().ok()?;
     let kept_exe = last_good(target, req)?;
-    let read = kept_sources(&scope)?;
+    let (read, began) = kept_sources(&scope)?;
     let tip = req.bin.replace('-', "_");
     let link = read_link(&scope.join("fat-link.json")).ok()?;
     let crates = recorded(&scope.join("rustc"), &tip, &link.args);
@@ -713,7 +718,7 @@ pub fn last(target: &Path, req: &Request) -> Option<(Fat, BTreeMap<PathBuf, Stri
         last_link: link,
         owed: None,
     };
-    Some((fat, read))
+    Some((fat, read, began))
 }
 
 /// What a fat build's cargo left: the recorded calls and link, and whether
@@ -733,6 +738,8 @@ struct Cargoed {
     linker: String,
     /// The sources as cargo began (`req.sources`): what the binary is built from.
     read: BTreeMap<PathBuf, String>,
+    /// When cargo began: a file it read, saved since, isn't in the binary.
+    began: SystemTime,
 }
 
 impl Cargoed {
@@ -783,6 +790,7 @@ fn cargo_fat(req: &Request, session: bool) -> Result<(Cargoed, std::fs::File), R
     // binary kept from then, for these same link args, is run as it was.
     let (stamp_file, kept_exe) = (scope.join("fat.stamp"), scope.join("fat-exe"));
     let before = stamp_of(&link_file);
+    let began = SystemTime::now();
     let read = sources_of(&req.sources);
     let mut exe = cargo(req, &rustc_dir, &link_file, msvc)?;
     let relinked = link_file.is_file() && stamp_of(&link_file) != before;
@@ -800,8 +808,22 @@ fn cargo_fat(req: &Request, session: bool) -> Result<(Cargoed, std::fs::File), R
     let crates = recorded(&rustc_dir, &tip, &link.args);
     let app = crates.get(&format!("{tip}.bin")).ok_or_else(|| format!("hot-patch: no rustc call of {tip} recorded"))?;
     let linker = if msvc { rust_lld(app)? } else { linker(app, &req.ax) };
-    let c =
-        Cargoed { msvc, target, tip, scope, link_file, stamp_file, kept_exe, exe, kept, link, crates, linker, read };
+    let c = Cargoed {
+        msvc,
+        target,
+        tip,
+        scope,
+        link_file,
+        stamp_file,
+        kept_exe,
+        exe,
+        kept,
+        link,
+        crates,
+        linker,
+        read,
+        began,
+    };
     Ok((c, lock))
 }
 
@@ -3246,6 +3268,22 @@ mod tests {
         std::thread::sleep(Duration::from_millis(20));
         std::fs::write(scope.join("fat-link.json"), "{\"args\":[]}").unwrap();
         assert_eq!(last_good(d.path(), &req), None, "linked from other args since: not that binary");
+    }
+
+    #[test]
+    fn a_kept_build_says_when_its_cargo_began() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("fat.stamp"), "s1").unwrap();
+        let read = BTreeMap::from([(PathBuf::from("/app/src/lib.rs"), "fn main() {}".to_string())]);
+        let began = UNIX_EPOCH + Duration::from_millis(1_765_000_000_123);
+        keep_sources(d.path(), "s1", &read, began);
+        assert_eq!(kept_sources(d.path()), Some((read.clone(), Some(began))));
+        // Kept by an ax before 0.7: its sources, no time.
+        std::fs::write(d.path().join(SOURCES), serde_json::json!({ "stamp": "s1", "files": read }).to_string())
+            .unwrap();
+        assert_eq!(kept_sources(d.path()), Some((read, None)));
+        std::fs::write(d.path().join("fat.stamp"), "s2").unwrap();
+        assert_eq!(kept_sources(d.path()), None, "another link since");
     }
 
     #[test]

@@ -95,6 +95,7 @@ check makes (ax create runs it in the background);
 --warm --pack <dir>: instead, aio-rs prebuilt (the dev and release packs
 a first build downloads, SHA256SUMS) into <dir>, from builds of their own;
 --verbose: the app's log at debug; --title <t>: the window's title this run;
+--rebuild: build first, never start on the last build as it is;
 --cdp[=port]: its window opens the DevTools protocol on loopback (a free
 port, for other tools; ax shot, eval, surface and trigger need none);
 --android [--device serial] [--native]: on the attached emulator or phone

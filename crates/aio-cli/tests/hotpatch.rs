@@ -415,8 +415,10 @@ fn a_running_app_takes_patches_of_its_crate_and_of_a_library() {
     // where it is loaded, and the fresh process runs it.
     edit(&main_rs, "    3\n", "    5\n");
     let target = dir.path().join("target");
-    let (mut last, built) = hotpatch::last(&target, &req).expect("the kept build, whole");
+    let (mut last, built, began) = hotpatch::last(&target, &req).expect("the kept build, whole");
     assert!(built[&main_rs].contains("    3\n"), "the sources the kept build read");
+    let linked = std::fs::metadata(&last.exe).unwrap().modified().unwrap();
+    assert!(began.is_some_and(|b| b < linked), "its cargo began before its binary was written");
     let compiled = hotpatch::compile(&mut last, std::slice::from_ref(&main_rs)).unwrap();
     let mut started = Command::new(&last.exe).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     let mut stdin = started.stdin.take().unwrap();

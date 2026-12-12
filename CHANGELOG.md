@@ -47,6 +47,8 @@ version may break things.
   they clicked, keep focus, selection, scroll and typed text. State kept
   in the row's own signals still starts afresh: keep it in the item, or
   give the row its data by a `Prop`.
+- `ax dev <app> --rebuild`: build first, never start on the last build as
+  it is.
 - `ax release --key` (and the keys folder) takes an Ed25519 key as PEM
   (`-----BEGIN PRIVATE KEY-----`), as PKCS#8 v1 (the seed alone, as openssl
   writes it) and as a JWK, beside the base64 PKCS#8 `ax keygen` writes;
@@ -63,6 +65,10 @@ version may break things.
   those boxes do not cut: a click on a fixed dialog inside a short
   `overflow: hidden` root failed as "cut off from view". Only the boxes
   that contain it count now.
+- `ax dev` started on its last build as "nothing changed" when a file the
+  build read (an `include_str!` bundle) was saved while that build ran: it
+  compared the file's time with the binary's, written later. It compares
+  with the moment the build began.
 - `ax release <app> --workflow` named a tag one too low: committing the
   workflow it wrote moves the app's version up by one, so the workflow's
   own tag check failed. It names the version after that commit.

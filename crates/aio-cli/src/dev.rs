@@ -1271,6 +1271,8 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
     let fresh = mine.iter().any(|a| a == "--fresh");
     // aio's `--verbose`: the app's log at debug, its boot report says so.
     let verbose = mine.iter().any(|a| a == "--verbose");
+    // `--rebuild`: cargo decides what is stale, never the last fat build as it is.
+    let rebuild = mine.iter().any(|a| a == "--rebuild");
     // `--display <d>` is aio's, like `--fresh`: neither reaches the app.
     let at = mine.iter().position(|a| a == "--display");
     let asked = at.and_then(|i| mine.get(i + 1)).cloned().or_else(|| std::env::var("AIORT_DISPLAY").ok());
@@ -1293,7 +1295,7 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
     let args: &[String] = &args
         .iter()
         .enumerate()
-        .filter(|(i, a)| *i >= end || *a != "--fresh")
+        .filter(|(i, a)| *i >= end || (*a != "--fresh" && *a != "--rebuild"))
         .filter(|(i, a)| *i >= end || (*a != "--verbose" && !a.starts_with("--title=")))
         .filter(|(i, _)| !ours(*i))
         .map(|(_, a)| a.clone())
@@ -1411,8 +1413,10 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
         }
         !aio::paths::running(&p.data)
     };
-    let resumed =
-        resume(&pkg, name, &target, &saves, &cwd).filter(|_| logs.is_some() && window.as_ref().is_some_and(ended));
+    let resumed = (!rebuild)
+        .then(|| resume(&pkg, name, &target, &saves, &cwd))
+        .flatten()
+        .filter(|_| logs.is_some() && window.as_ref().is_some_and(ended));
     if resumed.is_none() {
         // A window at once while the first build runs (ax's own: the app is as without it).
         if windowed {
@@ -2113,7 +2117,7 @@ struct Resumed {
 /// into), with no cargo run first. `None`: a build is needed (a manifest,
 /// the lock, `aio.toml`, a file outside the crates, a shape).
 fn resume(pkg: &Pkg, name: &str, target: &Path, stop: &Stop, cwd: &Path) -> Option<Resumed> {
-    let (fat, read) = crate::hotpatch::last(target, &fat_request(pkg, name, stop)?)?;
+    let (fat, read, began) = crate::hotpatch::last(target, &fat_request(pkg, name, stop)?)?;
     let at = std::fs::metadata(&fat.exe).and_then(|m| m.modified()).ok()?;
     let now = crate::hotpatch::sources_of(&pkg.dirs);
     let mut changed: Vec<PathBuf> =
@@ -2123,8 +2127,8 @@ fn resume(pkg: &Pkg, name: &str, target: &Path, stop: &Stop, cwd: &Path) -> Opti
     let root = workspace_root(pkg.dirs.first()?);
     let manifests =
         pkg.dirs.iter().map(|d| d.join("Cargo.toml")).chain([root.join("Cargo.lock"), root.join("Cargo.toml")]);
-    let newer = |f: &PathBuf| std::fs::metadata(f).and_then(|m| m.modified()).is_ok_and(|t| t > at);
-    if deps_of(&fat.exe, target).into_iter().chain(manifests).any(|f| !now.contains_key(&f) && newer(&f)) {
+    let others = deps_of(&fat.exe, target).into_iter().chain(manifests).filter(|f| !now.contains_key(f));
+    if saved_since(others, began.map_or(at, |b| b.min(at))) {
         return None;
     }
     let built = crate::reload::Built::of(read, at);
@@ -2133,6 +2137,13 @@ fn resume(pkg: &Pkg, name: &str, target: &Path, stop: &Stop, cwd: &Path) -> Opti
     }
     let now = crate::reload::Built::of(now, std::time::SystemTime::now());
     Some(Resumed { exe: fat.exe.clone(), built, now, changed, fat })
+}
+
+/// Was any of `files` saved after `since`: the moment the build that read
+/// them began, not the one its binary was written at (a bundle saved while
+/// the build ran is in neither the binary nor "before the binary").
+fn saved_since(files: impl IntoIterator<Item = PathBuf>, since: std::time::SystemTime) -> bool {
+    files.into_iter().any(|f| std::fs::metadata(f).and_then(|m| m.modified()).is_ok_and(|t| t > since))
 }
 
 /// [`patch_door`] once the app just launched has opened it (while it runs).
@@ -2872,6 +2883,22 @@ mod tests {
         // No aio.toml: not an app; above them all: none.
         assert!(here(&meta, &w.join("tool")).unwrap_err().contains("no app here"));
         assert!(here(&meta, w).unwrap_err().contains("no app here"));
+    }
+
+    #[test]
+    fn a_file_saved_while_the_build_ran_counts_as_saved_since() {
+        // An `include_str!` bundle written after cargo began and before the
+        // binary was: by the binary's time it looked older than the build.
+        let d = tempfile::tempdir().unwrap();
+        let (bundle, exe) = (d.path().join("scene.js"), d.path().join("app"));
+        let began = std::time::SystemTime::now() - Duration::from_secs(60);
+        std::fs::write(&bundle, "new").unwrap();
+        std::thread::sleep(Duration::from_millis(30));
+        std::fs::write(&exe, "linked later").unwrap();
+        let at = std::fs::metadata(&exe).unwrap().modified().unwrap();
+        assert!(!saved_since([bundle.clone()], at), "the old check: the binary's own time");
+        assert!(saved_since([bundle.clone(), d.path().join("gone")], began.min(at)));
+        assert!(!saved_since([d.path().join("gone")], began), "a file no longer there is the build's to find");
     }
 
     #[test]
