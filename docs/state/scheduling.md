@@ -427,9 +427,8 @@ assert!(h.state().sum.is_some());
   method is `#[long]` ([async methods](effects.md#async-methods)).
 - To keep only the newest of many runs (a search as you type), use an
   `Effect` with `Mode::Newest` ([modes](effects.md#modes)).
-- A panic in a method refuses that call and leaves the state as it was;
-  three within a minute stop the cell until a restart. A panic in an
-  effect's task ends that effect only.
+- A panic in a method refuses that call and leaves the state as it was.
+  A panic in an effect's task ends that effect only.
 
 Limits, compared with aio's `worker: true` and `blocking()`:
 

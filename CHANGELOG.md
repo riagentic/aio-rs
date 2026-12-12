@@ -392,6 +392,11 @@ version may break things.
   builds alike. A `shared` cell keeps the quarantine. And a running app's
   cell is snapshotted once its calls pause for a second (longer for a big
   state), so a boot after a kill has next to nothing to replay.
+- A method that panics refuses its own call only, however often: three
+  panics within a minute stopped the whole cell until the app restarted.
+  A cell the breaker (`Cells::trip_after(max, Some(window))`) disabled is
+  enabled again `window` after the trip, unless the app disabled it
+  meanwhile; with no window it waits for `Cells::enable`, as before.
 - An effect started with no tokio runtime on the thread (a ported store's
   missed schedules firing as the cell opens at boot) runs on aio's own
   runtime; it was dropped with an error line.

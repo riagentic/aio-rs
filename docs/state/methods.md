@@ -168,8 +168,9 @@ Match on `code()`, never on the words.
 
 A method that panics is refused too: the copy is dropped, the caller gets
 `<cell>.<method> panicked: <message>`, and the panic is reported as a
-failure. After three panics within a minute the cell takes no more calls
-until the app restarts, so a bug can't spin.
+failure. The cell goes on: its other calls, and the next call of that
+method, run as ever. A cell that keeps failing is disabled by the breaker,
+if the app has one ([`Cells::trip_after`](lifecycle.md#the-breaker)).
 
 ```rust
 use aio::prelude::*;
@@ -192,9 +193,8 @@ h.divide(4).unwrap();
 let e = h.divide(0).unwrap_err();
 assert!(e.why.starts_with("ratio.divide panicked"), "{}", e.why);
 assert_eq!(h.state().n, 25, "the state stays as it was");
-_ = h.divide(0);
-_ = h.divide(0);
-assert!(h.divide(5).unwrap_err().why.contains("stopped after 3 panics"));
+h.divide(5).unwrap();
+assert_eq!(h.state().n, 20);
 # }
 ```
 

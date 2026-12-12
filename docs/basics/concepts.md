@@ -217,7 +217,7 @@ them over a network. What crosses:
 | a refusal | yes: `Rejected { why, code }`, the same on every door |
 | the state it wrote | yes, as a patch to each copy, cut by `visible` and without `#[server]` fields |
 | an effect it asked for | no: it runs where the cell lives; its result comes back as a call |
-| a panic in a method | no: the call is refused, the cell stays as it was, and a report is made (a third panic within a minute stops the cell) |
+| a panic in a method | no: the call is refused, the cell stays as it was, and a report is made (`Cells::trip_after` disables a cell that keeps failing) |
 
 So a method returns plain data (ids, counts, small structs), never a
 handle, a file or a closure, and a client that needs a file asks a route

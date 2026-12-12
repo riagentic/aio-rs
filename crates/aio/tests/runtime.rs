@@ -596,17 +596,17 @@ fn schedules_follow_the_wall_clock_through_steps_sleep_and_long_delays() {
 }
 
 #[test]
-fn a_panicking_method_is_refused_keeps_the_state_and_three_stop_the_cell() {
+fn a_panicking_method_refuses_its_call_only_however_often() {
     let h = Handle::<Feed>::memory();
     h.save().unwrap();
-    for n in 1..=3 {
+    for n in 1..=5 {
         let e = h.explode().unwrap_err();
         assert!(e.why.contains("feed.explode panicked: boom"), "{e:?}");
         assert_eq!((h.state().ticks, h.state().saves), (0, 1), "panic {n}: nothing half-done is kept");
     }
-    // The third within a minute stops the cell: even good calls are refused.
-    assert!(h.save().unwrap_err().why.contains("stopped after 3 panics"));
-    assert_eq!(h.store(|s| s.events().unwrap().len()), 1);
+    h.save().unwrap();
+    assert_eq!(h.state().saves, 2, "the cell's good calls go on");
+    assert_eq!(h.store(|s| s.events().unwrap().len()), 2);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -223,6 +223,9 @@ struct Inner {
     paused: AtomicBool,
     /// Its `#[on_start]` ran, and its `#[on_stop]` not since.
     live: AtomicBool,
+    /// How often it was enabled or disabled: a trip's way back goes on only
+    /// when nobody switched it meanwhile.
+    switched: std::sync::atomic::AtomicU64,
     /// Its failures, and when they disable it.
     tally: Mutex<crate::cells::Tally>,
     /// Held while its failures are counted and the breaker trips ([`Handle::count_failures`]).
@@ -604,6 +607,7 @@ impl Raw {
             off: AtomicBool::new(false),
             paused: AtomicBool::new(false),
             live: AtomicBool::new(false),
+            switched: Default::default(),
             tally: Mutex::default(),
             counting: Mutex::default(),
             answered: Mutex::default(),
@@ -922,18 +926,40 @@ impl Raw {
             lock(&self.inner.failed).extend(unseen);
         }
         let now = std::time::Instant::now();
-        let (tripped, n) = {
+        let (tripped, n, window) = {
             let mut t = lock(&self.inner.tally);
             let tripped = fs.iter().fold(false, |tripped, _| t.add(now) || tripped);
-            (tripped, t.count(now))
+            (tripped, t.count(now), t.window())
         };
         if tripped && self.enabled() {
-            let msg = format!("{} disabled after {n} failures; the last: {last}", k.id);
+            let until = window.map_or("until it is enabled".into(), |w| format!("for {w:?}"));
+            let msg = format!("{} disabled {until} after {n} failures; the last: {last}", k.id);
             eprintln!("ERROR [aio] {msg}");
             crate::health::degrade(&format!("cell {}", k.id), &msg);
             self.problem("tripped", &msg);
             self.switch(false);
+            if let Some(w) = window {
+                self.back_after(w);
+            }
         }
+    }
+
+    /// A tripped cell takes calls again `wait` after its trip, unless it was
+    /// enabled or disabled meanwhile.
+    fn back_after(&self, wait: Duration) {
+        let (me, by, at) =
+            (Arc::downgrade(&self.inner), By::System, self.inner.switched.load(Ordering::SeqCst));
+        let rt = tokio::runtime::Handle::try_current().unwrap_or_else(|_| crate::rt().handle().clone());
+        rt.spawn(async move {
+            tokio::time::sleep(wait).await;
+            let Some(inner) = me.upgrade() else { return };
+            if inner.switched.load(Ordering::SeqCst) != at || inner.closing.load(Ordering::SeqCst) {
+                return;
+            }
+            eprintln!("INFO  [aio] {}: enabled again, {wait:?} after its failures disabled it", inner.kind.id);
+            // Its `#[on_start]` may take its time: off the runtime's threads.
+            _ = tokio::task::spawn_blocking(move || Raw { inner, by }.switch(true)).await;
+        });
     }
 
     /// A problem of this cell: its name and last shown state go with the
@@ -955,6 +981,7 @@ impl Raw {
         if !on {
             _ = self.live(false);
         }
+        self.inner.switched.fetch_add(1, Ordering::SeqCst);
         self.inner.off.store(!on, Ordering::SeqCst);
         if on {
             _ = self.live(true);

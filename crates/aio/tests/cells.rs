@@ -310,6 +310,35 @@ async fn the_breaker_disables_a_failing_cell_and_keeps_its_data() {
 }
 
 #[tokio::test]
+async fn a_tripped_cell_is_back_after_its_window_unless_someone_disabled_it() {
+    let trip = async || {
+        let h = Handle::<Flaky>::memory();
+        let cells =
+            Cells::default().with(h.clone(), &[]).trip_after(2, Some(Duration::from_millis(400))).start().unwrap();
+        for _ in 0..2 {
+            h.fail_later().unwrap();
+            h.done("fail").await;
+        }
+        assert!(!cells.enabled(Flaky::ID), "tripped at 2");
+        (h, cells)
+    };
+    let (h, cells) = trip().await;
+    for _ in 0..500 {
+        if cells.enabled(Flaky::ID) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    h.add(1).expect("back by itself");
+    assert_eq!(row(&cells, Flaky::ID).failures, 0);
+    // Disabled on purpose meanwhile: it stays so.
+    let (_h, cells) = trip().await;
+    cells.disable(Flaky::ID).unwrap();
+    tokio::time::sleep(Duration::from_millis(900)).await;
+    assert!(!cells.enabled(Flaky::ID));
+}
+
+#[tokio::test]
 async fn a_trip_keeps_saved_data_through_enable_and_restart() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("kept.db");

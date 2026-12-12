@@ -197,10 +197,8 @@ impl Core {
         let cx = cx.with_live(self.state.clone());
         let out = match apply_guarded(own(&mut tx.work), &cx, method, args) {
             Err(Applied::Panicked(why)) => {
-                let now = std::time::Instant::now();
-                self.panics.retain(|t| now.duration_since(*t) < PANIC_WINDOW);
-                self.panics.push(now);
-                eprintln!("{}", super::panicked(method, &why, self.panics.len(), &*self.state));
+                self.panics += 1;
+                eprintln!("{}", super::panicked(method, &why, &*self.state));
                 return Err(Rejected::coded(
                     crate::Code::ReduceError,
                     format!("{}.{method} panicked: {why}", self.kind.id),

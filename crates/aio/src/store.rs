@@ -203,8 +203,8 @@ pub(crate) struct Core {
     file: Option<(std::path::PathBuf, FileId)>,
     /// Set when this open had to recover from a damaged file.
     recovered: Option<Recovered>,
-    /// When methods panicked lately (the third within a minute stops the cell).
-    panics: Vec<std::time::Instant>,
+    /// How many of its methods' calls panicked.
+    panics: usize,
     /// Failures since the runtime last took them: a method that panicked, or
     /// a refused call of the cell's own schedules and effects: who called,
     /// and `method: why`.
@@ -350,9 +350,6 @@ pub const TOOK: usize = 2_000;
 /// The calls a store in memory keeps in its history, at least (at most a
 /// snapshot's [`SNAP_EVERY`] more); older ones are folded.
 const MEMORY_KEEP: u64 = 1_024;
-
-const PANICS_MAX: usize = 3;
-const PANIC_WINDOW: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// How a store came back from a damaged file (D4), for the app to tell its
 /// user: what was set aside, and from when the data is.
@@ -2038,7 +2035,7 @@ impl Core {
             mark: None,
             file: None,
             recovered: None,
-            panics: vec![],
+            panics: 0,
             failures: vec![],
             clock: None,
             aio_kv: None,
@@ -2216,7 +2213,7 @@ impl Core {
             mark: None,
             file,
             recovered,
-            panics: vec![],
+            panics: 0,
             failures: vec![],
             clock: None,
             aio_kv,
@@ -2492,7 +2489,7 @@ impl Core {
         let k = self.kind;
         let shown = (k.diagnostics && crate::report::args_kept())
             .then(|| if (k.redacts)(method) { Value::from("[redacted]") } else { args.clone() });
-        let (panics, t) = (self.panics.last().copied(), std::time::Instant::now());
+        let (panics, t) = (self.panics, std::time::Instant::now());
         let out = self.apply_and_commit_once(by, method, args, cx, fired, op);
         let took = t.elapsed();
         // The next call's copy, made meanwhile.
@@ -2503,7 +2500,7 @@ impl Core {
             crate::log::called(k.id, method, took, refused);
             crate::report::called(k.id, method, self.now(), took, refused, shown.as_ref());
         }
-        let panicked = self.panics.last().copied() != panics;
+        let panicked = self.panics != panics;
         if let Err(e) = &out
             && (matches!(by, By::Schedule(_) | By::Effect(_)) || panicked)
         {
@@ -2539,9 +2536,6 @@ impl Core {
         };
         let rewritten = crate::ask_before(&call)?;
         let args = rewritten.unwrap_or(args);
-        if self.panics.len() >= PANICS_MAX {
-            crate::reject!("{}: stopped after {PANICS_MAX} panics within a minute; restart the app", k.id);
-        }
         let base = method.split_once('.').map_or(method, |(m, _)| m);
         if let (Some(tx), Some(_)) = (k.tx, (k.async_mode)(base))
             && let Some(reply) = cx.reply()
@@ -2556,10 +2550,8 @@ impl Core {
         // touched) stays as it was.
         let out = match apply_guarded(own(&mut next), &cx, method, args.clone()) {
             Err(Applied::Panicked(why)) => {
-                let now = std::time::Instant::now();
-                self.panics.retain(|t| now.duration_since(*t) < PANIC_WINDOW);
-                self.panics.push(now);
-                eprintln!("{}", panicked(method, &why, self.panics.len(), &*self.state));
+                self.panics += 1;
+                eprintln!("{}", panicked(method, &why, &*self.state));
                 return Err(Rejected::coded(crate::Code::ReduceError, format!("{}.{method} panicked: {why}", k.id)));
             }
             Err(Applied::Refused(e)) => return Err(self.refused_op(op, e)),
@@ -3746,9 +3738,9 @@ const PANIC_STATE: usize = 2000;
 /// A method's panic, said: in a debug build with the state it ran on (aio's
 /// error box), as saved, every string masked, at most [`PANIC_STATE`]
 /// characters; a cell with `#[redact]` methods keeps its state to itself.
-pub(crate) fn panicked(method: &str, why: &str, n: usize, state: &dyn AnyCell) -> String {
+pub(crate) fn panicked(method: &str, why: &str, state: &dyn AnyCell) -> String {
     let k = state.kind();
-    let line = format!("ERROR [aio] {}.{method} panicked: {why} ({n} within a minute)", k.id);
+    let line = format!("ERROR [aio] {}.{method} panicked: {why}", k.id);
     if !crate::DEV_BUILD || !k.redacted.is_empty() {
         return line;
     }
@@ -3768,7 +3760,7 @@ mod tests {
     fn a_dev_build_refuses_an_unreplayable_boot_and_shows_a_panics_state() {
         let dev = cfg!(any(debug_assertions, feature = "dev"));
         assert_eq!(QUARANTINE.load(std::sync::atomic::Ordering::Relaxed), !dev);
-        let said = panicked("add", "boom", 1, &Cursor { rows: vec![], at: 1 });
+        let said = panicked("add", "boom", &Cursor { rows: vec![], at: 1 });
         assert_eq!(said.contains("the state it ran on"), dev, "{said}");
     }
 
@@ -4028,16 +4020,16 @@ mod tests {
     #[test]
     fn a_panic_is_said_with_the_state_it_ran_on_masked_and_bounded() {
         let mut c = Cursor { rows: vec!["a link with token=0123456789abcdef".into()], at: 3 };
-        let said = panicked("add", "boom", 1, &c);
+        let said = panicked("add", "boom", &c);
         assert!(
-            said.starts_with("ERROR [aio] cursor.add panicked: boom (1 within a minute)\n  the state it ran on: {"),
+            said.starts_with("ERROR [aio] cursor.add panicked: boom\n  the state it ran on: {"),
             "{said}"
         );
         assert!(said.contains("\"at\":3") && !said.contains("0123456789"), "masked: {said}");
         c.rows = vec!["x".repeat(5000)];
-        assert!(panicked("add", "boom", 1, &c).ends_with("…"), "bounded");
+        assert!(panicked("add", "boom", &c).ends_with("…"), "bounded");
         let v = Vault { pin: "1234".into() };
-        assert_eq!(panicked("set", "boom", 1, &v), "ERROR [aio] vault.set panicked: boom (1 within a minute)");
+        assert_eq!(panicked("set", "boom", &v), "ERROR [aio] vault.set panicked: boom");
     }
 
     #[crate::cell(id = "vault")]

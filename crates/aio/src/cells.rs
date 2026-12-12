@@ -172,7 +172,10 @@ impl Cells {
     }
 
     /// Disable a cell after `max` failures (within `window`, if set); the
-    /// trip is said in the log, the app's health and a problem report.
+    /// trip is said in the log, the app's health and a problem report. With
+    /// a `window` it takes calls again that long after the trip; without
+    /// one it stays disabled until [`Self::enable`]. No breaker: a failing
+    /// or panicking method refuses its own calls only.
     pub fn trip_after(mut self, max: u32, window: Option<Duration>) -> Self {
         self.trip = Some((max, window));
         self
@@ -342,6 +345,10 @@ pub(crate) struct Tally {
 impl Tally {
     pub(crate) fn trip_after(&mut self, max: u32, window: Option<Duration>) {
         (self.max, self.window) = (max, window);
+    }
+
+    pub(crate) fn window(&self) -> Option<Duration> {
+        self.window
     }
 
     /// Count a failure at `now`; true when the breaker trips.

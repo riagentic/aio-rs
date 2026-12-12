@@ -87,10 +87,10 @@ goes through the same steps, on the cell's store, one call at a time:
 ```text
 door (Handle, synced copy, TestUi, ax call, /ws)
   │
+  ├─ the cell is disabled (Cells::disable, its breaker): refused
   ├─ storm check: refused while [perf.storm] breaker is on and this
   │  method is in a storm (default: 200 calls a second, 5 s in a row)
   ├─ aio::before_call hooks: an Err refuses
-  ├─ three panics within a minute stopped the cell: refused
   ├─ a copy of the state
   ├─ the state machine moves (or refuses)
   ├─ the method runs on the copy: Err or panic refuses, the copy is dropped
@@ -449,7 +449,8 @@ assert_eq!(inbox.state().opened, 2);
 - **The breaker**: `Cells::trip_after(max, window)` disables a cell after
   `max` failures (a panic, or a refused call of its own schedules and
   effects), its data kept; the trip is said in the log, the app's health
-  and a problem report. `health()` lists each cell's state, failures and
+  and a problem report. With a `window` the cell is back that long after
+  the trip. `health()` lists each cell's state, failures and
   last call; `status(id)` is `disabled`, or the cell's own `status` field
   when it is a string.
 - **App hooks**: `aio::on_stopping(f)` runs first when the app stops,
@@ -557,8 +558,8 @@ field. Signals in views: [views](../ui/views.md#local-state-and-hooks).
 - "a cell method returns aio::Result<T> (or nothing)": return
   `aio::Result<T>` (the prelude's `Result`), not `std::result::Result` or
   `anyhow::Result`.
-- A method that panics: the call is refused like any other, and three
-  panics within a minute stop the cell until the app restarts.
+- A method that panics: the call is refused like any other and the cell
+  goes on; `Cells::trip_after` disables one that keeps failing.
 - A value in a view's signal that must survive a restart or reach another
   window: move it into a cell ([where state lives](#where-state-lives)).
 

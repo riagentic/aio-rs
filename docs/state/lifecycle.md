@@ -234,7 +234,10 @@ own code calls `Cells`.
 refused call made by the cell's own schedules and effects; a person's call
 that is refused is an answer, not a failure. The trip keeps the data, is
 said in the log, marks the app degraded in `ax health <app>` and writes a
-problem report (`tripped`).
+problem report (`tripped`). With a `window` the cell takes calls again
+that long after the trip (and trips again if it still fails), unless the
+app disabled it meanwhile; without one it stays disabled until
+`Cells::enable`.
 
 ```rust
 use aio::prelude::*;
@@ -275,10 +278,9 @@ assert_eq!(cells.health()[0].failures, 0);
 # }
 ```
 
-Without `trip_after` there is no breaker. Two guards apply anyway: three
-panics within a minute stop a cell until the app restarts
-([methods.md](methods.md#panics)), and `[perf.storm] breaker = true` refuses
-a method while it is called in a storm.
+Without `trip_after` there is no breaker: a method that panics refuses its
+own calls only ([methods.md](methods.md#panics)). `[perf.storm] breaker =
+true` refuses a method while it is called in a storm.
 
 ## The app's stop
 

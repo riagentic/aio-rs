@@ -148,9 +148,10 @@ A cell whose schedules, effects or hooks keep failing is disabled before
 it does harm: calls refused (`<cell> is disabled`), schedules paused,
 running effects aborted, its state kept. It is said in the log, the cell
 is a degraded part (`cell <id>`), and a `tripped` report is written. Fix
-the cause (the log has each failure), then enable it again
-(`Cells::enable`). How many failures trip it: `Cells::trip_after(max,
-window)` ([lifecycle](../state/lifecycle.md)).
+the cause (the log has each failure). It is enabled again `window` after
+the trip, or by `Cells::enable`. How many failures trip it:
+`Cells::trip_after(max, window)` ([lifecycle](../state/lifecycle.md#the-breaker));
+without it there is no breaker.
 
 ## Problems: every kind
 
@@ -311,7 +312,7 @@ dev build (a debug build, `ax dev`'s or `ax test`'s) it also shows the state the
 as saved, its tokens masked as in a problem report, at most 2000 characters:
 
 ```text
-ERROR [aio] cart.add panicked: index out of bounds (1 within a minute)
+ERROR [aio] cart.add panicked: index out of bounds
   the state it ran on: {"items":["milk"],"total":3}
 ```
 
