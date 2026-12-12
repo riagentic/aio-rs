@@ -1,4 +1,6 @@
 mod aio_config_macro
 proc_macro aio_config_macro::config (bang)
 proc_macro aio_config_macro::hue (bang)
+proc_macro aio_config_macro::plain_version (bang)
 proc_macro aio_config_macro::theme (bang)
+proc_macro aio_config_macro::theme_parts (bang)

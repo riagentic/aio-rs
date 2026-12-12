@@ -34,11 +34,16 @@ aio_shell::Window.icon: Option<&'static [u8]>
 aio_shell::Window.keep_server: bool
 aio_shell::Window.keys: guest::Keys
 aio_shell::Window.lang: Option<&'static str>
+aio_shell::Window.min_height: u32
+aio_shell::Window.min_width: u32
+aio_shell::Window.no_context_menu: bool
+aio_shell::Window.no_zoom: bool
 aio_shell::Window.permissions: &'static [&'static str]
 aio_shell::Window.require_sandbox: bool
 aio_shell::Window.show_cap_ms: Option<u32>
 aio_shell::Window.spellcheck: Option<&'static str>
 aio_shell::Window.splash_show: Option<fn() -> SplashShow>
+aio_shell::Window.switches: &'static [&'static str]
 aio_shell::Window.title: &'static str
 aio_shell::Window.tray: Option<desktop::Tray>
 aio_shell::Window.unthrottled: bool
@@ -79,6 +84,8 @@ aio_shell::desktop::icon_state: fn icon_state() -> IconState
 aio_shell::desktop::notify: async fn notify(n: &Notice) -> io::Result<()>
 aio_shell::desktop::show: fn show(rt: &tokio::runtime::Handle, t: &aio::tell::Tell)
 aio_shell::desktop::shown: fn shown(t: &aio::tell::Tell) -> io::Result<Shown>
+aio_shell::desktop::start_at_login: fn start_at_login(on: bool, hidden: bool) -> io::Result<()>
+aio_shell::desktop::starts_at_login: fn starts_at_login() -> bool
 aio_shell::desktop::tooltip: fn tooltip(text: &str)
 aio_shell::desktop::use_asks: fn use_asks(go: fn(&str) -> bool)
 aio_shell::guest::Child.origins: Option<Vec<String>>
@@ -108,37 +115,44 @@ aio_shell::instance::Start::Run(aio::paths::AppDirs)
 aio_shell::instance::launches: fn launches() -> broadcast::Receiver<Launch>
 aio_shell::instance::quit: fn quit(id: &str) -> io::Result<()>
 aio_shell::instance::start: fn start(cfg: &aio::config::Config, version: &str) -> io::Result<Start>
+aio_shell::intent::ActivityResult.code: i32
+aio_shell::intent::ActivityResult.data: Option<String>
+aio_shell::intent::ActivityResult.extras: Vec<(String, Extra)>
+aio_shell::intent::ActivityResult.raw: Vec<u8>
+aio_shell::intent::ActivityResult::OK: const i32
+aio_shell::intent::ActivityResult::ok: fn ok(&self) -> bool
+aio_shell::intent::Extra::Bool(bool)
+aio_shell::intent::Extra::Bundles(Vec<Vec<(String, Extra)>>)
+aio_shell::intent::Extra::Bytes(Vec<u8>)
+aio_shell::intent::Extra::Int(i32)
+aio_shell::intent::Extra::Long(i64)
+aio_shell::intent::Extra::Longs(Vec<i64>)
+aio_shell::intent::Extra::Other(String)
+aio_shell::intent::Extra::Str(String)
+aio_shell::intent::Extra::Strs(Vec<String>)
+aio_shell::intent::Extra::Uri(String)
+aio_shell::intent::Extra::Uris(Vec<String>)
+aio_shell::intent::Intent.action: String
+aio_shell::intent::Intent.class: Option<String>
+aio_shell::intent::Intent.data: Option<String>
+aio_shell::intent::Intent.extras: Vec<(String, Extra)>
+aio_shell::intent::Intent.package: Option<String>
+aio_shell::intent::Intent::class: fn class(self, class: impl Into<String>) -> Self
+aio_shell::intent::Intent::data: fn data(self, uri: impl Into<String>) -> Self
+aio_shell::intent::Intent::extra: fn extra(self, name: impl Into<String>, value: Extra) -> Self
+aio_shell::intent::Intent::new: fn new(action: impl Into<String>) -> Self
+aio_shell::intent::Intent::package: fn package(self, package: impl Into<String>) -> Self
+aio_shell::intent::query: fn query(uri: &str, columns: &[&str]) -> io::Result<Vec<Vec<Option<String>>>>
+aio_shell::intent::request_permissions: async fn request_permissions(permissions: &[&str]) -> io::Result<bool>
+aio_shell::intent::start: async fn start(intent: &Intent) -> io::Result<ActivityResult>
 aio_shell::launches: fn launches() -> broadcast::Receiver<Launch>
 aio_shell::open_window: async fn open_window(c: &Child) -> io::Result<()>
 aio_shell::os::open_path: async fn open_path(path: impl AsRef<std::path::Path>) -> io::Result<()>
 aio_shell::os::open_url: async fn open_url(url: &str) -> io::Result<()>
 aio_shell::os::reveal: async fn reveal(path: impl AsRef<std::path::Path>) -> io::Result<()>
-aio_shell::page::Pick.filters: Vec<(String, Vec<String>)>
-aio_shell::page::Pick.folder: bool
-aio_shell::page::Pick.start_in: Option<String>
-aio_shell::page::Pick.title: String
-aio_shell::page::Save.filters: Vec<(String, Vec<String>)>
-aio_shell::page::Save.suggest: Option<String>
-aio_shell::page::Save.title: String
-aio_shell::page::caret: async fn caret(selector: &str) -> Option<usize>
-aio_shell::page::close: fn close()
-aio_shell::page::copy: async fn copy(text: &str) -> bool
-aio_shell::page::cover: fn cover(on: bool)
-aio_shell::page::fullscreen: fn fullscreen(on: bool)
-aio_shell::page::hide: fn hide()
-aio_shell::page::insert_text: async fn insert_text(selector: &str, text: &str) -> Result<(), aio::ui::prelude::EvalError>
-aio_shell::page::maximize: fn maximize()
-aio_shell::page::minimize: fn minimize()
 aio_shell::page::pick: async fn pick(p: &Pick) -> io::Result<Option<String>>
 aio_shell::page::pick_many: async fn pick_many(p: &Pick) -> io::Result<Option<Vec<String>>>
-aio_shell::page::print: fn print()
-aio_shell::page::reveal: fn reveal(selector: &str, center: bool)
-aio_shell::page::reveal_id: fn reveal_id(id: &str, center: bool)
 aio_shell::page::save: async fn save(s: &Save) -> io::Result<Option<String>>
-aio_shell::page::selection: async fn selection(selector: &str) -> Result<aio::ui::prelude::TextSelection, aio::ui::prelude::EvalError>
-aio_shell::page::set_scroll: fn set_scroll(selector: &str, y: f64)
-aio_shell::page::set_selection: async fn set_selection(selector: &str, s: aio::ui::prelude::TextSelection) -> Result<(), aio::ui::prelude::EvalError>
-aio_shell::page::show: fn show()
 aio_shell::run: fn run(app: fn() -> aio::ui::View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::Result<()>
 aio_shell::serve: fn serve(dirs: &aio::paths::AppDirs) -> std::io::Result<()>
 aio_shell::start: fn start(cfg: &aio::config::Config, version: &str) -> io::Result<Start>
@@ -157,17 +171,19 @@ enum aio_shell::desktop::Icon
 enum aio_shell::desktop::Showing
 enum aio_shell::desktop::Shown
 enum aio_shell::instance::Start
+enum aio_shell::intent::Extra
+impl Clone for ActivityResult
 impl Clone for Ask
 impl Clone for Child
 impl Clone for Chrome
+impl Clone for Extra
 impl Clone for Icon
 impl Clone for IconState
+impl Clone for Intent
 impl Clone for Item
 impl Clone for Keys
 impl Clone for Launch
 impl Clone for Notice
-impl Clone for Pick
-impl Clone for Save
 impl Clone for Showing
 impl Clone for Tray
 impl Clone for Web
@@ -180,62 +196,69 @@ impl Copy for Showing
 impl Copy for Tray
 impl Copy for Web
 impl Copy for Window
+impl Debug for ActivityResult
 impl Debug for Ask
 impl Debug for Child
 impl Debug for Chrome
+impl Debug for Extra
 impl Debug for Icon
 impl Debug for IconState
+impl Debug for Intent
 impl Debug for Item
 impl Debug for Keys
 impl Debug for Launch
 impl Debug for Notice
-impl Debug for Pick
-impl Debug for Save
 impl Debug for Showing
 impl Debug for Shown
 impl Debug for Tray
 impl Debug for Web
+impl Default for ActivityResult
 impl Default for Child
 impl Default for Chrome
 impl Default for IconState
+impl Default for Intent
 impl Default for Item
 impl Default for Keys
 impl Default for Notice
-impl Default for Pick
-impl Default for Save
 impl Default for Showing
 impl Default for Tray
 impl Default for Web
 impl Default for Window
+impl Eq for ActivityResult
 impl Eq for Chrome
+impl Eq for Extra
 impl Eq for Icon
 impl Eq for IconState
+impl Eq for Intent
 impl Eq for Launch
 impl Eq for Showing
+impl PartialEq for ActivityResult
 impl PartialEq for Child
 impl PartialEq for Chrome
+impl PartialEq for Extra
 impl PartialEq for Icon
 impl PartialEq for IconState
+impl PartialEq for Intent
 impl PartialEq for Launch
 impl PartialEq for Notice
-impl PartialEq for Pick
-impl PartialEq for Save
 impl PartialEq for Showing
 impl PartialEq for Shown
+impl StructuralPartialEq for ActivityResult
 impl StructuralPartialEq for Child
 impl StructuralPartialEq for Chrome
+impl StructuralPartialEq for Extra
 impl StructuralPartialEq for Icon
 impl StructuralPartialEq for IconState
+impl StructuralPartialEq for Intent
 impl StructuralPartialEq for Launch
 impl StructuralPartialEq for Notice
-impl StructuralPartialEq for Pick
-impl StructuralPartialEq for Save
 impl StructuralPartialEq for Showing
 impl StructuralPartialEq for Shown
 mod aio_shell
 mod aio_shell::desktop
 mod aio_shell::guest
 mod aio_shell::instance
+mod aio_shell::intent
 mod aio_shell::os
 mod aio_shell::page
 mod aio_shell::update
@@ -252,9 +275,37 @@ struct aio_shell::guest::Child
 struct aio_shell::guest::Keys
 struct aio_shell::guest::Web
 struct aio_shell::instance::Launch
-struct aio_shell::page::Pick
-struct aio_shell::page::Save
+struct aio_shell::intent::ActivityResult
+struct aio_shell::intent::Intent
 use aio_shell::Dir = aio_config::config::Dir
 use aio_shell::SplashShow = aio_config::config::SplashShow
 use aio_shell::overlay = aio::page::overlay
+use aio_shell::page::Pick = aio::ui::window::Pick
+use aio_shell::page::Save = aio::ui::window::Save
+use aio_shell::page::caret = aio::ui::window::caret
+use aio_shell::page::center = aio::ui::window::center
+use aio_shell::page::close = aio::ui::window::close
+use aio_shell::page::copy = aio::ui::window::copy
+use aio_shell::page::cover = aio::ui::window::cover
+use aio_shell::page::focus = aio::ui::window::focus
+use aio_shell::page::fullscreen = aio::ui::window::fullscreen
+use aio_shell::page::hide = aio::ui::window::hide
+use aio_shell::page::hold_close = aio::ui::window::hold_close
+use aio_shell::page::insert_text = aio::ui::window::insert_text
+use aio_shell::page::maximize = aio::ui::window::maximize
+use aio_shell::page::minimize = aio::ui::window::minimize
+use aio_shell::page::pick_file = aio::ui::window::pick_file
+use aio_shell::page::print = aio::ui::window::print
+use aio_shell::page::quit = aio::ui::window::quit
+use aio_shell::page::reveal = aio::ui::window::reveal
+use aio_shell::page::reveal_id = aio::ui::window::reveal_id
+use aio_shell::page::reveal_path = aio::ui::window::reveal_path
+use aio_shell::page::selection = aio::ui::window::selection
+use aio_shell::page::set_position = aio::ui::window::set_position
+use aio_shell::page::set_scroll = aio::ui::window::set_scroll
+use aio_shell::page::set_selection = aio::ui::window::set_selection
+use aio_shell::page::set_size = aio::ui::window::set_size
+use aio_shell::page::set_zoom = aio::ui::window::set_zoom
+use aio_shell::page::show = aio::ui::window::show
+use aio_shell::page::show_logs = aio::ui::window::show_logs
 use aio_shell::page::use_head = aio::head::use_head

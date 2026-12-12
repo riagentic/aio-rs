@@ -21,6 +21,7 @@ air::ErrorBoundaryProps.fallback: crate::reactive::Callback<String, View>
 air::Eval::join_json: fn join_json(&self) -> impl std::future::Future<Output = Result<String, String>> + use<>
 air::Eval::recv_json: fn recv_json(&self) -> impl std::future::Future<Output = Result<String, String>> + use<>
 air::Eval::recv_sent: fn recv_sent(&self) -> impl std::future::Future<Output = Result<Sent, String>> + use<>
+air::Eval::send_bytes: fn send_bytes(&self, bytes: &[u8]) -> Result<(), String>
 air::Eval::send_json: fn send_json(&self, json: &str) -> Result<(), String>
 air::Event::data: fn data(&self) -> Rc<T>
 air::Event::default_action_enabled: fn default_action_enabled(&self) -> bool
@@ -198,6 +199,7 @@ air::Resource::with: fn with<R>(&self, f: impl FnOnce(Option<&T>) -> R) -> R
 air::Retry(_)
 air::Retry::retry: fn retry(self)
 air::Root::beside: fn beside(&self, f: impl Fn() -> View + 'static)
+air::Root::default_prevented: fn default_prevented(&self) -> bool
 air::Root::event: fn event(&self, frame: &[u8]) -> bool
 air::Root::faults: fn faults(&self) -> Vec<String>
 air::Root::hot: fn hot(&self)
@@ -378,6 +380,7 @@ air::with_owner: fn with_owner<R>(owner: Owner, f: impl FnOnce() -> R) -> R
 const air::ANSWERED: [u8; 1]
 const air::ASKED: u8
 const air::PAGE_JS: &str
+const air::PREVENTED: [u8; 2]
 const air::RENDERS_KEPT: usize
 const air::ssr::SWAP_JS: &str
 const air::ssr::TEXT_MARK: &str

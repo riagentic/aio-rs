@@ -42,6 +42,7 @@ aio_shell::macmove::offer: fn offer(f: &Facts<'_>) -> Option<Offer>
 aio_shell::macmove::open_args: fn open_args(dest: &str, args: &[String], pid: u32) -> Vec<String>
 aio_shell::oneclick::Plan::Install { shortcut: bool }
 aio_shell::oneclick::Plan::Open
+aio_shell::oneclick::front: fn front() -> Option<std::path::PathBuf>
 aio_shell::oneclick::is_download: fn is_download(file: &str, id: &str) -> bool
 aio_shell::oneclick::plan: fn plan(mine: &str, installed: Option<&str>) -> Plan
 aio_shell::oneclick::shortcut_name: fn shortcut_name(name: &str, id: &str) -> String
@@ -80,6 +81,7 @@ aio_shell::place::Saved.declared_width: u32
 aio_shell::place::Saved.fullscreen: bool
 aio_shell::place::Saved.maximized: bool
 aio_shell::place::Saved.normal: Rect
+aio_shell::place::Saved.zoom: u16
 aio_shell::place::answer: fn answer(screens: &aio::serde_json::Value, dw: u32, dh: u32, saved: Option<&Saved>) -> aio::serde_json::Value
 aio_shell::place::icon_size: fn icon_size(png: &[u8]) -> Option<(u32, u32)>
 aio_shell::place::load: fn load(file: &std::path::Path) -> Option<Saved>
@@ -192,6 +194,7 @@ aio_shell::update::from_git: fn from_git(cfg: &aio::config::Config, (remote, r):
 aio_shell::update::go_back: fn go_back(id: &str) -> io::Result<()>
 aio_shell::update::install_dir: fn install_dir(exe: Option<&std::path::Path>, name: &str, root: Option<std::path::PathBuf>, tool: &std::path::Path) -> std::path::PathBuf
 aio_shell::update::installed: fn installed(id: &str) -> bool
+aio_shell::update::now: fn now(cfg: &aio::config::Config, version: &str, data: &std::path::Path) -> io::Result<String>
 aio_shell::update::on_start: fn on_start(cfg: &aio::config::Config, version: &str, dirs: &aio::paths::AppDirs) -> io::Result<Next>
 aio_shell::update::platform: fn platform() -> String
 aio_shell::update::said: fn said(f: &aio::update::Found) -> String

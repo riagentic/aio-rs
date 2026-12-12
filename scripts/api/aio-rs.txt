@@ -254,6 +254,7 @@ aio::Store::fire_due: fn fire_due(&mut self, now: i64) -> Result<usize, Error>
 aio::Store::flush: fn flush(&mut self) -> Result
 aio::Store::fold_before: fn fold_before(&mut self, before: i64) -> Result<usize, Error>
 aio::Store::holds: fn holds(&self) -> bool
+aio::Store::keep_bytes: fn keep_bytes(&mut self, max: u64) -> Result<usize, Error>
 aio::Store::keep_events: fn keep_events(&mut self, max: u64) -> Result<usize, Error>
 aio::Store::keep_history: fn keep_history(&mut self, keep: std::time::Duration) -> Result<usize, Error>
 aio::Store::load: fn load(&mut self, by: &By, state: Value) -> Result
@@ -261,6 +262,7 @@ aio::Store::memory: fn memory() -> Self
 aio::Store::newest: fn newest(&self, n: usize) -> Result<Vec<Event>, Error>
 aio::Store::open: fn open(path: impl AsRef<Path>) -> Result<Self, Error>
 aio::Store::open_aio: fn open_aio(path: impl AsRef<Path>, app: &str) -> Result<Self, Error>
+aio::Store::parked: fn parked(&self) -> Result<Vec<Event>, Error>
 aio::Store::position: fn position(&self) -> Result<Position, Error>
 aio::Store::quarantined: fn quarantined(&self) -> Option<&str>
 aio::Store::recovered: fn recovered(&self) -> Option<&Recovered>
@@ -426,6 +428,7 @@ aio::backup::app_of: fn app_of(file: &std::path::Path) -> io::Result<String>
 aio::backup::backup: fn backup(id: &str, store: &std::path::Path, to: &std::path::Path) -> io::Result<()>
 aio::backup::backup_all: fn backup_all(id: &str, store: &std::path::Path, to: &std::path::Path) -> io::Result<()>
 aio::backup::left_out: fn left_out(path: &str) -> bool
+aio::backup::reset: fn reset(id: &str, store: &std::path::Path, cell: Option<&str>, to: &std::path::Path, dirs: &crate::paths::AppDirs) -> io::Result<bool>
 aio::backup::restore: fn restore(id: &str, file: &std::path::Path, store: &std::path::Path, _dirs: &crate::paths::AppDirs) -> io::Result<Option<std::path::PathBuf>>
 aio::backup::timed: fn timed(id: &str, store: &std::path::Path, dir: &std::path::Path, every: std::time::Duration, keep: usize)
 aio::backup::timed_once: fn timed_once(id: &str, store: &std::path::Path, dir: &std::path::Path, keep: usize) -> io::Result<std::path::PathBuf>
@@ -469,6 +472,7 @@ aio::capabilities::check: fn check(what: &str, target: &str) -> std::io::Result<
 aio::capabilities::fetch: fn fetch(url: impl Into<String>) -> impl Future<Output = Result<String, String>> + Send + 'static
 aio::capabilities::grant: fn grant(target: &str)
 aio::capabilities::held: fn held(network: Option<&[String]>, what: &str, target: &str) -> std::io::Result<()>
+aio::capabilities::imply: fn imply(uses: &[(&'static str, String)])
 aio::capabilities::network: fn network() -> Option<Vec<String>>
 aio::capabilities::refused: fn refused(what: &str, host: &str) -> String
 aio::capabilities::set: fn set(network: &[String])
@@ -673,6 +677,7 @@ aio::config::share_says: fn share_says(l: &Listen, lan: Option<std::net::Ipv4Add
 aio::config::token: fn token(data: &std::path::Path) -> std::io::Result<String>
 aio::config::token_if_any: fn token_if_any(data: &std::path::Path) -> std::io::Result<Option<String>>
 aio::config::weak_token: fn weak_token(t: &str) -> bool
+aio::confirmed: fn confirmed<T: crate::Typed, D: crate::Door<T>, R: DeserializeOwned>(door: &D, f: impl FnOnce(<T as >::Calls) -> crate::Result<R>) -> crate::Result<Answer<R>>
 aio::connect::Near.addr: String
 aio::connect::Near.auth: bool
 aio::connect::Near.title: Option<String>
@@ -719,6 +724,16 @@ aio::cron::Cron::next: fn next(&self, after: i64) -> Option<i64>
 aio::cron::Cron::parse: fn parse(expr: &str) -> Result<Self, String>
 aio::cron::local: fn local() -> bool
 aio::cron::set_local: fn set_local(local: bool)
+aio::date::date: fn date(days: i64) -> (i64, u32, u32)
+aio::date::days: fn days(y: i64, m: u32, d: u32) -> i64
+aio::date::local: fn local(ms: i64) -> (i64, u32, u32)
+aio::date::local_day: fn local_day(ms: i64) -> i64
+aio::date::month_len: fn month_len(y: i64, m: u32) -> u32
+aio::date::next_day: fn next_day(ms: i64) -> i64
+aio::date::offset_s: fn offset_s(ms: i64) -> Option<i64>
+aio::date::parse_rfc3339: fn parse_rfc3339(s: &str) -> Option<i64>
+aio::date::rfc3339: fn rfc3339(ms: i64) -> String
+aio::date::weekday: fn weekday(days: i64) -> u32
 aio::db::Db::batch: async fn batch(&self, stmts: Vec<(String, Vec<Sql>)>) -> Result<Vec<Done>, Error>
 aio::db::Db::check: async fn check(&self) -> Result<Vec<String>, Error>
 aio::db::Db::close: async fn close(self)
@@ -781,16 +796,21 @@ aio::db::controls_tx: fn controls_tx(sql: &str) -> bool
 aio::db::pragmas: fn pragmas(over: &[String], readonly: bool) -> Vec<String>
 aio::deciding::Deciding(_)
 aio::deciding::start: fn start() -> Deciding
+aio::discovery::Announce(_)
 aio::discovery::Found.host: Option<std::net::IpAddr>
 aio::discovery::Found.name: String
 aio::discovery::Found.needs_auth: bool
 aio::discovery::Found.port: u16
 aio::discovery::Found.title: Option<String>
 aio::discovery::Found.tls: bool
+aio::discovery::announce: fn announce(app: Found) -> std::io::Result<Announce>
+aio::discovery::browse: async fn browse(port: u16, every: std::time::Duration, stale: std::time::Duration, on: impl FnMut(&[(Found, Option<serde_json::Value>)]))
 aio::discovery::port: fn port() -> u16
 aio::discovery::probe: async fn probe(targets: &[std::net::SocketAddr], wait: std::time::Duration) -> std::io::Result<Vec<Found>>
+aio::discovery::probe_info: async fn probe_info(targets: &[std::net::SocketAddr], wait: std::time::Duration) -> std::io::Result<Vec<(Found, Option<serde_json::Value>)>>
 aio::discovery::probe_lan: async fn probe_lan(port: u16, wait: std::time::Duration) -> std::io::Result<Vec<Found>>
 aio::discovery::respond: async fn respond(port: u16, apps: Vec<Found>) -> std::io::Result<()>
+aio::discovery::set_info: fn set_info(info: Option<serde_json::Value>) -> std::io::Result<()>
 aio::discovery::targets: fn targets(port: u16, interfaces: &[(std::net::Ipv4Addr, std::net::Ipv4Addr)]) -> Vec<std::net::SocketAddr>
 aio::door::at: fn at(app: &str, data: &std::path::Path, cell: &str) -> std::io::Result<String>
 aio::door::is_door: fn is_door(addr: &str) -> bool
@@ -856,6 +876,7 @@ aio::fmt::bytes: fn bytes(n: u64) -> String
 aio::fmt::count: fn count(n: u64, one: &str, many: Option<&str>) -> String
 aio::fmt::dur: fn dur(d: std::time::Duration) -> String
 aio::fmt::fold: fn fold<S: AsRef<str>>(items: &[S], max: usize) -> String
+aio::fmt::or_dash: fn or_dash<T: std::fmt::Display>(v: Option<T>) -> String
 aio::fmt::short: fn short(v: f64) -> String
 aio::fmt::stack: fn stack(blocks: &[&str]) -> String
 aio::fmt::tally: fn tally(parts: &[(u64, &str)]) -> String
@@ -982,6 +1003,7 @@ aio::held::State::Failed(String)
 aio::held::State::Open(std::sync::Arc<T>)
 aio::held::State::Opening
 aio::held::State::value: fn value(&self) -> Option<&Arc<T>>
+aio::http::BodyReader::idle: fn idle(self, d: std::time::Duration) -> Self
 aio::http::CookieOpts.domain: Option<String>
 aio::http::CookieOpts.expires: Option<std::time::SystemTime>
 aio::http::CookieOpts.http_only: bool
@@ -1133,6 +1155,23 @@ aio::hw::Watch::next: async fn next(&mut self) -> io::Result<Event>
 aio::hw::list: async fn list() -> io::Result<Vec<DeviceInfo>>
 aio::hw::open: async fn open(filter: &Filter) -> io::Result<Device>
 aio::hw::watch: fn watch() -> io::Result<Watch>
+aio::i18n::Catalog::langs: fn langs(&self) -> Vec<&'static str>
+aio::i18n::Catalog::missing: fn missing(&self) -> Vec<String>
+aio::i18n::Catalog::new: const fn new(langs: &'static [(&'static str, Messages)]) -> Self
+aio::i18n::Catalog::pick: fn pick(&self, wanted: &str) -> &'static str
+aio::i18n::Catalog::text: fn text(&self, lang: &str, key: &str, args: &[(&str, &dyn Display)]) -> String
+aio::i18n::Plural::Few
+aio::i18n::Plural::Many
+aio::i18n::Plural::One
+aio::i18n::Plural::Other
+aio::i18n::Plural::key: fn key(self) -> &'static str
+aio::i18n::date: fn date(lang: &str, (y, m, d): (i64, u32, u32)) -> String
+aio::i18n::install: fn install(catalog: &'static super::Catalog)
+aio::i18n::lang: fn lang() -> String
+aio::i18n::number: fn number(lang: &str, v: f64, decimals: usize) -> String
+aio::i18n::plural: fn plural(lang: &str, n: u64) -> Plural
+aio::i18n::set_lang: fn set_lang(lang: &str)
+aio::i18n::tr: fn tr(key: &str, args: &[(&str, &dyn Display)]) -> String
 aio::ipc::Blocking(_)
 aio::ipc::Blocking::try_clone: fn try_clone(&self) -> io::Result<Self>
 aio::ipc::Listener::accept: async fn accept(&mut self) -> io::Result<Stream>
@@ -1176,6 +1215,7 @@ aio::kit::Axis::linear: fn linear(label: impl Into<String>) -> Self
 aio::kit::Axis::log: fn log(label: impl Into<String>) -> Self
 aio::kit::Axis::names: fn names(label: impl Into<String>, names: impl IntoIterator<Item = impl Into<String>>) -> Self
 aio::kit::Axis::range: fn range(self, min: f64, max: f64) -> Self
+aio::kit::Axis::time: fn time(label: impl Into<String>) -> Self
 aio::kit::Bind.field: &'static str
 aio::kit::Bind::blur: fn blur(&self)
 aio::kit::Bind::input: fn input(&self, v: String)
@@ -1210,6 +1250,10 @@ aio::kit::CardProps.class: Prop<String>
 aio::kit::CardProps.footer: Option<View>
 aio::kit::CardProps.title: Option<View>
 aio::kit::Chart: fn Chart(_: ChartProps) -> View
+aio::kit::ChartHover.name: String
+aio::kit::ChartHover.series: usize
+aio::kit::ChartHover.x: f64
+aio::kit::ChartHover.y: f64
 aio::kit::Checkbox: fn Checkbox(_: CheckboxProps) -> View
 aio::kit::CheckboxProps.attributes: Vec<Attribute>
 aio::kit::CheckboxProps.bind: Option<super::Bind>
@@ -1401,7 +1445,12 @@ aio::kit::InputProps.value: Prop<Option<String>>
 aio::kit::Island::js: const fn js(src: &'static str) -> Self
 aio::kit::Island::react: const fn react(src: &'static str) -> Self
 aio::kit::Island::sandboxed: const fn sandboxed(self) -> Self
+aio::kit::IslandPort(_)
+aio::kit::IslandPort::send: fn send(&self, v: &impl Serialize)
+aio::kit::IslandPort::send_bytes: fn send_bytes(&self, bytes: &[u8])
 aio::kit::Load(_)
+aio::kit::Mark::Area
+aio::kit::Mark::Band
 aio::kit::Mark::Bar
 aio::kit::Mark::Line
 aio::kit::Mark::Scatter
@@ -1518,6 +1567,13 @@ aio::kit::RadioGroupProps.name: Option<String>
 aio::kit::RadioGroupProps.onchange: Option<EventHandler<String>>
 aio::kit::RadioGroupProps.options: Prop<Vec<super::form::Opt>>
 aio::kit::RadioGroupProps.value: Prop<String>
+aio::kit::RefLine.at: f64
+aio::kit::RefLine.color: Option<String>
+aio::kit::RefLine.label: String
+aio::kit::RefLine.vertical: bool
+aio::kit::RefLine::color: fn color(self, css: impl Into<String>) -> Self
+aio::kit::RefLine::x: fn x(at: f64, label: impl Into<String>) -> Self
+aio::kit::RefLine::y: fn y(at: f64, label: impl Into<String>) -> Self
 aio::kit::Row: fn Row(_: RowProps) -> View
 aio::kit::RowProps.align: Prop<String>
 aio::kit::RowProps.attributes: Vec<Attribute>
@@ -1546,6 +1602,7 @@ aio::kit::Said.plain: String
 aio::kit::Said::table: fn table(json: &str) -> Result<impl Fn(&Said) -> Option<String> + 'static, String>
 aio::kit::Scale::Linear
 aio::kit::Scale::Log
+aio::kit::Scale::Time
 aio::kit::Schema::after: fn after<V, A: DeserializeOwned + 'static, B: Serialize + 'static>(self, f: FieldOf<T, V>, r: Rule<A, B>) -> Self
 aio::kit::Schema::before: fn before<V: DeserializeOwned + 'static, B: Serialize + 'static>(self, f: FieldOf<T, V>, r: Rule<V, B>) -> Self
 aio::kit::Schema::check: fn check(self, field: &'static str, ok: impl Fn(&O) -> bool + 'static, msg: impl Into<String>) -> Self
@@ -1569,6 +1626,8 @@ aio::kit::Series.color: Option<String>
 aio::kit::Series.mark: Mark
 aio::kit::Series.name: String
 aio::kit::Series.points: Vec<(f64, f64)>
+aio::kit::Series::area: fn area(name: impl Into<String>, points: impl Into<Vec<(f64, f64)>>) -> Self
+aio::kit::Series::band: fn band(name: impl Into<String>, ranges: impl IntoIterator<Item = (f64, f64, f64)>) -> Self
 aio::kit::Series::bar: fn bar(name: impl Into<String>, points: impl Into<Vec<(f64, f64)>>) -> Self
 aio::kit::Series::color: fn color(self, css: impl Into<String>) -> Self
 aio::kit::Series::line: fn line(name: impl Into<String>, points: impl Into<Vec<(f64, f64)>>) -> Self
@@ -1585,6 +1644,16 @@ aio::kit::SkeletonProps.class: Prop<String>
 aio::kit::SkeletonProps.height: Prop<Option<String>>
 aio::kit::SkeletonProps.lines: Prop<u32>
 aio::kit::SkeletonProps.width: Prop<Option<String>>
+aio::kit::Slider: fn Slider(_: SliderProps) -> View
+aio::kit::SliderProps.attributes: Vec<Attribute>
+aio::kit::SliderProps.class: Prop<String>
+aio::kit::SliderProps.disabled: Prop<bool>
+aio::kit::SliderProps.max: Prop<f64>
+aio::kit::SliderProps.min: Prop<f64>
+aio::kit::SliderProps.onchange: Option<EventHandler<f64>>
+aio::kit::SliderProps.oninput: Option<EventHandler<f64>>
+aio::kit::SliderProps.step: Prop<f64>
+aio::kit::SliderProps.value: Prop<f64>
 aio::kit::Spinner: fn Spinner(_: SpinnerProps) -> View
 aio::kit::SpinnerProps.attributes: Vec<Attribute>
 aio::kit::SpinnerProps.class: Prop<String>
@@ -1685,12 +1754,17 @@ aio::kit::Variant::key: fn key(self) -> &'static str
 aio::kit::VirtualList: fn VirtualList(_: VirtualListProps) -> View
 aio::kit::WebIsland: fn WebIsland<P: Serialize + Clone + PartialEq + 'static, E: DeserializeOwned + 'static>(_: WebIslandProps<P, E>) -> View
 aio::kit::WindowEvent::Click(MouseEvent)
+aio::kit::WindowEvent::CloseRequested
+aio::kit::WindowEvent::Dropped { paths: Vec<String>, x: f64, y: f64 }
+aio::kit::WindowEvent::Hidden
 aio::kit::WindowEvent::KeyDown(KeyboardEvent)
 aio::kit::WindowEvent::KeyUp(KeyboardEvent)
 aio::kit::WindowEvent::MouseDown(MouseEvent)
 aio::kit::WindowEvent::MouseMove(MouseEvent)
 aio::kit::WindowEvent::MouseUp(MouseEvent)
 aio::kit::WindowEvent::Resize { width: f64, height: f64 }
+aio::kit::WindowEvent::Shown
+aio::kit::WindowEvent::Touch(TouchEvent)
 aio::kit::WindowEvent::Wheel(WheelEvent)
 aio::kit::ZoomPan: fn ZoomPan(_: ZoomPanProps) -> View
 aio::kit::ZoomView.scale: f64
@@ -1701,22 +1775,30 @@ aio::kit::field_key: fn field_key(e: &KeyboardEvent)
 aio::kit::fit_view: fn fit_view(content: (f64, f64), viewport: (f64, f64), pad: f64, (min, max): (f64, f64)) -> ZoomView
 aio::kit::go: fn go(id: &str, what: Go)
 aio::kit::load: fn load<F, Fut>(f: F) -> Load where F: Fn() -> Fut + 'static, Fut: Future<Output = Result<View, String>> + 'static
+aio::kit::markdown::Align::Center
+aio::kit::markdown::Align::Left
+aio::kit::markdown::Align::Right
+aio::kit::markdown::Align::Unset
 aio::kit::markdown::Block::Fence { lang: String, text: String }
 aio::kit::markdown::Block::Heading(u8, Vec<Inline>)
 aio::kit::markdown::Block::List { ordered: bool, items: Vec<Vec<Inline>> }
 aio::kit::markdown::Block::Paragraph(Vec<Inline>)
 aio::kit::markdown::Block::Quote(Vec<Block>)
 aio::kit::markdown::Block::Rule
+aio::kit::markdown::Block::Table { align: Vec<Align>, head: Vec<Vec<Inline>>, rows: Vec<Vec<Vec<Inline>>> }
 aio::kit::markdown::Inline::Break
 aio::kit::markdown::Inline::Code(String)
 aio::kit::markdown::Inline::Em(Vec<Inline>)
 aio::kit::markdown::Inline::Image { src: String, alt: String }
 aio::kit::markdown::Inline::Link { href: String, external: bool, label: Vec<Inline> }
+aio::kit::markdown::Inline::Nested(Vec<Block>)
 aio::kit::markdown::Inline::Strong(Vec<Inline>)
+aio::kit::markdown::Inline::Task(bool)
 aio::kit::markdown::Inline::Text(String)
 aio::kit::markdown::Markdown: fn Markdown(_: MarkdownProps) -> View
 aio::kit::markdown::MarkdownProps.attributes: Vec<Attribute>
 aio::kit::markdown::MarkdownProps.class: Prop<String>
+aio::kit::markdown::MarkdownProps.highlight: Option<Callback<(String, String), View>>
 aio::kit::markdown::MarkdownProps.source: Prop<String>
 aio::kit::markdown::parse: fn parse(src: &str) -> Vec<Block>
 aio::kit::markdown::safe_href: fn safe_href(url: &str) -> Option<String>
@@ -1751,6 +1833,7 @@ aio::kit::use_global_keys: fn use_global_keys<C: Into<ChordSpec>, F: FnMut(Keybo
 aio::kit::use_held: fn use_held<K, T>(pool: &crate::held::Held<K, T>, key: impl Into<Prop<Option<K>>>) -> Signal<Option<crate::held::State<T>>> where K: Clone + Eq + Hash + Debug + Send + Sync + 'static, T: Send + Sync + 'static
 aio::kit::use_id: fn use_id(prefix: &str) -> String
 aio::kit::use_interval: fn use_interval(every: std::time::Duration, active: impl Into<Prop<bool>>, tick: impl FnMut() + 'static)
+aio::kit::use_island_port: fn use_island_port() -> IslandPort
 aio::kit::use_js_client: fn use_js_client(cells: impl IntoIterator<Item = JsCell>)
 aio::kit::use_key_claim: fn use_key_claim(chord: impl Into<ChordSpec>, f: impl FnMut(KeyboardEvent) + 'static)
 aio::kit::use_on_change: fn use_on_change<T, C>(selector: impl Fn() -> T + 'static, f: impl FnMut(&T, Option<&T>) -> C + 'static) where T: Clone + PartialEq + 'static, C: Cleanup
@@ -1904,8 +1987,10 @@ aio::paths::Ask.channel: Option<String>
 aio::paths::Ask.client: Option<String>
 aio::paths::Ask.connect: bool
 aio::paths::Ask.dev: bool
+aio::paths::Ask.devtools: bool
 aio::paths::Ask.expose: bool
 aio::paths::Ask.height: Option<String>
+aio::paths::Ask.hidden: bool
 aio::paths::Ask.home: Option<String>
 aio::paths::Ask.host: Option<String>
 aio::paths::Ask.instance: Option<String>
@@ -1920,6 +2005,7 @@ aio::paths::Ask.takeover: bool
 aio::paths::Ask.tls_cert: Option<String>
 aio::paths::Ask.tls_key: Option<String>
 aio::paths::Ask.transport: Option<String>
+aio::paths::Ask.update_now: bool
 aio::paths::Ask.width: Option<String>
 aio::paths::Ask::app_args: fn app_args(args: &[String]) -> Vec<String>
 aio::paths::Ask::parse: fn parse(args: &[String]) -> Result<Self, String>
@@ -2125,6 +2211,7 @@ aio::prelude::Store::fire_due: fn fire_due(&mut self, now: i64) -> Result<usize,
 aio::prelude::Store::flush: fn flush(&mut self) -> Result
 aio::prelude::Store::fold_before: fn fold_before(&mut self, before: i64) -> Result<usize, Error>
 aio::prelude::Store::holds: fn holds(&self) -> bool
+aio::prelude::Store::keep_bytes: fn keep_bytes(&mut self, max: u64) -> Result<usize, Error>
 aio::prelude::Store::keep_events: fn keep_events(&mut self, max: u64) -> Result<usize, Error>
 aio::prelude::Store::keep_history: fn keep_history(&mut self, keep: std::time::Duration) -> Result<usize, Error>
 aio::prelude::Store::load: fn load(&mut self, by: &By, state: Value) -> Result
@@ -2132,6 +2219,7 @@ aio::prelude::Store::memory: fn memory() -> Self
 aio::prelude::Store::newest: fn newest(&self, n: usize) -> Result<Vec<Event>, Error>
 aio::prelude::Store::open: fn open(path: impl AsRef<Path>) -> Result<Self, Error>
 aio::prelude::Store::open_aio: fn open_aio(path: impl AsRef<Path>, app: &str) -> Result<Self, Error>
+aio::prelude::Store::parked: fn parked(&self) -> Result<Vec<Event>, Error>
 aio::prelude::Store::position: fn position(&self) -> Result<Position, Error>
 aio::prelude::Store::quarantined: fn quarantined(&self) -> Option<&str>
 aio::prelude::Store::recovered: fn recovered(&self) -> Option<&Recovered>
@@ -2155,6 +2243,7 @@ aio::process::Child::kill: async fn kill(&mut self) -> io::Result<ExitStatus>
 aio::process::Child::pause: fn pause(&self) -> io::Result<()>
 aio::process::Child::paused: fn paused(&self) -> bool
 aio::process::Child::resume: fn resume(&self) -> io::Result<()>
+aio::process::Child::send: fn send(&self, data: impl AsRef<[u8]>) -> io::Result<()>
 aio::process::Child::wait: async fn wait(&mut self) -> io::Result<ExitStatus>
 aio::process::Child::write: async fn write(&mut self, data: impl AsRef<[u8]>) -> io::Result<()>
 aio::process::Command::arg: fn arg(self, a: impl AsRef<OsStr>) -> Self
@@ -2309,6 +2398,7 @@ aio::sync::Live::changed: async fn changed(&mut self) -> std::io::Result<()>
 aio::sync::Live::clients: async fn clients(&mut self) -> std::io::Result<Vec<Value>>
 aio::sync::Live::connect: async fn connect(link: &Link, cell: &str, user: &str) -> std::io::Result<Self>
 aio::sync::Live::run: async fn run(&mut self, name: &str, args: Value) -> Result<Value>
+aio::sync::Live::run_fn: async fn run_fn<A: serde::Serialize, R: serde::de::DeserializeOwned>(&mut self, f: crate::fns::ServerFn<A, R>, args: A) -> Result<R>
 aio::sync::Live::seq: fn seq(&self) -> u64
 aio::sync::Live::travel: async fn travel(&mut self, cmd: &str, to: Option<u64>) -> Result<Value>
 aio::sync::Live::version: fn version(&self) -> u64
@@ -2436,6 +2526,8 @@ aio::testing::Pointer::with: fn with(self, mods: Modifiers) -> Self
 aio::testing::Rng(u64)
 aio::testing::Rng::below: fn below(&mut self, n: u64) -> u64
 aio::testing::Rng::number: fn number(&mut self) -> u64
+aio::testing::SavedShape::cell: fn cell<T: Cell>(self) -> Self
+aio::testing::SavedShape::check: fn check(self)
 aio::testing::Sim.server: super::TestServer<T>
 aio::testing::Sim::clients: fn clients(&self) -> &[Remote<T>]
 aio::testing::Sim::run: async fn run(&mut self, steps: usize, calls: &[RandomCall<'_>], holds: impl Fn(&T) -> bool) -> Vec<String>
@@ -2516,6 +2608,7 @@ aio::testing::TestServer::url: fn url(&self) -> String
 aio::testing::TestUi::a11y: fn a11y(&self) -> Vec<String>
 aio::testing::TestUi::absent: fn absent(&self, t: &str) -> bool
 aio::testing::TestUi::advance: fn advance(&mut self, d: Duration)
+aio::testing::TestUi::advance_until: fn advance_until(&mut self, step: Duration, limit: Duration, what: &str, f: impl Fn(&Self) -> bool)
 aio::testing::TestUi::attr: fn attr(&self, t: &str, name: &str) -> Option<String>
 aio::testing::TestUi::blur: fn blur(&mut self, t: &str)
 aio::testing::TestUi::burst: fn burst(&mut self, chords: &[&str])
@@ -2547,6 +2640,8 @@ aio::testing::TestUi::has_handle: fn has_handle(&self, t: &str) -> bool
 aio::testing::TestUi::hover: fn hover(&mut self, t: &str)
 aio::testing::TestUi::html: fn html(&self) -> String
 aio::testing::TestUi::info: fn info(&self, t: &str) -> Info
+aio::testing::TestUi::island_call: fn island_call(&mut self, t: &str, method: &str, args: &[Value]) -> Value
+aio::testing::TestUi::island_state: fn island_state(&self, t: &str) -> Value
 aio::testing::TestUi::key_down: fn key_down(&mut self, t: &str, key: &str, mods: Modifiers)
 aio::testing::TestUi::key_up: fn key_up(&mut self, t: &str, key: &str, mods: Modifiers)
 aio::testing::TestUi::names: fn names(&self) -> Vec<String>
@@ -2597,8 +2692,10 @@ aio::testing::expect: fn expect<T: Cell>(door: &impl Door<T>, what: &str, f: imp
 aio::testing::fails: fn fails(f: impl FnOnce()) -> String
 aio::testing::patches: fn patches<T: Cell>(client: &crate::sync::Remote<T>) -> Patches
 aio::testing::quarantine: fn quarantine(on: bool)
+aio::testing::saved_shape: fn saved_shape(file: impl AsRef<std::path::Path>) -> SavedShape
 aio::testing::seeded: fn seeded<T: CellData>(seed: serde_json::Value) -> T
 aio::testing::seeded_source: fn seeded_source<T: Cell>(seed: serde_json::Value) -> crate::Source<T>
+aio::testing::shape_drift: fn shape_drift(id: &str, old: &serde_json::Value, now: &serde_json::Value) -> Vec<String>
 aio::testing::smoke: fn smoke(bundle: &std::path::Path) -> String
 aio::testing::totp_code: fn totp_code(secret: &str, at: i64) -> String
 aio::testing::usb::Device::interface: fn interface(self, info: InterfaceInfo, endpoints: &[(u8, usize)]) -> Self
@@ -2642,6 +2739,11 @@ aio::ui::EvalExt::join: fn join<T: DeserializeOwned>(self) -> impl Future<Output
 aio::ui::EvalExt::recv: fn recv<T: DeserializeOwned>(&mut self) -> impl Future<Output = Result<T, EvalError>>
 aio::ui::EvalExt::recv_bytes: fn recv_bytes(&mut self) -> impl Future<Output = Result<Vec<u8>, EvalError>>
 aio::ui::EvalExt::send: fn send(&self, v: impl Serialize) -> Result<(), EvalError>
+aio::ui::LiveValue::follow: fn follow(&self) -> air::Signal<T> where T: Clone + PartialEq
+aio::ui::LiveValue::get: fn get(&self) -> T where T: Clone
+aio::ui::LiveValue::new: const fn new(value: T) -> Self
+aio::ui::LiveValue::set: fn set(&self, value: T)
+aio::ui::LiveValue::update: fn update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R
 aio::ui::Part::get: fn get(&self) -> <R as >::Owned where R: ToOwned
 aio::ui::Part::get_untracked: fn get_untracked(&self) -> <R as >::Owned where R: ToOwned
 aio::ui::Part::ver: fn ver(&self) -> u64
@@ -2653,6 +2755,7 @@ aio::ui::auto_name: fn auto_name(tag: &str, role: &str, name: &str) -> Option<St
 aio::ui::back_pressed: fn back_pressed() -> impl std::future::Future<Output = bool>
 aio::ui::back_presses: fn back_presses() -> tokio::sync::mpsc::UnboundedReceiver<BackAsk>
 aio::ui::back_taken: fn back_taken(handlers: &[&dyn Fn() -> bool]) -> bool
+aio::ui::background: fn background() -> std::time::Duration
 aio::ui::btn: fn btn(variant: &str) -> String
 aio::ui::clock::sleep: async fn sleep(d: std::time::Duration)
 aio::ui::collect_css: fn collect_css() -> String
@@ -2682,6 +2785,7 @@ aio::ui::prelude::seeded_resource: fn seeded_resource<T, F>(f: impl FnMut() -> F
 aio::ui::save_file: fn save_file(name: &str, mime: &str, bytes: &[u8])
 aio::ui::scheme: fn scheme() -> Scheme
 aio::ui::seeded_resource: fn seeded_resource<T, F>(f: impl FnMut() -> F + 'static) -> Resource<T> where T: Serialize + DeserializeOwned + 'static, F: std::future::Future<Output = T> + 'static
+aio::ui::set_background: fn set_background(every: std::time::Duration)
 aio::ui::set_look: fn set_look(look: crate::config::Look)
 aio::ui::set_scheme: fn set_scheme(s: Scheme)
 aio::ui::sheet_texts: fn sheet_texts(sheets: &[Sheet]) -> Vec<String>
@@ -2689,6 +2793,49 @@ aio::ui::sheets_changed: async fn sheets_changed(sheets: &[Sheet])
 aio::ui::sym: fn sym(s: &str) -> Sym
 aio::ui::unique_id: fn unique_id() -> String
 aio::ui::use_dark: fn use_dark() -> Memo<bool>
+aio::ui::window::Host.logs: fn() -> Option<std::path::PathBuf>
+aio::ui::window::Host.open: fn(std::path::PathBuf, bool) -> Later<()>
+aio::ui::window::Host.pick: fn(Pick, bool) -> Later<Option<Vec<String>>>
+aio::ui::window::Host.save: fn(Save) -> Later<Option<String>>
+aio::ui::window::Host.tell: fn(String)
+aio::ui::window::Pick.filters: Vec<(String, Vec<String>)>
+aio::ui::window::Pick.folder: bool
+aio::ui::window::Pick.start_in: Option<String>
+aio::ui::window::Pick.title: String
+aio::ui::window::Save.filters: Vec<(String, Vec<String>)>
+aio::ui::window::Save.suggest: Option<String>
+aio::ui::window::Save.title: String
+aio::ui::window::caret: async fn caret(selector: &str) -> Option<usize>
+aio::ui::window::center: fn center()
+aio::ui::window::close: fn close()
+aio::ui::window::copy: async fn copy(text: &str) -> bool
+aio::ui::window::cover: fn cover(on: bool)
+aio::ui::window::focus: fn focus(selector: &str)
+aio::ui::window::fullscreen: fn fullscreen(on: bool)
+aio::ui::window::hide: fn hide()
+aio::ui::window::hold_close: fn hold_close(hold: bool)
+aio::ui::window::host: fn host(h: Host)
+aio::ui::window::insert_text: async fn insert_text(selector: &str, text: &str) -> Result<(), crate::ui::prelude::EvalError>
+aio::ui::window::maximize: fn maximize()
+aio::ui::window::minimize: fn minimize()
+aio::ui::window::open_path: async fn open_path(path: impl AsRef<std::path::Path>) -> io::Result<()>
+aio::ui::window::pick: async fn pick(p: &Pick) -> io::Result<Option<String>>
+aio::ui::window::pick_file: async fn pick_file() -> io::Result<Option<String>>
+aio::ui::window::pick_many: async fn pick_many(p: &Pick) -> io::Result<Option<Vec<String>>>
+aio::ui::window::print: fn print()
+aio::ui::window::quit: fn quit()
+aio::ui::window::reveal: fn reveal(selector: &str, center: bool)
+aio::ui::window::reveal_id: fn reveal_id(id: &str, center: bool)
+aio::ui::window::reveal_path: async fn reveal_path(path: impl AsRef<std::path::Path>) -> io::Result<()>
+aio::ui::window::save: async fn save(s: &Save) -> io::Result<Option<String>>
+aio::ui::window::selection: async fn selection(selector: &str) -> Result<crate::ui::prelude::TextSelection, crate::ui::prelude::EvalError>
+aio::ui::window::set_position: fn set_position(x: i32, y: i32)
+aio::ui::window::set_scroll: fn set_scroll(selector: &str, y: f64)
+aio::ui::window::set_selection: async fn set_selection(selector: &str, s: crate::ui::prelude::TextSelection) -> Result<(), crate::ui::prelude::EvalError>
+aio::ui::window::set_size: fn set_size(width: u32, height: u32)
+aio::ui::window::set_zoom: fn set_zoom(percent: u32)
+aio::ui::window::show: fn show()
+aio::ui::window::show_logs: async fn show_logs() -> io::Result<()>
 aio::update::Blocked.blockers: Vec<String>
 aio::update::Blocked.version: String
 aio::update::Contract.cells: std::collections::BTreeMap<String, u32>
@@ -2953,6 +3100,7 @@ aio::web::storage::save: fn save(kv: &impl Kv, key: &str, doc: Doc, done: &std::
 aio::web::storage::settled: fn settled(mine: &[Queued], theirs: &Doc, user: &str) -> Vec<String>
 aio::web::ws_url: fn ws_url(protocol: &str, host: &str, search: &str) -> String
 const aio::BUILT_BY: &str
+const aio::PARKED: &str
 const aio::PERSIST_DEBOUNCE: std::time::Duration
 const aio::REDACTED: &str
 const aio::RETRY_AFTER_MS: u64
@@ -2984,6 +3132,7 @@ const aio::cpace::SUITE: &str
 const aio::db::MAX_PARAMS: usize
 const aio::db::PRAGMAS: [&str; 5]
 const aio::db::TIMEOUT: std::time::Duration
+const aio::discovery::INFO_MAX: usize
 const aio::discovery::PORT: u16
 const aio::discovery::WAIT: std::time::Duration
 const aio::door::OPERATOR: bool
@@ -3023,6 +3172,7 @@ const aio::page::REVEAL: &str
 const aio::page::ROVE: &str
 const aio::page::RUN: &str
 const aio::page::SWAP: &str
+const aio::page::THROWN: &str
 const aio::page::TRAVEL_KEY: &str
 const aio::page::TYPING: &str
 const aio::page::WHEEL: &str
@@ -3033,7 +3183,7 @@ const aio::pairing::TOTAL: u32
 const aio::patch::APPEND_MIN: usize
 const aio::paths::BACKOFF_MS: [u64; 10]
 const aio::paths::ELECTRON: &str
-const aio::paths::FLAGS: [&str; 22]
+const aio::paths::FLAGS: [&str; 25]
 const aio::paths::HELD_COOLDOWN: std::time::Duration
 const aio::paths::HOST_FLAGS: [&str; 5]
 const aio::perf::QUIET: std::time::Duration
@@ -3094,6 +3244,7 @@ enum aio::http::side::Seen
 enum aio::hw::ControlKind
 enum aio::hw::Event
 enum aio::hw::Recipient
+enum aio::i18n::Plural
 enum aio::kit::Align
 enum aio::kit::Go
 enum aio::kit::GuestEvent
@@ -3109,6 +3260,7 @@ enum aio::kit::Tone
 enum aio::kit::Trigger
 enum aio::kit::Variant
 enum aio::kit::WindowEvent
+enum aio::kit::markdown::Align
 enum aio::kit::markdown::Block
 enum aio::kit::markdown::Inline
 enum aio::merge::Merge
@@ -3172,6 +3324,7 @@ impl Clone for Captured
 impl Clone for CardProps
 impl Clone for Cassette
 impl Clone for CellHealth
+impl Clone for ChartHover
 impl Clone for CheckboxProps
 impl Clone for Chunks
 impl Clone for Client
@@ -3239,6 +3392,7 @@ impl Clone for Inputs
 impl Clone for Interface
 impl Clone for InterfaceInfo
 impl Clone for Island
+impl Clone for IslandPort
 impl Clone for JsCell
 impl Clone for Kind
 impl Clone for Known
@@ -3292,9 +3446,11 @@ impl Clone for Patches
 impl Clone for Peer
 impl Clone for Phase
 impl Clone for Phases
+impl Clone for Pick
 impl Clone for Pixels
 impl Clone for Placement
 impl Clone for Plan
+impl Clone for Plural
 impl Clone for PointerKind
 impl Clone for Position
 impl Clone for Presence
@@ -3309,6 +3465,7 @@ impl Clone for Reading
 impl Clone for Ready
 impl Clone for Recipient
 impl Clone for Recovered
+impl Clone for RefLine
 impl Clone for Refusal
 impl Clone for Rejected
 impl Clone for Release
@@ -3325,6 +3482,7 @@ impl Clone for RowProps
 impl Clone for Rows
 impl Clone for Said
 impl Clone for SameSite
+impl Clone for Save
 impl Clone for Saved
 impl Clone for Scale
 impl Clone for Seen
@@ -3341,6 +3499,7 @@ impl Clone for Signup
 impl Clone for Size
 impl Clone for SkeletonProps
 impl Clone for Slice
+impl Clone for SliderProps
 impl Clone for Snapshot
 impl Clone for Spec
 impl Clone for SpinnerProps
@@ -3416,6 +3575,7 @@ impl Copy for Order
 impl Copy for Phase
 impl Copy for Phases
 impl Copy for Placement
+impl Copy for Plural
 impl Copy for PointerKind
 impl Copy for Position
 impl Copy for Problem
@@ -3469,6 +3629,7 @@ impl Debug for Caller
 impl Debug for Cancel
 impl Debug for CanvasPointer
 impl Debug for CellHealth
+impl Debug for ChartHover
 impl Debug for Client
 impl Debug for Closed
 impl Debug for Code
@@ -3525,6 +3686,7 @@ impl Debug for Inputs
 impl Debug for Interface
 impl Debug for InterfaceInfo
 impl Debug for Island
+impl Debug for IslandPort
 impl Debug for Kind
 impl Debug for Known
 impl Debug for Layer
@@ -3569,9 +3731,11 @@ impl Debug for Patches
 impl Debug for Peer
 impl Debug for Phase
 impl Debug for Phases
+impl Debug for Pick
 impl Debug for Pixels
 impl Debug for Placement
 impl Debug for Plan
+impl Debug for Plural
 impl Debug for PointerKind
 impl Debug for Position
 impl Debug for Presence
@@ -3584,6 +3748,7 @@ impl Debug for Reading
 impl Debug for Ready
 impl Debug for Recipient
 impl Debug for Recovered
+impl Debug for RefLine
 impl Debug for Refusal
 impl Debug for Refused
 impl Debug for Rejected
@@ -3600,6 +3765,7 @@ impl Debug for Rows
 impl Debug for Said
 impl Debug for SameSite
 impl Debug for Sampler
+impl Debug for Save
 impl Debug for Saved
 impl Debug for Scale
 impl Debug for Secret
@@ -3682,6 +3848,7 @@ impl Default for HostKey
 impl Default for Http
 impl Default for Inputs
 impl Default for Io
+impl Default for IslandPort
 impl Default for Known
 impl Default for Loc
 impl Default for Mark
@@ -3703,6 +3870,7 @@ impl Default for Parts
 impl Default for Patches
 impl Default for Phase
 impl Default for Phases
+impl Default for Pick
 impl Default for Placement
 impl Default for Queued
 impl Default for Ready
@@ -3710,6 +3878,7 @@ impl Default for Req
 impl Default for Request
 impl Default for Rows
 impl Default for Sampler
+impl Default for Save
 impl Default for Saved
 impl Default for Scale
 impl Default for Seqs
@@ -3741,6 +3910,7 @@ impl Display for Loc
 impl Display for Refusal
 impl Display for Rejected
 impl Display for UpdateError
+impl Drop for Announce
 impl Drop for Child
 impl Drop for Deciding
 impl Drop for Frames
@@ -3829,6 +3999,7 @@ impl Eq for Phase
 impl Eq for Phases
 impl Eq for Placement
 impl Eq for Plan
+impl Eq for Plural
 impl Eq for PointerKind
 impl Eq for Position
 impl Eq for Presence
@@ -3912,7 +4083,9 @@ impl PartialEq for Breach
 impl PartialEq for By
 impl PartialEq for Caller
 impl PartialEq for CanvasPointer
+impl PartialEq for Catalog
 impl PartialEq for CellHealth
+impl PartialEq for ChartHover
 impl PartialEq for Client
 impl PartialEq for Closed
 impl PartialEq for Code
@@ -3965,6 +4138,7 @@ impl PartialEq for Inline
 impl PartialEq for Inputs
 impl PartialEq for InterfaceInfo
 impl PartialEq for Island
+impl PartialEq for IslandPort
 impl PartialEq for Kind
 impl PartialEq for Known
 impl PartialEq for Layer
@@ -4005,9 +4179,11 @@ impl PartialEq for PatchList
 impl PartialEq for Patches
 impl PartialEq for Phase
 impl PartialEq for Phases
+impl PartialEq for Pick
 impl PartialEq for Pixels
 impl PartialEq for Placement
 impl PartialEq for Plan
+impl PartialEq for Plural
 impl PartialEq for PointerKind
 impl PartialEq for Position
 impl PartialEq for Presence
@@ -4020,6 +4196,7 @@ impl PartialEq for Reading
 impl PartialEq for Ready
 impl PartialEq for Recipient
 impl PartialEq for Recovered
+impl PartialEq for RefLine
 impl PartialEq for Refusal
 impl PartialEq for Refused
 impl PartialEq for Rejected
@@ -4034,6 +4211,7 @@ impl PartialEq for Row
 impl PartialEq for Rows
 impl PartialEq for Said
 impl PartialEq for SameSite
+impl PartialEq for Save
 impl PartialEq for Saved
 impl PartialEq for Scale
 impl PartialEq for Seen
@@ -4102,6 +4280,7 @@ impl Props for RadioGroupProps
 impl Props for RowProps
 impl Props for SelectProps
 impl Props for SkeletonProps
+impl Props for SliderProps
 impl Props for SpinnerProps
 impl Props for StackProps
 impl Props for SwitchProps
@@ -4166,6 +4345,7 @@ impl StructuralPartialEq for By
 impl StructuralPartialEq for Caller
 impl StructuralPartialEq for CanvasPointer
 impl StructuralPartialEq for CellHealth
+impl StructuralPartialEq for ChartHover
 impl StructuralPartialEq for Closed
 impl StructuralPartialEq for Code
 impl StructuralPartialEq for Col
@@ -4255,9 +4435,11 @@ impl StructuralPartialEq for PatchList
 impl StructuralPartialEq for Patches
 impl StructuralPartialEq for Phase
 impl StructuralPartialEq for Phases
+impl StructuralPartialEq for Pick
 impl StructuralPartialEq for Pixels
 impl StructuralPartialEq for Placement
 impl StructuralPartialEq for Plan
+impl StructuralPartialEq for Plural
 impl StructuralPartialEq for PointerKind
 impl StructuralPartialEq for Position
 impl StructuralPartialEq for Presence
@@ -4270,6 +4452,7 @@ impl StructuralPartialEq for Reading
 impl StructuralPartialEq for Ready
 impl StructuralPartialEq for Recipient
 impl StructuralPartialEq for Recovered
+impl StructuralPartialEq for RefLine
 impl StructuralPartialEq for Refusal
 impl StructuralPartialEq for Refused
 impl StructuralPartialEq for Rejected
@@ -4284,6 +4467,7 @@ impl StructuralPartialEq for Row
 impl StructuralPartialEq for Rows
 impl StructuralPartialEq for Said
 impl StructuralPartialEq for SameSite
+impl StructuralPartialEq for Save
 impl StructuralPartialEq for Saved
 impl StructuralPartialEq for Scale
 impl StructuralPartialEq for Seen
@@ -4459,6 +4643,7 @@ macro aio::reject!
 macro aio::router!
 macro aio::routes!
 macro aio::theme!
+macro aio::tr!
 macro aio::trace!
 macro aio::ui::prelude::act!
 macro aio::ui::prelude::use_css!
@@ -4490,6 +4675,7 @@ mod aio::config
 mod aio::connect
 mod aio::cpace
 mod aio::cron
+mod aio::date
 mod aio::db
 mod aio::deciding
 mod aio::discovery
@@ -4507,6 +4693,7 @@ mod aio::http
 mod aio::http::encoding
 mod aio::http::side
 mod aio::hw
+mod aio::i18n
 mod aio::ipc
 mod aio::kit
 mod aio::kit::markdown
@@ -4539,6 +4726,7 @@ mod aio::ui
 mod aio::ui::clock
 mod aio::ui::events
 mod aio::ui::prelude
+mod aio::ui::window
 mod aio::update
 mod aio::video
 mod aio::vitals
@@ -4627,6 +4815,7 @@ struct aio::db::Rows
 struct aio::db::Select
 struct aio::db::Tx<'a>
 struct aio::deciding::Deciding
+struct aio::discovery::Announce
 struct aio::discovery::Found
 struct aio::effect::Cancel
 struct aio::effect::Effect<T: Cell>
@@ -4670,6 +4859,7 @@ struct aio::hw::Id
 struct aio::hw::Interface
 struct aio::hw::InterfaceInfo
 struct aio::hw::Watch
+struct aio::i18n::Catalog
 struct aio::ipc::Blocking
 struct aio::ipc::Listener
 struct aio::ipc::Only
@@ -4681,6 +4871,7 @@ struct aio::kit::BreadcrumbProps
 struct aio::kit::ButtonProps
 struct aio::kit::CanvasPointer
 struct aio::kit::CardProps
+struct aio::kit::ChartHover
 struct aio::kit::CheckboxProps
 struct aio::kit::ChordSpec
 struct aio::kit::CodeAreaProps
@@ -4700,6 +4891,7 @@ struct aio::kit::Guest
 struct aio::kit::HostKey
 struct aio::kit::InputProps
 struct aio::kit::Island
+struct aio::kit::IslandPort
 struct aio::kit::JsCell
 struct aio::kit::Load
 struct aio::kit::MenuItem
@@ -4714,6 +4906,7 @@ struct aio::kit::Parse<'a, T>
 struct aio::kit::Pixels
 struct aio::kit::ProgressProps
 struct aio::kit::RadioGroupProps
+struct aio::kit::RefLine
 struct aio::kit::RowProps
 struct aio::kit::Rule<I, O>
 struct aio::kit::Said
@@ -4721,6 +4914,7 @@ struct aio::kit::Schema<T: 'static, O: 'static>
 struct aio::kit::SelectProps
 struct aio::kit::Series
 struct aio::kit::SkeletonProps
+struct aio::kit::SliderProps
 struct aio::kit::SpinnerProps
 struct aio::kit::Spring
 struct aio::kit::SpringValue
@@ -4797,6 +4991,7 @@ struct aio::testing::MountedComponent
 struct aio::testing::Patches
 struct aio::testing::Pointer<'a>
 struct aio::testing::Rng
+struct aio::testing::SavedShape
 struct aio::testing::Sim<T: Cell>
 struct aio::testing::Surface
 struct aio::testing::SurfaceElement
@@ -4813,8 +5008,12 @@ struct aio::testing::usb::Plugged
 struct aio::tls::Tls
 struct aio::ui::BrowserTab
 struct aio::ui::Current<T, D>
+struct aio::ui::LiveValue<T>
 struct aio::ui::Part<T: 'static, R: ?Sized, F>
 struct aio::ui::Seed
+struct aio::ui::window::Host
+struct aio::ui::window::Pick
+struct aio::ui::window::Save
 struct aio::update::Blocked
 struct aio::update::Contract
 struct aio::update::Expect<'a>
@@ -4865,6 +5064,7 @@ type aio::fns::Rule = std::sync::Arc<dyn Fn(&Req, &serde_json::Value) -> bool + 
 type aio::head::Tag = Vec<(String, String)>
 type aio::held::Settled = futures_util::future::Shared<futures_util::future::BoxFuture<'static, ()>>
 type aio::http::Params = std::collections::HashMap<String, String>
+type aio::i18n::Messages = &'static [(&'static str, &'static str)]
 type aio::ipc::Process = (u32, Option<String>)
 type aio::ipc::Stream = Box<dyn Io>
 type aio::kit::Problems = Vec<(&'static str, String)>
@@ -4876,6 +5076,7 @@ type aio::testing::RandomCall<'a> = (&'a str, &'a dyn Fn(&mut Rng) -> serde_json
 type aio::ui::BackAsk = tokio::sync::oneshot::Sender<bool>
 type aio::ui::Sheet = (&'static str, &'static str)
 type aio::ui::Sym = &'static str
+type aio::ui::window::Later<T> = std::pin::Pin<Box<dyn Future<Output = io::Result<T>>>>
 use aio::Uuid = uuid::Uuid
 use aio::auth::MAX_TTL_MS = aio_config::auth::MAX_TTL_MS
 use aio::auth::Policy = aio_config::auth::Policy
@@ -4918,6 +5119,7 @@ use aio::prelude::data = aio_macros::data
 use aio::prelude::methods = aio_macros::methods
 use aio::report::KEEP = aio_config::report::KEEP
 use aio::report::Severity = aio_config::log::Level
+use aio::rusqlite = rusqlite
 use aio::security::Directive = aio_config::security::Directive
 use aio::security::Hsts = aio_config::security::Hsts
 use aio::security::Security = aio_config::security::Security

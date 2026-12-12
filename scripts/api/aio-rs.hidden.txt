@@ -24,6 +24,7 @@ aio::CellData::PERSIST: const bool
 aio::CellData::PERSIST_INCLUDE: const &'static [&'static str]
 aio::CellData::REDACT: const bool
 aio::CellData::RETIRED: const &'static [&'static str]
+aio::CellData::RETIRED_METHODS: const &'static [&'static str]
 aio::CellData::SAVED: const bool
 aio::CellData::SCREENED: const bool
 aio::CellData::SHARED: const bool
@@ -38,6 +39,7 @@ aio::CellData::slice_json: fn slice_json(&self, field: &str) -> Option<serde_jso
 aio::CellData::take_fields: fn take_fields(&mut self, from: &Self, mask: u64)
 aio::Cx::reply: fn reply(&self) -> Option<crate::answer::Reply>
 aio::Cx::then: fn then<T: crate::Cell>(&self, effect: crate::Effect<T>)
+aio::Door::__confirmed: fn __confirmed(&self, method: &str, args: Value) -> Result<(Value, Answer)>
 aio::Hidden::conceal: fn conceal(&mut self, name: &'static str)
 aio::Hidden::name: fn name(&mut self, name: &'static str)
 aio::Reply(_)
@@ -569,6 +571,34 @@ aio::kit::SkeletonPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String
 aio::kit::SkeletonPropsBuilder::height: fn height<__X: air::__rt::IntoOpt<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
 aio::kit::SkeletonPropsBuilder::lines: fn lines<__X: air::__rt::IntoValue<u32, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
 aio::kit::SkeletonPropsBuilder::width: fn width<__X: air::__rt::IntoOpt<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio::kit::SliderPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio::kit::SliderPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio::kit::SliderPropsBuilder::__fn_disabled: fn __fn_disabled<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> Self
+aio::kit::SliderPropsBuilder::__fn_max: fn __fn_max<__X: air::__rt::IntoValue<f64, __M>, __M>(self, v: __X) -> Self
+aio::kit::SliderPropsBuilder::__fn_min: fn __fn_min<__X: air::__rt::IntoValue<f64, __M>, __M>(self, v: __X) -> Self
+aio::kit::SliderPropsBuilder::__fn_onchange: fn __fn_onchange(self, f: impl ::core::ops::FnMut(<Option<EventHandler<f64>> as air::__rt::CallbackOf>::A) -> <Option<EventHandler<f64>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio::kit::SliderPropsBuilder::__fn_oninput: fn __fn_oninput(self, f: impl ::core::ops::FnMut(<Option<EventHandler<f64>> as air::__rt::CallbackOf>::A) -> <Option<EventHandler<f64>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio::kit::SliderPropsBuilder::__fn_step: fn __fn_step<__X: air::__rt::IntoValue<f64, __M>, __M>(self, v: __X) -> Self
+aio::kit::SliderPropsBuilder::__fn_value: fn __fn_value<__X: air::__rt::IntoValue<f64, __M>, __M>(self, v: __X) -> Self
+aio::kit::SliderPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio::kit::SliderPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio::kit::SliderPropsBuilder::__val_disabled: fn __val_disabled(self, v: bool) -> Self
+aio::kit::SliderPropsBuilder::__val_max: fn __val_max(self, v: f64) -> Self
+aio::kit::SliderPropsBuilder::__val_min: fn __val_min(self, v: f64) -> Self
+aio::kit::SliderPropsBuilder::__val_onchange: fn __val_onchange<__V: air::__rt::OptVal<EventHandler<f64>>>(self, v: __V) -> Self
+aio::kit::SliderPropsBuilder::__val_oninput: fn __val_oninput<__V: air::__rt::OptVal<EventHandler<f64>>>(self, v: __V) -> Self
+aio::kit::SliderPropsBuilder::__val_step: fn __val_step(self, v: f64) -> Self
+aio::kit::SliderPropsBuilder::__val_value: fn __val_value(self, v: f64) -> Self
+aio::kit::SliderPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio::kit::SliderPropsBuilder::build: fn build(self) -> SliderProps
+aio::kit::SliderPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio::kit::SliderPropsBuilder::disabled: fn disabled<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio::kit::SliderPropsBuilder::max: fn max<__X: air::__rt::IntoValue<f64, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio::kit::SliderPropsBuilder::min: fn min<__X: air::__rt::IntoValue<f64, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio::kit::SliderPropsBuilder::onchange: fn onchange<__X: air::__rt::IntoOpt<EventHandler<f64>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio::kit::SliderPropsBuilder::oninput: fn oninput<__X: air::__rt::IntoOpt<EventHandler<f64>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio::kit::SliderPropsBuilder::step: fn step<__X: air::__rt::IntoValue<f64, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio::kit::SliderPropsBuilder::value: fn value<__X: air::__rt::IntoValue<f64, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
 aio::kit::SpinnerPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
 aio::kit::SpinnerPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
 aio::kit::SpinnerPropsBuilder::__fn_label: fn __fn_label<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
@@ -734,13 +764,16 @@ aio::kit::keycap_match: fn keycap_match(bind: &str, key: &str, code: &str, shift
 aio::kit::lazy_view: fn lazy_view(entry: fn() -> View) -> Load
 aio::kit::markdown::MarkdownPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
 aio::kit::markdown::MarkdownPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio::kit::markdown::MarkdownPropsBuilder::__fn_highlight: fn __fn_highlight(self, f: impl ::core::ops::FnMut(<Option<Callback<(String, String), View>> as air::__rt::CallbackOf>::A) -> <Option<Callback<(String, String), View>> as air::__rt::CallbackOf>::R + 'static) -> Self
 aio::kit::markdown::MarkdownPropsBuilder::__fn_source: fn __fn_source<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> MarkdownPropsBuilder<air::__rt::Set>
 aio::kit::markdown::MarkdownPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
 aio::kit::markdown::MarkdownPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio::kit::markdown::MarkdownPropsBuilder::__val_highlight: fn __val_highlight<__V: air::__rt::OptVal<Callback<(String, String), View>>>(self, v: __V) -> Self
 aio::kit::markdown::MarkdownPropsBuilder::__val_source: fn __val_source(self, v: String) -> MarkdownPropsBuilder<air::__rt::Set>
 aio::kit::markdown::MarkdownPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
 aio::kit::markdown::MarkdownPropsBuilder::build: fn build(self) -> MarkdownProps
 aio::kit::markdown::MarkdownPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio::kit::markdown::MarkdownPropsBuilder::highlight: fn highlight<__X: air::__rt::IntoOpt<Callback<(String, String), View>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
 aio::kit::markdown::MarkdownPropsBuilder::source: fn source<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> MarkdownPropsBuilder<air::__rt::Set>
 aio::kit::normalize_key: fn normalize_key(key: &str) -> String
 aio::kit::redux::Bridged.cell: &'static str
@@ -755,6 +788,7 @@ aio::kit::redux::redux_devtools: fn redux_devtools(on: bool)
 aio::kit::redux::register: fn register(b: Bridged)
 aio::kit::redux::steps: fn steps<T: crate::Cell>(s: &crate::Source<T>) -> Steps
 aio::kit::redux_devtools: fn redux_devtools(on: bool)
+aio::kit::theme::before: fn before(head: &str, look: &str, auto: bool, sheets: &[String]) -> String
 aio::kit::theme::made: fn made(head: &str, look: &str) -> String
 aio::kit::travel::DevTimeTravel: fn DevTimeTravel() -> View
 aio::kit::travel::TimeTravelPanel: fn TimeTravelPanel(_: TimeTravelPanelProps) -> View
@@ -809,6 +843,7 @@ aio::prelude::CellData::PERSIST: const bool
 aio::prelude::CellData::PERSIST_INCLUDE: const &'static [&'static str]
 aio::prelude::CellData::REDACT: const bool
 aio::prelude::CellData::RETIRED: const &'static [&'static str]
+aio::prelude::CellData::RETIRED_METHODS: const &'static [&'static str]
 aio::prelude::CellData::SAVED: const bool
 aio::prelude::CellData::SCREENED: const bool
 aio::prelude::CellData::SHARED: const bool
@@ -823,6 +858,7 @@ aio::prelude::CellData::slice_json: fn slice_json(&self, field: &str) -> Option<
 aio::prelude::CellData::take_fields: fn take_fields(&mut self, from: &Self, mask: u64)
 aio::prelude::Cx::reply: fn reply(&self) -> Option<crate::answer::Reply>
 aio::prelude::Cx::then: fn then<T: crate::Cell>(&self, effect: crate::Effect<T>)
+aio::prelude::Door::__confirmed: fn __confirmed(&self, method: &str, args: Value) -> Result<(Value, Answer)>
 aio::prelude::Hidden::conceal: fn conceal(&mut self, name: &'static str)
 aio::prelude::Hidden::name: fn name(&mut self, name: &'static str)
 aio::process::Detached::id: fn id(&self) -> u32
@@ -835,7 +871,9 @@ aio::ret: fn ret<R: Serialize>(r: Result<R>) -> Result<serde_json::Value>
 aio::route::fields_are_params: const fn fields_are_params(pattern: &str, fields: &[&str]) -> bool
 aio::shrink::css: const fn css(src: &[u8], out: &mut [u8]) -> usize
 aio::shrink::js: const fn js(src: &[u8], out: &mut [u8]) -> Option<usize>
+aio::split_first: fn split_first<C: IntoIterator + FromIterator<<C as >::Item>>(list: C) -> (Option<<C as >::Item>, C)
 aio::step: fn step<T: Cell>(h: &Handle<T>, method: &str, args: Result<serde_json::Value>, reply: Option<Reply>)
+aio::task: fn task<T>(f: impl Future<Output = T> + Send + 'static) -> futures_util::future::BoxFuture<'static, T>
 aio::testing::free_cpus: fn free_cpus() -> usize
 aio::testing::headless_shell_at: fn headless_shell_at(tool_home: &std::path::Path, os: &str, arch: &str) -> Option<std::path::PathBuf>
 aio::testing::headless_shell_platform: fn headless_shell_platform(os: &str, arch: &str) -> Option<&'static str>
@@ -850,11 +888,15 @@ aio::ui::Nudge::wait: fn wait(&self) -> impl std::future::Future<Output = ()> + 
 aio::ui::Part::new: fn new(f: F, parts: &'static Global<Parts<T>>, whole: &'static Global<u64>, cell: &'static str, at: &'static std::panic::Location<'static>) -> Self
 aio::ui::Parts::behind: fn behind(&self, now: &std::sync::Arc<T>) -> bool
 aio::ui::Parts::find: fn find<R: ?Sized>(&self, at: &R) -> (std::sync::Arc<T>, Option<Signal<u64>>)
+aio::ui::Parts::live: fn live(&mut self)
 aio::ui::Parts::new: fn new(shown: std::sync::Arc<T>) -> Self
+aio::ui::Parts::read: fn read(&self, cell: &'static str)
 aio::ui::Parts::shown: fn shown(&self) -> std::sync::Arc<T>
 aio::ui::Parts::tell: fn tell(&mut self, now: std::sync::Arc<T>, urgent: bool) -> (Vec<Signal<u64>>, bool)
 aio::ui::Parts::wait: fn wait(&self) -> std::time::Duration
+aio::ui::audit::tripwires: fn tripwires(v: &serde_json::Value) -> Vec<String>
 aio::ui::audit::watch_page: fn watch_page()
+aio::ui::bump: fn bump(told: (Vec<Signal<u64>>, bool), version: &Global<u64>, tick: &Global<u64>)
 aio::ui::chord::Chord.alt: bool
 aio::ui::chord::Chord.cmd: bool
 aio::ui::chord::Chord.ctrl: bool
@@ -876,11 +918,18 @@ aio::ui::chord::Hit::Set
 aio::ui::chord::keycap_match: fn keycap_match(bind: &str, key: &str, code: &str, shift: bool, alt: bool) -> bool
 aio::ui::chord::normalize_key: fn normalize_key(key: &str) -> String
 aio::ui::follow: fn follow<T: Clone + PartialEq + 'static>(f: impl Fn() -> T + 'static) -> T
+aio::ui::follow_commits: fn follow_commits(nudge: std::sync::Arc<Nudge>, behind: fn() -> Option<std::time::Duration>, tell: fn())
 aio::ui::follow_sheets: fn follow_sheets(sheets: &'static [Sheet])
 aio::ui::hot_markup: fn hot_markup(params: &serde_json::Value) -> Result<(Vec<String>, Vec<air::hot::Markup>), String>
 aio::ui::sleep: async fn sleep(d: std::time::Duration)
 aio::ui::test_source: fn test_source<T: crate::Cell>() -> Option<crate::Source<T>>
 aio::ui::whole_read: fn whole_read(cell: &str, at: &'static std::panic::Location<'static>, heap: bool)
+aio::ui::window::Told::CloseRequested
+aio::ui::window::Told::Dropped { paths: Vec<String>, x: f64, y: f64 }
+aio::ui::window::Told::Hidden
+aio::ui::window::Told::Shown
+aio::ui::window::hear: fn hear() -> tokio::sync::mpsc::UnboundedReceiver<Told>
+aio::ui::window::told: fn told(t: Told)
 aio::visible: fn visible<S, M>(f: impl Visible<S, M>, s: &S, who: &Caller) -> S
 aio::web::chunk_file: fn chunk_file(hash: &str, slot: Option<u32>) -> String
 const aio::ISLAND_SANDBOX: &str
@@ -890,21 +939,25 @@ const aio::kit::ucd::TABLES: usize
 const aio::testing::HEADLESS_SHELL: &str
 const aio::ui::DEV: bool
 const aio::ui::LIVE_SHEETS: bool
+const aio::ui::audit::TRIPWIRES: &str
 enum aio::Step<S, R>
 enum aio::kit::Hit
 enum aio::ui::chord::Hit
+enum aio::ui::window::Told
 impl Clone for Bridged
 impl Clone for Chord
 impl Clone for Hit
 impl Clone for HostBack
 impl Clone for Meter
 impl Clone for TimeTravelPanelProps
+impl Clone for Told
 impl Copy for Bridged
 impl Copy for Hit
 impl Debug for Chord
 impl Debug for Hit
 impl Debug for Meter
 impl Debug for Prop
+impl Debug for Told
 impl Default for Chord
 impl Default for Meter
 impl Default for Nudge
@@ -922,6 +975,7 @@ impl GlobalAttributes for InputPropsBuilder
 impl GlobalAttributes for ProgressPropsBuilder
 impl GlobalAttributes for RowPropsBuilder
 impl GlobalAttributes for SkeletonPropsBuilder
+impl GlobalAttributes for SliderPropsBuilder
 impl GlobalAttributes for SpinnerPropsBuilder
 impl GlobalAttributes for StackPropsBuilder
 impl GlobalAttributes for SwitchPropsBuilder
@@ -930,10 +984,12 @@ impl GlobalAttributes for ToastHostPropsBuilder
 impl PartialEq for Chord
 impl PartialEq for Hit
 impl PartialEq for Meter
+impl PartialEq for Told
 impl Props for TimeTravelPanelProps
 impl StructuralPartialEq for Chord
 impl StructuralPartialEq for Hit
 impl StructuralPartialEq for Meter
+impl StructuralPartialEq for Told
 impl TrivialClone for Align
 impl TrivialClone for Backoff
 impl TrivialClone for Bridged
@@ -965,6 +1021,7 @@ impl TrivialClone for Order
 impl TrivialClone for Phase
 impl TrivialClone for Phases
 impl TrivialClone for Placement
+impl TrivialClone for Plural
 impl TrivialClone for PointerKind
 impl TrivialClone for Position
 impl TrivialClone for Problem
@@ -1004,6 +1061,7 @@ impl<P: ::std::ops::Deref> Deref for FeedbackTyped<P>
 impl<R: Clone + PartialEq + 'static, __R0, __R1> GlobalAttributes for TablePropsBuilder<R, __R0, __R1>
 impl<S, F: Fn(&S, &By) -> S> Visible<S, By> for F
 impl<S, F: Fn(&S, &Caller) -> S> Visible<S, Caller> for F
+impl<T: crate::Cell, D: crate::Door<T>> Door<T> for Confirming<'_, D>
 impl<__R0, __R1, __R2> GlobalAttributes for PaginationPropsBuilder<__R0, __R1, __R2>
 impl<__R0> GlobalAttributes for AvatarPropsBuilder<__R0>
 impl<__R0> GlobalAttributes for BreadcrumbPropsBuilder<__R0>
@@ -1029,6 +1087,7 @@ mod aio::shrink
 mod aio::ui::audit
 mod aio::ui::chord
 static aio::sync::LINKING: std::sync::Mutex<Option<fn(&str)>>
+struct aio::Confirming<'a, D>
 struct aio::Reply
 struct aio::cost::Meter
 struct aio::feedback::FeedbackTyped<P>
@@ -1055,6 +1114,7 @@ struct aio::kit::RadioGroupPropsBuilder<__R0>
 struct aio::kit::RowPropsBuilder
 struct aio::kit::SelectPropsBuilder<__R0>
 struct aio::kit::SkeletonPropsBuilder
+struct aio::kit::SliderPropsBuilder
 struct aio::kit::SpinnerPropsBuilder
 struct aio::kit::StackPropsBuilder
 struct aio::kit::SwitchPropsBuilder
@@ -1105,8 +1165,10 @@ trait aio::kit::travel::__TimeTravelPanel_needs_prop_onask
 trait aio::ui::Client
 type aio::kit::redux::Steps = Option<(u64, Vec<(u64, String)>)>
 use aio::__config_lit = aio_config_macro::config
+use aio::__plain_version = aio_config_macro::plain_version
 use aio::__span_ms_of = aio_config::config::span_ms
 use aio::__theme_lit = aio_config_macro::theme
+use aio::__theme_parts = aio_config_macro::theme_parts
 use aio::__tokio = tokio
 use aio::serde = serde
 use aio::serde_json = serde_json

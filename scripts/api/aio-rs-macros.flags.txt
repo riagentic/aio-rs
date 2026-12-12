@@ -10,6 +10,7 @@ flag aio::cell.recovered
 flag aio::cell.redact
 flag aio::cell.restore
 flag aio::cell.retire
+flag aio::cell.retire_methods
 flag aio::cell.save
 flag aio::cell.shared
 flag aio::cell.transaction
@@ -18,6 +19,7 @@ flag aio::cell.visible
 flag aio::methods.client
 flag aio::methods.coalesce
 flag aio::methods.derived
+flag aio::methods.impl_client
 flag aio::methods.invariant
 flag aio::methods.long
 flag aio::methods.mode

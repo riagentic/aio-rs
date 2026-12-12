@@ -237,6 +237,7 @@ air::__rt::spread: fn spread(id: u64, attrs: Vec<Attribute>)
 air::__rt::text: fn text(id: u64, f: Box<dyn Hole<String>>)
 air::__rt::text_of: fn text_of<T: std::fmt::Display + Clone + 'static>(id: u64, v: &T)
 air::__rt::tpl: fn tpl(t: &'static Template) -> u64
+air::__rt::unkeyed: fn unkeyed(site: &'static crate::hot::At)
 air::__rt::view: fn view(t: &'static Template, base: u64) -> Range
 air::__rt::with_attributes: fn with_attributes<B: GlobalAttributes>(b: B) -> B
 air::hot::At.col: u32
