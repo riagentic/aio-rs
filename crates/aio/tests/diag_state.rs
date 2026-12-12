@@ -71,6 +71,7 @@ fn last(all: &Mutex<Vec<Diagnostic>>, kind: &str) -> Diagnostic {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[allow(irrefutable_let_patterns)] // a synced copy only with feature `server`
 async fn a_failing_call_effect_or_hook_carries_its_screened_state_and_aios_code() {
     aio::report::on_panic();
     let d = tempfile::tempdir().unwrap();
