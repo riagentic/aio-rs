@@ -178,3 +178,26 @@ fn a_hot_reload_keeps_the_pages_nodes() {
     page.click("n");
     assert_eq!(page.text("n"), "2", "the kept node hears the new view's handler");
 }
+
+#[component]
+fn Reader() -> View {
+    let n = context::<Signal<u32>>();
+    rsx! { p { "data-t": "read", "{n}" } }
+}
+
+fn giver() -> View {
+    let n = provide(|| Signal::new(7u32));
+    rsx! {
+        button { "data-t": "up", onclick: move |_| n.set(n.get_untracked() + 1), "up" }
+        Reader {}
+    }
+}
+
+#[test]
+fn what_a_view_provides_reaches_the_views_below_after_a_hot_reload() {
+    let mut page = TestPage::mount(giver);
+    page.click("up");
+    page.root().hot();
+    page.flush();
+    assert_eq!(page.text("read"), "8", "the same value, given again");
+}

@@ -375,6 +375,9 @@ version may break things.
   waits for itself for good where one page at a time is allowed.
 - Windows: the first start after an update ran the app as `\\?\C:\…`, so
   its own path (its login entry, what it starts) read that way.
+- A hot reload (`ax dev`) lost what a view provides to the views below
+  (`provide`): an app in a `GlobalKeys` showed a blank part, with
+  `use_window_event needs a GlobalKeys around the app`, until a restart.
 - `ax trigger <app> window press ctrl+r` (and the window's other keys: zoom,
   print, DevTools) did nothing: a key sent to the page passed the window's
   own keys by. They take it now, as a keyboard's.

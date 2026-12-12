@@ -1808,12 +1808,11 @@ pub fn on_cleanup(f: impl FnOnce() + 'static) {
 /// [`context`]. Returns it (a hook).
 #[track_caller]
 pub fn provide<T: Clone + 'static>(f: impl FnOnce() -> T) -> T {
-    let at = view_owner("provide");
-    hook("provide", move || {
-        let v = f();
-        provide_on(at, v.clone());
-        v
-    })
+    // Given each time the body runs: a view built again (a hot reload) has
+    // the value its hook kept, and an owner that holds no context yet.
+    let v = hook("provide", f);
+    provide_on(view_owner("provide"), v.clone());
+    v
 }
 
 /// Give every view of the app `v` (the root's context), now.
