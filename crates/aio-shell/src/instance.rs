@@ -180,7 +180,7 @@ pub(crate) fn open_door(id: &str, data: &Path) {
         Ok(Some((a, l))) => {
             open.push(a);
             let ending = || aio::lifecycle::stopping() || crate::ending();
-            _ = aio::rt().spawn(crate::take_launches(l, crate::ctl(), aio::lifecycle::ask_stop, ending));
+            _ = aio::rt().spawn(aio::task(crate::take_launches(l, crate::ctl(), aio::lifecycle::ask_stop, ending)));
         }
         Ok(None) => {}
         Err(e) => eprintln!("WARN  [aio] {id}: no door for later launches or `ax stop` ({e})"),

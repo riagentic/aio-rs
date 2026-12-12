@@ -1225,6 +1225,15 @@ pub fn rt() -> &'static tokio::runtime::Runtime {
     })
 }
 
+/// `f` as the one task type tokio sees: it compiles ~2 KB of task code for
+/// each type of future it is given, and aio starts dozens of kinds, each
+/// seldom. For `spawn`, where the box is one allocation beside the task's own.
+#[cfg(not(target_arch = "wasm32"))]
+#[doc(hidden)]
+pub fn task<T>(f: impl Future<Output = T> + Send + 'static) -> futures_util::future::BoxFuture<'static, T> {
+    Box::pin(f)
+}
+
 /// Android's Keystore, as aio-shell's host hands it in at start: seal and
 /// open with the app's key (`true`: the one a fingerprint or face
 /// unlocks), blocking while the user is asked. `aio::secrets` seals with it.

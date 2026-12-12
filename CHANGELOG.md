@@ -482,6 +482,8 @@ version may break things.
   the views are told which fields changed by the comparison the call made.
   A step beside a plain `Vec` of 1000 rows compares 1000 rows, not 2000
   (a field held as `aio::Big` compares none, as before).
+- Smaller apps: the tasks aio starts for itself are one type to tokio, not
+  one each: 83 KB less in the template's release binary (1.5%).
 
 ### Fixed
 

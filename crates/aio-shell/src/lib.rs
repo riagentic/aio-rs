@@ -794,7 +794,7 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
         let only = aio::ipc::Only::window();
         let ctl = ctl();
         let (c, state, ctl_only) = (ctl.clone(), sized.is_none().then(|| dirs.data.join("window.json")), only.clone());
-        tokio::spawn(async move {
+        tokio::spawn(aio::task(async move {
             while let Ok(s) = ctl_listener.accept_only(&ctl_only).await {
                 use tokio::io::AsyncWriteExt;
                 let (r, mut w) = tokio::io::split(s);
@@ -807,9 +807,9 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
                 }
                 *slot = Some(w);
                 drop(slot);
-                tokio::spawn(control(r, c.clone(), state.clone(), win));
+                tokio::spawn(aio::task(control(r, c.clone(), state.clone(), win)));
             }
-        });
+        }));
         // Later launches of the app hand their arguments over here (open
         // since `start`; ax's own window has no `start`).
         instance::open_door(&dirs.id, &dirs.data);
@@ -819,20 +819,20 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
         // release build opens none.
         if cfg!(feature = "door") {
             let ui = aio::ipc::Listener::bind(&aio::ipc::addr(&socks, inspect::DOOR))?;
-            tokio::spawn(inspect::serve(ui, inspect::hub().clone(), ctl.clone()));
+            tokio::spawn(aio::task(inspect::serve(ui, inspect::hub().clone(), ctl.clone())));
         }
         say_window_panics();
         let (views, wire_only) = (views::Views::new(), only.clone());
-        tokio::spawn(async move {
+        tokio::spawn(aio::task(async move {
             while let Ok(s) = listener.accept_only(&wire_only).await {
                 let views = views.clone();
-                tokio::spawn(async move {
+                tokio::spawn(aio::task(async move {
                     if let Err(e) = views.launch(s, app).await {
                         eprintln!("ERROR [aio-shell] window: {e}");
                     }
-                });
+                }));
             }
-        });
+        }));
         aio::health::watch(tokio::runtime::Handle::current());
         // What cells tell the people using the app is shown by this window.
         let here = tokio::runtime::Handle::current();
@@ -1336,7 +1336,7 @@ async fn flush_runtime(line: Option<String>) -> bool {
 pub(crate) fn tell_runtime(line: String) {
     if let Ok(rt) = tokio::runtime::Handle::try_current() {
         TOLD.lock().unwrap_or_else(|e| e.into_inner()).push(line);
-        rt.spawn(flush_runtime(None));
+        rt.spawn(aio::task(flush_runtime(None)));
     }
 }
 
@@ -1409,7 +1409,7 @@ async fn control(r: tokio::io::ReadHalf<aio::ipc::Stream>, ctl: Ctl, state: Opti
             Some("cdp" | "cdp-event") => inspect::hub().heard(&m),
             // A mouse's back key: the views' Back handlers; untaken, nothing
             // (a desktop window has no default to leave by).
-            Some("back") => _ = tokio::spawn(aio::ui::back_pressed()),
+            Some("back") => _ = tokio::spawn(aio::task(aio::ui::back_pressed())),
             _ => {}
         }
     }
@@ -1428,7 +1428,7 @@ async fn control(r: tokio::io::ReadHalf<aio::ipc::Stream>, ctl: Ctl, state: Opti
 /// that never says its line holds up no other.
 pub(crate) async fn take_launches(mut listener: aio::ipc::Listener, ctl: Ctl, stop: fn(), ending: fn() -> bool) {
     while let Ok(s) = listener.accept().await {
-        tokio::spawn(take_launch(s, ctl.clone(), stop, ending));
+        tokio::spawn(aio::task(take_launch(s, ctl.clone(), stop, ending)));
     }
 }
 
@@ -1466,13 +1466,13 @@ async fn take_launch(s: aio::ipc::Stream, ctl: Ctl, stop: fn(), ending: fn() -> 
     match (ctl.lock().await.as_mut(), BROWSER_PAGE.get()) {
         (Some(c), _) => _ = c.write_all(b"focus\n").await,
         (None, Some(url)) => {
-            _ = tokio::spawn(async move {
+            _ = tokio::spawn(aio::task(async move {
                 if let Err(e) = os::open_url(url).await {
                     // The key stays out of the log.
                     let at = url.split_once("?token=").map_or(&**url, |(u, _)| u);
                     eprintln!("WARN  [aio] open {at} in a browser ({})", e.to_string().replace(url.as_str(), at));
                 }
-            })
+            }))
         }
         (None, None) => {}
     }

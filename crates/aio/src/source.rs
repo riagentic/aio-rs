@@ -404,11 +404,11 @@ fn serve(h: Raw, serve: Serve, listen: &str, opts: crate::sync::Options) -> std:
         .block_on(tokio::net::TcpListener::bind(listen))
         .map_err(|e| std::io::Error::new(e.kind(), format!("{listen}: {e}")))?;
     let port = l.local_addr()?.port();
-    crate::rt().spawn(async move {
+    crate::rt().spawn(crate::task(async move {
         if let Err(e) = serve(h, l, opts).await {
             eprintln!("ERROR [aio] sync server stopped: {e}");
         }
-    });
+    }));
     Ok(port)
 }
 
@@ -514,10 +514,10 @@ fn serve_app(
         let _rt = crate::rt().enter();
         crate::lifecycle::stop_asked()?
     };
-    crate::rt().spawn(async move {
+    crate::rt().spawn(crate::task(async move {
         asked.await;
         crate::lifecycle::ask_stop();
-    });
+    }));
     let args: Vec<String> = std::env::args().skip(1).collect();
     let ask = crate::paths::Ask::parse(&args).map_err(std::io::Error::other)?;
     let decided = crate::config::listen(&cfg.server, &ask, &|k| std::env::var_os(k).map(Into::into))
@@ -640,11 +640,11 @@ fn serve_app(
             host: None,
         };
         let udp = crate::discovery::port();
-        crate::rt().spawn(async move {
+        crate::rt().spawn(crate::task(async move {
             if let Err(e) = crate::discovery::respond(udp, vec![me]).await {
                 eprintln!("WARN  [aio] discovery on UDP {udp} stopped: {e}");
             }
-        });
+        }));
     }
     Ok(())
 }
@@ -689,12 +689,12 @@ fn serve_door(
     #[cfg(not(server))]
     let (calls, hooks, _) = (crate::link::no_calls(), crate::link::Hooks::default(), http);
     match l {
-        Ok(l) => drop(crate::rt().spawn(async move {
+        Ok(l) => drop(crate::rt().spawn(crate::task(async move {
             let r = crate::door::serve_with(h, l, Default::default(), calls, crate::door::OPERATOR, hooks).await;
             if let Err(e) = r {
                 eprintln!("WARN  [aio] {}: the local door stopped: {e}", id);
             }
-        })),
+        }))),
         Err(e) => eprintln!("WARN  [aio] {}: no local door for tools: {e}", id),
     }
 }
@@ -723,11 +723,11 @@ fn serve_window(h: &Raw, cfg: &crate::config::Config, dirs: &crate::paths::AppDi
                 id
             );
             crate::ipc::set_window_http(addr);
-            drop(crate::rt().spawn(async move {
+            drop(crate::rt().spawn(crate::task(async move {
                 if let Err(e) = crate::http::serve_window(http, l).await {
                     eprintln!("WARN  [aio] {}: the window's route door stopped: {e}", id);
                 }
-            }));
+            })));
         }
         Err(e) => eprintln!("WARN  [aio] {}: the window gets no routes (aio://app/<path>): {e}", id),
     }

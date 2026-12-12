@@ -149,11 +149,11 @@ pub(crate) async fn serve_with(
             continue;
         };
         let (h, calls, open, gate, hooks) = (h.clone(), calls.clone(), open.clone(), gate.clone(), hooks.clone());
-        tokio::spawn(async move {
+        tokio::spawn(crate::task(async move {
             if let Err(e) = link(h, s, limits, calls, gate, hooks, &open).await {
                 eprintln!("WARN  [aio] door: {e}");
             }
-        });
+        }));
     }
 }
 
@@ -236,14 +236,14 @@ mod tests {
         let l = crate::ipc::Listener::bind(&addr).unwrap();
         let h = Handle::<Vault>::memory();
         h.store(|s| s.load(&crate::By::System, serde_json::json!({ "n": 1, "secret": "key" }))).unwrap();
-        tokio::spawn(serve_with(
+        tokio::spawn(crate::task(serve_with(
             h.raw.clone(),
             l,
             Limits::default(),
             crate::link::no_calls(),
             operator,
             Default::default(),
-        ));
+        )));
         let mut s = crate::ipc::connect(&addr).await.unwrap();
         tokio::io::AsyncWriteExt::write_u8(&mut s, VERSION).await.unwrap();
         let mut f = frames(s);

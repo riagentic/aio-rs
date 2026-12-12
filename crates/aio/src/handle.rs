@@ -950,7 +950,7 @@ impl Raw {
         let (me, by, at) =
             (Arc::downgrade(&self.inner), By::System, self.inner.switched.load(Ordering::SeqCst));
         let rt = tokio::runtime::Handle::try_current().unwrap_or_else(|_| crate::rt().handle().clone());
-        rt.spawn(async move {
+        rt.spawn(crate::task(async move {
             tokio::time::sleep(wait).await;
             let Some(inner) = me.upgrade() else { return };
             if inner.switched.load(Ordering::SeqCst) != at || inner.closing.load(Ordering::SeqCst) {
@@ -959,7 +959,7 @@ impl Raw {
             eprintln!("INFO  [aio] {}: enabled again, {wait:?} after its failures disabled it", inner.kind.id);
             // Its `#[on_start]` may take its time: off the runtime's threads.
             _ = tokio::task::spawn_blocking(move || Raw { inner, by }.switch(true)).await;
-        });
+        }));
     }
 
     /// A problem of this cell: its name and last shown state go with the
@@ -1083,7 +1083,7 @@ impl Raw {
         // Each step timed against the effect budget (`perf`).
         let fut = std::future::poll_fn(move |cx| crate::perf::step(k.id, &key, || run.as_mut().poll(cx)));
         let waiting = after.is_some().then(crate::vitals::Waiting::new);
-        let task = rt.spawn(async move {
+        let task = rt.spawn(crate::task(async move {
             let _end = end;
             if let Some(rx) = after {
                 // The one before ended (or was aborted): its turn is over.
@@ -1100,7 +1100,7 @@ impl Raw {
                 let why = crate::Rejected::coded(crate::Code::EffectTimeout, msg);
                 crate::answer::cut_off(why, || drop(run));
             }
-        });
+        }));
         running.entry(e.key).or_default().push((id, task.abort_handle()));
     }
 
@@ -1664,7 +1664,7 @@ impl Fires for Raw {
 
 /// [`Handle::start`]'s task: once in the binary, not once per cell type.
 fn schedule(h: Arc<dyn Fires>) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
+    tokio::spawn(crate::task(async move {
         loop {
             // Register before looking, so a change made meanwhile still wakes us.
             let mut woken = std::pin::pin!(h.woken().notified());
@@ -1682,7 +1682,7 @@ fn schedule(h: Arc<dyn Fires>) -> tokio::task::JoinHandle<()> {
                 _ = tokio::time::sleep(std::time::Duration::from_millis(wait)) => {}
             }
         }
-    })
+    }))
 }
 
 /// Call each of `cell`'s schedules due on another cell there; those on a

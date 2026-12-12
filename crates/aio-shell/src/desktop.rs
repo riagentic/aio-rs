@@ -244,11 +244,11 @@ fn frame(f: &str, assets: &[(&str, &[u8])]) -> io::Result<Vec<u8>> {
 pub fn show(rt: &tokio::runtime::Handle, t: &aio::tell::Tell) {
     match shown(t) {
         Ok(Shown::Notice(n)) => {
-            _ = rt.spawn(async move {
+            _ = rt.spawn(aio::task(async move {
                 if let Err(e) = notify(&n).await {
                     eprintln!("WARN  [aio-shell] notify: {e}");
                 }
-            })
+            }))
         }
         Ok(Shown::Icons(icons, fps, tip)) => {
             for (which, frames) in icons {

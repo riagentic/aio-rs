@@ -1497,13 +1497,13 @@ async fn linked(
                             Ok((v, answer)) => {
                                 if is_async {
                                     let (tx, op) = (ends_tx.clone(), msg["op"].clone());
-                                    tokio::spawn(async move {
+                                    tokio::spawn(crate::task(async move {
                                         let end = match answer.await {
                                             Ok(v) => json!({ "t": "end", "op": op, "ok": v }),
                                             Err(e) => json!({ "t": "end", "op": op, "err": e.why, "code": e.code }),
                                         };
                                         _ = tx.send(end);
-                                    });
+                                    }));
                                 }
                                 Ok(v)
                             }

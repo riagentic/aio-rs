@@ -921,7 +921,7 @@ pub fn watch(rt: tokio::runtime::Handle) {
         let mut track = crate::vitals::Track::default();
         loop {
             let l = last.clone();
-            rt.spawn(async move { l.store(now_ms(), Ordering::Relaxed) });
+            rt.spawn(crate::task(async move { l.store(now_ms(), Ordering::Relaxed) }));
             std::thread::sleep(Duration::from_secs(1));
             // Its tick was asked for a second ago: how much later it ran.
             let late = (now_ms() - last.load(Ordering::Relaxed) - 1_000).max(0) as u64;
