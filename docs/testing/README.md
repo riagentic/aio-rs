@@ -384,6 +384,10 @@ the world.
   "Apply" as a person does, so the code behind it must check. In the test
   world `aio::process::Command` refuses a program that raises privileges
   (`pkexec`, `sudo`, `doas`, `su`); `std::process::Command` is not watched.
+- The shell's own side effects need no guard: in the test world
+  `aio_shell::desktop::notify` shows nothing and answers `Ok` (a blank
+  title is still refused), and `tooltip` and `icon` only keep what they
+  were given (`icon_state()` reads it back).
 - Other running apps: in the test world `aio::peer::Peer::find` and
   `aio::compat::AioPeer::find` see only apps whose data is in it (a
   `TestServer`'s, an `AppDirs::at` in a temp dir); the person's running

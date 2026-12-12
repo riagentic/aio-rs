@@ -22,9 +22,19 @@ pub struct Notice {
 /// Show `n`, with the app's icon. The runtime needs no permission for it
 /// (the page's own `Notification` is refused: one door). Never silent: a
 /// blank title or no window is an error here, and a desktop that shows no
-/// notifications is said once in the app's log.
+/// notifications is said once in the app's log. In the test world
+/// (`aio::paths::in_sandbox`) nothing is shown and it is `Ok`: a test has
+/// no window, and the app's code needs no guard.
 pub async fn notify(n: &Notice) -> io::Result<()> {
+    notify_in(n, aio::paths::in_sandbox()).await
+}
+
+/// [`notify`], in the test world (`test`) or not.
+async fn notify_in(n: &Notice, test: bool) -> io::Result<()> {
     let line = notice_line(n)?;
+    if test {
+        return Ok(());
+    }
     match crate::send_runtime(line).await {
         true => Ok(()),
         false => Err(io::Error::new(io::ErrorKind::NotConnected, format!("no window to show \"{}\"", n.title))),
@@ -73,10 +83,18 @@ impl Item {
     }
 }
 
-/// The tray's text when the pointer rests on it, from now on.
+/// The tray's text when the pointer rests on it, from now on. In the test
+/// world it is only kept ([`icon_state`]), as an [`icon`] is.
 pub fn tooltip(text: &str) {
     lock(&STATE).tooltip = Some(text.into());
-    crate::tell_runtime(json!({ "t": "tooltip", "text": text }).to_string());
+    tell_tray(json!({ "t": "tooltip", "text": text }).to_string());
+}
+
+/// A tray or icon line to the runtime; in the test world, to no one.
+fn tell_tray(line: String) {
+    if !aio::paths::in_sandbox() {
+        crate::tell_runtime(line);
+    }
 }
 
 /// Which icon [`icon`] changes.
@@ -113,7 +131,7 @@ pub fn icon(which: Icon, frames: &[&[u8]], fps: u8) -> io::Result<()> {
         Icon::Window => &mut state.window,
         Icon::Tray => &mut state.tray,
     } = now;
-    crate::tell_runtime(line);
+    tell_tray(line);
     Ok(())
 }
 
@@ -385,6 +403,25 @@ mod tests {
         assert_eq!((e.kind(), e.to_string().contains("non-empty")), (io::ErrorKind::InvalidInput, true));
     }
 
+    /// A test has no window and no tray: a notice is not an error there, a
+    /// tooltip and an icon are only kept, and nothing waits for a runtime.
+    #[tokio::test]
+    async fn the_test_world_shows_nothing_and_fails_nothing() {
+        let n = Notice { title: "Done".into(), ..Default::default() };
+        // No window stands in while it runs (as below), so nothing else tells the runtime.
+        let _turn = crate::WINDOW_TURN.lock().await;
+        let _world = aio::paths::sandbox().unwrap();
+        let told = || crate::TOLD.lock().unwrap().len();
+        let before = told();
+        notify_in(&n, true).await.unwrap();
+        let blank = notify_in(&Notice { title: " ".into(), ..Default::default() }, true).await;
+        assert_eq!(blank.unwrap_err().kind(), io::ErrorKind::InvalidInput, "still checked");
+        tooltip("3 jobs");
+        icon(Icon::Tray, &[], 1).unwrap();
+        assert_eq!(icon_state().tooltip.as_deref(), Some("3 jobs"));
+        assert_eq!(told(), before);
+    }
+
     #[test]
     fn what_a_cell_tells_is_shown_as_a_notice_or_an_icon() {
         use aio::tell::Tell;
@@ -468,7 +505,7 @@ mod tests {
     async fn without_a_window_a_notice_is_an_error_never_silence() {
         // No window while it runs (a test that stands in for one takes the turn).
         let _turn = crate::WINDOW_TURN.lock().await;
-        let e = notify(&Notice { title: "x".into(), ..Default::default() }).await.unwrap_err();
+        let e = notify_in(&Notice { title: "x".into(), ..Default::default() }, false).await.unwrap_err();
         assert_eq!(e.kind(), io::ErrorKind::NotConnected);
     }
 

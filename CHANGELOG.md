@@ -133,6 +133,13 @@ version may break things.
   program in the order asked, `write`s among them, so an app needs no
   runtime plumbing of its own for it.
 
+### Changed
+
+- In the test world `aio_shell::desktop::notify` answers `Ok` and shows
+  nothing (it failed with "no window", so apps guarded each call with
+  `in_sandbox()`), and `tooltip` and `icon` only keep what they are
+  given. A blank title is still refused.
+
 ### Fixed
 
 - A `for` row whose item changed under the person's hands (a click that
