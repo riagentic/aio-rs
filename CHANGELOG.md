@@ -375,6 +375,8 @@ version may break things.
   waits for itself for good where one page at a time is allowed.
 - Windows: the first start after an update ran the app as `\\?\C:\…`, so
   its own path (its login entry, what it starts) read that way.
+- `{{` and `}}` in a component's string prop (`source: "fn main() {{}}"`)
+  stayed doubled when the string had no `{value}` beside them.
 - `GlobalKeys` and `Modal` took the focus from a field inside them as they
   were drawn: from an `autofocus` one, and, at each hot reload, from the
   one being typed in.

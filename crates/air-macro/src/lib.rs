@@ -1533,8 +1533,8 @@ fn attr_val(name: &str, value: TokenStream) -> Val {
 
 /// `value` with the strings it may end in (an `if`'s or `else`'s, a `match`
 /// arm's, a block's last) formatted as a string written alone is: `"{n}"`
-/// reads `n`. Each is then a `String`, so the branches agree. `None`: none
-/// has a `{…}` (the value as written) (pure).
+/// reads `n`, `"{{"` is `{`. Each is then a `String`, so the branches agree.
+/// `None`: none has a brace (the value as written) (pure).
 fn fmt_tails(value: &TokenStream) -> Option<TokenStream> {
     let mut any = false;
     let out = tails(&value.clone().into_iter().collect::<Vec<_>>(), &mut any);
@@ -1555,7 +1555,11 @@ fn tails(toks: &[TokenTree], any: &mut bool) -> TokenStream {
                     *any = true;
                     quote_spanned!(sp=> ::std::format!(#f))
                 }
-                _ => quote_spanned!(sp=> ::std::string::String::from(#l)),
+                _ => {
+                    let plain = unbrace(&s);
+                    *any |= plain != s;
+                    quote_spanned!(sp=> ::std::string::String::from(#plain))
+                }
             }
         }
         // A block: its statements, then its last expression's strings.

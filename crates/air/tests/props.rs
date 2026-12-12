@@ -294,3 +294,18 @@ fn a_prop_may_be_named_like_an_element() {
     });
     assert_eq!(p.text("pin"), "b 1");
 }
+
+/// `{{` and `}}` are a brace in a prop's string too, as in a text and an
+/// element's attribute, with a hole beside them or none.
+#[test]
+fn doubled_braces_in_a_props_string_are_one() {
+    let p = TestPage::mount(|| {
+        let (n, on) = (signal(|| 1), signal(|| true));
+        rsx! {
+            Badge { "data-t": "none", text: "fn main() {{}}" }
+            Badge { "data-t": "hole", text: "{n} {{}}" }
+            Badge { "data-t": "arm", text: if on.get() { "{{a}}" } else { "{n}" } }
+        }
+    });
+    assert_eq!([p.text("none"), p.text("hole"), p.text("arm")], ["fn main() {}", "1 {}", "{a}"]);
+}
