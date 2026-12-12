@@ -114,6 +114,9 @@ version may break things.
   (`-----BEGIN PRIVATE KEY-----`), as PKCS#8 without its public key (as openssl
   writes it) and as a JWK, beside the base64 PKCS#8 `ax keygen` writes;
   a file that is none of them is told the forms.
+- `aio::kit::QrScanner { torch, haptic }`: the camera's light for a code
+  on a dark screen (where the camera has one), and a short vibration on
+  each code read.
 - macOS: an update's `.app` that was sealed (`codesign`) is verified
   (`codesign --verify --deep --strict`) before it takes the app's place,
   as aio did; one that does not verify is not installed and the running

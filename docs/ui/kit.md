@@ -734,6 +734,10 @@ ui.until_text("to", "solana:7xKX");
 - `QrScanner` shows the camera (the back one first) and calls `onscan`
   with each code's text: once, and again only after another code. It
   lets the camera go when it leaves the view.
+- `torch: true` turns the camera's light on where it has one (a phone's
+  back camera), for a code on a dark screen; `haptic: true` vibrates the
+  device shortly on each code read, so the person stops aiming (Android:
+  `[build.android] permissions = ["android.permission.VIBRATE"]`).
 - **Where it reads**: with the browser's own reader where there is one
   (`BarcodeDetector`: Electron and Chrome on macOS, Android's Chrome),
   else with aio's own ([`decode_qr`](#the-reader)), in the app: grey

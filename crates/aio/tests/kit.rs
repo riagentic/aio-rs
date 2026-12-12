@@ -2988,9 +2988,13 @@ fn fake_camera(ui: &mut TestUi, detector: &str) {
          const draw = () => {{ g.fillStyle = '#eee'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#111';
            rows.forEach((r, y) => [...r].forEach((d, x) => d === '#' && g.fillRect((x + q) * m, (y + q) * m, m, m))); }};
          draw(); setInterval(draw, 50);
-         window.__stopped = 0;
-         const camera = async () => {{ const s = c.captureStream(20);
-           s.getTracks().forEach((t) => {{ const stop = t.stop.bind(t); t.stop = () => {{ window.__stopped++; stop(); }}; }});
+         window.__stopped = window.__cams = 0;
+         const camera = async () => {{ window.__cams++; const s = c.captureStream(20);
+           s.getTracks().forEach((t) => {{ const stop = t.stop.bind(t); t.stop = () => {{ window.__stopped++; stop(); }};
+             t.getCapabilities = () => ({{ torch: true }});
+             t.applyConstraints = async (c) => {{ window.__torch = c.advanced[0].torch; }}; }});
+           window.__buzzed = 0;
+           navigator.vibrate = () => {{ window.__buzzed++; return true; }};
            return s; }};
          Object.defineProperty(navigator, 'mediaDevices', {{ configurable: true, value: {{ getUserMedia: camera }} }});
          if ({detector:?} === 'none') delete window.BarcodeDetector;
@@ -3068,6 +3072,59 @@ fn a_qr_scanner_its_own_scan_takes_away_lets_the_camera_go() {
     ui.wait(Duration::from_millis(400));
     assert_eq!(ui.eval("window.__stopped"), 1);
     assert!(ui.failures().is_empty(), "{:?}", ui.failures());
+}
+
+/// A scanner whose torch a button turns on, with the haptic.
+fn lit_scanner() -> View {
+    let (shown, lit) = (signal(|| false), signal(|| false));
+    let said = signal(String::new);
+    rsx! {
+        button { "data-t": "show", onclick: move |_| shown.set(true), "Scan" }
+        button { "data-t": "torch", onclick: move |_| lit.toggle(), "Light" }
+        if shown.get() {
+            QrScanner { onscan: move |t: String| said.set(t), torch: lit.get(), haptic: true }
+        }
+        p { "data-t": "said", "{said}" }
+    }
+}
+
+#[test]
+fn a_qr_scanner_turns_the_torch_on_and_off_and_vibrates_once_per_code() {
+    for reader in ["none", "fake"] {
+        let mut ui = TestUi::new(lit_scanner);
+        fake_camera(&mut ui, reader);
+        ui.click("show");
+        ui.until_text("said", if reader == "none" { "https://example.org/r/42" } else { "read by the browser" });
+        // The code stays in view: one buzz, and the torch untouched until asked.
+        ui.wait(Duration::from_millis(500));
+        assert_eq!(ui.eval("window.__buzzed"), 1, "{reader}");
+        assert_eq!(ui.eval("window.__torch === undefined"), true, "{reader}");
+        for on in [true, false] {
+            ui.click("torch");
+            for _ in 0..50 {
+                if ui.eval("window.__torch") == on {
+                    break;
+                }
+                ui.wait(Duration::from_millis(100));
+            }
+            assert_eq!(ui.eval("window.__torch"), on, "{reader}");
+        }
+        assert_eq!(ui.eval("window.__cams"), 1, "{reader}: the light starts no second camera");
+    }
+}
+
+#[test]
+fn a_qr_scanner_hears_a_new_code_after_its_torch_changed() {
+    let mut ui = TestUi::new(lit_scanner);
+    fake_camera(&mut ui, "fake");
+    ui.eval("window.BarcodeDetector.prototype.detect = async () => [{ rawValue: window.__code || 'first' }]; true");
+    ui.click("show");
+    ui.until_text("said", "first");
+    for code in ["second", "third"] {
+        ui.click("torch");
+        ui.eval(&format!("window.__code = '{code}'; true"));
+        ui.until_text("said", code);
+    }
 }
 
 #[test]

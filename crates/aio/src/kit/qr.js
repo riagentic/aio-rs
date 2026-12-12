@@ -3,7 +3,10 @@
 // text, `f` a frame, `d` denied, `n` no camera, `x` failed). The browser's
 // BarcodeDetector reads the codes where it reads QR codes; elsewhere a grey
 // frame goes to the app (`decode_qr`), the next once it said it read the
-// last (`aio.recv`). The camera is let go once the box leaves the page.
+// last (`aio.recv`: the text it read, else 0). The camera is let go once
+// the box leaves the page. The box's `data-torch` turns the camera's light
+// on and off where its track has one; with `data-haptic` a code not read
+// just before makes the device vibrate.
 let stream = null;
 const video = document.createElement('video');
 video.muted = true;
@@ -28,6 +31,20 @@ try {
 if (!el.isConnected) return stop();
 stream.getVideoTracks().forEach((t) => t.addEventListener('ended', () => stream && aio.send('xthe camera stopped')));
 video.srcObject = stream;
+const track = stream.getVideoTracks()[0];
+let lit = false;
+const torch = () => {
+  const want = el.dataset.torch === 'true';
+  if (want === lit || !track || !track.getCapabilities || !track.getCapabilities().torch) return;
+  lit = want;
+  track.applyConstraints({ advanced: [{ torch: want }] }).catch(() => (lit = !want));
+};
+let last = null;
+const read = (text) => {
+  if (text === last) return;
+  last = text;
+  if (el.dataset.haptic === 'true' && navigator.vibrate) navigator.vibrate(60);
+};
 await video.play().catch(() => {});
 let detector = null;
 try {
@@ -37,10 +54,14 @@ aio.send('o');
 const canvas = document.createElement('canvas');
 const g = canvas.getContext('2d', { willReadFrequently: true });
 while (stream) {
+  torch();
   if (video.readyState >= 2 && video.videoWidth) {
     if (detector) {
       const codes = await detector.detect(video).catch(() => []);
-      if (codes.length && stream) aio.send('t' + codes[0].rawValue);
+      if (codes.length && stream) {
+        read(codes[0].rawValue);
+        aio.send('t' + codes[0].rawValue);
+      }
     } else {
       // At most 480 px a side: its width and height (2 bytes each, high
       // first), then its grey levels, in base64.
@@ -54,7 +75,8 @@ while (stream) {
       let s = '';
       for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
       aio.send('f' + btoa(s));
-      await aio.recv();
+      const got = await aio.recv();
+      if (typeof got === 'string') read(got);
     }
   }
   await new Promise((r) => setTimeout(r, 120));

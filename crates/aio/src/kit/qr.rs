@@ -36,6 +36,12 @@ const SCRIPT: &str = crate::shrunk!(js, include_str!("qr.js"));
 /// hears it too: offer to paste the text). The camera is let go when it
 /// leaves the view.
 ///
+/// `torch`: the camera's light on, where the camera has one (a phone's
+/// back camera; elsewhere nothing happens), for a code on a dark screen.
+/// `haptic`: the device vibrates shortly on each code read (a phone; on
+/// Android the APK needs `[build.android] permissions =
+/// ["android.permission.VIBRATE"]`), so the person knows to stop aiming.
+///
 /// The window must allow the camera: `Window { permissions: &["camera"] }`;
 /// on Android also `[build.android] camera = true`; in a browser the page
 /// must be https (or localhost). The system asks the person once.
@@ -43,6 +49,8 @@ const SCRIPT: &str = crate::shrunk!(js, include_str!("qr.js"));
 pub fn QrScanner(
     onscan: EventHandler<String>,
     #[props(default)] onstate: EventHandler<QrState>,
+    #[props(default)] torch: Prop<bool>,
+    #[props(default)] haptic: Prop<bool>,
     #[props(default, into)] class: String,
     #[props(extends = GlobalAttributes)] attributes: Vec<Attribute>,
 ) -> View {
@@ -67,6 +75,8 @@ pub fn QrScanner(
     rsx! {
         div {
             class: join("aio-qr", &class),
+            "data-torch": "{torch}",
+            "data-haptic": "{haptic}",
             onmounted: move |e| async move {
                 let mut page = e.data().eval(SCRIPT);
                 // A letter, then its text (the script says which).
@@ -81,7 +91,10 @@ pub fn QrScanner(
                             if let [w0, w1, h0, h1, luma @ ..] = &b[..] {
                                 let (w, h) = (u16::from_be_bytes([*w0, *w1]), u16::from_be_bytes([*h0, *h1]));
                                 if let Some(t) = decode_qr(luma, w.into(), h.into()) {
+                                    // The page hears what was read (its haptic), then the next frame.
+                                    _ = page.send(&t);
                                     found(t);
+                                    continue;
                                 }
                             }
                             _ = page.send(0);
