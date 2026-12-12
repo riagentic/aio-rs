@@ -207,7 +207,9 @@ impl Nested {
 impl Drop for Nested {
     fn drop(&mut self) {
         // SIGTERM first: an X server removes its socket and lock only then.
-        _ = Command::new("kill").arg("-TERM").arg(self.child.id().to_string()).status();
+        if self.child.try_wait().ok().flatten().is_none() {
+            _ = Command::new("kill").arg("-TERM").arg(self.child.id().to_string()).status();
+        }
         let until = Instant::now() + Duration::from_secs(5);
         while self.child.try_wait().ok().flatten().is_none() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(100));
@@ -296,9 +298,18 @@ pub fn start(visible: bool, held: bool) -> Result<Nested, String> {
     let all = servers(visible, desktop(), on_path("Xephyr"), on_path("Xvfb"));
     let mut why = Vec::new();
     for s in &all {
-        match start_one(s, held) {
+        // Another ax may take the number between the look and the start: the
+        // server whose number is taken ends at once, and the next one is tried.
+        let mut tried = start_one(s, held);
+        for _ in 0..10 {
+            match tried {
+                Err((_, true)) => tried = start_one(s, held),
+                _ => break,
+            }
+        }
+        match tried {
             Ok(n) => return Ok(n),
-            Err(e) => why.push(format!("{s}: {e}")),
+            Err((e, _)) => why.push(format!("{s}: {e}")),
         }
     }
     Err(match (all.is_empty(), visible && on_path("Xephyr")) {
@@ -308,11 +319,13 @@ pub fn start(visible: bool, held: bool) -> Result<Nested, String> {
     })
 }
 
-fn start_one(server: &str, held: bool) -> Result<Nested, String> {
+/// `server` on the first free number; why it didn't start, and whether it
+/// ended by itself (the number taken meanwhile, most likely).
+fn start_one(server: &str, held: bool) -> Result<Nested, (String, bool)> {
     let n = crate::smoke::free_display(|n| {
         Path::new(&format!("/tmp/.X11-unix/X{n}")).exists() || Path::new(&format!("/tmp/.X{n}-lock")).exists()
     })
-    .ok_or("no free display number")?;
+    .ok_or(("no free display number".to_string(), false))?;
     let name = format!(":{n}");
     let mut cmd = Command::new(server);
     match server {
@@ -333,7 +346,7 @@ fn start_one(server: &str, held: bool) -> Result<Nested, String> {
             });
         }
     }
-    let auth = cookie_file(n)?;
+    let auth = cookie_file(n).map_err(|e| (e, false))?;
     let named = if held { crate::hotpatch::cargo_out::remove_on_exit(&auth) } else { None };
     cmd.args(["-nolisten", "tcp", "-auth"]).arg(&auth);
     let child = match cmd.stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
@@ -341,22 +354,24 @@ fn start_one(server: &str, held: bool) -> Result<Nested, String> {
         Err(e) => {
             crate::hotpatch::cargo_out::keep_on_exit(named);
             _ = std::fs::remove_file(&auth);
-            return Err(e.to_string());
+            return Err((e.to_string(), false));
         }
     };
     // A handed display has no bus: it would outlive the app.
     let bus = if held { bus(Some((&name, &auth))) } else { None };
     let mut nested = Nested { name: name.clone(), n, auth, bus, child, named };
-    let sock = format!("/tmp/.X11-unix/X{n}");
-    let until = Instant::now() + Duration::from_secs(10);
-    while !Path::new(&sock).exists() {
+    let (sock, lock) = (format!("/tmp/.X11-unix/X{n}"), format!("/tmp/.X{n}-lock"));
+    let until = Instant::now() + Duration::from_secs(30);
+    // Up once the socket is there and its number this server's: another's
+    // (two ax that looked at once) would be its display, its cookie not ours.
+    while !(Path::new(&sock).exists() && std::fs::read_to_string(&lock).is_ok_and(|l| ours(&l, nested.child.id()))) {
         if let Ok(Some(s)) = nested.child.try_wait() {
-            return Err(format!("display {name} ended at once ({s})"));
+            return Err((format!("display {name} ended at once ({s})"), true));
         }
         if Instant::now() > until {
-            return Err(format!("display {name} did not start"));
+            return Err((format!("display {name} did not start"), false));
         }
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(20));
     }
     Ok(nested)
 }
@@ -469,10 +484,31 @@ mod tests {
             return;
         }
         let d = start(false, false).unwrap();
-        let sock = format!("/tmp/.X11-unix/X{}", &d.name[1..]);
-        assert!(Path::new(&sock).exists());
+        let (sock, lock) = (format!("/tmp/.X11-unix/X{}", d.n), format!("/tmp/.X{}-lock", d.n));
+        let pid = d.child.id();
+        let held = || std::fs::read_to_string(&lock).is_ok_and(|l| ours(&l, pid));
+        assert!(Path::new(&sock).exists() && held());
         drop(d);
-        assert!(!Path::new(&sock).exists(), "nothing left behind");
+        // Its number may be the next ax's by now: only its own must be gone.
+        assert!(!held() && (Path::new(&lock).exists() || !Path::new(&sock).exists()), "nothing left behind");
+    }
+
+    /// Several ax start one at once: each gets a display of its own.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn displays_started_at_once_by_several_processes_are_each_their_own() {
+        if !on_path("Xvfb") {
+            return;
+        }
+        // As other processes do: without `start`'s turn of this one.
+        let all: Vec<_> = (0..6)
+            .map(|_| {
+                std::thread::spawn(|| (0..20).find_map(|_| start_one("Xvfb", false).ok()).expect("one in 20 tries"))
+            })
+            .collect();
+        let all: Vec<Nested> = all.into_iter().map(|t| t.join().unwrap()).collect();
+        let numbers: std::collections::BTreeSet<u32> = all.iter().map(|d| d.n).collect();
+        assert_eq!(numbers.len(), 6, "{numbers:?}");
     }
 
     /// `ax dev` restarts the app on its display: a held one outlives its

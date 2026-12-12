@@ -439,6 +439,9 @@ version may break things.
   with nothing in the store: one changed a moment ago, or one that is
   never saved. And `ax state notes` in the folder of `notes` was read as
   a cell of that name; it is the app, unless it has such a cell.
+- Two `ax` that start a nested display at the same moment no longer end up
+  on one: each makes sure the server on its number is its own, and takes
+  another number when it isn't.
 - A warm test browser that is stuck (left so by a killed run) no longer
   fails every run after it until it is killed by hand: one that greets no
   test in 10 s is ended and replaced, never while another test process
