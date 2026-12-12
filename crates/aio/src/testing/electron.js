@@ -3,7 +3,7 @@
 // test page at aio://app/ (as the app's window does) in a session of its
 // own, driven through its debugger (the DevTools protocol). Lines of JSON:
 // `{id, open: {width, height}}`, `{id, page, method, params}`,
-// `{id, shot}` (a PNG, base64: a hidden window draws for no DevTools
+// `{id, ping}` (is it there?), `{id, shot}` (a PNG, base64: a hidden window draws for no DevTools
 // screenshot) and `{id, close}` in on stdin; `{id, result}` or `{id, error}`, and the
 // page's warnings and errors `{page, console}`, its refused requests
 // `{page, refused}` and the ones a test answers `{page, paused}`, out on stdout. Stdin's end
@@ -23,6 +23,8 @@ if (process.platform === 'darwin') app.setActivationPolicy('accessory')
 protocol.registerSchemesAsPrivileged([{ scheme: 'aio', privileges: { standard: true, secure: true } }])
 const PAGE = fs.readFileSync(path.join(__dirname, 'page.html'))
 const SERVE = process.env.AIO_TEST_SERVE
+// The socket it made there: another browser's may take its place.
+let bound
 // Each page with the output of the test that opened it.
 const windows = new Map()
 let next = 0
@@ -77,6 +79,7 @@ async function open({ width, height, network = [] }, out, mine) {
 }
 
 function handle(m, out, mine) {
+  if (m.ping) return Promise.resolve({})
   if (m.open) return open(m.open, out, mine)
   const w = windows.get(m.page ?? m.shot ?? m.close)
   if (!w) return Promise.reject(new Error(`no page ${m.page ?? m.shot ?? m.close}`))
@@ -117,14 +120,23 @@ app.whenReady().then(() => {
   if (SERVE) {
     let live = 0
     let idle
-    const quiet = () => (idle = setTimeout(() => app.quit(), Number(process.env.AIO_TEST_IDLE || 300) * 1000))
+    // When it was last used, for a later run to tell a stuck one (`electron.rs`).
+    const used = () => fs.utimes(path.join(__dirname, 'pid'), new Date(), new Date(), () => {})
+    const quiet = () => {
+      used()
+      idle = setTimeout(() => app.quit(), Number(process.env.AIO_TEST_IDLE || 300) * 1000)
+    }
     const server = net.createServer((c) => {
       clearTimeout(idle)
+      used()
       live++
       attach(c, (s) => c.writable && c.write(s), () => --live || quiet())
     })
     server.on('error', () => app.quit())
-    server.listen(SERVE, quiet)
+    server.listen(SERVE, () => {
+      if (process.platform !== 'win32') bound = fs.statSync(SERVE).ino
+      quiet()
+    })
     return
   }
   // fd 0 as a socket, not `process.stdin`: on Windows that is an empty
@@ -137,7 +149,7 @@ app.on('window-all-closed', () => {})
 // browser takes the folder away (`electron.rs`).
 process.on('exit', () => {
   try {
-    if (SERVE && process.platform !== 'win32') fs.rmSync(SERVE, { force: true })
+    if (bound && fs.statSync(SERVE, { throwIfNoEntry: false })?.ino === bound) fs.rmSync(SERVE, { force: true })
     fs.rmSync(__dirname, { recursive: true, force: true })
   } catch {}
 })

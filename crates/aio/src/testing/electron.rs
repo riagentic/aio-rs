@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
@@ -190,6 +190,9 @@ fn unanswered(wait: Duration, open: u64, jobs: usize, load: &str) -> String {
     )
 }
 
+/// How long a browser may take to answer that it is there.
+const PING: Duration = Duration::from_secs(5);
+
 /// Lines of the browser's own stderr kept, for a failure to show.
 const TAIL: usize = 20;
 
@@ -221,6 +224,8 @@ impl Answered {
 
 /// A test's answers to the page's requests to one host.
 pub(crate) type Stub = Arc<dyn Fn(&Asked) -> Answered + Send + Sync>;
+/// A page's answered hosts, and the browser it is in.
+type Stubs = (std::sync::Weak<Browser>, Vec<(String, Stub)>);
 /// Shared by the caller and the reader thread, per call or page id.
 type ById<T> = Arc<Mutex<HashMap<u64, T>>>;
 
@@ -234,9 +239,13 @@ pub(crate) struct Browser {
     /// Each page's exceptions nothing caught, not taken yet.
     threw: ById<Vec<String>>,
     /// Each page's answered hosts, with their answers.
-    stubs: ById<Vec<(String, Stub)>>,
+    stubs: ById<Stubs>,
     stderr: Arc<Mutex<VecDeque<String>>>,
     next: AtomicU64,
+    /// It is gone, or answers nothing any more: the next page asks for another.
+    dead: Arc<AtomicBool>,
+    /// A warm one's: this process uses it, so no other ends it ([`warm`]).
+    used: Mutex<Option<std::fs::File>>,
     /// The process it is, when this test started it for itself (a warm one is its own).
     _child: Option<Arc<Mutex<std::process::Child>>>,
 }
@@ -291,15 +300,24 @@ fn flags(os: &str, gpu: &[&'static str]) -> Vec<&'static str> {
     f
 }
 
-/// This test binary's browser, started on first use; a machine without
-/// the runtime fails the test, saying how to get it.
+/// This test binary's browser, started on first use, and anew once it is
+/// gone or stuck (one test fails of it, not every test after); a machine
+/// without the runtime fails the test, saying how to get it.
 #[track_caller]
 pub(crate) fn browser() -> Arc<Browser> {
-    static ONE: OnceLock<Result<Arc<Browser>, String>> = OnceLock::new();
-    match ONE.get_or_init(|| start(page()).map(Arc::new)) {
-        Ok(b) => b.clone(),
-        Err(e) => panic!("{e}"),
+    static ONE: Mutex<Option<Started>> = Mutex::new(None);
+    let b = living(&mut lock(&ONE), || start(page()).map(Arc::new));
+    b.unwrap_or_else(|e| panic!("{e}"))
+}
+
+type Started = Result<Arc<Browser>, String>;
+
+/// The browser in `one`, started first where there is none or it is dead.
+fn living(one: &mut Option<Started>, start: impl FnOnce() -> Started) -> Started {
+    if one.as_ref().is_some_and(|b| b.as_ref().is_ok_and(|b| b.dead.load(Ordering::SeqCst))) {
+        *one = None;
     }
+    one.get_or_insert_with(start).clone()
 }
 
 /// The test page: the window's own body (`aio::page`) with the test's bridge.
@@ -325,13 +343,50 @@ fn stale(name: &str, alive: &dyn Fn(u32) -> bool) -> bool {
 
 /// Take away the folders of browsers that are gone: on Windows a browser
 /// can't remove its own (its runtime still holds files in it as it exits).
+/// One that outlived its test (stuck: its closed stdin quits it) is ended.
 fn sweep(tmp: &std::path::Path) {
     let alive = |pid| crate::lifecycle::started(pid).is_some();
     for e in std::fs::read_dir(tmp).into_iter().flatten().flatten() {
         if e.file_name().to_str().is_some_and(|n| stale(n, &alive)) {
-            _ = std::fs::remove_dir_all(e.path());
+            end(&e.path());
         }
     }
+}
+
+/// The file in a browser's folder that says which process it is.
+const PID: &str = "pid";
+
+/// Say in folder `dir` that browser `pid` runs from it: its pid and when
+/// it started, so a number handed out again is never taken for it.
+fn record(dir: &std::path::Path, pid: u32) {
+    _ = std::fs::write(dir.join(PID), format!("{pid} {}", crate::lifecycle::started(pid).unwrap_or_default()));
+}
+
+/// The browser running from folder `dir`: its pid; `None`: gone.
+fn running(dir: &std::path::Path) -> Option<u32> {
+    let said = std::fs::read_to_string(dir.join(PID)).ok()?;
+    let (pid, at) = said.split_once(' ')?;
+    let pid = pid.parse().ok()?;
+    crate::lifecycle::started(pid).filter(|s| s == at).map(|_| pid)
+}
+
+/// End the browser running from folder `dir`, if one is, and take the folder away.
+fn end(dir: &std::path::Path) {
+    if let Some(pid) = running(dir) {
+        #[cfg(unix)]
+        // SAFETY: kill(2) on a process this user's tests started, known by its start too.
+        unsafe {
+            libc::kill(pid as libc::pid_t, libc::SIGKILL);
+        }
+        #[cfg(windows)]
+        let _ = std::process::Command::new("taskkill").args(["/T", "/F", "/PID", &pid.to_string()]).output();
+        // Its files are let go as it ends.
+        let until = Instant::now() + Duration::from_secs(2);
+        while running(dir).is_some() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    _ = std::fs::remove_dir_all(dir);
 }
 
 fn start(page: String) -> Result<Browser, String> {
@@ -350,8 +405,8 @@ fn start(page: String) -> Result<Browser, String> {
     };
     let args = flags(std::env::consts::OS, crate::gpu::switches(Some(gpu), crate::gpu::usable));
     if std::env::var("AIO_TEST_WARM").map_or(true, |v| v.trim() != "0") {
-        match warm::connect(&exe, &args, &page) {
-            Ok((write, read)) => return driven(write, read, None, Arc::default()),
+        match warm::connect(&warm::home(), &exe, &args, &page, warm::GREET) {
+            Ok(b) => return Ok(b),
             Err(e) => eprintln!("[TestUi] no warm browser ({e}): one of this test's own"),
         }
     }
@@ -379,6 +434,7 @@ fn start(page: String) -> Result<Browser, String> {
     let (Some(stdin), Some(stdout), Some(stderr)) = (stdin, stdout, stderr) else {
         return Err("[TestUi] the browser's pipes".into());
     };
+    record(&dir, child.id());
     let child = Arc::new(Mutex::new(child));
     let tail: Arc<Mutex<VecDeque<String>>> = Arc::default();
     let t = tail.clone();
@@ -391,7 +447,7 @@ fn start(page: String) -> Result<Browser, String> {
             t.push_back(line);
         }
     });
-    driven(Box::new(stdin), Box::new(stdout), Some(child.clone()), tail.clone()).inspect_err(|_| {
+    driven(Box::new(stdin), Box::new(stdout), Some(child.clone()), tail.clone(), wait()).inspect_err(|_| {
         _ = lock(&child).kill();
         _ = lock(&child).wait();
         _ = std::fs::remove_dir_all(&dir);
@@ -415,21 +471,23 @@ fn folder(dir: &std::path::Path, page: &str) -> Result<Vec<(String, String)>, St
 }
 
 /// A browser driven over `write` and `read` (its lines), once it says it
-/// is ready; `child`, the process when this test started it, `tail` what it
+/// is ready (in `wait`, else it is none); `child`, the process when this test started it, `tail` what it
 /// said last on stderr.
 fn driven(
     write: Box<dyn Write + Send>,
     stdout: Box<dyn std::io::Read + Send>,
     child: Option<Arc<Mutex<std::process::Child>>>,
     tail: Arc<Mutex<VecDeque<String>>>,
+    wait: Duration,
 ) -> Result<Browser, String> {
     let asks: ById<mpsc::Sender<Answer>> = Default::default();
     let (console, refused): (ById<Vec<String>>, ById<Vec<String>>) = Default::default();
     let threw: ById<Vec<String>> = Default::default();
-    let stubs: ById<Vec<(String, Stub)>> = Default::default();
+    let stubs: ById<Stubs> = Default::default();
+    let dead: Arc<AtomicBool> = Arc::default();
     let (ready, up) = mpsc::channel();
     let (a, c, t, gone, r) = (asks.clone(), console.clone(), tail.clone(), child.clone(), refused.clone());
-    let (st, th) = (stubs.clone(), threw.clone());
+    let (st, th, over) = (stubs.clone(), threw.clone(), dead.clone());
     std::thread::spawn(move || {
         for line in std::io::BufReader::new(stdout).lines().map_while(Result::ok) {
             let Ok(m) = serde_json::from_str::<Value>(&line) else { continue };
@@ -450,16 +508,17 @@ fn driven(
             } else if let (Some(p), Some(t)) = (m["page"].as_u64(), m["threw"].as_str()) {
                 lock(&th).entry(p).or_default().push(t.to_string());
             } else if let Some(p) = m["page"].as_u64().filter(|_| m["paused"].is_object()) {
-                let stub = lock(&st).get(&p).and_then(|ss| {
-                    let host = host_of(m["paused"]["request"]["url"].as_str().unwrap_or_default());
-                    ss.iter().find(|(h, _)| *h == host).map(|(_, s)| s.clone())
-                });
+                // None: a page that just closed.
+                let Some((browser, ss)) = lock(&st).get(&p).cloned() else { continue };
+                let host = host_of(m["paused"]["request"]["url"].as_str().unwrap_or_default());
+                let stub = ss.into_iter().find(|(h, _)| *h == host).map(|(_, s)| s);
                 // Off this thread: the answer is a call, and this thread reads its reply.
                 let paused = m["paused"].clone();
-                std::thread::spawn(move || answer(p, &paused, stub));
+                std::thread::spawn(move || browser.upgrade().map(|b| answer(&b, p, &paused, stub)));
             }
         }
         // It went: every call waiting fails, saying how and what it said last.
+        over.store(true, Ordering::SeqCst);
         let code = gone.map_or("the warm browser closed its socket".into(), |gone| {
             (0..20)
                 .find_map(|_| {
@@ -472,9 +531,9 @@ fn driven(
         let why = format!("the test browser exited ({code}): {}", Vec::from(lock(&t).clone()).join("\n"));
         lock(&a).drain().for_each(|(_, to)| _ = to.send(Err(why.clone())));
     });
-    if up.recv_timeout(wait()).is_err() {
+    if up.recv_timeout(wait).is_err() {
         let said = Vec::from(lock(&tail).clone()).join("\n");
-        return Err(format!("[TestUi] the browser did not come up in {:?}: {said}", wait()));
+        return Err(format!("[TestUi] the browser did not come up in {wait:?}: {said}"));
     }
     Ok(Browser {
         stdin: Mutex::new(write),
@@ -485,6 +544,8 @@ fn driven(
         stubs,
         stderr: tail,
         next: AtomicU64::new(0),
+        dead,
+        used: Mutex::new(None),
         _child: child,
     })
 }
@@ -497,13 +558,24 @@ fn driven(
 /// only the user (as an app's door's), checked before a byte is sent. It
 /// quits after [`IDLE`] seconds with no test; a test's pages close when it
 /// ends. One test at a time starts it (a lock in that folder).
+///
+/// One that is stuck is found by its silence (a healthy one greets a test
+/// at once) and replaced. Each test process using a browser holds
+/// `<key>.users` locked (shared, let go however the process ends), so one
+/// that others still use is never ended: this process then starts its own.
 mod warm {
+    use super::{Browser, driven, end, record, running};
+    use std::fs::File;
     use std::io::{Read, Write};
-    use std::path::Path;
-    use std::time::Duration;
+    use std::path::{Path, PathBuf};
+    use std::time::{Duration, SystemTime};
 
     /// Seconds a warm browser waits for the next test before it quits.
     pub(super) const IDLE: u64 = 300;
+
+    /// How long one may take to greet a test: its main loop's turn, some
+    /// milliseconds on a quiet machine.
+    pub(super) const GREET: Duration = Duration::from_secs(10);
 
     /// What the page reads of the environment it starts in: a test run
     /// with another time zone or language gets a browser of its own.
@@ -525,30 +597,63 @@ mod warm {
         crate::sha256::hex(&crate::sha256::Sha256::digest(text.as_bytes()))[..16].to_string()
     }
 
-    /// A connection to this key's warm browser, started first if none answers.
-    pub(super) fn connect(exe: &Path, args: &[&str], page: &str) -> Result<Conn, String> {
+    /// The folder the warm browsers share.
+    pub(super) fn home() -> PathBuf {
         #[cfg(unix)]
         // SAFETY: getuid has no preconditions.
-        let dir = std::env::temp_dir().join(format!("aio-test-browsers-{}", unsafe { libc::getuid() }));
+        return std::env::temp_dir().join(format!("aio-test-browsers-{}", unsafe { libc::getuid() }));
         // Windows: the temp dir is the user's own.
         #[cfg(windows)]
-        let dir = std::env::temp_dir().join("aio-test-browsers");
-        crate::paths::private_dir(&dir).map_err(|e| e.to_string())?;
+        std::env::temp_dir().join("aio-test-browsers")
+    }
+
+    /// This key's warm browser in `dir`, started first if none answers in `greet`.
+    pub(super) fn connect(
+        dir: &Path,
+        exe: &Path,
+        args: &[&str],
+        page: &str,
+        greet: Duration,
+    ) -> Result<Browser, String> {
+        crate::paths::private_dir(dir).map_err(|e| e.to_string())?;
+        sweep(dir);
         let k = key(exe, args, page, &|k| std::env::var(k).ok());
-        let at = addr(&dir, &k)?;
-        if let Ok(c) = open(&at) {
-            return Ok(c);
+        let at = addr(dir, &k)?;
+        let lock = |f: &str| File::create(dir.join(format!("{k}.{f}"))).map_err(|e| e.to_string());
+        let greeted = || -> Result<Browser, String> {
+            let users = lock("users")?;
+            users.lock_shared().map_err(|e| e.to_string())?;
+            let (write, read) = open(&at)?;
+            let b = driven(write, read, None, Default::default(), greet)?;
+            *super::lock(&b.used) = Some(users);
+            Ok(b)
+        };
+        let looked = folders(dir, &k);
+        if let Ok(b) = greeted() {
+            return Ok(b);
         }
-        let lock = std::fs::File::create(dir.join(format!("{k}.lock"))).map_err(|e| e.to_string())?;
-        lock.lock().map_err(|e| e.to_string())?;
+        let one = lock("lock")?;
+        one.lock().map_err(|e| e.to_string())?;
         // Another test started it while this one waited.
-        if let Ok(c) = open(&at) {
-            return Ok(c);
+        if folders(dir, &k) != looked
+            && let Ok(b) = greeted()
+        {
+            return Ok(b);
+        }
+        // Its process is there yet greets no one: stuck. Ended, unless a
+        // test of another process is still in it.
+        let stuck: Vec<PathBuf> = folders(dir, &k).into_iter().filter(|f| running(f).is_some()).collect();
+        if !stuck.is_empty() {
+            let users = lock("users")?;
+            users.try_lock().map_err(|_| "the warm one is stuck, and other tests are still in it".to_string())?;
+            _ = writeln!(std::io::stderr(), "[TestUi] the warm browser answers no test: another takes its place");
+            stuck.iter().for_each(|f| end(f));
         }
         if cfg!(unix) {
             _ = std::fs::remove_file(&at);
         }
-        let folder = dir.join(&k);
+        // A folder of its own: one that still quits takes only its own away.
+        let folder = dir.join(format!("{k}-{}", crate::uuid_v4().simple()));
         let home = super::folder(&folder, page)?;
         let mut cmd = std::process::Command::new(exe);
         cmd.arg(&folder)
@@ -561,12 +666,13 @@ mod warm {
         // no pipe the test was given (cargo's) waits for the browser to quit.
         let spawned = crate::process::spawn_detached(&mut cmd, None, None);
         let mut child = spawned.map_err(|e| format!("{} did not start: {e}", exe.display()))?;
+        record(&folder, child.id());
         let until = std::time::Instant::now() + super::wait();
         loop {
-            if let Ok(c) = open(&at) {
+            if let Ok(b) = greeted() {
                 // Reaped by a thread, as it outlives this test (its parent).
                 std::thread::spawn(move || child.wait());
-                return Ok(c);
+                return Ok(b);
             }
             if child.try_wait().ok().flatten().is_some() || std::time::Instant::now() > until {
                 _ = child.kill();
@@ -575,6 +681,35 @@ mod warm {
                 return Err("it did not come up".into());
             }
             std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// The folders of key `k`'s browsers (one, but for one that quits).
+    pub(super) fn folders(dir: &Path, k: &str) -> Vec<PathBuf> {
+        let mine = |n: &str| n.strip_prefix(k).is_some_and(|r| r.starts_with('-'));
+        let all = std::fs::read_dir(dir).into_iter().flatten().flatten();
+        let mut f: Vec<PathBuf> =
+            all.filter(|e| e.file_name().to_str().is_some_and(mine)).map(|e| e.path()).collect();
+        f.sort();
+        f
+    }
+
+    /// Take away what browsers of any key left in `dir`: the folder of one
+    /// that is gone, and one still there with no test in it long after it
+    /// should have quit (it touches its [`super::PID`] file as a test
+    /// comes and as the last one goes), ended.
+    pub(super) fn sweep(dir: &Path) {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let (name, folder) = (e.file_name(), e.path());
+            let Some((k, _)) = name.to_str().and_then(|n| n.split_once('-')) else { continue };
+            let touched = std::fs::metadata(folder.join(super::PID)).or_else(|_| e.metadata());
+            let age = touched.and_then(|m| m.modified()).ok().and_then(|t| SystemTime::now().duration_since(t).ok());
+            let old = age.is_some_and(|a| a > Duration::from_secs(IDLE + 60));
+            let unused = || File::create(dir.join(format!("{k}.users"))).is_ok_and(|f| f.try_lock().is_ok());
+            // One just made has no pid yet: only an old folder is judged.
+            if old && unused() {
+                end(&folder);
+            }
         }
     }
 
@@ -782,7 +917,7 @@ fn fulfil(request: &str, a: &Answered) -> Value {
 }
 
 /// Answer page `page`'s paused request with `stub`; with none, let it go on.
-fn answer(page: u64, paused: &Value, stub: Option<Stub>) {
+fn answer(browser: &Browser, page: u64, paused: &Value, stub: Option<Stub>) {
     let request = paused["requestId"].as_str().unwrap_or_default();
     let (method, params) = match stub {
         Some(stub) => {
@@ -804,12 +939,28 @@ fn answer(page: u64, paused: &Value, stub: Option<Stub>) {
         }
         None => ("Fetch.continueRequest", json!({ "requestId": request })),
     };
-    _ = browser().call(json!({ "page": page, "method": method, "params": params }));
+    _ = browser.call(json!({ "page": page, "method": method, "params": params }));
 }
 
 impl Browser {
-    /// Send `m` (an id added) and wait for its answer.
-    fn call(&self, mut m: Value) -> Answer {
+    /// Send `m` and wait for its answer.
+    fn call(&self, m: Value) -> Answer {
+        self.ask(m.clone(), wait()).unwrap_or_else(|| {
+            let why = unanswered(wait(), OPEN.load(Ordering::Relaxed), jobs(false), &busy());
+            // Is it that page alone, or the whole browser? A stuck one is
+            // let go of, and the next test gets another.
+            let stuck = self.ask(json!({ "ping": true }), PING).is_none();
+            if stuck {
+                self.dead.store(true, Ordering::SeqCst);
+                _ = lock(&self.used).take();
+            }
+            let stuck = if stuck { "; the browser itself is stuck: the next test starts another" } else { "" };
+            Err(format!("{why}{stuck}: {m}"))
+        })
+    }
+
+    /// Send `m` (an id added): its answer, or `None` after `wait`.
+    fn ask(&self, mut m: Value, wait: Duration) -> Option<Answer> {
         let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
         m["id"] = id.into();
         let (to, from) = mpsc::channel();
@@ -817,13 +968,11 @@ impl Browser {
         let sent = writeln!(lock(&self.stdin), "{m}");
         if let Err(e) = sent {
             lock(&self.asks).remove(&id);
-            return Err(format!("the test browser is gone ({e}): {}", self.said()));
+            return Some(Err(format!("the test browser is gone ({e}): {}", self.said())));
         }
-        from.recv_timeout(wait()).unwrap_or_else(|_| {
-            lock(&self.asks).remove(&id);
-            let why = unanswered(wait(), OPEN.load(Ordering::Relaxed), jobs(false), &busy());
-            Err(format!("{why}: {m}"))
-        })
+        let answer = from.recv_timeout(wait).ok();
+        lock(&self.asks).remove(&id);
+        answer
     }
 
     fn said(&self) -> String {
@@ -899,7 +1048,7 @@ impl Page {
             return;
         }
         let patterns: Vec<Value> = stubs.iter().map(|(h, _)| json!({ "urlPattern": format!("*://{h}/*") })).collect();
-        lock(&self.browser.stubs).insert(self.id, stubs);
+        lock(&self.browser.stubs).insert(self.id, (Arc::downgrade(&self.browser), stubs));
         self.cmd("Fetch.enable", json!({ "patterns": patterns }));
     }
 
@@ -946,11 +1095,7 @@ mod tests {
         let mine = format!("{LEFT}{}-", std::process::id());
         let tmp = std::env::temp_dir();
         // A warm one's: its folder beside its socket or pipe's lock.
-        #[cfg(unix)]
-        // SAFETY: getuid has no preconditions.
-        let warm = tmp.join(format!("aio-test-browsers-{}", unsafe { libc::getuid() }));
-        #[cfg(windows)]
-        let warm = tmp.join("aio-test-browsers");
+        let warm = warm::home();
         let own =
             std::fs::read_dir(&tmp).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with(&mine));
         let homes: Vec<_> = own
@@ -1042,6 +1187,79 @@ mod tests {
         assert_ne!(k, warm::key(exe, &["--b"], "<p>", &env));
         assert_ne!(k, warm::key(exe, &["--a"], "<q>", &env));
         assert_ne!(k, warm::key(exe, &["--a"], "<p>", &|_| None), "another time zone");
+    }
+
+    /// Its process there but answering nothing (stopped, as one stuck is):
+    /// left alone while a test is in it, replaced once none is.
+    #[cfg(unix)]
+    #[test]
+    fn a_stuck_warm_browser_is_replaced_but_never_under_a_test_that_uses_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (exe, page) = (runtime(), page());
+        let args = flags(std::env::consts::OS, crate::gpu::switches(Some("software"), || false));
+        let greet = Duration::from_millis(500);
+        let connect = || warm::connect(dir.path(), &exe, &args, &page, greet);
+        let folders = || warm::folders(dir.path(), &warm::key(&exe, &args, &page, &|k| std::env::var(k).ok()));
+        // Slower to greet than that only on a loaded machine.
+        let first = (0..20).find_map(|_| connect().ok()).expect("a warm browser");
+        assert_eq!(first.ask(json!({ "ping": true }), wait()), Some(Ok(json!({}))));
+        let was = folders();
+        let pid = running(&was[0]).expect("its pid is in its folder");
+        // SAFETY: kill(2) on the browser this test started.
+        assert_eq!(unsafe { libc::kill(pid as i32, libc::SIGSTOP) }, 0);
+        let why = connect().err().expect("stuck");
+        assert!(why.contains("other tests are still in it"), "{why}");
+        assert_eq!(running(&was[0]), Some(pid), "a test still uses it: never ended");
+        _ = lock(&first.used).take();
+        let second = (0..20).find_map(|_| connect().ok()).expect("another in its place");
+        assert_eq!(second.ask(json!({ "ping": true }), wait()), Some(Ok(json!({}))));
+        assert_eq!(running(&was[0]), None, "the stuck one is ended");
+        folders().iter().for_each(|f| end(f));
+    }
+
+    /// Browsers of any key long past their idle time, no test in them: ended;
+    /// one used lately, or with a test in it, stays.
+    #[cfg(unix)]
+    #[test]
+    fn a_browser_that_should_have_quit_is_ended_once_no_test_is_in_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut made = ["old-1", "new-1", "used-1"].map(|n| {
+            let folder = dir.path().join(n);
+            std::fs::create_dir(&folder).unwrap();
+            let child = std::process::Command::new("sleep").arg("600").spawn().unwrap();
+            record(&folder, child.id());
+            if n != "new-1" {
+                let f = std::fs::File::options().write(true).open(folder.join(PID)).unwrap();
+                f.set_modified(std::time::SystemTime::now() - Duration::from_secs(warm::IDLE + 61)).unwrap();
+            }
+            (folder, child)
+        });
+        let used = std::fs::File::create(dir.path().join("used.users")).unwrap();
+        used.lock_shared().unwrap();
+        warm::sweep(dir.path());
+        let ended = made.each_mut().map(|(_, c)| c.try_wait().unwrap().is_some());
+        let there = made.each_ref().map(|(f, _)| f.exists());
+        for (_, c) in &mut made {
+            _ = c.kill();
+            _ = c.wait();
+        }
+        assert_eq!((ended, there), ([true, false, false], [false, true, true]));
+    }
+
+    /// One that went (or was found stuck) fails the test it went under, and
+    /// the next test gets another.
+    #[test]
+    fn a_dead_browser_is_replaced_for_the_next_test() {
+        let gone = || driven(Box::new(std::io::sink()), Box::new(&b"{\"ready\":true}\n"[..]), None, Arc::default(), wait());
+        let mut one = None;
+        let first = living(&mut one, || gone().map(Arc::new)).unwrap();
+        while !first.dead.load(Ordering::SeqCst) {
+            std::thread::yield_now();
+        }
+        let second = living(&mut one, || gone().map(Arc::new)).unwrap();
+        assert!(!Arc::ptr_eq(&first, &second));
+        let mut none = Some(Err("no runtime".to_string()));
+        assert!(living(&mut none, || gone().map(Arc::new)).is_err(), "said once, not tried by each test");
     }
 
     #[test]

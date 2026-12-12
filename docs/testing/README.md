@@ -84,7 +84,10 @@ cargo test -p notes --lib          # plain cargo works too
   test's pages closed when it ends, and it quits after 5 minutes with no
   test, so a run after an edit starts no browser (the template's two
   tests: ~0.7 s, ~1.6 s with a browser of their own; `AIO_TEST_WARM=0`
-  starts one per test binary). A page draws on the CPU (WebGL
+  starts one per test binary). One that is stuck (it greets no test in
+  10 s) is ended and replaced, unless another test process still uses it:
+  then the run starts its own; one that stops answering in a run fails
+  the test it was in, and the next test gets another. A page draws on the CPU (WebGL
   too), so the pages open at once on the machine, across test binaries
   and runs, are as many as there were CPUs free when the first opened,
   at least a quarter of the CPUs (or `ax test`'s `--jobs`,

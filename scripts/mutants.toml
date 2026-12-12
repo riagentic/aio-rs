@@ -112,8 +112,8 @@ id = "fetch-stub"
 what = "a host a UI test answers never reaches the network"
 in = "source"
 file = "crates/aio/src/testing/electron.rs"
-find = "ss.iter().find(|(h, _)| *h == host).map(|(_, s)| s.clone())"
-put = "ss.iter().find(|_| false).map(|(_, s)| s.clone())"
+find = "ss.into_iter().find(|(h, _)| *h == host).map(|(_, s)| s)"
+put = "ss.into_iter().find(|_| false).map(|(_, s)| s)"
 test = "aio-rs test:ui a_host_the_test_answers_never_reaches_the_network"
 
 [[break]]

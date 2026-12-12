@@ -429,6 +429,12 @@ version may break things.
   with nothing in the store: one changed a moment ago, or one that is
   never saved. And `ax state notes` in the folder of `notes` was read as
   a cell of that name; it is the app, unless it has such a cell.
+- A warm test browser that is stuck (left so by a killed run) no longer
+  fails every run after it until it is killed by hand: one that greets no
+  test in 10 s is ended and replaced, never while another test process
+  uses it. One that outlives its idle time or its own test process is
+  ended by the next run, and one quitting no longer takes away the socket
+  and folder of the one started after it.
 - A UI test that waits for its turn to open a page (the pages open at once
   are limited machine-wide) says so after 3 s: who has them open, how many
   tests wait, the load, the setting (`AIO_TEST_JOBS`). On a loaded machine
