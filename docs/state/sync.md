@@ -494,6 +494,13 @@ ax discover                        # the aio-rs apps on this LAN that answer
   own); each answer carries the answering machine's addresses, so one
   machine heard twice is listed once. A probe nobody could be sent is an
   error, never an empty list.
+- An app's own LAN presence uses the same answers. `aio::discovery::set_info(Some(json))`
+  puts the app's payload (a game's name and free seats, a device's label;
+  at most 1 KB) on every answer from then on. An app that serves nothing
+  answers with `aio::discovery::announce(Found { .. })`, for as long as it
+  keeps what that returns. `aio::discovery::browse(port, every, stale, |apps| ..)`
+  asks again each `every` and calls back when the list changed; an app
+  silent for `stale` leaves it. `probe_info` is one ask, with payloads.
 - `ax profile <app> --out file` writes the app's client profile (host,
   port, root, key: a credential, written 0600); `ax import <app> <file>`
   links a device with it, as `pair` does. On a phone a key never crosses

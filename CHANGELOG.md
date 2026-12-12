@@ -114,6 +114,10 @@ version may break things.
   (`-----BEGIN PRIVATE KEY-----`), as PKCS#8 without its public key (as openssl
   writes it) and as a JWK, beside the base64 PKCS#8 `ax keygen` writes;
   a file that is none of them is told the forms.
+- LAN discovery carries an app's own payload: `aio::discovery::set_info`
+  (at most 1 KB of JSON on every answer), `probe_info` (answers with
+  their payloads), `announce` (answer probes without `[server] listen`)
+  and `browse` (a list kept current, an app gone once it is stale).
 - `aio::sync::Live::run_fn(F, args)`: a server function run by its
   `ServerFn`, typed, as `Remote::run`; `Live::run(name, json)` stays for
   tools that have only the name.

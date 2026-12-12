@@ -2,6 +2,27 @@
 //! `AIO_DISCOVER? v1 [nonce]`; each app answers `AIO1 {json}`. Nothing is
 //! announced on a timer, only private or loopback senders get answers, and at
 //! most 5 a second each.
+//!
+//! An app's own LAN presence (a game's lobby, a device's name) rides on the
+//! same answers: [`set_info`] is the payload every answer of this process
+//! carries, [`announce`] answers probes for an app that serves nothing
+//! (no `[server] listen`), and [`browse`] keeps a list of who is there.
+//!
+//! ```no_run
+//! # async fn f() -> std::io::Result<()> {
+//! use aio::discovery::{self, Found};
+//! use std::time::Duration;
+//! discovery::set_info(Some(serde_json::json!({ "game": "Friday", "seats": 2 })))?;
+//! let me = Found { name: "rts".into(), port: 4700, title: None, needs_auth: false, tls: false, host: None };
+//! let _here = discovery::announce(me)?; // dropped: no longer answers
+//! discovery::browse(discovery::port(), Duration::from_secs(2), Duration::from_secs(7), |games| {
+//!     for (app, info) in games {
+//!         println!("{} at {:?}: {info:?}", app.name, app.host);
+//!     }
+//! })
+//! .await;
+//! # Ok(()) }
+//! ```
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -29,6 +50,25 @@ pub fn port() -> u16 {
     std::env::var("AIO_DISCOVERY_PORT").ok().and_then(|p| p.parse().ok()).filter(|p| *p > 0).unwrap_or(PORT)
 }
 
+/// The most an app's payload ([`set_info`]) takes as JSON, in bytes: an
+/// answer stays one small datagram.
+pub const INFO_MAX: usize = 1024;
+
+static INFO: std::sync::Mutex<Option<Value>> = std::sync::Mutex::new(None);
+
+/// The app's own payload on every answer this process gives from now on
+/// (`[server] discover`'s and [`announce`]'s), read by [`probe_info`] and
+/// [`browse`]; `None`: none again. Change it as the app changes (a seat
+/// taken): the next answer has it. Refused over [`INFO_MAX`] bytes of JSON.
+pub fn set_info(info: Option<Value>) -> std::io::Result<()> {
+    if let Some(n) = info.as_ref().map(|v| v.to_string().len()).filter(|n| *n > INFO_MAX) {
+        let why = format!("a discovery payload of {n} bytes: at most {INFO_MAX}");
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, why));
+    }
+    *INFO.lock().unwrap_or_else(|e| e.into_inner()) = info;
+    Ok(())
+}
+
 fn good_nonce(n: &str) -> bool {
     (1..=64).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
@@ -45,8 +85,11 @@ fn parse_probe(msg: &[u8]) -> Option<Option<&str>> {
 
 /// The answer to a probe; `addrs`: this machine's own IPv4 addresses, so a
 /// prober that heard it from two of them lists it once (aio's).
-fn reply(app: &Found, nonce: Option<&str>, addrs: &[Ipv4Addr]) -> Vec<u8> {
+fn reply(app: &Found, nonce: Option<&str>, addrs: &[Ipv4Addr], info: Option<&Value>) -> Vec<u8> {
     let mut v = json!({ "name": app.name, "port": app.port, "needsAuth": app.needs_auth, "tls": app.tls });
+    if let Some(i) = info {
+        v["info"] = i.clone();
+    }
     if !addrs.is_empty() {
         v["addrs"] = json!(addrs);
     }
@@ -59,8 +102,9 @@ fn reply(app: &Found, nonce: Option<&str>, addrs: &[Ipv4Addr]) -> Vec<u8> {
     format!("AIO1 {v}").into_bytes()
 }
 
-/// An answer: the app, its nonce, and the answering machine's addresses.
-type Heard = (Found, Option<String>, Vec<IpAddr>);
+/// An answer: the app, its nonce, the answering machine's addresses, and
+/// the app's payload.
+type Heard = (Found, Option<String>, Vec<IpAddr>, Option<Value>);
 
 fn parse_reply(msg: &[u8], host: IpAddr) -> Option<Heard> {
     let v: Value = serde_json::from_slice(msg.strip_prefix(b"AIO1 ")?).ok()?;
@@ -73,7 +117,7 @@ fn parse_reply(msg: &[u8], host: IpAddr) -> Option<Heard> {
         host: Some(host),
     };
     let addrs = v["addrs"].as_array().map_or(vec![], |a| a.iter().filter_map(|x| x.as_str()?.parse().ok()).collect());
-    Some((found, v["nonce"].as_str().map(str::to_string), addrs))
+    Some((found, v["nonce"].as_str().map(str::to_string), addrs, v.get("info").filter(|i| !i.is_null()).cloned()))
 }
 
 /// Where a probe goes (pure): the limited broadcast, and each IPv4
@@ -148,7 +192,35 @@ fn shared_socket(port: u16) -> std::io::Result<UdpSocket> {
 
 /// Answer probes on `port` with `apps`, until the socket fails.
 pub async fn respond(port: u16, apps: Vec<Found>) -> std::io::Result<()> {
-    let sock = shared_socket(port)?;
+    answer(shared_socket(port)?, apps).await
+}
+
+/// An app answering the LAN's probes ([`announce`]): dropped, it stops.
+pub struct Announce(tokio::task::JoinHandle<()>);
+
+impl Drop for Announce {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+/// Answer the LAN's probes with `app` (and the payload, [`set_info`]) for
+/// as long as the [`Announce`] is kept: for an app that serves nothing, so
+/// has no `[server] discover`. `app.port` is whatever the app listens on
+/// itself. An error when the discovery port ([`port`]) can't be shared.
+pub fn announce(app: Found) -> std::io::Result<Announce> {
+    let rt = crate::rt();
+    let _in = rt.enter();
+    let sock = shared_socket(port())?;
+    Ok(Announce(rt.spawn(async move {
+        if let Err(e) = answer(sock, vec![app]).await {
+            eprintln!("WARN  [aio] discovery: no longer announced: {e}");
+        }
+    })))
+}
+
+/// [`respond`] on a bound socket.
+async fn answer(sock: UdpSocket, apps: Vec<Found>) -> std::io::Result<()> {
     let own: Vec<Ipv4Addr> =
         crate::tls::interfaces().into_iter().map(|(a, _)| a).filter(|a| !a.is_loopback()).collect();
     let mut seen: HashMap<IpAddr, Vec<Instant>> = HashMap::new();
@@ -175,7 +247,8 @@ pub async fn respond(port: u16, apps: Vec<Found>) -> std::io::Result<()> {
                 break;
             }
             times.push(now);
-            _ = sock.send_to(&reply(app, nonce, &own), from).await;
+            let info = INFO.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            _ = sock.send_to(&reply(app, nonce, &own, info.as_ref()), from).await;
         }
     }
 }
@@ -184,6 +257,11 @@ pub async fn respond(port: u16, apps: Vec<Found>) -> std::io::Result<()> {
 /// this machine's addresses one host, and one machine heard from two of
 /// its addresses once). An error when no target took the probe.
 pub async fn probe(targets: &[SocketAddr], wait: Duration) -> std::io::Result<Vec<Found>> {
+    Ok(probe_info(targets, wait).await?.into_iter().map(|(f, _)| f).collect())
+}
+
+/// [`probe`], each app with its payload ([`set_info`]; `None`: it has none).
+pub async fn probe_info(targets: &[SocketAddr], wait: Duration) -> std::io::Result<Vec<(Found, Option<Value>)>> {
     let sock = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await?;
     sock.set_broadcast(true)?;
     let nonce = crate::uuid_v4().simple().to_string();
@@ -200,7 +278,7 @@ pub async fn probe(targets: &[SocketAddr], wait: Duration) -> std::io::Result<Ve
         return Err(std::io::Error::new(e.kind(), unsent(targets, e, std::env::consts::OS)));
     }
     let own: Vec<IpAddr> = crate::tls::local_addrs();
-    let mut found: Vec<(Found, Vec<IpAddr>)> = Vec::new();
+    let mut found: Vec<(Found, Vec<IpAddr>, Option<Value>)> = Vec::new();
     let mut buf = [0u8; 2048];
     let end = tokio::time::Instant::now() + wait;
     while let Ok(r) = tokio::time::timeout_at(end, sock.recv_from(&mut buf)).await {
@@ -209,21 +287,58 @@ pub async fn probe(targets: &[SocketAddr], wait: Duration) -> std::io::Result<Ve
             Err(e) if bounced(&e) => continue,
             Err(_) => break,
         };
-        let Some((f, echo, addrs)) = parse_reply(&buf[..n], from.ip()) else {
+        let Some((f, echo, addrs, info)) = parse_reply(&buf[..n], from.ip()) else {
             continue;
         };
         let here = |h: Option<IpAddr>| h.filter(|h| !own.contains(h));
-        let seen = found.iter().any(|(g, a)| {
+        let seen = found.iter().any(|(g, a, _)| {
             (g.port, &g.name) == (f.port, &f.name)
                 && (here(g.host) == here(f.host)
                     || g.host.zip(f.host).is_some_and(|(x, y)| one_machine((x, a), (y, &addrs))))
         });
         if echo.as_deref() == Some(&nonce) && !seen {
-            found.push((f, addrs));
+            found.push((f, addrs, info));
         }
     }
-    Ok(found.into_iter().map(|(f, _)| f).collect())
+    Ok(found.into_iter().map(|(f, _, info)| (f, info)).collect())
 }
+
+/// Who is on the LAN, kept current until dropped: every network is asked
+/// on `port` each `every`, and `on` hears the whole list whenever it
+/// changed (an app came, left, or changed its payload). An app that stops
+/// answering stays listed until `stale` after its last answer, so one lost
+/// datagram removes nobody: make `stale` a few `every`s. A probe that
+/// can't be sent counts as no answer.
+pub async fn browse(port: u16, every: Duration, stale: Duration, mut on: impl FnMut(&[(Found, Option<Value>)])) {
+    let mut seen = Vec::new();
+    loop {
+        let wait = WAIT.min(every);
+        let heard = probe_info(&targets(port, &crate::tls::interfaces()), wait).await.unwrap_or_default();
+        if kept(&mut seen, heard, Instant::now(), stale) {
+            on(&seen.iter().map(|(app, _)| app.clone()).collect::<Vec<_>>());
+        }
+        tokio::time::sleep(every.saturating_sub(wait)).await;
+    }
+}
+
+/// `seen` after a probe heard `heard` at `now`: each app (its host, port
+/// and name) with its last answer and when; one silent for `stale` gone.
+/// Whether the list changed (pure).
+fn kept(seen: &mut Vec<Listed>, heard: Vec<(Found, Option<Value>)>, now: Instant, stale: Duration) -> bool {
+    let before: Vec<_> = seen.iter().map(|(app, _)| app.clone()).collect();
+    for h in heard {
+        let same = |(f, _): &(Found, Option<Value>)| (f.host, f.port, &f.name) == (h.0.host, h.0.port, &h.0.name);
+        match seen.iter_mut().find(|(app, _)| same(app)) {
+            Some(s) => *s = (h, now),
+            None => seen.push((h, now)),
+        }
+    }
+    seen.retain(|(_, at)| now.duration_since(*at) < stale);
+    seen.iter().map(|(app, _)| app).ne(before.iter())
+}
+
+/// An app [`browse`] lists, and when it last answered.
+type Listed = ((Found, Option<Value>), Instant);
 
 /// Ask every network this machine is on ([`targets`]) on `port`, for `wait`.
 pub async fn probe_lan(port: u16, wait: Duration) -> std::io::Result<Vec<Found>> {
@@ -251,11 +366,13 @@ mod tests {
         };
         let host: IpAddr = "10.0.0.5".parse().unwrap();
         let own: Ipv4Addr = "10.0.0.5".parse().unwrap();
-        let (back, nonce, addrs) = parse_reply(&reply(&app, Some("n1"), &[own]), host).unwrap();
+        let (back, nonce, addrs, info) = parse_reply(&reply(&app, Some("n1"), &[own], None), host).unwrap();
         assert_eq!(back, Found { host: Some(host), ..app.clone() });
-        assert_eq!((nonce.as_deref(), addrs), (Some("n1"), vec![host]));
+        assert_eq!((nonce.as_deref(), addrs, info), (Some("n1"), vec![host], None));
+        let seats = json!({ "seats": 2 });
+        assert_eq!(parse_reply(&reply(&app, None, &[], Some(&seats)), host).unwrap().3, Some(seats));
         assert_eq!(
-            parse_reply(&reply(&app, None, &[]), host).unwrap().2,
+            parse_reply(&reply(&app, None, &[], None), host).unwrap().2,
             Vec::<IpAddr>::new(),
             "an aio before 1.0.21: no list"
         );
@@ -321,6 +438,48 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(100)).await;
         let found = probe(&[to], Duration::from_millis(300)).await.unwrap();
         assert_eq!(found.len(), 1, "{found:?}");
+    }
+
+    /// An app with no server announces itself with its own payload; a probe
+    /// reads it, as changed since; dropped, it answers no more.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_announced_app_answers_with_its_payload_until_dropped() {
+        let port = UdpSocket::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
+        let to = [SocketAddr::from((Ipv4Addr::LOCALHOST, port))];
+        let me = Found { name: "rts".into(), port: 4700, title: None, needs_auth: false, tls: false, host: None };
+        let here = Announce(tokio::spawn(async move { _ = answer(shared_socket(port).unwrap(), vec![me]).await }));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(set_info(Some(json!("x".repeat(INFO_MAX)))).is_err(), "too big for a datagram");
+        for seats in [2, 1] {
+            set_info(Some(json!({ "seats": seats }))).unwrap();
+            let found = probe_info(&to, Duration::from_millis(300)).await.unwrap();
+            let got: Vec<_> = found.iter().map(|(f, i)| (f.name.as_str(), f.port, i.clone())).collect();
+            assert_eq!(got, [("rts", 4700, Some(json!({ "seats": seats })))]);
+        }
+        set_info(None).unwrap();
+        assert_eq!(probe_info(&to, Duration::from_millis(300)).await.unwrap()[0].1, None);
+        drop(here);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(probe(&to, Duration::from_millis(200)).await.unwrap(), []);
+    }
+
+    /// A browsed list changes when an app comes, changes its payload or has
+    /// been silent for the stale time; one missed answer removes nobody.
+    #[test]
+    fn a_browsed_list_keeps_an_app_until_it_is_stale() {
+        let app = |name: &str, seats: u8| {
+            let f = Found { name: name.into(), port: 4700, title: None, needs_auth: false, tls: false, host: None };
+            (f, Some(json!({ "seats": seats })))
+        };
+        let (t0, stale, mut seen) = (Instant::now(), Duration::from_secs(6), vec![]);
+        let names = |seen: &Vec<Listed>| seen.iter().map(|((f, _), _)| f.name.clone()).collect::<Vec<_>>();
+        assert!(kept(&mut seen, vec![app("a", 2), app("b", 2)], t0, stale), "two came");
+        assert!(!kept(&mut seen, vec![app("a", 2), app("b", 2)], t0 + Duration::from_secs(2), stale), "the same");
+        assert!(kept(&mut seen, vec![app("a", 1)], t0 + Duration::from_secs(4), stale), "a's payload changed");
+        assert_eq!(names(&seen), ["a", "b"], "b missed one answer: still listed");
+        assert!(kept(&mut seen, vec![app("a", 1)], t0 + Duration::from_secs(8), stale), "b is stale");
+        assert_eq!(names(&seen), ["a"]);
+        assert!(kept(&mut seen, vec![], t0 + Duration::from_secs(20), stale) && seen.is_empty());
     }
 
     #[tokio::test]
