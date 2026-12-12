@@ -377,6 +377,14 @@ pub fn reset(
         _ = std::fs::remove_file(to);
         return Err(io::Error::new(io::ErrorKind::NotFound, e.to_string()));
     }
+    // The old aio app's calls past its last save, set aside too: the next
+    // boot would run them on the fresh store.
+    if cell.is_none() && dirs.port_of.is_some() {
+        let (journal, mark) = (crate::compat::data::journal_of(store), format!(".replaced-{}", crate::store::now_ms()));
+        for f in [with_suffix(&journal, ".base"), journal] {
+            set_aside(&f, &mark, None)?;
+        }
+    }
     // The good copy is of the data set aside: the next boot makes a new one.
     let whole = ["", "-wal", "-shm"].map(|ext| with_suffix(store, ext));
     for f in whole.iter().filter(|_| cell.is_none()).chain([&with_suffix(store, ".good")]) {

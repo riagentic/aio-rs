@@ -1464,6 +1464,17 @@ fn a_reset_moves_the_data_to_a_backup_that_restores() {
     aio::backup::restore("todo", &d.path().join("cell.aio-backup"), &store, &dirs).unwrap();
     drop(dirs);
     assert_eq!(Handle::<Todo>::open(&store).unwrap().state().items.len(), 1, "as before the first reset");
+    // A port: the old app's unsaved calls never run on the fresh store.
+    let mut dirs = aio::paths::AppDirs::at(&root, "todo").unwrap();
+    dirs.port_of = Some("todo".into());
+    let journal = root.join("data/journal");
+    std::fs::write(&journal, "{}\n").unwrap();
+    assert!(aio::backup::reset("todo", &store, None, &d.path().join("port.aio-backup"), &dirs).unwrap());
+    assert!(!journal.exists());
+    let aside = |e: std::io::Result<std::fs::DirEntry>| {
+        e.unwrap().file_name().to_string_lossy().starts_with("journal.replaced-")
+    };
+    assert!(root.join("data").read_dir().unwrap().any(aside), "kept, not deleted");
 }
 
 #[test]
