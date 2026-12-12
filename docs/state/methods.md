@@ -577,9 +577,8 @@ stay apart, chain the calls and make each step undoable:
 
 A logged call is run again only when the app was killed amid calls (else
 the boot starts from a snapshot of the state they left), and by time
-travel. One
-that no longer runs on the new code is set aside at boot, said in the
-log, and the cell goes on without what it did; a `shared` cell is
+travel. One that no longer runs on the new code is set aside at boot, said
+in the log, and the cell goes on without what it did; a `shared` cell is
 quarantined instead
 ([persistence](../persistence/README.md#how-the-store-works)). To lose
 nothing:

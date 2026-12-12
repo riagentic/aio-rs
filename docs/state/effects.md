@@ -131,6 +131,9 @@ other.
   reported, its later steps never run, and its caller is told. `#[long]`
   lifts the ceiling for a method that legitimately waits (a long download);
   `#[long("2m")]` sets that method's own.
+- Each await splits the method into parts, logged as `scan.1`, `scan.2`:
+  once it has run in a release, keep the number and order of its awaits
+  ([changing a method](methods.md#changing-a-method-that-has-run)).
 
 ## What happens to an effect
 
