@@ -31,6 +31,18 @@ pub const GAINS: &[(&str, &[&str])] = &[
             "own service files (systemd, launchd, a Windows service): `ax build` writes them for a server",
         ],
     ),
+    (
+        "0.7.0",
+        &[
+            "a page script that focuses, scrolls or selects text: `aio::ui::window::focus`, `aio::ui::window::set_scroll`, `aio::ui::window::set_selection`",
+            "a saved cell field set many times a second (a meter, streamed text): `aio::ui::LiveValue`",
+            "an own `rusqlite` dependency: `aio::rusqlite`, the one aio-rs stores with",
+            "own date arithmetic (a local day, the next midnight, RFC 3339): `aio::date`",
+            "an own message catalog or plural rules: `aio::i18n`, `aio::tr!`",
+            "own code that starts the app at login: `aio_shell::desktop::start_at_login(on, hidden)`",
+            "a store deleted by hand to start over: `ax reset <app> [--cell <id>]`, which keeps a backup",
+        ],
+    ),
 ];
 
 /// [`GAINS`] of the releases after `from`, up to `to` (None: every newer one). Pure.

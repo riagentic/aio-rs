@@ -129,6 +129,7 @@ the brief for coding agents and `ax docs <words>` finds a section of this guide 
 - [aio wire formats](docs/migration/wire.md): protocol v3, pairing, discovery, peers.
 - [aio-rs 0.4 to 0.5](docs/migration/0.4-to-0.5.md): every breaking change, before and after.
 - [aio-rs 0.5 to 0.6](docs/migration/0.5-to-0.6.md): every breaking change, and what `ax pin` rewrites.
+- [aio-rs 0.6 to 0.7](docs/migration/0.6-to-0.7.md): every breaking change, and what acts differently.
 
 ## Help
 

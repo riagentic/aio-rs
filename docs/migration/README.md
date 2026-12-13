@@ -32,6 +32,7 @@ and is many times slower than the aio app it replaces.
 10. [0.3 → 0.4](#10-03--04)
 11. [0.4 → 0.5](0.4-to-0.5.md): its own page
 12. [0.5 → 0.6](0.5-to-0.6.md): its own page; `ax pin` rewrites what is mechanical
+13. [0.6 → 0.7](0.6-to-0.7.md): its own page
 
 ## 1. Project and boot
 

@@ -1880,7 +1880,8 @@ fn every_gain_names_what_this_aio_rs_has() {
     }
     assert!(seen >= 8, "{seen}");
     assert_eq!(builtin::gains("0.5.0", Some("v0.6.6")).iter().filter(|(v, _)| *v == "0.6.0").count(), 6);
-    assert_eq!(builtin::gains("0.6.0", None), [], "nothing newer yet");
+    assert!(builtin::gains("0.6.6", None).iter().all(|(v, _)| *v == "0.7.0"));
+    assert_eq!(builtin::gains("0.7.0", None), [], "nothing newer yet");
     assert_eq!(builtin::gains("0.1.0", Some("0.2.0")).len(), 3);
 }
 

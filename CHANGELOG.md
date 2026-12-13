@@ -42,6 +42,10 @@ version may break things.
   or `TestUi`, and on Linux the child processes its thread started.
   `AIO_TEST_LEAKS=fail` fails such a test.
 - `ax test` names the test targets that failed in its last line.
+- docs: [0.6 to 0.7](docs/migration/0.6-to-0.7.md): what breaks, what acts
+  differently, what an app may drop. `ax pin` to 0.7.0 prints the last as
+  `now built in`, and adds `Window`'s new fields to a literal that names
+  every field.
 - docs: a stream into an island, an island's state and methods, wasm and
   binary assets fetched from the app's own origin
   ([islands](docs/ui/islands.md)); a second device in one test, reading

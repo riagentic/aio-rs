@@ -229,6 +229,37 @@ pub const RELEASES: &[Release] = &[
             },
         ],
     },
+    Release {
+        version: "0.7.0",
+        page: "0.6-to-0.7",
+        breaks: &[
+            Break {
+                item: "aio_shell::Window",
+                fix: Fix::Field("min_width", "0"),
+                note: "`Window` has `min_width`: a literal naming every field adds `min_width: 0`",
+            },
+            Break {
+                item: "aio_shell::Window",
+                fix: Fix::Field("min_height", "0"),
+                note: "`Window` has `min_height`: a literal naming every field adds `min_height: 0`",
+            },
+            Break {
+                item: "aio_shell::Window",
+                fix: Fix::Field("no_zoom", "false"),
+                note: "`Window` has `no_zoom`: a literal naming every field adds `no_zoom: false`",
+            },
+            Break {
+                item: "aio_shell::Window",
+                fix: Fix::Field("no_context_menu", "false"),
+                note: "`Window` has `no_context_menu`: a literal naming every field adds `no_context_menu: false`",
+            },
+            Break {
+                item: "aio_shell::Window",
+                fix: Fix::Field("switches", "&[]"),
+                note: "`Window` has `switches`: a literal naming every field adds `switches: &[]`",
+            },
+        ],
+    },
 ];
 
 /// A release's migration page, on the web.
@@ -1631,6 +1662,17 @@ mod tests {
         r.text
     }
 
+    /// A full literal takes every field the release added, in its own
+    /// layout; one with a rest, a pattern and a type stay.
+    #[test]
+    fn a_window_literal_takes_each_new_field() {
+        let was = "use aio_shell::Window;\nfn f() -> Window {\n    let _ = Window { title: \"a\", ..Window::of(&c) };\n    Window {\n        title: \"a\",\n        devtools: false,\n    }\n}\n";
+        let r = rewrite(was, &between("0.6.6", Some("v0.7.0"))).unwrap();
+        let new = "        min_width: 0,\n        min_height: 0,\n        no_zoom: false,\n        no_context_menu: false,\n        switches: &[],\n";
+        assert_eq!(r.text, was.replace("devtools: false,\n", &format!("devtools: false,\n{new}")));
+        assert_eq!(rewrite(&r.text, &between("0.6.6", None)).unwrap().text, r.text, "a second run changes nothing");
+    }
+
     const TODO: &str = "https://github.com/riagentic/aio-rs/blob/main/docs/migration/0.5-to-0.6.md";
 
     /// The newest release's rows name this aio-rs's API as it is: a moved
@@ -1660,7 +1702,7 @@ mod tests {
         for l in lists {
             api.extend(crate::pin::api_items(l));
         }
-        let pages = [("0.5-to-0.6", include_str!("../../../docs/migration/0.5-to-0.6.md"))];
+        let pages = [("0.6-to-0.7", include_str!("../../../docs/migration/0.6-to-0.7.md"))];
         let last = RELEASES.last().unwrap();
         assert!(pages.iter().any(|(p, text)| *p == last.page && !text.is_empty()), "{}: no page", last.page);
         for b in last.breaks {
