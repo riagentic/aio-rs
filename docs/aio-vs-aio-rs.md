@@ -186,7 +186,7 @@ of lag. Key to paint: [below](#key-to-paint), by two clocks.
   the page fetches when they first show; aio's `lazy` defers evaluating
   a module of its one bundle ([islands](ui/islands.md#lazy-views-lazy)).
 - **Smaller first steps on an existing machine.** One native binary per
-  app (5.0 MB for the template), the window runtime shared by every app.
+  app (5.3 MB for the template), the window runtime shared by every app.
 
 ### Key to paint
 
@@ -665,7 +665,7 @@ row is missing; what aio still has is [above](#what-aio-has-that-aio-rs-doesnt).
 | Feature | aio | aio-rs | Status |
 |---|---|---|---|
 | Desktop | electron | Linux, Windows, macOS on a shared runtime | ✅ |
-| Web, PWA | `web` | `ax build --web`; the template's first visit 121.1 KB gzipped, aio's 127.1 KB (`scripts/dx-metrics` holds it under aio's) | ✅ |
+| Web, PWA | `web` | `ax build --web`; the template's first visit 123.3 KB gzipped, aio's 127.1 KB (`scripts/dx-metrics` holds it under aio's) | ✅ |
 | Android | `android`: APKs, an `.aab` for Play from a signed release, API 36 | APKs (3 CPUs, universal optional, debug), built on Linux, macOS, Windows; a port installs over aio's APK, its state with it; the Play bundle (`--aab`, every CPU, API 36), checked as Play checks it before the upload (aio's is not: target API, not debuggable, an RSA upload key, every CPU), an RSA upload key made when none is named; `scripts/android-gate` installs it on an emulator as Play would ([Google Play](build/targets.md#google-play)) | ➕ |
 | Service, CLI | `server`, `cli` | `mode = "server"`, `cli` | ✅ |
 | Server with its page | `server-app`: an exposed server with its page, one binary, a systemd unit; its smoke asks for health, `/`, the bundle and its assets | `mode = "client-server"`, `ui = "browser"`, built as `cli`: one binary, its wasm page built in (or each tab drawn by the server, `aio_shell::web::tabs`), supervisor files for systemd, launchd and Windows' service manager, user and system; supervised it serves with no window; `--smoke` asks for health, `/`, every file the page names and the `.wasm` its scripts name ([targets](build/targets.md#a-server-with-its-own-page-aios-server-app)) | ➕ |

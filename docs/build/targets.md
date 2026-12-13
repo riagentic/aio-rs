@@ -780,7 +780,7 @@ pub fn web() {
 - What the page fetches is made small: the kit's stylesheet and air's
   interpreter are built into the wasm without comments or needless
   spaces, and wasm-bindgen's script and the page's own lose theirs (lines
-  stay lines; the template's first visit: 121.1 KB gzipped, drawn the
+  stay lines; the template's first visit: 123.3 KB gzipped, drawn the
   same). Formatting a float
   (`format!("{x}")` of an `f64`) adds ~10 KB of wasm: print integers
   where you can.
