@@ -20,6 +20,10 @@ version may break things.
   its binary is a hair over the 7 MB a server had as its size budget. A
   server's default is 8 MB now (12 on Windows); `[build] budget_mb` sets
   an app's own.
+### Fixed
+- Windows: `ax dev` built the app again, where it patches the running one,
+  when an editor saved a file by renaming a new copy over it: the folder's
+  own event was taken for an edit.
 
 ## [0.7.0] - 2026-12-13
 

@@ -253,6 +253,15 @@ fn health(s: std::sync::Weak<Shared>, w: std::sync::Weak<Mutex<Option<notify::Re
     }
 }
 
+/// Is `kind`, said of a folder, only that an entry in it changed (pure)?
+/// Windows says so beside the entry's own event: the folder is no edit of
+/// its own (taken for one, `ax dev` built the app again where it patches
+/// it). A folder made, moved or removed is a change: what it holds isn't said.
+fn only_touched(kind: &notify::EventKind) -> bool {
+    use notify::event::ModifyKind;
+    matches!(kind, notify::EventKind::Modify(k) if !matches!(k, ModifyKind::Name(_)))
+}
+
 fn make(s: &Arc<Shared>) -> Result<notify::RecommendedWatcher, String> {
     let on = s.clone();
     // Roots not there yet (an `assets` folder made later): heard by their
@@ -285,6 +294,7 @@ fn make(s: &Arc<Shared>) -> Result<notify::RecommendedWatcher, String> {
             .paths
             .into_iter()
             .filter(|p| Some(p) != on.sentinel.as_ref())
+            .filter(|p| !(only_touched(&e.kind) && p.is_dir()))
             // Judged inside its root: the app may itself sit in some `target` folder.
             .filter(|p| match on.roots.iter().find_map(|r| p.strip_prefix(r).ok()) {
                 Some(rel) => crate::dev::relevant(rel),
@@ -325,6 +335,20 @@ fn make(s: &Arc<Shared>) -> Result<notify::RecommendedWatcher, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_whose_entry_changed_is_no_change_but_one_made_or_moved_is() {
+        use notify::EventKind;
+        use notify::event::{CreateKind, ModifyKind, RemoveKind, RenameMode};
+        assert!(only_touched(&EventKind::Modify(ModifyKind::Any)), "Windows, of `src` as a file in it is replaced");
+        for whole in [
+            EventKind::Create(CreateKind::Any),
+            EventKind::Modify(ModifyKind::Name(RenameMode::To)),
+            EventKind::Remove(RemoveKind::Any),
+        ] {
+            assert!(!only_touched(&whole), "{whole:?}");
+        }
+    }
 
     #[test]
     fn a_burst_waits_100_ms_of_quiet_and_500_ms_at_most() {
