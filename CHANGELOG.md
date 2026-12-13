@@ -5,6 +5,15 @@ All notable changes to aio-rs are written here. The format follows
 follow [Semantic Versioning](https://semver.org/): before 1.0.0 a minor
 version may break things.
 
+## [Unreleased]
+
+### Fixed
+
+- `ax release` of a new server app with `[updates]` was refused on Linux:
+  its binary is a hair over the 7 MB a server had as its size budget. A
+  server's default is 8 MB now (12 on Windows); `[build] budget_mb` sets
+  an app's own.
+
 ## [0.7.0] - 2026-12-13
 
 An app starts on the data an older build saved, whatever changed in its

@@ -137,7 +137,7 @@ strict = false
 |---|---|---|
 | `targets` | `["desktop"]` (`["cli"]` for a server or CLI) | kinds, or `{ name, kind, bin }`: a label, its kind (else the name), the workspace binary it builds (else the app) |
 | `platforms` | this machine | each desktop and `cli` target for each of `linux`, `linux-arm64`, `windows`, `windows-arm64`, `macos`, `macos-arm64`, `host` |
-| `budget_mb` | 10 (a server: 6) | the release binary's size budget; a build above it fails and names the crates that take the space |
+| `budget_mb` | 10 (a server: 8; each half again on Windows) | the release binary's size budget; a build above it fails and names the crates that take the space |
 | `smoke` | false | every build then starts each bundle it can (as `--smoke`) |
 | `runtime` | `shared` | `shared`: one Electron per machine, fetched at the first start; `bundled`: inside the package, for offline machines |
 | `chromium_extras` | `keep` | a bundled runtime's software Vulkan and DirectX shader compilers; `strip` drops them (smaller, draws worse where no GPU driver works) |

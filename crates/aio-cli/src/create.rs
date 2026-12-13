@@ -152,7 +152,7 @@ fn main() -> std::io::Result<std::process::ExitCode> {
 
 /// The build's own settings: the bundled SQLite without the extensions aio
 /// never uses (full-text search, R-tree, extension loading…), 330 KB off
-/// each binary, so a server fits its 7 MB budget.
+/// each binary, so a server fits its 8 MB budget.
 pub(crate) const CARGO_CONFIG: &str = "# Cargo's settings for this app's builds.
 # This machine's own, never committed: ax writes local.toml so plain cargo
 # builds in ax's shared build folder (one copy, no ./target). `cargo clean`

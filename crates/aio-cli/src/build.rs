@@ -220,10 +220,10 @@ pub fn uninstall_sh(app: &App, menu: bool) -> String {
 /// A desktop app's budget in MB: core + `kit`, the shared runtime not
 /// counted (an app with heavy batteries declares its own: `[build] budget_mb`).
 pub const BUDGET_MB: u64 = 10;
-/// A server's (no window, no `kit`): the service template measured 6.03 MB
-/// on Linux (2026-11-02), plus the size gate's 5% headroom (scripts/dx-metrics
-/// `STEADY`), 6.33 MB, to the next whole MB.
-pub const SERVER_BUDGET_MB: u64 = 7;
+/// A server's (no window, no `kit`): the service template with `[updates]`
+/// measures 7.01 MB on Linux (2026-12-13, scripts/update-proof), plus the
+/// size gate's 5% headroom (scripts/dx-metrics `STEADY`), to the next whole MB.
+pub const SERVER_BUDGET_MB: u64 = 8;
 
 /// The budget `cfg` builds within for `os`: its own, else its mode's, half
 /// again on Windows, whose build of the same code is about a third bigger
@@ -1949,11 +1949,11 @@ mod tests {
             |t: &str| aio::config::Config::parse(&format!("[app]\nid = \"relay\"\nname = \"Relay\"\n{t}")).unwrap();
         assert_eq!(budget_of(&toml(""), "linux"), BUDGET_MB as f64);
         let server = "mode = \"server\"\n[server]\nlisten = \"127.0.0.1:8080\"\n";
-        assert_eq!(budget_of(&toml(server), "macos"), SERVER_BUDGET_MB as f64, "a server: 7 MB");
-        assert_eq!(budget_of(&toml(server), "windows"), 10.0, "half again on Windows");
+        assert_eq!(budget_of(&toml(server), "macos"), SERVER_BUDGET_MB as f64, "a server: 8 MB");
+        assert_eq!(budget_of(&toml(server), "windows"), 12.0, "half again on Windows");
         assert_eq!(budget_of(&toml(""), "windows"), 15.0);
-        let own = toml(&format!("{server}[build]\nbudget_mb = 8\n"));
-        assert_eq!((budget_of(&own, "linux"), budget_of(&own, "windows")), (8.0, 8.0), "unless it says");
+        let own = toml(&format!("{server}[build]\nbudget_mb = 9\n"));
+        assert_eq!((budget_of(&own, "linux"), budget_of(&own, "windows")), (9.0, 9.0), "unless it says");
         assert_eq!(budget_of(&toml("[build]\nbudget_mb = \"14.5MB\"\n"), "linux"), 14.5);
     }
 
