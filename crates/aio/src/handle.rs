@@ -947,8 +947,7 @@ impl Raw {
     /// A tripped cell takes calls again `wait` after its trip, unless it was
     /// enabled or disabled meanwhile.
     fn back_after(&self, wait: Duration) {
-        let (me, by, at) =
-            (Arc::downgrade(&self.inner), By::System, self.inner.switched.load(Ordering::SeqCst));
+        let (me, by, at) = (Arc::downgrade(&self.inner), By::System, self.inner.switched.load(Ordering::SeqCst));
         let rt = tokio::runtime::Handle::try_current().unwrap_or_else(|_| crate::rt().handle().clone());
         rt.spawn(crate::task(async move {
             tokio::time::sleep(wait).await;

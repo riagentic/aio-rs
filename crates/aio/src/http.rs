@@ -2115,14 +2115,8 @@ mod tests {
         let past = std::time::UNIX_EPOCH - std::time::Duration::from_secs(1);
         let far = std::time::UNIX_EPOCH + std::time::Duration::from_secs(253_402_300_800);
         let expires = |e| CookieOpts { expires: Some(e), ..Default::default() };
-        assert_eq!(
-            set_cookie("s", "v", &expires(past)).unwrap(),
-            "s=v; Expires=Thu, 01 Jan 1970 00:00:00 GMT"
-        );
-        assert_eq!(
-            set_cookie("s", "v", &expires(far)).unwrap(),
-            "s=v; Expires=Fri, 31 Dec 9999 23:59:59 GMT"
-        );
+        assert_eq!(set_cookie("s", "v", &expires(past)).unwrap(), "s=v; Expires=Thu, 01 Jan 1970 00:00:00 GMT");
+        assert_eq!(set_cookie("s", "v", &expires(far)).unwrap(), "s=v; Expires=Fri, 31 Dec 9999 23:59:59 GMT");
         for bad in ["sid; Path=/", "a=b", "sid\nSet-Cookie: x=y", "s id", "", "é"] {
             assert_eq!(set_cookie(bad, "v", &CookieOpts::default()), None, "{bad:?}");
         }

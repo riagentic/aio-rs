@@ -883,7 +883,6 @@ mod tests {
         assert!(!n("ab.c", "a", "b.c"));
     }
 
-
     /// best it reads, and every line after it too: the copier never stops
     /// (stopped, its pipe closes and the next write to stderr panics).
     #[test]

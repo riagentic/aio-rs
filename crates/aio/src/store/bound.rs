@@ -87,7 +87,10 @@ pub(super) fn thin_aside(path: &Path) {
     for of in of.chunk_by(|a, b| a.0 == b.0) {
         for (_, _, old) in of.iter().skip(ASIDE_KEEP) {
             if std::fs::remove_file(old).is_ok() {
-                eprintln!("INFO  [aio] storage: removed {} ({ASIDE_KEEP} newer copies like it are kept)", old.display());
+                eprintln!(
+                    "INFO  [aio] storage: removed {} ({ASIDE_KEEP} newer copies like it are kept)",
+                    old.display()
+                );
             }
             for ext in ["-wal", "-shm"] {
                 let mut f = old.as_os_str().to_owned();

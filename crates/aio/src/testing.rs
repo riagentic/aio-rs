@@ -305,7 +305,8 @@ impl SavedShape {
     /// Fail on what is gone ([`shape_drift`]); else keep the file up to date.
     #[track_caller]
     pub fn check(self) {
-        let old: Value = std::fs::read_to_string(&self.file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        let old: Value =
+            std::fs::read_to_string(&self.file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         let drift: Vec<String> = self
             .now
             .iter()

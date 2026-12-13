@@ -333,9 +333,7 @@ mod tests {
 
     #[test]
     fn updates_need_https_and_built_in_keys() {
-        let c = |u: &str| {
-            Config::parse(&format!("[app]\nid = \"todo\"\n[updates]\n{u}"))
-        };
+        let c = |u: &str| Config::parse(&format!("[app]\nid = \"todo\"\n[updates]\n{u}"));
         assert_eq!(c("").unwrap().updates, Updates::default());
         assert!(c("url = \"https://x.example/todo\"").unwrap_err().contains("needs keys"));
         // A key no release can be checked with builds an app that never updates: refused at the build.
@@ -363,9 +361,8 @@ mod tests {
         assert_eq!(git.unwrap().updates.channel, "main");
         assert!(c("url = \"git+https://git.example/todo\"\nkeys = [\"ed25519:k\"]").unwrap_err().contains("keys: key"));
         assert!(c(&format!("url = \"git+http://git.example/todo\"\n{keys}")).unwrap_err().contains("git+https://"));
-        let only = |url: &str| {
-            Config::parse(&format!("[app]\nid = \"todo\"\n[updates]\nurl = \"{url}\"\nkeys = [\"{key}\"]"))
-        };
+        let only =
+            |url: &str| Config::parse(&format!("[app]\nid = \"todo\"\n[updates]\nurl = \"{url}\"\nkeys = [\"{key}\"]"));
         assert!(only("git+ssh://git@git.example:2222/me/todo").is_ok(), "its host needs no network entry");
         assert!(only("git+file:///srv/todo.git").is_ok() && only("file:///mnt/releases/todo").is_ok());
         assert!(only("file:releases").unwrap_err().contains("file:///"), "a relative path is refused");
@@ -406,10 +403,7 @@ mod tests {
         let c = Config::parse("[app]\nid = \"t\"\n[memory]\nhigh = 70\nclear = 60").unwrap();
         assert_eq!(c.memory, Memory { high: 70, clear: 60, ..Memory::default() });
         assert!(Config::parse("[app]\nid = \"t\"\n[memory]\nhihg = 70").is_err(), "a typo is an error");
-        let f = |t: &str| {
-            Config::parse(&format!("[app]\nid = \"t\"\n[feedback]\n{t}"))
-                .map(|c| c.feedback)
-        };
+        let f = |t: &str| Config::parse(&format!("[app]\nid = \"t\"\n[feedback]\n{t}")).map(|c| c.feedback);
         assert_eq!(f("").unwrap(), Feedback::default());
         let set = f("url = \"https://r.example/in\"\ntimeout = \"5s\"\nkeep = 7\nauto = false\nargs = true").unwrap();
         assert_eq!(
@@ -485,10 +479,7 @@ mod tests {
         // Naming where is the consent: no `network` entry beside it.
         let implied = |v: &str| app(v).unwrap().implied_network();
         assert_eq!(implied("google"), [("spellcheck", "*.gvt1.com".to_string())]);
-        assert_eq!(
-            implied("https://dl.example.org/dictionaries/"),
-            [("spellcheck", "dl.example.org".to_string())]
-        );
+        assert_eq!(implied("https://dl.example.org/dictionaries/"), [("spellcheck", "dl.example.org".to_string())]);
         assert_eq!(implied("http://127.0.0.1:8080/d/"), [], "this machine, for tests");
         for bad in
             ["", "on", "Google", "https://dl.example.org/d", "http://dl.example.org/d/", "file:///d/", "https:///"]
@@ -616,7 +607,8 @@ mod tests {
             assert!(e.contains("[dev] watch"), "{d}: {e}");
         }
         let dev = |t: &str| Config::parse(&format!("[app]\nid = \"t\"\n[dev]\n{t}"));
-        let c = dev("on_save = { \"web/data\" = \"node tools/live.js\" }\nassets = { \"/live\" = \"web/live\" }").unwrap();
+        let c =
+            dev("on_save = { \"web/data\" = \"node tools/live.js\" }\nassets = { \"/live\" = \"web/live\" }").unwrap();
         assert_eq!(c.dev.on_save["web/data"].0, ["node", "tools/live.js"]);
         assert_eq!(c.dev.assets["/live"], std::path::Path::new("web/live"));
         for (bad, why) in [
@@ -763,7 +755,8 @@ mod tests {
         let c = |s: &str| Config::parse(&format!("[app]\nid = \"t\"\n{s}"));
         let keys = "keys = [\"ed25519:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"]";
         let up = |url: &str| c(&format!("[updates]\nurl = \"{url}\"\n{keys}")).unwrap();
-        let implied = |url: &str| up(url).implied_network().into_iter().map(|(u, h)| format!("{u} {h}")).collect::<Vec<_>>();
+        let implied =
+            |url: &str| up(url).implied_network().into_iter().map(|(u, h)| format!("{u} {h}")).collect::<Vec<_>>();
         let none: Vec<String> = vec![];
         assert_eq!(implied("https://dl.example.org/t"), ["updates dl.example.org"]);
         assert_eq!(implied("https://dl.example.org:8443/t"), ["updates dl.example.org:8443"], "its port alone");

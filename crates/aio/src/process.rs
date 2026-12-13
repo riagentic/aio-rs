@@ -459,7 +459,9 @@ mod dog {
         static DOG: OnceLock<Option<Mutex<ChildStdin>>> = OnceLock::new();
         let dog = DOG.get_or_init(|| {
             start()
-                .map_err(|e| eprintln!("WARN  [aio] no watchdog for the programs the app runs: {e}; a crash leaves them running"))
+                .map_err(|e| {
+                    eprintln!("WARN  [aio] no watchdog for the programs the app runs: {e}; a crash leaves them running")
+                })
                 .ok()
                 .map(Mutex::new)
         });

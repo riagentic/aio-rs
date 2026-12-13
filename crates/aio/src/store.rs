@@ -895,8 +895,7 @@ pub(crate) fn declare(
         }
         if let Some(cols) = cols {
             let cols = cols.sql().map_err(|e| Error(format!("{cell}.{field}: table {table}: {e}")))?;
-            crate::compat::data::declare(db, table, &cols, keep)
-                .map_err(|e| Error(format!("{cell}.{field}: {e}")))?;
+            crate::compat::data::declare(db, table, &cols, keep).map_err(|e| Error(format!("{cell}.{field}: {e}")))?;
         }
     }
     Ok(())
@@ -1085,7 +1084,8 @@ impl Odd {
         let (_, _, why) = self.parked.first()?;
         let mut by: std::collections::BTreeMap<&str, usize> = Default::default();
         self.parked.iter().for_each(|(_, m, _)| *by.entry(m).or_default() += 1);
-        let which: Vec<String> = by.iter().map(|(m, n)| if *n > 1 { format!("{m} x{n}") } else { m.to_string() }).collect();
+        let which: Vec<String> =
+            by.iter().map(|(m, n)| if *n > 1 { format!("{m} x{n}") } else { m.to_string() }).collect();
         Some(format!(
             "{id}: {} logged call(s) no longer apply to this build ({}): {why}. They are set aside (kept in the log as `{PARKED}<method>`: ax events) and the cell goes on without what they did",
             self.parked.len(),
@@ -1095,7 +1095,8 @@ impl Odd {
 
     /// What this boot says once, if anything: later boots find it written.
     fn news(&self, id: &str) -> Option<String> {
-        let new: Vec<String> = self.carried.iter().map(|(p, _)| p.join(".")).filter(|p| !self.said.contains(p)).collect();
+        let new: Vec<String> =
+            self.carried.iter().map(|(p, _)| p.join(".")).filter(|p| !self.said.contains(p)).collect();
         let mut out = vec![];
         if !self.filled.is_empty() {
             out.push(format!("new fields take their declared default ({})", self.filled.join(", ")));
@@ -1145,8 +1146,7 @@ fn ways_on(k: &Kind, v: u32, why: &dyn fmt::Display) -> String {
         }
         false => "",
     };
-    format!(
-        "{missing}\n{migrate}{}", start_over(k))
+    format!("{missing}\n{migrate}{}", start_over(k))
 }
 
 /// The way on for data nothing reads: the cell started over (pure).
@@ -1256,8 +1256,8 @@ fn fit(k: &Kind, old: &Value) -> serde_json::Result<(St, Vec<String>)> {
 /// boot keeps and says of it ([`Odd`]). Only data whose types clash with
 /// the build's is refused, with the ways on ([`ways_on`]).
 fn decode_odd(k: &Kind, text: &str, v: u32) -> Result<(St, Odd), Error> {
-    let mut old: Value = serde_json::from_str(text)
-        .map_err(|e| Error(format!("{}: corrupt snapshot: {e}{}", k.id, start_over(k))))?;
+    let mut old: Value =
+        serde_json::from_str(text).map_err(|e| Error(format!("{}: corrupt snapshot: {e}{}", k.id, start_over(k))))?;
     // The fields a build carried for another ([`DOWNGRADED`]): said already.
     let said = old.as_object_mut().and_then(|m| m.remove(DOWNGRADED));
     let said = said.and_then(|s| serde_json::from_value(s).ok()).unwrap_or_default();
@@ -2234,26 +2234,32 @@ impl Core {
         let shared = k.shared;
         #[cfg(not(server))]
         let shared = false;
-        let (skipped, quarantined) =
-            match replay(&c, &mut st, (from, last), true, downgrading, (!shared).then_some(&mut found)) {
-                Ok(skipped) => (skipped, None),
-                Err(e) if QUARANTINE.load(std::sync::atomic::Ordering::Relaxed) => {
-                    eprintln!(
-                        "ERROR [aio] {}: QUARANTINED: {e}. It runs at its last snapshot (event {from}) and refuses calls; its \
+        let (skipped, quarantined) = match replay(
+            &c,
+            &mut st,
+            (from, last),
+            true,
+            downgrading,
+            (!shared).then_some(&mut found),
+        ) {
+            Ok(skipped) => (skipped, None),
+            Err(e) if QUARANTINE.load(std::sync::atomic::Ordering::Relaxed) => {
+                eprintln!(
+                    "ERROR [aio] {}: QUARANTINED: {e}. It runs at its last snapshot (event {from}) and refuses calls; its \
                          log and snapshot are kept as they are for a fixed build: fix the method or the version, and start again",
-                        k.id
-                    );
-                    crate::report::problem("quarantined", &format!("{}: {e}", k.id));
-                    st = at_snapshot;
-                    (0, Some(e.0))
-                }
-                Err(e) => {
-                    return Err(Error(format!(
-                        "{e}\n  to keep the call: start the build that wrote it once and stop it (its stop snapshots the state), then this one{}",
-                        start_over(k)
-                    )));
-                }
-            };
+                    k.id
+                );
+                crate::report::problem("quarantined", &format!("{}: {e}", k.id));
+                st = at_snapshot;
+                (0, Some(e.0))
+            }
+            Err(e) => {
+                return Err(Error(format!(
+                    "{e}\n  to keep the call: start the build that wrote it once and stop it (its stop snapshots the state), then this one{}",
+                    start_over(k)
+                )));
+            }
+        };
         // The columns of its tables the build no longer declares, whoever
         // wrote them last.
         odd.columns.extend(found.columns);
@@ -4260,10 +4266,7 @@ mod tests {
     fn a_panic_is_said_with_the_state_it_ran_on_masked_and_bounded() {
         let mut c = Cursor { rows: vec!["a link with token=0123456789abcdef".into()], at: 3 };
         let said = panicked("add", "boom", &c);
-        assert!(
-            said.starts_with("ERROR [aio] cursor.add panicked: boom\n  the state it ran on: {"),
-            "{said}"
-        );
+        assert!(said.starts_with("ERROR [aio] cursor.add panicked: boom\n  the state it ran on: {"), "{said}");
         assert!(said.contains("\"at\":3") && !said.contains("0123456789"), "masked: {said}");
         c.rows = vec!["x".repeat(5000)];
         assert!(panicked("add", "boom", &c).ends_with("…"), "bounded");

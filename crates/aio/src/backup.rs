@@ -359,13 +359,7 @@ pub fn restore(id: &str, file: &Path, store: &Path, _dirs: &crate::paths::AppDir
 /// backed up to `to` first ([`backup`]; [`restore`] puts it back), so the
 /// data is moved aside, never deleted. The app must not run (`dirs` is its
 /// instance lock). `false`: there was no store.
-pub fn reset(
-    id: &str,
-    store: &Path,
-    cell: Option<&str>,
-    to: &Path,
-    dirs: &crate::paths::AppDirs,
-) -> io::Result<bool> {
+pub fn reset(id: &str, store: &Path, cell: Option<&str>, to: &Path, dirs: &crate::paths::AppDirs) -> io::Result<bool> {
     if !store.exists() {
         return Ok(false);
     }

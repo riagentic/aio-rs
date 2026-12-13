@@ -344,7 +344,10 @@ fn private_folder(d: &std::path::Path) -> io::Result<()> {
             GetNamedSecurityInfoW(wide.as_ptr(), SE_FILE_OBJECT, info, &mut owner, null(), null(), null(), &mut psd);
         if got != 0 {
             let e = io::Error::from_raw_os_error(got as i32);
-            return Err(io::Error::new(e.kind(), format!("{}: its owner and access list can't be read: {e}", d.display())));
+            return Err(io::Error::new(
+                e.kind(),
+                format!("{}: its owner and access list can't be read: {e}", d.display()),
+            ));
         }
         let read = (crate::ipc::win::sid_text(owner), crate::ipc::win::dacl_text(psd));
         LocalFree(psd);
@@ -1583,7 +1586,10 @@ mod tests {
         ] {
             assert!(!private_enough(&open, me, me), "{open}");
             let why = untightened(r"C:\h", &open, me, me, denied).unwrap();
-            assert!(why.starts_with(r"C:\h can't be made private (Windows error 5)") && why.contains("icacls"), "{why}");
+            assert!(
+                why.starts_with(r"C:\h can't be made private (Windows error 5)") && why.contains("icacls"),
+                "{why}"
+            );
             // Set after all: used.
             assert_eq!(untightened(r"C:\h", &open, me, me, 0), None);
         }
@@ -1786,7 +1792,10 @@ mod tests {
         // their own folder in it (the first one's `aio-rt` shut the next out).
         let tmp = p("/tmp");
         assert_eq!(socket_dir(tmp, "notes", 0xab, Some(1000), false), p("/tmp/aio-rt-1000/notes-000000ab"));
-        assert_ne!(socket_dir(tmp, "notes", 0xab, Some(1001), false), socket_dir(tmp, "notes", 0xab, Some(1000), false));
+        assert_ne!(
+            socket_dir(tmp, "notes", 0xab, Some(1001), false),
+            socket_dir(tmp, "notes", 0xab, Some(1000), false)
+        );
         assert_eq!(socket_dir(tmp, "notes", 0xab, None, false), p("/tmp/aio-rt/notes-000000ab"));
         // Windows pipes take any length.
         assert!(socket_dir(long, "notes", 0xab, None, true).starts_with(long));

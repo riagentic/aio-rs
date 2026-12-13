@@ -690,8 +690,7 @@ mod warm {
     pub(super) fn folders(dir: &Path, k: &str) -> Vec<PathBuf> {
         let mine = |n: &str| n.strip_prefix(k).is_some_and(|r| r.starts_with('-'));
         let all = std::fs::read_dir(dir).into_iter().flatten().flatten();
-        let mut f: Vec<PathBuf> =
-            all.filter(|e| e.file_name().to_str().is_some_and(mine)).map(|e| e.path()).collect();
+        let mut f: Vec<PathBuf> = all.filter(|e| e.file_name().to_str().is_some_and(mine)).map(|e| e.path()).collect();
         f.sort();
         f
     }
@@ -1138,9 +1137,9 @@ mod tests {
             }
         }
         let d = dir.path().to_path_buf();
-        let other = std::thread::Builder::new().name("tests::other".into()).spawn(move || {
-            Turn::take_in(&d, &|_| 1, Duration::from_millis(50), &mut Say(said)).held.is_some()
-        });
+        let other = std::thread::Builder::new()
+            .name("tests::other".into())
+            .spawn(move || Turn::take_in(&d, &|_| 1, Duration::from_millis(50), &mut Say(said)).held.is_some());
         let heard = hears.recv_timeout(Duration::from_secs(20)).expect("a test that waits says so");
         assert!(heard.contains("[TestUi] tests::other has waited"), "{heard}");
         assert!(!other.as_ref().unwrap().is_finished(), "another test waits while the only turn is taken");
@@ -1252,7 +1251,8 @@ mod tests {
     /// the next test gets another.
     #[test]
     fn a_dead_browser_is_replaced_for_the_next_test() {
-        let gone = || driven(Box::new(std::io::sink()), Box::new(&b"{\"ready\":true}\n"[..]), None, Arc::default(), wait());
+        let gone =
+            || driven(Box::new(std::io::sink()), Box::new(&b"{\"ready\":true}\n"[..]), None, Arc::default(), wait());
         let mut one = None;
         let first = living(&mut one, || gone().map(Arc::new)).unwrap();
         while !first.dead.load(Ordering::SeqCst) {
