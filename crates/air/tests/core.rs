@@ -730,8 +730,12 @@ fn a_handlers_task_is_its_components_a_redrawn_branch_or_row_cancels_none_of_it(
     assert_eq!(live_tasks(), live);
 }
 
+/// The tests that hear air's warnings take turns: one listener a process.
+static WARNED: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn an_event_for_a_redrawn_element_is_dropped_and_a_dev_build_says_so_once() {
+    let _turn = WARNED.lock().unwrap_or_else(|e| e.into_inner());
     static HEARD: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
     air::on_warn(|k, m| HEARD.lock().unwrap().push((k.into(), m.into())));
     let mut p = TestPage::mount(saver_app);
@@ -741,10 +745,10 @@ fn an_event_for_a_redrawn_element_is_dropped_and_a_dev_build_says_so_once() {
     p.within(|| redraw.set(true));
     assert!(!p.root().event(&late), "no handler took it: its element was drawn again");
     assert!(!p.root().event(&late));
-    let heard = HEARD.lock().unwrap().clone();
+    // Another test's view may say something of its own meanwhile.
+    let heard: Vec<_> = HEARD.lock().unwrap().iter().filter(|(k, _)| k == "ui:stale-event").cloned().collect();
     if cfg!(feature = "dev") {
         assert_eq!(heard.len(), 1, "said once per event name: {heard:?}");
-        assert_eq!(heard[0].0, "ui:stale-event");
         assert!(heard[0].1.contains("`click`") && heard[0].1.contains("dropped"), "{}", heard[0].1);
     } else {
         assert!(heard.is_empty(), "a release build says nothing");
@@ -990,6 +994,7 @@ fn a_keyed_component_takes_new_props_and_keeps_its_state() {
 
 #[test]
 fn prevent_default_answers_an_event_the_page_waits_on_and_says_when_it_cannot() {
+    let _turn = WARNED.lock().unwrap_or_else(|e| e.into_inner());
     static HEARD: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
     air::on_warn(|k, m| HEARD.lock().unwrap().push((k.into(), m.into())));
     let p = TestPage::mount(|| {
@@ -1024,6 +1029,7 @@ fn prevent_default_answers_an_event_the_page_waits_on_and_says_when_it_cannot() 
 
 #[test]
 fn a_bodys_read_that_follows_nothing_is_said_once_per_place() {
+    let _turn = WARNED.lock().unwrap_or_else(|e| e.into_inner());
     static HEARD: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
     air::on_warn(|k, m| HEARD.lock().unwrap().push((k.into(), m.into())));
     let n = air::detached(|| Signal::new(1u32));
@@ -1054,6 +1060,7 @@ fn a_bodys_read_that_follows_nothing_is_said_once_per_place() {
 
 #[test]
 fn a_for_with_no_key_is_keyed_by_place_and_a_dev_build_says_so() {
+    let _turn = WARNED.lock().unwrap_or_else(|e| e.into_inner());
     static HEARD: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
     air::on_warn(|k, m| HEARD.lock().unwrap().push((k.into(), m.into())));
     let rows = air::detached(|| Signal::new(vec!["a", "b", "c"]));
