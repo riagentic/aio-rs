@@ -5,6 +5,20 @@ All notable changes to aio-rs are written here. The format follows
 follow [Semantic Versioning](https://semver.org/): before 1.0.0 a minor
 version may break things.
 
+## [Unreleased]
+
+### Changed
+
+- `ax upgrade` builds `ax` from source, at the release's tag, when no newer
+  release has files to install (or the version named has none), where it
+  stopped. It says so first: a build takes minutes and no release signature
+  covers it.
+
+### Fixed
+
+- `ax upgrade --aio` replaces an `ax` the install script put there, and on
+  Windows the `ax` that is running: cargo refused both.
+
 ## [0.7.2] - 2026-12-13
 
 The first 0.7 to install: 0.7.0 and 0.7.1 are tags without release files.

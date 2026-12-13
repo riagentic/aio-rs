@@ -89,9 +89,10 @@ ax upgrade --aio ../aio-rs    # ax built from a checkout (plain ax upgrade retur
 
 `ax upgrade` takes the release's install script, checks its SHA-256
 against the release's `SHA256SUMS`, and runs it: the script checks the
-archive's own SHA-256 before anything is unpacked. A tag whose release
-is still being built is skipped, and plain `ax upgrade` never goes back
-to an older `ax`. An app keeps its own
+archive's own SHA-256 before anything is unpacked. When no newer
+release has files, `ax` is built from source at the newest one's tag
+(`cargo install`, some minutes; no release signature covers it, and `ax`
+says so). Plain `ax upgrade` never goes back to an older `ax`. An app keeps its own
 aio-rs until `ax pin` moves it (below).
 
 ### Where an app gets aio-rs from

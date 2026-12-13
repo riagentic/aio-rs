@@ -686,7 +686,8 @@ today's); off: none",
         "upgrade [version] [--aio dir]",
         "ax itself to aio-rs's newest release (or version), by the release's
 install script, checked against its SHA256SUMS (it checks the archive's
-SHA-256 before anything runs); --aio: ax built from that checkout instead
+SHA-256 before anything runs), or built from source at its tag when the
+release has no files (minutes, unsigned); --aio: ax built from that checkout instead
 (cargo install; plain ax upgrade returns to a release); apps keep their
 own aio-rs (ax pin)",
     ),

@@ -2198,8 +2198,11 @@ ax uninstall [--tools]
 it takes the release's install script, checks its SHA-256 against the
 release's `SHA256SUMS`, and runs it (the script checks the archive's
 SHA-256 before anything runs). A newer tag whose release has no files
-yet (still being built) is skipped and named, and `ax upgrade` never
-installs an older `ax` than the one running. `--aio dir`: `ax` built from that checkout
+(not published, or still being built) is skipped for the next newer one
+that has them; when none has, the newest (or the `version` you named) is
+built from source at its tag: minutes, not seconds, and no release
+signature covers it, both of which `ax` says. `ax upgrade` without a
+version never installs an older `ax` than the one running. `--aio dir`: `ax` built from that checkout
 (`cargo install`); plain `ax upgrade` returns to a release. Apps keep their
 own aio-rs: [`ax pin`](#ax-pin).
 

@@ -2,7 +2,8 @@
 //! itself from an aio-rs release (its install script, checked against the
 //! release's `SHA256SUMS`, checks each archive's SHA-256 before anything
 //! runs; `SHA256SUMS` itself checked against aio-rs's release key pinned in
-//! `release.pub`) or from a checkout; or gone, the apps and their data untouched.
+//! `release.pub`), built from its tag when it has no files, or from a
+//! checkout; or gone, the apps and their data untouched.
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -50,20 +51,16 @@ pub fn listed(sums: &str, file: &str, sha: &str) -> bool {
 }
 
 /// `ax upgrade [version] [--aio dir]`: ax from release `to` (`latest`, the
-/// default: the newest), or built from the aio-rs checkout `checkout`.
+/// default: the newest with files; none has them: the newest, built from its
+/// tag), or built from the aio-rs checkout `checkout`.
 pub fn upgrade(to: Option<&str>, checkout: Option<&Path>) -> Result<String, String> {
     if let Some(dir) = checkout {
         let cli = dir.join("crates/aio-cli");
         if !cli.join("Cargo.toml").is_file() {
             return Err(format!("--aio {}: no aio-rs checkout there (crates/aio-cli)", dir.display()));
         }
-        let built = Command::new("cargo").args(["install", "--locked", "--path"]).arg(&cli).status();
-        return match built {
-            Ok(s) if s.success() => {
-                Ok(format!("ax built from {} (a checkout's; plain `ax upgrade` returns to a release)", dir.display()))
-            }
-            _ => Err(format!("cargo install from {} failed (cargo said why, above)", dir.display())),
-        };
+        build(Command::new("cargo").args(["install", "--path"]).arg(&cli), &dir.display().to_string())?;
+        return Ok(format!("ax built from {} (a checkout's; plain `ax upgrade` returns to a release)", dir.display()));
     }
     let have = env!("CARGO_PKG_VERSION");
     let tags = match to.unwrap_or("latest") {
@@ -94,12 +91,11 @@ pub fn upgrade(to: Option<&str>, checkout: Option<&Path>) -> Result<String, Stri
         let sums =
             aio_shell::runtime::download(&format!("{url}/SHA256SUMS"), &tmp.join("SHA256SUMS"), &mut |_, _| true);
         let r = match sums {
-            // A tag whose release has no files yet (still being built): the one before it.
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound && to.is_none() => {
+            // A tag whose release has no files (not published, or still being built): the one before it.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 unready.push(tag.clone());
                 Ok(false)
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(no_files(version)),
             Err(e) => Err(e.to_string()),
             Ok(_) => signed(&url, &tmp).and_then(|()| install(&url, script, &tmp)).map(|()| true),
         };
@@ -108,21 +104,55 @@ pub fn upgrade(to: Option<&str>, checkout: Option<&Path>) -> Result<String, Stri
             return Ok(format!("ax {version} installed in {}", bin().display()));
         }
     }
-    let unready = match unready.is_empty() {
-        true => String::new(),
-        false => format!("; no release files yet for {}", unready.join(", ")),
+    let Some(tag) = unready.first() else {
+        return Ok(format!("ax {have} is up to date (ax upgrade {have} installs it again)"));
     };
-    Ok(format!("ax {have} is up to date (ax upgrade {have} installs it again){unready}"))
+    eprintln!(
+        "ax upgrade: no release files for {}: building {tag} from source, which takes minutes \
+         (no release signature covers it: it is what {} has at that tag)",
+        unready.join(", "),
+        crate::create::REPO
+    );
+    // Not in the folder ax runs in: an app's rust-toolchain.toml and .cargo/config.toml are the app's.
+    let tmp = scratch(&std::env::temp_dir())?;
+    let built = build(Command::new("cargo").args(from_tag(tag)).current_dir(&tmp), tag);
+    _ = std::fs::remove_dir_all(&tmp);
+    built.map(|()| format!("ax {} built from source in {}", tag.trim_start_matches('v'), bin().display()))
 }
 
-/// What `ax upgrade <version>` says of a release whose tag has no files (pure).
-fn no_files(version: &str) -> String {
-    format!(
-        "aio-rs {version} has no release files to install (its tag is there, its builds were not published): \
-         another release, or build it: `ax upgrade --aio <a checkout of v{version}>`, or \
-         `cargo install --locked --git {} --tag v{version} aio-rs-cli`",
-        crate::create::REPO
-    )
+/// cargo's arguments that build ax from aio-rs's `tag` (pure).
+fn from_tag(tag: &str) -> [&str; 6] {
+    ["install", "--git", crate::create::REPO, "--tag", tag, "aio-rs-cli"]
+}
+
+/// Run `cargo`, a `cargo install` of ax from `what`, into [`bin`].
+/// `--force`: cargo refuses to replace an ax the install script put there.
+fn build(cargo: &mut Command, what: &str) -> Result<(), String> {
+    let bin = bin();
+    cargo.args(["--locked", "--force", "--root"]).arg(bin.parent().unwrap_or(&bin));
+    replaceable(&bin)?;
+    match cargo.status() {
+        Ok(s) if s.success() => Ok(()),
+        Ok(_) => Err(format!("cargo install from {what} failed (cargo said why, above); ax is as it was")),
+        Err(e) => Err(format!("cargo install from {what}: cargo: {e}; ax is as it was")),
+    }
+}
+
+/// Make the ax in `bin` replaceable while it runs: Windows keeps a running
+/// program's file, so that moves aside and a copy takes its place (an
+/// upgrade that fails, or is stopped, leaves an ax).
+fn replaceable(bin: &Path) -> Result<(), String> {
+    let (exe, old) = (exe_in(bin, "ax"), exe_in(bin, "ax.old"));
+    if !cfg!(windows) || !exe.is_file() {
+        return Ok(());
+    }
+    _ = std::fs::remove_file(&old);
+    std::fs::rename(&exe, &old).map_err(|e| format!("{}: {e}", exe.display()))?;
+    std::fs::copy(&old, &exe).map(drop).map_err(|e| {
+        _ = std::fs::remove_file(&exe);
+        _ = std::fs::rename(&old, &exe);
+        format!("{}: {e}", exe.display())
+    })
 }
 
 /// A new folder in `temp` for one release's files, this user's alone: in a
@@ -166,12 +196,6 @@ fn install(url: &str, script: &str, tmp: &Path) -> Result<(), String> {
     if !listed(&sums, script, &sha) {
         return Err(format!("{url}/{script}: SHA-256 {sha} is not the release's (SHA256SUMS): not run"));
     }
-    // Windows keeps a running program's file: it moves aside for the new one.
-    let (exe, old) = (exe_in(&bin(), "ax"), exe_in(&bin(), "ax.old"));
-    if cfg!(windows) && exe.is_file() {
-        _ = std::fs::remove_file(&old);
-        std::fs::rename(&exe, &old).map_err(|e| format!("{}: {e}", exe.display()))?;
-    }
     let mut run = match cfg!(windows) {
         true => {
             let mut c = Command::new("powershell");
@@ -180,11 +204,9 @@ fn install(url: &str, script: &str, tmp: &Path) -> Result<(), String> {
         }
         false => Command::new("sh"),
     };
-    let ok = run.arg(tmp.join(script)).env_remove("AIO_DOWNLOAD").status().is_ok_and(|s| s.success());
-    if !ok && cfg!(windows) && !exe.exists() {
-        _ = std::fs::rename(&old, &exe);
-    }
-    match ok {
+    run.arg(tmp.join(script)).env_remove("AIO_DOWNLOAD");
+    replaceable(&bin())?;
+    match run.status().is_ok_and(|s| s.success()) {
         true => Ok(()),
         false => Err(format!("{script} of {url} failed (it said why, above); ax is as it was")),
     }
@@ -243,11 +265,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_tag_without_files_says_how_to_get_that_version() {
-        let said = no_files("0.6.4");
-        assert!(said.starts_with("aio-rs 0.6.4 has no release files to install"), "{said}");
-        assert!(said.contains("ax upgrade --aio") && said.contains("--tag v0.6.4 aio-rs-cli"), "{said}");
-        assert!(!said.contains("404"));
+    fn a_release_without_files_builds_from_its_own_tag() {
+        assert_eq!(
+            from_tag("v0.6.4").join(" "),
+            format!("install --git {} --tag v0.6.4 aio-rs-cli", crate::create::REPO)
+        );
+    }
+
+    #[test]
+    fn an_ax_made_replaceable_is_still_there() {
+        let d = tempfile::tempdir().unwrap();
+        let ax = exe_in(d.path(), "ax");
+        std::fs::write(&ax, "have").unwrap();
+        for _ in 0..2 {
+            assert_eq!(replaceable(d.path()), Ok(()));
+            assert_eq!(std::fs::read_to_string(&ax).unwrap(), "have");
+        }
     }
 
     #[test]
