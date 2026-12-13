@@ -5,6 +5,14 @@ All notable changes to aio-rs are written here. The format follows
 follow [Semantic Versioning](https://semver.org/): before 1.0.0 a minor
 version may break things.
 
+## [Unreleased]
+
+### Fixed
+
+- `ax dev` asked the disk at each event its file watcher heard (0.7.1): on
+  Windows a flood of saves held it up for seconds. Once a batch now, off
+  the watcher's thread.
+
 ## [0.7.1] - 2026-12-13
 
 The first 0.7 to install: 0.7.0 is a tag without release files, held back

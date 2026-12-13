@@ -4,7 +4,7 @@
 //! checkout). A burst of saves is one change: 100 ms of quiet, 500 ms at
 //! most. A sentinel file is touched every 30 s; a watcher that heard nothing
 //! for 60 s went deaf and is made again (three times in a row at most).
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, mpsc};
@@ -87,8 +87,11 @@ pub fn not_the_apps(target: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Paths the watcher heard of, and whether only as [`only_touched`].
+type Heard = (Vec<PathBuf>, bool);
+
 struct Shared {
-    tx: mpsc::Sender<Vec<PathBuf>>,
+    tx: mpsc::Sender<Heard>,
     /// Watched whole.
     roots: Vec<PathBuf>,
     /// Single files, each by its folder (an editor's save replaces the file).
@@ -136,7 +139,9 @@ impl Watch {
         static N: AtomicU64 = AtomicU64::new(0);
         static SWEPT: std::sync::Once = std::sync::Once::new();
         SWEPT.call_once(|| sweep(&std::env::temp_dir(), &aio::lifecycle::alive));
-        let (tx, rx) = mpsc::channel();
+        let (tx, raw) = mpsc::channel();
+        let (out, rx) = mpsc::channel();
+        std::thread::spawn(move || pass_on(&raw, &out));
         let sentinel = (!roots.is_empty())
             .then(|| {
                 let n = N.fetch_add(1, Relaxed);
@@ -262,6 +267,38 @@ fn only_touched(kind: &notify::EventKind) -> bool {
     matches!(kind, notify::EventKind::Modify(k) if !matches!(k, ModifyKind::Name(_)))
 }
 
+/// Hand on what the watcher hears, each path once a batch, but a folder
+/// only touched. Off the watcher's thread: asking the disk at each event
+/// there held the next ones up, and who adds files to it, for seconds.
+fn pass_on(raw: &mpsc::Receiver<Heard>, out: &mpsc::Sender<Vec<PathBuf>>) {
+    // Known for files: asked of the disk once, until one is made or moved there.
+    let mut files: BTreeSet<PathBuf> = BTreeSet::new();
+    while let Ok(first) = raw.recv() {
+        let mut batch: BTreeMap<PathBuf, bool> = BTreeMap::new();
+        for (paths, touched) in std::iter::once(first).chain(raw.try_iter().take(10_000)) {
+            for p in paths {
+                batch.entry(p).and_modify(|t| *t &= touched).or_insert(touched);
+            }
+        }
+        let mut folder = |p: &PathBuf, touched: bool| {
+            if !touched {
+                files.remove(p);
+            }
+            let dir = touched && !files.contains(p) && p.is_dir();
+            if touched && !dir {
+                files.insert(p.clone());
+            }
+            dir
+        };
+        let ps: Vec<PathBuf> = batch.into_iter().filter(|(p, t)| !folder(p, *t)).map(|(p, _)| p).collect();
+        if !ps.is_empty() && out.send(ps).is_err() {
+            return;
+        }
+        // A flood of saves wakes this thread once a batch, not at each event.
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 fn make(s: &Arc<Shared>) -> Result<notify::RecommendedWatcher, String> {
     let on = s.clone();
     // Roots not there yet (an `assets` folder made later): heard by their
@@ -289,12 +326,12 @@ fn make(s: &Arc<Shared>) -> Result<notify::RecommendedWatcher, String> {
                 }
             });
         }
+        let touched = only_touched(&e.kind);
         let files = on.files.lock().unwrap_or_else(|e| e.into_inner());
         let ps: Vec<PathBuf> = e
             .paths
             .into_iter()
             .filter(|p| Some(p) != on.sentinel.as_ref())
-            .filter(|p| !(only_touched(&e.kind) && p.is_dir()))
             // Judged inside its root: the app may itself sit in some `target` folder.
             .filter(|p| match on.roots.iter().find_map(|r| p.strip_prefix(r).ok()) {
                 Some(rel) => crate::dev::relevant(rel),
@@ -302,7 +339,7 @@ fn make(s: &Arc<Shared>) -> Result<notify::RecommendedWatcher, String> {
             })
             .collect();
         if !ps.is_empty() {
-            _ = on.tx.send(ps);
+            _ = on.tx.send((ps, touched));
         }
     })
     .map_err(|e| e.to_string())?;
@@ -348,6 +385,19 @@ mod tests {
         ] {
             assert!(!only_touched(&whole), "{whole:?}");
         }
+        let d = tempfile::tempdir().unwrap();
+        let (src, lib) = (d.path().join("src"), d.path().join("src/lib.rs"));
+        std::fs::create_dir(&src).unwrap();
+        std::fs::write(&lib, "").unwrap();
+        let heard = |said: Vec<Heard>| {
+            let ((tx, raw), (out, rx)) = (mpsc::channel(), mpsc::channel());
+            said.into_iter().for_each(|h| tx.send(h).unwrap());
+            drop(tx);
+            pass_on(&raw, &out);
+            rx.try_iter().flatten().collect::<Vec<_>>()
+        };
+        assert_eq!(heard(vec![(vec![lib.clone()], true), (vec![src.clone()], true)]), [lib], "the file alone");
+        assert_eq!(heard(vec![(vec![src.clone()], false), (vec![src.clone()], true)]), [src], "moved here: heard");
     }
 
     #[test]
