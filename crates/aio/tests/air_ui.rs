@@ -560,7 +560,7 @@ fn a_submit_whose_files_read_slowly_is_heard_before_the_step_ends() {
 }
 
 // Every event a handler takes (`rsx!`'s own list).
-include!("../../air-macro/src/events.rs");
+include!("../../air-rsx/src/events.rs");
 
 #[test]
 fn every_event_a_handler_takes_reaches_it_bubbling_or_not() {

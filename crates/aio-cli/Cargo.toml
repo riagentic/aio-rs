@@ -34,12 +34,14 @@ base64 = "0.23"
 object = { version = "0.39", default-features = false, features = ["read", "std", "write"] }
 # ax dev's hot-patch: the jump table the app applies (its own type).
 aio-hotpatch = { workspace = true }
+# rsx! read as the compiler reads it (reload.rs, `ax lint`).
+air-rsx = { workspace = true }
 rustc-demangle = "0.1"
 # PNGs read and written (`pixels`): an app's own icon and splash, ax shot's
 # screenshots; the default app icon's PNG.
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
-# `ax lint`: Rust parsed as the compiler parses it; rsx! with air's own parser (reload.rs).
+# `ax lint`: Rust parsed as the compiler parses it; rsx! with air's own reader (air-rsx).
 syn = { version = "2", features = ["full", "visit"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
 quote = "1"

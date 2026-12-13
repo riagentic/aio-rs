@@ -2,16 +2,12 @@
 //! whose only change since it was built is in the markup of its `rsx!`
 //! calls (text, a static attribute, static elements: the holes the same)
 //! updates the running window without a build. Each `rsx!` call is read
-//! as the compiler reads it (air's own `rsx!` parser, compiled into `ax`);
+//! as the compiler reads it (air's own `rsx!` reader, the crate `air_rsx`);
 //! the edited templates go to the app over its `ui` door (`Aio.hot`),
 //! keyed by where their call is written in the source the app was built
 //! from, and its views are built again with their state kept.
 use proc_macro2::{Group, TokenStream, TokenTree};
 use std::path::{Path, PathBuf};
-
-#[allow(clippy::all, unused)]
-#[path = "../../air-macro/src/lib.rs"]
-pub(crate) mod air_rsx;
 
 /// An edited template: its `rsx!` call's place in the built source (line,
 /// column, 1-based), its index in the call, its markup now.

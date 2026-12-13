@@ -1,6 +1,6 @@
 [package]
 name = "aio-rs-air-macro"
-description = "air's rsx! and #[component]: templates and holes, no syn"
+description = "air's rsx!, #[component] and #[derive(Props)]: the macros over aio-rs-air-rsx"
 edition.workspace = true
 rust-version.workspace = true
 version.workspace = true
@@ -15,12 +15,7 @@ name = "air_macro"
 proc-macro = true
 
 [dependencies]
-proc-macro2 = "1"
-quote = "1"
-
-[dev-dependencies]
-# Where a token is written, for the tests that check where an error points.
-proc-macro2 = { version = "1", features = ["span-locations"] }
+air-rsx = { workspace = true }
 
 [lints]
 workspace = true

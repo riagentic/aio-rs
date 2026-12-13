@@ -41,6 +41,7 @@ CRATES = [
     ("aio-rs-macros", "aio_macros"),
     ("aio-rs-config-macro", "aio_config_macro"),
     ("aio-rs-air-macro", "air_macro"),
+    ("aio-rs-air-rsx", "air_rsx"),
 ]
 # What 0.2.0 dropped: none of it may be named.
 GONE = ("dioxus", "generational_box", "subsecond")

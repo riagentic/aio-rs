@@ -361,7 +361,7 @@ fn drop_kv(line: &mut String, key: &str) {
 fn folder(package: &str) -> String {
     match package.strip_prefix("aio-rs").unwrap_or(package).trim_start_matches('-') {
         "" => "aio".into(),
-        own @ ("air" | "air-macro" | "air-bench" | "hotpatch") => own.into(),
+        own @ ("air" | "air-macro" | "air-rsx" | "air-bench" | "hotpatch") => own.into(),
         rest => format!("aio-{rest}"),
     }
 }

@@ -7,6 +7,12 @@ version may break things.
 
 ## [Unreleased]
 
+### Changed
+
+- The reader of `rsx!` is a crate of its own, `aio-rs-air-rsx`, under
+  `aio-rs-air-macro` and `ax`: an app builds one crate more, what `rsx!`
+  expands to is the same.
+
 ### Fixed
 
 - `ax release` of a new server app with `[updates]` was refused on Linux:

@@ -73,8 +73,9 @@ renderer, AIR, for the same reasons. air is the aio-rs port of that move.
 
 Code: `crates/air` (aio-rs-air: reactive core, DOM holes, events, tasks,
 the Rust test page, `page.js`), `crates/air-macro` (aio-rs-air-macro:
-`rsx!`, `#[component]`, `#[derive(Props)]`; deps proc-macro2 + quote,
-already in the graph), `aio::ui` on air (feature `air`:
+`rsx!`, `#[component]`, `#[derive(Props)]`) over `crates/air-rsx`
+(aio-rs-air-rsx: their reader and expansion, which `ax` uses too; deps
+proc-macro2 + quote, already in the graph), `aio::ui` on air (feature `air`:
 `crates/aio/src/ui/on_air.rs`), measurements in `crates/air-bench`
 (`bench.sh`). air's one dependency is `keyboard-types` (the W3C key
 tables Dioxus uses too).
@@ -409,7 +410,7 @@ Done in phase 3 (below); `ax dev` runs no `dx` for an app on air.
 
 - **Templates are data.** A literal-only edit (text, class, a static
   attribute, static structure) changes only a template's bytes. `ax dev`
-  compiles air-macro's parser in (`crates/aio-cli/src/reload.rs`), reads
+  has air-rsx's reader (`crates/aio-cli/src/reload.rs`), reads
   each `rsx!` call of the saved file against the source the app was built
   from, and when the code outside the calls and every call's holes are
   the same, sends the edited templates over the `ui` door (`Aio.hot`),
@@ -470,7 +471,7 @@ a keyed loop; a branch), the same in Dioxus 0.7.10 and air, each a lib
 | (b) one-line edit → `cargo check`, runs 2–3 (run 1 warms the check cache: 5.8 / 2.3 s) | 1.5 / 1.3 s | 0.6 / 0.5 s | 0.39 |
 | (c) clean build (deps + 50 views), 3 runs | 16.7 / 16.6 / 15.8 s | 5.9 / 6.3 / 6.1 s | 0.37 |
 | (c) crates compiled / in the graph | 77 / 78 | 6 / 6 | — |
-| (c) crates air adds to aio-rs | — | 2 (`air`, `air-macro`; proc-macro2 and quote are in already) | — |
+| (c) crates air adds to aio-rs | — | 2 (`air`, `air-macro`; proc-macro2 and quote are in already; `air-rsx` since) | — |
 | (d) held ↓, 1000 rows, keydown → applied, p50 (3 runs) | 1.3 / 1.3 / 1.3 ms | 0.7 / 0.7 / 0.7 ms | 0.54 |
 | (d) the same, p95 | 1.6 / 1.6 / 1.7 ms | 0.8 / 1.1 / 1.0 ms | 0.6 |
 | (d) bytes to the page per key | 66 | 48 | 0.73 |
@@ -761,7 +762,7 @@ as on air.
 
 | covered by Dioxus | air's replacement | effort |
 |---|---|---|
-| `rsx!` template hot reload (dx devtools) | done (phase 3): air-macro's parser in `ax dev`, template override by location, views built again with their state | 1 week |
+| `rsx!` template hot reload (dx devtools) | done (phase 3): air-rsx's reader in `ax dev`, template override by location, views built again with their state | 1 week |
 | subsecond hot-patch of views | done (phase 3): `ax dev` builds the patch itself (dx's builder ported), `subsecond` applies it, views built again with their state | 3 days |
 | web target (`dioxus-web`) | done (phase 3): `page.js` in the page, `__airApply` on a view of wasm memory, events through `__aioWire` | 1 week |
 | Android | done (phase 3): the shell's window on air over the existing bridge | 2 days |

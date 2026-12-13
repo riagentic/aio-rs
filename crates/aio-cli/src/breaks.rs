@@ -1689,6 +1689,7 @@ mod tests {
             "aio-rs-air.txt",
             "aio-rs-air.hidden.txt",
             "aio-rs-air-macro.txt",
+            "aio-rs-air-rsx.txt",
             "aio-rs-config.txt",
             "aio-rs-config.hidden.txt",
             "aio-rs-config-macro.txt",

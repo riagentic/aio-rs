@@ -1,0 +1,37 @@
+air_rsx::Made.count: u32
+air_rsx::Made.nodes: Vec<u8>
+air_rsx::Node::Comp { path: Vec<proc_macro2::TokenTree>, props: Vec<(PropName, proc_macro2::TokenStream)>, spreads: Vec<proc_macro2::TokenStream>, children: Vec<Node>, key: Option<proc_macro2::TokenStream>, row: bool }
+air_rsx::Node::El { tag: String, at: proc_macro2::Span, attrs: Vec<(String, Val)>, spreads: Vec<proc_macro2::TokenStream>, children: Vec<Node>, key: Option<proc_macro2::TokenStream>, row: bool }
+air_rsx::Node::Expr(proc_macro2::TokenStream, proc_macro2::Span)
+air_rsx::Node::Fmt(proc_macro2::TokenStream, Vec<proc_macro2::Ident>)
+air_rsx::Node::For { at: proc_macro2::Span, pat: proc_macro2::TokenStream, expr: proc_macro2::TokenStream, body: Vec<Node> }
+air_rsx::Node::If { cond: proc_macro2::TokenStream, then: Vec<Node>, otherwise: Vec<Node> }
+air_rsx::Node::Match { expr: proc_macro2::TokenStream, arms: Vec<Arm> }
+air_rsx::Node::Text(String)
+air_rsx::PropName::Attr(String)
+air_rsx::PropName::Field(proc_macro2::Ident)
+air_rsx::Val::Event(String, proc_macro2::TokenStream)
+air_rsx::Val::Expr(proc_macro2::TokenStream)
+air_rsx::Val::Fmt(proc_macro2::TokenStream, Vec<proc_macro2::Ident>)
+air_rsx::Val::Present(bool)
+air_rsx::Val::Static(String)
+air_rsx::component: fn component(item: proc_macro2::TokenStream) -> proc_macro2::TokenStream
+air_rsx::expand: fn expand(input: proc_macro2::TokenStream, at: Option<(String, u32, u32)>) -> proc_macro2::TokenStream
+air_rsx::nodes: fn nodes(input: proc_macro2::TokenStream) -> Result<Vec<Node>, String>
+air_rsx::props: fn props(item: proc_macro2::TokenStream) -> proc_macro2::TokenStream
+air_rsx::templates: fn templates(input: proc_macro2::TokenStream) -> Result<(String, Vec<Made>), String>
+enum air_rsx::Node
+enum air_rsx::PropName
+enum air_rsx::Val
+impl Clone for Made
+impl Clone for Node
+impl Clone for PropName
+impl Clone for Val
+impl Debug for Made
+impl Default for Made
+impl Eq for Made
+impl PartialEq for Made
+impl StructuralPartialEq for Made
+mod air_rsx
+struct air_rsx::Made
+type air_rsx::Arm = (proc_macro2::TokenStream, Option<proc_macro2::TokenStream>, Vec<Node>)

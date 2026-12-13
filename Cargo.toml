@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/air", "crates/air-macro", "crates/air-bench", "crates/aio", "crates/aio-config", "crates/aio-config-macro", "crates/aio-macros", "crates/aio-shell", "crates/aio-cli", "crates/hotpatch"]
+members = ["crates/air", "crates/air-macro", "crates/air-rsx", "crates/air-bench", "crates/aio", "crates/aio-config", "crates/aio-config-macro", "crates/aio-macros", "crates/aio-shell", "crates/aio-cli", "crates/hotpatch"]
 
 [workspace.package]
 edition = "2024"
@@ -21,6 +21,7 @@ aio-config-macro = { package = "aio-rs-config-macro", version = "0.7.0", path = 
 aio-macros = { package = "aio-rs-macros", version = "0.7.0", path = "crates/aio-macros" }
 air = { package = "aio-rs-air", version = "0.7.0", path = "crates/air" }
 air-macro = { package = "aio-rs-air-macro", version = "0.7.0", path = "crates/air-macro" }
+air-rsx = { package = "aio-rs-air-rsx", version = "0.7.0", path = "crates/air-rsx" }
 aio-hotpatch = { package = "aio-rs-hotpatch", version = "0.7.0", path = "crates/hotpatch" }
 aio-shell = { package = "aio-rs-shell", version = "0.7.0", path = "crates/aio-shell" }
 # ax's dates and time zones, the tz database the runtime's tests check

@@ -2,7 +2,7 @@
 //! fields named like credentials, methods that aren't pure, hooks off the
 //! top level of a component, and rsx! markup without accessible names.
 use super::{Issue, Severity, secrets};
-use crate::reload::air_rsx::{Node, PropName, Val};
+use air_rsx::{Node, PropName, Val};
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use quote::ToTokens;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -1058,7 +1058,7 @@ impl Checks<'_> {
 
     fn rsx(&mut self, ts: TokenStream, roots: Nodes) {
         // As the compiler reads it (air's own parser); one that doesn't parse is the compiler's to say.
-        let Ok(body) = crate::reload::air_rsx::nodes(ts) else { return };
+        let Ok(body) = air_rsx::nodes(ts) else { return };
         let mut found = Vec::new();
         a11y(&body, Within::default(), &mut found);
         keys(&body, roots, &mut found);

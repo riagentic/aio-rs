@@ -70,6 +70,13 @@ dependencies = [
 name = "aio-rs-air-macro"
 version = "0.7.0"
 dependencies = [
+ "aio-rs-air-rsx",
+]
+
+[[package]]
+name = "aio-rs-air-rsx"
+version = "0.7.0"
+dependencies = [
  "proc-macro2",
  "quote",
 ]
@@ -79,6 +86,7 @@ name = "aio-rs-cli"
 version = "0.7.0"
 dependencies = [
  "aio-rs",
+ "aio-rs-air-rsx",
  "aio-rs-config",
  "aio-rs-hotpatch",
  "aio-rs-shell",

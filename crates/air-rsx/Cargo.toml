@@ -1,0 +1,25 @@
+[package]
+name = "aio-rs-air-rsx"
+description = "air's rsx! reader and expansion: what the macros of aio-rs-air-macro and ax's hot reload and lint share"
+edition.workspace = true
+rust-version.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories = ["development-tools::procedural-macro-helpers"]
+
+[lib]
+name = "air_rsx"
+
+[dependencies]
+proc-macro2 = "1"
+quote = "1"
+
+[dev-dependencies]
+# Where a token is written, for the tests that check where an error points.
+proc-macro2 = { version = "1", features = ["span-locations"] }
+
+[lints]
+workspace = true
