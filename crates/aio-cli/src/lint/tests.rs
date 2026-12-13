@@ -1299,6 +1299,8 @@ fn by_method() { Cam.must_see(1.0); }
 #[test]
 fn two_hops() { wraps(1.0); }
 #[test]
+fn by_the_kept_shape() { aio::testing::saved_shape("saved-shape.json").cell::<Cam>().check(); }
+#[test]
 fn by_none() { check(1.0, 1.0); }
 "#;
     let d = project(&[("src/help.rs", helpers), ("tests/geom.rs", t)]);

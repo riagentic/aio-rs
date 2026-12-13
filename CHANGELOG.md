@@ -24,6 +24,8 @@ version may break things.
 - Windows: `ax dev` built the app again, where it patches the running one,
   when an editor saved a file by renaming a new copy over it: the folder's
   own event was taken for an edit.
+- `ax lint` (and `ax dev`) said the test of the saved shape that every new
+  app has (`saved_shape(..).check()`) checks nothing.
 
 ## [0.7.0] - 2026-12-13
 

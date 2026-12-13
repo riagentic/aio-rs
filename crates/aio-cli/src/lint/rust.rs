@@ -294,7 +294,7 @@ pub fn unchecked(f: &mut Facts) {
 }
 
 /// Calls that fail a test when what they check is false.
-const CHECKS: [&str; 13] = [
+const CHECKS: [&str; 14] = [
     "expect",
     "unwrap",
     "unwrap_err",
@@ -308,6 +308,7 @@ const CHECKS: [&str; 13] = [
     "converged",
     "smoke",
     "settle",
+    "saved_shape",
 ];
 
 /// Do the tokens check anything (pure)?
