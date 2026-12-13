@@ -1040,8 +1040,11 @@ impl<T: crate::CellData> Parts<T> {
             false => fields(&self.shown),
         };
         self.shown = now;
-        let bump = self.sigs.iter().enumerate().filter(|(i, _)| mask & (1u64 << (*i).min(63)) != 0).map(|(_, s)| *s);
-        (bump.collect(), mask != 0)
+        // Past the cell's type: one copy, not one per cell.
+        fn of(sigs: &[Signal<u64>], mask: u64) -> Vec<Signal<u64>> {
+            sigs.iter().enumerate().filter(|(i, _)| mask & (1u64 << (*i).min(63)) != 0).map(|(_, s)| *s).collect()
+        }
+        (of(&self.sigs, mask), mask != 0)
     }
 
     /// Is `now` a state the views haven't been told of?
@@ -1055,6 +1058,40 @@ impl<T: crate::CellData> Parts<T> {
     pub fn wait(&self) -> std::time::Duration {
         self.told.map_or(std::time::Duration::ZERO, |t| background().saturating_sub(clock::Instant::now() - t))
     }
+}
+
+/// The readers of `told`'s fields run again ([`Parts::tell`]), the whole
+/// state's (`version`) if any changed, and `tick`'s. Here, as
+/// [`follow_commits`], not in `client!`: once in the binary, not per cell.
+#[doc(hidden)]
+#[cfg(feature = "kit")]
+pub fn bump(told: (Vec<Signal<u64>>, bool), version: &Global<u64>, tick: &Global<u64>) {
+    let whole = told.1.then(|| version.signal());
+    for s in told.0.into_iter().chain(whole).chain([tick.signal()]) {
+        s.update(|n| *n += 1);
+    }
+}
+
+/// `client!`'s `use_live`: tells the views (`tell`) of each commit made
+/// off the UI thread (`nudge`). `behind`: a state they weren't told of, and
+/// how long it waits ([`Parts::wait`]).
+#[doc(hidden)]
+#[cfg(feature = "kit")]
+pub fn follow_commits(nudge: std::sync::Arc<Nudge>, behind: fn() -> Option<std::time::Duration>, tell: fn()) {
+    spawn(async move {
+        loop {
+            nudge.wait().await;
+            // The views' own calls were told at once; calls in flight (no
+            // new state) are told now.
+            if let Some(wait) = behind() {
+                if !wait.is_zero() {
+                    sleep(wait).await;
+                }
+                nudge.take();
+            }
+            tell();
+        }
+    });
 }
 
 /// [`BACKGROUND`]'s wait (`client!`'s `use_live`): while it lasts, the views
@@ -1225,14 +1262,7 @@ macro_rules! client {
         /// changed run again, the whole state's readers if any did.
         fn tell(urgent: bool) {
             let now = HANDLE.read_untracked().state();
-            let (bump, changed) = PARTS.update(|p| p.tell(now, urgent));
-            for s in bump {
-                s.update(|n| *n += 1);
-            }
-            if changed {
-                VERSION.update(|n| *n += 1);
-            }
-            TICK.update(|n| *n += 1);
+            $crate::ui::bump(PARTS.update(|p| p.tell(now, urgent)), &VERSION, &TICK);
         }
 
         /// A part of the state for this view (aio reading a cell:
@@ -1350,23 +1380,17 @@ macro_rules! client {
                 HANDLE.read_untracked().on_pending(move || busy.send());
                 // Off the UI thread's commits: at most one render per
                 // BACKGROUND (a call from the views tells them at once).
-                let rx = tx.clone();
-                $crate::ui::spawn(async move {
-                    loop {
-                        rx.wait().await;
-                        // The views' own calls were told at once; calls in
-                        // flight (no new state) are told now.
-                        if PARTS.read_untracked().behind(&HANDLE.read_untracked().state()) {
-                            let wait = PARTS.read_untracked().wait();
-                            if !wait.is_zero() {
-                                $crate::ui::sleep(wait).await;
-                            }
-                            rx.take();
-                        }
+                $crate::ui::follow_commits(
+                    tx.clone(),
+                    || {
+                        let parts = PARTS.read_untracked();
+                        parts.behind(&HANDLE.read_untracked().state()).then(|| parts.wait())
+                    },
+                    || {
                         tell(false);
                         HANDLE.read_untracked().rendered();
-                    }
-                });
+                    },
+                );
                 tx
             });
             // A source put in `HANDLE` later (a test's seed mid-way) is

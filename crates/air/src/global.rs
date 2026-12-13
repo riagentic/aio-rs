@@ -4,7 +4,7 @@
 use crate::reactive::{
     Mark, Memo, ReadGuard, Signal, WriteGuard, current_root, detached, fresh, memo_now, recorded, replay, with_owner,
 };
-use std::any::Any;
+use std::any::{Any, TypeId};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::Hash;
@@ -32,10 +32,18 @@ pub(crate) fn reset() {
 }
 
 fn get_or<T: Clone + 'static>(at: Key, make: impl FnOnce() -> T) -> T {
+    let mut make = Some(make);
+    let v = get_any(at, TypeId::of::<T>(), &mut || Rc::new(make.take().expect("made once")()));
+    v.downcast_ref::<T>().expect("a global of its type").clone()
+}
+
+/// [`get_or`] past its value's type (one copy, not one per global): the
+/// value kept at `at` if it is a `T` (`t`), else the one `make` makes.
+fn get_any(at: Key, t: TypeId, make: &mut dyn FnMut() -> Rc<dyn Any>) -> Rc<dyn Any> {
     let at = (current_root(), at);
     if let Some(v) = GLOBALS.with_borrow(|g| g.get(&at).cloned()) {
-        if let Some(v) = v.downcast_ref::<T>() {
-            return v.clone();
+        if (*v).type_id() == t {
+            return v;
         }
         // Only a hot-patch gives one name two types (`ax dev` patched code
         // whose global's type changed): the old value can't be read as the
@@ -51,7 +59,7 @@ fn get_or<T: Clone + 'static>(at: Key, make: impl FnOnce() -> T) -> T {
         Some(r) => with_owner(r, make),
         None => detached(make),
     };
-    GLOBALS.with_borrow_mut(|g| g.insert(at, Rc::new(v.clone())));
+    GLOBALS.with_borrow_mut(|g| g.insert(at, v.clone()));
     v
 }
 

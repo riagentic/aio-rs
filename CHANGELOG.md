@@ -484,6 +484,9 @@ version may break things.
   (a field held as `aio::Big` compares none, as before).
 - Smaller apps: the tasks aio starts for itself are one type to tokio, not
   one each: 83 KB less in the template's release binary (1.5%).
+- A cell adds 12% less to a release binary (28.4 → 24.9 KB each in an app
+  of 22 small cells): what `client!` and a `Global` share is compiled
+  once, not once per cell.
 
 ### Fixed
 

@@ -1379,9 +1379,11 @@ impl<T: 'static> Signal<T> {
     /// A signal owned by the current owner (a view's, or none: the thread's).
     /// In a view's body, [`signal`] keeps it across a re-run.
     pub fn new(v: T) -> Self {
-        let value: Rc<dyn Any> = Rc::new(RefCell::new(v));
-        let key = rt(|rt| rt.alloc(Node { kind: Kind::Signal, value: Some(value), ..Node::default() }));
-        Self { key, _t: PhantomData }
+        // Past its type: one copy, not one per type of signal.
+        fn kept(value: Rc<dyn Any>) -> Key {
+            rt(|rt| rt.alloc(Node { kind: Kind::Signal, value: Some(value), ..Node::default() }))
+        }
+        Self { key: kept(Rc::new(RefCell::new(v))), _t: PhantomData }
     }
 
     fn try_cell(&self) -> Option<Rc<dyn Any>> {
