@@ -585,6 +585,8 @@ pub(crate) mod tests {
         assert_eq!(take_flag(&s(&["--", "--cdp"])), Ok((s(&["--", "--cdp"]), None)), "the app's own word");
         assert_eq!(take_flag(&s(&["--cdpx"])), Ok((s(&["--cdpx"]), None)));
         assert!(take_flag(&s(&["--cdp=0"])).unwrap_err().contains("not a port"));
+        // One world to its end: another test's, left meanwhile, moved the door.
+        let _world = aio::paths::sandbox().unwrap();
         let d = tempfile::tempdir().unwrap();
         let plan = aio::paths::Plan {
             data: d.path().join("data"),
