@@ -299,7 +299,12 @@ async fn an_island_mounts_updates_emits_and_unmounts_in_the_real_page() {
     until(&format!("{tip} === 'n is 2' && {} === '2'", text("inside"))).await;
     until("document.getElementById('swap').dataset.mark === 'b' && document.getElementById('swap').title === ''").await;
     until("window.__tip.on === 3 && window.__tip.off === 2").await;
-    // New props are a message to the mounted script: no script runs per change.
+    // New props are a message to the mounted script: no script runs per
+    // change. Counted once the other islands' scripts have run or failed.
+    while !["no canvas", "failed to load"].iter().all(|w| said.lock().unwrap().iter().any(|l| l.contains(w))) {
+        until("true").await;
+    }
+    until("window.__boundary && window.__aioRunning === 0").await;
     until("(window.__runs = 0, window.__run = window.__aioRun, window.__aioRun = (c) => (__runs++, __run(c)), true)")
         .await;
     until("document.getElementById('react').click() || true").await;

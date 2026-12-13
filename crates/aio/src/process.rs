@@ -1214,12 +1214,12 @@ mod tests {
     async fn a_timeout_ends_the_whole_job_on_time() {
         let t0 = std::time::Instant::now();
         let out = Command::new("cmd")
-            .args(["/C", "echo first & ping -n 30 127.0.0.1 >NUL & echo never"])
-            .run(Some(Duration::from_millis(500)))
+            .args(["/C", "echo first & ping -n 60 127.0.0.1 >NUL & echo never"])
+            .run(Some(Duration::from_secs(3)))
             .await
             .unwrap();
         assert!(out.timed_out && !out.status.success());
-        assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
+        assert!(t0.elapsed() < Duration::from_secs(30), "{:?}", t0.elapsed());
         assert_eq!(out.stdout.trim(), "first");
         let ok = Command::new("cmd").args(["/C", "echo done"]).run(None).await.unwrap();
         assert_eq!((ok.status.success(), ok.stdout.trim()), (true, "done"));

@@ -1168,15 +1168,15 @@ dependencies = ["syn 2.0.1"]
     fn a_fetch_stalled_or_past_its_size_builds_here() {
         let d = tempfile::tempdir().unwrap();
         let target = d.path().join("target");
-        // Slow but coming: waited for, past the stall time many times over.
+        // Slow but coming: waited for, past the stall time (a busy machine's pauses far under it).
         let slow = |_: &str, _: &Path, _: u64, p: &Progress| -> Result<String, String> {
-            for _ in 0..8 {
-                std::thread::sleep(Duration::from_millis(40));
+            for _ in 0..30 {
+                std::thread::sleep(Duration::from_millis(100));
                 p.got.fetch_add(1, Ordering::Relaxed);
             }
             Err("slow, ended".into())
         };
-        let slow = fetch_within(slow, || {}, "k", "ed25519:x", &target, &["desktop-dev"], Duration::from_millis(100));
+        let slow = fetch_within(slow, || {}, "k", "ed25519:x", &target, &["desktop-dev"], Duration::from_millis(1500));
         assert_eq!(slow.unwrap_err(), "slow, ended", "waited for to its end");
         // Nothing coming: stopped, said.
         let stalled = |_: &str, _: &Path, _: u64, p: &Progress| -> Result<String, String> {

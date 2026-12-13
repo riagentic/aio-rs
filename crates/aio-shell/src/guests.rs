@@ -430,7 +430,8 @@ impl Shell {
         let t = format!("(() => {{ try {{ return {expr}; }} catch (e) {{ return false; }} }})()");
         let end = std::time::Instant::now() + PATIENCE;
         while std::time::Instant::now() < end {
-            if self.eval(&t).await == json!(true) {
+            // One asked as the page goes (a reload, a crash) may never be answered: asked again.
+            if tokio::time::timeout(Duration::from_secs(5), self.eval(&t)).await == Ok(json!(true)) {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
