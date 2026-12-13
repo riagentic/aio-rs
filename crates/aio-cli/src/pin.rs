@@ -668,7 +668,8 @@ pub fn pin(
     out.push_str(&list("rewrote what the move changed", &rewritten));
     out.push_str(&list("left a TODO line where a rewrite can't be sure (it says what to do)", &todo));
     out.push_str(&list("not rewritten (cargo check names what is left)", &refused));
-    if !rewritten.is_empty() || !todo.is_empty() {
+    // Also with nothing rewritten: what acts differently stands there.
+    if !pages.is_empty() {
         out.push_str(&format!("\n  what changed and why: {}", pages.join(" ")));
     }
     if let Some(u) = &unknown {
@@ -1674,6 +1675,9 @@ version = "0.1.0"
         let now = std::fs::read_to_string(root.join("src/extra.rs")).unwrap();
         assert!(now.starts_with("use aio::compat::js::number as js_number;\n"), "{now}");
         assert!(now.contains("    // TODO(aio-rs 0.6.0): `aio::page::KEYS` is gone"), "{now}");
+        // Nothing left to rewrite: the page is named all the same (what acts differently).
+        let again = pin(&root, "0.6.0", &v6, Some(&v5), relock, api(&[]), false, false).unwrap();
+        assert!(!again.contains("rewrote") && again.contains("what changed and why: https"), "{again}");
         // Back across it: nothing rewritten.
         let v6 = Src::Tag("v0.6.0".into());
         let back = pin(&root, "0.5.0", &Aio::Tag("v0.5.0".into()), Some(&v6), relock, api(&[]), false, false).unwrap();

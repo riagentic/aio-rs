@@ -520,6 +520,8 @@ version may break things.
   `innerHeight`), and only when it changes. It was the size of the app's
   root, so an app that grew its content on a resize heard resizes forever.
   For an element's own size use its `onresize`.
+- `ax pin` names the migration pages of the releases it crosses also when
+  it rewrote nothing: they say what acts differently.
 - A refused `ax pin <version or checkout>` ended in a line on an app by
   that name.
 - A logged call whose method is gone, and `saved_shape`'s finding on it,
