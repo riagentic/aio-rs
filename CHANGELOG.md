@@ -526,6 +526,8 @@ version may break things.
   that name.
 - A logged call whose method is gone, and `saved_shape`'s finding on it,
   name the fix of a rename too: `#[name("old")]` on the renamed fn.
+- `ax start --cdp` named its port as open though the app's build opened
+  none (an app on aio-rs 0.2): it says so.
 - `ax start` and `ax dev` of an app whose launcher package has helper
   binaries of its own (`[[bin]]`) sometimes ran a helper in its place:
   whichever cargo built last. They run the app's.

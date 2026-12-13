@@ -273,7 +273,7 @@ pub fn run(t: &crate::target::Target, bin: &Path, args: &[String], asked: Option
                 // The app holds it now; it ends with its last window.
                 std::mem::forget(nested);
                 reap(child);
-                let cdp = cdp.map_or(String::new(), |p| format!(" (DevTools protocol on 127.0.0.1:{p})"));
+                let cdp = cdp.map_or(String::new(), |p| cdp_said(name, p));
                 return Ok(format!("{name}: started in {took:.1} s: {line}{cdp}"));
             }
             Some(Err(why)) => {
@@ -292,6 +292,17 @@ pub fn run(t: &crate::target::Target, bin: &Path, args: &[String], asked: Option
             }
             None => std::thread::sleep(Duration::from_millis(100)),
         }
+    }
+}
+
+/// What a start with `--cdp` says of port `p`: open, or asked for and not
+/// opened (no window; a release build or one on aio-rs 0.2, which opens it
+/// only with debug assertions).
+fn cdp_said(name: &str, p: u16) -> String {
+    let at = std::net::SocketAddr::from(([127, 0, 0, 1], p));
+    match std::net::TcpStream::connect_timeout(&at, Duration::from_secs(1)) {
+        Ok(_) => format!(" (DevTools protocol on {at})"),
+        Err(_) => format!(" (it opened no DevTools protocol on {at}: `ax logs {name}` says why)"),
     }
 }
 
@@ -412,6 +423,15 @@ mod tests {
 
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(|a| a.to_string()).collect()
+    }
+
+    #[test]
+    fn a_devtools_port_nothing_opened_is_not_said_open() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let p = l.local_addr().unwrap().port();
+        assert_eq!(cdp_said("notes", p), format!(" (DevTools protocol on 127.0.0.1:{p})"));
+        drop(l);
+        assert!(cdp_said("notes", p).starts_with(" (it opened no DevTools protocol on 127.0.0.1:"));
     }
 
     #[test]
