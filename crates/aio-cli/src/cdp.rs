@@ -17,13 +17,28 @@ pub const WAIT: Duration = Duration::from_secs(10);
 /// What a call's error says when its answer was late (the page busy).
 pub const NO_ANSWER: &str = "no answer in";
 
+/// Is the view still to draw for the first time (an app that computes
+/// before it shows), `#main` empty? A page older than 8 s that has nothing
+/// in it is taken as drawn: an app may show nothing.
+macro_rules! undrawn {
+    () => {
+        "(document.getElementById('main')?.hasChildNodes() === false && performance.now() < 8000)"
+    };
+}
+pub(crate) use undrawn;
+
 /// A promise of the page's next paint: two frames, as a person sees what
-/// an action did. A hidden window (minimized, covered, on another desktop)
-/// draws no frames, so its DOM, already changed, is as far as it goes: it
-/// answers at once, also when the window hides while it waits.
-pub const PAINTED: &str = "new Promise((r) => { const done = () => r(true); if (document.hidden) return done(); \
+/// an action did, its view's first draw waited for ([`undrawn`]). A hidden
+/// window (minimized, covered, on another desktop) draws no frames, so its
+/// DOM, already changed, is as far as it goes: it answers at once, also
+/// when the window hides while it waits.
+pub const PAINTED: &str = concat!(
+    "new Promise((r) => { const done = () => r(true); const go = () => { if (",
+    undrawn!(),
+    ") return setTimeout(go, 30); if (document.hidden) return done(); \
      document.addEventListener('visibilitychange', done, { once: true }); \
-     requestAnimationFrame(() => requestAnimationFrame(done)) })";
+     requestAnimationFrame(() => requestAnimationFrame(done)) }; go() })"
+);
 
 /// Where a launch with `--cdp` (`ax start`, `ax dev`) keeps the port it
 /// opened, in the app's logs dir; a launch without it removes the file.

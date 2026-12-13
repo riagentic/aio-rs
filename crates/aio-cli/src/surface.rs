@@ -434,16 +434,21 @@ fn cut(s: &str) -> String {
     }
 }
 
-/// The page's stillness, `{still, moving}`: ms since its DOM last changed
-/// (ax's own tooling, `[data-aio-dev]`, aside; watched from the first ask)
-/// and how many animations that end are running.
-const STILL: &str = "(() => { const w = window; if (!w.__aioStill) { w.__aioStill = { at: performance.now() }; \
+/// The page's stillness, `{still, moving, undrawn}`: ms since its DOM last
+/// changed (ax's own tooling, `[data-aio-dev]`, aside; watched from the
+/// first ask), how many animations that end are running, and whether its
+/// view is still to draw at all ([`crate::cdp::undrawn`]).
+const STILL: &str = concat!(
+    "(() => { const w = window; if (!w.__aioStill) { w.__aioStill = { at: performance.now() }; \
     const ours = (r) => (r.target.nodeType === 1 ? r.target : r.target.parentElement)?.closest('[data-aio-dev]'); \
     new MutationObserver((rs) => { if (!rs.every(ours)) w.__aioStill.at = performance.now() }).observe(document, \
     { subtree: true, childList: true, attributes: true, characterData: true }) } \
     const moving = document.getAnimations().filter((a) => a.playState === 'running' && \
     a.effect && a.effect.getComputedTiming().endTime !== Infinity).length; \
-    return { still: Math.floor(performance.now() - w.__aioStill.at), moving } })()";
+    return { still: Math.floor(performance.now() - w.__aioStill.at), moving, undrawn: ",
+    crate::cdp::undrawn!(),
+    " } })()"
+);
 
 /// What keeps the app from being idle (pure): its work in flight (`busy`,
 /// [`aio::effect::busy`]), and its page (`page`, [`STILL`]) moving or changed
@@ -454,6 +459,9 @@ pub fn not_idle(busy: &[String], page: &Value, quiet: Duration) -> Vec<String> {
         Some(0) => {}
         Some(n) => why.push(format!("{n} animation{} running", if n == 1 { "" } else { "s" })),
         None => why.push("the page said nothing of itself".into()),
+    }
+    if page["undrawn"] == true {
+        why.push("the view hasn't drawn yet".into());
     }
     let still = page["still"].as_u64().unwrap_or(0);
     if still < quiet.as_millis() as u64 {
@@ -899,6 +907,23 @@ mod tests {
         });
     }
 
+    /// An app that computes before its first draw: its page is there, still
+    /// and empty. It is not idle, and its paint waits for the draw (a shot
+    /// was a blank window).
+    #[cfg(unix)]
+    #[test]
+    fn a_page_whose_view_has_not_drawn_is_neither_idle_nor_painted() {
+        let Some(page) = crate::cdp::tests::Chromium::open("<div id=main></div>") else { return };
+        aio::rt().block_on(async {
+            let mut s = page.session().await;
+            assert_eq!(s.eval(STILL).await.unwrap()["undrawn"], true);
+            s.eval("setTimeout(() => { document.getElementById('main').textContent = 'a' }, 600); 1").await.unwrap();
+            s.eval(crate::cdp::PAINTED).await.unwrap();
+            assert_eq!(s.eval("document.getElementById('main').textContent").await.unwrap(), "a");
+            assert_eq!(s.eval(STILL).await.unwrap()["undrawn"], false);
+        });
+    }
+
     #[test]
     fn idle_is_nothing_in_flight_and_a_still_page() {
         let q = Duration::from_millis(500);
@@ -906,6 +931,10 @@ mod tests {
         assert_eq!(
             not_idle(&["effect gpu.run".into()], &json!({ "still": 100, "moving": 2 }), q),
             ["effect gpu.run", "2 animations running", "the page changed 100 ms ago"]
+        );
+        assert_eq!(
+            not_idle(&[], &json!({ "still": 600, "moving": 0, "undrawn": true }), q),
+            ["the view hasn't drawn yet"]
         );
         let answers = |busy: Value| {
             crate::cdp::tests::Answers::from([
