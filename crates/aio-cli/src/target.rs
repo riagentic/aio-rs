@@ -212,13 +212,13 @@ mod tests {
 
     #[test]
     fn an_installed_apps_running_record_names_its_home() {
-        // aipro: installed, ported, running on aio's home while its own
+        // A port: installed, ported, running on aio's home while its own
         // default one is idle (`--home` in the flag, the store named as ours).
-        let own = at("/apps/aipro");
+        let own = at("/apps/notes");
         let found = vec![
-            ("aipro".into(), PathBuf::from("/home/aio/data")),
-            ("aipro".into(), PathBuf::from("/home/aio/data")),
-            ("aipro".into(), own.data.clone()),
+            ("notes".into(), PathBuf::from("/home/aio/data")),
+            ("notes".into(), PathBuf::from("/home/aio/data")),
+            ("notes".into(), own.data.clone()),
         ];
         let beside = beside(&own, found);
         assert_eq!(beside.len(), 1, "{beside:?}");
@@ -229,7 +229,7 @@ mod tests {
         assert_eq!(p.cache, PathBuf::from("/home/aio/cache"));
         assert_eq!(p.store, PathBuf::from("/home/aio/data/state.db"));
         assert_eq!(p.port_of, None);
-        let (plan, said) = follow(own, beside, "aipro").unwrap();
+        let (plan, said) = follow(own, beside, "notes").unwrap();
         assert_eq!(plan.data, PathBuf::from("/home/aio/data"));
         assert!(said.unwrap().contains("runs from --home /home/aio"));
     }

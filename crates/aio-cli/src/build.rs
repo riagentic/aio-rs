@@ -1748,7 +1748,7 @@ mod tests {
         };
         let shell = |has| Shell { name: "aio-shell".into(), has };
         let at = |v: &str| shell(has_of(None, Some(&lock(v)), None));
-        assert!(at("0.5.0").has("door") && !at("0.5.0").has("port"), "aipro on 0.5.0: no port");
+        assert!(at("0.5.0").has("door") && !at("0.5.0").has("port"), "a port on 0.5.0: no port");
         assert!(at("0.6.0").has("port") && at("0.6.4").has("door"));
         assert!(!at("0.4.2").has("door") && at("0.4.2").has("updates") && !at("0.2.0").has("updates"));
         assert!(at("0.1.0").has("dev") && !at("0.1.0").has("native-splash"));

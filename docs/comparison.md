@@ -29,7 +29,7 @@ the screen (Xvfb, polled ~10/s).
 | Crates (`cargo tree -e normal,build`, host, unique) | **157** | 262 | 354 |
 | Clean debug build (`cargo build`) | **15.9 s** (82 CPU-s) | 34.3 s (194 CPU-s) | 30.3 s (225 CPU-s) |
 | One-line rebuild (debug) | **0.6 s** | 3.3–5.6 s | 0.8–0.9 s |
-| Live CSS edit, save → visible | **0.02 s** | none: frontend embedded, shows after a Rust rebuild | 0.03 s |
+| Live CSS edit, save → visible | **0.02 s** | none: frontend embedded (vanilla template), shows after a Rust rebuild; with a Vite dev server, the usual setup, live | 0.03 s |
 | Live markup edit (rsx / HTML) | **0.004 s** | none (as CSS) | 0.05 s |
 | Live Rust logic edit | **0.6 s**, hot-patched, state kept | 3.3 s, rebuild + restart, state lost | 2.5 s, hot-patched, state kept |
 | Typo in Rust while running (`c.cuont`) | rustc's error in the terminal and on the window (0.13 s), app keeps running; the fix takes it off (0.6 s) | rustc's error in the terminal; the window closes until it builds | rustc's message lines in the terminal; a toast "the build failed" with no detail |
@@ -227,4 +227,16 @@ for the window.
   is a plain rustc type error; the error says so.
 
 ## Where the others are ahead
+
+- **Smaller downloads.** Their binaries and `.deb`s are smaller, and they
+  draw in the system's WebView: aio-rs fetches its shared Electron
+  runtime once per machine.
+- **Memory, counting shared pages** (PSS): both are a little lower when idle.
+- **Maturity.** Tauri 2's API is stable and on crates.io; aio-rs is alpha
+  and taken from git.
+- **Desktop reach.** Several windows of one app and native app menus:
+  aio-rs has one app window per process and no app menu. Signed and
+  notarized bundles are a setting there; here they are done
+  [by hand](build/release.md).
+- **iOS apps.** aio-rs runs on Android; on iOS it is a browser's client.
 

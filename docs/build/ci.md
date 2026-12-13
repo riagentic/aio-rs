@@ -37,9 +37,10 @@ part of [before a release](#before-a-release) in one command.
 
 ## The aio-rs dependency
 
-`ax create` makes an app whose `aio-rs` crates are a **path** to the
-checkout it was made from (`path = "/…/aio-rs/crates/aio"` in
-`Cargo.toml` and `app/Cargo.toml`). A runner doesn't have that folder.
+`ax create` makes an app that takes aio-rs from git at a release tag: a
+runner fetches it like any other crate. An app made on a checkout
+(`ax create --aio <dir>`) has its `aio-rs` crates as a **path** to it
+(`Cargo.toml` and `app/Cargo.toml`), a folder a runner doesn't have.
 The release workflow (`ax release --workflow`) handles both cases by
 itself ([release](release.md#github-workflow)); for this CI workflow,
 two ways:

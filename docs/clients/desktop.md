@@ -1,9 +1,9 @@
 # The desktop window
 
 On Linux, Windows and macOS an aio-rs app's views are drawn by the shared
-Electron runtime. The views themselves run in the app's Rust process: a
-view tree per window (air's, behind `aio::ui`), whose DOM edits and events travel over a
-private socket to a small page in Electron. The page loads from
+Electron runtime. The views themselves run in the app's Rust process: one
+view tree for its window (air's, behind `aio::ui`), whose DOM edits and
+events travel over a private socket to a small page in Electron. The page loads from
 `aio://app/`, connects to nothing but its own origin (its built-in files,
 `[build] assets`, which a wasm or ML runtime fetches: `fetch("/models/x.onnx")`;
 the app's routes, when it has some: [transports](transports.md#routes-in-the-window)) and
