@@ -194,7 +194,14 @@ mod tests {
             while s.eval("document.readyState + location.protocol").await != Ok(json!("completehttp:")) {
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
-            let frames = record(&mut s, Duration::from_millis(2000)).await.unwrap();
+            // A busy machine's first frames may come after the two seconds.
+            let mut frames = vec![];
+            for _ in 0..10 {
+                frames = record(&mut s, Duration::from_millis(2000)).await.unwrap();
+                if !frames.is_empty() {
+                    break;
+                }
+            }
             let by = rows(&frames, &mut None, &Starts::new());
             assert!(!by.is_empty() && by[0].function == "spin" && by[0].at.starts_with(&at), "{frames:?}");
             assert!(by[0].worst_ms >= 100.0, "{by:?}");

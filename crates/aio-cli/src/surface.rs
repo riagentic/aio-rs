@@ -857,7 +857,7 @@ mod tests {
             r#"<script>let tick = 3; window.__aioIslands = { mods: {}, out: {}, live: { i1: {"#,
             r#" state: () => ({ tick, units: [{ hp: 5 }] }),"#,
             r#" call: (m, a) => { if (m !== 'step') throw new Error('no method ' + m); tick += a[0]; return Promise.resolve(tick); } } } };"#,
-            r#"setTimeout(() => { tick = 99; }, 300);</script>"#,
+            r#"</script>"#,
         );
         let Some(page) = crate::cdp::tests::Chromium::open(html) else { return };
         aio::rt().block_on(async {
@@ -875,6 +875,7 @@ mod tests {
             );
             let e = expect_island(&mut s, ("game", "tick", "eq", Some("8")), now).await.unwrap_err();
             assert!(e.starts_with("FAIL  tick eq 8: "), "{e}");
+            s.eval("setTimeout(() => { tick = 99; }, 300); 1").await.unwrap();
             assert!(expect_island(&mut s, ("game", "tick", "eq", Some("99")), Duration::from_secs(5)).await.is_ok());
         });
     }
