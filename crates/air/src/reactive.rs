@@ -1885,6 +1885,29 @@ impl<A: 'static, R: 'static> Callback<A, R> {
         r
     }
 
+    /// A component's body runs again with new props, whose scope is `to`:
+    /// this handler, if of the ones before (made under `from`, which ends),
+    /// lives on in `to` and calls what `next` calls, and `next` is it. What
+    /// a handler or a task of the component holds across an `.await` then
+    /// calls the latest closure, where it called one that had ended.
+    pub(crate) fn hand_on(&self, next: &mut Self, from: Owner, to: Owner) {
+        // Its closure until now is dropped outside the runtime's borrow (it may touch it).
+        let _was = rt(|rt| {
+            let f = rt.node(next.key)?.value.clone();
+            let n = rt.node_mut(self.key).filter(|n| n.parent == Some(from.0))?;
+            n.parent = Some(to.0);
+            let was = std::mem::replace(&mut n.value, f);
+            if let Some(o) = rt.node_mut(from.0) {
+                o.owned.retain(|k| *k != self.key);
+            }
+            if let Some(o) = rt.node_mut(to.0) {
+                o.owned.push(self.key);
+            }
+            *next = *self;
+            was
+        });
+    }
+
     /// Its closure is `f` from now on (the same handler, its latest body's run).
     fn replace(&self, f: impl FnMut(A) -> R + 'static) {
         let cell = RT.with_borrow(|rt| rt.node(self.key).and_then(|n| n.value.clone()));

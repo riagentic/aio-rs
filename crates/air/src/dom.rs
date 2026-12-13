@@ -1126,25 +1126,35 @@ pub fn comp<P: crate::Props + Clone + 'static, M: 'static, C: crate::Component<P
     c: C,
     props: impl Fn() -> P + 'static,
 ) {
-    comp_with(at, name, key, props, same_props::<P>, move |p| c.call(p))
+    comp_with(at, name, key, props, (same_props::<P>, hand_props::<P>), move |p| c.call(p))
 }
 
 fn same_props<P: crate::Props + 'static>(a: &dyn Any, b: &dyn Any) -> bool {
     matches!((a.downcast_ref::<P>(), b.downcast_ref::<P>()), (Some(a), Some(b)) if a.__same(b))
 }
 
-/// [`comp`], its props compared by `same` (`h`'s `comp`: given as a value, never changed).
+/// Handlers of the props before that live on as the next ones' ([`Props::__hand`](crate::Props)).
+fn hand_props<P: crate::Props + 'static>(was: &dyn Any, next: &mut dyn Any, from: Owner, to: Owner) {
+    if let (Some(was), Some(next)) = (was.downcast_ref::<P>(), next.downcast_mut::<P>()) {
+        was.__hand(next, from, to);
+    }
+}
+
+/// How a component's props follow: compared, and their handlers handed on.
+pub(crate) type Follows = (fn(&dyn Any, &dyn Any) -> bool, fn(&dyn Any, &mut dyn Any, Owner, Owner));
+
+/// [`comp`], its props compared and handed on by `follows` (`h`'s `comp`: given as a value, never changed).
 pub(crate) fn comp_with<P: Clone + 'static>(
     at: u64,
     name: &'static str,
     key: Option<String>,
     props: impl Fn() -> P + 'static,
-    same: fn(&dyn Any, &dyn Any) -> bool,
+    follows: Follows,
     call: impl Fn(P) -> View + 'static,
 ) {
     let body = Body {
         props: Box::new(move || Box::new(props())),
-        same,
+        follows,
         clone: |p| Box::new(p.downcast_ref::<P>().expect("air: a component's props").clone()),
         call: Box::new(move |p| call(*p.downcast::<P>().expect("air: a component's props"))),
     };
@@ -1154,7 +1164,7 @@ pub(crate) fn comp_with<P: Clone + 'static>(
 /// A component's props and body, past their types.
 struct Body {
     props: Box<dyn Fn() -> Box<dyn Any>>,
-    same: fn(&dyn Any, &dyn Any) -> bool,
+    follows: Follows,
     clone: fn(&dyn Any) -> Box<dyn Any>,
     call: Box<dyn Fn(Box<dyn Any>) -> View>,
 }
@@ -1164,7 +1174,7 @@ impl Body {
     fn of(f: impl Fn() -> View + 'static) -> Self {
         Self {
             props: Box::new(|| Box::new(())),
-            same: |_, _| true,
+            follows: (|_, _| true, |_, _, _, _| ()),
             clone: |_| Box::new(()),
             call: Box::new(move |_| f()),
         }
@@ -1199,8 +1209,8 @@ fn build(props: &dyn Fn() -> Box<dyn Any>, by: Owner, tracked: bool) -> (Built, 
 }
 
 fn comp_as(at: u64, id: Option<crate::tree::Id>, b: Body) {
-    use crate::reactive::end_kept;
-    let Body { props, same, clone, call } = b;
+    use crate::reactive::{end_kept, kept_owner};
+    let Body { props, follows: (same, hand), clone, call } = b;
     let props: Rc<dyn Fn() -> Box<dyn Any>> = props.into();
     let given: Rc<RefCell<Given>> = Rc::default();
     let mut frame: Option<Rc<Frame>> = None;
@@ -1222,9 +1232,15 @@ fn comp_as(at: u64, id: Option<crate::tree::Id>, b: Body) {
             w.with(|_| ());
         }
         let next = given.borrow_mut().next.take();
-        let kept = next.map(|(p, frames)| {
-            if let Some((_, Some(s))) = given.borrow_mut().now.replace(p) {
-                end_kept(s, me);
+        let kept = next.map(|((mut p, s), frames)| {
+            let was = given.borrow_mut().now.take();
+            if let Some((was, Some(old))) = was {
+                let to = s.unwrap_or_else(|| kept_owner(me));
+                hand(&*was, &mut *p, old, to);
+                given.borrow_mut().now = Some((p, Some(to)));
+                end_kept(old, me);
+            } else {
+                given.borrow_mut().now = Some((p, s));
             }
             frames
         });

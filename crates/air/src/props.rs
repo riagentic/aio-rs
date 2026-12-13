@@ -9,7 +9,7 @@
 //! follows what it reads and every other prop takes its value once. A
 //! required prop left out is a compile error (`build` needs it).
 use crate::dom::{AttrSlot, AttrValue, IntoAttr, attr, set_attr_now};
-use crate::reactive::{Callback, Mark, Memo, Signal, fresh, memo_seeded, recorded, replay};
+use crate::reactive::{Callback, Mark, Memo, Owner, Signal, fresh, memo_seeded, recorded, replay};
 
 /// A props struct `rsx!` can build: `#[component]` and `#[derive(Props)]` make one.
 #[diagnostic::on_unimplemented(
@@ -27,6 +27,11 @@ pub trait Props: Sized {
     fn __same(&self, _other: &Self) -> bool {
         false
     }
+
+    /// A body runs again with `next`: its handlers given by `from` (the
+    /// scope of these) live on in `to`, calling what `next`'s call.
+    #[doc(hidden)]
+    fn __hand(&self, _next: &mut Self, _from: Owner, _to: Owner) {}
 }
 
 /// A component with no props.
@@ -66,6 +71,26 @@ impl<T> SameByNone for Same<'_, T> {
     /// Not comparable: taken as changed.
     fn same(&self) -> bool {
         false
+    }
+}
+
+/// A handler prop handed on to the next props ([`Props::__hand`]).
+#[doc(hidden)]
+pub trait Hand {
+    fn hand(&self, next: &mut Self, from: Owner, to: Owner);
+}
+
+impl<A: 'static, R: 'static> Hand for Callback<A, R> {
+    fn hand(&self, next: &mut Self, from: Owner, to: Owner) {
+        self.hand_on(next, from, to)
+    }
+}
+
+impl<C: Hand> Hand for Option<C> {
+    fn hand(&self, next: &mut Self, from: Owner, to: Owner) {
+        if let (Some(was), Some(next)) = (self, next) {
+            was.hand(next, from, to)
+        }
     }
 }
 

@@ -309,3 +309,67 @@ fn doubled_braces_in_a_props_string_are_one() {
     });
     assert_eq!([p.text("none"), p.text("hole"), p.text("arm")], ["fn main() {}", "1 {}", "{a}"]);
 }
+
+/// Waits in a handler, then tells both its handlers.
+#[component]
+fn Saver(n: u32, gate: Signal<bool>, onsave: EventHandler<u32>, onlate: Option<EventHandler<u32>>) -> View {
+    rsx! {
+        button {
+            "data-t": "button",
+            onclick: move |_| async move {
+                while !gate.get_untracked() {
+                    yielded().await;
+                }
+                onsave.call(n);
+                onlate.iter().for_each(|f| f.call(n));
+            },
+            "{n}"
+        }
+    }
+}
+
+/// Once around the tasks' queue.
+async fn yielded() {
+    let mut first = true;
+    std::future::poll_fn(move |cx| {
+        if !std::mem::take(&mut first) {
+            return std::task::Poll::Ready(());
+        }
+        WAKERS.with(|w| w.borrow_mut().push(cx.waker().clone()));
+        std::task::Poll::Pending
+    })
+    .await
+}
+
+thread_local!(static WAKERS: RefCell<Vec<std::task::Waker>> = const { RefCell::new(Vec::new()) });
+
+#[test]
+fn a_handler_held_across_an_await_calls_the_latest_one_its_component_was_given() {
+    thread_local!(static N: Cell<Option<(Signal<u32>, Signal<bool>)>> = const { Cell::new(None) });
+    fn app() -> View {
+        let (n, gate) = (signal(|| 0), signal(|| false));
+        N.set(Some((n, gate)));
+        rsx! {
+            Saver {
+                n: n.get(),
+                gate,
+                onsave: { let given = n.get(); move |from: u32| LOG.with(|l| l.borrow_mut().push(format!("save {from} by {given}"))) },
+                onlate: { let given = n.get(); move |from: u32| LOG.with(|l| l.borrow_mut().push(format!("late {from} by {given}"))) },
+            }
+        }
+    }
+    let mut p = TestPage::mount(app);
+    let (n, gate) = N.get().unwrap();
+    p.click("button");
+    // New props more than once, while the click still waits.
+    for k in 1..=3 {
+        n.set(k);
+        p.flush();
+        assert_eq!(p.text("button"), k.to_string());
+    }
+    gate.set(true);
+    WAKERS.with(|w| w.take()).into_iter().for_each(|w| w.wake());
+    air::run_tasks();
+    p.flush();
+    assert_eq!(said(), ["save 0 by 3", "late 0 by 3"], "the handler's own value, the parent's latest closure");
+}

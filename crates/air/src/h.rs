@@ -179,7 +179,7 @@ pub fn comp<P: Clone + 'static, M: 'static>(c: impl crate::Component<P, M>, prop
         let (range, at) = crate::dom::slot();
         let (c, props) = (c.clone(), props.clone());
         // Given as a value: its props never change.
-        place(at, name, None, move || props.clone(), |_, _| true, move |p| c.call(p));
+        place(at, name, None, move || props.clone(), (|_, _| true, |_, _, _, _| ()), move |p| c.call(p));
         range
     }))
 }

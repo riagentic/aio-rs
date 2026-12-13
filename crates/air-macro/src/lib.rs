@@ -434,6 +434,18 @@ fn builder(
         })
         .map(|f| &f.name)
         .collect();
+    let handlers: Vec<&Ident> = fields
+        .iter()
+        .filter(|f| {
+            let inner = match &f.kind {
+                Kind::Plain => f.ty.clone(),
+                Kind::Opt(i) => i.clone(),
+                _ => return false,
+            };
+            is_callback(ty_head(&inner.into_iter().collect::<Vec<_>>()).0.as_deref())
+        })
+        .map(|f| &f.name)
+        .collect();
     let air = quote!(air);
     let mut generic_names = vec![];
     idents_in(&gn.clone().into_iter().collect::<Vec<_>>(), &mut generic_names);
@@ -648,6 +660,10 @@ fn builder(
                 #[allow(unused_imports)]
                 use #air::__rt::{SameByEq as _, SameByNone as _};
                 true #(&& (&&#air::__rt::Same(&self.#compared, &other.#compared)).same())*
+            }
+            fn __hand(&self, next: &mut Self, from: #air::Owner, to: #air::Owner) {
+                _ = (&next, from, to);
+                #(#air::__rt::Hand::hand(&self.#handlers, &mut next.#handlers, from, to);)*
             }
         }
         #[allow(non_camel_case_types)]

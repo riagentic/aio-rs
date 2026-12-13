@@ -1,4 +1,5 @@
 air::Global::named: const fn named(init: fn() -> T, name: &'static str) -> Self
+air::Props::__hand: fn __hand(&self, _next: &mut Self, _from: Owner, _to: Owner)
 air::Props::__same: fn __same(&self, _other: &Self) -> bool
 air::TextSelection::insert_js: fn insert_js(text: &str) -> String
 air::TextSelection::read_js: fn read_js() -> String
@@ -164,6 +165,7 @@ air::__rt::GlobalAttributes::__attr: fn __attr<X: IntoAttr<'static>, F: Fn() -> 
 air::__rt::GlobalAttributes::__attr_const: fn __attr_const<X: IntoAttr<'static>>(self, name: &'static str, v: X) -> Self
 air::__rt::GlobalAttributes::__push: fn __push(&mut self, a: Attribute)
 air::__rt::GlobalAttributes::__spread: fn __spread(self, attrs: Vec<Attribute>) -> Self
+air::__rt::Hand::hand: fn hand(&self, next: &mut Self, from: Owner, to: Owner)
 air::__rt::IntoOpt::into_opt: fn into_opt(self) -> Option<T>
 air::__rt::IntoOptView::into_opt_view: fn into_opt_view(self) -> Option<crate::View>
 air::__rt::IntoOptViewValue::into_opt_view_value: fn into_opt_view_value(self) -> Option<crate::View>
@@ -196,6 +198,7 @@ air::__rt::PointerData::is_primary: fn is_primary(&self) -> bool
 air::__rt::PointerData::pointer_id: fn pointer_id(&self) -> i32
 air::__rt::PointerData::pointer_type: fn pointer_type(&self) -> String
 air::__rt::Props::Builder: type
+air::__rt::Props::__hand: fn __hand(&self, _next: &mut Self, _from: Owner, _to: Owner)
 air::__rt::Props::__same: fn __same(&self, _other: &Self) -> bool
 air::__rt::Props::builder: fn builder() -> <Self as >::Builder
 air::__rt::Range(_)
@@ -291,6 +294,7 @@ impl TrivialClone for TextSelection
 impl TrivialClone for Vector
 impl TrivialClone for WheelDelta
 impl<A, R> CallbackOf for crate::reactive::Callback<A, R>
+impl<A: 'static, R: 'static> Hand for crate::reactive::Callback<A, R>
 impl<F: Fn() -> X + 'static, X: std::fmt::Display> IntoOptView<ByText> for F
 impl<F: Fn() -> X + 'static, X: std::fmt::Display> IntoView<ByText> for F
 impl<F: FnOnce() -> Option<crate::View>> IntoOptView<ByOpt> for F
@@ -339,6 +343,7 @@ struct air::hot::At
 trait air::__rt::CallbackOf
 trait air::__rt::GlobalAttributeNames: GlobalAttributes
 trait air::__rt::GlobalAttributes: Sized
+trait air::__rt::Hand
 trait air::__rt::IntoOpt<T, M>
 trait air::__rt::IntoOptView<M>
 trait air::__rt::IntoOptViewValue<M>
