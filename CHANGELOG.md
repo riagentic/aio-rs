@@ -5,7 +5,15 @@ All notable changes to aio-rs are written here. The format follows
 follow [Semantic Versioning](https://semver.org/): before 1.0.0 a minor
 version may break things.
 
-## [Unreleased]
+## [0.7.0] - 2026-12-13
+
+An app starts on the data an older build saved, whatever changed in its
+code, as an aio app does; `ax reset` starts one over with its data in a
+backup. With it what apps built for themselves until now: window helpers
+and events, charts, tables in Markdown, a slider, translations, dates, a
+channel into an island, start at login, page zoom and a right-click menu.
+Few apps have anything to change: [0.6 to 0.7](docs/migration/0.6-to-0.7.md)
+lists what breaks and what acts differently, and `ax pin` does the rest.
 
 ### Added
 
@@ -79,7 +87,6 @@ version may break things.
 - `llms.txt`: the guide's list for a model that reads the repository.
 - `ax agent` has the sections aio's brief had: `practice` on the page,
   and `windows`, `run`, `auth` and `errors` by name or with `--max`.
-
 - An async method may await inside a `for`: over an argument, a typed
   `let`, a `.collect::<Vec<T>>()` or a range with a number's type. Each
   step saves what is left of the list, so a replay goes the same way. A
@@ -88,7 +95,6 @@ version may break things.
   `let (a, b): (A, B) = io.await;`, `_ = io.await;` and a loop's value
   (`let x: T = loop { .. break v; .. };`). An untyped `let` in a loop's
   body needs a type only when it is used after an await.
-
 - `aio::confirmed(&door, |t| t.add(title))?.await`: a plain method's
   typed call with the server's answer (or refusal) to await, as aio's
   `await cell.add(title)`; on a synced copy, native and in a page, a
@@ -99,46 +105,6 @@ version may break things.
   role); a method's own `#[client(..)]` holds, hooks and schedules stay
   the app's. Without it methods stay closed, and `ax lint` hints at a
   shared cell with no `#[client]` method.
-
-### Changed
-
-- `ax test` runs an app's test binaries side by side while CPUs are free
-  (it ran them one by one), and `--jobs n` really does: cargo's lock on the
-  build folder had kept them in turn. An app of 14 test targets: 12 s one
-  by one, 3.5 s four at a time, on 8 busy cores. Tests of two files that
-  share a port or a file need their own, or `ax test <app> --jobs 1`.
-- A dev build's page says in its console which of its cells say neither
-  `persist` nor `persist = false`: a native app saves such a cell, a page
-  starts it afresh on each load.
-- A plain call sent again (its link dropped before its reply, or a twin
-  tab of the page sent it first) gets the server's answer, which failed
-  with `ran before …`: the server keeps its last 512 answers.
-- A host `aio.toml` names in `[updates] url`, `[feedback] url` or `[app]
-  spellcheck` needs no `[capabilities] network` entry beside it (a
-  `github:` source took three); the build refused one left out. It is
-  open to that use alone: the app's own requests, a redirect elsewhere
-  and the page's images still go by the list. `ax config` prints these
-  hosts as `implied_network` (`Config::implied_network`). Entries already
-  there may go unless the app's own code or page reaches the host.
-- A cell's method may have any name, also one of `Handle`'s own (`start`,
-  `pause`, `state`, `call`…), which `#[methods]` refused: `pub fn start(..)`
-  is `start` in the log, on the wire and in `act!(start(..))`, and
-  `h.start_(..)` on a handle, where `h.start()` stays the handle's. What
-  `Handle` gains later takes no name from a cell. `#[name("start")] pub fn
-  start_game(..)` stays right.
-- A keyed row whose item changed is still made anew, but its new view
-  now takes the old row's place in the page node by node, as a component
-  drawn again with new props does: the field a person types in, the row
-  they clicked, keep focus, selection, scroll and typed text. State kept
-  in the row's own signals still starts afresh: keep it in the item, or
-  give the row its data by a `Prop`.
-- `ax pin <app> <version>` takes the app's version text along: each link
-  into aio-rs's guide in its `AGENTS.md`, `README.md` and `aio.toml`, the
-  brief's `Its aio-rs: …` line and the README's `takes aio-rs from git
-  (…)` move to the new release (aio-rs 0.1's guide by a folder of the
-  machine becomes its URL). The app's own words stay.
-  machine becomes its URL). What the README and `Cargo.toml` say of an app
-  made on a checkout moves too. The app's own words stay.
 - `ax pin` says what a move makes needless: per release crossed, what
   aio-rs gained that apps wrote themselves (`now built in`), and where
   this app still has such code (`still done by hand`). `ax lint` has the
@@ -148,26 +114,6 @@ version may break things.
   `ureq`, a JS bundler in `[build] css`; and a warning for own update
   handover code beside `[app] port_of` (it ran twice)
   ([lint](docs/testing/lint.md#builtin)).
-- Each release's migration page ends in a `## Retire` section: the
-  workarounds it makes needless, the list `ax pin` prints. `scripts/docs-check`
-  fails a release page without one, and a test holds the pages to the list.
-- `ax lint` warns on `className` and `htmlFor` in `rsx!`: React's
-  spelling, an attribute that does nothing.
-- `ax lint` hints on an app rule for a class the kit's look styles too
-  (`.row`, `.grid`, `.card`…) that leaves some of the look's properties
-  in force, in an app that takes the look beside its own CSS.
-- `ax pin` says what a move makes needless: per release crossed, what
-  aio-rs gained that apps wrote themselves (`now built in`), and where
-  this app still has such code (`still done by hand`). `ax lint` has the
-  same findings as hints, area `builtin`: a page script for the clipboard,
-  for closing the window or for a download, `env!("CARGO_PKG_VERSION")`
-  beside `[app] version`, an aio app's lock record read by hand, an own
-  `ureq`, a JS bundler in `[build] css`; and a warning for own update
-  handover code beside `[app] port_of` (it ran twice)
-  ([lint](docs/testing/lint.md#builtin)).
-- Each release's migration page ends in a `## Retire` section: the
-  workarounds it makes needless, the list `ax pin` prints. `scripts/docs-check`
-  fails a release page without one, and a test holds the pages to the list.
 - `ax lint` warns on `className` and `htmlFor` in `rsx!`: React's
   spelling, an attribute that does nothing.
 - `ax lint` hints on an app rule for a class the kit's look styles too
@@ -178,27 +124,10 @@ version may break things.
 - `ax agent` and a new app's `AGENTS.md` say to leave running what the
   person asked to see, and name the way with no window (`ax surface <app>
   --headless`).
-- An aio name for the same thing runs as ax's and says so in one line,
-  where it was refused: the verbs `instances` (`ax apps`) and `compile`
-  (`ax build`), and `--lines` of `logs`, `errors` and `timeline` (`--last`).
-  What takes other words or flags is still refused with the ax form.
-- `ax release` of a version already released with other bytes names the
-  way on without a commit too: `--app-version <the next build>`.
 - `ax remove <app> --force` stops a running app first, then removes it.
-- `ax help --commands` lists the verbs by what you are doing (make an
-  app, run it, its state, its window, debug it, check it, ship it…);
-  `ax help <word>` for a word that is no verb lists the verbs about it
-  (`ax help screenshot`); a long usage (`ax help release`) shows one
-  optional part a line.
-- `ax state <app>` with no cell answers every cell's state as one object
-  (as `ax snapshot <app>`); it was a usage error.
 - `ax eval <app> --file <file>` (`-`: stdin): the code from a file, for
   more than one argument holds (128 KB); an error names long code by its
   first line and size, not in full.
-- `ax release --key` (and the keys folder) takes an Ed25519 key as PEM
-  (`-----BEGIN PRIVATE KEY-----`), as PKCS#8 without its public key (as openssl
-  writes it) and as a JWK, beside the base64 PKCS#8 `ax keygen` writes;
-  a file that is none of them is told the forms.
 - Android: `aio_shell::intent` reaches other apps and system services
   with no template file replaced: `start(&Intent)` starts another app's
   activity and gives its result (typed extras; another app's own
@@ -213,11 +142,6 @@ version may break things.
 - `aio::kit::QrScanner { torch, haptic }`: the camera's light for a code
   on a dark screen (where the camera has one), and a short vibration on
   each code read.
-- macOS: an update's `.app` that was sealed (`codesign`) is verified
-  (`codesign --verify --deep --strict`) before it takes the app's place,
-  as aio did; one that does not verify is not installed and the running
-  version stays. A bundle never sealed, or a Mac without `codesign`,
-  relies on the release's signed hashes as before.
 - `aio_shell::oneclick::front()`: the compressed Windows one-click
   download the app was started from. Its own `current_exe()` is a copy in
   the cache, so an app that looks beside the file the person opened asks
@@ -244,25 +168,6 @@ version may break things.
   cell method or a view, with no `await`. Writes are queued and reach the
   program in the order asked, `write`s among them, so an app needs no
   runtime plumbing of its own for it.
-
-### Changed
-
-- In the test world `aio_shell::desktop::notify` answers `Ok` and shows
-  nothing (it failed with "no window", so apps guarded each call with
-  `in_sandbox()`), and `tooltip` and `icon` only keep what they are
-  given. A blank title is still refused.
-- `Markdown` reads pipe tables (with column sides and `\|`) and task lists
-  (`- [ ]`, `- [x]`), and takes `highlight`: a fence's `(language, text)` to
-  the elements of its code. `markdown::Block` has a `Table` variant,
-  `markdown::Inline` a `Task` one: a `match` over either needs an arm for it.
-- `Chart` is in the kit: it no longer needs the `draw` feature (`Heatmap`
-  and `Canvas` still do). It draws areas (`Series::area`) and bands
-  (`Series::band`: a range between a low and a high), reference lines
-  (`refs: vec![RefLine::y(80.0, "limit")]`), a time axis (`Axis::time`:
-  ms since the epoch, ticks at round local times) and tells the point
-  under the pointer to `onhover`, for a readout of the app's own. `Mark`
-  has `Area` and `Band`, `Scale` has `Time`: a `match` over either needs
-  an arm for them.
 - `Slider`: a themed `input type="range"` with `min`, `max`, `step`,
   `oninput(f64)` and `onchange(f64)`, named by its `Field`.
 - `aio::i18n` and `tr!`: a message catalog in a `static`, the language as
@@ -276,13 +181,6 @@ version may break things.
 - `aio::fmt::or_dash(option)`: a value's text, or `—` for none.
 - `aio::rusqlite`: the SQLite binding aio-rs stores with, re-exported, so
   an app with a database of its own keeps no `rusqlite` version in step.
-
-### Changed
-
-- `Tooltip` is anchored to its trigger in the window (CSS anchor
-  positioning, where the browser has it): a scrolling or clipping box
-  around it no longer cuts the bubble, and with no room on its side it
-  flips to the other one. Where it had room it shows where it did.
 - `ax reload <app>` loads the window's page again, past its cache.
 - `aio::ui::window`: what a view asks of its page and window with no
   script of its own, reachable from a crate that depends only on `aio`:
@@ -309,16 +207,12 @@ version may break things.
 - A default right-click menu: Cut, Copy, Paste and Select all in a text
   field, a misspelt word's spelling suggestions, Copy on selected text.
   An element with an `oncontextmenu` keeps its own menu.
-- A window that stops responding for 10 s asks the person: Wait, Reload
-  or Quit.
-  An element with an `oncontextmenu` keeps its own menu.
 - A window that stops responding (an input unanswered for 15 s) asks the
   person: Wait, Reload or Quit.
 - `<app> --devtools` opens DevTools' keys (F12) for one run of any build,
   for field debugging; it opens no port.
 - `aio_shell::desktop::start_at_login(on, hidden)` and `starts_at_login()`:
   the app starts when the person logs in (XDG autostart, a LaunchAgent,
-  the `Run` key), in the tray with the new launch flag `--hidden`.
   the `Run` key), in the tray with the new launch flag `--hidden`. The
   entry outlives an installed app's updates and goes with its uninstall.
 - Dev-build hints for silent traps: a signal, a memo or a cell's part read
@@ -327,9 +221,6 @@ version may break things.
   a cell when no view called `use_live()` (once per cell).
 - `act!(notes.add(text))`: the cell's module named, where more than one
   client's `Ui` is in reach.
-- A release web page whose Rust panicked shows a plain "Something went
-  wrong" bar with a Reload button, where it showed a dead page
-  (`window.__aioCrashed` replaces it).
 - Two more dev tripwires in the page's audit, as aio has them: a control
   left showing what its view does not hold (`control drift`), and a dark
   OS with a page still light under the kit's light text.
@@ -338,67 +229,6 @@ version may break things.
   for a streaming UI.
 - `aio::use_css!("assets/style.css")`: the page's CSS by convention, the
   scheme and aio's CSS taken from `[ui]` in `aio.toml`.
-- `e.prevent_default()` works where the page waits for the handler: a
-  `keydown` in a desktop window (answered within 50 ms) and every event of
-  a web build. `data-aio-prevent` stays for the rest; a dev build says once
-  per call (`ui:prevent-default`) when a call came too late to matter.
-  `air::Root::default_prevented()` and `air::PREVENTED` carry it for a host.
-
-### Changed
-
-- A `for` in `rsx!` with no `key:` on its row's first node compiles: its
-  rows are keyed by their place, as aio's are. A dev build says so once per
-  list (`ui:unkeyed-for`) and `ax lint` warns (it was an error), since the
-  place is the wrong key once rows are reordered, removed or edited.
-- New apps (`ax create`) take `[ui] theme = "auto"` and the short
-  `style { {aio::use_css!("assets/style.css")} }`: aio's look for plain
-  elements while `assets/style.css` holds no rule, then only the tokens and
-  the kit's controls, so an app's own CSS never meets a look it did not
-  ask for (aio's `theme: "auto"`). Existing apps keep what they have
-  (`theme = "full"` and the longer `use_css!` form work as before); to
-  move one, set `theme = "auto"` and use the short form.
-- Dev-build hints for silent traps: a signal, a memo or a cell's part read
-  in a view's body with nothing following it (`ui:body-read`, once per
-  place; `get_untracked()` is the snapshot on purpose), and a view reading
-  a cell when no view called `use_live()` (once per cell).
-- `act!(notes.add(text))`: the cell's module named, where more than one
-  client's `Ui` is in reach.
-- A release web page whose Rust panicked shows a plain "Something went
-  wrong" bar with a Reload button, where it showed a dead page
-  (`window.__aioCrashed` replaces it).
-- Two more dev tripwires in the page's audit, as aio has them: a control
-  left showing what its view does not hold (`control drift`), and a dark
-  OS with a page still light under the kit's light text.
-- `aio::ui::set_background(every)`: how often commits made off the UI
-  thread reach the views, per app (150 ms by default, `aio::ui::BACKGROUND`),
-  for a streaming UI.
-- `aio::use_css!("assets/style.css")`: the page's CSS by convention, the
-  scheme and aio's CSS taken from `[ui]` in `aio.toml`.
-- `e.prevent_default()` works where the page waits for the handler: a
-  `keydown` in a desktop window (answered within 50 ms) and every event of
-  a web build. `data-aio-prevent` stays for the rest; a dev build says once
-  per call (`ui:prevent-default`) when a call came too late to matter.
-  `air::Root::default_prevented()` and `air::PREVENTED` carry it for a host.
-
-### Changed
-
-- A `for` in `rsx!` with no `key:` on its row's first node compiles: its
-  rows are keyed by their place, as aio's are. A dev build says so once per
-  list (`ui:unkeyed-for`) and `ax lint` warns (it was an error), since the
-  place is the wrong key once rows are reordered, removed or edited.
-- New apps (`ax create`) take `[ui] theme = "auto"` and the short
-  `style { {aio::use_css!("assets/style.css")} }`: aio's look for plain
-  elements while `assets/style.css` holds no rule, then only the tokens and
-  the kit's controls, so an app's own CSS never meets a look it did not
-  ask for (aio's `theme: "auto"`). Existing apps keep what they have
-  (`theme = "full"` and the longer `use_css!` form work as before); to
-  move one, set `theme = "auto"` and use the short form.
-- A hot reload (`ax dev`, a markup edit or a patch) keeps the page's nodes
-  where the new view's are alike, as aio's does: focus, scroll, typed text,
-  a mounted island and a `<Browser>`'s `<webview>` survive a view edit.
-  Before, the whole page was removed and built again. A redraw of an
-  island's box (new props of its parent too) keeps the nodes its script
-  made.
 - `aio::ui::LiveValue`: a value any thread sets and the views show within a
   frame (a meter, a progress, tokens streaming in), not saved or logged;
   a commit made off the UI thread reaches them every 150 ms at most. A new
@@ -456,6 +286,117 @@ version may break things.
   the aio app once". Time-travel entries are applied, calls of several
   cells run each in its own cell's store, and `Replay::Refuse` in
   `on_journal` now means "set aside".
+- A method that panics refuses its own call only, however often: three
+  panics within a minute stopped the whole cell until the app restarted.
+  A cell the breaker (`Cells::trip_after(max, Some(window))`) disabled is
+  enabled again `window` after the trip, unless the app disabled it
+  meanwhile; with no window it waits for `Cells::enable`, as before.
+- `ax test` runs an app's test binaries side by side while CPUs are free
+  (it ran them one by one), and `--jobs n` really does: cargo's lock on the
+  build folder had kept them in turn. An app of 14 test targets: 12 s one
+  by one, 3.5 s four at a time, on 8 busy cores. Tests of two files that
+  share a port or a file need their own, or `ax test <app> --jobs 1`.
+- A dev build's page says in its console which of its cells say neither
+  `persist` nor `persist = false`: a native app saves such a cell, a page
+  starts it afresh on each load.
+- A plain call sent again (its link dropped before its reply, or a twin
+  tab of the page sent it first) gets the server's answer, which failed
+  with `ran before …`: the server keeps its last 512 answers.
+- A host `aio.toml` names in `[updates] url`, `[feedback] url` or `[app]
+  spellcheck` needs no `[capabilities] network` entry beside it (a
+  `github:` source took three); the build refused one left out. It is
+  open to that use alone: the app's own requests, a redirect elsewhere
+  and the page's images still go by the list. `ax config` prints these
+  hosts as `implied_network` (`Config::implied_network`). Entries already
+  there may go unless the app's own code or page reaches the host.
+- A cell's method may have any name, also one of `Handle`'s own (`start`,
+  `pause`, `state`, `call`…), which `#[methods]` refused: `pub fn start(..)`
+  is `start` in the log, on the wire and in `act!(start(..))`, and
+  `h.start_(..)` on a handle, where `h.start()` stays the handle's. What
+  `Handle` gains later takes no name from a cell. `#[name("start")] pub fn
+  start_game(..)` stays right.
+- A keyed row whose item changed is still made anew, but its new view
+  now takes the old row's place in the page node by node, as a component
+  drawn again with new props does: the field a person types in, the row
+  they clicked, keep focus, selection, scroll and typed text. State kept
+  in the row's own signals still starts afresh: keep it in the item, or
+  give the row its data by a `Prop`.
+- `ax pin <app> <version>` takes the app's version text along: each link
+  into aio-rs's guide in its `AGENTS.md`, `README.md` and `aio.toml`, the
+  brief's `Its aio-rs: …` line and the README's `takes aio-rs from git
+  (…)` move to the new release (aio-rs 0.1's guide by a folder of the
+  machine becomes its URL). What the README and `Cargo.toml` say of an app
+  made on a checkout moves too. The app's own words stay.
+- Each release's migration page ends in a `## Retire` section: the
+  workarounds it makes needless, the list `ax pin` prints. `scripts/docs-check`
+  fails a release page without one, and a test holds the pages to the list.
+- An aio name for the same thing runs as ax's and says so in one line,
+  where it was refused: the verbs `instances` (`ax apps`) and `compile`
+  (`ax build`), and `--lines` of `logs`, `errors` and `timeline` (`--last`).
+  What takes other words or flags is still refused with the ax form.
+- `ax release` of a version already released with other bytes names the
+  way on without a commit too: `--app-version <the next build>`.
+- `ax help --commands` lists the verbs by what you are doing (make an
+  app, run it, its state, its window, debug it, check it, ship it…);
+  `ax help <word>` for a word that is no verb lists the verbs about it
+  (`ax help screenshot`); a long usage (`ax help release`) shows one
+  optional part a line.
+- `ax state <app>` with no cell answers every cell's state as one object
+  (as `ax snapshot <app>`); it was a usage error.
+- `ax release --key` (and the keys folder) takes an Ed25519 key as PEM
+  (`-----BEGIN PRIVATE KEY-----`), as PKCS#8 without its public key (as openssl
+  writes it) and as a JWK, beside the base64 PKCS#8 `ax keygen` writes;
+  a file that is none of them is told the forms.
+- macOS: an update's `.app` that was sealed (`codesign`) is verified
+  (`codesign --verify --deep --strict`) before it takes the app's place,
+  as aio did; one that does not verify is not installed and the running
+  version stays. A bundle never sealed, or a Mac without `codesign`,
+  relies on the release's signed hashes as before.
+- In the test world `aio_shell::desktop::notify` answers `Ok` and shows
+  nothing (it failed with "no window", so apps guarded each call with
+  `in_sandbox()`), and `tooltip` and `icon` only keep what they are
+  given. A blank title is still refused.
+- `Markdown` reads pipe tables (with column sides and `\|`) and task lists
+  (`- [ ]`, `- [x]`), and takes `highlight`: a fence's `(language, text)` to
+  the elements of its code. `markdown::Block` has a `Table` variant,
+  `markdown::Inline` a `Task` one: a `match` over either needs an arm for it.
+- `Chart` is in the kit: it no longer needs the `draw` feature (`Heatmap`
+  and `Canvas` still do). It draws areas (`Series::area`) and bands
+  (`Series::band`: a range between a low and a high), reference lines
+  (`refs: vec![RefLine::y(80.0, "limit")]`), a time axis (`Axis::time`:
+  ms since the epoch, ticks at round local times) and tells the point
+  under the pointer to `onhover`, for a readout of the app's own. `Mark`
+  has `Area` and `Band`, `Scale` has `Time`: a `match` over either needs
+  an arm for them.
+- `Tooltip` is anchored to its trigger in the window (CSS anchor
+  positioning, where the browser has it): a scrolling or clipping box
+  around it no longer cuts the bubble, and with no room on its side it
+  flips to the other one. Where it had room it shows where it did.
+- A release web page whose Rust panicked shows a plain "Something went
+  wrong" bar with a Reload button, where it showed a dead page
+  (`window.__aioCrashed` replaces it).
+- `e.prevent_default()` works where the page waits for the handler: a
+  `keydown` in a desktop window (answered within 50 ms) and every event of
+  a web build. `data-aio-prevent` stays for the rest; a dev build says once
+  per call (`ui:prevent-default`) when a call came too late to matter.
+  `air::Root::default_prevented()` and `air::PREVENTED` carry it for a host.
+- A `for` in `rsx!` with no `key:` on its row's first node compiles: its
+  rows are keyed by their place, as aio's are. A dev build says so once per
+  list (`ui:unkeyed-for`) and `ax lint` warns (it was an error), since the
+  place is the wrong key once rows are reordered, removed or edited.
+- New apps (`ax create`) take `[ui] theme = "auto"` and the short
+  `style { {aio::use_css!("assets/style.css")} }`: aio's look for plain
+  elements while `assets/style.css` holds no rule, then only the tokens and
+  the kit's controls, so an app's own CSS never meets a look it did not
+  ask for (aio's `theme: "auto"`). Existing apps keep what they have
+  (`theme = "full"` and the longer `use_css!` form work as before); to
+  move one, set `theme = "auto"` and use the short form.
+- A hot reload (`ax dev`, a markup edit or a patch) keeps the page's nodes
+  where the new view's are alike, as aio's does: focus, scroll, typed text,
+  a mounted island and a `<Browser>`'s `<webview>` survive a view edit.
+  Before, the whole page was removed and built again. A redraw of an
+  island's box (new props of its parent too) keeps the nodes its script
+  made.
 - The copies set aside beside a store no longer pile up: a boot keeps the
   newest three of each kind (`state.db.v<n>-<seq>.bak`, `.damaged-<ms>`,
   `.replaced-<ms>`), and a start that upgrades many cells makes one
@@ -466,11 +407,6 @@ version may break things.
   older steps fold, as past `keep`. An app with a longer history loses the
   oldest steps of `ax timetravel` at its first start; a higher `max_mb`
   keeps them.
-- A method that panics refuses its own call only, however often: three
-  panics within a minute stopped the whole cell until the app restarted.
-  A cell the breaker (`Cells::trip_after(max, Some(window))`) disabled is
-  enabled again `window` after the trip, unless the app disabled it
-  meanwhile; with no window it waits for `Cells::enable`, as before.
 - A saved snapshot that isn't JSON any more no longer stops the app: the
   cell starts from the one before it and the calls since, said in the log
   and a report, the file as it was kept as `.bak`. Where the log no longer
@@ -494,6 +430,15 @@ version may break things.
 
 ### Fixed
 
+- A handler a component was given (`onsave: EventHandler<..>`) and called
+  after an `.await`, in a handler or a task of its own, ended the window
+  (`a callback called after the view that made it ended`) when the parent
+  had given the component new props meanwhile. It stays valid now, and calls
+  the latest closure the parent gave.
+- `serde_json` is 1.0.157 at least, also in an app that moves to this
+  release: earlier ones could overflow the stack on JSON from outside
+  (RUSTSEC-2026-0650), and had two smaller holes (RUSTSEC-2026-0649,
+  RUSTSEC-2026-0659).
 - `ax pin` no longer says a struct's field is gone when the struct moved to
   another crate and is re-exported at its old path (`aio_shell::page::Pick
   { title, .. }`).
@@ -537,51 +482,6 @@ version may break things.
 - The warning on a frame over 256 KB (`the view draws that much for one
   change`) no longer names a page's first one: its whole stylesheet and
   first screen go over once.
-- `ax lint` hinted at a class of the kit's look once per rule of it, with
-  what its other rules set still in the list, and at an assert in a loop
-  over a table in a typed `let` (`let cases: &[..] = &[..]`) or collected
-  from one.
-- `{{` and `}}` in a component's string prop (`source: "fn main() {{}}"`)
-  stayed doubled when the string had no `{value}` beside them.
-- `GlobalKeys` and `Modal` took the focus from a field inside them as they
-  were drawn: from an `autofocus` one, and, at each hot reload, from the
-  one being typed in.
-- A hot reload (`ax dev`) lost what a view provides to the views below
-  (`provide`): an app in a `GlobalKeys` showed a blank part, with
-  `use_window_event needs a GlobalKeys around the app`, until a restart.
-- `ax trigger <app> window press ctrl+r` (and the window's other keys: zoom,
-  print, DevTools) did nothing: a key sent to the page passed the window's
-  own keys by. They take it now, as a keyboard's.
-- `ax snapshot <app>` (and `ax state <app>` with no cell) left out a cell
-  with nothing in the store: one changed a moment ago, or one that is
-  never saved. And `ax state notes` in the folder of `notes` was read as
-  a cell of that name; it is the app, unless it has such a cell.
-- Two `ax` that start a nested display at the same moment no longer end up
-  on one: each makes sure the server on its number is its own, and takes
-  another number when it isn't.
-- A warm test browser that is stuck (left so by a killed run) no longer
-  fails every run after it until it is killed by hand: one that greets no
-  test in 10 s is ended and replaced, never while another test process
-  uses it. One that outlives its idle time or its own test process is
-  ended by the next run, and one quitting no longer takes away the socket
-  and folder of the one started after it.
-- A UI test that waits for its turn to open a page (the pages open at once
-  are limited machine-wide) says so after 3 s: who has them open, how many
-  tests wait, the load, the setting (`AIO_TEST_JOBS`). On a loaded machine
-  a whole suite waited for minutes without a word, one page at a time; now
-  a quarter of the CPUs are always allowed, and more as the machine frees up.
-- A test that opens a second `TestUi` on a thread it started no longer
-  waits for itself for good where one page at a time is allowed.
-- The kit's `Markdown` keeps nested lists nested (ordered, unordered, task
-  lists, mixed), and an item's wrapped text, paragraphs and code fences in
-  the item; a blank line between two items no longer starts a new list.
-  `markdown::parse` gives what an item holds under its text as
-  `Inline::Nested(blocks)`, last in the item: a `match` on `Inline` without
-  a `_` arm needs one for it.
-- `WindowEvent::Resize` says the window's viewport (`innerWidth`,
-  `innerHeight`), and only when it changes. It was the size of the app's
-  root, so an app that grew its content on a resize heard resizes forever.
-  For an element's own size use its `onresize`.
 - `ax lint` hinted at a class of the kit's look once per rule of it, with
   what its other rules set still in the list, and at an assert in a loop
   over a table in a typed `let` (`let cases: &[..] = &[..]`) or collected
@@ -679,9 +579,6 @@ version may break things.
 - With no `XDG_RUNTIME_DIR` (a `su` or `sudo -u` shell, a cron job, a
   container) every user's apps put their sockets under one `/tmp/aio-rt`:
   the first user owned it and no other user's app could start. Each user
-  now has `<temp dir>/aio-rt-<uid>/`. An app and an `ax` from before this
-  change do not find each other there: update both.
-
   now has `<temp dir>/aio-rt-<uid>/`. A newer `ax` or peer still finds an
   app built before this change where it put its sockets (read only, and
   only in a dir of the same user's).
@@ -707,7 +604,6 @@ version may break things.
 - The page's own `location.reload()` did nothing in the app's window (the
   shell refused it as a navigation): it reloads the page, and the app draws
   it anew.
-
 - `ax record` of a range holding a time-travel move that changed the state
   (an undo, redo, go-to or a load) still wrote its state assertion as exact:
   the test makes the calls again but skips the move, so that assertion could

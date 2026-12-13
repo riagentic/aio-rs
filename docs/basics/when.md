@@ -41,7 +41,7 @@ Never build on aio-rs's `main`: build on a release tag, and move on
 purpose.
 
 ```sh
-ax create notes --aio-version 0.6.6   # the app depends on the tag v0.6.6
+ax create notes --aio-version 0.7.0   # the app depends on the tag v0.7.0
 ax pin notes                          # says which aio-rs the app uses
 ax pin notes latest                   # moves it, read the CHANGELOG first
 ```
