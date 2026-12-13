@@ -112,8 +112,9 @@ testing = []
 video = ["testing"]
 
 [dev-dependencies]
-# Its own tests use the test kit, as an app's do.
-aio = { workspace = true, features = ["testing"] }
+# Its own tests use the test kit, as an app's do. By path alone: a version
+# would ask crates.io for the very release being published.
+aio = { package = "aio-rs", path = ".", default-features = false, features = ["testing"] }
 aio-config = { workspace = true, features = ["toml"] }
 # The planted renderer faults of the UI gate (`tests/air_ui.rs`).
 air = { workspace = true, features = ["fault"] }

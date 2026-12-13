@@ -46,6 +46,9 @@ for f in crates/*/Cargo.toml; do
   grep -q '^publish = false' "$f" && continue
   cmp -s LICENSE "$d/LICENSE" || { echo "ci: $d/LICENSE is not the root LICENSE (cp LICENSE $d/)" >&2; exit 1; }
 done
+# Each crate builds from its package alone, as crates.io would serve it: no
+# file outside its folder, no dependency a registry can't give. Nothing is uploaded.
+cargo publish --workspace --exclude air-bench --dry-run --allow-dirty --locked
 # The mutation ledger holds together: each break's line found once, its test there
 # (scripts/mutants runs the breaks; GitHub CI runs the fast ones).
 scripts/mutants --check

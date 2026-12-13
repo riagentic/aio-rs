@@ -9,9 +9,10 @@ version may break things.
 
 ### Changed
 
-- The reader of `rsx!` is a crate of its own, `aio-rs-air-rsx`, under
-  `aio-rs-air-macro` and `ax`: an app builds one crate more, what `rsx!`
-  expands to is the same.
+- Every crate builds from its package alone, as a registry would serve it
+  (none is on crates.io). The reader of `rsx!` is a crate of its own for
+  it, `aio-rs-air-rsx`, under `aio-rs-air-macro` and `ax`: an app builds
+  one crate more, what `rsx!` expands to is the same.
 
 ### Fixed
 

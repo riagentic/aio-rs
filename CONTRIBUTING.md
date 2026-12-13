@@ -40,6 +40,9 @@ The gates, in order:
   and a reason.
 - `scripts/slim-metrics --check`: each feature set's crate count stays
   under its ceiling (`deps.toml [ceilings]`).
+- `cargo publish --dry-run` of every crate: each builds from its package
+  alone, as a registry would serve it (nothing is uploaded; aio-rs is not
+  on crates.io);
 - `scripts/public-api --check`: the published crates' public API is the one
   checked in (`scripts/api/<crate>.txt`, from rustdoc's JSON), and none of
   it names aio-rs 0.1's renderer; so are its `#[doc(hidden)]` items
