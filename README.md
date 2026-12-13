@@ -21,12 +21,12 @@
 **aio-rs's API is ALPHA** (0.7.0, its fifteenth release): it changes on
 purpose while it gets better, so until 1.0.0 a minor version may break
 things; `ax lint --from <old> --fix` rewrites what it can and the
-[migration guide](docs/migration/README.md) says the rest
-([versions](docs/basics/versioning.md)). **Its runtime is beta-grade:**
+[migration guide](https://github.com/riagentic/aio-rs/blob/main/docs/migration/README.md) says the rest
+([versions](https://github.com/riagentic/aio-rs/blob/main/docs/basics/versioning.md)). **Its runtime is beta-grade:**
 every release passes the same gates on Linux, Windows, macOS and Android
 (what is gated and what is not: *Honestly*, below).
 
-**Read first: [when to use aio-rs, and when not](docs/basics/when.md).**
+**Read first: [when to use aio-rs, and when not](https://github.com/riagentic/aio-rs/blob/main/docs/basics/when.md).**
 Yes for an app with a window and state; no for SEO pages, a CDN or the
 edge. Pin a release tag; experimental parts are marked there.
 
@@ -41,13 +41,13 @@ types checked at compile time from the cell to the view, a measured
 faster UI with about half the memory, one native binary per app, a
 package 5-10× smaller; its API is alpha and still changes. Both read
 the same app data (`state.db`) and speak the same wire, so an app can
-move one piece at a time: [aio and aio-rs compared](docs/aio-vs-aio-rs.md)
-(where each is ahead), [the migration guide](docs/migration/README.md).
+move one piece at a time: [aio and aio-rs compared](https://github.com/riagentic/aio-rs/blob/main/docs/aio-vs-aio-rs.md)
+(where each is ahead), [the migration guide](https://github.com/riagentic/aio-rs/blob/main/docs/migration/README.md).
 
 ## ⚡ Start
 
 You need Rust ([rustup](https://rustup.rs)) and a C toolchain; per OS:
-[setup](docs/basics/setup.md). From source, on Linux, Windows or macOS,
+[setup](https://github.com/riagentic/aio-rs/blob/main/docs/basics/setup.md). From source, on Linux, Windows or macOS,
 at the release tag (an app takes aio-rs from git at its `ax`'s release, so
 no checkout is needed afterwards):
 
@@ -172,16 +172,16 @@ The running app is drivable too: `ax surface` prints what is on screen,
 | 🚚 **Ship** | desktop (Linux, Windows, macOS) · web (wasm, PWA) · Android · service · CLI · signed delta updates, gated on the data, rolled back on a failed start |
 | 🛠️ **Operate** | `ax`: status, health, logs, state, call, events, sql, heap, doctor, problem reports |
 
-Guide: [docs/](docs/README.md); every Rust example in it compiles and
+Guide: [docs/](https://github.com/riagentic/aio-rs/blob/main/docs/README.md); every Rust example in it compiles and
 runs as a test. API: `cargo doc -p aio-rs --no-deps --open`. Next to
-Tauri and Dioxus, measured: [comparison](docs/comparison.md). Why not
-plain Rust: [why aio-rs](docs/basics/why.md).
+Tauri and Dioxus, measured: [comparison](https://github.com/riagentic/aio-rs/blob/main/docs/comparison.md). Why not
+plain Rust: [why aio-rs](https://github.com/riagentic/aio-rs/blob/main/docs/basics/why.md).
 
 ## 🎯 Honestly
 
 - 🧊 **ALPHA API, beta-grade runtime.** The API still changes for the
   better: a minor version may break things until 1.0.0; the
-  [changelog](CHANGELOG.md) says how to move and `ax lint --fix` rewrites
+  [changelog](https://github.com/riagentic/aio-rs/blob/main/CHANGELOG.md) says how to move and `ax lint --fix` rewrites
   what it can. What runs is held to the release gates below. Every change to the public
   API shows in review: `./ci.sh` checks it against a committed snapshot.
 - 📏 **What is gated, what is not.** Every release passes `./ci.sh` on
@@ -199,14 +199,14 @@ plain Rust: [why aio-rs](docs/basics/why.md).
   makes a thin client of a server, as aio's), crates not on crates.io (an
   app takes aio-rs from git). A Rust edit recompiles its crate: keep a big
   app in page crates
-  ([what an edit costs](docs/build/README.md#what-an-edit-costs)).
+  ([what an edit costs](https://github.com/riagentic/aio-rs/blob/main/docs/build/README.md#what-an-edit-costs)).
 - ✅ **Built for** apps where the state is the product: desktop tools,
   local-first apps, small servers and the clients that sync with them,
   command-line tools on saved state.
 - ❌ **Not for** server-rendered, SEO-first pages or static sites, state
   redrawn every frame, one state across many servers, or a native iOS
-  app: each app is one process ([FAQ](docs/basics/faq.md)).
+  app: each app is one process ([FAQ](https://github.com/riagentic/aio-rs/blob/main/docs/basics/faq.md)).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/riagentic/aio-rs/blob/main/LICENSE)

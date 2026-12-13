@@ -168,6 +168,7 @@ for file, make in MADE:
     if not file.exists() or file.read_text() != make():
         problems.append(f"{file.relative_to(ROOT)}: not as made from the guide: run scripts/docs-check --write")
 
+HERE = "https://github.com/riagentic/aio-rs/blob/main/"
 pages = [ROOT / "README.md", ROOT / "CHANGELOG.md", ROOT / "CONTRIBUTING.md"] + sorted(DOCS.rglob("*.md"))
 guide_rs = "".join((ROOT / f).read_text() for f in ["crates/aio/src/guide.rs", "crates/aio-shell/src/guide.rs"])
 template = {l.strip().replace('\\"', '"') for f in TEMPLATE for l in f.read_text().splitlines() if l.strip()}
@@ -176,10 +177,13 @@ for page in pages:
     text = page.read_text()
     for n, line in prose(text):
         for target in re.findall(r"\]\(([^)\s]+)\)", line):
+            # The README's whole links (a crate's page on a registry shows it too).
+            whole = target.startswith(HERE)
+            target = target.removeprefix(HERE)
             if re.match(r"[a-z]+:", target):
                 continue
             path, _, frag = target.partition("#")
-            dest = (page.parent / path).resolve() if path else page
+            dest = ((ROOT if whole else page.parent) / path).resolve() if path else page
             if not dest.exists():
                 say(page, n, f"a link to {target}: no such file")
             elif frag and dest.suffix == ".md" and frag not in anchors(dest):
