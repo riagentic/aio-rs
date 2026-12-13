@@ -13,10 +13,7 @@ use serde_json::Value;
 
 /// `x` as JavaScript's `String(x)` writes it: [`crate::compat::js::number`],
 /// by its 0.5 path.
-#[deprecated(
-    since = "0.6.0",
-    note = "it is aio::compat::js::number (`ax lint --from 0.5.0 --fix` rewrites it); this path goes in 0.7.0"
-)]
+#[deprecated(since = "0.6.0", note = "it is aio::compat::js::number (`ax lint --from 0.5.0 --fix` rewrites it)")]
 pub fn js_number(x: f64) -> String {
     crate::compat::js::number(x)
 }
