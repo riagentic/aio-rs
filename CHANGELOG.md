@@ -5,7 +5,10 @@ All notable changes to aio-rs are written here. The format follows
 follow [Semantic Versioning](https://semver.org/): before 1.0.0 a minor
 version may break things.
 
-## [Unreleased]
+## [0.7.2] - 2026-12-13
+
+The first 0.7 to install: 0.7.0 and 0.7.1 are tags without release files.
+An app has nothing to change from them.
 
 ### Fixed
 
@@ -15,8 +18,8 @@ version may break things.
 
 ## [0.7.1] - 2026-12-13
 
-The first 0.7 to install: 0.7.0 is a tag without release files, held back
-for the first two fixes below. An app has nothing to change from it.
+A tag without release files, as 0.7.0, held back for the fix in 0.7.2.
+An app has nothing to change from 0.7.0.
 
 ### Changed
 
