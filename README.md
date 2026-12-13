@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <code>0.7.0</code> · <b>ALPHA API</b>, beta-grade runtime · <a href="LICENSE">MIT</a> ·
+  <code>0.7.1</code> · <b>ALPHA API</b>, beta-grade runtime · <a href="https://github.com/riagentic/aio-rs/blob/main/LICENSE">MIT</a> ·
   <a href="docs/README.md">Docs</a> ·
   <a href="docs/basics/quickstart.md">Quickstart</a> ·
   <a href="CHANGELOG.md">Changelog</a>
@@ -18,7 +18,7 @@
 
 ---
 
-**aio-rs's API is ALPHA** (0.7.0, its fifteenth release): it changes on
+**aio-rs's API is ALPHA** (0.7.1, its sixteenth release): it changes on
 purpose while it gets better, so until 1.0.0 a minor version may break
 things; `ax lint --from <old> --fix` rewrites what it can and the
 [migration guide](https://github.com/riagentic/aio-rs/blob/main/docs/migration/README.md) says the rest
@@ -52,18 +52,18 @@ at the release tag (an app takes aio-rs from git at its `ax`'s release, so
 no checkout is needed afterwards):
 
 ```sh
-git clone --branch v0.7.0 https://github.com/riagentic/aio-rs
-cargo install --locked --path aio-rs/crates/aio-cli   # ax 0.7.0
+git clone --branch v0.7.1 https://github.com/riagentic/aio-rs
+cargo install --locked --path aio-rs/crates/aio-cli   # ax 0.7.1
 ax setup                                             # checks the machine, fetches the runtime
 ```
 
 Or a prebuilt `ax` for Linux x86_64 and macOS arm64 and x86_64 (Windows
 x86_64: `install.ps1` from the
-[release](https://github.com/riagentic/aio-rs/releases/tag/v0.7.0)), each
+[release](https://github.com/riagentic/aio-rs/releases/tag/v0.7.1)), each
 archive's SHA-256 pinned in the installer:
 
 ```sh
-curl -fsSL https://github.com/riagentic/aio-rs/releases/download/v0.7.0/install.sh | sh   # then runs ax setup
+curl -fsSL https://github.com/riagentic/aio-rs/releases/download/v0.7.1/install.sh | sh   # then runs ax setup
 ```
 
 An `ax` built from `main` writes `main`'s templates but pins its release
@@ -196,9 +196,8 @@ plain Rust: [why aio-rs](https://github.com/riagentic/aio-rs/blob/main/docs/basi
   `scripts/numbers`. Not gated: a physical Android device and
   OS-signing of bundles (SmartScreen and Gatekeeper warn on first start).
 - 🚧 **Not there yet.** No app running on iOS itself (`ax build --ios`
-  makes a thin client of a server, as aio's), crates not on crates.io (an
-  app takes aio-rs from git). A Rust edit recompiles its crate: keep a big
-  app in page crates
+  makes a thin client of a server, as aio's). A Rust edit
+  recompiles its crate: keep a big app in page crates
   ([what an edit costs](https://github.com/riagentic/aio-rs/blob/main/docs/build/README.md#what-an-edit-costs)).
 - ✅ **Built for** apps where the state is the product: desktop tools,
   local-first apps, small servers and the clients that sync with them,

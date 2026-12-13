@@ -5,14 +5,17 @@ All notable changes to aio-rs are written here. The format follows
 follow [Semantic Versioning](https://semver.org/): before 1.0.0 a minor
 version may break things.
 
-## [Unreleased]
+## [0.7.1] - 2026-12-13
+
+The first 0.7 to install: 0.7.0 is a tag without release files, held back
+for the first two fixes below. An app has nothing to change from it.
 
 ### Changed
 
-- Every crate builds from its package alone, as a registry would serve it
-  (none is on crates.io). The reader of `rsx!` is a crate of its own for
-  it, `aio-rs-air-rsx`, under `aio-rs-air-macro` and `ax`: an app builds
-  one crate more, what `rsx!` expands to is the same.
+- Every crate builds from its package alone, as a registry serves it. The
+  reader of `rsx!` is a crate of its own for it, `aio-rs-air-rsx`, under
+  `aio-rs-air-macro` and `ax`: an app builds one crate more, what `rsx!`
+  expands to is the same.
 
 ### Fixed
 
@@ -20,7 +23,6 @@ version may break things.
   its binary is a hair over the 7 MB a server had as its size budget. A
   server's default is 8 MB now (12 on Windows); `[build] budget_mb` sets
   an app's own.
-### Fixed
 - Windows: `ax dev` built the app again, where it patches the running one,
   when an editor saved a file by renaming a new copy over it: the folder's
   own event was taken for an edit.
