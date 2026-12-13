@@ -1,7 +1,8 @@
 name: release
 # aio-rs's own prebuilt `ax`: macOS (arm64, x86_64), Linux and Windows
 # archives, install.sh / install.ps1 with each SHA-256 pinned, SHA256SUMS.
-# A tag `v<version>` (pushed by the owner) makes a draft release with them;
+# A tag `v<version>` (pushed by the owner once `ci` is green on its commit)
+# publishes a release with them, each installed on its OS first;
 # any other run (by hand, or a PR that changes how it is made) is a dry run:
 # the same files as a workflow artifact, no release.
 on:
@@ -21,8 +22,21 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 jobs:
+  # What would stop the release at its end, checked in its first seconds.
+  ready:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          KEY: ${{ secrets.AIO_RELEASE_KEY }}
+        run: |
+          grep -qxF "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml || { echo "::error::$GITHUB_REF_NAME is not the workspace's version"; exit 1; }
+          [ -n "$KEY" ] || { echo "::error::the AIO_RELEASE_KEY secret is not set: a release is always signed (CONTRIBUTING.md, Releasing)"; exit 1; }
+          grep -q '^ed25519:' crates/aio-cli/release.pub || { echo "::error::crates/aio-cli/release.pub pins no key: ax upgrade could not check this release"; exit 1; }
   # macOS builds only on a Mac: one runner per CPU, each archive smoked there.
   macos:
+    needs: ready
     strategy:
       fail-fast: false
       matrix:
@@ -55,6 +69,7 @@ jobs:
   # new machine's first build is a download. Linux on the oldest runner: a
   # pack runs on its glibc and newer. A dry run packs this checkout's.
   packs:
+    needs: ready
     strategy:
       fail-fast: false
       matrix:
@@ -177,5 +192,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           test -f "dist/aio-rs-${GITHUB_REF_NAME#v}-x86_64-unknown-linux-gnu.tar.gz" # the tag is the version
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --prerelease \
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease \
             --title "aio-rs ${GITHUB_REF_NAME#v}" --notes "See CHANGELOG.md." dist/*

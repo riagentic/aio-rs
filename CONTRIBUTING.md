@@ -125,40 +125,28 @@ How aio-rs itself is released and what signs it. An app's own releases
 
 ### Make a release
 
-Set the version (below), then, on the commit to release:
+Each check runs once: on GitHub, which has the three systems.
 
-1. **Gates**, each green on that commit:
-   - `./ci.sh`, with the Windows lane (`AIO_CI_WINDOWS`) and the web
-     build's browser test; the Mac's `cargo test --workspace`;
-   - GitHub CI on the pull request or `main`: the tests on Linux, Windows
-     and macOS, and `update-proof` on each (a sample app installed,
-     updated through a signed patch, a broken update rolled back with its
-     data: `scripts/update-proof`);
-   - **the Android gate**, required: `scripts/android-gate` (a throwaway
-     emulator on port 5600; a sample APK started, upgraded in place, then
-     from its Play bundle, its data kept; [ci](docs/build/ci.md#the-android-gate));
-   - a dry run of the release workflow (Actions → release → Run
-     workflow): every archive built, smoked and installed by the one-line
-     installer on its OS, the files as the artifact `aio-rs-release`
-     (unsigned when the run has no `AIO_RELEASE_KEY` secret).
-2. **Template app** (the app pipeline proven on each OS): in a throwaway
-   folder, `ax create template`, `git init` and one commit (the build
-   number), then on Linux `ax build template --deb --appimage --smoke`,
-   `--windows` and `--android`; on the Mac `ax build template --smoke`.
-3. **Tag**: `git tag -a v<version> -m "aio-rs <version>"`,
+1. **Here**: `./ci.sh lint` and the tests of the crates changed. A failure
+   on one system is looked into on that system; its full suite isn't run
+   here as well.
+2. **Version**: set it (below), in the last commit of the release.
+3. **Push `main`, no tag.** GitHub CI runs the tests on Linux, Windows and
+   macOS and `update-proof` on each (a sample app installed, updated
+   through a signed patch, a broken update rolled back with its data). Red:
+   fix it, push again; the version stays, no tag was spent on it.
+4. **Only when these changed**: Android's host or packaging,
+   `scripts/android-gate` ([ci](docs/build/ci.md#the-android-gate)); how a
+   release is made, a dry run (Actions → release → Run workflow).
+5. **Tag**, once CI is green on that commit:
+   `git tag -a v<version> -m "aio-rs <version>"`,
    `git push origin v<version>`. The release workflow
-   (`.github/workflows/release.yml`) builds `ax` on macOS (arm64 and
-   x86_64, each on its own runner) and aio-rs's prebuilt packs on each
-   platform (`ax dev <app> --warm --pack`, Linux on the oldest runner),
-   then on Linux the Linux and Windows archives, pins every archive in `install.sh` / `install.ps1`, writes
-   `SHA256SUMS` (the packs too) and signs it with the repository secret `AIO_RELEASE_KEY`
-   (the update key file; without it, or with no key pinned in
-   `crates/aio-cli/release.pub`, the release stops), installs it on each OS and makes a
-   **draft** release with every file. A tag that isn't the version
-   fails it.
-4. **Check and publish**: download the draft's files,
-   `sha256sum -c SHA256SUMS`, then publish the draft. The installers
-   download from there
+   (`.github/workflows/release.yml`) first checks the version, the
+   `AIO_RELEASE_KEY` secret (the update key file) and the key pinned in
+   `crates/aio-cli/release.pub`. It builds `ax` and the prebuilt packs on
+   each system, pins every archive in `install.sh` / `install.ps1`, signs
+   `SHA256SUMS`, installs the release on each system and publishes it. The
+   installers download from there
    (`https://github.com/riagentic/aio-rs/releases/download/v<version>/`,
    the default of `--url`).
 
@@ -170,7 +158,7 @@ copy the two archives into the Linux folder, then on Linux
 `gh release create v<version> --repo riagentic/aio-rs dist/v<version>/*`.
 
 `dist/` is git-ignored. The version is `[workspace.package] version` in
-`Cargo.toml` (every crate takes it) and the eight `[workspace.dependencies]`
+`Cargo.toml` (every crate takes it) and the nine `[workspace.dependencies]`
 lines beside it; `scripts/docs-check --write` takes it to the guide and
 `llms.txt`. Add its entry to `CHANGELOG.md`.
 
