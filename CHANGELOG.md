@@ -520,6 +520,9 @@ version may break things.
   that name.
 - A logged call whose method is gone, and `saved_shape`'s finding on it,
   name the fix of a rename too: `#[name("old")]` on the renamed fn.
+- `ax start` and `ax dev` of an app whose launcher package has helper
+  binaries of its own (`[[bin]]`) sometimes ran a helper in its place:
+  whichever cargo built last. They run the app's.
 - `ax shot` right after `ax start` was a blank window, and `ax wait
   --idle` called it idle, in an app that computes before its view first
   draws: both wait for that draw now.

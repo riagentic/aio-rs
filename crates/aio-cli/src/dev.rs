@@ -551,7 +551,7 @@ fn build_or_stale(pkg: &Pkg, logs: Option<&Path>, dev: bool, stop: &Stop) -> Bui
     // Each line as cargo says it (its progress bar on a terminal).
     let (bin, text) = match crate::hotpatch::cargo_out::run(&mut cmd, true, stop) {
         Ok(o) if o.stopped => return Built::Stale,
-        Ok(o) => (o.status.success().then(|| executable(&o.stdout)).flatten(), o.said),
+        Ok(o) => (o.status.success().then(|| executable(&o.stdout, &pkg.bin)).flatten(), o.said),
         Err(e) => {
             eprintln!("ax: can't run cargo: {e}");
             (None, format!("can't run cargo: {e}"))
@@ -735,15 +735,16 @@ pub fn hints(text: &str, app: &dyn Fn() -> Declared) -> Option<String> {
     (!hints.is_empty()).then(|| format!("  = {}", hints.join("\n  = ")))
 }
 
-/// The binary a build wrote, from cargo's JSON messages (the last one: the
-/// package's own). Pure.
-pub fn executable(messages: &str) -> Option<PathBuf> {
+/// The binary a build wrote, from cargo's JSON messages: the one named as
+/// `bin` (a launcher may have helper binaries of its own; cargo says them
+/// in the order they end). Pure.
+pub fn executable(messages: &str, bin: &Path) -> Option<PathBuf> {
     messages
         .lines()
-        .rev()
         .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
         .filter(|m| m["reason"] == "compiler-artifact")
-        .find_map(|m| m["executable"].as_str().map(PathBuf::from))
+        .filter_map(|m| m["executable"].as_str().map(PathBuf::from))
+        .find(|p| p.file_name() == bin.file_name())
 }
 
 fn now_ms() -> i64 {
@@ -3302,10 +3303,16 @@ mod tests {
             r#"{"reason":"compiler-artifact","target":{"name":"aio"},"executable":null}"#,
             "not json",
             r#"{"reason":"compiler-artifact","target":{"name":"notes"},"executable":"/t/x/desktop-dev/notes"}"#,
+            r#"{"reason":"compiler-artifact","target":{"name":"notes-read"},"executable":"/t/x/desktop-dev/notes-read"}"#,
             r#"{"reason":"build-finished","success":true}"#,
         ];
-        assert_eq!(executable(&msgs.join("\n")), Some(PathBuf::from("/t/x/desktop-dev/notes")));
-        assert_eq!(executable(msgs[0]), None);
+        let notes = Path::new("/t/desktop-dev/notes");
+        assert_eq!(
+            executable(&msgs.join("\n"), notes),
+            Some(PathBuf::from("/t/x/desktop-dev/notes")),
+            "never a helper's that ended after it"
+        );
+        assert_eq!(executable(msgs[0], notes), None);
     }
 
     #[test]
