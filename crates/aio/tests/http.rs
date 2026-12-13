@@ -1063,11 +1063,19 @@ async fn a_browser_with_no_key_pairs_on_the_servers_page_and_lands_in_the_app() 
 }
 
 /// Reads `s` to its end, or until `secs` pass (virtual time): whether the
-/// server closed it.
+/// server closed it. A second at a time, with a real moment after each: the
+/// paused clock jumps ahead while the system still carries the bytes.
 async fn closed_within(s: &mut tokio::net::TcpStream, secs: u64) -> bool {
+    use std::time::Duration;
     use tokio::io::AsyncReadExt;
     let mut sink = Vec::new();
-    tokio::time::timeout(std::time::Duration::from_secs(secs), s.read_to_end(&mut sink)).await.is_ok()
+    for _ in 0..secs {
+        if tokio::time::timeout(Duration::from_secs(1), s.read_to_end(&mut sink)).await.is_ok() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    false
 }
 
 /// A connection that never finishes its request (slowloris), or sits idle
