@@ -30,6 +30,9 @@ jobs:
       # Chromium's sandbox, which an app's other sites need (aio::kit::Browser,
       # child windows: off without it), starts in a user namespace.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The runner's crash reporter holds a crashed page's process, so the
+      # window never hears it is gone (guests: a_reloaded_page_shows_the_app_again).
+      - run: sudo sysctl -w kernel.core_pattern=core
       - run: rustup toolchain install && rustup target add wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
         with:
