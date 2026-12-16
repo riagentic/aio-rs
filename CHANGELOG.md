@@ -38,6 +38,10 @@ version may break things.
 
 ### Fixed
 
+- `use_key_claim` matches claimed chords in the page's capture phase the
+  same way `Chord::hit` does in the app: by a letter's or digit's US key
+  place on non-Latin/AZERTY layouts and by punctuation's shifted twin or
+  Alt glyph. Those keys were not stopped before focused elements heard them.
 - `aio::compat::js::number` kept the wrong shortest form at a power of
   two whose lower even neighbour rounds to the previous double
   (`2^-24` printed `5.960464477539062e-8`; JavaScript prints `…063`).

@@ -138,8 +138,22 @@ const PAGE_KEYS: &str = r#"(() => {
   // A field takes typing (air's page.js, `Raw::field`, says the same).
   const field = (t) => t instanceof HTMLInputElement ? !/^(checkbox|radio|button|submit|reset|range|color|file|image)$/.test(t.type)
     : t instanceof Element && (t.matches('textarea, select') || t.isContentEditable);
+  const one = (s) => { const a = [...s]; return a.length === 1 ? a[0] : null; };
+  const PUNCT = { '/': ['Slash', '?'], '=': ['Equal', '+'], '-': ['Minus', '_'], '[': ['BracketLeft', '{'], ']': ['BracketRight', '}'], '\\': ['Backslash', '|'], ';': ['Semicolon', ':'], "'": ['Quote', '"'], ',': ['Comma', '<'], '.': ['Period', '>'], '`': ['Backquote', '~'] };
+  // The same keycap matching as Chord::hit (ui/chord.rs): by typed key,
+  // else by a US key's place for digits, letters on a non-Latin layout,
+  // and punctuation's shifted twin or Alt's glyph.
+  const keycap = (bind, c, e) => {
+    if (e.key.toLowerCase() === bind.toLowerCase()) return true;
+    const d = one(bind);
+    if (d && d >= '0' && d <= '9') return e.code === 'Digit' + d;
+    const typed = one(e.key), noAscii = e.key === 'Dead' || e.key === 'Unidentified' || (typed !== null && typed.codePointAt(0) > 0x7f);
+    const twin = PUNCT[bind];
+    if (twin) return e.code === twin[0] && ((c.shift && e.key === twin[1]) || (c.alt && noAscii));
+    return !!(d && /[a-zA-Z]/.test(d) && noAscii && e.code === 'Key' + bind.toUpperCase());
+  };
   const hits = (c, e) => {
-    if ((!c.in_fields && field(e.target)) || e.key.toLowerCase() !== c.key.toLowerCase()) return false;
+    if ((!c.in_fields && field(e.target)) || !keycap(c.key, c, e)) return false;
     const symbol = [...c.key].length === 1 && c.key.toLowerCase() === c.key.toUpperCase() && !/\d/.test(c.key);
     const want = (named, free) => named ? true : c.exact && !free ? false : null;
     const mods = [[want(c.ctrl, c.cmd), e.ctrlKey], [want(c.meta, c.cmd), e.metaKey], [want(c.alt, false), e.altKey], [want(c.shift, symbol), e.shiftKey]];
