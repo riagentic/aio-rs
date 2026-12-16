@@ -149,6 +149,9 @@ fn a_second_factor_asks_for_the_code_and_a_wrong_one_starts_again() {
     shows(&mut ui, "signinSubmit", "Verify");
     assert!(ui.absent("signinPassword"), "the password is not asked again");
     assert_eq!(signed(), None, "not in before the second factor");
+    ui.click("signinSubmit");
+    shows(&mut ui, "signinError", "Enter the 6-digit code from your authenticator app.");
+    assert!(ui.present("signinCode"), "an empty code does not spend the step");
     ui.type_text("signinCode", "000000");
     ui.click("signinSubmit");
     shows(&mut ui, "signinError", "Wrong code — sign in again.");

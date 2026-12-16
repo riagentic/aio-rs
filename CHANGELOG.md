@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- `SignIn` leaves the two-factor code step (its pending token) on errors
+  that did not spend it, such as an empty code submission or an unreachable
+  server, instead of sending the person back to the password.
 - `Tabs` keeps its single tab stop on an enabled tab when a controlled
   `value` names a disabled one, matching `NavList`, instead of putting
   `tabindex="0"` on a disabled button (no focusable tab at all).

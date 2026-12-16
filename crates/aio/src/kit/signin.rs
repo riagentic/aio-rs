@@ -189,8 +189,12 @@ pub fn SignIn(
                     ));
                     mode.set(Mode::Reset);
                 }
-                // The step is spent: its form would offer a retry that can't work.
-                Err(e) if pending.read_untracked().is_some() => {
+                // Only an answer that spent the step (a wrong code, expiry, or lockout) leaves the code form;
+                // a missing code or an unreachable server still has a pending step to retry.
+                Err(e)
+                    if pending.read_untracked().is_some()
+                        && matches!(e.code.as_str(), "invalid_code" | "pending_expired" | "account_locked") =>
+                {
                     pending.set(None);
                     password.set(String::new());
                     error.set(Some(said(&e)));
