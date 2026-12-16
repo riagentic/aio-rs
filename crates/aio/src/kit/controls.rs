@@ -135,12 +135,21 @@ impl Tab {
     }
 }
 
-/// A tab id as a DOM id piece: whitespace and `%` percent-escaped, so
-/// "General settings" stays one id and two ids never collide.
+/// A tab id as a DOM id piece: whitespace and `%` percent-escaped by UTF-8
+/// byte, so "General settings" stays one id and two ids never collide.
 fn dom_id(id: &str) -> String {
-    id.chars()
-        .map(|c| if c == '%' || c.is_whitespace() { format!("%{:02x}", c as u32) } else { c.to_string() })
-        .collect()
+    let mut out = String::with_capacity(id.len());
+    for c in id.chars() {
+        if c == '%' || c.is_whitespace() {
+            let mut b = [0u8; 4];
+            for byte in c.encode_utf8(&mut b).bytes() {
+                out.push_str(&format!("%{byte:02x}"));
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// A part of the page whose text runs right to left (`rtl`) or left to
@@ -824,6 +833,9 @@ mod tests {
     fn a_tab_id_is_one_dom_id() {
         assert_eq!(dom_id("General settings"), "General%20settings");
         assert_ne!(dom_id("a b"), dom_id("a%20b"));
+        assert_eq!(dom_id("100%"), "100%25");
+        assert_ne!(dom_id("\u{2003}"), dom_id(" 03"), "a wide space is not `%20` plus `03`");
+        assert_eq!(dom_id("\u{2003}"), "%e2%80%83");
     }
 
     #[test]

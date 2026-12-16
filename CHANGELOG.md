@@ -38,6 +38,10 @@ version may break things.
 
 ### Fixed
 
+- `Tabs` builds its DOM ids from tab ids by UTF-8 byte percent-encoding:
+  Unicode whitespace such as U+2003 no longer encodes to `%2003` and
+  collides with an ASCII space followed by `03`, which duplicated ids and
+  broke the panel's `aria-labelledby`.
 - The JavaScript client applies a root `append` patch (`path: []`, as the
   server sends for a grown root string) instead of throwing on an undefined
   path step.
