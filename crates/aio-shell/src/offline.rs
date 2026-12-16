@@ -47,8 +47,8 @@ async fn typed_into(win: crate::Window, wait_for: Option<&str>) -> Option<(Vec<S
     let (sock, ctl_sock) = (aio::ipc::addr(d.path(), "wire"), aio::ipc::addr(d.path(), "ctl"));
     let mut wires = aio::ipc::Listener::bind(&sock).unwrap();
     let mut ctls = aio::ipc::Listener::bind(&ctl_sock).unwrap();
-    let mut child = tokio::process::Command::new(&exe)
-        .arg(&dir)
+    let mut cmd = tokio::process::Command::new(&exe);
+    cmd.arg(&dir)
         .args(crate::runtime::sandbox_args(&rt))
         .args(["--ozone-platform=headless", "--aio-title=Offline", "--aio-width=640", "--aio-height=480"])
         .args(["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
@@ -65,9 +65,9 @@ async fn typed_into(win: crate::Window, wait_for: Option<&str>) -> Option<(Vec<S
         .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}", d.path().join("no-bus").display()))
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap();
+        .kill_on_drop(true);
+    crate::runtime::no_core_dumps(cmd.as_std_mut());
+    let mut child = cmd.spawn().unwrap();
     let said = Arc::new(Mutex::new(Vec::<String>::new()));
     {
         let (said, err) = (said.clone(), child.stderr.take().unwrap());

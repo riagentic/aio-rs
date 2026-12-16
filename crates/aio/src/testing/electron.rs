@@ -389,6 +389,34 @@ fn end(dir: &std::path::Path) {
     _ = std::fs::remove_dir_all(dir);
 }
 
+/// Linux: keep the test browser and its pages from dumping a useful core
+/// (RLIMIT_CORE=0 for a file core, and an empty coredump_filter for a piped
+/// core such as systemd-coredump's, which ignores RLIMIT_CORE).
+fn no_core_dumps(cmd: &mut std::process::Command) {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: `pre_exec` runs after fork and before exec; `setrlimit`,
+        // `open`, `write` and `close` are async-signal-safe and touch only
+        // this child's own state.
+        unsafe {
+            cmd.pre_exec(|| {
+                let lim = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+                _ = libc::setrlimit(libc::RLIMIT_CORE, &lim);
+                let path = b"/proc/self/coredump_filter\0";
+                let fd = libc::open(path.as_ptr().cast(), libc::O_WRONLY | libc::O_CLOEXEC);
+                if fd >= 0 {
+                    _ = libc::write(fd, b"0\n".as_ptr().cast(), 2);
+                    libc::close(fd);
+                }
+                Ok(())
+            });
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = cmd;
+}
+
 fn start(page: String) -> Result<Browser, String> {
     let exe = runtime();
     if !exe.is_file() {
@@ -414,15 +442,16 @@ fn start(page: String) -> Result<Browser, String> {
     sweep(&tmp);
     let dir = tmp.join(format!("{LEFT}{}-{}", std::process::id(), crate::uuid_v4().simple()));
     let home = folder(&dir, &page)?;
-    let spawned = std::process::Command::new(&exe)
-        .arg(&dir)
+    let mut cmd = std::process::Command::new(&exe);
+    cmd.arg(&dir)
         .args(&args)
         .envs(home)
         .env_remove("ELECTRON_RUN_AS_NODE")
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn();
+        .stderr(std::process::Stdio::piped());
+    no_core_dumps(&mut cmd);
+    let spawned = cmd.spawn();
     let mut child = match spawned {
         Ok(c) => c,
         Err(e) => {

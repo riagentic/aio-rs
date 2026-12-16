@@ -954,6 +954,8 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
         let mut cmd = tokio::process::Command::new(exe);
         // no hijackers, no inherited AppImage, no aio settings (the sync key).
         aio::lifecycle::scrub(cmd.as_std_mut(), false);
+        // A crashed renderer ends at once, not after a systemd core dump.
+        runtime::no_core_dumps(cmd.as_std_mut());
         let mut child =
             cmd.arg(&dir)
                 .args(&sandbox)

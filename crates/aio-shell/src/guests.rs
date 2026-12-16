@@ -254,6 +254,7 @@ async fn open_on(win: &Window, app: fn() -> View, display: Option<&str>) -> (She
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
+    runtime::no_core_dumps(cmd.as_std_mut());
     let mut child = cmd.spawn().unwrap();
     let said = Arc::new(Mutex::new(Vec::new()));
     {

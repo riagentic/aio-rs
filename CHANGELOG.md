@@ -37,6 +37,11 @@ version may break things.
 
 ### Fixed
 
+- On Linux, the shell and test browser start their Electron process with
+  no core dump (`RLIMIT_CORE=0`, and an empty `coredump_filter` for piped
+  core handlers such as `systemd-coredump`, which ignores the limit): a
+  crashed renderer is heard and the page reloaded at once, instead of
+  waiting for a large Chromium core to be written.
 - `ax upgrade --aio` replaces an `ax` the install script put there, and on
   Windows the `ax` that is running: cargo refused both.
 - The shell logged Chromium's own `background-sync` and

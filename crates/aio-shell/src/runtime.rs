@@ -828,6 +828,40 @@ pub fn sandbox_args(dir: &Path) -> Vec<String> {
     sandbox_for(dir, false).unwrap_or_default()
 }
 
+/// Keep the runtime's processes from dumping a useful core on Linux: a
+/// crash reporter such as `systemd-coredump` holds a crashed renderer's
+/// process while it writes the core, so the shell waits to hear it is gone
+/// (and the app's own report is delayed, or never made). RLIMIT_CORE=0
+/// stops a file core; a piped core ignores that limit, so the child's
+/// inherited `/proc/self/coredump_filter` is cleared too: the pipe then
+/// gets only the ELF header (a few KB), and the renderer ends at once. The
+/// app has its own reports, and a core of Chromium is no use to a person.
+/// Best effort: a kernel that refuses leaves the launch as it was.
+pub(crate) fn no_core_dumps(cmd: &mut std::process::Command) {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: `pre_exec` runs after fork and before exec; `setrlimit`,
+        // `open`, `write` and `close` are async-signal-safe and touch only
+        // this child's own state.
+        unsafe {
+            cmd.pre_exec(|| {
+                let lim = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+                _ = libc::setrlimit(libc::RLIMIT_CORE, &lim);
+                let path = b"/proc/self/coredump_filter\0";
+                let fd = libc::open(path.as_ptr().cast(), libc::O_WRONLY | libc::O_CLOEXEC);
+                if fd >= 0 {
+                    _ = libc::write(fd, b"0\n".as_ptr().cast(), 2);
+                    libc::close(fd);
+                }
+                Ok(())
+            });
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = cmd;
+}
+
 /// [`sandbox_args`], or with `require` (`Window { require_sandbox }`, or
 /// `AIORT_SANDBOX=1`) the reason there will be no window: a host that
 /// can't sandbox stops the app rather than run its page unsandboxed.
@@ -1474,6 +1508,16 @@ mod tests {
         .unwrap_err();
         assert_eq!((e.0.kind(), asked), (io::ErrorKind::Interrupted, 3));
         assert!(!dir.exists());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_runtime_child_dumps_no_core() {
+        let mut cmd = std::process::Command::new("sh");
+        cmd.args(["-c", "ulimit -c; cat /proc/self/coredump_filter"]);
+        no_core_dumps(&mut cmd);
+        let out = cmd.output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout).lines().collect::<Vec<_>>(), ["0", "00000000"]);
     }
 
     #[test]

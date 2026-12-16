@@ -345,8 +345,8 @@ pub(crate) mod tests {
         let (sock, ctl_sock) = (aio::ipc::addr(d, "wire"), aio::ipc::addr(d, "ctl"));
         let wires = aio::ipc::Listener::bind(&sock).unwrap();
         let ctls = aio::ipc::Listener::bind(&ctl_sock).unwrap();
-        let child = tokio::process::Command::new(crate::runtime::exe(rt))
-            .arg(dir)
+        let mut cmd = tokio::process::Command::new(crate::runtime::exe(rt));
+        cmd.arg(dir)
             .args(crate::runtime::sandbox_args(rt))
             .args(["--ozone-platform=headless", &format!("--aio-title={title}"), "--aio-width=640", "--aio-height=480"])
             // GL drawn by SwiftShader, as TestUi's: with no display the default GL
@@ -361,9 +361,9 @@ pub(crate) mod tests {
             .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}", d.join("no-bus").display()))
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()
-            .unwrap();
+            .kill_on_drop(true);
+        crate::runtime::no_core_dumps(cmd.as_std_mut());
+        let child = cmd.spawn().unwrap();
         (child, wires, ctls)
     }
 
