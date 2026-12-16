@@ -54,6 +54,7 @@ aio_net::http::encoding::merge_vary: fn merge_vary(vary: Option<&str>, name: &st
 aio_net::http::encoding::negotiate: fn negotiate(accept: Option<&str>) -> Option<Encoding>
 aio_net::http::encoding::streaming: fn streaming(content_type: &str) -> bool
 aio_net::http::inert_type: fn inert_type(name: &str) -> &'static str
+aio_net::http::match_route: fn match_route(pattern: &str, path: &str) -> Option<Params>
 aio_net::http::parse_cookies: fn parse_cookies(headers: &axum::http::HeaderMap) -> std::collections::HashMap<String, String>
 aio_net::http::set_cookie: fn set_cookie(name: &str, value: &str, o: &CookieOpts) -> Option<String>
 aio_net::security::Page.headers: Vec<(&'static str, String)>
@@ -171,6 +172,7 @@ struct aio_net::side::Frame
 struct aio_net::side::Frames
 struct aio_net::side::Seqs
 struct aio_net::tls::Tls
+type aio_net::http::Params = std::collections::HashMap<String, String>
 use aio_net::security::Directive = aio_config::security::Directive
 use aio_net::security::Hsts = aio_config::security::Hsts
 use aio_net::security::Security = aio_config::security::Security

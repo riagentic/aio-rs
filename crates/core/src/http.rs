@@ -32,7 +32,6 @@
 //! with route, method and path), never the server.
 use axum::http::HeaderMap;
 use futures_util::FutureExt;
-use percent_encoding::percent_decode_str;
 use serde::Serialize;
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -42,7 +41,8 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
 
-pub use aio_net::http::{CookieOpts, Reply, SameSite, content_name, parse_cookies, set_cookie};
+pub use aio_net::http::{CookieOpts, Params, Reply, SameSite, content_name, match_route, parse_cookies, set_cookie};
+pub(crate) use aio_net::http::{Io, Query, decode, json, query_pairs, request};
 use aio_net::http::{Static, broken, internal, route_shaped, served_type};
 pub mod encoding {
     pub use aio_net::http::encoding::*;
@@ -57,86 +57,9 @@ pub use file::serve_file;
 /// ([`Route::max_body`]); a bigger one is 413, counted as it arrives.
 pub const MAX_BODY: usize = 2 << 20;
 
-pub type Params = HashMap<String, String>;
-
 type Run = Arc<dyn Fn(Req) -> Pin<Box<dyn Future<Output = Reply> + Send>> + Send + Sync>;
 
 pub use crate::config::reserved;
-
-/// A query string's pairs, decoded as a form sends them (`+` is a space,
-/// bad UTF-8 replaced): what axum's `Query` gives, without serde_urlencoded.
-pub(crate) fn query_pairs(uri: &axum::http::Uri) -> Vec<(String, String)> {
-    let dec = |s: &str| percent_decode_str(&s.replace('+', " ")).decode_utf8_lossy().into_owned();
-    let pairs = uri.query().unwrap_or("").split('&').filter(|kv| !kv.is_empty());
-    pairs.map(|kv| kv.split_once('=').unwrap_or((kv, ""))).map(|(k, v)| (dec(k), dec(v))).collect()
-}
-
-/// The request's query as a map (a repeated key: its last value).
-pub(crate) struct Query(pub Params);
-
-impl<S: Send + Sync> axum::extract::FromRequestParts<S> for Query {
-    type Rejection = std::convert::Infallible;
-    async fn from_request_parts(parts: &mut axum::http::request::Parts, _: &S) -> Result<Self, Self::Rejection> {
-        Ok(Query(query_pairs(&parts.uri).into_iter().collect()))
-    }
-}
-
-/// `v` as a JSON answer: what axum's `Json` gives, without its extractor's crates.
-pub(crate) fn json(v: impl Serialize) -> axum::response::Response {
-    use axum::response::IntoResponse;
-    match serde_json::to_vec(&v) {
-        Ok(b) => ([(axum::http::header::CONTENT_TYPE, "application/json")], b).into_response(),
-        Err(e) => (axum::http::StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
-    }
-}
-
-/// A path segment decoded; a malformed escape stays as written.
-fn decode(s: &str) -> Cow<'_, str> {
-    percent_decode_str(s).decode_utf8().unwrap_or(Cow::Borrowed(s))
-}
-
-/// `pattern`'s params for `path`, or `None` when it doesn't match. A
-/// segment is literal, `:name` (one non-empty segment), or a whole `*` /
-/// `*name` (the rest; last, it may be empty), as `route::match_path`
-/// reads one (a mid-pattern `*` then matches the rest on).
-pub fn match_route(pattern: &str, path: &str) -> Option<Params> {
-    let pattern = match pattern.trim_end_matches('/') {
-        "" => "/",
-        p => p,
-    };
-    let path = path.strip_suffix('/').filter(|p| !p.is_empty()).unwrap_or(path);
-    let pat: Vec<&str> = pattern.split('/').collect();
-    let segs: Vec<&str> = path.split('/').collect();
-    let mut params = Params::new();
-    route_segments(&pat, &segs, &mut params).then_some(params)
-}
-
-/// `pattern`'s segments against `path`'s, filling `out`: a literal, `:name`
-/// (one non-empty segment), or a `*` / `*name` (the rest, greedily; last, it
-/// may be empty, mid-pattern at least one segment, then the rest match on).
-fn route_segments(pat: &[&str], path: &[&str], out: &mut Params) -> bool {
-    let Some((&p, rest)) = pat.split_first() else { return path.is_empty() };
-    if let Some(name) = crate::route::star(p) {
-        let least = if rest.is_empty() { path.len() } else { 1 };
-        for k in (least..=path.len()).rev() {
-            let mut found = out.clone();
-            if route_segments(rest, &path[k..], &mut found) {
-                found.insert(name.into(), path[..k].join("/"));
-                *out = found;
-                return true;
-            }
-        }
-        return false;
-    }
-    let Some((&s, path_rest)) = path.split_first() else { return false };
-    match p.strip_prefix(':') {
-        Some(_) if s.is_empty() => return false,
-        Some(name) => _ = out.insert(name.into(), decode(s).into_owned()),
-        None if p != decode(s) => return false,
-        None => {}
-    }
-    route_segments(rest, path_rest, out)
-}
 
 /// A literal route exactly as written, trailing slash and all.
 fn exact(pattern: &str, path: &str) -> bool {
@@ -1385,41 +1308,6 @@ fn stamped(page: &crate::security::Page, r: Reply) -> Reply {
     r.header("cache-control", "no-store").header("content-security-policy", &csp)
 }
 
-pub(crate) trait Io: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send {}
-impl<X: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send> Io for X {}
-
-/// The most of an answer [`request`] reads.
-const ANSWER: u64 = 1 << 20;
-
-/// One HTTP request on `s`: a POST of `body`, or a GET without; the status
-/// and the JSON answer (at most [`ANSWER`] bytes of it are read).
-pub(crate) async fn request(
-    mut s: Box<dyn Io>,
-    host: &str,
-    path: &str,
-    bearer: Option<&str>,
-    body: Option<&serde_json::Value>,
-) -> std::io::Result<(u16, serde_json::Value)> {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let auth = bearer.map(|k| format!("Authorization: Bearer {k}\r\n")).unwrap_or_default();
-    let req = match body.map(|b| b.to_string()) {
-        Some(body) => format!(
-            "POST {path} HTTP/1.1\r\nHost: {host}\r\n{auth}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-            body.len()
-        ),
-        None => format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n{auth}Connection: close\r\n\r\n"),
-    };
-    s.write_all(req.as_bytes()).await?;
-    // An answer is a few KiB: a server that sends on and on is cut at 1 MiB.
-    let mut out = Vec::new();
-    _ = tokio::time::timeout(std::time::Duration::from_secs(15), s.take(ANSWER).read_to_end(&mut out)).await;
-    let text = String::from_utf8_lossy(&out);
-    let bad = || std::io::Error::other("not an HTTP answer");
-    let (head, rest) = text.split_once("\r\n\r\n").ok_or_else(bad)?;
-    let status = head.get(9..12).and_then(|c| c.parse().ok()).ok_or_else(bad)?;
-    Ok((status, serde_json::from_str(rest).unwrap_or_default()))
-}
-
 #[cfg(test)]
 mod tests {
     /// A built-in web build is a folder once per build: the same files
@@ -1440,21 +1328,6 @@ mod tests {
     }
 
     use super::*;
-
-    /// A server that answers on and on is read up to the cap, at once.
-    #[tokio::test]
-    async fn an_endless_answer_is_cut_at_its_cap() {
-        use tokio::io::AsyncWriteExt;
-        let (c, mut srv) = tokio::io::duplex(1 << 16);
-        tokio::spawn(async move {
-            _ = srv.write_all(b"HTTP/1.1 200 OK\r\n\r\n").await;
-            while srv.write_all(&[b' '; 4096]).await.is_ok() {}
-        });
-        let t = std::time::Instant::now();
-        let (status, _) = request(Box::new(c), "h", "/", None, None).await.unwrap();
-        assert_eq!(status, 200);
-        assert!(t.elapsed() < std::time::Duration::from_secs(5), "{:?}", t.elapsed());
-    }
 
     fn params(kv: &[(&str, &str)]) -> Option<Params> {
         Some(kv.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect())

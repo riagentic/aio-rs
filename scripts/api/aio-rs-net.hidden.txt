@@ -5,6 +5,7 @@ aio_net::doorstep::routes: fn routes(app: axum::Router, title: &str, hue: u16) -
 aio_net::doorstep::unpaired: fn unpaired(title: &str) -> axum::response::Response
 aio_net::gate::bearer: fn bearer(headers: &axum::http::HeaderMap) -> bool
 aio_net::gate::name_of: fn name_of(h: &str) -> &str
+aio_net::http::Query(Params)
 aio_net::http::Reply::has_stream: fn has_stream(&self) -> bool
 aio_net::http::Reply::into_response: fn into_response(self) -> axum::response::Response
 aio_net::http::Reply::is_buffered: fn is_buffered(&self) -> bool
@@ -24,7 +25,11 @@ aio_net::http::Static::serve: async fn serve(&self, asked: &HeaderMap, path: &st
 aio_net::http::Static::shell: fn shell(&mut self, dir: PathBuf)
 aio_net::http::Static::takes: fn takes(&self, path: &str) -> bool
 aio_net::http::broken: fn broken(why: &str) -> Reply
+aio_net::http::decode: fn decode(s: &str) -> std::borrow::Cow<'_, str>
 aio_net::http::internal: fn internal() -> axum::response::Response
+aio_net::http::json: fn json(v: impl Serialize) -> axum::response::Response
+aio_net::http::query_pairs: fn query_pairs(uri: &axum::http::Uri) -> Vec<(String, String)>
+aio_net::http::request: async fn request(s: Box<dyn Io>, host: &str, path: &str, bearer: Option<&str>, body: Option<&serde_json::Value>) -> std::io::Result<(u16, serde_json::Value)>
 aio_net::http::route_shaped: fn route_shaped(path: &str) -> bool
 aio_net::http::serve_file: async fn serve_file(method: &str, asked: &axum::http::HeaderMap, path: impl AsRef<std::path::Path>, content_type: Option<&str>) -> super::Reply
 aio_net::http::serve_file_headers: fn serve_file_headers(req: &axum::http::HeaderMap, path: &std::path::Path, headers: Vec<(String, String)>) -> std::io::Result<Option<Reply>>
@@ -38,6 +43,9 @@ impl Default for Static
 impl TrivialClone for Encoding
 impl TrivialClone for SameSite
 impl TrivialClone for Seen
+impl<S: Send + Sync> FromRequestParts<S> for Query
 mod aio_net::doorstep
+struct aio_net::http::Query
 struct aio_net::http::Static
+trait aio_net::http::Io: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send
 type aio_net::http::Taker = Box<dyn FnOnce(crate::side::Frames) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> + Send>

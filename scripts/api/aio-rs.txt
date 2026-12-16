@@ -915,7 +915,6 @@ aio::http::Viewer.linked: bool
 aio::http::Viewer.path: String
 aio::http::Viewer.role: Option<String>
 aio::http::Viewer.user: Option<String>
-aio::http::match_route: fn match_route(pattern: &str, path: &str) -> Option<Params>
 aio::http::painted: fn painted(page: &str, p: &Paint) -> String
 aio::http::serve_file: async fn serve_file(req: &super::Req, path: impl AsRef<std::path::Path>, content_type: Option<&str>) -> super::Reply
 aio::http::serve_window: async fn serve_window(http: Http, l: crate::ipc::Listener) -> std::io::Result<()>
@@ -4500,7 +4499,6 @@ type aio::db::Tables = std::collections::BTreeSet<String>
 type aio::fns::Rule = std::sync::Arc<dyn Fn(&Req, &serde_json::Value) -> bool + Send + Sync>
 type aio::head::Tag = Vec<(String, String)>
 type aio::held::Settled = futures_util::future::Shared<futures_util::future::BoxFuture<'static, ()>>
-type aio::http::Params = std::collections::HashMap<String, String>
 type aio::ipc::Process = (u32, Option<String>)
 type aio::ipc::Stream = Box<dyn Io>
 type aio::kit::Problems = Vec<(&'static str, String)>
@@ -4596,10 +4594,12 @@ use aio::gate::proxy_warning = aio_net::gate::proxy_warning
 use aio::gate::refusal = aio_net::gate::refusal
 use aio::gate::relayed = aio_net::gate::relayed
 use aio::http::CookieOpts = aio_net::http::CookieOpts
+use aio::http::Params = aio_net::http::route::Params
 use aio::http::Reply = aio_net::http::Reply
 use aio::http::SameSite = aio_net::http::SameSite
 use aio::http::content_name = aio_net::http::static_files::content_name
 use aio::http::encoding::* = aio_net::http::encoding::*
+use aio::http::match_route = aio_net::http::route::match_route
 use aio::http::parse_cookies = aio_net::http::parse_cookies
 use aio::http::reserved = aio_config::config::reserved
 use aio::http::set_cookie = aio_net::http::set_cookie

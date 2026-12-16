@@ -2,19 +2,26 @@
 //! response encoding and static file serving. The cell-bound routes, auth
 //! and first paint stay in `aio-rs-core`; net/server primitives live here.
 use axum::http::HeaderMap;
-use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
+mod client;
 pub mod encoding;
 mod file;
+mod route;
 mod static_files;
+#[doc(hidden)]
+pub use client::{Io, request};
 pub use file::inert_type;
 #[doc(hidden)]
 pub use file::serve_file;
+pub use route::{Params, match_route};
+#[doc(hidden)]
+pub use route::{Query, decode, json, query_pairs};
 pub use static_files::content_name;
 #[doc(hidden)]
 pub use static_files::{Static, route_shaped, served_type};
@@ -28,10 +35,6 @@ pub fn serve_file_headers(
 ) -> std::io::Result<Option<Reply>> {
     let Some(f) = file::open(path)? else { return Ok(None) };
     Ok(Some(file::send(req, &f, headers)))
-}
-
-fn decode(s: &str) -> std::borrow::Cow<'_, str> {
-    percent_decode_str(s).decode_utf8().unwrap_or(std::borrow::Cow::Borrowed(s))
 }
 
 /// The request's cookies (every `Cookie` header), values decoded.
