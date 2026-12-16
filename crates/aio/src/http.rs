@@ -802,9 +802,12 @@ pub fn painted(page: &str, p: &Paint) -> String {
         true => page.to_string(),
         false => page.replacen("<div id=\"main\"></div>", &main, 1),
     };
-    if let (Some(t), Some(at), Some(end)) = (&p.title, page.find("<title>"), page.find("</title>")) {
-        let t = t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
-        page.replace_range(at + "<title>".len()..end, &t);
+    if let (Some(t), Some(at)) = (&p.title, page.find("<title>")) {
+        let start = at + "<title>".len();
+        if let Some(rel) = page[start..].find("</title>") {
+            let t = t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+            page.replace_range(start..start + rel, &t);
+        }
     }
     page.replacen("</head>", &format!("{}</head>", p.head), 1)
 }
@@ -2195,6 +2198,9 @@ mod tests {
         // The view's title replaces the page's, as text.
         let t = Paint { title: Some("Post <1>".into()), ..p.clone() };
         assert!(painted(page, &t).starts_with("<html><head><title>Post &lt;1&gt;</title><meta"));
+        // A `</title>` before the real `<title>` (a comment) is not its end.
+        let commented = "<html><head><!-- </title> --><title>A</title></head><body></body></html>";
+        assert!(painted(commented, &t).contains("<!-- </title> --><title>Post &lt;1&gt;</title>"));
         // A page with no empty main, or no head, keeps what it has.
         assert_eq!(painted("<p>x</p>", &t), "<p>x</p>");
     }

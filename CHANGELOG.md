@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- `aio::http::painted` finds a page's closing `</title>` after its opening
+  `<title>`, so a `</title>` in an earlier comment no longer panics the
+  first paint as it slices past the opening tag.
 - A required JSON Schema field whose rule is a `$ref` to a nullable
   definition takes an empty input or `null` as null, as the same nullable
   rule written inline does, instead of answering `Required`.
