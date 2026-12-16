@@ -132,14 +132,7 @@ pub fn mac_app(
 
 /// `notarytool submit` arguments for zip `zip` under keychain profile `profile`.
 pub fn notary_submit_args(zip: &Path, profile: &str) -> Vec<std::ffi::OsString> {
-    vec![
-        "notarytool".into(),
-        "submit".into(),
-        zip.into(),
-        "--keychain-profile".into(),
-        profile.into(),
-        "--wait".into(),
-    ]
+    vec!["notarytool".into(), "submit".into(), zip.into(), "--keychain-profile".into(), profile.into(), "--wait".into()]
 }
 
 /// Notarize zip `zip` and staple the `.app` `app` inside it (a Mac only).
@@ -477,7 +470,20 @@ mod tests {
         let exe = Path::new("/d/notes.exe");
         assert_eq!(
             windows_sign_args(exe, "cert.pfx", "pw", Some("https://ts.example")),
-            ["sign", "/fd", "SHA256", "/f", "cert.pfx", "/p", "pw", "/tr", "https://ts.example", "/td", "SHA256", "/d/notes.exe"]
+            [
+                "sign",
+                "/fd",
+                "SHA256",
+                "/f",
+                "cert.pfx",
+                "/p",
+                "pw",
+                "/tr",
+                "https://ts.example",
+                "/td",
+                "SHA256",
+                "/d/notes.exe"
+            ]
         );
         assert_eq!(windows_sign_args(exe, "cert.pfx", "pw", None).len(), 8);
     }

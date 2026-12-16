@@ -405,15 +405,14 @@ fn one(
                 (folder.as_path(), "electron-zip")
             }
             ("macos", _) if cfg!(target_os = "macos") => {
-                let app =
-                    crate::bundle::mac_app(
-                        &b.app,
-                        &b.cfg.mac_bundle_id(),
-                        &b.binary,
-                        b.runtime.as_deref(),
-                        &made,
-                        b.cfg.build.macos.sign_identity.as_deref(),
-                    )?;
+                let app = crate::bundle::mac_app(
+                    &b.app,
+                    &b.cfg.mac_bundle_id(),
+                    &b.binary,
+                    b.runtime.as_deref(),
+                    &made,
+                    b.cfg.build.macos.sign_identity.as_deref(),
+                )?;
                 crate::bundle::aio_mac_tarball(&app, &sealed)?;
                 (sealed.as_path(), "electron-app")
             }

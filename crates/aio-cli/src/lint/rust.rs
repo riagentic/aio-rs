@@ -666,10 +666,24 @@ impl<'ast> Visit<'ast> for Checks<'_> {
                 let ty = f.ty.to_token_stream().to_string().replace(' ', "");
                 let last = ty.rsplit("::").next()?.split('<').next()?;
                 let known = [
-                    "Signal", "Memo", "Effect", "Global", "Handle", "Task", "Child", "Receiver", "Sender",
-                    "JoinHandle", "TcpStream", "UdpSocket", "File", "Connection",
+                    "Signal",
+                    "Memo",
+                    "Effect",
+                    "Global",
+                    "Handle",
+                    "Task",
+                    "Child",
+                    "Receiver",
+                    "Sender",
+                    "JoinHandle",
+                    "TcpStream",
+                    "UdpSocket",
+                    "File",
+                    "Connection",
                 ];
-                known.contains(&last).then(|| f.ident.as_ref().map(|i| format!("{i}: {last}")).unwrap_or_else(|| last.to_string()))
+                known
+                    .contains(&last)
+                    .then(|| f.ident.as_ref().map(|i| format!("{i}: {last}")).unwrap_or_else(|| last.to_string()))
             })
             .collect();
         self.f.cells.push(Cell {

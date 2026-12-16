@@ -14,87 +14,138 @@ pub struct Release {
 pub const RELEASES: &[Release] = &[
     Release {
         version: "0.1.0",
-        aio: &["br", "compat", "default", "dev", "imbl", "kit", "net", "oidc", "outbound", "server", "testing", "tls", "video", "web"],
+        aio: &[
+            "br", "compat", "default", "dev", "imbl", "kit", "net", "oidc", "outbound", "server", "testing", "tls",
+            "video", "web",
+        ],
         shell: &["dev", "web"],
     },
     Release {
         version: "0.2.0",
-        aio: &["air", "br", "compat", "default", "dev", "imbl", "kit", "net", "oidc", "outbound", "server", "testing", "tls", "video", "web"],
+        aio: &[
+            "air", "br", "compat", "default", "dev", "imbl", "kit", "net", "oidc", "outbound", "server", "testing",
+            "tls", "video", "web",
+        ],
         shell: &["air", "default", "dev", "native-splash", "web"],
     },
     Release {
         version: "0.3.0",
-        aio: &["air", "br", "compat", "default", "dev", "imbl", "kit", "net", "oidc", "outbound", "server", "testing", "tls", "video", "web"],
+        aio: &[
+            "air", "br", "compat", "default", "dev", "imbl", "kit", "net", "oidc", "outbound", "server", "testing",
+            "tls", "video", "web",
+        ],
         shell: &["air", "default", "dev", "native-splash", "updates", "web"],
     },
     Release {
         version: "0.4.0",
-        aio: &["air", "br", "compat", "default", "dev", "imbl", "kit", "net", "oidc", "outbound", "server", "testing", "tls", "updates", "video", "web"],
+        aio: &[
+            "air", "br", "compat", "default", "dev", "imbl", "kit", "net", "oidc", "outbound", "server", "testing",
+            "tls", "updates", "video", "web",
+        ],
         shell: &["air", "default", "dev", "native-splash", "updates", "web"],
     },
     Release {
         version: "0.4.1",
-        aio: &["air", "br", "compat", "default", "dev", "imbl", "kit", "net", "oidc", "outbound", "server", "testing", "tls", "updates", "video", "web"],
+        aio: &[
+            "air", "br", "compat", "default", "dev", "imbl", "kit", "net", "oidc", "outbound", "server", "testing",
+            "tls", "updates", "video", "web",
+        ],
         shell: &["air", "default", "dev", "native-splash", "updates", "web"],
     },
     Release {
         version: "0.4.2",
-        aio: &["air", "br", "compat", "default", "dev", "imbl", "kit", "net", "oidc", "outbound", "server", "testing", "tls", "updates", "video", "web"],
+        aio: &[
+            "air", "br", "compat", "default", "dev", "imbl", "kit", "net", "oidc", "outbound", "server", "testing",
+            "tls", "updates", "video", "web",
+        ],
         shell: &["air", "default", "dev", "native-splash", "updates", "web"],
     },
     Release {
         version: "0.5.0",
-        aio: &["air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "secrets", "server", "testing", "tls", "updates", "usb", "video", "web"],
+        aio: &[
+            "air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "secrets",
+            "server", "testing", "tls", "updates", "usb", "video", "web",
+        ],
         shell: &["air", "default", "dev", "door", "native-splash", "updates", "web"],
     },
     Release {
         version: "0.6.0",
-        aio: &["air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "peer", "secrets", "server", "testing", "tls", "updates", "usb", "video", "web"],
+        aio: &[
+            "air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "peer",
+            "secrets", "server", "testing", "tls", "updates", "usb", "video", "web",
+        ],
         shell: &["air", "default", "dev", "door", "native-splash", "port", "updates", "web"],
     },
     Release {
         version: "0.6.1",
-        aio: &["air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "peer", "secrets", "server", "testing", "tls", "updates", "usb", "video", "web"],
+        aio: &[
+            "air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "peer",
+            "secrets", "server", "testing", "tls", "updates", "usb", "video", "web",
+        ],
         shell: &["air", "default", "dev", "door", "native-splash", "port", "updates", "web"],
     },
     Release {
         version: "0.6.2",
-        aio: &["air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "peer", "secrets", "server", "testing", "tls", "updates", "usb", "video", "web"],
+        aio: &[
+            "air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "peer",
+            "secrets", "server", "testing", "tls", "updates", "usb", "video", "web",
+        ],
         shell: &["air", "default", "dev", "door", "native-splash", "port", "updates", "web"],
     },
     Release {
         version: "0.6.3",
-        aio: &["air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "peer", "secrets", "server", "testing", "tls", "updates", "usb", "video", "web"],
+        aio: &[
+            "air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "peer",
+            "secrets", "server", "testing", "tls", "updates", "usb", "video", "web",
+        ],
         shell: &["air", "default", "dev", "door", "native-splash", "port", "updates", "web"],
     },
     Release {
         version: "0.6.4",
-        aio: &["air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "peer", "secrets", "server", "testing", "tls", "updates", "usb", "video", "web"],
+        aio: &[
+            "air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "peer",
+            "secrets", "server", "testing", "tls", "updates", "usb", "video", "web",
+        ],
         shell: &["air", "default", "dev", "door", "native-splash", "port", "updates", "web"],
     },
     Release {
         version: "0.6.5",
-        aio: &["air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "peer", "secrets", "server", "testing", "tls", "updates", "usb", "video", "web"],
+        aio: &[
+            "air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "peer",
+            "secrets", "server", "testing", "tls", "updates", "usb", "video", "web",
+        ],
         shell: &["air", "default", "dev", "door", "native-splash", "port", "updates", "web"],
     },
     Release {
         version: "0.6.6",
-        aio: &["air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "peer", "secrets", "server", "testing", "tls", "updates", "usb", "video", "web"],
+        aio: &[
+            "air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "peer",
+            "secrets", "server", "testing", "tls", "updates", "usb", "video", "web",
+        ],
         shell: &["air", "default", "dev", "door", "native-splash", "port", "updates", "web"],
     },
     Release {
         version: "0.7.0",
-        aio: &["air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "peer", "secrets", "server", "testing", "tls", "updates", "usb", "video", "web"],
+        aio: &[
+            "air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "peer",
+            "secrets", "server", "testing", "tls", "updates", "usb", "video", "web",
+        ],
         shell: &["air", "default", "dev", "door", "native-splash", "port", "updates", "web"],
     },
     Release {
         version: "0.7.1",
-        aio: &["air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "peer", "secrets", "server", "testing", "tls", "updates", "usb", "video", "web"],
+        aio: &[
+            "air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "peer",
+            "secrets", "server", "testing", "tls", "updates", "usb", "video", "web",
+        ],
         shell: &["air", "default", "dev", "door", "native-splash", "port", "updates", "web"],
     },
     Release {
         version: "0.7.2",
-        aio: &["air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "peer", "secrets", "server", "testing", "tls", "updates", "usb", "video", "web"],
+        aio: &[
+            "air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "peer",
+            "secrets", "server", "testing", "tls", "updates", "usb", "video", "web",
+        ],
         shell: &["air", "default", "dev", "door", "native-splash", "port", "updates", "web"],
     },
 ];

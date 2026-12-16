@@ -274,7 +274,10 @@ mod tests {
         }
         assert!(js.contains("if (l === 'focus' || l === 'show') return forward(W)"));
         assert!(js.contains("if (l === 'center') return setBounds(W, { center: true })"));
-        assert!(js.contains("if (m.t === 'bounds') return setBounds(W, m)") && js.contains("if (l === 'quit') return leave()"));
+        assert!(
+            js.contains("if (m.t === 'bounds') return setBounds(W, m)")
+                && js.contains("if (l === 'quit') return leave()")
+        );
         assert!(js.contains("if (l === 'cover' || l === 'uncover') return cover(l === 'cover')"));
         assert!(js.contains("app.on('activate', () => forward(main))"));
         assert!(js.contains(

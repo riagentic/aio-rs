@@ -1337,7 +1337,12 @@ mod tests {
         let web = "[target.'cfg(target_arch = \"wasm32\")'.dependencies]\n\
                    aio = { workspace = true, features = [\"web\"] }\nwasm-bindgen = \"0.2\"\n";
         assert!(root.contains(web) && !root.contains("crate-type"), "{root}");
-        assert!(root.contains("aio-shell = { package = \"aio-rs-shell\", path = \"../a/aio-shell\", default-features = false }"), "{root}");
+        assert!(
+            root.contains(
+                "aio-shell = { package = \"aio-rs-shell\", path = \"../a/aio-shell\", default-features = false }"
+            ),
+            "{root}"
+        );
         assert!(APP_LIB.contains("#[wasm_bindgen::prelude::wasm_bindgen(start)]") && APP_LIB.contains("launch(App)"));
         assert!(!get(&of("x", "cli"), "Cargo.toml").contains("wasm32"), "a tool has no page");
         assert!(!get(&of("x", "cli"), "Cargo.toml").contains("kit"), "a tool has no views");

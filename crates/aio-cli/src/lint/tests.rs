@@ -893,7 +893,12 @@ fn a_mostly_transient_cell_that_logs_its_calls_is_a_hint() {
     };
     let hints = |src: String| {
         let d = project(&[("src/a.rs", &src)]);
-        lint(d.path()).issues.into_iter().filter(|i| i.area == "perf" || i.area == "state").map(|i| i.message).collect::<Vec<_>>()
+        lint(d.path())
+            .issues
+            .into_iter()
+            .filter(|i| i.area == "perf" || i.area == "state")
+            .map(|i| i.message)
+            .collect::<Vec<_>>()
     };
     let said = hints(cell("persist", 3));
     assert!(said.len() == 1 && said[0].starts_with("cell `Probe`: 3 of its 5 fields are #[transient]"), "{said:?}");

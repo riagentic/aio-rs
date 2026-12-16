@@ -10,7 +10,9 @@ pub mod sha256;
 /// A JSON object of `pairs`, each inserted (the last of a key wins, as
 /// `collect()`'s): a `collect()` into a map makes a sort of its own for each
 /// iterator, ~3.5 KB of a binary each.
-pub(crate) fn object(pairs: impl IntoIterator<Item = (String, serde_json::Value)>) -> serde_json::Map<String, serde_json::Value> {
+pub(crate) fn object(
+    pairs: impl IntoIterator<Item = (String, serde_json::Value)>,
+) -> serde_json::Map<String, serde_json::Value> {
     let mut m = serde_json::Map::new();
     for (k, v) in pairs {
         m.insert(k, v);

@@ -269,7 +269,8 @@ pub enum Told {
 }
 
 /// The views listening ([`hear`]): each with the window it belongs to.
-static HEARD: std::sync::Mutex<Vec<(u64, tokio::sync::mpsc::UnboundedSender<Told>)>> = std::sync::Mutex::new(Vec::new());
+static HEARD: std::sync::Mutex<Vec<(u64, tokio::sync::mpsc::UnboundedSender<Told>)>> =
+    std::sync::Mutex::new(Vec::new());
 
 /// The shell's news of the window, to every view listening (a test's or a
 /// host that has one window).

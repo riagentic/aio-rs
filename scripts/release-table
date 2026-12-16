@@ -114,6 +114,9 @@ def main():
         "",
     ]
     text = "\n".join(chunks)
+    fmt = subprocess.run(["rustfmt", "--edition", "2024"], input=text, capture_output=True, text=True)
+    if fmt.returncode == 0:
+        text = fmt.stdout
     if "--matrix" in sys.argv[1:]:
         latest = {}
         for tag in tags:

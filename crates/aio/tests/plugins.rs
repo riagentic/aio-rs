@@ -215,11 +215,7 @@ fn a_plugins_capabilities_must_fit_the_apps_scope() {
     assert!(e.contains("plugin \"usb\" usb capability") && e.contains("is not a device"), "{e}");
     // The app's [capabilities] is the one grant: narrower plugin scopes fit,
     // wider ones refuse to boot naming the plugin and the entry to add.
-    aio::capabilities::set(&[
-        "api.example.org".into(),
-        "*.example.org".into(),
-        "files.example.com:8443".into(),
-    ]);
+    aio::capabilities::set(&["api.example.org".into(), "*.example.org".into(), "files.example.com:8443".into()]);
     assert_eq!(
         names(vec![Plugin::new("ok").network(&["api.example.org", "a.example.org"])]),
         "ok",

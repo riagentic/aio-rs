@@ -10,11 +10,7 @@ pub(crate) fn install_test_world() {
 pub(crate) fn install_usb_policy() {
     aio_hw::set_usb_policy(crate::capabilities::usb_allows);
     #[cfg(target_os = "android")]
-    aio_hw::set_android_usb(aio_hw::AndroidUsb {
-        list: android_list,
-        open: android_open,
-        changed: android_changed,
-    });
+    aio_hw::set_android_usb(aio_hw::AndroidUsb { list: android_list, open: android_open, changed: android_changed });
 }
 
 #[cfg(target_os = "android")]

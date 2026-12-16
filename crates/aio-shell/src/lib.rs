@@ -1495,10 +1495,7 @@ async fn control(r: tokio::io::ReadHalf<aio::ipc::Stream>, ctl: Ctl, state: Opti
             Some("drop") => {
                 let paths = m["paths"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(String::from));
                 let (x, y) = (m["x"].as_f64().unwrap_or(0.0), m["y"].as_f64().unwrap_or(0.0));
-                aio::ui::window::told_to(
-                    win_of(&m),
-                    aio::ui::window::Told::Dropped { paths: paths.collect(), x, y },
-                );
+                aio::ui::window::told_to(win_of(&m), aio::ui::window::Told::Dropped { paths: paths.collect(), x, y });
             }
             Some("cdp" | "cdp-event") => inspect::hub().heard(&m),
             // A mouse's back key: the views' Back handlers; untaken, nothing
@@ -1627,14 +1624,8 @@ mod tests {
     fn secondary_windows_name_themselves_on_the_control_line() {
         assert_eq!(super::with_window("minimize".into()), "minimize");
         super::set_view_window(2);
-        assert_eq!(
-            super::with_window("minimize".into()),
-            r#"{"cmd":"minimize","t":"win-cmd","win":2}"#
-        );
-        assert_eq!(
-            super::with_window(r#"{"t":"bounds","width":10}"#.into()),
-            r#"{"t":"bounds","width":10,"win":2}"#
-        );
+        assert_eq!(super::with_window("minimize".into()), r#"{"cmd":"minimize","t":"win-cmd","win":2}"#);
+        assert_eq!(super::with_window(r#"{"t":"bounds","width":10}"#.into()), r#"{"t":"bounds","width":10,"win":2}"#);
         super::set_view_window(1);
         assert_eq!(super::with_window("minimize".into()), "minimize");
         super::set_view_window(0);
@@ -1643,8 +1634,14 @@ mod tests {
     #[test]
     fn secondary_windows_get_their_own_wire_hello_and_route() {
         let js = include_str!("main.js");
-        assert!(js.contains(r#"`\0aio-window:${JSON.stringify({ id: W.id, route: W.route })}`"#), "the wire hello names the window and its route");
-        assert!(js.contains("const W = winOf(e)") && js.contains("function newWindow(m)"), "each window's IPC goes to its own state");
+        assert!(
+            js.contains(r#"`\0aio-window:${JSON.stringify({ id: W.id, route: W.route })}`"#),
+            "the wire hello names the window and its route"
+        );
+        assert!(
+            js.contains("const W = winOf(e)") && js.contains("function newWindow(m)"),
+            "each window's IPC goes to its own state"
+        );
         assert!(js.contains("if (W.isMain && !leaving) leave()"), "closing a secondary window leaves the app running");
     }
 

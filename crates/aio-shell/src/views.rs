@@ -533,7 +533,10 @@ mod tests {
         let first = next(&mut page).await;
         let text = String::from_utf8_lossy(&first);
         assert!(text.contains("window 2 at /settings"), "{text}");
-        assert!(text.contains(r#""win":2"#) && text.contains("minimize"), "the secondary window's verb names it: {text}");
+        assert!(
+            text.contains(r#""win":2"#) && text.contains("minimize"),
+            "the secondary window's verb names it: {text}"
+        );
         drop(page);
         assert_eq!(window.await.unwrap(), Ok(()));
     }
