@@ -25,7 +25,7 @@ pub fn verify(password: &str, stored: &str) -> bool {
     let (Some(n), Some(salt), Some(want)) = (n.parse().ok().and_then(NonZeroU32::new), unhex(salt), unhex(want)) else {
         return false;
     };
-    if scheme != "pbkdf2" || alg != "sha256" || want.is_empty() {
+    if scheme != "pbkdf2" || alg != "sha256" || want.len() != 32 {
         return false;
     }
     ring::pbkdf2::verify(ring::pbkdf2::PBKDF2_HMAC_SHA256, n, &salt, password.as_bytes(), &want).is_ok()
@@ -56,8 +56,15 @@ mod tests {
         assert!(!verify("correct horsf", &h));
         // Salted: the same password hashes differently.
         assert_ne!(h, hash("correct horse"));
-        for bad in ["", "pbkdf2$sha256$0$00$00", "pbkdf2$sha1$1$00$00", "pbkdf2$sha256$1$zz$00", &decoy()] {
-            assert!(!verify("correct horse", bad), "{bad}");
+        for bad in [
+            "",
+            "pbkdf2$sha256$0$00$00",
+            "pbkdf2$sha1$1$00$00",
+            "pbkdf2$sha256$1$zz$00",
+            &decoy(),
+            "pbkdf2$sha256$1$73616c74$55ac",
+        ] {
+            assert!(!verify("passwd", bad), "{bad}");
         }
     }
 

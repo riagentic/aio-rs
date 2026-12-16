@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- `aio::auth::password::verify` requires the stored hash to be a full
+  32-byte PBKDF2-SHA-256 output: a truncated hash could match a password
+  whose derived hash shared its prefix.
 - HTTP `Range` parsing ignores a malformed range whose end precedes its
   start (`bytes=20-19`) even when its start is past the file's end, instead
   of answering 416 for a header RFC 9110 says to ignore.
