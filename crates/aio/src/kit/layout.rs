@@ -128,12 +128,15 @@ pub fn Avatar(
 
 /// The page numbers a pager shows: `win` of them around `page`, clamped to 1..=pages.
 fn page_window(page: u32, pages: u32, win: u32) -> Vec<u32> {
+    if win == 0 {
+        return Vec::new();
+    }
     if pages <= win {
         return (1..=pages).collect();
     }
     let lo = page.saturating_sub(win / 2).max(1);
-    let hi = (lo + win - 1).min(pages);
-    (hi + 1 - win..=hi).collect()
+    let hi = lo.saturating_add(win - 1).min(pages);
+    (hi - (win - 1)..=hi).collect()
 }
 
 /// Prev, the numbered pages around the current one, next. Every enabled
@@ -152,7 +155,7 @@ pub fn Pagination(
 ) -> View {
     let clamp = move |p: u32| p.clamp(1, pages.get().max(1));
     let prev = memo(move || clamp(page.get().saturating_sub(1)));
-    let next = memo(move || clamp(page.get() + 1));
+    let next = memo(move || clamp(page.get().saturating_add(1)));
     let go = move |p: u32| {
         if p != page.get_untracked() {
             onpage.call(p)
@@ -362,5 +365,10 @@ mod tests {
         assert_eq!(page_window(5, 10, 5), [3, 4, 5, 6, 7]);
         assert_eq!(page_window(1, 10, 5), [1, 2, 3, 4, 5]);
         assert_eq!(page_window(10, 10, 5), [6, 7, 8, 9, 10]);
+        assert_eq!(
+            page_window(u32::MAX, u32::MAX, 5),
+            [u32::MAX - 4, u32::MAX - 3, u32::MAX - 2, u32::MAX - 1, u32::MAX]
+        );
+        assert!(page_window(1, 10, 0).is_empty());
     }
 }

@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- `Pagination` uses saturating arithmetic for its next page and page
+  window, so `page = u32::MAX` no longer panics in a debug build; a zero
+  `window` gives no page buttons.
 - `ConnectionStatus` clears its "Connected" note two seconds after a
   reconnect as documented: a sticky `lost` flag kept it shown for the rest
   of the page's life. Reconnecting again cancels the pending clear.
