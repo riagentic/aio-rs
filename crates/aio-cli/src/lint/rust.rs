@@ -573,6 +573,34 @@ impl<'ast> Visit<'ast> for Guards {
     }
 }
 
+/// Signal reads and writes inside one effect: a tracked read of a signal the
+/// effect also writes makes the effect re-run on its own write.
+#[derive(Default)]
+struct EffectReads {
+    reads: Vec<(String, usize)>,
+    writes: HashSet<String>,
+}
+
+impl<'ast> Visit<'ast> for EffectReads {
+    fn visit_expr_closure(&mut self, _: &'ast syn::ExprClosure) {}
+    fn visit_expr_async(&mut self, _: &'ast syn::ExprAsync) {}
+    fn visit_expr_method_call(&mut self, e: &'ast syn::ExprMethodCall) {
+        let m = e.method.to_string();
+        if let Expr::Path(p) = &*e.receiver
+            && let Some(last) = p.path.segments.last()
+        {
+            let name = last.ident.to_string();
+            if ["get", "read"].contains(&m.as_str()) && e.args.is_empty() {
+                self.reads.push((name.clone(), e.method.span().start().line));
+            }
+            if ["set", "write", "update", "with_mut", "replace"].contains(&m.as_str()) {
+                self.writes.insert(name);
+            }
+        }
+        visit::visit_expr_method_call(self, e);
+    }
+}
+
 /// The first write a block may make: a signal's own (`.write()`, `.set(..)`,
 /// `.with_mut(..)`…), or a call to a function (where one hides). A
 /// constructor (`Some(..)`), a macro and a closure's body are none.
@@ -704,6 +732,32 @@ impl<'ast> Visit<'ast> for Checks<'_> {
                 p.span().start().line,
                 "style { {aio::use_css!(dark; \"assets/style.css\")} } (live from the file, built in for release), or call aio::ui::page_css(..) in the component body",
             );
+        }
+        // A tracked read in an effect that also writes the same signal
+        // re-runs the effect on its own write (3ds: 120 Globals).
+        if self.ui
+            && let Expr::Path(p) = &*e.func
+            && (last_is(&p.path, "effect") || last_is(&p.path, "effect_quiet"))
+            && let Some(arg) = e.args.first()
+        {
+            let mut r = EffectReads::default();
+            match arg {
+                Expr::Closure(c) => r.visit_expr(&c.body),
+                Expr::Block(b) => r.visit_block(&b.block),
+                _ => {}
+            }
+            let mut told = HashSet::new();
+            for (name, line) in &r.reads {
+                if r.writes.contains(name) && told.insert((name.clone(), *line)) {
+                    self.push(
+                        Severity::Hint,
+                        "render",
+                        format!("`{name}` read tracked in an effect that also writes `{name}`: every write runs the effect again"),
+                        *line,
+                        &format!("read `{name}.get_untracked()` (the snapshot) if the effect should not follow it, or write `{name}` outside the effect"),
+                    );
+                }
+            }
         }
         // The person's folders read raw: a test's sandbox can't redirect them.
         if let Expr::Path(p) = &*e.func

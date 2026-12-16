@@ -1888,6 +1888,32 @@ fn every_gain_names_what_this_aio_rs_has() {
 }
 
 #[test]
+fn an_effect_reading_a_signal_it_writes_is_told_to_read_untracked() {
+    let code = r#"
+static COUNT: aio::ui::Global<u32> = aio::ui::Global::new(|| 0);
+fn setup() {
+    effect(move || {
+        let n = COUNT.get();
+        COUNT.set(n + 1);
+    });
+    effect(move || {
+        let n = COUNT.get_untracked();
+        if n < 3 {
+            COUNT.set(n + 1);
+        }
+    });
+}
+"#;
+    let d = project(&[("src/ui.rs", code)]);
+    let r = lint(d.path());
+    let hits: Vec<_> =
+        r.issues.iter().filter(|i| i.message.contains("read tracked in an effect that also writes")).collect();
+    assert_eq!(hits.len(), 1, "{:?}", r.issues);
+    assert_eq!((hits[0].severity, hits[0].area, hits[0].line), (Severity::Hint, "render", Some(5)));
+    assert!(hits[0].fix.as_deref().unwrap().contains("COUNT.get_untracked()"), "{:?}", hits[0].fix);
+}
+
+#[test]
 fn reacts_spelling_of_an_attribute_is_a_warning() {
     let view = r#"
 use aio::ui::prelude::*;
