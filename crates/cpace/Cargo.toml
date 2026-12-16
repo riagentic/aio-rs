@@ -1,6 +1,6 @@
 [package]
 name = "aio-rs-cpace"
-description = "aio-rs CPace (CPACE-X25519-SHA512), Elligator2 and the PIN/PAKE pairing state machine"
+description = "aio-rs CPace (CPACE-X25519-SHA512), Elligator2, the PIN/PAKE pairing state machine, proof and client"
 edition.workspace = true
 rust-version.workspace = true
 version.workspace = true
@@ -13,11 +13,24 @@ categories.workspace = true
 [lib]
 name = "aio_cpace"
 
+[features]
+default = []
+# The pairing client: CPace over HTTP/TLS with capability checks and pinning.
+client = ["dep:aio-config", "dep:aio-net", "aio-net/gate", "aio-net/tls", "dep:serde", "dep:tokio", "dep:rustls", "dep:tokio-rustls"]
+
 [dependencies]
 ring = "0.17"
 curve25519-dalek = { version = "5", default-features = false }
 base64 = "0.23"
 serde_json = "1.0.157"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+aio-config = { workspace = true, optional = true }
+aio-net = { workspace = true, optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+tokio = { version = "1", features = ["net", "time", "sync"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"], optional = true }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"], optional = true }
 
 [lints]
 workspace = true

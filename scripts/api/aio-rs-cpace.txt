@@ -8,6 +8,16 @@ aio_cpace::Start.sid: [u8; 16]
 aio_cpace::Start.ya: [u8; 32]
 aio_cpace::b64: fn b64(b: &[u8]) -> String
 aio_cpace::calculate_generator: fn calculate_generator(prs: &[u8], ci: &[u8], sid: &[u8]) -> [u8; 32]
+aio_cpace::client::Profile.cert: Option<String>
+aio_cpace::client::Profile.host: Option<String>
+aio_cpace::client::Profile.key: String
+aio_cpace::client::Profile.name: String
+aio_cpace::client::Profile.port: u16
+aio_cpace::client::Profile.tls: bool
+aio_cpace::client::pair: async fn pair(addr: &str, pin: &str) -> std::io::Result<Profile>
+aio_cpace::client::pin_holds: async fn pin_holds(addr: &str, root: Option<&str>) -> std::io::Result<bool>
+aio_cpace::client::reached_at: fn reached_at(host: Option<&str>, lan: &[std::net::IpAddr]) -> String
+aio_cpace::client::reprove: async fn reprove(addr: &str, key: &str) -> std::io::Result<String>
 aio_cpace::fingerprint: fn fingerprint(der: &[u8]) -> Vec<u8>
 aio_cpace::finish: fn finish(st: &Start, yb: &[u8; 32], adb: &[u8]) -> Option<Keys>
 aio_cpace::generator_string: fn generator_string(dsi: &[u8], prs: &[u8], ci: &[u8], sid: &[u8], s_in_bytes: usize) -> Vec<u8>
@@ -49,17 +59,24 @@ const aio_cpace::pairing::PER_ADDRESS: u32
 const aio_cpace::pairing::PIN_TTL: std::time::Duration
 const aio_cpace::pairing::TOTAL: u32
 enum aio_cpace::pairing::Refused
+impl Clone for Profile
+impl Debug for Profile
 impl Debug for Refused
 impl Default for Pairing
 impl Eq for Refused
+impl PartialEq for Profile
 impl PartialEq for Refused
+impl StructuralPartialEq for Profile
 impl StructuralPartialEq for Refused
+impl<'de> Deserialize<'de> for Profile
 mod aio_cpace
+mod aio_cpace::client
 mod aio_cpace::pairing
 mod aio_cpace::pin_proof
 struct aio_cpace::Keys
 struct aio_cpace::Offer
 struct aio_cpace::Start
+struct aio_cpace::client::Profile
 struct aio_cpace::pairing::Confirmed
 struct aio_cpace::pairing::Offer
 struct aio_cpace::pairing::Pairing

@@ -1628,22 +1628,13 @@ aio::page::policy: fn policy(html: &str, connect: &str, media: &str) -> String
 aio::page::render_probe: fn render_probe(v: &crate::vitals::Vitals) -> String
 aio::page::sealed: fn sealed(html: &str, connect: &str, media: &str) -> String
 aio::page::web: fn web(media: &str) -> String
-aio::pairing::Profile.cert: Option<String>
-aio::pairing::Profile.host: Option<String>
-aio::pairing::Profile.key: String
-aio::pairing::Profile.name: String
-aio::pairing::Profile.port: u16
-aio::pairing::Profile.tls: bool
 aio::pairing::Serving.host: Option<String>
 aio::pairing::Serving.port: u16
 aio::pairing::Serving.tls: bool
 aio::pairing::import: fn import(data: &std::path::Path, app: &str, text: &str) -> std::io::Result<String>
 aio::pairing::local_profile: fn local_profile(data: &std::path::Path, name: &str) -> std::io::Result<(serde_json::Value, bool)>
 aio::pairing::mint: async fn mint(data: &std::path::Path, plain: bool) -> std::io::Result<String>
-aio::pairing::pair: async fn pair(addr: &str, pin: &str) -> std::io::Result<Profile>
 aio::pairing::pin_holds: async fn pin_holds(link: &crate::sync::Link) -> std::io::Result<bool>
-aio::pairing::reached_at: fn reached_at(host: Option<&str>, lan: &[std::net::IpAddr]) -> String
-aio::pairing::reprove: async fn reprove(addr: &str, key: &str) -> std::io::Result<String>
 aio::pairing::save: fn save(data: &std::path::Path, addr: &str, p: &Profile) -> std::io::Result<()>
 aio::pairing::saved: fn saved(data: &std::path::Path) -> Option<crate::sync::Link>
 aio::paths::AppDirs.cache: std::path::PathBuf
@@ -3044,7 +3035,6 @@ impl Clone for PointerKind
 impl Clone for Position
 impl Clone for Presence
 impl Clone for Problem
-impl Clone for Profile
 impl Clone for ProgressOf
 impl Clone for ProgressProps
 impl Clone for QrState
@@ -3284,7 +3274,6 @@ impl Debug for PointerKind
 impl Debug for Position
 impl Debug for Presence
 impl Debug for Problem
-impl Debug for Profile
 impl Debug for ProgressOf
 impl Debug for QrState
 impl Debug for Queued
@@ -3648,7 +3637,6 @@ impl PartialEq for PointerKind
 impl PartialEq for Position
 impl PartialEq for Presence
 impl PartialEq for Problem
-impl PartialEq for Profile
 impl PartialEq for ProgressOf
 impl PartialEq for QrState
 impl PartialEq for Queued
@@ -3872,7 +3860,6 @@ impl StructuralPartialEq for PointerKind
 impl StructuralPartialEq for Position
 impl StructuralPartialEq for Presence
 impl StructuralPartialEq for Problem
-impl StructuralPartialEq for Profile
 impl StructuralPartialEq for ProgressOf
 impl StructuralPartialEq for QrState
 impl StructuralPartialEq for Queued
@@ -3961,7 +3948,6 @@ impl<'de> Deserialize<'de> for PatchList
 impl<'de> Deserialize<'de> for Patches
 impl<'de> Deserialize<'de> for Phase
 impl<'de> Deserialize<'de> for PointerKind
-impl<'de> Deserialize<'de> for Profile
 impl<'de> Deserialize<'de> for ProgressOf
 impl<'de> Deserialize<'de> for Ready
 impl<'de> Deserialize<'de> for Release
@@ -4312,7 +4298,6 @@ struct aio::kit::ZoomView
 struct aio::kit::markdown::MarkdownProps
 struct aio::lifecycle::Watch
 struct aio::log::Rotating
-struct aio::pairing::Profile
 struct aio::pairing::Serving
 struct aio::paths::AppDirs
 struct aio::paths::Ask
@@ -4595,12 +4580,16 @@ use aio::pairing::Offer = aio_cpace::pairing::Offer
 use aio::pairing::PER_ADDRESS = aio_cpace::pairing::PER_ADDRESS
 use aio::pairing::PIN_TTL = aio_cpace::pairing::PIN_TTL
 use aio::pairing::Pairing = aio_cpace::pairing::Pairing
+use aio::pairing::Profile = aio_cpace::client::Profile
 use aio::pairing::Refused = aio_cpace::pairing::Refused
 use aio::pairing::TOTAL = aio_cpace::pairing::TOTAL
 use aio::pairing::answer_pin_proof = aio_cpace::pin_proof::answer_pin_proof
+use aio::pairing::pair = aio_cpace::client::pair
 use aio::pairing::pairing = aio_cpace::pairing::pairing
 use aio::pairing::pin_proof_for = aio_cpace::pin_proof::pin_proof_for
 use aio::pairing::pin_proof_tag = aio_cpace::pin_proof::pin_proof_tag
+use aio::pairing::reached_at = aio_cpace::client::reached_at
+use aio::pairing::reprove = aio_cpace::client::reprove
 use aio::pairing::served_cert = aio_cpace::pin_proof::served_cert
 use aio::patch::APPEND_MIN = aio_json::patch::APPEND_MIN
 use aio::patch::Op = aio_json::patch::Op

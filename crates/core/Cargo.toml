@@ -69,7 +69,7 @@ outbound = ["unstable", "aio-net/outbound", "dep:ureq"]
 peer = ["unstable", "aio-json/peer"]
 server = ["unstable", "peer", "aio-net/gate", "aio-auth/server", "dep:axum", "dep:hyper", "dep:hyper-util", "dep:tokio-tungstenite", "dep:percent-encoding", "aio-config/png"]
 # The server over TLS, pairing (PIN, CPace) and LAN discovery.
-tls = ["unstable", "server", "aio-net/tls", "aio-auth/client-tls", "dep:aio-cpace", "dep:rustls", "dep:tokio-rustls", "dep:time", "dep:curve25519-dalek", "dep:rcgen", "dep:socket2", "tokio-tungstenite?/__rustls-tls"]
+tls = ["unstable", "server", "aio-net/tls", "aio-auth/client-tls", "dep:aio-cpace", "aio-cpace/client", "dep:rustls", "dep:tokio-rustls", "dep:time", "dep:curve25519-dalek", "dep:rcgen", "dep:socket2", "tokio-tungstenite?/__rustls-tls"]
 # Sign-in with an identity provider (`aio::auth::oidc`).
 oidc = ["unstable", "server", "outbound", "aio-auth/oidc"]
 # Brotli answers beside gzip (`aio::http::encoding`): about 1 MB of encoder and

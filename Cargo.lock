@@ -211,10 +211,16 @@ dependencies = [
 name = "aio-rs-cpace"
 version = "0.7.2"
 dependencies = [
+ "aio-rs-config",
+ "aio-rs-net",
  "base64 0.23.1",
  "curve25519-dalek",
  "ring",
+ "rustls",
+ "serde",
  "serde_json",
+ "tokio",
+ "tokio-rustls",
 ]
 
 [[package]]

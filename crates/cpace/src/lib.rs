@@ -25,6 +25,8 @@
 //! big-integer implementation and check five RFC 9380 vectors.
 use ring::{aead, digest, hkdf, hmac};
 
+#[cfg(feature = "client")]
+pub mod client;
 pub mod pairing;
 pub mod pin_proof;
 
