@@ -640,9 +640,6 @@ aio::compat::data::refusal: fn refusal(app: &str, home: &std::path::Path, user: 
 aio::compat::data::replaying: fn replaying() -> Option<&'static str>
 aio::compat::data::resolve: fn resolve(app: &str, home: Option<&str>, profile: Option<&str>, apps_dir: Option<&std::path::Path>, user: &std::path::Path) -> Result<(std::path::PathBuf, Option<String>), String>
 aio::compat::data::retire: fn retire(data: &std::path::Path, names: &[String]) -> io::Result<Vec<std::path::PathBuf>>
-aio::compat::js::number: fn number(x: f64) -> String
-aio::compat::js::round: fn round(x: f64) -> f64
-aio::compat::js::to_fixed: fn to_fixed(x: f64, digits: u8) -> String
 aio::compat::local::serve: fn serve(id: &str, data: &std::path::Path, profile: Option<&str>, cell: &'static str, addr: String)
 aio::compat::scatter::Layout.cwd: std::path::PathBuf
 aio::compat::scatter::Layout.data: std::path::PathBuf
@@ -843,12 +840,6 @@ aio::feedback::Status::Saved
 aio::feedback::cell: fn cell() -> Option<Handle<Feedback>>
 aio::feedback::open: fn open() -> Option<Handle<Feedback>>
 aio::fetch: fn fetch(url: impl Into<String>) -> impl Future<Output = Result<String, String>> + Send + 'static
-aio::filter::Filter.exclude: &'static [&'static str]
-aio::filter::Filter.include: &'static [&'static str]
-aio::filter::Filter::is_all: fn is_all(&self) -> bool
-aio::filter::graft: fn graft(saved: &serde_json::Value, from: &serde_json::Value, f: Filter) -> serde_json::Value
-aio::filter::reattach: fn reattach(out: &mut serde_json::Value, stored: &serde_json::Value)
-aio::filter::strip: fn strip(v: &mut serde_json::Value, f: Filter)
 aio::fmt::bytes: fn bytes(n: u64) -> String
 aio::fmt::count: fn count(n: u64, one: &str, many: Option<&str>) -> String
 aio::fmt::dur: fn dur(d: std::time::Duration) -> String
@@ -1857,21 +1848,6 @@ aio::machine::Machine::STATES: const &'static [Self]
 aio::machine::dead_ends: fn dead_ends<M: Machine>() -> Vec<M>
 aio::machine::errors: fn errors<M: Machine>(methods: &[&str]) -> Vec<String>
 aio::machine::step: fn step<M: Machine>(now: M, method: &str) -> crate::Result<Option<M>>
-aio::merge::Conflict.field: String
-aio::merge::Conflict.local: serde_json::Value
-aio::merge::Conflict.remote: serde_json::Value
-aio::merge::Merge::Counter
-aio::merge::Merge::Keys
-aio::merge::Merge::SetAdd(Option<String>)
-aio::merge::Merge::SetRemove(Option<String>)
-aio::merge::Merge::Text
-aio::merge::Merged.conflict: bool
-aio::merge::Merged.text: String
-aio::merge::conflicts: fn conflicts(base: &serde_json::Value, remote: &serde_json::Value, local: &serde_json::Value, merges: &[(String, Merge)]) -> Vec<Conflict>
-aio::merge::merged: fn merged(how: &Merge, base: &serde_json::Value, local: &serde_json::Value, remote: &serde_json::Value) -> Option<serde_json::Value>
-aio::merge::show: fn show(merges: &[(String, Merge)], base: &serde_json::Value, local: &serde_json::Value, remote: &serde_json::Value, shown: &mut serde_json::Value)
-aio::merge::text3: fn text3(base: &str, mine: &str, theirs: &str) -> Merged
-aio::merge::tokens: fn tokens(s: &str) -> Vec<&str>
 aio::on_action: fn on_action(f: impl Fn(&str, &Event, &serde_json::Value) + Send + Sync + 'static)
 aio::on_effect: fn on_effect(f: impl Fn(&str, &str) + Send + Sync + 'static)
 aio::on_recovered: fn on_recovered(f: impl Fn(&str, &Recovered) + Send + Sync + 'static)
@@ -1923,18 +1899,6 @@ aio::pairing::reprove: async fn reprove(addr: &str, key: &str) -> std::io::Resul
 aio::pairing::save: fn save(data: &std::path::Path, addr: &str, p: &Profile) -> std::io::Result<()>
 aio::pairing::saved: fn saved(data: &std::path::Path) -> Option<crate::sync::Link>
 aio::pairing::served_cert: fn served_cert(leaf_der: &[u8], root_pem: &str) -> String
-aio::patch::Op::Append { path: Vec<Step>, value: String }
-aio::patch::Op::Del { path: Vec<Step> }
-aio::patch::Op::Insert { path: Vec<Step>, value: serde_json::Value }
-aio::patch::Op::Set { path: Vec<Step>, value: serde_json::Value }
-aio::patch::Step::Index(usize)
-aio::patch::Step::Key(String)
-aio::patch::apply: fn apply(v: &mut serde_json::Value, ops: &[Op]) -> Result<(), String>
-aio::patch::diff: fn diff(old: &serde_json::Value, new: &serde_json::Value) -> Vec<Op>
-aio::patch::digest: fn digest(v: &serde_json::Value) -> String
-aio::patch::js_digest: fn js_digest(v: &serde_json::Value) -> String
-aio::patch::js_number: fn js_number(x: f64) -> String
-aio::patch::said: fn said(old: &serde_json::Value, ops: &[Op]) -> String
 aio::paths::AppDirs.cache: std::path::PathBuf
 aio::paths::AppDirs.data: std::path::PathBuf
 aio::paths::AppDirs.from: &'static str
@@ -2341,12 +2305,6 @@ aio::security::Page::new: fn new(s: &Security, hosts: &[String], own_cert: bool)
 aio::security::Page::stamp: fn stamp(&self, html: &str) -> Option<(String, String)>
 aio::security::nonce: fn nonce() -> String
 aio::security::with_nonce: fn with_nonce(html: &str, nonce: &str) -> String
-aio::sha256::Sha256(_)
-aio::sha256::Sha256::digest: fn digest(b: impl AsRef<[u8]>) -> [u8; 32]
-aio::sha256::Sha256::finalize: fn finalize(self) -> [u8; 32]
-aio::sha256::Sha256::new: fn new() -> Self
-aio::sha256::Sha256::update: fn update(&mut self, b: impl AsRef<[u8]>)
-aio::sha256::hex: fn hex(b: &[u8]) -> String
 aio::shape_of: fn shape_of(v: &serde_json::Value) -> serde_json::Value
 aio::shutdown: fn shutdown(budget: std::time::Duration) -> Vec<String>
 aio::sync::Hello.aio: Option<String>
@@ -3137,8 +3095,6 @@ const aio::kit::MOVE_MS: u32
 const aio::kit::WEBVIEW_METHODS: &[&str]
 const aio::kit::theme::LOOK: &str
 const aio::lifecycle::STAYS_DOWN: u8
-const aio::merge::MAX_CELLS: usize
-const aio::merge::MAX_TOKENS: usize
 const aio::page::DIALOG: &str
 const aio::page::DRAG: &str
 const aio::page::ENTER: &str
@@ -3160,7 +3116,6 @@ const aio::pairing::OFFER_TTL: std::time::Duration
 const aio::pairing::PER_ADDRESS: u32
 const aio::pairing::PIN_TTL: std::time::Duration
 const aio::pairing::TOTAL: u32
-const aio::patch::APPEND_MIN: usize
 const aio::paths::BACKOFF_MS: [u64; 10]
 const aio::paths::ELECTRON: &str
 const aio::paths::FLAGS: [&str; 25]
@@ -3242,10 +3197,7 @@ enum aio::kit::WindowEvent
 enum aio::kit::markdown::Align
 enum aio::kit::markdown::Block
 enum aio::kit::markdown::Inline
-enum aio::merge::Merge
 enum aio::pairing::Refused
-enum aio::patch::Op
-enum aio::patch::Step
 enum aio::perf::Weather
 enum aio::prelude::By
 enum aio::prelude::Code
@@ -3314,7 +3266,6 @@ impl Clone for Col
 impl Clone for Columns
 impl Clone for ConfirmButtonProps
 impl Clone for ConfirmProps
-impl Clone for Conflict
 impl Clone for Conn
 impl Clone for ConnectionStatusProps
 impl Clone for Context
@@ -3392,7 +3343,6 @@ impl Clone for Memory
 impl Clone for MemoryReport
 impl Clone for MenuItem
 impl Clone for MenuProps
-impl Clone for Merge
 impl Clone for Merged
 impl Clone for Metrics
 impl Clone for ModalProps
@@ -3472,7 +3422,6 @@ impl Clone for Series
 impl Clone for Server
 impl Clone for Session
 impl Clone for Severity
-impl Clone for Sha256
 impl Clone for Signed
 impl Clone for Signup
 impl Clone for Size
@@ -3538,7 +3487,6 @@ impl Copy for Done
 impl Copy for Encoding
 impl Copy for Field
 impl Copy for Fill
-impl Copy for Filter
 impl Copy for Gate
 impl Copy for Id
 impl Copy for InterfaceInfo
@@ -3611,7 +3559,6 @@ impl Debug for Closed
 impl Debug for Code
 impl Debug for Col
 impl Debug for Columns
-impl Debug for Conflict
 impl Debug for Conn
 impl Debug for Context
 impl Debug for Contract
@@ -3679,7 +3626,6 @@ impl Debug for Me
 impl Debug for Memory
 impl Debug for MemoryReport
 impl Debug for MenuItem
-impl Debug for Merge
 impl Debug for Merged
 impl Debug for Metrics
 impl Debug for Mode
@@ -3860,7 +3806,6 @@ impl Default for Saved
 impl Default for Scale
 impl Default for Seqs
 impl Default for Server
-impl Default for Sha256
 impl Default for Size
 impl Default for Snapshot
 impl Default for Spec
@@ -3957,8 +3902,6 @@ impl Eq for Manifest
 impl Eq for Mark
 impl Eq for Me
 impl Eq for Memory
-impl Eq for Merge
-impl Eq for Merged
 impl Eq for Mode
 impl Eq for MountedComponent
 impl Eq for Move
@@ -4067,7 +4010,6 @@ impl PartialEq for Closed
 impl PartialEq for Code
 impl PartialEq for Col
 impl PartialEq for Columns
-impl PartialEq for Conflict
 impl PartialEq for Conn
 impl PartialEq for Context
 impl PartialEq for Contract
@@ -4131,7 +4073,6 @@ impl PartialEq for Me
 impl PartialEq for Memory
 impl PartialEq for MemoryReport
 impl PartialEq for MenuItem
-impl PartialEq for Merge
 impl PartialEq for Merged
 impl PartialEq for Metrics
 impl PartialEq for Mode
@@ -4283,7 +4224,6 @@ impl Serialize for HostKey
 impl Serialize for Inputs
 impl Serialize for Manifest
 impl Serialize for Offer
-impl Serialize for Op
 impl Serialize for Patch
 impl Serialize for PatchList
 impl Serialize for Patches
@@ -4298,7 +4238,6 @@ impl Serialize for Server
 impl Serialize for Serving
 impl Serialize for Session
 impl Serialize for Status
-impl Serialize for Step
 impl Serialize for Tell
 impl Serialize for Unit
 impl Serialize for Updates
@@ -4326,7 +4265,6 @@ impl StructuralPartialEq for Closed
 impl StructuralPartialEq for Code
 impl StructuralPartialEq for Col
 impl StructuralPartialEq for Columns
-impl StructuralPartialEq for Conflict
 impl StructuralPartialEq for Conn
 impl StructuralPartialEq for Context
 impl StructuralPartialEq for Contract
@@ -4388,7 +4326,6 @@ impl StructuralPartialEq for Me
 impl StructuralPartialEq for Memory
 impl StructuralPartialEq for MemoryReport
 impl StructuralPartialEq for MenuItem
-impl StructuralPartialEq for Merge
 impl StructuralPartialEq for Merged
 impl StructuralPartialEq for Metrics
 impl StructuralPartialEq for Mode
@@ -4490,7 +4427,6 @@ impl StructuralPartialEq for Where
 impl StructuralPartialEq for ZoomView
 impl Write for Blocking
 impl Write for Captured
-impl Write for Sha256
 impl<'a> Clone for Column<'a>
 impl<'a> Clone for Expect<'a>
 impl<'a> Copy for Column<'a>
@@ -4516,7 +4452,6 @@ impl<'de> Deserialize<'de> for HostKey
 impl<'de> Deserialize<'de> for Inputs
 impl<'de> Deserialize<'de> for Manifest
 impl<'de> Deserialize<'de> for Offer
-impl<'de> Deserialize<'de> for Op
 impl<'de> Deserialize<'de> for Patch
 impl<'de> Deserialize<'de> for PatchList
 impl<'de> Deserialize<'de> for Patches
@@ -4531,7 +4466,6 @@ impl<'de> Deserialize<'de> for Saved
 impl<'de> Deserialize<'de> for Server
 impl<'de> Deserialize<'de> for Serving
 impl<'de> Deserialize<'de> for Status
-impl<'de> Deserialize<'de> for Step
 impl<'de> Deserialize<'de> for Surface
 impl<'de> Deserialize<'de> for SurfaceElement
 impl<'de> Deserialize<'de> for Tell
@@ -4643,7 +4577,6 @@ mod aio::colors
 mod aio::columns
 mod aio::compat
 mod aio::compat::data
-mod aio::compat::js
 mod aio::compat::local
 mod aio::compat::scatter
 mod aio::config
@@ -4793,7 +4726,6 @@ struct aio::effect::Cancel
 struct aio::effect::Effect<T: Cell>
 struct aio::feedback::Feedback
 struct aio::feedback::Saved
-struct aio::filter::Filter
 struct aio::fns::Chunks
 struct aio::fns::Req
 struct aio::fns::ServerFn<A, R>
@@ -4904,8 +4836,6 @@ struct aio::kit::ZoomView
 struct aio::kit::markdown::MarkdownProps
 struct aio::lifecycle::Watch
 struct aio::log::Rotating
-struct aio::merge::Conflict
-struct aio::merge::Merged
 struct aio::pairing::Confirmed
 struct aio::pairing::Offer
 struct aio::pairing::Pairing
@@ -4941,7 +4871,6 @@ struct aio::route::Nest
 struct aio::route::StartAt
 struct aio::secrets::Secret
 struct aio::security::Page
-struct aio::sha256::Sha256
 struct aio::sync::Hello
 struct aio::sync::Link
 struct aio::sync::Live
@@ -5060,6 +4989,7 @@ use aio::cell = aio_macros::cell
 use aio::cli::Options = aio_macros::Options
 use aio::colors::hue = aio_config::icon::hue
 use aio::colors::identity = aio_config::colors::identity
+use aio::compat::js = aio_json::js
 use aio::config::* = aio_config::config::*
 use aio::cpace::* = aio_cpace::*
 use aio::credits = aio_macros::credits
@@ -5067,6 +4997,10 @@ use aio::data = aio_macros::data
 use aio::db::Sql = rusqlite::types::value::Value
 use aio::db::pragma_name = aio_config::db::pragma_name
 use aio::door::Limits = aio_config::config::Limits
+use aio::filter::Filter = aio_json::filter::Filter
+use aio::filter::graft = aio_json::filter::graft
+use aio::filter::reattach = aio_json::filter::reattach
+use aio::filter::strip = aio_json::filter::strip
 use aio::http::reserved = aio_config::config::reserved
 use aio::hue = aio_config_macro::hue
 use aio::i18n::* = aio_i18n::*
@@ -5083,7 +5017,26 @@ use aio::kit::normalize_key = keys::normalize_key
 use aio::kit::redux_devtools = redux::redux_devtools
 use aio::kit::theme::hue = aio_config::icon::hue
 use aio::log::Level = aio_config::log::Level
+use aio::merge::Conflict = aio_json::merge::Conflict
+use aio::merge::MAX_CELLS = aio_json::merge::MAX_CELLS
+use aio::merge::MAX_TOKENS = aio_json::merge::MAX_TOKENS
+use aio::merge::Merge = aio_json::merge::Merge
+use aio::merge::Merged = aio_json::merge::Merged
+use aio::merge::conflicts = aio_json::merge::conflicts
+use aio::merge::merged = aio_json::merge::merged
+use aio::merge::show = aio_json::merge::show
+use aio::merge::text3 = aio_json::merge::text3
+use aio::merge::tokens = aio_json::merge::tokens
 use aio::methods = aio_macros::methods
+use aio::patch::APPEND_MIN = aio_json::patch::APPEND_MIN
+use aio::patch::Op = aio_json::patch::Op
+use aio::patch::Step = aio_json::patch::Step
+use aio::patch::apply = aio_json::patch::apply
+use aio::patch::diff = aio_json::patch::diff
+use aio::patch::digest = aio_json::patch::digest
+use aio::patch::js_digest = aio_json::patch::js_digest
+use aio::patch::js_number = aio_json::patch::js_number
+use aio::patch::said = aio_json::patch::said
 use aio::perf::Budgets = aio_config::perf::Budgets
 use aio::perf::Storm = aio_config::perf::Storm
 use aio::prelude::Uuid = uuid::Uuid
@@ -5100,6 +5053,8 @@ use aio::security::frame_ancestors = aio_config::security::frame_ancestors
 use aio::security::headers = aio_config::security::headers
 use aio::security::host_source = aio_config::security::host_source
 use aio::security::policy = aio_config::security::policy
+use aio::sha256::Sha256 = aio_json::sha256::Sha256
+use aio::sha256::hex = aio_json::sha256::hex
 use aio::sync::Limits = aio_config::config::Limits
 use aio::sync::Transport = aio_config::config::Transport
 use aio::testing::Key = keyboard_types::key::Key

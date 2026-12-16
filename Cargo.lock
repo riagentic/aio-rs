@@ -19,6 +19,7 @@ dependencies = [
  "aio-rs-cpace",
  "aio-rs-hotpatch",
  "aio-rs-i18n",
+ "aio-rs-json",
  "aio-rs-macros",
  "aio-rs-schema",
  "axum",
@@ -159,6 +160,16 @@ dependencies = [
 [[package]]
 name = "aio-rs-i18n"
 version = "0.7.2"
+
+[[package]]
+name = "aio-rs-json"
+version = "0.7.2"
+dependencies = [
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+]
 
 [[package]]
 name = "aio-rs-macros"

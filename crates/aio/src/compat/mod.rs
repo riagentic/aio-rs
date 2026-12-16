@@ -16,7 +16,7 @@
 pub(crate) mod crdt;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod data;
-pub mod js;
+pub use aio_json::js;
 #[cfg(all(feature = "compat", server, not(target_arch = "wasm32")))]
 mod peer;
 #[cfg(all(feature = "compat", server, not(target_arch = "wasm32")))]

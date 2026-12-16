@@ -1003,7 +1003,6 @@ impl TrivialClone for Done
 impl TrivialClone for Encoding
 impl TrivialClone for Field
 impl TrivialClone for Fill
-impl TrivialClone for Filter
 impl TrivialClone for Gate
 impl TrivialClone for Hit
 impl TrivialClone for Id

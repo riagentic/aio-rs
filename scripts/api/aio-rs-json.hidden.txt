@@ -1,0 +1,6 @@
+aio_json::filter::fill: fn fill(kept: &serde_json::Value, base: &serde_json::Value, paths: &[String]) -> serde_json::Value
+aio_json::filter::paths_of: fn paths_of(v: &serde_json::Value) -> Result<std::sync::Arc<[String]>, String>
+aio_json::filter::pick: fn pick(v: &serde_json::Value, paths: &[String]) -> serde_json::Value
+aio_json::patch::diff_whole: fn diff_whole(old: &serde_json::Value, new: &serde_json::Value) -> Vec<Op>
+aio_json::patch::json_len: fn json_len(v: &impl serde::Serialize) -> usize
+impl TrivialClone for Filter
