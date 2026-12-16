@@ -361,7 +361,8 @@ fn drop_kv(line: &mut String, key: &str) {
 fn folder(package: &str) -> String {
     match package.strip_prefix("aio-rs").unwrap_or(package).trim_start_matches('-') {
         "" => "aio".into(),
-        own @ ("air" | "air-macro" | "air-rsx" | "air-bench" | "hotpatch") => own.into(),
+        own @ ("air" | "air-macro" | "air-rsx" | "air-bench" | "hotpatch" | "core" | "ui" | "kit" | "testing"
+        | "i18n" | "cpace" | "schema" | "json" | "hw" | "auth" | "net" | "update" | "secrets") => own.into(),
         rest => format!("aio-{rest}"),
     }
 }
@@ -1450,7 +1451,10 @@ mod tests {
             let made = of("notes", t);
             for (rel, text) in made.iter().filter(|(f, _)| f.ends_with("Cargo.toml")) {
                 let up = rel.matches('/').count();
-                let path = repoint(text, &Aio::Path("../aio-rs/crates".into()), up).unwrap();
+                let Some(path) = repoint(text, &Aio::Path("../aio-rs/crates".into()), up) else {
+                    assert!(!text.contains("package = \"aio-rs\""), "{t} {rel}: no aio-rs pin line");
+                    continue;
+                };
                 let dots = "../".repeat(up);
                 assert!(
                     path.contains(&format!(r#"package = "aio-rs", path = "{dots}../aio-rs/crates/aio""#)),

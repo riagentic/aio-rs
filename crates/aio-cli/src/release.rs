@@ -2007,6 +2007,10 @@ mod tests {
                 std::io::Write::write_all(&mut p.stdin.take().unwrap(), text.as_bytes()).unwrap();
                 let out = String::from_utf8(p.wait_with_output().unwrap().stdout).unwrap();
                 assert!(!out.contains("my aio"), "{rel}: {out}");
+                if !text.contains(r#"package = "aio-rs""#) {
+                    assert_eq!(out, text, "{rel}: only the workspace pin names the checkout");
+                    continue;
+                }
                 assert!(out.contains(r#"package = "aio-rs", path = "/w/aio-rs/crates/aio""#), "{rel}: {out}");
                 if text.contains("aio-rs-shell") {
                     assert!(out.contains(r#"package = "aio-rs-shell", path = "/w/aio-rs/crates/aio-shell""#), "{out}");
@@ -2060,6 +2064,7 @@ mod tests {
             .unwrap();
         assert!(ran.status.success(), "{}", String::from_utf8_lossy(&ran.stderr));
         assert!(std::fs::read_to_string(app.join("Cargo.toml")).unwrap().contains("/aio-rs/crates/aio\""));
+        assert!(std::fs::read_to_string(app.join("app/Cargo.toml")).unwrap().contains("aio.workspace = true"));
         let (_, dirty) = crate::manifest::tree(&[app]).unwrap();
         assert_eq!(dirty, None, "{step}");
     }

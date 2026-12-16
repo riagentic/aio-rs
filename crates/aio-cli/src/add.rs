@@ -86,7 +86,9 @@ fn spots(lines: &[String]) -> Result<(usize, usize), String> {
             section = l.to_string();
         } else if section == "[workspace]" && l.starts_with("members = [") && l.ends_with(']') {
             members = Some(i);
-        } else if section == "[dependencies]" && (l.starts_with("aio ") || l.starts_with("aio=")) {
+        } else if section == "[dependencies]"
+            && (l.starts_with("aio ") || l.starts_with("aio=") || l.starts_with("aio."))
+        {
             aio = Some(i);
         }
     }
@@ -310,31 +312,55 @@ pub fn wire_server(launcher: &str, snake: &str) -> Result<Option<String>, String
 }
 
 /// `manifest` (the library's Cargo.toml) with aio's `server` feature on its
-/// `aio` dependency (pure); None: a feature that brings it is on already.
-/// An app with a browser build gets it on its native builds alone, in a
-/// table of their own: the feature doesn't build for wasm32.
+/// aio dependency (pure); None: a feature that brings it is on already.
+/// A workspace-pinned template inherits `aio` from `[workspace.dependencies]`;
+/// add the feature on a native-only dependency so a web build is untouched.
 pub fn with_server_feature(manifest: &str) -> Result<Option<String>, String> {
     const NATIVE: &str = "[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]";
-    let web = manifest.contains("[target.'cfg(target_arch = \"wasm32\")'.dependencies]");
+    let already = |features: &str| {
+        ["\"server\"", "\"tls\"", "\"net\"", "\"oidc\"", "\"br\""].iter().any(|f| features.contains(f))
+    };
     let mut section = "";
     let mut aio = None;
+    let mut native_aio = None;
     for (i, line) in manifest.lines().enumerate() {
         let t = line.trim();
         if t.starts_with('[') {
             section = t;
             continue;
         }
-        if !(section == "[dependencies]" || section == NATIVE) || !(t.starts_with("aio ") || t.starts_with("aio=")) {
+        if !(t.starts_with("aio ") || t.starts_with("aio=") || t.starts_with("aio.")) {
             continue;
         }
-        if ["\"server\"", "\"tls\"", "\"net\"", "\"oidc\"", "\"br\""].iter().any(|f| t.contains(f)) {
+        if already(t) {
             return Ok(None);
         }
-        if section == "[dependencies]" {
-            aio = Some((i, line));
+        match section {
+            "[dependencies]" => aio = Some((i, line)),
+            NATIVE => native_aio = Some((i, line)),
+            "[workspace.dependencies]" if t.starts_with("aio ") || t.starts_with("aio=") => {}
+            _ => {}
         }
     }
     let (i, line) = aio.ok_or("no aio dependency under [dependencies] in its Cargo.toml")?;
+    // A workspace dependency line: add a native-only `aio` with the feature.
+    if !line.contains('{') && line.trim().starts_with("aio.") {
+        let dep = "aio = { workspace = true, features = [\"server\"] }";
+        let mut out: Vec<String> = manifest.lines().map(String::from).collect();
+        if let Some((j, existing)) = native_aio {
+            let new = add_feature(existing, "server");
+            out[j] = new;
+        } else if let Some(at) = out.iter().position(|l| l.trim() == NATIVE) {
+            out.insert(at + 1, dep.into());
+        } else {
+            return Ok(Some(format!(
+                "{}\n\n# Server functions (ax add server): on the native builds; a page calls them.\n{NATIVE}\n{dep}\n",
+                manifest.trim_end()
+            )));
+        }
+        return Ok(Some(out.join("\n") + "\n"));
+    }
+    let web = manifest.contains("[target.'cfg(target_arch = \"wasm32\")'.dependencies]");
     // Its source alone (a native table adds to it), or the line with the feature added.
     let line = match web {
         true => match (line.find(", features = ["), line.rfind('}')) {
@@ -343,20 +369,7 @@ pub fn with_server_feature(manifest: &str) -> Result<Option<String>, String> {
         },
         false => line.to_string(),
     };
-    let new = match (line.find("features = ["), line.rfind('}')) {
-        (Some(at), _) => {
-            let open = at + "features = [".len();
-            let sep = if line[open..].starts_with(']') { "" } else { ", " };
-            format!("{}\"server\"{sep}{}", &line[..open], &line[open..])
-        }
-        (None, Some(end)) => format!("{}, features = [\"server\"] {}", line[..end].trim_end(), &line[end..]),
-        (None, None) => {
-            return Err(format!(
-                "its aio dependency isn't one line: add features = [\"server\"] to it: {}",
-                line.trim()
-            ));
-        }
-    };
+    let new = add_feature(&line, "server");
     let mut out: Vec<&str> = manifest.lines().collect();
     match (web, out.iter().position(|l| l.trim() == NATIVE)) {
         // A native table already there takes it: a second one is no TOML.
@@ -370,6 +383,23 @@ pub fn with_server_feature(manifest: &str) -> Result<Option<String>, String> {
         (false, _) => out[i] = &new,
     }
     Ok(Some(out.join("\n") + "\n"))
+}
+
+/// `line` (a dependency table line) with feature `feature` added if absent.
+fn add_feature(line: &str, feature: &str) -> String {
+    let needle = format!("\"{feature}\"");
+    if line.contains(&needle) {
+        return line.to_string();
+    }
+    match (line.find("features = ["), line.rfind('}')) {
+        (Some(at), _) => {
+            let open = at + "features = [".len();
+            let sep = if line[open..].starts_with(']') { "" } else { ", " };
+            format!("{}\"{feature}\"{sep}{}", &line[..open], &line[open..])
+        }
+        (None, Some(end)) => format!("{}, features = [\"{feature}\"] {}", line[..end].trim_end(), &line[end..]),
+        (None, None) => format!("{line}, features = [\"{feature}\"]"),
+    }
 }
 
 /// The launchers under `root/app/src` (`main.rs`, Android's `lib.rs`).
@@ -815,7 +845,8 @@ fn library_deps(manifest: &str) -> String {
             section = t;
             continue;
         }
-        let ours = t.starts_with("aio ") || t.starts_with("aio=") || t.contains("path = \"pages/");
+        let ours =
+            t.starts_with("aio ") || t.starts_with("aio=") || t.starts_with("aio.") || t.contains("path = \"pages/");
         let core = t.contains(&format!("path = \"{}\"", split::DIR));
         if section == "[dependencies]" && t.contains('=') && !t.starts_with('#') && !ours && !core {
             out.push_str(&deeper(l, 2));
@@ -977,13 +1008,11 @@ mod tests {
         let m = &all.iter().find(|(f, _)| f == "Cargo.toml").unwrap().1;
         let on = with_server_feature(m).unwrap().unwrap();
         let native = "[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]\n\
-                      aio = { package = \"aio-rs\", git = \"https://github.com/riagentic/aio-rs\", tag = \"v";
-        assert!(on.contains(native) && on.contains("\", features = [\"server\"] }\n"), "{on}");
+                      aio = { workspace = true, features = [\"server\"] }\n";
+        assert!(on.contains(native), "{on}");
         let dependencies = on.lines().skip_while(|l| *l != "[dependencies]").nth(1).unwrap();
-        assert!(
-            dependencies.ends_with("features = [\"kit\", \"outbound\"] }"),
-            "every target's as it was: {dependencies}"
-        );
+        assert_eq!(dependencies, "aio.workspace = true", "the workspace pin stays shared: {dependencies}");
+        assert!(on.contains("features = [\"kit\", \"outbound\"] }"), "workspace pin unchanged: {on}");
         assert_eq!(with_server_feature(&on), Ok(None), "once");
         // A native table of its own already: the dependency goes in it.
         let native = "[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]";
@@ -991,7 +1020,7 @@ mod tests {
         let on = with_server_feature(&had).unwrap().unwrap();
         assert_eq!(on.matches(native).count(), 1, "{on}");
         let table = on.lines().skip_while(|l| *l != native).nth(1).unwrap();
-        assert!(table.starts_with("aio = ") && table.ends_with("features = [\"server\"] }"), "{table}");
+        assert_eq!(table, "aio = { workspace = true, features = [\"server\"] }");
     }
 
     #[test]
@@ -1053,7 +1082,7 @@ mod tests {
         assert!(move_of("src/cart.rs", "p", None, &lone, &|_| vec![]).unwrap_err().contains("no `mod cart;`"));
         assert!(
             library_deps(
-                "[dependencies]\naio = { git = \"x\" }\nserde = \"1\"\ncart = { path = \"pages/cart\" }\nshop-core = { path = \"core\" }\nlocal = { path = \"../lib\" }\n[dev-dependencies]\ntempfile = \"3\"\n"
+                "[dependencies]\naio = { git = \"x\" }\naio.workspace = true\nserde = \"1\"\ncart = { path = \"pages/cart\" }\nshop-core = { path = \"core\" }\nlocal = { path = \"../lib\" }\n[dev-dependencies]\ntempfile = \"3\"\n"
             ) == "serde = \"1\"\nlocal = { path = \"../../../lib\" }\n"
         );
     }
@@ -1077,10 +1106,12 @@ mod tests {
             own.starts_with("[package]\nname = \"notes-due-date\"\nversion = \"0.1.0\"\nedition.workspace = true\n"),
             "{own}"
         );
+        assert!(own.contains("[dependencies]\naio.workspace = true\n"), "{own}");
+        // An older app with the pin inline still gets its own copy of the line.
+        let inline = "[workspace]\nmembers = [\".\", \"app\"]\n\n[package]\nname = \"notes\"\n\n[dependencies]\naio = { package = \"aio-rs\", path = \"../a/aio\", features = [\"kit\"] }\n";
+        let [_, own, _] = page_crate(inline, "due_date", "DueDate", None).unwrap();
         assert!(
-            own.contains(
-                "aio = { package = \"aio-rs\", path = \"../../../a/aio\", features = [\"kit\", \"outbound\"] }"
-            ),
+            own.contains("aio = { package = \"aio-rs\", path = \"../../../a/aio\", features = [\"kit\"] }"),
             "{own}"
         );
         assert!(
@@ -1095,10 +1126,7 @@ mod tests {
         // On the app's core crate: its prelude, a field of its cell shown.
         let r = split::Reading { prelude: "notes_core::prelude".into(), field: Some(("count".into(), false)) };
         let [_, own, source] = page_crate(&manifest, "due_date", "DueDate", Some(("notes-core", Some(&r)))).unwrap();
-        assert!(
-            own.ends_with("features = [\"kit\", \"outbound\"] }\nnotes-core = { path = \"../../core\" }\n"),
-            "{own}"
-        );
+        assert!(own.ends_with("aio.workspace = true\nnotes-core = { path = \"../../core\" }\n"), "{own}");
         assert!(!source.contains("use aio::ui::prelude::*;") && source.contains("\nuse notes_core::prelude::*;\n"));
         assert!(source.contains("    let count = part(|c| &c.count);\n    rsx! {\n"), "{source}");
         assert!(source.contains("            h2 { \"DueDate\" }\n            p { \"count: {count}\" }\n"), "{source}");
@@ -1157,10 +1185,14 @@ mod tests {
         let said: serde_json::Value =
             serde_json::from_str(&run(d.path(), Kind::Server, "tools", true).unwrap()).unwrap();
         assert_eq!(said["created"], "src/tools.rs");
-        assert!(get("Cargo.toml").contains(
-            "'.dependencies]\naio = { package = \"aio-rs\", git = \"https://github.com/riagentic/aio-rs\", tag = \"v"
-        ));
-        assert!(get("Cargo.toml").ends_with(", features = [\"server\"] }\n"), "natively: {}", get("Cargo.toml"));
+        assert!(get("Cargo.toml").contains("git = \"https://github.com/riagentic/aio-rs\", tag = \"v"));
+        assert!(
+            get("Cargo.toml").contains(
+                "[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]\naio = { workspace = true, features = [\"server\"] }\n"
+            ),
+            "natively: {}",
+            get("Cargo.toml")
+        );
         assert!(get("app/src/main.rs").contains("let http = app::tools::http(aio::http::Http::default());"));
         assert!(run(d.path(), Kind::Cell, "../x", false).is_err());
     }

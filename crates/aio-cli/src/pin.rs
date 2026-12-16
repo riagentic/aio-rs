@@ -1759,29 +1759,31 @@ version = "0.1.0"
         let tag = format!("v{}", env!("CARGO_PKG_VERSION"));
         let now = info(&root, || Err("offline".into())).unwrap();
         assert_eq!(now.pinned(), Some(&Src::Tag(tag.clone())));
-        assert_eq!(now.asks.len(), 4, "four aio-rs lines in two files (the tests' one too)");
-        let (manifest, seen) = (root.join("app/Cargo.toml"), d.path().join("seen"));
+        assert_eq!(now.asks.len(), 2, "the workspace pin's two lines: aio and aio-shell");
+        let (manifest, seen) = (root.join("Cargo.toml"), d.path().join("seen"));
         std::fs::hard_link(&manifest, &seen).unwrap();
+        let app_before = std::fs::read_to_string(root.join("app/Cargo.toml")).unwrap();
         let said =
             pin(&root, "9.9.9", &Aio::Tag("v9.9.9".into()), now.pinned(), no_lock, no_api, false, false).unwrap();
-        assert!(said.starts_with("pinned to aio-rs v9.9.9\n  recorded in Cargo.toml, app/Cargo.toml"), "{said}");
+        assert!(said.starts_with("pinned to aio-rs v9.9.9\n  recorded in Cargo.toml"), "{said}");
         assert!(said.ends_with("commit Cargo.toml and Cargo.lock so a clone builds against the same version"));
-        let app = std::fs::read_to_string(root.join("app/Cargo.toml")).unwrap();
+        let app = std::fs::read_to_string(root.join("Cargo.toml")).unwrap();
         // Replaced whole, never written in place: a kill midway leaves one or the other.
         assert_ne!(std::fs::read_to_string(&seen).unwrap(), app);
         assert!(
             app.contains(r#"package = "aio-rs-shell", git = "https://github.com/riagentic/aio-rs", tag = "v9.9.9", default-features = false }"#),
             "{app}"
         );
+        assert_eq!(std::fs::read_to_string(root.join("app/Cargo.toml")).unwrap(), app_before, "the member inherits");
         assert_eq!(info(&root, || Err("x".into())).unwrap().pinned(), Some(&Src::Tag("v9.9.9".into())));
         let j: Value = serde_json::from_str(
             &pin(&root, "main", &Aio::Branch("main".into()), None, no_lock, no_api, false, true).unwrap(),
         )
         .unwrap();
         assert_eq!((j["pinned"].as_str(), j["requested"].as_str()), (Some("main (a branch)"), Some("main")));
-        assert_eq!(j["recordedIn"], json!(["Cargo.toml", "app/Cargo.toml"]));
+        assert_eq!(j["recordedIn"], json!(["Cargo.toml"]));
         // Cargo refuses the move (no such tag, no network): every file as it was.
-        let before = std::fs::read_to_string(root.join("app/Cargo.toml")).unwrap();
+        let before = std::fs::read_to_string(root.join("Cargo.toml")).unwrap();
         std::fs::write(root.join("Cargo.lock"), "the lock\n").unwrap();
         let half = |r: &Path, _: &Aio| {
             std::fs::write(r.join("Cargo.lock"), "half written\n").unwrap();
@@ -1789,12 +1791,12 @@ version = "0.1.0"
         };
         let e = pin(&root, "x", &Aio::Branch("gone".into()), None, half, no_api, false, false).unwrap_err();
         assert_eq!(e, "no branch gone\nnothing changed");
-        assert_eq!(std::fs::read_to_string(root.join("app/Cargo.toml")).unwrap(), before);
+        assert_eq!(std::fs::read_to_string(root.join("Cargo.toml")).unwrap(), before);
         assert_eq!(std::fs::read_to_string(root.join("Cargo.lock")).unwrap(), "the lock\n", "Cargo.lock too");
         // An app's other crates are its own: a dot folder or build output is never read.
         std::fs::create_dir_all(root.join("target/x")).unwrap();
         std::fs::write(root.join("target/x/Cargo.toml"), r#"a = { package = "aio-rs", path = "/p" }"#).unwrap();
-        assert_eq!(info(&root, || Err("x".into())).unwrap().asks.len(), 4);
+        assert_eq!(info(&root, || Err("x".into())).unwrap().asks.len(), 2);
         let bare = d.path().join("bare");
         std::fs::create_dir_all(&bare).unwrap();
         std::fs::write(bare.join("Cargo.toml"), "[package]\nname = \"bare\"\n").unwrap();

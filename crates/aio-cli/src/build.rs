@@ -1786,7 +1786,7 @@ mod tests {
         assert!(at("0.6.0").has("port") && at("0.6.4").has("door"));
         assert!(!at("0.4.2").has("door") && at("0.4.2").has("updates") && !at("0.2.0").has("updates"));
         assert!(at("0.1.0").has("dev") && !at("0.1.0").has("native-splash"));
-        assert!(at("0.1.0").has("air"), "a feature ax doesn't pass: not its to judge");
+        assert!(!at("0.1.0").has("air") && at("0.2.0").has("air"), "from the release's own manifest");
         assert_eq!(at("0.4.2").feature("door"), None);
         assert_eq!(at("0.6.4").feature("port").as_deref(), Some("aio-shell/port"));
         // A checkout: its manifest, whatever version it says.
