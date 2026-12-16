@@ -206,5 +206,42 @@ fn a_collision_refuses_the_boot_naming_both() {
     assert_eq!(names(vec![]), "ok", "nothing declared, nothing changes");
 }
 
+#[test]
+fn a_plugins_capabilities_must_fit_the_apps_scope() {
+    // Malformed entries are refused even before an app holds capabilities.
+    let e = names(vec![Plugin::new("net").network(&["https://api.example.org"])]);
+    assert!(e.contains("plugin \"net\" network capability") && e.contains("is not a host"), "{e}");
+    let e = names(vec![Plugin::new("usb").usb(&["zzzz"])]);
+    assert!(e.contains("plugin \"usb\" usb capability") && e.contains("is not a device"), "{e}");
+    // The app's [capabilities] is the one grant: narrower plugin scopes fit,
+    // wider ones refuse to boot naming the plugin and the entry to add.
+    aio::capabilities::set(&[
+        "api.example.org".into(),
+        "*.example.org".into(),
+        "files.example.com:8443".into(),
+    ]);
+    assert_eq!(
+        names(vec![Plugin::new("ok").network(&["api.example.org", "a.example.org"])]),
+        "ok",
+        "concrete hosts the app allows"
+    );
+    let e = names(vec![Plugin::new("wider").network(&["*.org"])]);
+    assert!(e.contains("plugin \"wider\" needs network \"*.org\""), "{e}");
+    let e = names(vec![Plugin::new("any").network(&["*"])]);
+    assert!(e.contains("plugin \"any\" needs network \"*\""), "{e}");
+    let e = names(vec![Plugin::new("port").network(&["files.example.com"])]);
+    assert!(e.contains("plugin \"port\" needs network \"files.example.com\""), "{e}");
+    aio::capabilities::set_usb(&["1209:0001".into(), "2c97".into()]);
+    assert_eq!(
+        names(vec![Plugin::new("usb-ok").usb(&["1209:0001", "2c97", "2c97:0002"])]),
+        "ok",
+        "a device, a vendor and one product of that vendor"
+    );
+    let e = names(vec![Plugin::new("usb-bad").usb(&["1234:0001"])]);
+    assert!(e.contains("plugin \"usb-bad\" needs usb \"1234:0001\""), "{e}");
+    let e = names(vec![Plugin::new("usb-all").usb(&["*"])]);
+    assert!(e.contains("plugin \"usb-all\" needs usb \"*\""), "{e}");
+}
+
 #[path = "common/mod.rs"]
 mod test_env;

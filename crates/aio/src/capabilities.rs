@@ -50,6 +50,11 @@ pub fn set_usb(usb: &[String]) {
     *USB.write().unwrap_or_else(|e| e.into_inner()) = Some(usb.to_vec());
 }
 
+/// This process's USB list ([`set_usb`]); `None`: not held (not an app).
+pub fn usb() -> Option<Vec<String>> {
+    USB.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 /// May this process see USB device `vendor:product` ([`set_usb`]; not
 /// held: any)?
 #[cfg(feature = "usb")]

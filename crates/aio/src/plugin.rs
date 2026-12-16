@@ -35,6 +35,10 @@
 //! 4. Hooks compose: every plugin's `on_effect` and `on_link` hears, in
 //!    plugin order, beside the app's; each is guarded, so one that panics
 //!    stops none of the others.
+//! 5. Capabilities do not widen: a plugin declares the network hosts and
+//!    USB devices it needs ([`Plugin::network`], [`Plugin::usb`]); [`compose`]
+//!    refuses it when the app's `[capabilities]` doesn't allow them. The
+//!    app's `aio.toml` stays the one place that grants a capability.
 //!
 //! aio's `setup()` is the plugin's own function: it runs once, when the app
 //! calls it, and one that can't set itself up returns an `Err` for the app's
@@ -54,6 +58,8 @@ pub struct Plugin {
     on_effect: Vec<crate::Started>,
     #[cfg(not(target_arch = "wasm32"))]
     on_action: Vec<crate::Acted>,
+    network: Vec<String>,
+    usb: Vec<String>,
 }
 
 impl Plugin {
@@ -70,6 +76,8 @@ impl Plugin {
             on_effect: vec![],
             #[cfg(not(target_arch = "wasm32"))]
             on_action: vec![],
+            network: vec![],
+            usb: vec![],
         }
     }
 
@@ -133,6 +141,23 @@ impl Plugin {
         self
     }
 
+    /// The hosts this plugin reaches, in `[capabilities] network`'s own
+    /// entries (`"api.example.org"`, `"*.example.org"`, `"lan"`, `"*"`).
+    /// [`compose`] refuses the boot unless the app's `[capabilities]` network
+    /// allows every one of them.
+    pub fn network(mut self, hosts: &[&str]) -> Self {
+        self.network.extend(hosts.iter().map(|h| (*h).to_string()));
+        self
+    }
+
+    /// The USB devices this plugin uses, in `[capabilities] usb`'s own
+    /// entries (`"2c97"`, `"2c97:0001"`, `"*"`). [`compose`] refuses the boot
+    /// unless the app's `[capabilities]` usb allows every one of them.
+    pub fn usb(mut self, devices: &[&str]) -> Self {
+        self.usb.extend(devices.iter().map(|d| (*d).to_string()));
+        self
+    }
+
     /// Run `f` once the app's cells are live (aio's plugin `onStart`), after
     /// the app's own [`Cells::on_start`].
     pub fn on_start(mut self, f: impl FnOnce(&Cells) -> crate::Result + Send + 'static) -> Self {
@@ -175,8 +200,73 @@ fn collision(kind: &str, what: &str, first: &str, second: &str) -> crate::Error 
     ))
 }
 
-/// Check `plugins` against each other and the app (rule 3), before any of
-/// them is added. Pure.
+/// Whether the app's network list covers `entry`, a plugin's declared scope
+/// (pure). Concrete hosts ask `allows`; a wildcard, `lan` or `*` needs the
+/// app to name it itself (or `*`), never widened by a narrower app entry.
+fn network_covers(app: &[String], entry: &str) -> bool {
+    if app.iter().any(|a| a == "*" || a.eq_ignore_ascii_case(entry)) {
+        return true;
+    }
+    let e = entry.to_ascii_lowercase();
+    if e == "*" || e == "lan" || e.starts_with("*.") {
+        return false;
+    }
+    let (host, port) = crate::capabilities::host_port(&e);
+    crate::capabilities::allows(app, &host, port)
+}
+
+/// Whether the app's USB list covers `entry`, a plugin's declared scope
+/// (pure). A vendor or `*` is not covered by a narrower device entry.
+fn usb_covers(app: &[String], entry: &str) -> bool {
+    match aio_config::capabilities::usb_entry(entry) {
+        Ok((None, None)) => app.iter().any(|a| a == "*"),
+        Ok((Some(v), None)) => app.iter().any(|a| {
+            matches!(aio_config::capabilities::usb_entry(a), Ok((av, ap)) if av.is_none() || (av == Some(v) && ap.is_none()))
+        }),
+        Ok((Some(v), Some(p))) => aio_config::capabilities::allows_usb(app, v, p),
+        _ => false,
+    }
+}
+
+/// A plugin's declared capabilities fit the app's `[capabilities]` (rule 5):
+/// entries are well-formed, and when the app holds a list (it booted) each
+/// plugin entry is covered by it. Pure but for the process's lists.
+fn check_scope(p: &Plugin) -> crate::Result<(), crate::Error> {
+    let network = crate::capabilities::network();
+    for entry in &p.network {
+        if let Some(why) = crate::capabilities::bad_entry(entry) {
+            return Err(crate::Error(format!("plugin \"{}\" network capability: {why}", p.name)));
+        }
+        if let Some(app) = &network
+            && !network_covers(app, entry)
+        {
+            return Err(crate::Error(format!(
+                "plugin \"{}\" needs network {entry:?}, which this app's [capabilities] network does not allow: \
+                 add it to aio.toml (or the plugin can't be added)",
+                p.name
+            )));
+        }
+    }
+    let usb = crate::capabilities::usb();
+    for entry in &p.usb {
+        if let Err(why) = aio_config::capabilities::usb_entry(entry) {
+            return Err(crate::Error(format!("plugin \"{}\" usb capability: {why}", p.name)));
+        }
+        if let Some(app) = &usb
+            && !usb_covers(app, entry)
+        {
+            return Err(crate::Error(format!(
+                "plugin \"{}\" needs usb {entry:?}, which this app's [capabilities] usb does not allow: \
+                 add it to aio.toml (or the plugin can't be added)",
+                p.name
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Check `plugins` against each other and the app (rules 3 and 5), before any
+/// of them is added. Pure.
 fn check(app: &[&'static str], plugins: &[Plugin]) -> crate::Result<(), crate::Error> {
     let mut cells: Vec<(&str, &str)> = vec![];
     for (i, p) in plugins.iter().enumerate() {
@@ -186,6 +276,7 @@ fn check(app: &[&'static str], plugins: &[Plugin]) -> crate::Result<(), crate::E
                 p.name
             )));
         }
+        check_scope(p)?;
         for id in p.cells.ids() {
             if app.contains(&id) {
                 return Err(crate::Error(format!(

@@ -420,6 +420,7 @@ aio::capabilities::network: fn network() -> Option<Vec<String>>
 aio::capabilities::refused: fn refused(what: &str, host: &str) -> String
 aio::capabilities::set: fn set(network: &[String])
 aio::capabilities::set_usb: fn set_usb(usb: &[String])
+aio::capabilities::usb: fn usb() -> Option<Vec<String>>
 aio::cassette::Cassette::call: async fn call<A, R, E, F>(&self, id: &str, args: &A, run: impl FnOnce() -> F) -> Result<R, String> where A: Serialize, R: Serialize + DeserializeOwned, E: std::fmt::Display, F: std::future::Future<Output = Result<R, E>>
 aio::cassette::Cassette::frames: fn frames(&self) -> Vec<Frame>
 aio::cassette::Cassette::lenient: fn lenient(self) -> Self
@@ -1680,12 +1681,14 @@ aio::perf::over: fn over(took: std::time::Duration, limit: std::time::Duration) 
 aio::perf::set: fn set(b: Budgets)
 aio::perf::start: fn start(logs: &std::path::Path) -> std::io::Result<()>
 aio::plugin::Plugin::cell: fn cell<T: Cell>(self, h: Handle<T>, after: &[&'static str]) -> Self
+aio::plugin::Plugin::network: fn network(self, hosts: &[&str]) -> Self
 aio::plugin::Plugin::new: fn new(name: &'static str) -> Self
 aio::plugin::Plugin::on_action: fn on_action(self, f: impl Fn(&str, &crate::Event, &serde_json::Value) + Send + Sync + 'static) -> Self
 aio::plugin::Plugin::on_effect: fn on_effect(self, f: impl Fn(&str, &str) + Send + Sync + 'static) -> Self
 aio::plugin::Plugin::on_start: fn on_start(self, f: impl FnOnce(&Cells) -> crate::Result + Send + 'static) -> Self
 aio::plugin::Plugin::on_stop: fn on_stop(self, f: impl FnOnce() + Send + 'static) -> Self
 aio::plugin::Plugin::on_stopping: fn on_stopping(self, f: impl FnOnce() + Send + 'static) -> Self
+aio::plugin::Plugin::usb: fn usb(self, devices: &[&str]) -> Self
 aio::plugin::compose: fn compose(cells: crate::cells::Cells, plugins: Vec<Plugin>) -> crate::Result<crate::cells::Cells, crate::Error>
 aio::prelude::Answer::now: fn now(&mut self) -> Option<Result<R>>
 aio::prelude::By::Agent(String)

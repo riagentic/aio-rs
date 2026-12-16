@@ -118,6 +118,8 @@ rt.block_on(async {
 | `.on_effect(f)` | hears every effect as it starts (`cell`, `key`) | `aio::on_effect` |
 | `.on_action(f)` | hears every committed call (`cell`, the event, the cell's state after it as JSON; aio's plugin `onAction`) | `aio::on_action` |
 | `.allowed_origins(&["app.example.com"])` | hosts (or origins) the app may also be reached as, added to `[server] hosts` (aio's plugin `allowedOrigins`) | `[server] hosts` |
+| `.network(&["api.example.org"])` | the hosts it reaches; `compose` refuses a scope the app's `[capabilities] network` doesn't allow | `[capabilities] network` |
+| `.usb(&["2c97:0001"])` | the USB devices it uses; `compose` refuses a scope the app's `[capabilities] usb` doesn't allow | `[capabilities] usb` |
 | `.on_start(f)` | runs once the cells are live, after the app's own (aio's plugin `onStart`) | `Cells::on_start` |
 | `.on_stopping(f)`, `.on_stop(f)` | run at the app's stop: first, and last (aio's plugin `onStop`) | `aio::on_stopping`, `aio::on_stop` |
 
@@ -143,6 +145,10 @@ plugins)`: cells and hooks only.
 4. **Hooks compose.** Every plugin's `on_effect` and `on_link` hears, in
    the order the plugins were listed, beside the app's. Each is guarded:
    one that panics stops none of the others.
+5. **Capabilities don't widen.** A plugin declares the network hosts and
+   USB devices it needs (`.network`, `.usb`); `compose` refuses the boot
+   when the app's `[capabilities]` doesn't cover them, naming the plugin
+   and the entry to add to `aio.toml`. The app grants, the plugin asks.
 
 ```rust
 use aio::Cells;
@@ -187,9 +193,10 @@ assert!(boot(vec![serving("a", "/x"), serving("a", "/y")]).contains("listed twic
   separate app, reached as a [peer](#use-a-running-app-peers).
 
 Limits, compared with aio's `definePlugin`: a plugin can't add views,
-windows, `aio.toml` settings or capabilities; the app adds the plugin's
-views to its own routes and declares what it needs. There is no plugin
-discovery at run time, by design.
+windows or `aio.toml` settings; it declares its capabilities (`.network`,
+`.usb`) and the app's `[capabilities]` must cover them. The app adds the
+plugin's views to its own routes. There is no plugin discovery at run
+time, by design.
 
 ## Reuse the code
 
