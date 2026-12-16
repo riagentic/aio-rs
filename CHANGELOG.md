@@ -38,6 +38,8 @@ version may break things.
 
 ### Fixed
 
+- `If-None-Match` parsing ignores commas inside a quoted ETag, so a tag
+  such as `"a,b"` matches instead of being split into two fragments.
 - `Pagination` uses saturating arithmetic for its next page and page
   window, so `page = u32::MAX` no longer panics in a debug build; a zero
   `window` gives no page buttons.

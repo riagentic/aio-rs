@@ -142,8 +142,31 @@ pub fn etag_of(bytes: &[u8]) -> String {
 /// Whether `if_none_match` names `etag` (lists, `W/` and `*` included).
 pub fn etag_matches(if_none_match: Option<&str>, etag: &str) -> bool {
     let Some(h) = if_none_match else { return false };
-    let bare = |t: &str| t.trim().trim_start_matches("W/").to_string();
-    h.trim() == "*" || h.split(',').any(|p| bare(p) == bare(etag))
+    let bare = |t: &str| {
+        let t = t.trim();
+        t.strip_prefix("W/").unwrap_or(t).to_string()
+    };
+    let h = h.trim();
+    if h == "*" {
+        return true;
+    }
+    let want = bare(etag);
+    let bytes = h.as_bytes();
+    let (mut start, mut quoted) = (0, false);
+    for i in 0..=bytes.len() {
+        match bytes.get(i) {
+            Some(b'"') => quoted = !quoted,
+            Some(b',') if !quoted => {
+                if bare(&h[start..i]) == want {
+                    return true;
+                }
+                start = i + 1;
+            }
+            None if !quoted => return bare(&h[start..]) == want,
+            _ => {}
+        }
+    }
+    false
 }
 
 /// `vary` with `name` added once (`*` already covers it).
@@ -458,6 +481,9 @@ mod tests {
         ] {
             assert_eq!(etag_matches(h, tag), ok, "{h:?}");
         }
+        assert!(etag_matches(Some("\"a,b\""), "\"a,b\""));
+        assert!(etag_matches(Some("\"zzz\", W/\"a,b\""), "\"a,b\""));
+        assert!(!etag_matches(Some("\"a\""), "\"a,b\""), "a comma inside quotes is no separator");
         assert_eq!(merge_vary(Some("Cookie"), "Accept-Encoding"), "Cookie, Accept-Encoding");
         assert_eq!(merge_vary(Some("accept-encoding"), "Accept-Encoding"), "accept-encoding");
         assert_eq!(merge_vary(Some("*"), "Accept-Encoding"), "*");
