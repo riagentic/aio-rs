@@ -324,11 +324,11 @@ fn living(one: &mut Option<Started>, start: impl FnOnce() -> Started) -> Started
 fn page() -> String {
     let page = format!(
         r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>test</title></head><body>{}</body></html>"#,
-        aio_core::page::body(&format!("{}\nwindow.__aioTest = {};", super::ui::BRIDGE, aio_core::ui::SURFACE_JS))
+        aio_kit::page::body(&format!("{}\nwindow.__aioTest = {};", super::ui::BRIDGE, aio_core::ui::SURFACE_JS))
     );
     // Any image source: the test's own gate holds the page's requests
     // (`Mount::network`, `Mount::fetch`) and says each one it refuses.
-    aio_core::page::sealed(&page, "'self'", &aio_core::page::media(None))
+    aio_kit::page::sealed(&page, "'self'", &aio_kit::page::media(None))
 }
 
 /// The start of each browser's folder name; the test process's pid follows.

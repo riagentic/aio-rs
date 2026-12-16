@@ -654,11 +654,35 @@ aio_kit::kit::use_window_listener: fn use_window_listener(kind: &str, f: impl Fn
 aio_kit::kit::webview: async fn webview(id: &str, method: &str, args: Vec<serde_json::Value>) -> Option<serde_json::Value>
 aio_kit::kit::window: fn window(len: usize, row: f64, height: f64, overscan: usize, top: f64) -> std::ops::Range<usize>
 aio_kit::kit::zoom_at: fn zoom_at(view: ZoomView, factor: f64, (px, py): (f64, f64), (min, max): (f64, f64)) -> ZoomView
+aio_kit::page::body: fn body(bridge: &str) -> String
+aio_kit::page::media: fn media(network: Option<&[String]>) -> String
+aio_kit::page::overlay: fn overlay(dev: bool) -> String
+aio_kit::page::policy: fn policy(html: &str, connect: &str, media: &str) -> String
+aio_kit::page::render_probe: fn render_probe(v: &crate::vitals::Vitals) -> String
+aio_kit::page::sealed: fn sealed(html: &str, connect: &str, media: &str) -> String
+aio_kit::page::web: fn web(media: &str) -> String
 const aio_kit::kit::CSS: &str
 const aio_kit::kit::FRAME: std::time::Duration
 const aio_kit::kit::MOVE_MS: u32
 const aio_kit::kit::WEBVIEW_METHODS: &[&str]
 const aio_kit::kit::theme::LOOK: &str
+const aio_kit::page::DIALOG: &str
+const aio_kit::page::DRAG: &str
+const aio_kit::page::ENTER: &str
+const aio_kit::page::FOCUS: &str
+const aio_kit::page::ID_AUDIT: &str
+const aio_kit::page::OVERLAY: &str
+const aio_kit::page::PREVENT: &str
+const aio_kit::page::REFUSED: &str
+const aio_kit::page::RENDER: &str
+const aio_kit::page::REVEAL: &str
+const aio_kit::page::ROVE: &str
+const aio_kit::page::RUN: &str
+const aio_kit::page::SWAP: &str
+const aio_kit::page::THROWN: &str
+const aio_kit::page::TRAVEL_KEY: &str
+const aio_kit::page::TYPING: &str
+const aio_kit::page::WHEEL: &str
 enum aio_kit::kit::Align
 enum aio_kit::kit::Go
 enum aio_kit::kit::GuestEvent
@@ -974,6 +998,7 @@ mod aio_kit
 mod aio_kit::kit
 mod aio_kit::kit::markdown
 mod aio_kit::kit::theme
+mod aio_kit::page
 struct aio_kit::kit::AlertProps
 struct aio_kit::kit::AvatarProps
 struct aio_kit::kit::Axis

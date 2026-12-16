@@ -60,8 +60,6 @@ native! {
     pub mod log;
     #[cfg(feature = "tls")]
     pub mod pairing;
-    #[cfg(feature = "kit")]
-    pub mod page;
     pub mod paths;
     pub mod peer;
     pub mod perf;

@@ -1,6 +1,8 @@
 //! aio-rs kit: the view components (`aio::kit`) built on air and aio-rs's core.
 
 pub mod kit;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod page;
 
 /// The core's view API, for the macros this crate exports (`lazy!`).
 #[doc(hidden)]

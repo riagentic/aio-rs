@@ -12,14 +12,14 @@
 /// leaving the page;
 /// images and media from `media` ([`media`]); `connect`: what it may
 /// connect to (`'none'`); the sandboxed islands' boot script
-/// ([`crate::ISLAND_SANDBOX`]) by its hash. Injected markup (`onerror=`, a
+/// ([`aio_core::ISLAND_SANDBOX`]) by its hash. Injected markup (`onerror=`, a
 /// `<script>` in an article) runs nothing, nor carries a beacon elsewhere.
 pub fn policy(html: &str, connect: &str, media: &str) -> String {
     use base64::Engine;
     let hashes: String = inline_scripts(html)
-        .chain([crate::ISLAND_SANDBOX])
+        .chain([aio_core::ISLAND_SANDBOX])
         .map(|s| {
-            let d = base64::engine::general_purpose::STANDARD.encode(crate::sha256::Sha256::digest(s));
+            let d = base64::engine::general_purpose::STANDARD.encode(aio_core::sha256::Sha256::digest(s));
             format!("'sha256-{d}' ")
         })
         .collect();
@@ -112,12 +112,11 @@ window.__aioRun = (code) => {
 /// air's interpreter (`air::PAGE_JS`: it keeps typed text itself, and
 /// talks to `window.__aioWire` with no socket) and the page scripts that
 /// go with it.
-#[cfg(feature = "kit")]
 pub fn body(bridge: &str) -> String {
     let bridge = if bridge.is_empty() { String::new() } else { format!("<script>{bridge}</script>") };
     format!(
         r#"<div id="main"></div>{bridge}<script>{}{RENDER}</script><script>{RUN}</script><script>{}</script><script>{REVEAL}</script><script>{WHEEL}</script><script>{FOCUS}</script><script>{DRAG}</script><script>{DIALOG}</script><script>{PREVENT}</script><script>{ROVE}</script><script>{TYPING}</script><script>{ENTER}</script><script>{REFUSED}</script>{}"#,
-        render_probe(&crate::vitals::get()),
+        render_probe(&aio_core::vitals::get()),
         air::PAGE_JS,
         overlay(cfg!(feature = "dev"))
     )
@@ -253,7 +252,7 @@ pub const RENDER: &str = "window.__aioPainted = (() => {
 
 /// The render probe's settings: the `[vitals] render` tier, its hint, and
 /// whether it watches every frame (a dev build).
-pub fn render_probe(v: &crate::vitals::Vitals) -> String {
+pub fn render_probe(v: &aio_core::vitals::Vitals) -> String {
     let hint = if v.hints {
         " · likely: a large DOM update or a script in the page held it (DevTools: Performance)"
     } else {
@@ -702,7 +701,8 @@ mod tests {
     #[test]
     fn the_sandbox_boot_script_is_allowed_by_its_hash_in_both_policies() {
         use base64::Engine;
-        let d = base64::engine::general_purpose::STANDARD.encode(crate::sha256::Sha256::digest(crate::ISLAND_SANDBOX));
+        let d = base64::engine::general_purpose::STANDARD
+            .encode(aio_core::sha256::Sha256::digest(aio_core::ISLAND_SANDBOX));
         let hash = format!("'sha256-{d}'");
         assert!(web("").contains(&hash), "page::web names {hash}: update it with ISLAND_SANDBOX");
         assert!(policy("<p>", "'none'", "").contains(&hash));

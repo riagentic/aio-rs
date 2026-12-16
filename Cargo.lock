@@ -342,6 +342,7 @@ dependencies = [
  "aio-rs-air",
  "aio-rs-core",
  "aio-rs-hw",
+ "aio-rs-kit",
  "base64 0.23.1",
  "futures-util",
  "libc",

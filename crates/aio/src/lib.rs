@@ -4,6 +4,8 @@
 pub use aio_core::*;
 #[cfg(feature = "kit")]
 pub use aio_kit::kit;
+#[cfg(all(feature = "kit", not(target_arch = "wasm32")))]
+pub use aio_kit::page;
 #[cfg(feature = "kit")]
 pub use aio_kit::{field, lazy};
 #[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
