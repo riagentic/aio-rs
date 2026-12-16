@@ -2002,6 +2002,31 @@ fn a_group_keeps_a_leaving_row_in_its_place_until_it_is_gone_and_slides_moved_ro
     assert!(styles(&mut ui, "a").iter().all(|s| !s.contains("translate")), "a stays");
 }
 
+fn readded() -> View {
+    let items = signal(|| vec!["a", "b"]);
+    rsx! {
+        button { "data-t": "drop-b", onclick: move |_| items.set(vec!["a"]), "drop b" }
+        button { "data-t": "add-b", onclick: move |_| items.set(vec!["a", "b"]), "add b" }
+        TransitionGroup { items: list_rows(&items.get()), enter: Motion::FADE, exit: Motion::FADE.ms(100) }
+    }
+}
+
+#[test]
+fn a_row_readded_before_its_exit_ends_leaves_again_with_its_exit() {
+    let mut ui = TestUi::new(readded);
+    ui.wait(Duration::from_millis(20));
+    ui.click("drop-b");
+    assert!(ui.present("b"));
+    ui.click("add-b");
+    assert!(ui.present("b"));
+    // The first leave's timer has passed while the row is shown again.
+    ui.wait(Duration::from_millis(150));
+    ui.click("drop-b");
+    assert!(ui.present("b"), "the earlier exit timer does not remove the second leave");
+    ui.wait(Duration::from_millis(150));
+    assert!(ui.absent("b"), "its own exit is over");
+}
+
 #[component]
 fn Deferred(trigger: Trigger, t: &'static str) -> View {
     rsx! {

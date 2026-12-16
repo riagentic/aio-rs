@@ -263,6 +263,9 @@ pub fn TransitionGroup(
     let slide = signal(HashMap::<String, ((f64, f64), bool)>::new);
     // Leaving rows whose exit is over, and a tick to take them out.
     let gone = signal(HashSet::<String>::new);
+    // Each leaving row's current exit token (a counter, and by key), so a
+    // timer from an earlier leave removes nothing.
+    let leaves = once(|| Rc::new(RefCell::new((0u64, HashMap::<String, u64>::new()))));
     // The group's timers live as long as it, not as one run of the effect
     // (a change while a row leaves must not cancel its exit).
     let me = ::air::current_owner();
@@ -271,7 +274,7 @@ pub fn TransitionGroup(
         None => _ = spawn(f),
     };
     {
-        let (views, handles, at) = (views.clone(), handles.clone(), at.clone());
+        let (views, handles, at, leaves) = (views.clone(), handles.clone(), at.clone(), leaves.clone());
         effect(move || {
             let next = items.get();
             gone.with(|_| ());
@@ -281,16 +284,30 @@ pub fn TransitionGroup(
             let done = gone.get_untracked();
             // With no exit, a leaving row goes at once.
             now.retain(|(k, out)| !out || (exit.is_some() && !done.contains(k)));
+            // Rows no longer leaving forget their exit token and finished mark.
+            leaves.borrow_mut().1.retain(|k, _| now.iter().any(|(n, out)| n == k && *out));
+            if done.iter().any(|k| !now.iter().any(|(n, out)| n == k && *out)) {
+                gone.update(|g| g.retain(|k| now.iter().any(|(n, out)| n == k && *out)));
+            }
             for (k, out) in &now {
                 let was_out = before.iter().find(|(b, _)| b == k).map(|(_, o)| *o);
                 if *out
                     && was_out != Some(true)
                     && let Some(m) = exit
                 {
-                    let k = k.clone();
+                    let (k, leaves) = (k.clone(), leaves.clone());
+                    let token = {
+                        let mut l = leaves.borrow_mut();
+                        l.0 += 1;
+                        let token = l.0;
+                        l.1.insert(k.clone(), token);
+                        token
+                    };
                     later(Box::pin(async move {
                         super::sleep(m.total()).await;
-                        gone.update(|g| _ = g.insert(k));
+                        if leaves.borrow().1.get(&k) == Some(&token) {
+                            gone.update(|g| _ = g.insert(k));
+                        }
                     }));
                 }
             }
@@ -301,9 +318,6 @@ pub fn TransitionGroup(
                 }
                 vs.retain(|k, _| now.iter().any(|(n, _)| n == k));
                 handles.borrow_mut().retain(|k, _| now.iter().any(|(n, _)| n == k));
-            }
-            if done.iter().any(|k| !now.iter().any(|(n, _)| n == k)) {
-                gone.update(|g| g.retain(|k| now.iter().any(|(n, _)| n == k)));
             }
             if flip && now != before && !before.is_empty() {
                 let (handles, at) = (handles.clone(), at.clone());

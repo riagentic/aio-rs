@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- `TransitionGroup` forgets a row's finished exit when the row is shown again
+  and gives each leave its own token, so an earlier exit timer no longer
+  removes a row that left again before its new exit is over.
 - `Route::overlaps` reports a `GET` route and a `HEAD`-only route on the
   same shape as overlapping in either order, so plugin route collision
   checks see that both answer `HEAD`.
