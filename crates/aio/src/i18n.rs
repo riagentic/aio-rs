@@ -286,10 +286,13 @@ pub fn number(lang: &str, v: f64, decimals: usize) -> String {
 /// `3/9/2026` in English (`en-GB`: `09/03/2026`), `9. 3. 2026` in Czech,
 /// `09.03.2026` in German. A language it does not know gets `2026-03-09`.
 pub fn date(lang: &str, (y, m, d): (i64, u32, u32)) -> String {
+    let en_us = {
+        let tag = lang.to_ascii_lowercase().replace('_', "-");
+        let plain = tag.split('.').next().unwrap_or("");
+        plain == "en" || plain.split('-').skip(1).any(|s| s == "us")
+    };
     match primary(lang).as_str() {
-        "en" if ["en-us", "en"].contains(&lang.to_ascii_lowercase().replace('_', "-").as_str()) => {
-            format!("{m}/{d}/{y}")
-        }
+        "en" if en_us => format!("{m}/{d}/{y}"),
         "en" | "fr" | "es" | "it" | "pt" | "el" => format!("{d:02}/{m:02}/{y}"),
         "cs" | "sk" => format!("{d}. {m}. {y}"),
         "de" | "pl" | "ru" | "uk" | "be" | "fi" | "nb" | "no" | "da" | "tr" | "bg" | "ro" => {
@@ -453,12 +456,13 @@ mod tests {
         );
         assert_eq!(number("en", -5.0, 0), "-5");
         let day = (2026, 3, 9);
-        let all = ["en", "en-GB", "cs", "de", "nl", "ja", "hu", "sv"].map(|l| date(l, day));
+        let all = ["en", "en-GB", "en_US.UTF-8", "cs", "de", "nl", "ja", "hu", "sv"].map(|l| date(l, day));
         assert_eq!(
             all,
             [
                 "3/9/2026",
                 "09/03/2026",
+                "3/9/2026",
                 "9. 3. 2026",
                 "09.03.2026",
                 "9-3-2026",

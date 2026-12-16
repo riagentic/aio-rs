@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- `aio::i18n::date` reads an English region from a tag with an encoding suffix
+  (`en_US.UTF-8`), not only an exact `en-US`, so it writes `3/9/2026` as
+  English does.
 - HTTP compression updates a `content-length` header a route set when it
   re-encodes the body, and drops it when a file is gzipped as it streams:
   the header no longer names the uncompressed length.
