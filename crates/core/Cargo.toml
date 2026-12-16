@@ -151,6 +151,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "net", "signal", "proces
 ring = "0.17"
 aio-auth = { workspace = true }
 aio-net = { workspace = true }
+aio-update = { workspace = true }
 # aio's HTTPS (`aio::fetch`, `aio::auth::oidc`, peers): blocking, rustls, the
 # public roots. Native only: a page fetches through the browser, so
 # `outbound` in an app's one feature set adds nothing to its web build.

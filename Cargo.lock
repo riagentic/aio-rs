@@ -171,6 +171,7 @@ dependencies = [
  "aio-rs-net",
  "aio-rs-schema",
  "aio-rs-secrets",
+ "aio-rs-update",
  "axum",
  "base64 0.23.1",
  "bytes",
@@ -392,6 +393,17 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+]
+
+[[package]]
+name = "aio-rs-update"
+version = "0.7.2"
+dependencies = [
+ "aio-rs-config",
+ "base64 0.23.1",
+ "ring",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

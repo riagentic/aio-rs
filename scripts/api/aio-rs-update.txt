@@ -1,0 +1,160 @@
+aio_update::Contract.cells: std::collections::BTreeMap<String, u32>
+aio_update::Contract.schema: u32
+aio_update::Expect.arch: &'a str
+aio_update::Expect.channel: &'a str
+aio_update::Expect.id: &'a str
+aio_update::Expect.os: &'a str
+aio_update::Manifest.key: String
+aio_update::Manifest.release: Release
+aio_update::Manifest.signature: String
+aio_update::Patch.file: String
+aio_update::Patch.from: String
+aio_update::Patch.sha256: String
+aio_update::Patch.size: u64
+aio_update::PatchList.id: String
+aio_update::PatchList.patches: Vec<Patch>
+aio_update::PatchList.sha256: String
+aio_update::PatchList.version: String
+aio_update::Patches.key: String
+aio_update::Patches.list: PatchList
+aio_update::Patches.signature: String
+aio_update::Release.arch: String
+aio_update::Release.channel: String
+aio_update::Release.commit: Option<String>
+aio_update::Release.data: Contract
+aio_update::Release.file: String
+aio_update::Release.format: u32
+aio_update::Release.id: String
+aio_update::Release.min_from: Option<String>
+aio_update::Release.notes: String
+aio_update::Release.os: String
+aio_update::Release.released_at: String
+aio_update::Release.roster: Option<Roster>
+aio_update::Release.sha256: String
+aio_update::Release.size: u64
+aio_update::Release.version: String
+aio_update::Roster.keys: Vec<String>
+aio_update::Roster.signatures: Vec<[String; 2]>
+aio_update::UpdateError::BadSignature
+aio_update::UpdateError::EmptyRoster
+aio_update::UpdateError::Format(u32)
+aio_update::UpdateError::Http { url: String, status: u16 }
+aio_update::UpdateError::Io(io::Error)
+aio_update::UpdateError::Json(serde_json::Error)
+aio_update::UpdateError::KeyFormat(String)
+aio_update::UpdateError::Keygen
+aio_update::UpdateError::Malformed { what: &'static str, error: serde_json::Error }
+aio_update::UpdateError::MinFrom(String)
+aio_update::UpdateError::Network { url: String, message: String }
+aio_update::UpdateError::NoPatch { from: String, patches: usize }
+aio_update::UpdateError::NoRef { name: String, remote_has: String }
+aio_update::UpdateError::NotACommit { name: String, sha: String }
+aio_update::UpdateError::NotForThisApp { what: &'static str, got: String, want: String }
+aio_update::UpdateError::NotPlainName(&'static str)
+aio_update::UpdateError::Other(String)
+aio_update::UpdateError::PatchTooBig { size: u64, release: u64 }
+aio_update::UpdateError::PatchesForAnotherRelease
+aio_update::UpdateError::Refused { url: String, why: Box<UpdateError> }
+aio_update::UpdateError::Store(Box<dyn std::error::Error + Send + Sync>)
+aio_update::UpdateError::UnsignedPatches
+aio_update::UpdateError::UntrustedKey
+aio_update::UpdateError::UntrustedRoster
+aio_update::allowed_signers: fn allowed_signers(keys: &[String]) -> Result<String, UpdateError>
+aio_update::below_min_from: fn below_min_from(r: &Release, current: &str) -> Option<String>
+aio_update::blockers: fn blockers(contract: &Contract, local: &Contract) -> Vec<String>
+aio_update::channel: fn channel<'a>(env: Option<&'a str>, pinned: Option<&'a str>, stamp: Option<&'a str>, config: &'a str) -> &'a str
+aio_update::check: fn check(m: &Manifest, trusted: &[String], expect: &Expect<'_>) -> Result<Vec<String>, UpdateError>
+aio_update::check_served: fn check_served(bytes: &[u8], trusted: &[String], expect: &Expect<'_>) -> Result<(Manifest, Vec<String>), UpdateError>
+aio_update::compare: fn compare(a: &str, b: &str) -> Option<std::cmp::Ordering>
+aio_update::follow: fn follow(trusted: &[String], roster: &Roster) -> Result<Vec<String>, UpdateError>
+aio_update::follows_prereleases: fn follows_prereleases(prerelease: Option<bool>, current: &str, channel: &str) -> bool
+aio_update::git_ref_commit: fn git_ref_commit(ls_remote: &str, name: &str) -> Result<String, UpdateError>
+aio_update::keygen: fn keygen() -> Result<(Vec<u8>, String), UpdateError>
+aio_update::migrates: fn migrates(contract: &Contract, local: Option<&Contract>) -> bool
+aio_update::newer: fn newer(release: &str, current: &str, prereleases: bool) -> bool
+aio_update::parse_version: fn parse_version(v: &str) -> Option<(Vec<u64>, Option<String>)>
+aio_update::patch_for: fn patch_for<'a>(p: &'a Patches, m: &Manifest, installed: &str) -> Result<&'a Patch, UpdateError>
+aio_update::public_key: fn public_key(pkcs8: &[u8]) -> Result<String, UpdateError>
+aio_update::release_dir: fn release_dir(url: &str, channel: &str) -> String
+aio_update::roster: fn roster(keys: &[String], signers: &[Vec<u8>]) -> Result<Roster, UpdateError>
+aio_update::sign: fn sign(release: Release, pkcs8: &[u8]) -> Result<Manifest, UpdateError>
+aio_update::sign_patches: fn sign_patches(m: &Manifest, patches: Vec<Patch>, pkcs8: &[u8]) -> Result<Patches, UpdateError>
+aio_update::sign_with: fn sign_with(pkcs8: &[u8], msg: &[u8]) -> Result<String, UpdateError>
+aio_update::skipped_prerelease: fn skipped_prerelease(release: &str, current: &str, prereleases: bool) -> Option<String>
+aio_update::ssh_fingerprint: fn ssh_fingerprint(key: &str) -> Result<String, UpdateError>
+aio_update::verify: fn verify(key: &str, msg: &[u8], sig: &str) -> bool
+const aio_update::FORMAT: u32
+const aio_update::STAMPED_CHANNEL: Option<&str>
+enum aio_update::UpdateError
+impl Clone for Contract
+impl Clone for Manifest
+impl Clone for Patch
+impl Clone for PatchList
+impl Clone for Patches
+impl Clone for Release
+impl Clone for Roster
+impl Debug for Contract
+impl Debug for Manifest
+impl Debug for Patch
+impl Debug for PatchList
+impl Debug for Patches
+impl Debug for Release
+impl Debug for Roster
+impl Debug for UpdateError
+impl Default for Contract
+impl Display for UpdateError
+impl Eq for Contract
+impl Eq for Manifest
+impl Eq for Patch
+impl Eq for PatchList
+impl Eq for Patches
+impl Eq for Release
+impl Eq for Roster
+impl Error for UpdateError
+impl From<Error> for UpdateError
+impl PartialEq for Contract
+impl PartialEq for Manifest
+impl PartialEq for Patch
+impl PartialEq for PatchList
+impl PartialEq for Patches
+impl PartialEq for Release
+impl PartialEq for Roster
+impl Serialize for Contract
+impl Serialize for Manifest
+impl Serialize for Patch
+impl Serialize for PatchList
+impl Serialize for Patches
+impl Serialize for Release
+impl Serialize for Roster
+impl StructuralPartialEq for Contract
+impl StructuralPartialEq for Manifest
+impl StructuralPartialEq for Patch
+impl StructuralPartialEq for PatchList
+impl StructuralPartialEq for Patches
+impl StructuralPartialEq for Release
+impl StructuralPartialEq for Roster
+impl<'a> Clone for Expect<'a>
+impl<'a> Debug for Expect<'a>
+impl<'a> Eq for Expect<'a>
+impl<'a> PartialEq for Expect<'a>
+impl<'a> StructuralPartialEq for Expect<'a>
+impl<'de> Deserialize<'de> for Contract
+impl<'de> Deserialize<'de> for Manifest
+impl<'de> Deserialize<'de> for Patch
+impl<'de> Deserialize<'de> for PatchList
+impl<'de> Deserialize<'de> for Patches
+impl<'de> Deserialize<'de> for Release
+impl<'de> Deserialize<'de> for Roster
+mod aio_update
+struct aio_update::Contract
+struct aio_update::Expect<'a>
+struct aio_update::Manifest
+struct aio_update::Patch
+struct aio_update::PatchList
+struct aio_update::Patches
+struct aio_update::Release
+struct aio_update::Roster
+use aio_update::channel_refused = aio_config::update::channel_refused
+use aio_update::git_remote = aio_config::update::git_remote
+use aio_update::github_repo = aio_config::update::github_repo
+use aio_update::ssh_key = aio_config::update::ssh_key

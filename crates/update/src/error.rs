@@ -63,7 +63,7 @@ pub enum UpdateError {
     Network { url: String, message: String },
     /// A file, a process or a download failed (its kind says how).
     Io(io::Error),
-    /// A runtime's own failure (an app's own [`Runtime`](super::Runtime)),
+    /// A runtime's own failure (an app's own `Runtime`),
     /// in its words.
     Other(String),
 }
@@ -123,9 +123,6 @@ impl UpdateError {
     }
     pub(super) fn malformed(what: &'static str, error: serde_json::Error) -> Self {
         Self::Malformed { what, error }
-    }
-    pub(super) fn store(e: impl std::error::Error + Send + Sync + 'static) -> Self {
-        Self::Store(Box::new(e))
     }
 }
 

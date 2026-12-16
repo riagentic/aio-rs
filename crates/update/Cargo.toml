@@ -1,0 +1,24 @@
+[package]
+name = "aio-rs-update"
+description = "aio-rs update manifests, signatures, patches, versions and data contract checks"
+edition.workspace = true
+rust-version.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lib]
+name = "aio_update"
+
+[dependencies]
+aio-config = { workspace = true }
+base64 = "0.23"
+ring = "0.17"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["raw_value"] }
+
+[lints]
+workspace = true
