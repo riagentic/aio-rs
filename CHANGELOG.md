@@ -38,6 +38,10 @@ version may break things.
 
 ### Fixed
 
+- `aio::ui::css` ignores block comments when balancing braces before an
+  at-rule and inside one: a `{` in a comment no longer keeps the next
+  `@keyframes`/`@font-face` from being lifted out of the scoped class, and
+  a `}` in a comment no longer cuts its block short.
 - `Tabs` builds its DOM ids from tab ids by UTF-8 byte percent-encoding:
   Unicode whitespace such as U+2003 no longer encodes to `%2003` and
   collides with an ASCII space followed by `03`, which duplicated ids and

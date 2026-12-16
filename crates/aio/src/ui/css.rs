@@ -104,6 +104,10 @@ fn at_top(before: &str) -> bool {
                 i = skip_string(b, i);
                 continue;
             }
+            b'/' if b.get(i + 1) == Some(&b'*') => {
+                i = skip_comment(b, i);
+                continue;
+            }
             b'{' => depth += 1,
             b'}' => depth -= 1,
             _ => {}
@@ -123,6 +127,18 @@ fn skip_string(b: &[u8], i: usize) -> usize {
     (j + 1).min(b.len())
 }
 
+/// Past the comment that starts at `i` (`/*` … `*/`), or the end.
+fn skip_comment(b: &[u8], i: usize) -> usize {
+    let mut j = i + 2;
+    while j + 1 < b.len() {
+        if b[j] == b'*' && b[j + 1] == b'/' {
+            return j + 2;
+        }
+        j += 1;
+    }
+    b.len()
+}
+
 /// Past the `}` that closes the block opened at `open`.
 fn block_end(b: &[u8], open: usize) -> usize {
     let (mut depth, mut i) = (0, open);
@@ -130,6 +146,10 @@ fn block_end(b: &[u8], open: usize) -> usize {
         match b[i] {
             b'"' | b'\'' => {
                 i = skip_string(b, i);
+                continue;
+            }
+            b'/' if b.get(i + 1) == Some(&b'*') => {
+                i = skip_comment(b, i);
                 continue;
             }
             b'{' => depth += 1,
@@ -167,5 +187,10 @@ mod tests {
             "@keyframes s { from { opacity: 0 } }.aio-x{animation: s 1s;  @media (max-width: 9px) { & { a: b } }}"
         );
         assert_eq!(expand("aio-x", "content: \"@x {\"; /* @y { */ b: c"), ".aio-x{content: \"@x {\"; /* @y { */ b: c}");
+        assert_eq!(
+            expand("aio-x", "/* { */ @keyframes s { from { a: b } /* } */ } .c { d: e }"),
+            "@keyframes s { from { a: b } /* } */ }.aio-x{/* { */  .c { d: e }}",
+            "a brace in a comment is no block and no end"
+        );
     }
 }
