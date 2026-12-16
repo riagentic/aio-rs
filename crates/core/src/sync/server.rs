@@ -267,6 +267,7 @@ where
         let app = hyper_util::service::TowerToHyperService::new(app.clone());
         let app = hyper::service::service_fn(move |mut req: hyper::Request<hyper::body::Incoming>| {
             req.extensions_mut().insert(axum::extract::ConnectInfo(Peer(from)));
+            req.extensions_mut().insert(axum::extract::ConnectInfo(from));
             hyper::service::Service::call(&app, req)
         });
         let conn = hyper::server::conn::http1::Builder::new()
@@ -1336,7 +1337,9 @@ async fn gated(
             eprintln!("WARN  [aio] security: {w}");
         }
         let client = crate::gate::client(peer.ip(), req.headers(), trust);
-        req.extensions_mut().insert(ConnectInfo(Peer(std::net::SocketAddr::new(client, peer.port()))));
+        let from = std::net::SocketAddr::new(client, peer.port());
+        req.extensions_mut().insert(ConnectInfo(Peer(from)));
+        req.extensions_mut().insert(ConnectInfo(from));
     }
     let refused = {
         let head = |k: header::HeaderName| req.headers().get(k).and_then(|v| v.to_str().ok());

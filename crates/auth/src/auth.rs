@@ -318,7 +318,7 @@ fn db<T>(r: rusqlite::Result<T>) -> Result<T> {
     r.map_err(|e| Refusal::Storage(e.to_string()))
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 

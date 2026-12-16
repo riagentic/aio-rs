@@ -67,11 +67,11 @@ outbound = ["unstable", "dep:ureq"]
 # (`aio::peer::Peer::cell`, `aio::sync::Remote`): no HTTP or WebSocket
 # stack, for a command line that calls a running server.
 peer = ["unstable", "aio-json/peer"]
-server = ["unstable", "peer", "aio-net/gate", "dep:axum", "dep:hyper", "dep:hyper-util", "dep:tokio-tungstenite", "dep:percent-encoding", "aio-config/png"]
+server = ["unstable", "peer", "aio-net/gate", "aio-auth/server", "dep:axum", "dep:hyper", "dep:hyper-util", "dep:tokio-tungstenite", "dep:percent-encoding", "aio-config/png"]
 # The server over TLS, pairing (PIN, CPace) and LAN discovery.
 tls = ["unstable", "server", "aio-net/tls", "dep:aio-cpace", "dep:rustls", "dep:tokio-rustls", "dep:time", "dep:curve25519-dalek", "dep:rcgen", "dep:socket2", "tokio-tungstenite?/__rustls-tls"]
 # Sign-in with an identity provider (`aio::auth::oidc`).
-oidc = ["unstable", "server", "outbound"]
+oidc = ["unstable", "server", "outbound", "aio-auth/oidc"]
 # Brotli answers beside gzip (`aio::http::encoding`): about 1 MB of encoder and
 # tables, so a server that serves no app page (`aio-shell/web`) leaves it out.
 br = ["unstable", "server", "aio-net/br"]

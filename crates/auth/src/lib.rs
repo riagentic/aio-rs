@@ -4,7 +4,18 @@ pub mod auth;
 pub mod budget;
 pub mod oidc;
 pub mod password;
+#[cfg(feature = "server")]
+#[doc(hidden)]
+pub mod routes;
 pub mod totp;
+
+/// Asked as `cookie`: the session stays in the HttpOnly cookie the door
+/// sets, and the answer carries no token for the page's script to hold.
+pub(crate) const SESSION_HEADER: &str = "x-aio-session";
+
+/// The app's mail hook: the verify and reset doors hand it an [`auth::Mail`].
+#[doc(hidden)]
+pub type Mailer = std::sync::Arc<dyn Fn(&auth::Mail) -> Result<(), String> + Send + Sync>;
 
 /// The OS's random bytes, `N` of them.
 #[doc(hidden)]

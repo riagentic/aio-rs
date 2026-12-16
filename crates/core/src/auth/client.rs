@@ -427,7 +427,7 @@ mod tests {
 
     #[test]
     fn every_code_the_doors_send_has_a_sentence() {
-        let src = include_str!("routes.rs");
+        let src = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../auth/src/routes.rs"));
         // Each `err(<status>, "<code>")` the doors answer.
         let said = |s: &'static str| s.split_once(", \"").filter(|(n, _)| n.bytes().all(|b| b.is_ascii_digit()));
         let mut codes: Vec<&str> =

@@ -15,6 +15,20 @@ aio_auth::hex: fn hex(b: &[u8]) -> String
 aio_auth::oidc::Oidc::redirect_uri_configured: fn redirect_uri_configured(&self) -> Option<&str>
 aio_auth::oidc::Oidc::role_of: fn role_of(&self, claims: &Value) -> Result<String, String>
 aio_auth::oidc::Oidc::signup_setting: fn signup_setting(&self) -> Option<bool>
+aio_auth::oidc::Provider::new: fn new(cfg: Oidc, agent: Agent) -> Self
 aio_auth::password::decoy: fn decoy() -> String
 aio_auth::random: fn random<const N: usize>() -> [u8; N]
+aio_auth::routes::Doors.auth: std::sync::Arc<crate::auth::Auth>
+aio_auth::routes::Doors.title: String
+aio_auth::routes::Doors::new: fn new(auth: Arc<Auth>, title: &str, secure: bool, trust: Option<String>, mail: Option<crate::Mailer>, oidc: Option<Arc<crate::oidc::Provider>>) -> Self
+aio_auth::routes::bearer: fn bearer(headers: &axum::http::HeaderMap) -> Option<String>
+aio_auth::routes::cookie_name: fn cookie_name(id: &str) -> String
+aio_auth::routes::router: fn router(doors: std::sync::Arc<Doors>) -> axum::Router
+aio_auth::routes::session_cookie: fn session_cookie(name: &str, token: &str, max_age: i64, secure: bool) -> Option<String>
+aio_auth::routes::session_token: fn session_token(headers: &axum::http::HeaderMap, id: &str) -> Option<String>
 aio_auth::totp::same: fn same(a: &[u8], b: &[u8]) -> bool
+mod aio_auth::routes
+struct aio_auth::oidc::Provider
+struct aio_auth::routes::Doors
+type aio_auth::Mailer = std::sync::Arc<dyn Fn(&auth::Mail) -> Result<(), String> + Send + Sync>
+type aio_auth::oidc::Agent = fn(&'static str, ureq::config::Config) -> ureq::Agent

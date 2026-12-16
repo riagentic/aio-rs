@@ -13,6 +13,15 @@ categories.workspace = true
 [lib]
 name = "aio_auth"
 
+[features]
+default = []
+# The login routes (aio-rs-core server glue): axum routes over the HTTP reply
+# cookies and query helpers in aio-rs-net.
+server = ["dep:aio-net", "aio-net/gate", "dep:axum"]
+# Sign-in with an identity provider: the OIDC authorization code flow, its
+# discovery/JWKS cache and its HTTP requests.
+oidc = ["server", "dep:ureq", "dep:percent-encoding"]
+
 [dependencies]
 aio-config = { workspace = true }
 base64 = "0.23"
@@ -22,6 +31,12 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.157"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync"] }
 unicode-normalization = { version = "0.1", default-features = false }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+aio-net = { workspace = true, optional = true }
+axum = { version = "0.8", default-features = false, optional = true }
+percent-encoding = { version = "2", optional = true }
+ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }
 
 [dev-dependencies]
 tempfile = "3"

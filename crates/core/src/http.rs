@@ -587,7 +587,7 @@ impl Http {
     /// `/__aio/auth/oidc/start?redirect=<path>`.
     #[cfg(feature = "oidc")]
     pub fn oidc(mut self, p: crate::auth::oidc::Oidc) -> Self {
-        self.oidc = Some(Arc::new(crate::auth::oidc::Provider::new(p)));
+        self.oidc = Some(Arc::new(crate::auth::oidc::Provider::new(p, crate::capabilities::agent)));
         self
     }
 

@@ -1,6 +1,6 @@
-//! Accounts and login doors. The account store, password hashes, TOTP and
-//! login budgets live in the aio-rs-auth battery crate; the HTTP routes,
-//! OIDC sign-in and client stay here with the server.
+//! Accounts and login doors. The account store, password hashes, TOTP, login
+//! budgets, login routes and OIDC sign-in live in the aio-rs-auth battery
+//! crate; the client stays here with the server glue.
 #[cfg(server)]
 pub(crate) use aio_auth::auth::{hashed, serve};
 #[cfg(server)]
@@ -20,8 +20,7 @@ pub mod oidc;
 /// Without `oidc` no identity provider can be set, so none is served.
 #[cfg(all(server, not(feature = "oidc")))]
 pub(crate) mod oidc {
-    pub(crate) enum Provider {}
-    pub(crate) type Page = (u16, Vec<(String, String)>, String);
+    pub(crate) use aio_auth::oidc::Provider;
 }
 pub mod password {
     pub use aio_auth::password::{ITERATIONS, hash, verify};
