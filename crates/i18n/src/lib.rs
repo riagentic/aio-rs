@@ -1,9 +1,9 @@
-//! Translations: a message [`Catalog`] in a `static`, the language as a
-//! signal ([`set_lang`], [`lang`]), a lookup that follows it
-//! (`tr!`), plurals by each language's rule ([`plural`]),
-//! numbers and dates as a language writes them ([`number`], [`date`]), and
-//! a check that no language lacks a message ([`Catalog::missing`]), for a
-//! test. No dependency, no file format: messages are Rust.
+//! Translations, pure: a message [`Catalog`] in a `static`, plurals by each
+//! language's rule ([`plural`]), numbers and dates as a language writes them
+//! ([`number`], [`date`]), and a check that no language lacks a message
+//! ([`Catalog::missing`]), for a test. No dependency, no file format:
+//! messages are Rust. The live language signal and `tr!` stay in `aio::i18n`
+//! behind its `kit` feature.
 //!
 //! ```
 //! use aio_i18n::Catalog;
