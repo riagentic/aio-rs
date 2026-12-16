@@ -134,12 +134,12 @@ When lost:
 | `aio-rs-kit` (`aio_kit`) | `aio-rs-core`, `aio-rs-ui`, air | the view kit and page shell |
 | `aio-rs-testing` (`aio_testing`) | `aio-rs-core`, `aio-rs-kit`, `aio-rs-ui` | the test harnesses (`aio::testing`) |
 | `aio-rs-i18n` | none of the runtime | translations, plurals, numbers and dates |
-| `aio-rs-cpace` | none of the runtime | CPace, Elligator2 and the PIN/PAKE pairing state machine |
-| `aio-rs-auth` | `aio-rs-config` | accounts, password, TOTP, OIDC verification and login budgets |
+| `aio-rs-cpace` | none of the runtime | CPace, Elligator2, the PIN/PAKE pairing state machine and PIN proof |
+| `aio-rs-auth` | `aio-rs-config`, `aio-rs-net` (server) | accounts, password, TOTP, login budgets, login routes and the OIDC sign-in flow |
 | `aio-rs-schema` | none of the runtime | the JSON Schema pattern engine and Unicode tables |
 | `aio-rs-json` | none of the runtime | JSON state helpers: filters, patches, merges, hashes |
 | `aio-rs-hw` | none of the runtime | USB device access |
-| `aio-rs-net` | `aio-rs-config` | HTTP gate and answers, side channels, security headers, local TLS and discovery |
+| `aio-rs-net` | `aio-rs-config` | HTTP gate, routes, replies, streamed bodies and static files, side channels, security headers, local TLS and discovery |
 | `aio-rs-secrets` | none of the runtime | OS and web secret stores |
 | `aio-rs-macros` | none of the others | `#[cell]`, `#[methods]`, `#[data]` |
 | `aio-rs-config`, `aio-rs-config-macro` | none of the others | `aio.toml`'s types and checks; `aio::config!()` |
