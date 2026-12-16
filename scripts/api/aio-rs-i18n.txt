@@ -1,0 +1,24 @@
+aio_i18n::Catalog::langs: fn langs(&self) -> Vec<&'static str>
+aio_i18n::Catalog::missing: fn missing(&self) -> Vec<String>
+aio_i18n::Catalog::new: const fn new(langs: &'static [(&'static str, Messages)]) -> Self
+aio_i18n::Catalog::pick: fn pick(&self, wanted: &str) -> &'static str
+aio_i18n::Catalog::text: fn text(&self, lang: &str, key: &str, args: &[(&str, &dyn Display)]) -> String
+aio_i18n::Plural::Few
+aio_i18n::Plural::Many
+aio_i18n::Plural::One
+aio_i18n::Plural::Other
+aio_i18n::Plural::key: fn key(self) -> &'static str
+aio_i18n::date: fn date(lang: &str, (y, m, d): (i64, u32, u32)) -> String
+aio_i18n::number: fn number(lang: &str, v: f64, decimals: usize) -> String
+aio_i18n::plural: fn plural(lang: &str, n: u64) -> Plural
+enum aio_i18n::Plural
+impl Clone for Plural
+impl Copy for Plural
+impl Debug for Plural
+impl Eq for Plural
+impl PartialEq for Catalog
+impl PartialEq for Plural
+impl StructuralPartialEq for Plural
+mod aio_i18n
+struct aio_i18n::Catalog
+type aio_i18n::Messages = &'static [(&'static str, &'static str)]

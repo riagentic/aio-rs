@@ -1,0 +1,17 @@
+[package]
+name = "aio-rs-i18n"
+description = "aio-rs translations: message catalogs, plurals, numbers and dates"
+edition.workspace = true
+rust-version.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lib]
+name = "aio_i18n"
+
+[lints]
+workspace = true

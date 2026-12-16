@@ -1155,21 +1155,8 @@ aio::hw::Watch::next: async fn next(&mut self) -> io::Result<Event>
 aio::hw::list: async fn list() -> io::Result<Vec<DeviceInfo>>
 aio::hw::open: async fn open(filter: &Filter) -> io::Result<Device>
 aio::hw::watch: fn watch() -> io::Result<Watch>
-aio::i18n::Catalog::langs: fn langs(&self) -> Vec<&'static str>
-aio::i18n::Catalog::missing: fn missing(&self) -> Vec<String>
-aio::i18n::Catalog::new: const fn new(langs: &'static [(&'static str, Messages)]) -> Self
-aio::i18n::Catalog::pick: fn pick(&self, wanted: &str) -> &'static str
-aio::i18n::Catalog::text: fn text(&self, lang: &str, key: &str, args: &[(&str, &dyn Display)]) -> String
-aio::i18n::Plural::Few
-aio::i18n::Plural::Many
-aio::i18n::Plural::One
-aio::i18n::Plural::Other
-aio::i18n::Plural::key: fn key(self) -> &'static str
-aio::i18n::date: fn date(lang: &str, (y, m, d): (i64, u32, u32)) -> String
 aio::i18n::install: fn install(catalog: &'static super::Catalog)
 aio::i18n::lang: fn lang() -> String
-aio::i18n::number: fn number(lang: &str, v: f64, decimals: usize) -> String
-aio::i18n::plural: fn plural(lang: &str, n: u64) -> Plural
 aio::i18n::set_lang: fn set_lang(lang: &str)
 aio::i18n::tr: fn tr(key: &str, args: &[(&str, &dyn Display)]) -> String
 aio::ipc::Blocking(_)
@@ -3248,7 +3235,6 @@ enum aio::http::side::Seen
 enum aio::hw::ControlKind
 enum aio::hw::Event
 enum aio::hw::Recipient
-enum aio::i18n::Plural
 enum aio::kit::Align
 enum aio::kit::Go
 enum aio::kit::GuestEvent
@@ -3454,7 +3440,6 @@ impl Clone for Pick
 impl Clone for Pixels
 impl Clone for Placement
 impl Clone for Plan
-impl Clone for Plural
 impl Clone for PointerKind
 impl Clone for Position
 impl Clone for Presence
@@ -3579,7 +3564,6 @@ impl Copy for Order
 impl Copy for Phase
 impl Copy for Phases
 impl Copy for Placement
-impl Copy for Plural
 impl Copy for PointerKind
 impl Copy for Position
 impl Copy for Problem
@@ -3739,7 +3723,6 @@ impl Debug for Pick
 impl Debug for Pixels
 impl Debug for Placement
 impl Debug for Plan
-impl Debug for Plural
 impl Debug for PointerKind
 impl Debug for Position
 impl Debug for Presence
@@ -4003,7 +3986,6 @@ impl Eq for Phase
 impl Eq for Phases
 impl Eq for Placement
 impl Eq for Plan
-impl Eq for Plural
 impl Eq for PointerKind
 impl Eq for Position
 impl Eq for Presence
@@ -4087,7 +4069,6 @@ impl PartialEq for Breach
 impl PartialEq for By
 impl PartialEq for Caller
 impl PartialEq for CanvasPointer
-impl PartialEq for Catalog
 impl PartialEq for CellHealth
 impl PartialEq for ChartHover
 impl PartialEq for Client
@@ -4187,7 +4168,6 @@ impl PartialEq for Pick
 impl PartialEq for Pixels
 impl PartialEq for Placement
 impl PartialEq for Plan
-impl PartialEq for Plural
 impl PartialEq for PointerKind
 impl PartialEq for Position
 impl PartialEq for Presence
@@ -4443,7 +4423,6 @@ impl StructuralPartialEq for Pick
 impl StructuralPartialEq for Pixels
 impl StructuralPartialEq for Placement
 impl StructuralPartialEq for Plan
-impl StructuralPartialEq for Plural
 impl StructuralPartialEq for PointerKind
 impl StructuralPartialEq for Position
 impl StructuralPartialEq for Presence
@@ -4863,7 +4842,6 @@ struct aio::hw::Id
 struct aio::hw::Interface
 struct aio::hw::InterfaceInfo
 struct aio::hw::Watch
-struct aio::i18n::Catalog
 struct aio::ipc::Blocking
 struct aio::ipc::Listener
 struct aio::ipc::Only
@@ -5068,7 +5046,6 @@ type aio::fns::Rule = std::sync::Arc<dyn Fn(&Req, &serde_json::Value) -> bool + 
 type aio::head::Tag = Vec<(String, String)>
 type aio::held::Settled = futures_util::future::Shared<futures_util::future::BoxFuture<'static, ()>>
 type aio::http::Params = std::collections::HashMap<String, String>
-type aio::i18n::Messages = &'static [(&'static str, &'static str)]
 type aio::ipc::Process = (u32, Option<String>)
 type aio::ipc::Stream = Box<dyn Io>
 type aio::kit::Problems = Vec<(&'static str, String)>
@@ -5102,6 +5079,7 @@ use aio::db::pragma_name = aio_config::db::pragma_name
 use aio::door::Limits = aio_config::config::Limits
 use aio::http::reserved = aio_config::config::reserved
 use aio::hue = aio_config_macro::hue
+use aio::i18n::* = aio_i18n::*
 use aio::icon = aio_config::icon
 use aio::imbl = imbl
 use aio::kit::Chord = keys::Chord

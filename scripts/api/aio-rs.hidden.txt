@@ -1022,7 +1022,6 @@ impl TrivialClone for Order
 impl TrivialClone for Phase
 impl TrivialClone for Phases
 impl TrivialClone for Placement
-impl TrivialClone for Plural
 impl TrivialClone for PointerKind
 impl TrivialClone for Position
 impl TrivialClone for Problem

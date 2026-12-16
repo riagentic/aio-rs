@@ -15,6 +15,7 @@ name = "aio"
 
 [dependencies]
 aio-macros = { workspace = true }
+aio-i18n = { workspace = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.157"
 # aio.toml's types and checks; never its parser (that runs in `aio::config!()`, on the build's host).
