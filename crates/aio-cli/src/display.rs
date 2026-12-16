@@ -490,7 +490,13 @@ mod tests {
         assert!(Path::new(&sock).exists() && held());
         drop(d);
         // Its number may be the next ax's by now: only its own must be gone.
-        assert!(!held() && (Path::new(&lock).exists() || !Path::new(&sock).exists()), "nothing left behind");
+        // The server unlinks its socket and lock as it exits: wait for both
+        // to go (or for another server's lock to take the number).
+        let until = Instant::now() + Duration::from_secs(5);
+        while held() || (Path::new(&sock).exists() && !Path::new(&lock).exists()) {
+            assert!(Instant::now() < until, "nothing left behind");
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 
     /// Several ax start one at once: each gets a display of its own.

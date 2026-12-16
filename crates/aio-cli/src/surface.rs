@@ -978,7 +978,9 @@ mod tests {
     /// `debugger`, or before the trigger's first read), resumed once the
     /// trigger answered. The trigger keeps the session's usual wait, which
     /// every other read of a free page has too; the three cases run side by
-    /// side, so the test takes one wait, not three. Input said "delivered"
+    /// side, so the test takes one wait, not three. Each handler stops at
+    /// its own `debugger` before returning: no frame timing is involved.
+    /// Input said "delivered"
     /// may still be on its way and a page read isn't ordered with it:
     /// before reading, one more input event is sent and its answer waited
     /// for, which comes once the input before it is done.
@@ -986,7 +988,7 @@ mod tests {
     #[test]
     fn a_trigger_the_page_is_slow_to_take_is_delivered_and_said_busy() {
         let html = "<button onclick=\"L.push('run'); debugger\">Run</button>\
-                    <button onclick=\"L.push('paint'); requestAnimationFrame(() => { debugger })\">Paint</button>\
+                    <button onclick=\"L.push('paint'); debugger\">Paint</button>\
                     <script>window.L = []</script>";
         let Some(pages) = (0..3).map(|_| crate::cdp::tests::Chromium::open(html)).collect::<Option<Vec<_>>>() else {
             return;
