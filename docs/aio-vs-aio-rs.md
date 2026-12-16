@@ -372,10 +372,10 @@ React compat (real React in an island: [steps](ui/islands.md#coming-from-aios-re
 [read and written as found](persistence/README.md#limits-compared-with-aio)),
 an HLC (the server orders every call; [`cx.made()`](persistence/offline.md#limits-compared-with-aio)
 for the later edit), a 12 ms frame deadline (10 000 woken holes run in
-0.8 ms: [performance](performance.md#gaps-against-aio)), an
-`experimental` marker (the API snapshot gate fails on any change:
-[versions](basics/versioning.md#gaps-against-aios-policy)) and a V8
-heap ([ax](clients/ax.md#what-am-has-that-ax-hasnt)).
+0.8 ms: [performance](performance.md#gaps-against-aio)), and a V8
+heap ([ax](clients/ax.md#what-am-has-that-ax-hasnt)). Experimental
+batteries are marked with `unstable`
+([versions](basics/versioning.md#stability-marker)).
 
 ## How aio-rs deviates from aio
 

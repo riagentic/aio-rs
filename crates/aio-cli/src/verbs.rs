@@ -779,7 +779,7 @@ answers what ax <verb> <app> <arg> --<flag> v --json does, behind a
 key made for the run (Authorization: Bearer <key>, printed first);
 until Ctrl-C",
     ),
-    v("help", "help [verb] [--commands] [--all]", "the everyday verbs; --commands (--all): every verb; verb: that one in full"),
+    v("help", "help [verb] [--commands] [--long] [--all]", "the everyday verbs; --commands (--long, --all): every verb; verb: that one in full"),
     v("version", "version", "the aio-rs version of this ax"),
 ];
 
@@ -1026,7 +1026,7 @@ pub fn help() -> String {
     for (name, about) in EVERYDAY {
         out.push_str(&format!("  ax {name:<10}{about}\n"));
     }
-    out.push_str("\nax help --commands: every verb; ax help <verb>: one in full.\n");
+    out.push_str("\nax help --long: every verb; ax help <verb>: one in full.\n");
     out.push_str(FOOT);
     out
 }
@@ -1276,7 +1276,7 @@ fn read_one(args: &[String], here: &dyn Fn() -> Result<String, String>) -> Resul
         // Its words, but the output flags every verb takes (help is text).
         let words: Vec<&str> =
             args[1..own].iter().map(String::as_str).filter(|a| !["--json", "--text", "--quiet"].contains(a)).collect();
-        let every = words.iter().any(|a| *a == "--commands" || *a == "--all");
+        let every = words.iter().any(|a| *a == "--commands" || *a == "--long" || *a == "--all");
         return match words.first() {
             None => Ok(Ask::Say(help())),
             Some(_) if every && words.len() == 1 => Ok(Ask::Say(commands())),
@@ -1672,6 +1672,7 @@ mod tests {
         assert_eq!(said("--help"), day);
         let all = said("help --commands");
         assert_eq!(said("help --all"), all, "aio's spelling");
+        assert_eq!(said("help --long"), all, "short help's long form");
         assert!(all.contains("ax state <app> <cell> [path] [--watch] [--as user]"), "{all}");
         assert!(all.lines().any(|l| l.starts_with("  ax data <app>") && l.ends_with("and what to back up")));
         let one = said("events --help");

@@ -9,9 +9,10 @@ test of aio-rs, and every `ax` command shown exists with those flags.
 
 Coming from aio, or choosing between them: [aio and aio-rs compared](aio-vs-aio-rs.md).
 
-New here? Read in this order: [setup](basics/setup.md) →
-[quickstart](basics/quickstart.md) → [tutorial](basics/tutorial.md) →
-[concepts](basics/concepts.md), then the guide for what you build.
+New here? Read the [mental model in one page](basics/mental-model.md), then
+[setup](basics/setup.md) → [quickstart](basics/quickstart.md) →
+[tutorial](basics/tutorial.md) → [concepts](basics/concepts.md), then the
+guide for what you build.
 
 Looking for one thing? [The guide, by question](questions.md), or
 `ax docs <your words>`: the section that answers, offline, for the
@@ -19,6 +20,7 @@ aio-rs your app builds on.
 
 ## 1. Get started
 
+- [The mental model in one page](basics/mental-model.md): the eight ideas and one diagram.
 - [When to use aio-rs, and when not](basics/when.md): read first. Window and state yes; SEO, CDN, edge no; pin the tag; what is experimental.
 - [Why aio-rs, not plain Rust](basics/why.md): what it gives over a UI crate, SQLite and sync by hand, and when not to use it.
 - [Install and set up](basics/setup.md): what each OS needs, installing `ax` prebuilt or from source, `ax setup`, uninstalling.

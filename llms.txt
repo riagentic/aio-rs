@@ -11,6 +11,7 @@ the brief for coding agents and `ax docs <words>` finds a section of this guide 
 
 ## Get started
 
+- [The mental model in one page](docs/basics/mental-model.md): the eight ideas and one diagram.
 - [When to use aio-rs, and when not](docs/basics/when.md): read first. Window and state yes; SEO, CDN, edge no; pin the tag; what is experimental.
 - [Why aio-rs, not plain Rust](docs/basics/why.md): what it gives over a UI crate, SQLite and sync by hand, and when not to use it.
 - [Install and set up](docs/basics/setup.md): what each OS needs, installing `ax` prebuilt or from source, `ax setup`, uninstalling.
