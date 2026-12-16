@@ -1592,6 +1592,16 @@ mod tests {
     }
 
     #[test]
+    fn chromium_checks_that_are_not_the_page_asking_are_not_reported_as_denials() {
+        let js = include_str!("main.js");
+        let at = js.find("const UNASKED = new Set(").unwrap();
+        let list = &js[at..at + js[at..].find(')').unwrap()];
+        for p in ["media", "web-app-installation", "geolocation", "background-sync", "automatic-fullscreen"] {
+            assert!(list.contains(&format!("'{p}'")), "UNASKED lacks {p}: {list}");
+        }
+    }
+
+    #[test]
     fn each_app_is_its_own_window_class() {
         // Electron takes WM_CLASS from the package name and Wayland's app_id
         // from the desktop name: both the app id.

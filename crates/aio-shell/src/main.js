@@ -589,7 +589,7 @@ app.whenReady().then(() => {
   }
   const ALLOWED = ['clipboard-sanitized-write', 'fullscreen', ...SHELL.allow]
   // Chromium checks these by itself on every load: not the page asking.
-  const UNASKED = new Set(['media', 'web-app-installation', 'geolocation'])
+  const UNASKED = new Set(['media', 'web-app-installation', 'geolocation', 'background-sync', 'automatic-fullscreen'])
   // `types`: a camera or microphone ask's (G.lacks).
   const own = (p, asked, types) => {
     const lack = G.lacks(ALLOWED, p, types)
