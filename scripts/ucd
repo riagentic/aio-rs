@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes crates/aio/src/kit/ucd.rs: the Unicode properties a form's
+"""Writes crates/core/src/kit/ucd.rs: the Unicode properties a form's
 `pattern` may name (`\\p{..}`, as ECMAScript has them), from the Unicode
 Character Database.
 

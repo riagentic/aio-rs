@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/air", "crates/air-macro", "crates/air-rsx", "crates/air-bench", "crates/aio", "crates/aio-config", "crates/aio-config-macro", "crates/aio-macros", "crates/i18n", "crates/cpace", "crates/schema", "crates/json", "crates/hw", "crates/auth", "crates/net", "crates/secrets", "crates/aio-shell", "crates/aio-cli", "crates/hotpatch"]
+members = ["crates/air", "crates/air-macro", "crates/air-rsx", "crates/air-bench", "crates/aio", "crates/core", "crates/aio-config", "crates/aio-config-macro", "crates/aio-macros", "crates/i18n", "crates/cpace", "crates/schema", "crates/json", "crates/hw", "crates/auth", "crates/net", "crates/secrets", "crates/aio-shell", "crates/aio-cli", "crates/hotpatch"]
 
 [workspace.package]
 edition = "2024"
@@ -16,6 +16,7 @@ categories = ["gui", "database", "development-tools"]
 # The crates each other use: one version, the workspace's.
 [workspace.dependencies]
 aio = { package = "aio-rs", version = "0.7.2", path = "crates/aio", default-features = false }
+aio-core = { package = "aio-rs-core", version = "0.7.2", path = "crates/core", default-features = false }
 aio-config = { package = "aio-rs-config", version = "0.7.2", path = "crates/aio-config" }
 aio-config-macro = { package = "aio-rs-config-macro", version = "0.7.2", path = "crates/aio-config-macro" }
 aio-macros = { package = "aio-rs-macros", version = "0.7.2", path = "crates/aio-macros" }

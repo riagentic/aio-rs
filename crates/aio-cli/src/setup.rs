@@ -603,7 +603,7 @@ mod tests {
         let lock = crate::web::locked(include_str!("../../../Cargo.lock"), "wasm-bindgen");
         assert_eq!(lock.as_deref(), Some(WASM_BINDGEN), "aio's lock");
         let pin = format!("wasm-bindgen = \"={WASM_BINDGEN}\"");
-        assert!(include_str!("../../aio/Cargo.toml").contains(&pin), "aio-rs pins it, so every app's lock has it");
+        assert!(include_str!("../../core/Cargo.toml").contains(&pin), "aio-rs pins it, so every app's lock has it");
         for (os, arch) in [("linux", "x86_64"), ("linux", "aarch64"), ("macos", "aarch64"), ("windows", "x86_64")] {
             let (url, sha) = wasm_bindgen_release(os, arch).unwrap_or_else(|| panic!("{os} {arch}"));
             assert!(url.contains(&format!("/download/{WASM_BINDGEN}/wasm-bindgen-{WASM_BINDGEN}-")), "{url}");

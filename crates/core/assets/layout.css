@@ -1,0 +1,45 @@
+@layer aio {
+/* ── page shell ────────────────────────────────────────────────── */
+/* class="container" is the whole opt-in for a page shell: on <main>, a
+   centred column; on a header or footer, a full-bleed bar whose CONTENT lines
+   up with it. Two elements sharing a max-width but not a parent otherwise
+   disagree by exactly the scrollbar, and a header that starts one pixel left
+   of the page under it is the first thing an eye catches. A bare <main> is
+   the app's own: a sidebar grid, a canvas, a map lay it out as they need. */
+:where(.container){
+  max-width:var(--aio-page); margin-inline:auto;
+  padding:var(--aio-s-5) var(--aio-s-4);
+}
+:where(header.container,footer.container){
+  max-width:none; margin-inline:0;
+  padding-block:var(--aio-s-4);
+  padding-inline:max(
+    var(--aio-s-4),
+    calc((100% - var(--aio-page)) / 2 + var(--aio-s-4))
+  );
+}
+:where(header.container){border-bottom:1px solid var(--aio-border)}
+:where(footer.container){
+  border-top:1px solid var(--aio-border); color:var(--aio-muted); font-size:.9em;
+}
+
+/* ── the six classes worth having ───────────────────────────────── */
+:where(.card){
+  background:var(--aio-surface); border:1px solid var(--aio-border);
+  border-radius:var(--aio-r-3); padding:var(--aio-s-4);
+  box-shadow:var(--aio-shadow-1);
+}
+:where(.stack){display:flex; flex-direction:column; gap:var(--aio-s-3)}
+:where(.row){display:flex; align-items:center; gap:var(--aio-s-3); flex-wrap:wrap}
+:where(.grid){
+  display:grid; gap:var(--aio-s-4);
+  grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));
+}
+:where(.muted){color:var(--aio-muted)}
+:where(.badge){
+  display:inline-flex; align-items:center; gap:.35em;
+  padding:.12em .6em; border-radius:var(--aio-r-4);
+  background:var(--aio-tint); color:var(--aio-accent-ink);
+  font-size:.82em; font-weight:600;
+}
+}

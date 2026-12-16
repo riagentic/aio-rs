@@ -1,0 +1,345 @@
+:root {
+  --aio-ui-accent: var(--aio-accent, #2860d8);
+  /* The accent AS TEXT on the page. The fill above can be pale (a light
+     identity hue), so text never uses it — the theme solves this one for AA.
+     With no theme (ui.theme "none"), an app's own --aio-accent is the ink. */
+  --aio-ui-accent-ink: var(--aio-accent-ink, var(--aio-accent, #2860d8));
+  --aio-ui-on-accent: var(--aio-on-accent, #ffffff);
+  --aio-ui-bg: var(--aio-surface, #ffffff);
+  --aio-ui-surface: var(--aio-surface-2, #f6f7f9);
+  --aio-ui-ink: var(--aio-ink, var(--aio-text, #14181f));
+  --aio-ui-ink-soft: var(--aio-ink-soft, var(--aio-muted, #55606f));
+  --aio-ui-line: var(--aio-line, var(--aio-border, #e2e6ec));
+  --aio-ui-danger: var(--aio-danger, #d3364a);
+  --aio-ui-on-danger: var(--aio-on-danger, #ffffff);
+  --aio-ui-ok: var(--aio-ok, #2f9e5e);
+  --aio-ui-warn: var(--aio-warn, #b9770e);
+  --aio-ui-radius: var(--aio-radius, var(--aio-r-2, 8px));
+  --aio-ui-font: var(--aio-font, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --aio-ui-accent: var(--aio-accent, #5a9bff);
+    --aio-ui-accent-ink: var(--aio-accent-ink, var(--aio-accent, #5a9bff));
+    --aio-ui-on-accent: var(--aio-on-accent, #0f121b);
+    --aio-ui-bg: var(--aio-surface, #12151f);
+    --aio-ui-surface: var(--aio-surface-2, #1a1f2e);
+    --aio-ui-ink: var(--aio-ink, var(--aio-text, #e7eaf1));
+    --aio-ui-ink-soft: var(--aio-ink-soft, var(--aio-muted, #97a1b5));
+    --aio-ui-line: var(--aio-line, var(--aio-border, #2a3040));
+    --aio-ui-danger: var(--aio-danger, #ff6b78);
+  }
+}
+/* A chart's series, in order (Chart): eight hues whose neighbours stay
+   apart for colour-blind eyes, stepped for each surface. */
+:root {
+  --aio-series-1:#2a78d6; --aio-series-2:#eb6834; --aio-series-3:#1baf7a; --aio-series-4:#eda100;
+  --aio-series-5:#e87ba4; --aio-series-6:#008300; --aio-series-7:#6250d6; --aio-series-8:#e34948;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --aio-series-1:#3987e5; --aio-series-2:#d95926; --aio-series-3:#199e70; --aio-series-4:#c98500;
+    --aio-series-5:#d55181; --aio-series-6:#0ca30c; --aio-series-7:#9085e9; --aio-series-8:#e66767;
+  }
+}
+/* The ink ON the danger fill, solved from the fill (see app-theme.ts): dark
+   mode LIGHTENS the fill — white on #ff6b78 is 2.8:1 — and an app may set any
+   --aio-danger, so no fixed ink fits. An engine without relative colour keeps
+   white, as before. */
+@supports (color: color(from red srgb-linear calc(r * 0.5) g b)) {
+  :root {
+    --aio-ui-on-danger: var(--aio-on-danger, color(from var(--aio-ui-danger) srgb-linear calc(clamp(0, (1791 - (2126 * r + 7152 * g + 722 * b)) * 10, 1)) calc(clamp(0, (1791 - (2126 * r + 7152 * g + 722 * b)) * 10, 1)) calc(clamp(0, (1791 - (2126 * r + 7152 * g + 722 * b)) * 10, 1))));
+  }
+}
+
+/* A plain button (class "aio-plain"): a click target with no look of its
+   own (a sidebar entry, a list row). Unlayered, so the look's button
+   (centred, padded, shadowed, 44px on a phone) never reaches it; :where(),
+   so any rule of the app's wins. The kit's own quiet buttons start here. */
+:where(.aio-plain,.aio-tab,.aio-nav__item,.aio-menu__item,.aio-alert__x,.aio-toast__x) {
+  appearance: none; display: inline-block; margin: 0; padding: 0; border: 0; border-radius: 0;
+  background: none; box-shadow: none; transform: none; font: inherit; color: inherit;
+  text-align: start; justify-content: normal; align-items: normal; gap: normal; cursor: pointer;
+}
+:where(.aio-plain) { min-height: 0; }
+
+.aio-btn {
+  font: inherit; font-family: var(--aio-ui-font); font-weight: 550;
+  border: 1px solid transparent; border-radius: var(--aio-ui-radius);
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  gap: 0.4em; line-height: 1; white-space: nowrap; transition: background .12s, border-color .12s, box-shadow .12s, opacity .12s;
+}
+.aio-btn:disabled { opacity: .5; cursor: not-allowed; }
+.aio-btn:focus-visible { outline: 2px solid var(--aio-ui-accent); outline-offset: 2px; }
+.aio-btn--sm { padding: .4em .7em; font-size: .82rem; }
+.aio-btn--md { padding: .55em .95em; font-size: .92rem; }
+.aio-btn--lg { padding: .7em 1.2em; font-size: 1rem; }
+/* A filled button's hover rings it and never touches the fill: the ink on it
+   is solved to just clear AA (4.6:1, app-theme.ts), and the old
+   brightness(1.07) pushed a white label on an app accent to ~4.0:1. */
+.aio-btn--primary { background: var(--aio-ui-accent); color: var(--aio-ui-on-accent); }
+.aio-btn--primary:hover:not(:disabled) { box-shadow: 0 0 0 2px color-mix(in srgb, var(--aio-ui-accent) 35%, transparent); }
+.aio-btn--secondary { background: var(--aio-ui-surface); color: var(--aio-ui-ink); border-color: var(--aio-ui-line); }
+.aio-btn--secondary:hover:not(:disabled) { border-color: var(--aio-ui-accent); }
+.aio-btn--ghost { background: transparent; color: var(--aio-ui-ink); }
+.aio-btn--ghost:hover:not(:disabled) { background: var(--aio-ui-surface); }
+.aio-btn--danger { background: var(--aio-ui-danger); color: var(--aio-ui-on-danger); }
+.aio-btn--danger:hover:not(:disabled) { box-shadow: 0 0 0 2px color-mix(in srgb, var(--aio-ui-danger) 35%, transparent); }
+
+.aio-input {
+  font: inherit; font-family: var(--aio-ui-font); color: var(--aio-ui-ink);
+  background: var(--aio-ui-bg); border: 1px solid var(--aio-ui-line);
+  border-radius: var(--aio-ui-radius); padding: .55em .7em; width: 100%;
+  transition: border-color .12s, box-shadow .12s;
+}
+.aio-input::placeholder { color: var(--aio-ui-ink-soft); opacity: .7; }
+.aio-input:focus { outline: none; border-color: var(--aio-ui-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--aio-ui-accent) 22%, transparent); }
+.aio-input:disabled { opacity: .55; cursor: not-allowed; }
+/* Drawn here, not by the browser: for a pale accent Chromium draws a
+   near-black track on a light page. The thumb's border image is the track on
+   both sides of it, cut at the input's edge. */
+.aio-slider {
+  --_dir: 90deg; appearance: none; -webkit-appearance: none; inline-size: 100%; block-size: 1rem; margin: 0;
+  background: none; border-radius: var(--aio-ui-radius); overflow: hidden; cursor: pointer; accent-color: var(--aio-ui-accent);
+}
+.aio-slider:dir(rtl) { --_dir: -90deg; }
+.aio-slider::-webkit-slider-thumb {
+  appearance: none; -webkit-appearance: none; box-sizing: border-box; inline-size: 1rem; block-size: 1rem; border-radius: 50%;
+  background: var(--aio-ui-accent); box-shadow: inset 0 0 0 1px var(--aio-ui-accent-ink);
+  border-image: linear-gradient(var(--_dir), var(--aio-ui-accent) 50%, var(--aio-ui-line) 0) 0 1 / calc(50% - .15rem) 100vmax / 0 100vmax;
+}
+.aio-slider::-moz-range-track { block-size: .3rem; background: var(--aio-ui-line); }
+.aio-slider::-moz-range-progress { block-size: .3rem; background: var(--aio-ui-accent); }
+.aio-slider::-moz-range-thumb { box-sizing: border-box; inline-size: 1rem; block-size: 1rem; border: 1px solid var(--aio-ui-accent-ink); border-radius: 50%; background: var(--aio-ui-accent); }
+@media (forced-colors: active) { .aio-slider, .aio-slider::-webkit-slider-thumb { appearance: auto; -webkit-appearance: auto; border-image: none; } }
+.aio-slider:disabled { opacity: .55; cursor: not-allowed; }
+.aio-input--invalid { border-color: var(--aio-ui-danger); }
+.aio-input--invalid:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--aio-ui-danger) 22%, transparent); }
+.aio-textarea { resize: vertical; min-height: 2.5em; }
+.aio-select { appearance: auto; }
+
+.aio-checkbox { width: 1rem; height: 1rem; accent-color: var(--aio-ui-accent); }
+.aio-checkbox-row { display: inline-flex; align-items: center; gap: .5em; cursor: pointer; color: var(--aio-ui-ink); }
+
+.aio-field { display: flex; flex-direction: column; gap: .35em; margin-bottom: .9em; }
+.aio-field__label { font-size: .82rem; font-weight: 550; color: var(--aio-ui-ink); font-family: var(--aio-ui-font); }
+.aio-field__req { color: var(--aio-ui-danger); }
+.aio-field__hint { font-size: .78rem; color: var(--aio-ui-ink-soft); }
+.aio-field__error { font-size: .78rem; color: var(--aio-ui-danger); }
+
+.aio-table { border-collapse: collapse; width: 100%; font-family: var(--aio-ui-font); color: var(--aio-ui-ink); font-size: .92rem; }
+.aio-th { text-align: start; font-weight: 600; font-size: .76rem; letter-spacing: .04em; text-transform: uppercase; color: var(--aio-ui-ink-soft); padding: .55em .7em; border-bottom: 1px solid var(--aio-ui-line); }
+.aio-td { text-align: start; padding: .55em .7em; border-bottom: 1px solid var(--aio-ui-line); }
+.aio-tr--click { cursor: pointer; }
+.aio-tr--click:hover { background: var(--aio-ui-surface); }
+.aio-table__empty { text-align: center; color: var(--aio-ui-ink-soft); padding: 1.4em; }
+
+.aio-card { background: var(--aio-ui-bg); border: 1px solid var(--aio-ui-line); border-radius: calc(var(--aio-ui-radius) + 2px); overflow: hidden; }
+.aio-card__title { padding: .8em 1em; border-bottom: 1px solid var(--aio-ui-line); font-weight: 600; color: var(--aio-ui-ink); font-family: var(--aio-ui-font); }
+.aio-card__body { padding: 1em; color: var(--aio-ui-ink); }
+.aio-card__footer { padding: .7em 1em; border-top: 1px solid var(--aio-ui-line); background: var(--aio-ui-surface); }
+
+.aio-modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 1000; }
+.aio-modal { background: var(--aio-ui-bg); color: var(--aio-ui-ink); border: 1px solid var(--aio-ui-line); border-radius: calc(var(--aio-ui-radius) + 4px); width: 100%; max-width: 32rem; max-height: 90vh; overflow: auto; box-shadow: 0 12px 40px rgba(0,0,0,.3); }
+.aio-modal__title { padding: .9em 1.1em; border-bottom: 1px solid var(--aio-ui-line); font-weight: 600; font-family: var(--aio-ui-font); }
+.aio-modal__body { padding: 1.1em; }
+.aio-modal__footer { padding: .8em 1.1em; border-top: 1px solid var(--aio-ui-line); background: var(--aio-ui-surface); display: flex; gap: .5em; justify-content: flex-end; }
+
+.aio-spinner { display: inline-block; width: 1em; height: 1em; border: 2px solid var(--aio-ui-line); border-top-color: var(--aio-ui-accent); border-radius: 50%; animation: aio-spin .6s linear infinite; vertical-align: -0.15em; }
+@keyframes aio-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .aio-spinner { animation-duration: 1.6s; } }
+
+.aio-avatar { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: #fff; font-family: var(--aio-ui-font); font-weight: 600; overflow: hidden; flex: none; user-select: none; }
+.aio-avatar__img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.aio-confirm__msg { color: var(--aio-ui-ink); font-family: var(--aio-ui-font); line-height: 1.5; }
+
+.aio-page { display: inline-flex; gap: .25em; font-family: var(--aio-ui-font); }
+.aio-page__btn { min-width: 2em; padding: .35em .55em; border: 1px solid var(--aio-ui-line); background: var(--aio-ui-bg); color: var(--aio-ui-ink); border-radius: var(--aio-ui-radius); cursor: pointer; font: inherit; }
+.aio-page__btn:hover:not(:disabled) { background: var(--aio-ui-surface); }
+.aio-page__btn:disabled { opacity: .45; cursor: default; }
+.aio-page__btn--current { background: var(--aio-ui-accent); border-color: var(--aio-ui-accent); color: var(--aio-ui-on-accent); }
+.aio-zoompan { position: relative; overflow: hidden; touch-action: none; user-select: none; cursor: grab; }
+.aio-zoompan:focus-visible { outline: 2px solid var(--aio-ui-accent); outline-offset: 2px; }
+.aio-zoompan__stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; } /* aio-ok: the stage is the origin of a physical translate/scale (pan x, zoomAt) — a logical inset would flip it in RTL and shift every point by the stage width */
+.aio-zoompan__capture { position: fixed; inset: -100vmax; z-index: 2147483647; cursor: grabbing; } /* past the window's edges wherever the box sits */
+.aio-zoompan__controls { position: absolute; inset-inline-end: .5em; bottom: .5em; display: flex; gap: .25em; }
+.aio-zoompan__btn { min-width: 2em; padding: .25em .5em; border: 1px solid var(--aio-ui-line); background: var(--aio-ui-bg); color: var(--aio-ui-ink); border-radius: var(--aio-ui-radius); cursor: pointer; font: inherit; }
+.aio-qr { position: relative; display: block; overflow: hidden; min-height: 12em; background: var(--aio-ui-ink); color: var(--aio-ui-bg); }
+.aio-qr > video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.aio-qr__note { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; padding: 1em; text-align: center; font-family: var(--aio-ui-font); }
+
+.aio-toasts { position: fixed; bottom: 1rem; inset-inline-end: 1rem; display: flex; flex-direction: column; gap: .5em; z-index: 1100; max-width: min(24rem, 90vw); }
+.aio-toast { display: flex; align-items: center; gap: .6em; padding: .7em .9em; border-radius: var(--aio-ui-radius); background: var(--aio-ui-bg); color: var(--aio-ui-ink); border: 1px solid var(--aio-ui-line); border-inline-start: 3px solid var(--aio-ui-ink-soft); box-shadow: 0 6px 20px rgba(0,0,0,.18); font-family: var(--aio-ui-font); animation: aio-toast-in .18s ease-out; }
+.aio-toast--success { border-inline-start-color: var(--aio-ui-ok); }
+.aio-toast--warn { border-inline-start-color: var(--aio-ui-warn); }
+.aio-toast--error { border-inline-start-color: var(--aio-ui-danger); }
+.aio-toast__msg { flex: 1; line-height: 1.4; }
+.aio-toast__x { border: none; background: none; color: var(--aio-ui-ink-soft); cursor: pointer; font-size: 1.2em; line-height: 1; padding: 0 .1em; }
+.aio-toast__x:hover { color: var(--aio-ui-ink); }
+@keyframes aio-toast-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .aio-toast { animation: none; } }
+
+.aio-conn { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 1200; pointer-events: none; padding: 6px 14px; border-radius: 20px; font: 12px/1 var(--aio-ui-font); background: var(--aio-ui-surface); color: var(--aio-ui-ink); border: 1px solid var(--aio-ui-line); box-shadow: 0 4px 16px rgba(0,0,0,.12); }
+.aio-conn--warn { color: var(--aio-ui-warn); animation: aio-conn-pulse 2s ease-in-out infinite; }
+.aio-conn--error { color: var(--aio-ui-danger); }
+.aio-conn--success { color: var(--aio-ui-ok); animation: aio-conn-out .3s 2s forwards; }
+@keyframes aio-conn-pulse { 50% { opacity: .5; } }
+@keyframes aio-conn-out { to { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .aio-conn--warn { animation: none; } }
+
+.aio-md { color: var(--aio-ui-ink); font-family: var(--aio-ui-font); line-height: 1.6; }
+.aio-md__p { margin: 0 0 .8em; }
+.aio-md h1, .aio-md h2, .aio-md h3, .aio-md h4, .aio-md h5, .aio-md h6 { margin: 1.2em 0 .5em; line-height: 1.25; }
+.aio-md__a { color: var(--aio-ui-accent-ink); }
+.aio-md__code { background: var(--aio-ui-surface); border: 1px solid var(--aio-ui-line); border-radius: 4px; padding: .1em .35em; font-size: .9em; }
+.aio-md__pre { background: var(--aio-ui-surface); border: 1px solid var(--aio-ui-line); border-radius: var(--aio-ui-radius); padding: .8em 1em; overflow-x: auto; margin: 0 0 .8em; }
+.aio-md__pre code { background: none; border: none; padding: 0; font-size: .9em; }
+.aio-md__list { margin: 0 0 .8em; padding-inline-start: 1.4em; }
+.aio-md__quote { margin: 0 0 .8em; padding-block: .2em; padding-inline: 1em 0; border-inline-start: 3px solid var(--aio-ui-line); color: var(--aio-ui-ink-soft); }
+.aio-md__hr { border: none; border-top: 1px solid var(--aio-ui-line); margin: 1.2em 0; }
+.aio-md__img { max-width: 100%; border-radius: var(--aio-ui-radius); }
+.aio-md__scroll { overflow-x: auto; margin: 0 0 .8em; }
+.aio-md__table { border-collapse: collapse; }
+.aio-md__table th, .aio-md__table td { border: 1px solid var(--aio-ui-line); padding: .3em .7em; text-align: start; }
+.aio-md__table th { background: var(--aio-ui-surface); font-weight: 600; }
+.aio-md li > .aio-md__list { margin-block-end: 0; }
+.aio-md li > :is(.aio-md__p, .aio-md__pre) { margin-block: .5em; }
+.aio-md__todo > .aio-md__list { margin-inline-start: 1.4em; }
+.aio-md__todo { list-style: none; margin-inline-start: -1.4em; }
+.aio-md__task { margin: 0; margin-inline-end: .3em; }
+
+/* ── controls ─────────────────────────────────────────────────────
+   Every rule below is written in logical properties, so one <html dir="rtl">
+   mirrors the whole kit — see tests/rtl-logical-css.test.ts, which fails the
+   build if a physical one comes back. */
+
+/* Radio */
+.aio-radios { display: flex; flex-direction: column; gap: .45em; }
+.aio-radio-row { display: inline-flex; align-items: center; gap: .55em; cursor: pointer; font-family: var(--aio-ui-font); color: var(--aio-ui-ink); }
+.aio-radio-row[data-disabled] { opacity: .55; cursor: not-allowed; }
+.aio-radio { accent-color: var(--aio-ui-accent); inline-size: 1em; block-size: 1em; }
+
+/* Switch — a real checkbox, painted */
+.aio-switch-row { display: inline-flex; align-items: center; gap: .6em; cursor: pointer; font-family: var(--aio-ui-font); color: var(--aio-ui-ink); }
+.aio-switch { appearance: none; -webkit-appearance: none; inline-size: 2.4em; block-size: 1.35em; border-radius: 1em; background: var(--aio-ui-line); border: 1px solid var(--aio-ui-line); position: relative; cursor: pointer; flex: none; transition: background-color .15s ease; }
+.aio-switch::after { content: ""; position: absolute; inset-block-start: 50%; inset-inline-start: .16em; inline-size: 1em; block-size: 1em; border-radius: 50%; background: #fff; transform: translateY(-50%); transition: inset-inline-start .15s ease; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.aio-switch:checked { background: var(--aio-ui-accent); border-color: var(--aio-ui-accent); }
+.aio-switch:checked::after { inset-inline-start: 1.22em; }
+.aio-switch:disabled { opacity: .55; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) { .aio-switch, .aio-switch::after { transition: none; } }
+@media (forced-colors: active) { .aio-switch { border: 1px solid CanvasText; } .aio-switch:checked { background: Highlight; } }
+
+/* Tabs */
+.aio-tablist { display: flex; flex-wrap: wrap; gap: .15em; border-block-end: 1px solid var(--aio-ui-line); }
+.aio-tablist--scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+.aio-tab { appearance: none; background: none; border: none; border-block-end: 2px solid transparent; padding: .6em .9em; font: inherit; font-family: var(--aio-ui-font); color: var(--aio-ui-ink-soft); cursor: pointer; white-space: nowrap; }
+.aio-tab:hover:not(:disabled) { color: var(--aio-ui-ink); }
+.aio-tab--active { color: var(--aio-ui-accent-ink); border-block-end-color: var(--aio-ui-accent-ink); font-weight: 600; }
+.aio-tab:disabled { opacity: .45; cursor: not-allowed; }
+.aio-tabpanel { padding-block-start: 1em; }
+.aio-tabpanel:focus-visible { outline: 2px solid var(--aio-ui-accent); outline-offset: 2px; }
+
+/* NavList: a rail of pages, the current one marked by more than colour */
+.aio-nav__list { display: flex; flex-direction: column; gap: .15em; list-style: none; margin: 0; padding: 0; }
+.aio-nav__list > li { margin: 0; }
+.aio-nav__item { display: flex; align-items: center; gap: .6em; inline-size: 100%; padding: .5em .75em; border-inline-start: 3px solid transparent; border-radius: var(--aio-ui-radius); font-family: var(--aio-ui-font); color: var(--aio-ui-ink-soft); }
+.aio-nav__item:hover:not(:disabled) { background: var(--aio-ui-surface); color: var(--aio-ui-ink); }
+.aio-nav__item[aria-current="page"] { background: var(--aio-tint, var(--aio-ui-surface)); border-inline-start-color: var(--aio-ui-accent-ink); color: var(--aio-ui-accent-ink); font-weight: 600; }
+.aio-nav__item:disabled { opacity: .45; cursor: not-allowed; }
+@media (pointer: coarse) { .aio-nav__item { min-block-size: 44px; } }
+@media (forced-colors: active) { .aio-nav__item[aria-current="page"] { border-inline-start-color: Highlight; } }
+
+/* Progress */
+.aio-progress-row { display: inline-flex; align-items: center; gap: .6em; }
+.aio-progress { inline-size: 12rem; block-size: .5em; appearance: none; -webkit-appearance: none; border: none; border-radius: 1em; background: var(--aio-ui-line); overflow: hidden; }
+.aio-progress::-webkit-progress-bar { background: var(--aio-ui-line); border-radius: 1em; }
+.aio-progress::-webkit-progress-value { background: var(--aio-ui-accent); border-radius: 1em; }
+.aio-progress::-moz-progress-bar { background: var(--aio-ui-accent); border-radius: 1em; }
+.aio-progress__value { font-family: var(--aio-ui-font); font-size: .85em; color: var(--aio-ui-ink-soft); font-variant-numeric: tabular-nums; }
+
+/* Alert */
+.aio-alert { display: flex; align-items: flex-start; gap: .7em; padding: .8em 1em; border-radius: var(--aio-ui-radius); border: 1px solid var(--aio-ui-line); border-inline-start: 3px solid var(--aio-ui-ink-soft); background: var(--aio-ui-surface); color: var(--aio-ui-ink); font-family: var(--aio-ui-font); }
+.aio-alert__body { flex: 1; min-inline-size: 0; }
+.aio-alert__title { display: block; margin-block-end: .2em; }
+.aio-alert__x { appearance: none; background: none; border: none; color: inherit; opacity: .6; cursor: pointer; font-size: 1.15em; line-height: 1; padding: 0 .1em; }
+.aio-alert__x:hover { opacity: 1; }
+.aio-alert--success { border-inline-start-color: var(--aio-ui-ok); }
+.aio-alert--warn { border-inline-start-color: var(--aio-ui-warn); }
+.aio-alert--error { border-inline-start-color: var(--aio-ui-danger); }
+
+/* Tooltip — hover AND focus, both in CSS */
+.aio-tip { position: relative; display: inline-flex; }
+.aio-tip__bubble { position: absolute; z-index: 1200; transform: translateX(-50%); background: var(--aio-ui-ink); color: var(--aio-ui-bg); font-family: var(--aio-ui-font); font-size: .82em; padding: .35em .6em; border-radius: 4px; white-space: nowrap; opacity: 0; visibility: hidden; transition: opacity .12s ease; pointer-events: none; }
+.aio-tip__bubble { left: 50%; } /* aio-ok: centring, not reading order — the translate above is physical, so its offset must be too (a logical inset flips in RTL and put the bubble a full width off its trigger) */
+.aio-tip--top .aio-tip__bubble { inset-block-end: calc(100% + .35em); }
+.aio-tip--bottom .aio-tip__bubble { inset-block-start: calc(100% + .35em); }
+.aio-tip--left .aio-tip__bubble, .aio-tip--right .aio-tip__bubble { top: 50%; transform: translateY(-50%); } /* aio-ok: centring, as above */
+.aio-tip--left .aio-tip__bubble { left: auto; right: calc(100% + .35em); } /* aio-ok: the screen's left, as asked, in either direction of text */
+.aio-tip--right .aio-tip__bubble { left: calc(100% + .35em); } /* aio-ok: the screen's right */
+/* Anchored in the window where the browser can (each tooltip names its trigger
+   as its anchor): no scrolling or clipping box around it cuts the bubble, and
+   with no room on its side it flips to the other. Elsewhere the rules above
+   place it in its trigger's box. */
+@supports (position-area: top) {
+  .aio-tip .aio-tip__bubble { position: fixed; inset: auto; transform: none; margin: .35em; position-try-fallbacks: flip-block, flip-inline; }
+  .aio-tip--top .aio-tip__bubble { position-area: top; }
+  .aio-tip--bottom .aio-tip__bubble { position-area: bottom; }
+  .aio-tip--left .aio-tip__bubble { position-area: left; } /* aio-ok: the screen's left, as asked */
+  .aio-tip--right .aio-tip__bubble { position-area: right; } /* aio-ok: the screen's right */
+}
+.aio-tip:hover .aio-tip__bubble, .aio-tip:focus-within .aio-tip__bubble { opacity: 1; visibility: visible; }
+.aio-tip[data-hidden] .aio-tip__bubble { opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .aio-tip__bubble { transition: none; } }
+
+/* Menu */
+.aio-menu { position: relative; display: inline-flex; }
+.aio-menu__trigger { appearance: none; font: inherit; font-family: var(--aio-ui-font); background: var(--aio-ui-bg); color: var(--aio-ui-ink); border: 1px solid var(--aio-ui-line); border-radius: var(--aio-ui-radius); padding: .45em .8em; cursor: pointer; }
+.aio-menu__trigger:hover { background: var(--aio-ui-surface); }
+.aio-menu__list { position: absolute; z-index: 1200; inset-block-start: calc(100% + .25em); inset-inline-start: 0; min-inline-size: 11rem; background: var(--aio-ui-bg); border: 1px solid var(--aio-ui-line); border-radius: var(--aio-ui-radius); box-shadow: 0 8px 26px rgba(0,0,0,.16); padding: .25em; display: flex; flex-direction: column; }
+.aio-menu__item { appearance: none; background: none; border: none; font: inherit; font-family: var(--aio-ui-font); color: var(--aio-ui-ink); text-align: start; padding: .5em .7em; border-radius: calc(var(--aio-ui-radius) - 2px); cursor: pointer; }
+.aio-menu__item:hover:not(:disabled), .aio-menu__item:focus-visible { background: var(--aio-ui-surface); }
+.aio-menu__item:disabled { opacity: .45; cursor: not-allowed; }
+.aio-menu__item--danger { color: var(--aio-ui-danger); }
+
+/* Breadcrumb */
+.aio-crumbs { font-family: var(--aio-ui-font); font-size: .9em; }
+.aio-crumbs__list { display: flex; flex-wrap: wrap; align-items: center; gap: .4em; list-style: none; margin: 0; padding: 0; }
+.aio-crumbs__item { display: inline-flex; align-items: center; gap: .4em; color: var(--aio-ui-ink-soft); }
+.aio-crumbs__item [aria-current="page"] { color: var(--aio-ui-ink); font-weight: 600; }
+.aio-crumbs__sep { opacity: .5; }
+
+/* Skeleton */
+.aio-skel-stack { display: flex; flex-direction: column; gap: .45em; }
+.aio-skel { display: block; inline-size: 100%; block-size: 1em; border-radius: 4px; background: linear-gradient(90deg, var(--aio-ui-line) 25%, var(--aio-ui-surface) 37%, var(--aio-ui-line) 63%); background-size: 400% 100%; animation: aio-skel-shimmer 1.4s ease infinite; }
+.aio-skel--circle { border-radius: 50%; aspect-ratio: 1; inline-size: 2.5em; block-size: 2.5em; }
+@keyframes aio-skel-shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+@media (prefers-reduced-motion: reduce) { .aio-skel { animation: none; } }
+
+/* EmptyState */
+.aio-empty { display: flex; flex-direction: column; align-items: center; gap: .5em; text-align: center; padding: 2.5em 1.5em; color: var(--aio-ui-ink-soft); font-family: var(--aio-ui-font); }
+.aio-empty__icon { font-size: 2rem; opacity: .7; line-height: 1; }
+.aio-empty__title { margin: 0; font-weight: 600; color: var(--aio-ui-ink); }
+.aio-empty__desc { margin: 0; max-inline-size: 28rem; }
+.aio-empty__action { margin-block-start: .5em; }
+
+/* ── beyond aio's kit ── */
+/* A click outside an open menu closes it: the scrim under the list takes it. */
+.aio-menu__scrim { position: fixed; inset: 0; z-index: 1199; }
+/* The root that global key bindings listen on: it fills the app, unseen. */
+.aio-keys { block-size: 100%; outline: none; }
+/* Enter/exit animations (Transition, TransitionGroup): from hidden to shown, played backwards to leave. */
+@keyframes aio-fade { from { opacity: 0; } }
+@keyframes aio-slide { from { opacity: 0; transform: translateY(100%); } }
+@keyframes aio-scale { from { opacity: 0; transform: scale(0); } }
+@media (prefers-reduced-motion: reduce) { .aio-transition, .aio-tgroup__row { animation-duration: 1ms !important; transition-duration: 1ms !important; } }
+/* SignIn: the ready sign-in form. */
+.aio-signin { display: flex; flex-direction: column; gap: .5em; max-inline-size: 22rem; font-family: var(--aio-ui-font); }
+.aio-signin__title { margin: 0 0 .4em; font-size: 1.25rem; color: var(--aio-ui-ink); }
+/* The thin client's connect page. */
+.aio-connect { display: flex; flex-direction: column; gap: .75em; max-inline-size: 36rem; margin: 0 auto; padding: 1.5em 1em; font-family: var(--aio-ui-font); color: var(--aio-ui-ink); }
+.aio-connect h1, .aio-connect h2 { margin: .5em 0 0; }
+.aio-connect ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .35em; }
+.aio-connect ul:empty { display: none; }
+.aio-connect p { margin: 0; }
+.aio-connect > .aio-btn { align-self: flex-start; }
