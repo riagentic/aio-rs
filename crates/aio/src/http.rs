@@ -687,7 +687,10 @@ impl Route {
                 false => crate::route::star(s).map_or(s, |_| "*"),
             })
         }
-        let methods = self.methods.is_empty() || o.methods.is_empty() || self.methods.iter().any(|m| o.allows(m));
+        let methods = self.methods.is_empty()
+            || o.methods.is_empty()
+            || self.methods.iter().any(|m| o.allows(m))
+            || o.methods.iter().any(|m| self.allows(m));
         shape(&self.pattern).eq(shape(&o.pattern)) && methods
     }
 }
@@ -2069,6 +2072,11 @@ mod tests {
         assert!(!noop(&[], "/u/*rest/x").overlaps(&noop(&[], "/u/*rest")), "another shape");
         assert!(!noop(&["GET"], "/u/*").overlaps(&noop(&["POST"], "/u/*rest")), "GET and POST never meet");
         assert!(noop(&[], "/u/*").overlaps(&noop(&["POST"], "/u/*rest")), "no method takes all");
+        assert!(
+            noop(&["GET"], "/u/*").overlaps(&noop(&["HEAD"], "/u/*rest"))
+                && noop(&["HEAD"], "/u/*").overlaps(&noop(&["GET"], "/u/*rest")),
+            "HEAD rides with GET either way"
+        );
     }
 
     #[test]

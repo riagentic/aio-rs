@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- `Route::overlaps` reports a `GET` route and a `HEAD`-only route on the
+  same shape as overlapping in either order, so plugin route collision
+  checks see that both answer `HEAD`.
 - `SignIn` leaves the two-factor code step (its pending token) on errors
   that did not spend it, such as an empty code submission or an unreachable
   server, instead of sending the person back to the password.
