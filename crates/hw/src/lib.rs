@@ -93,7 +93,7 @@ pub fn set_usb_policy(f: fn(u16, u16) -> bool) {
 }
 
 fn usb_allowed(vendor: u16, product: u16) -> bool {
-    USB_POLICY.get().map_or(true, |f| f(vendor, product))
+    USB_POLICY.get().is_none_or(|f| f(vendor, product))
 }
 
 #[cfg(target_os = "android")]

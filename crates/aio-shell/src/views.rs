@@ -228,18 +228,18 @@ pub(crate) mod on_air {
     pub async fn pump(s: aio::ipc::Stream, app: fn() -> View, handshake: bool) -> Result<(), String> {
         let (mut to_page, mut from_page) = crate::wire(s).split();
         let mut pending = None;
-        if handshake {
-            if let Ok(Some(Ok(f))) = tokio::time::timeout(std::time::Duration::from_secs(1), from_page.next()).await {
-                if let Some(rest) = f.strip_prefix(b"\0aio-window:")
-                    && let Ok(v) = aio::serde_json::from_slice::<Value>(rest)
-                {
-                    let id = v["id"].as_u64().unwrap_or(1);
-                    let route = v["route"].as_str().unwrap_or("").to_string();
-                    crate::set_view_window(id);
-                    aio::ui::window::enter(id, route);
-                } else {
-                    pending = Some(f);
-                }
+        if handshake
+            && let Ok(Some(Ok(f))) = tokio::time::timeout(std::time::Duration::from_secs(1), from_page.next()).await
+        {
+            if let Some(rest) = f.strip_prefix(b"\0aio-window:")
+                && let Ok(v) = aio::serde_json::from_slice::<Value>(rest)
+            {
+                let id = v["id"].as_u64().unwrap_or(1);
+                let route = v["route"].as_str().unwrap_or("").to_string();
+                crate::set_view_window(id);
+                aio::ui::window::enter(id, route);
+            } else {
+                pending = Some(f);
             }
         }
         let woke = std::sync::Arc::new(tokio::sync::Notify::new());

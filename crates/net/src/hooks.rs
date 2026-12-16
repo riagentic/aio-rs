@@ -6,12 +6,14 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 static PRIVATE_DIR: OnceLock<fn(&Path) -> io::Result<()>> = OnceLock::new();
+#[allow(clippy::type_complexity)]
 static WRITE_ATOMIC: OnceLock<fn(&Path, &[u8], bool) -> io::Result<()>> = OnceLock::new();
 static RUNTIME: OnceLock<tokio::runtime::Handle> = OnceLock::new();
 
 /// Install the host's private-folder and atomic-write helpers (aio-rs's
 /// `paths::private_dir` and `paths::write_atomic`).
 #[doc(hidden)]
+#[allow(clippy::type_complexity)]
 pub fn set_paths(private_dir: fn(&Path) -> io::Result<()>, write_atomic: fn(&Path, &[u8], bool) -> io::Result<()>) {
     let _ = PRIVATE_DIR.set(private_dir);
     let _ = WRITE_ATOMIC.set(write_atomic);

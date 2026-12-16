@@ -8,6 +8,7 @@ use std::sync::OnceLock;
 pub(crate) type AppInfo = fn() -> io::Result<(String, PathBuf, bool)>;
 static APP: OnceLock<AppInfo> = OnceLock::new();
 static PRIVATE_DIR: OnceLock<fn(&Path) -> io::Result<()>> = OnceLock::new();
+#[allow(clippy::type_complexity)]
 static WRITE_ATOMIC: OnceLock<fn(&Path, &[u8], bool) -> io::Result<()>> = OnceLock::new();
 static RUNTIME: OnceLock<tokio::runtime::Handle> = OnceLock::new();
 
@@ -15,6 +16,7 @@ static RUNTIME: OnceLock<tokio::runtime::Handle> = OnceLock::new();
 /// helpers (aio-rs's `paths::app_dirs_in`, `paths::private_dir` and
 /// `paths::write_atomic`).
 #[doc(hidden)]
+#[allow(clippy::type_complexity)]
 pub fn set_paths(
     app: AppInfo,
     private_dir: fn(&Path) -> io::Result<()>,
