@@ -195,7 +195,10 @@ pub fn Tabs(
         })
     });
     let shown = memo(move || tabs.with(|t| t.iter().find(|t| t.id == active.get()).cloned()));
-    let stop = memo(move || shown.with(|s| s.as_ref().map(|t| t.id.clone())).unwrap_or_else(|| first.get()));
+    let stop = memo(move || {
+        let cur = active.get();
+        if tabs.with(|t| t.iter().any(|t| t.id == cur && !t.disabled)) { cur } else { first.get() }
+    });
     let select = move |id: String| {
         if !controlled {
             inner.set(id.clone());

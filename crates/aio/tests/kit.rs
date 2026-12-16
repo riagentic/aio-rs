@@ -295,6 +295,22 @@ fn a_tab_that_is_gone_falls_back_to_the_first_enabled_one() {
     );
 }
 
+#[test]
+fn a_disabled_controlled_tab_leaves_the_tab_stop_on_an_enabled_one() {
+    let disabled = || {
+        let tabs = vec![
+            Tab::new("a", "Alpha", rsx! {}),
+            Tab::new("b", "Beta", rsx! {}).disabled(),
+            Tab::new("c", "Gamma", rsx! {}),
+        ];
+        styled(rsx! { Tabs { value: "b", tabs } })
+    };
+    let ui = TestUi::new(disabled);
+    assert_eq!(ui.count("[role=tab][tabindex='0']"), 1);
+    assert_eq!(ui.count("[role=tab][tabindex='0'][data-t=a]"), 1, "not the disabled active tab");
+    assert_eq!(ui.count("[role=tab][tabindex='0'][data-t=b]"), 0);
+}
+
 fn crowded() -> View {
     let six = |p: &str| {
         ["Overview", "Memory", "Compute", "Power", "Clocks", "History"]

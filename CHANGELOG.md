@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- `Tabs` keeps its single tab stop on an enabled tab when a controlled
+  `value` names a disabled one, matching `NavList`, instead of putting
+  `tabindex="0"` on a disabled button (no focusable tab at all).
 - A JSON Schema `pattern`'s compiler has a work budget, so nested repeats
   that emit no instructions (`((?:){100000}){100000}`) are refused quickly
   instead of looping billions of times before the size check.
