@@ -732,7 +732,7 @@ aio::held::State::Failed(String)
 aio::held::State::Open(std::sync::Arc<T>)
 aio::held::State::Opening
 aio::held::State::value: fn value(&self) -> Option<&Arc<T>>
-aio::i18n::install: fn install(catalog: &'static super::Catalog)
+aio::i18n::install: fn install(catalog: &'static crate::i18n::Catalog)
 aio::i18n::lang: fn lang() -> String
 aio::i18n::set_lang: fn set_lang(lang: &str)
 aio::i18n::tr: fn tr(key: &str, args: &[(&str, &dyn Display)]) -> String

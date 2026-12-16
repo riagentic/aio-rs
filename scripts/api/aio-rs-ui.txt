@@ -12,6 +12,10 @@ aio_ui::held::State::Failed(String)
 aio_ui::held::State::Open(std::sync::Arc<T>)
 aio_ui::held::State::Opening
 aio_ui::held::State::value: fn value(&self) -> Option<&Arc<T>>
+aio_ui::i18n::install: fn install(catalog: &'static crate::i18n::Catalog)
+aio_ui::i18n::lang: fn lang() -> String
+aio_ui::i18n::set_lang: fn set_lang(lang: &str)
+aio_ui::i18n::tr: fn tr(key: &str, args: &[(&str, &dyn Display)]) -> String
 aio_ui::route::Backs::add: fn add(&mut self, f: impl FnMut() -> bool + 'static) -> u64
 aio_ui::route::Backs::press: fn press(&self) -> bool
 aio_ui::route::Backs::remove: fn remove(&mut self, id: u64)
@@ -225,12 +229,14 @@ macro aio_ui::act!
 macro aio_ui::client!
 macro aio_ui::router!
 macro aio_ui::routes!
+macro aio_ui::tr!
 macro aio_ui::ui::prelude::act!
 macro aio_ui::ui::prelude::use_css!
 macro aio_ui::use_css!
 mod aio_ui
 mod aio_ui::head
 mod aio_ui::held
+mod aio_ui::i18n
 mod aio_ui::route
 mod aio_ui::ui
 mod aio_ui::ui::clock

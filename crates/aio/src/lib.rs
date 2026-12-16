@@ -11,11 +11,18 @@ pub use aio_ui::held;
 pub use aio_ui::shrink;
 #[doc(hidden)]
 pub use aio_ui::shrunk;
+#[cfg(feature = "kit")]
+pub use aio_ui::tr;
 pub use aio_ui::{act, client, router, routes, use_css};
 pub mod head {
     pub use aio_core::head::*;
     #[cfg(feature = "kit")]
     pub use aio_ui::head::use_head;
+}
+pub mod i18n {
+    pub use aio_core::i18n::*;
+    #[cfg(feature = "kit")]
+    pub use aio_ui::i18n::*;
 }
 #[cfg(feature = "kit")]
 pub mod ui {

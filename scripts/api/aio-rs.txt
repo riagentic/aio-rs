@@ -846,7 +846,7 @@ aio::http::Viewer.user: Option<String>
 aio::http::painted: fn painted(page: &str, p: &Paint) -> String
 aio::http::serve_file: async fn serve_file(req: &super::Req, path: impl AsRef<std::path::Path>, content_type: Option<&str>) -> super::Reply
 aio::http::serve_window: async fn serve_window(http: Http, l: crate::ipc::Listener) -> std::io::Result<()>
-aio::i18n::install: fn install(catalog: &'static super::Catalog)
+aio::i18n::install: fn install(catalog: &'static crate::i18n::Catalog)
 aio::i18n::lang: fn lang() -> String
 aio::i18n::set_lang: fn set_lang(lang: &str)
 aio::i18n::tr: fn tr(key: &str, args: &[(&str, &dyn Display)]) -> String

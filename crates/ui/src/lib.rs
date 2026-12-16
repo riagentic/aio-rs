@@ -18,6 +18,8 @@ pub mod __kit_redux;
 pub mod head;
 #[cfg(any(not(target_arch = "wasm32"), feature = "web", feature = "kit"))]
 pub mod held;
+#[cfg(feature = "kit")]
+pub mod i18n;
 pub mod route;
 // Page text made smaller as the app builds (`shrunk!`): tooling, not API.
 #[doc(hidden)]
