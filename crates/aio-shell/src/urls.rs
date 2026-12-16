@@ -20,6 +20,14 @@ impl Web {
     /// `s` if it is an absolute http(s) URL with a host.
     pub(crate) fn parse(s: &str) -> Option<Self> {
         let s = s.trim_matches(|c: char| c <= ' ');
+        // URL parsers remove ASCII tab and newline before parsing.
+        let cleaned: String;
+        let s = if s.bytes().any(|b| matches!(b, b'\t' | b'\n' | b'\r')) {
+            cleaned = s.chars().filter(|c| !matches!(c, '\t' | '\n' | '\r')).collect();
+            cleaned.as_str()
+        } else {
+            s
+        };
         let (scheme, after) = scheme(s)?;
         let scheme = match scheme.as_str() {
             "http" => "http",
@@ -50,7 +58,7 @@ impl Web {
         let default = if scheme == "http" { 80 } else { 443 };
         Some(Self {
             scheme,
-            user: user.to_string(),
+            user: escape(user.as_bytes(), |b| b <= b' ' || b >= 0x7f || b"\"#<>?`{};=@/\\[]^|".contains(&b)),
             host,
             port: port.filter(|&p| p != default),
             rest: rest_escaped(&rest.replace('\\', "/")),
@@ -230,6 +238,11 @@ mod tests {
             ("http://b.example:8080", both("http://b.example:8080/", "http://b.example:8080")),
             ("https://a.example:443/p", both("https://a.example/p", "https://a.example")),
             ("http://u:p@h.example/", both("http://u:p@h.example/", "http://h.example")),
+            ("https://a b@h.example/x", both("https://a%20b@h.example/x", "https://h.example")),
+            ("https://a@b@h.example/", both("https://a%40b@h.example/", "https://h.example")),
+            ("https://a%20b;c=d@h.example/", both("https://a%20b%3Bc%3Dd@h.example/", "https://h.example")),
+            ("https://a\tb\n@h.example/", both("https://ab@h.example/", "https://h.example")),
+            ("https://bücher@h.example/", both("https://b%C3%BCcher@h.example/", "https://h.example")),
             ("https://[::1]:9/x", both("https://[::1]:9/x", "https://[::1]:9")),
             ("https://h/a\\b?q=\"x\"#f g", both("https://h/a/b?q=%22x%22#f%20g", "https://h")),
             (

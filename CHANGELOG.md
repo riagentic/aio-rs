@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- Web links the shell opens escape characters in userinfo (`https://a b@h/`,
+  `https://a@b@h/`, non-ASCII names) and strip ASCII tab and newline as URL
+  parsers do, instead of emitting raw spaces, controls or an extra `@`.
 - Windows reserved device names with an extension (`CON.txt`, `NUL.tar.gz`,
   `COM1.log`) are treated as missing files (404) like bare ones, instead of
   failing their stat and answering 500.
