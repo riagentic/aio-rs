@@ -301,12 +301,17 @@ async fn an_island_mounts_updates_emits_and_unmounts_in_the_real_page() {
     until("window.__tip.on === 3 && window.__tip.off === 2").await;
     // New props are a message to the mounted script: no script runs per
     // change. Counted once the other islands' scripts have run or failed.
+    // The dev page audit's own scripts (its idle tick and overlay updates)
+    // are timed by the audit, not by an island change.
     while !["no canvas", "failed to load"].iter().all(|w| said.lock().unwrap().iter().any(|l| l.contains(w))) {
         until("true").await;
     }
     until("window.__boundary && window.__aioRunning === 0").await;
-    until("(window.__runs = 0, window.__run = window.__aioRun, window.__aioRun = (c) => (__runs++, __run(c)), true)")
-        .await;
+    until(
+        "(window.__runs = 0, window.__run = window.__aioRun, window.__aioRun = (c) => \
+         (!(c.includes('window.__aioAudit') || c.includes('window.__aioDiag')) && __runs++, __run(c)), true)",
+    )
+    .await;
     until("document.getElementById('react').click() || true").await;
     until(&format!("{} === 'n=12' && window.__tip.on === 4 && window.__tip.off === 3", text("counter"))).await;
     until(&format!("{probe} === '{{\"n\":12}}' && window.__runs === 0")).await;

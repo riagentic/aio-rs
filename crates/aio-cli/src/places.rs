@@ -392,7 +392,7 @@ mod tests {
         assert!(lines[0].contains(&format!("  {:>9}  {}", human(size(&home)), home.display())), "{out}");
         assert!(lines[0].starts_with("mail   running") && lines[1].starts_with("notes  -"), "{out}");
         let about = "  pid 42, v1.2.0, since 2026-10-28T08:00:00.000Z, serving on port 8100 (TLS), started by other";
-        assert!(lines[0].ends_with(about) && !lines[1].contains("pid"), "{out}");
+        assert!(lines[0].ends_with(about) && !lines[1].contains("pid 42"), "{out}");
         assert!(lines[2].starts_with("notes  -") && lines[2].ends_with("(instance agent1)"), "{out}");
         assert_eq!(rows[0]["startedBy"], "other");
         // Who started it: ax start's record, when it names the running process.

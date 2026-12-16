@@ -1,5 +1,4 @@
 use aio::prelude::*;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 #[cell(persist)]
@@ -453,9 +452,7 @@ impl Src {
     /// An effect whose call runs off the runtime's threads (its reaction blocks).
     pub fn go(&mut self, cx: &Cx) {
         cx.run(Effect::new("go", |h: Handle<Src>| async move {
-            while !GO.load(Ordering::SeqCst) {
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
+            GO.notified().await;
             _ = tokio::task::spawn_blocking(move || h.hit()).await;
         }));
     }
@@ -477,8 +474,8 @@ impl Watcher {
     }
 }
 
-/// `Src::go`'s effect calls once this is set.
-static GO: AtomicBool = AtomicBool::new(false);
+/// `Src::go`'s effect calls once this is notified.
+static GO: tokio::sync::Notify = tokio::sync::Notify::const_new();
 
 #[test]
 fn shutdown_while_an_effects_call_reacts_takes_the_turn_before_the_store() {
@@ -498,16 +495,19 @@ fn shutdown_while_an_effects_call_reacts_takes_the_turn_before_the_store() {
     });
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+        // The effect runs on aio's background runtime (off `rt`), so the
+        // abort takes it while `shutdown` waits for the call's turn.
+        h.go().unwrap();
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().start_paused(true).build().unwrap();
         let d = rt.block_on(async {
-            h.go().unwrap();
             // Shutdown's first steps (calls refused, the held run saved)
             // done before the effect calls: they take the turn too.
-            let mut cut = std::pin::pin!(h.shutdown(Duration::from_millis(200)));
+            let mut cut = std::pin::pin!(h.shutdown(Duration::from_secs(5)));
             assert!(tokio::time::timeout(Duration::ZERO, &mut cut).await.is_err());
-            GO.store(true, Ordering::SeqCst);
+            GO.notify_one();
             // Its deadline is only looked at once it runs on: in the reaction.
             tokio::task::spawn_blocking(move || reacts.recv()).await.unwrap().unwrap();
+            tokio::time::advance(Duration::from_secs(5)).await;
             cut.await
         });
         // The store's state, as shutdown snapshotted it (the call's new
