@@ -1,3 +1,70 @@
+aio_auth::auth::Auth::changes: fn changes(&self) -> tokio::sync::watch::Receiver<u64>
+aio_auth::auth::Auth::create: fn create(&self, id: &str, password: &str, role: Option<&str>) -> Result<User>
+aio_auth::auth::Auth::create_external: fn create_external(&self, id: &str, role: &str, email: Option<&str>) -> Result<User>
+aio_auth::auth::Auth::end_all: fn end_all(&self, id: &str) -> Result<usize>
+aio_auth::auth::Auth::issue: fn issue(&self, user: &str, role: &str) -> Result<String>
+aio_auth::auth::Auth::login: fn login(&self, id: &str, password: &str) -> Result<Login>
+aio_auth::auth::Auth::login_totp: fn login_totp(&self, pending: &str, code: &str) -> Result<(String, User)>
+aio_auth::auth::Auth::mark_verified: fn mark_verified(&self, id: &str) -> Result<bool>
+aio_auth::auth::Auth::memory: fn memory(policy: Policy) -> Result<Self>
+aio_auth::auth::Auth::open: fn open(path: impl AsRef<Path>, policy: Policy) -> Result<Self>
+aio_auth::auth::Auth::policy: fn policy(&self) -> &Policy
+aio_auth::auth::Auth::refresh: fn refresh(&self, token: &str) -> Result<bool>
+aio_auth::auth::Auth::remove: fn remove(&self, id: &str) -> Result<bool>
+aio_auth::auth::Auth::revoke: fn revoke(&self, token: &str) -> Result<bool>
+aio_auth::auth::Auth::revoke_user: fn revoke_user(&self, user: &str) -> Result<usize>
+aio_auth::auth::Auth::session: fn session(&self, token: &str) -> Result<Option<Session>>
+aio_auth::auth::Auth::sessions: fn sessions(&self) -> Result<usize>
+aio_auth::auth::Auth::set_email: fn set_email(&self, id: &str, email: &str) -> Result<bool>
+aio_auth::auth::Auth::set_password: fn set_password(&self, id: &str, password: &str) -> Result<bool>
+aio_auth::auth::Auth::set_role: fn set_role(&self, id: &str, role: &str) -> Result<bool>
+aio_auth::auth::Auth::totp_enable: fn totp_enable(&self, id: &str, code: &str) -> Result<()>
+aio_auth::auth::Auth::totp_off: fn totp_off(&self, id: &str) -> Result<bool>
+aio_auth::auth::Auth::totp_recovery: fn totp_recovery(&self, id: &str) -> Result<Vec<String>>
+aio_auth::auth::Auth::totp_setup: fn totp_setup(&self, id: &str) -> Result<String>
+aio_auth::auth::Auth::unlock: fn unlock(&self, id: &str) -> Result<bool>
+aio_auth::auth::Auth::user: fn user(&self, id: &str) -> Result<Option<User>>
+aio_auth::auth::Auth::users: fn users(&self) -> Result<Vec<User>>
+aio_auth::auth::Auth::verify: fn verify(&self, id: &str, password: &str) -> Result<User>
+aio_auth::auth::Known.extra: serde_json::Map<String, serde_json::Value>
+aio_auth::auth::Known.role: String
+aio_auth::auth::Known.user: String
+aio_auth::auth::Login::Signed { token: String, user: User }
+aio_auth::auth::Login::Totp { pending: String }
+aio_auth::auth::Mail.subject: String
+aio_auth::auth::Mail.text: String
+aio_auth::auth::Mail.to: String
+aio_auth::auth::Refusal::InvalidCode
+aio_auth::auth::Refusal::InvalidCredentials
+aio_auth::auth::Refusal::InvalidId
+aio_auth::auth::Refusal::Locked
+aio_auth::auth::Refusal::PasswordTooShort
+aio_auth::auth::Refusal::PendingExpired
+aio_auth::auth::Refusal::ReservedId
+aio_auth::auth::Refusal::SetupFirst
+aio_auth::auth::Refusal::Storage(String)
+aio_auth::auth::Refusal::TotpOn
+aio_auth::auth::Refusal::UserExists
+aio_auth::auth::Refusal::code: fn code(&self) -> &str
+aio_auth::auth::Session.expires_at: i64
+aio_auth::auth::Session.extra: serde_json::Map<String, serde_json::Value>
+aio_auth::auth::Session.role: String
+aio_auth::auth::Session.user: String
+aio_auth::auth::User.created_at: i64
+aio_auth::auth::User.email: Option<String>
+aio_auth::auth::User.id: String
+aio_auth::auth::User.role: String
+aio_auth::auth::User.totp: bool
+aio_auth::auth::User.verified: bool
+aio_auth::auth::Users::map: fn map(tokens: impl IntoIterator<Item = (String, (String, String))>) -> Self
+aio_auth::auth::Users::resolve: fn resolve(f: impl Fn(&str) -> Option<(String, String)> + Send + Sync + 'static) -> Self
+aio_auth::auth::Users::resolve_with: fn resolve_with<F, Fut>(f: F) -> Self where F: Fn(String) -> Fut + Send + Sync + 'static, Fut: Future<Output = Option<Known>> + Send + 'static
+aio_auth::auth::Users::sessions: fn sessions(auth: Arc<Auth>, then: Option<Users>) -> Self
+aio_auth::auth::Users::who: fn who(&self, token: &str) -> Option<Session>
+aio_auth::auth::generated_password: fn generated_password() -> String
+aio_auth::auth::normalize: fn normalize(id: &str) -> String
+aio_auth::auth::policy_refusal: fn policy_refusal(id: &str, password: &str) -> Option<Refusal>
+aio_auth::auth::serving: fn serving() -> Option<std::sync::Arc<Auth>>
 aio_auth::budget::Budgets.fails: Meter
 aio_auth::budget::Budgets.mails: Meter
 aio_auth::budget::Budgets.signups: Meter
@@ -18,6 +85,15 @@ aio_auth::totp::code: fn code(secret: &[u8], step: i64) -> String
 aio_auth::totp::secret: fn secret() -> String
 aio_auth::totp::unbase32: fn unbase32(s: &str) -> Option<Vec<u8>>
 aio_auth::totp::uri: fn uri(secret: &str, account: &str, issuer: &str) -> String
+const aio_auth::auth::EXTERNAL_PREFIX: &str
+const aio_auth::auth::LOCK_AFTER: i64
+const aio_auth::auth::LOCK_MS: i64
+const aio_auth::auth::RECOVERY_CODES: usize
+const aio_auth::auth::RESET_MS: i64
+const aio_auth::auth::TOTP_PENDING_MS: i64
+const aio_auth::auth::USERS_RECHECK: std::time::Duration
+const aio_auth::auth::USERS_WAIT: std::time::Duration
+const aio_auth::auth::VERIFY_MS: i64
 const aio_auth::budget::FAILS: (usize, i64)
 const aio_auth::budget::GUESSES: (usize, i64)
 const aio_auth::budget::MAILS: (usize, i64)
@@ -25,13 +101,59 @@ const aio_auth::budget::SIGNUPS: (usize, i64)
 const aio_auth::budget::WORK: (usize, i64)
 const aio_auth::password::ITERATIONS: u32
 const aio_auth::totp::STEP_MS: i64
+enum aio_auth::auth::Login
+enum aio_auth::auth::Refusal
+impl Clone for Known
+impl Clone for Login
+impl Clone for Mail
+impl Clone for Refusal
+impl Clone for Session
+impl Clone for User
+impl Clone for Users
+impl Debug for Known
+impl Debug for Login
+impl Debug for Mail
+impl Debug for Refusal
+impl Debug for Session
+impl Debug for User
 impl Default for Budgets
 impl Default for Guesses
+impl Default for Known
 impl Default for Meter
+impl Display for Refusal
+impl Eq for Known
+impl Eq for Login
+impl Eq for Mail
+impl Eq for Refusal
+impl Eq for Session
+impl Eq for User
+impl Error for Refusal
+impl PartialEq for Known
+impl PartialEq for Login
+impl PartialEq for Mail
+impl PartialEq for Refusal
+impl PartialEq for Session
+impl PartialEq for User
+impl Serialize for Session
+impl Serialize for User
+impl StructuralPartialEq for Known
+impl StructuralPartialEq for Login
+impl StructuralPartialEq for Mail
+impl StructuralPartialEq for Refusal
+impl StructuralPartialEq for Session
+impl StructuralPartialEq for User
 mod aio_auth
+mod aio_auth::auth
 mod aio_auth::budget
 mod aio_auth::password
 mod aio_auth::totp
+struct aio_auth::auth::Auth
+struct aio_auth::auth::Known
+struct aio_auth::auth::Mail
+struct aio_auth::auth::Session
+struct aio_auth::auth::User
+struct aio_auth::auth::Users
 struct aio_auth::budget::Budgets
 struct aio_auth::budget::Guesses
 struct aio_auth::budget::Meter
+type aio_auth::auth::Result<T, E> = std::result::Result<T, E>

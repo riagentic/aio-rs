@@ -629,4 +629,19 @@ mod tests {
         assert_eq!(s, 200);
         assert!(rx.recv_timeout(std::time::Duration::from_millis(200)).is_err(), "ann's per-account budget is spent");
     }
+
+    #[test]
+    fn a_bearer_header_accepts_any_case_and_spacing() {
+        let headers = |v: &str| -> axum::http::HeaderMap {
+            let mut h = axum::http::HeaderMap::new();
+            h.insert("authorization", v.parse().unwrap());
+            h
+        };
+        for ok in ["Bearer tok", "bearer tok", "BEARER tok", "Bearer\ttok", "  bearer  tok  "] {
+            assert_eq!(bearer(&headers(ok)).as_deref(), Some("tok"), "{ok:?}");
+        }
+        for bad in ["Bearer", "Bearer ", "bearer\t", "Basic tok", "Bearerx tok", ""] {
+            assert_eq!(bearer(&headers(bad)), None, "{bad:?}");
+        }
+    }
 }

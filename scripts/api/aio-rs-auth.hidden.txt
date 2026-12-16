@@ -1,2 +1,17 @@
+aio_auth::auth::Auth::consume: fn consume(&self, kind: &str, token: &str) -> Result<Option<String>>
+aio_auth::auth::Auth::consume_with: fn consume_with(&self, kind: &str, token: &str) -> Result<Option<(String, Option<String>)>>
+aio_auth::auth::Auth::mark_verified_at: fn mark_verified_at(&self, id: &str, mailed: Option<&str>) -> Result<bool>
+aio_auth::auth::Auth::one_shot: fn one_shot(&self, kind: &str, subject: &str, ttl_ms: i64) -> Result<String>
+aio_auth::auth::Auth::one_shot_with: fn one_shot_with(&self, kind: &str, subject: &str, ttl_ms: i64, payload: Option<&str>) -> Result<String>
+aio_auth::auth::Auth::signed_in: fn signed_in(&self, user: User) -> Result<Login>
+aio_auth::auth::Auth::sliding: fn sliding(&self, token: &str) -> Result<Option<(Session, bool)>>
+aio_auth::auth::Auth::sso_code: fn sso_code(&self, user: &str, claim: &str) -> Result<String>
+aio_auth::auth::Auth::sso_redeem: fn sso_redeem(&self, code: &str, verifier: &str) -> Result<Option<User>>
+aio_auth::auth::Users::changes: fn changes(&self) -> Option<tokio::sync::watch::Receiver<u64>>
+aio_auth::auth::hashed: fn hashed(token: &str) -> String
+aio_auth::auth::serve: fn serve(auth: &std::sync::Arc<Auth>)
+aio_auth::auth::set_runtime: fn set_runtime(rt: fn() -> &'static tokio::runtime::Runtime)
+aio_auth::hex: fn hex(b: &[u8]) -> String
 aio_auth::password::decoy: fn decoy() -> String
+aio_auth::random: fn random<const N: usize>() -> [u8; N]
 aio_auth::totp::same: fn same(a: &[u8], b: &[u8]) -> bool

@@ -2478,6 +2478,34 @@ pub fn parse_span(s: &str) -> Result<Duration, String> {
     })
 }
 
+/// A key a guesser finds at network speed: under 16 characters, or under
+/// 80 bits by the alphabet its characters imply (an upper bound: a word
+/// scores as random, so one called weak is weak). Pure.
+pub fn weak_token(t: &str) -> bool {
+    let n = t.chars().count() as f64;
+    let hex = t.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+        || t.chars().all(|c| c.is_ascii_digit() || ('A'..='F').contains(&c));
+    let has = |f: fn(&char) -> bool| t.chars().any(|c| f(&c));
+    let alphabet = [
+        (has(char::is_ascii_lowercase), 26.0),
+        (has(char::is_ascii_uppercase), 26.0),
+        (has(char::is_ascii_digit), 10.0),
+        (has(|c| !c.is_ascii_alphanumeric()), 33.0),
+    ]
+    .iter()
+    .filter(|(on, _)| *on)
+    .map(|(_, k)| k)
+    .sum::<f64>();
+    let bits = if hex {
+        n * 4.0
+    } else if alphabet > 0.0 {
+        n * f64::log2(alphabet)
+    } else {
+        0.0
+    };
+    n < 16.0 || bits < 80.0
+}
+
 /// A span as `aio.toml` spells it: the largest unit it is a whole number of.
 pub fn span_text(d: Duration) -> String {
     let ms = d.as_millis();

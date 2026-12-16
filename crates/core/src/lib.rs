@@ -1244,6 +1244,7 @@ pub fn rt() -> &'static tokio::runtime::Runtime {
     aio_hw::set_runtime(rt.handle().clone());
     #[cfg(feature = "tls")]
     aio_net::set_runtime(rt.handle().clone());
+    aio_auth::auth::set_runtime(crate::rt);
     rt
 }
 

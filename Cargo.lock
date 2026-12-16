@@ -79,7 +79,14 @@ dependencies = [
 name = "aio-rs-auth"
 version = "0.7.2"
 dependencies = [
+ "aio-rs-config",
  "ring",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "unicode-normalization",
 ]
 
 [[package]]

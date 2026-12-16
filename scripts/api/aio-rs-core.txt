@@ -294,73 +294,6 @@ aio::Ver(_)
 aio::Ver::of: fn of(state: &Arc<T>) -> Self
 aio::Watching(_)
 aio::apply_event: fn apply_event<T: Cell>(st: &T, ev: &Event) -> crate::Result<T, String>
-aio::auth::Auth::changes: fn changes(&self) -> tokio::sync::watch::Receiver<u64>
-aio::auth::Auth::create: fn create(&self, id: &str, password: &str, role: Option<&str>) -> Result<User>
-aio::auth::Auth::create_external: fn create_external(&self, id: &str, role: &str, email: Option<&str>) -> Result<User>
-aio::auth::Auth::end_all: fn end_all(&self, id: &str) -> Result<usize>
-aio::auth::Auth::issue: fn issue(&self, user: &str, role: &str) -> Result<String>
-aio::auth::Auth::login: fn login(&self, id: &str, password: &str) -> Result<Login>
-aio::auth::Auth::login_totp: fn login_totp(&self, pending: &str, code: &str) -> Result<(String, User)>
-aio::auth::Auth::mark_verified: fn mark_verified(&self, id: &str) -> Result<bool>
-aio::auth::Auth::memory: fn memory(policy: Policy) -> Result<Self>
-aio::auth::Auth::open: fn open(path: impl AsRef<Path>, policy: Policy) -> Result<Self>
-aio::auth::Auth::policy: fn policy(&self) -> &Policy
-aio::auth::Auth::refresh: fn refresh(&self, token: &str) -> Result<bool>
-aio::auth::Auth::remove: fn remove(&self, id: &str) -> Result<bool>
-aio::auth::Auth::revoke: fn revoke(&self, token: &str) -> Result<bool>
-aio::auth::Auth::revoke_user: fn revoke_user(&self, user: &str) -> Result<usize>
-aio::auth::Auth::session: fn session(&self, token: &str) -> Result<Option<Session>>
-aio::auth::Auth::sessions: fn sessions(&self) -> Result<usize>
-aio::auth::Auth::set_email: fn set_email(&self, id: &str, email: &str) -> Result<bool>
-aio::auth::Auth::set_password: fn set_password(&self, id: &str, password: &str) -> Result<bool>
-aio::auth::Auth::set_role: fn set_role(&self, id: &str, role: &str) -> Result<bool>
-aio::auth::Auth::totp_enable: fn totp_enable(&self, id: &str, code: &str) -> Result<()>
-aio::auth::Auth::totp_off: fn totp_off(&self, id: &str) -> Result<bool>
-aio::auth::Auth::totp_recovery: fn totp_recovery(&self, id: &str) -> Result<Vec<String>>
-aio::auth::Auth::totp_setup: fn totp_setup(&self, id: &str) -> Result<String>
-aio::auth::Auth::unlock: fn unlock(&self, id: &str) -> Result<bool>
-aio::auth::Auth::user: fn user(&self, id: &str) -> Result<Option<User>>
-aio::auth::Auth::users: fn users(&self) -> Result<Vec<User>>
-aio::auth::Auth::verify: fn verify(&self, id: &str, password: &str) -> Result<User>
-aio::auth::Known.extra: serde_json::Map<String, serde_json::Value>
-aio::auth::Known.role: String
-aio::auth::Known.user: String
-aio::auth::Login::Signed { token: String, user: User }
-aio::auth::Login::Totp { pending: String }
-aio::auth::Mail.subject: String
-aio::auth::Mail.text: String
-aio::auth::Mail.to: String
-aio::auth::Refusal::InvalidCode
-aio::auth::Refusal::InvalidCredentials
-aio::auth::Refusal::InvalidId
-aio::auth::Refusal::Locked
-aio::auth::Refusal::PasswordTooShort
-aio::auth::Refusal::PendingExpired
-aio::auth::Refusal::ReservedId
-aio::auth::Refusal::SetupFirst
-aio::auth::Refusal::Storage(String)
-aio::auth::Refusal::TotpOn
-aio::auth::Refusal::UserExists
-aio::auth::Refusal::code: fn code(&self) -> &str
-aio::auth::Session.expires_at: i64
-aio::auth::Session.extra: serde_json::Map<String, serde_json::Value>
-aio::auth::Session.role: String
-aio::auth::Session.user: String
-aio::auth::User.created_at: i64
-aio::auth::User.email: Option<String>
-aio::auth::User.id: String
-aio::auth::User.role: String
-aio::auth::User.totp: bool
-aio::auth::User.verified: bool
-aio::auth::Users::map: fn map(tokens: impl IntoIterator<Item = (String, (String, String))>) -> Self
-aio::auth::Users::resolve: fn resolve(f: impl Fn(&str) -> Option<(String, String)> + Send + Sync + 'static) -> Self
-aio::auth::Users::resolve_with: fn resolve_with<F, Fut>(f: F) -> Self where F: Fn(String) -> Fut + Send + Sync + 'static, Fut: Future<Output = Option<Known>> + Send + 'static
-aio::auth::Users::sessions: fn sessions(auth: Arc<Auth>, then: Option<Users>) -> Self
-aio::auth::Users::who: fn who(&self, token: &str) -> Option<Session>
-aio::auth::generated_password: fn generated_password() -> String
-aio::auth::normalize: fn normalize(id: &str) -> String
-aio::auth::policy_refusal: fn policy_refusal(id: &str, password: &str) -> Option<Refusal>
-aio::auth::serving: fn serving() -> Option<std::sync::Arc<Auth>>
 aio::backup::app_of: fn app_of(file: &std::path::Path) -> io::Result<String>
 aio::backup::backup: fn backup(id: &str, store: &std::path::Path, to: &std::path::Path) -> io::Result<()>
 aio::backup::backup_all: fn backup_all(id: &str, store: &std::path::Path, to: &std::path::Path) -> io::Result<()>
@@ -592,7 +525,6 @@ aio::config::open_says: fn open_says(id: &str) -> String
 aio::config::share_says: fn share_says(l: &Listen, lan: Option<std::net::Ipv4Addr>, gate: Gate, key_file: &std::path::Path, pairing: bool) -> Vec<String>
 aio::config::token: fn token(data: &std::path::Path) -> std::io::Result<String>
 aio::config::token_if_any: fn token_if_any(data: &std::path::Path) -> std::io::Result<Option<String>>
-aio::config::weak_token: fn weak_token(t: &str) -> bool
 aio::confirmed: fn confirmed<T: crate::Typed, D: crate::Door<T>, R: DeserializeOwned>(door: &D, f: impl FnOnce(<T as >::Calls) -> crate::Result<R>) -> crate::Result<Answer<R>>
 aio::connect::Near.addr: String
 aio::connect::Near.auth: bool
@@ -2475,15 +2407,6 @@ const aio::RETRY_AFTER_MS: u64
 const aio::TIMELINE_STEPS: usize
 const aio::TX: &str
 const aio::VERSION: &str
-const aio::auth::EXTERNAL_PREFIX: &str
-const aio::auth::LOCK_AFTER: i64
-const aio::auth::LOCK_MS: i64
-const aio::auth::RECOVERY_CODES: usize
-const aio::auth::RESET_MS: i64
-const aio::auth::TOTP_PENDING_MS: i64
-const aio::auth::USERS_RECHECK: std::time::Duration
-const aio::auth::USERS_WAIT: std::time::Duration
-const aio::auth::VERIFY_MS: i64
 const aio::big::SLOW_COMPARE: std::time::Duration
 const aio::blobs::URL_PREFIX: &str
 const aio::budgets::STATE_ERROR: u64
@@ -2556,8 +2479,6 @@ enum aio::Plan
 enum aio::Source<T: Cell>
 enum aio::TimeAsk
 enum aio::Travel
-enum aio::auth::Login
-enum aio::auth::Refusal
 enum aio::cassette::Mode
 enum aio::cli::Kind
 enum aio::cli::Stop
@@ -2693,16 +2614,13 @@ impl Clone for Island
 impl Clone for IslandPort
 impl Clone for JsCell
 impl Clone for Kind
-impl Clone for Known
 impl Clone for Layer
 impl Clone for Layout
 impl Clone for Link
 impl Clone for Listen
 impl Clone for Load
 impl Clone for Loc
-impl Clone for Login
 impl Clone for Loop
-impl Clone for Mail
 impl Clone for Manifest
 impl Clone for Mark
 impl Clone for MarkdownProps
@@ -2753,7 +2671,6 @@ impl Clone for Reading
 impl Clone for Ready
 impl Clone for Recovered
 impl Clone for RefLine
-impl Clone for Refusal
 impl Clone for Rejected
 impl Clone for Release
 impl Clone for Render
@@ -2772,7 +2689,6 @@ impl Clone for Select
 impl Clone for SelectProps
 impl Clone for Series
 impl Clone for Server
-impl Clone for Session
 impl Clone for Severity
 impl Clone for Size
 impl Clone for SkeletonProps
@@ -2811,8 +2727,6 @@ impl Clone for Trend
 impl Clone for Trigger
 impl Clone for UiStylesProps
 impl Clone for Unit
-impl Clone for User
-impl Clone for Users
 impl Clone for Variant
 impl Clone for Weather
 impl Clone for Where
@@ -2927,15 +2841,12 @@ impl Debug for Inputs
 impl Debug for Island
 impl Debug for IslandPort
 impl Debug for Kind
-impl Debug for Known
 impl Debug for Layer
 impl Debug for Layout
 impl Debug for Link
 impl Debug for Listen
 impl Debug for Loc
-impl Debug for Login
 impl Debug for Loop
-impl Debug for Mail
 impl Debug for Manifest
 impl Debug for Mark
 impl Debug for Memory
@@ -2978,7 +2889,6 @@ impl Debug for Reading
 impl Debug for Ready
 impl Debug for Recovered
 impl Debug for RefLine
-impl Debug for Refusal
 impl Debug for Rejected
 impl Debug for Release
 impl Debug for Render
@@ -2996,7 +2906,6 @@ impl Debug for Scale
 impl Debug for Select
 impl Debug for Series
 impl Debug for Server
-impl Debug for Session
 impl Debug for Severity
 impl Debug for Size
 impl Debug for Slice
@@ -3025,7 +2934,6 @@ impl Debug for Trend
 impl Debug for Trigger
 impl Debug for Unit
 impl Debug for UpdateError
-impl Debug for User
 impl Debug for Variant
 impl Debug for Weather
 impl Debug for Where
@@ -3056,7 +2964,6 @@ impl Default for Heads
 impl Default for HostKey
 impl Default for Inputs
 impl Default for IslandPort
-impl Default for Known
 impl Default for Loc
 impl Default for Mark
 impl Default for Merged
@@ -3097,7 +3004,6 @@ impl Default for ZoomView
 impl Display for Error
 impl Display for EvalError
 impl Display for Loc
-impl Display for Refusal
 impl Display for Rejected
 impl Display for UpdateError
 impl Drop for Child
@@ -3139,12 +3045,9 @@ impl Eq for Info
 impl Eq for Inputs
 impl Eq for Island
 impl Eq for Kind
-impl Eq for Known
 impl Eq for Link
 impl Eq for Listen
 impl Eq for Loc
-impl Eq for Login
-impl Eq for Mail
 impl Eq for Manifest
 impl Eq for Mark
 impl Eq for Memory
@@ -3171,7 +3074,6 @@ impl Eq for ProgressOf
 impl Eq for QrState
 impl Eq for Reading
 impl Eq for Ready
-impl Eq for Refusal
 impl Eq for Rejected
 impl Eq for Release
 impl Eq for Request
@@ -3180,7 +3082,6 @@ impl Eq for Row
 impl Eq for Saved
 impl Eq for Scale
 impl Eq for Server
-impl Eq for Session
 impl Eq for Severity
 impl Eq for Size
 impl Eq for Status
@@ -3196,12 +3097,10 @@ impl Eq for Transaction
 impl Eq for Travel
 impl Eq for Trend
 impl Eq for Unit
-impl Eq for User
 impl Eq for Variant
 impl Eq for Weather
 impl Error for Error
 impl Error for EvalError
-impl Error for Refusal
 impl Error for Rejected
 impl Error for UpdateError
 impl From<&str> for ChordSpec
@@ -3271,15 +3170,12 @@ impl PartialEq for Inputs
 impl PartialEq for Island
 impl PartialEq for IslandPort
 impl PartialEq for Kind
-impl PartialEq for Known
 impl PartialEq for Layer
 impl PartialEq for Link
 impl PartialEq for Listen
 impl PartialEq for Load
 impl PartialEq for Loc
-impl PartialEq for Login
 impl PartialEq for Loop
-impl PartialEq for Mail
 impl PartialEq for Manifest
 impl PartialEq for Mark
 impl PartialEq for Memory
@@ -3319,7 +3215,6 @@ impl PartialEq for Reading
 impl PartialEq for Ready
 impl PartialEq for Recovered
 impl PartialEq for RefLine
-impl PartialEq for Refusal
 impl PartialEq for Rejected
 impl PartialEq for Release
 impl PartialEq for Render
@@ -3335,7 +3230,6 @@ impl PartialEq for Scale
 impl PartialEq for Select
 impl PartialEq for Series
 impl PartialEq for Server
-impl PartialEq for Session
 impl PartialEq for Severity
 impl PartialEq for Size
 impl PartialEq for Snapshot
@@ -3361,7 +3255,6 @@ impl PartialEq for Travel
 impl PartialEq for Trend
 impl PartialEq for Trigger
 impl PartialEq for Unit
-impl PartialEq for User
 impl PartialEq for Variant
 impl PartialEq for Weather
 impl PartialEq for Where
@@ -3426,11 +3319,9 @@ impl Serialize for Release
 impl Serialize for Roster
 impl Serialize for Saved
 impl Serialize for Server
-impl Serialize for Session
 impl Serialize for Status
 impl Serialize for Tell
 impl Serialize for Unit
-impl Serialize for User
 impl StructuralPartialEq for About
 impl StructuralPartialEq for Align
 impl StructuralPartialEq for Answered
@@ -3487,14 +3378,11 @@ impl StructuralPartialEq for Inline
 impl StructuralPartialEq for Inputs
 impl StructuralPartialEq for Island
 impl StructuralPartialEq for Kind
-impl StructuralPartialEq for Known
 impl StructuralPartialEq for Layer
 impl StructuralPartialEq for Link
 impl StructuralPartialEq for Listen
 impl StructuralPartialEq for Loc
-impl StructuralPartialEq for Login
 impl StructuralPartialEq for Loop
-impl StructuralPartialEq for Mail
 impl StructuralPartialEq for Manifest
 impl StructuralPartialEq for Mark
 impl StructuralPartialEq for Memory
@@ -3533,7 +3421,6 @@ impl StructuralPartialEq for Reading
 impl StructuralPartialEq for Ready
 impl StructuralPartialEq for Recovered
 impl StructuralPartialEq for RefLine
-impl StructuralPartialEq for Refusal
 impl StructuralPartialEq for Rejected
 impl StructuralPartialEq for Release
 impl StructuralPartialEq for Render
@@ -3549,7 +3436,6 @@ impl StructuralPartialEq for Scale
 impl StructuralPartialEq for Select
 impl StructuralPartialEq for Series
 impl StructuralPartialEq for Server
-impl StructuralPartialEq for Session
 impl StructuralPartialEq for Severity
 impl StructuralPartialEq for Size
 impl StructuralPartialEq for Snapshot
@@ -3575,7 +3461,6 @@ impl StructuralPartialEq for Travel
 impl StructuralPartialEq for Trend
 impl StructuralPartialEq for Trigger
 impl StructuralPartialEq for Unit
-impl StructuralPartialEq for User
 impl StructuralPartialEq for Variant
 impl StructuralPartialEq for Weather
 impl StructuralPartialEq for Where
@@ -3803,12 +3688,6 @@ struct aio::Timeline
 struct aio::Transaction
 struct aio::Ver<T>
 struct aio::Watching
-struct aio::auth::Auth
-struct aio::auth::Known
-struct aio::auth::Mail
-struct aio::auth::Session
-struct aio::auth::User
-struct aio::auth::Users
 struct aio::big::Big<T>
 struct aio::blobs::Blob
 struct aio::blobs::Blobs
@@ -4019,7 +3898,6 @@ trait aio::update::Runtime: Send + Sync + 'static
 trait aio::web::storage::Kv
 type aio::Result<T, E> = std::result::Result<T, E>
 type aio::Steps = [(u64, Option<u64>)]
-type aio::auth::Result<T, E> = std::result::Result<T, E>
 type aio::compat::data::Bound = (&'static str, &'static str, Option<&'static str>, Option<crate::columns::Columns>)
 type aio::db::Tables = std::collections::BTreeSet<String>
 type aio::head::Tag = Vec<(String, String)>
@@ -4037,11 +3915,33 @@ type aio::ui::Sheet = (&'static str, &'static str)
 type aio::ui::Sym = &'static str
 type aio::ui::window::Later<T> = std::pin::Pin<Box<dyn Future<Output = io::Result<T>>>>
 use aio::Uuid = uuid::Uuid
+use aio::auth::Auth = aio_auth::auth::Auth
+use aio::auth::EXTERNAL_PREFIX = aio_auth::auth::EXTERNAL_PREFIX
+use aio::auth::Known = aio_auth::auth::Known
+use aio::auth::LOCK_AFTER = aio_auth::auth::LOCK_AFTER
+use aio::auth::LOCK_MS = aio_auth::auth::LOCK_MS
+use aio::auth::Login = aio_auth::auth::Login
 use aio::auth::MAX_TTL_MS = aio_config::auth::MAX_TTL_MS
+use aio::auth::Mail = aio_auth::auth::Mail
 use aio::auth::Policy = aio_config::auth::Policy
+use aio::auth::RECOVERY_CODES = aio_auth::auth::RECOVERY_CODES
+use aio::auth::RESET_MS = aio_auth::auth::RESET_MS
+use aio::auth::Refusal = aio_auth::auth::Refusal
+use aio::auth::Result = aio_auth::auth::Result
+use aio::auth::Session = aio_auth::auth::Session
+use aio::auth::TOTP_PENDING_MS = aio_auth::auth::TOTP_PENDING_MS
+use aio::auth::USERS_RECHECK = aio_auth::auth::USERS_RECHECK
+use aio::auth::USERS_WAIT = aio_auth::auth::USERS_WAIT
+use aio::auth::User = aio_auth::auth::User
+use aio::auth::Users = aio_auth::auth::Users
+use aio::auth::VERIFY_MS = aio_auth::auth::VERIFY_MS
+use aio::auth::generated_password = aio_auth::auth::generated_password
+use aio::auth::normalize = aio_auth::auth::normalize
 use aio::auth::password::ITERATIONS = aio_auth::password::ITERATIONS
 use aio::auth::password::hash = aio_auth::password::hash
 use aio::auth::password::verify = aio_auth::password::verify
+use aio::auth::policy_refusal = aio_auth::auth::policy_refusal
+use aio::auth::serving = aio_auth::auth::serving
 use aio::auth::totp::STEP_MS = aio_auth::totp::STEP_MS
 use aio::auth::totp::accept = aio_auth::totp::accept
 use aio::auth::totp::base32 = aio_auth::totp::base32
