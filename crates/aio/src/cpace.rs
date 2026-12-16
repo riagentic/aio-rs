@@ -14,6 +14,15 @@
 //!
 //! Elligator2 is the draft's Appendix A.5 on fixed 51-bit limbs, in constant
 //! time (aio uses big integers; the outputs are the same bits).
+//!
+//! Review note (2026-12-16): the branchless `eps*v - (1-eps)*A/2` form needs
+//! eps in {1, -1}; with A = 486662 and Z = 2 on p = 2^255 - 19, `1 + 2 r^2`
+//! is never zero (2 is a non-square mod p, p = 5 mod 8), and
+//! `v^3 + A v^2 + v = v(v^2 + A v + 1)` cannot vanish either (A^2 - 4 is a
+//! non-square mod p, so the quadratic has no root and v = 0 has no input).
+//! All field operations carry fixed limbs with no value-dependent branches
+//! or indexing; the known-answer tests hash 10,064 inputs against aio's
+//! big-integer implementation and check five RFC 9380 vectors.
 use ring::{aead, digest, hkdf, hmac};
 
 pub const SUITE: &str = "CPACE-X25519-SHA512";
@@ -340,6 +349,20 @@ mod tests {
     /// RFC 9380 J.4.2 (`curve25519_XMD:SHA-512_ELL2_NU_`): Q = map_to_curve(u),
     /// the same Elligator 2 (Z = 2) as the draft's, vetted apart from it and
     /// from aio; field elements printed big-endian.
+    #[test]
+    fn elligator2_branch_inputs_are_unreachable_for_curve25519() {
+        // The branchless formula assumes eps is +1 or -1. Verify the two
+        // exceptional inputs cannot occur for A = 486662, Z = 2.
+        let two = Fe::small(2);
+        let a = Fe::small(486_662);
+        assert_ne!((a * a - Fe::small(4)).pow(&HALF_P).to_bytes(), Fe::small(1).to_bytes(), "A^2 - 4 non-square");
+        assert_ne!(two.pow(&HALF_P).to_bytes(), Fe::small(1).to_bytes(), "2 non-square: 1 + 2r^2 != 0");
+        for r in inputs().iter().take(256) {
+            let r = Fe::from_bytes(r);
+            assert_ne!((Fe::small(1) + two * r * r).to_bytes(), [0u8; 32], "denominator nonzero");
+        }
+    }
+
     #[test]
     fn rfc_9380_elligator2_vectors() {
         let le = |s: &str| {
