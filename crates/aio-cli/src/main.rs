@@ -1481,6 +1481,9 @@ fn run(args: &[String]) -> Result<String, Fail> {
         ("build", [_]) if has("--dev") && !has("--web") => {
             return Err(usage("--dev is a web build's: ax build <app> --web --dev"));
         }
+        ("build", [_]) if has("--standalone") && !has("--ios") => {
+            return Err(usage("--standalone is an iOS build's: ax build <app> --ios --standalone"));
+        }
         ("build", [_]) if has("--aab") && has("--debug") => {
             return Err(usage("--aab is Play's, a release: ax build <app> --aab (no --debug)"));
         }
@@ -1489,7 +1492,7 @@ fn run(args: &[String]) -> Result<String, Fail> {
             false => return Err(usage("--debug is an Android build's: ax build <app> --android --debug")),
         },
         ("build", [app]) if has("--web") => web::build(app, has("--dev")).map(|(said, _)| said),
-        ("build", [app]) if has("--ios") => ios::build(app).map(|(said, _)| said),
+        ("build", [app]) if has("--ios") => ios::build(app, has("--standalone")).map(|(said, _)| said),
         ("build", [app]) => {
             // The kind flags name targets too; --deb and --appimage come with the bundle.
             let mut select: Vec<&str> = value("--targets").into_iter().collect();
@@ -3201,6 +3204,7 @@ mod tests {
         assert_eq!(cli("add no-such-app-0a1b widget x").0, 2);
         assert_eq!(cli("build no-such-app-0a1b --web --android").0, 2);
         assert_eq!(cli("build no-such-app-0a1b --list --android").0, 2);
+        assert_eq!(cli("build no-such-app-0a1b --standalone").0, 2);
     }
 
     #[test]

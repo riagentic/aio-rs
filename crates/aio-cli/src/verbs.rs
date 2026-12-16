@@ -146,7 +146,7 @@ a macOS app's zip on a Mac, a Windows bundle on Windows (AIO_WINDOWS_SSH)",
     ),
     v(
         "build",
-        "build <app> [--targets a,b] [--platforms a,b] [--app-version v] [--out dir] [--list] [--sizes] [--smoke] [--smoke-strict] [--quick] [--ship] [--force] [--deb] [--appimage] [--android] [--debug] [--aab] [--windows] [--web] [--ios] [--dev]",
+        "build <app> [--targets a,b] [--platforms a,b] [--app-version v] [--out dir] [--list] [--sizes] [--smoke] [--smoke-strict] [--quick] [--ship] [--force] [--deb] [--appimage] [--android] [--debug] [--aab] [--windows] [--web] [--ios] [--standalone] [--dev]",
         "the app's [build] targets (aio.toml), else an installable app for
 this OS, its release in thin LTO (a one-line change in ~13 s, ~14%
 bigger than what ships): dist/<id>-<version>-<os>-<arch>.* (Linux .tar.gz, macOS
@@ -183,7 +183,9 @@ lib for wasm32, a manifest, Apple tags, icons and an offline service worker
 (--web --dev: a debug build, its page showing its errors on it);
 --ios: the Xcode project of a thin client for iPhone and iPad in
 dist/<id>-ios/ instead (a WKWebView on the app's server, which pairs it;
-building and signing it needs Xcode on a Mac)",
+building and signing it needs Xcode on a Mac); --standalone: with --ios,
+the app's web build bundled and served on loopback (mode = standalone apps:
+no server)",
     ),
     v(
         "lab",

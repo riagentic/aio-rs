@@ -1812,7 +1812,8 @@ release` and `--ship` build ([release build time](../build/README.md#release-bui
 | `--aab` | the APKs and the bundle for Google Play (`[build.android] aab`: always), every CPU type in it, checked as Play checks it; the upload key and steps said ([Google Play](../build/targets.md#google-play)) |
 | `--web` | an installable web app (PWA) in `dist/<id>-web/` instead: the app for wasm32, a manifest, icons, an offline service worker |
 | `--dev` | with `--web`: a debug build that shows its errors on its page |
-| `--ios` | the Xcode project of an iPhone and iPad thin client in `dist/<id>-ios/` instead (Xcode on a Mac builds and signs it; [iOS](../build/targets.md#ios)) |
+| `--ios` | the Xcode project of an iPhone and iPad thin client in `dist/<id>-ios/` instead (Xcode on a Mac builds and signs it; [iOS](../build/targets.md#ios)); with `--standalone`, its web build bundled for a server-less app |
+| `--standalone` | with `--ios`: the app's web build bundled and served on loopback (`mode = "standalone"` apps) |
 | `--sizes` | the release binary against its budget, and which crates take its space; packs nothing |
 | `--smoke` | then start each Linux bundle, `.deb` and AppImage headless, stop it, check its log (a macOS app's `.zip` on the Mac that built it, this one or `[build.macos] host` / `AIO_MACOS_SSH`; a Windows bundle on Windows, or over `AIO_WINDOWS_SSH`); every other artifact listed as `not smoke-tested`, with why) |
 | `--smoke-strict` | `--smoke`, and an artifact not smoke-tested fails the build |

@@ -16,7 +16,7 @@ what each bundle holds and how the targets differ.
 | Service | cells served to clients, no window | `ax create --template service`, kind `cli` | `ax dev <app>` |
 | CLI | one command on a saved cell, then out | `ax create --template cli`, kind `cli` | `ax dev <app> -- <args>` |
 | Thin client | a window (or a phone app) on cells another process serves | `[app] mode = "client"` | `ax dev <app>` |
-| iPhone, iPad | the app's server page in a WKWebView (an Xcode project), or in Safari on the Home Screen | `ax build <app> --ios` | `ax dev <app>` (the server) |
+| iPhone, iPad | the app's server page in a WKWebView (an Xcode project), the app's web build bundled for standalone use (`--ios --standalone`), or in Safari on the Home Screen | `ax build <app> --ios` (`--standalone` for a standalone app) | `ax dev <app>` (the server) |
 
 What a machine needs for each: [setup](../basics/setup.md). Releasing and
 updating each: [release](release.md).
@@ -985,6 +985,7 @@ page. Two ways:
 |---|---|---|
 | The server's page on the Home Screen | Safari | nothing: open the server's address, pair, Share → Add to Home Screen |
 | A native app: a WKWebView on the server | Xcode on a Mac, an Apple ID to put it on a phone | `ax build <app> --ios` |
+| A standalone app: the app's web build bundled, no server | Xcode on a Mac, an Apple ID to put it on a phone | `ax build <app> --ios --standalone` (a `standalone` app) |
 
 **The pairing page.** A browser that opens the server with no key gets
 its pairing page (still a 401): the app's name, a field for a 6-digit
@@ -1005,6 +1006,13 @@ monogram) and a bundled page. The page asks for the server (`[client]
 server` built in, then the last five used) and opens it; the server's
 pairing page pairs the device. A server that can't be reached brings
 the page back, saying so.
+
+**Standalone.** `ax build <app> --ios --standalone` builds the app's web
+build (as `--web` does), bundles it in `App/www/`, and writes a view
+controller that serves it to WKWebView from a local loopback HTTP server
+in the app: the app's cells run on the phone with no server elsewhere.
+It needs `[app] mode = "standalone"` (the window templates are); a
+client-server app keeps the thin client instead.
 
 - Bundle id: `[build.macos] bundle_id`, else `aio.rt.<id>`; version: the
   app's numbers (`1.2.3`), its build number Android's version code.

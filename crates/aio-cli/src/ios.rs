@@ -110,6 +110,191 @@ class ViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
 }
 "##;
 
+/// The standalone app's screen: the app's web build served from the bundle
+/// over loopback to a WKWebView, by a tiny HTTP server in this file. No
+/// server elsewhere, no network: the app's cells run in the page's own wasm.
+const STANDALONE_VIEW_CONTROLLER: &str = r##"/// The aio-rs iOS client
+import Network
+import UIKit
+import WebKit
+
+/// The aio-rs iOS client, standalone: the app's web build bundled in `www`
+/// (`ax build <app> --ios --standalone`) served on 127.0.0.1 to the app's
+/// WKWebView. Everything runs on the phone.
+class ViewController: UIViewController, WKUIDelegate {
+    private var webView: WKWebView!
+    private var server: LocalServer!
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let config = WKWebViewConfiguration()
+        config.allowsInlineMediaPlayback = true
+        config.websiteDataStore = WKWebsiteDataStore.default()
+        webView = WKWebView(frame: view.bounds, configuration: config)
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        webView.uiDelegate = self
+        webView.allowsBackForwardNavigationGestures = true
+        if #available(iOS 16.4, *) {
+            #if DEBUG
+            webView.isInspectable = true
+            #endif
+        }
+        view.addSubview(webView)
+        guard let www = Bundle.main.resourceURL?.appendingPathComponent("www") else {
+            fatalError("www is missing from the bundle: write the project again with ax build --ios --standalone")
+        }
+        server = LocalServer(root: www)
+        server.start { [weak self] port in
+            DispatchQueue.main.async {
+                guard let self = self, let url = URL(string: "http://127.0.0.1:\(port)/") else { return }
+                self.webView.load(URLRequest(url: url))
+            }
+        }
+    }
+
+    // Camera and microphone for a page that asks (a code scanner): iOS asks the person.
+    @available(iOS 15.0, *)
+    func webView(
+        _ webView: WKWebView,
+        requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo,
+        type: WKMediaCaptureType,
+        decisionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
+        decisionHandler(.prompt)
+    }
+
+    // A link the page opens in a new window stays in this view.
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        if navigationAction.targetFrame == nil {
+            webView.load(navigationAction.request)
+        }
+        return nil
+    }
+}
+
+/// Serves `root`'s files on 127.0.0.1, a free port, for the app's page.
+final class LocalServer {
+    private let root: URL
+    private let queue = DispatchQueue(label: "aio.local-server")
+    private var listener: NWListener?
+    private var port: UInt16?
+
+    init(root: URL) {
+        self.root = root.standardizedFileURL
+    }
+
+    func start(_ ready: @escaping (UInt16) -> Void) {
+        do {
+            let params = NWParameters.tcp
+            params.allowLocalEndpointReuse = true
+            params.requiredLocalEndpoint = NWEndpoint.hostPort(host: "127.0.0.1", port: .any)
+            let l = try NWListener(using: params)
+            listener = l
+            l.newConnectionHandler = { [weak self] c in self?.handle(c) }
+            l.stateUpdateHandler = { [weak self] state in
+                if case .ready = state, let p = self?.listener?.port?.rawValue, let self = self, self.port == nil {
+                    self.port = p
+                    ready(p)
+                }
+            }
+            l.start(queue: queue)
+        } catch {
+            NSLog("aio: local server could not start: \(error)")
+        }
+    }
+
+    private func handle(_ c: NWConnection) {
+        c.start(queue: queue)
+        receive(c, buffer: Data())
+    }
+
+    private func receive(_ c: NWConnection, buffer: Data) {
+        c.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, done, err in
+            guard let self = self else { c.cancel(); return }
+            var buf = buffer
+            if let data = data { buf.append(data) }
+            if let end = buf.range(of: Data("\r\n\r\n".utf8)) {
+                self.respond(c, request: buf[..<end.lowerBound])
+                return
+            }
+            if done || err != nil || buf.count > 1 << 20 {
+                c.cancel()
+                return
+            }
+            self.receive(c, buffer: buf)
+        }
+    }
+
+    private func respond(_ c: NWConnection, request: Data) {
+        guard let text = String(data: request, encoding: .utf8),
+              let line = text.split(separator: "\r\n", maxSplits: 1, omittingEmptySubsequences: false).first else {
+            send(c, status: "400 Bad Request", type: "text/plain", body: Data("bad request".utf8))
+            return
+        }
+        let parts = line.split(separator: " ")
+        guard parts.count >= 2 else {
+            send(c, status: "400 Bad Request", type: "text/plain", body: Data("bad request".utf8))
+            return
+        }
+        let raw = String(parts[1]).split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? "/"
+        let decoded = raw.removingPercentEncoding ?? raw
+        if decoded.split(separator: "/").contains("..") || decoded.contains("\0") {
+            send(c, status: "404 Not Found", type: "text/plain", body: Data("not found".utf8))
+            return
+        }
+        var relative = decoded.hasPrefix("/") ? String(decoded.dropFirst()) : decoded
+        if relative.isEmpty { relative = "index.html" }
+        var file = root.appendingPathComponent(relative).standardizedFileURL
+        if !file.path.hasPrefix(root.path + "/") && file.path != root.path {
+            send(c, status: "404 Not Found", type: "text/plain", body: Data("not found".utf8))
+            return
+        }
+        var isDir: ObjCBool = false
+        if !FileManager.default.fileExists(atPath: file.path, isDirectory: &isDir) || isDir {
+            // The app's client-side routes fall back to its index page.
+            if !relative.contains(".") { file = root.appendingPathComponent("index.html") } else {
+                send(c, status: "404 Not Found", type: "text/plain", body: Data("not found".utf8))
+                return
+            }
+        }
+        guard let body = try? Data(contentsOf: file) else {
+            send(c, status: "404 Not Found", type: "text/plain", body: Data("not found".utf8))
+            return
+        }
+        send(c, status: "200 OK", type: mime(file.pathExtension.lowercased()), body: body)
+    }
+
+    private func send(_ c: NWConnection, status: String, type: String, body: Data) {
+        let head = "HTTP/1.1 \(status)\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+        var out = Data(head.utf8)
+        out.append(body)
+        c.send(content: out, completion: .contentProcessed { _ in c.cancel() })
+    }
+
+    private func mime(_ ext: String) -> String {
+        switch ext {
+        case "html": return "text/html; charset=utf-8"
+        case "js", "mjs": return "text/javascript; charset=utf-8"
+        case "css": return "text/css; charset=utf-8"
+        case "wasm": return "application/wasm"
+        case "json", "webmanifest": return "application/json"
+        case "png": return "image/png"
+        case "svg": return "image/svg+xml"
+        case "ico": return "image/x-icon"
+        case "woff2": return "font/woff2"
+        case "txt": return "text/plain; charset=utf-8"
+        default: return "application/octet-stream"
+        }
+    }
+}
+"##;
+
 const INFO_PLIST: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -262,33 +447,66 @@ fn xml(s: &str) -> String {
 /// baked `https://` server keeps App Transport Security strict; else any
 /// address the person types must load (a LAN server is plain http).
 pub fn files(app: &App, bundle_id: &str, code: u32, server: Option<&str>) -> Vec<(String, String)> {
+    files_with(app, bundle_id, code, server, false)
+}
+
+/// The project for a standalone iOS app (`--ios --standalone`): the same
+/// Xcode target, with the web build bundled in `www` and served on loopback
+/// by [`STANDALONE_VIEW_CONTROLLER`].
+pub fn standalone_files(app: &App, bundle_id: &str, code: u32) -> Vec<(String, String)> {
+    files_with(app, bundle_id, code, None, true)
+}
+
+fn files_with(app: &App, bundle_id: &str, code: u32, server: Option<&str>, standalone: bool) -> Vec<(String, String)> {
     let name = xml(&app.name);
-    let arbitrary = if server.is_some_and(|s| s.starts_with("https://")) { "false" } else { "true" };
+    let arbitrary = if standalone {
+        "true".to_string()
+    } else if server.is_some_and(|s| s.starts_with("https://")) {
+        "false".to_string()
+    } else {
+        "true".to_string()
+    };
     let project = PBXPROJ
         .replace("{BUNDLE_ID}", bundle_id)
         .replace("{VERSION}", &marketing(&app.version))
         .replace("{CODE}", &code.to_string());
-    [
-        ("App.xcodeproj/project.pbxproj", project),
-        ("App/AppDelegate.swift", APP_DELEGATE.into()),
-        ("App/ViewController.swift", VIEW_CONTROLLER.into()),
-        ("App/Info.plist", INFO_PLIST.replace("{NAME}", &name).replace("{ARBITRARY}", arbitrary)),
-        ("App/Assets.xcassets/Contents.json", ASSETS.into()),
-        ("App/Assets.xcassets/AppIcon.appiconset/Contents.json", APP_ICON.into()),
-        ("App/www/index.html", INDEX.replace("{NAME}", &name).replace("{SERVER}", &xml(server.unwrap_or("")))),
-    ]
-    .into_iter()
-    .map(|(p, t)| (p.to_string(), t))
-    .collect()
+    let mut out = vec![
+        ("App.xcodeproj/project.pbxproj".to_string(), project),
+        ("App/AppDelegate.swift".to_string(), APP_DELEGATE.into()),
+        (
+            "App/ViewController.swift".to_string(),
+            if standalone { STANDALONE_VIEW_CONTROLLER } else { VIEW_CONTROLLER }.into(),
+        ),
+        ("App/Info.plist".to_string(), INFO_PLIST.replace("{NAME}", &name).replace("{ARBITRARY}", &arbitrary)),
+        ("App/Assets.xcassets/Contents.json".to_string(), ASSETS.into()),
+        ("App/Assets.xcassets/AppIcon.appiconset/Contents.json".to_string(), APP_ICON.into()),
+    ];
+    if !standalone {
+        out.push((
+            "App/www/index.html".to_string(),
+            INDEX.replace("{NAME}", &name).replace("{SERVER}", &xml(server.unwrap_or(""))),
+        ));
+    }
+    out
 }
 
 /// `ax build <app> --ios`: the project in `dist/<id>-ios/` (one an earlier
 /// build wrote is replaced, never another folder); on a Mac with Xcode, a
-/// simulator build of it too. What was made, and the folder.
-pub fn build(name: &str) -> Result<(String, PathBuf), String> {
+/// simulator build of it too. With `standalone`, the app's web build is
+/// bundled and served on loopback, so the phone needs no server; only a
+/// standalone app (`[app] mode = "standalone"`) can run entirely on it.
+/// What was made, and the folder.
+pub fn build(name: &str, standalone: bool) -> Result<(String, PathBuf), String> {
     let meta = crate::dev::metadata()?;
     let pkg = crate::dev::locate(&meta, name)?;
     let (app, cfg) = crate::build::app_of(&pkg)?;
+    if standalone && cfg.app.mode != aio::config::Mode::Standalone {
+        return Err(format!(
+            "--standalone bundles the app's web build: [app] mode is {:?}, not standalone; use a standalone app, \
+             or build the thin client without --standalone",
+            cfg.app.mode
+        ));
+    }
     let bundle_id = cfg.mac_bundle_id();
     if !aio::config::bundle_id_ok(&bundle_id) {
         return Err(format!(
@@ -301,26 +519,63 @@ pub fn build(name: &str) -> Result<(String, PathBuf), String> {
     if out.exists() && !std::fs::read_to_string(&mark).is_ok_and(|s| s.contains(SIGN)) {
         return Err(format!("{}: a folder ax build --ios didn't write: move it away", out.display()));
     }
+    let web = if standalone {
+        let (_, web) = crate::web::build(name, false)?;
+        Some(web)
+    } else {
+        None
+    };
     _ = std::fs::remove_dir_all(&out);
     let code = crate::android::version_code(&app.version)?;
     let e = |p: &Path, e: std::io::Error| format!("{}: {e}", p.display());
-    for (rel, text) in files(&app, &bundle_id, code, cfg.client.server.as_deref()) {
+    let project = if standalone {
+        standalone_files(&app, &bundle_id, code)
+    } else {
+        files(&app, &bundle_id, code, cfg.client.server.as_deref())
+    };
+    for (rel, text) in project {
         let to = out.join(rel);
         std::fs::create_dir_all(to.parent().ok_or("no folder")?).map_err(|x| e(&to, x))?;
         std::fs::write(&to, text).map_err(|x| e(&to, x))?;
+    }
+    if let Some(web) = &web {
+        copy_dir(web, &out.join("App/www")).map_err(|x| e(web, x))?;
     }
     // The App Store's 1024 px icon: the app's own, else its monogram, opaque.
     let own = app.icon.as_ref().map(|p| std::fs::read(p).map_err(|x| e(p, x))).transpose()?;
     let icon = crate::icon::ios_icon(own.as_deref(), crate::build::label(&app), cfg.hue())?;
     let to = out.join("App/Assets.xcassets/AppIcon.appiconset/icon-1024.png");
     std::fs::write(&to, icon).map_err(|x| e(&to, x))?;
-    let said = format!(
-        "{} (Xcode project, {bundle_id} {}): open App.xcodeproj in Xcode on a Mac, pick your team, run it on a \
-         phone or Archive it; without Xcode, open the server's address in Safari and add it to the Home Screen",
-        out.display(),
-        marketing(&app.version)
-    );
+    let said = match standalone {
+        true => format!(
+            "{} (standalone Xcode project, {bundle_id} {}; the app's web build bundled, no server): open App.xcodeproj \
+             in Xcode on a Mac, pick your team, run it on a phone or Archive it",
+            out.display(),
+            marketing(&app.version)
+        ),
+        false => format!(
+            "{} (Xcode project, {bundle_id} {}): open App.xcodeproj in Xcode on a Mac, pick your team, run it on a \
+             phone or Archive it; without Xcode, open the server's address in Safari and add it to the Home Screen",
+            out.display(),
+            marketing(&app.version)
+        ),
+    };
     Ok((simulator(&out).map_or(said.clone(), |s| format!("{said}\n{s}")), out))
+}
+
+/// Copy every file of `from` into `to`, making folders as needed.
+fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let (src, dst) = (entry.path(), to.join(entry.file_name()));
+        if entry.file_type()?.is_dir() {
+            copy_dir(&src, &dst)?;
+        } else {
+            std::fs::copy(&src, &dst)?;
+        }
+    }
+    Ok(())
 }
 
 /// On a Mac with Xcode's iOS simulator SDK: the project built for it,
@@ -396,6 +651,18 @@ mod tests {
         let f = files(&app(), "aio.rt.notes", 1, Some("https://notes.example.org"));
         let plist = &f.iter().find(|(n, _)| n == "App/Info.plist").unwrap().1;
         assert!(plist.contains("<key>NSAllowsArbitraryLoads</key>\n\t\t<false/>"), "{plist}");
+    }
+
+    #[test]
+    fn a_standalone_project_serves_the_bundled_web_build_on_loopback() {
+        let f = standalone_files(&app(), "aio.rt.notes", 1);
+        let get = |p: &str| f.iter().find(|(n, _)| n == p).map(|(_, t)| t.as_str());
+        let vc = get("App/ViewController.swift").unwrap();
+        assert!(vc.starts_with(SIGN) && vc.contains("final class LocalServer") && vc.contains("127.0.0.1"));
+        assert!(vc.contains("application/wasm") && vc.contains("www"));
+        assert!(get("App/www/index.html").is_none(), "the web build fills www, not the connect form");
+        let plist = get("App/Info.plist").unwrap();
+        assert!(plist.contains("<key>NSAllowsLocalNetworking</key>\n\t\t<true/>"));
     }
 
     #[test]

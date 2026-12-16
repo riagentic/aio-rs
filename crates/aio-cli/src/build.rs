@@ -1479,7 +1479,7 @@ fn target(
             return android(&t.bin, crate::android::Ask { aab, ..crate::android::Ask::RELEASE });
         }
         Kind::Web => return crate::web::build(&t.bin, false).map(|(said, out)| (said, vec![out])),
-        Kind::Ios => return crate::ios::build(&t.bin).map(|(said, out)| (said, vec![out])),
+        Kind::Ios => return crate::ios::build(&t.bin, false).map(|(said, out)| (said, vec![out])),
         Kind::Windows => t.platform.unwrap_or(windows()),
         Kind::Deb | Kind::AppImage if host.os != "linux" => {
             return Err(format!("{} is a Linux package: build it on Linux", t.kind.name()));
