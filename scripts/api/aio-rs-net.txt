@@ -26,6 +26,22 @@ aio_net::security::Page::new: fn new(s: &Security, hosts: &[String], own_cert: b
 aio_net::security::Page::stamp: fn stamp(&self, html: &str) -> Option<(String, String)>
 aio_net::security::nonce: fn nonce() -> String
 aio_net::security::with_nonce: fn with_nonce(html: &str, nonce: &str) -> String
+aio_net::side::Closed(String)
+aio_net::side::Frame.body: Vec<u8>
+aio_net::side::Frame.kind: u8
+aio_net::side::Frame.seen: Seen
+aio_net::side::Frame.seq: u32
+aio_net::side::Frames::queued: fn queued(&self) -> usize
+aio_net::side::Frames::recv: async fn recv(&mut self) -> Option<Frame>
+aio_net::side::Frames::send: fn send(&mut self, kind: u8, body: &[u8], droppable: bool) -> Result<bool, Closed>
+aio_net::side::Seen::Gap(u32)
+aio_net::side::Seen::Next
+aio_net::side::Seen::Old
+aio_net::side::Seqs(_)
+aio_net::side::Seqs::accept: fn accept(&mut self, kind: u8, seq: u32) -> Seen
+aio_net::side::Seqs::next: fn next(&mut self, kind: u8) -> u32
+aio_net::side::decode: fn decode(frame: &[u8]) -> Option<(u8, u32, &[u8])>
+aio_net::side::encode: fn encode(kind: u8, seq: u32, body: &[u8]) -> Vec<u8>
 aio_net::tls::Tls.leaf_der: Vec<u8>
 aio_net::tls::Tls.own: bool
 aio_net::tls::Tls.root_pem: String
@@ -41,23 +57,53 @@ aio_net::tls::server: fn server(dir: &std::path::Path, id: &str) -> io::Result<T
 const aio_net::discovery::INFO_MAX: usize
 const aio_net::discovery::PORT: u16
 const aio_net::discovery::WAIT: std::time::Duration
+const aio_net::side::HIGH_WATER: usize
+const aio_net::side::MOD: u32
+enum aio_net::side::Seen
+impl Clone for Closed
 impl Clone for Found
+impl Clone for Frame
 impl Clone for Page
+impl Clone for Seen
+impl Clone for Seqs
 impl Clone for Tls
+impl Copy for Seen
+impl Debug for Closed
 impl Debug for Found
+impl Debug for Frame
 impl Debug for Page
+impl Debug for Seen
+impl Debug for Seqs
 impl Default for Page
+impl Default for Seqs
+impl Display for Closed
 impl Drop for Announce
+impl Drop for Frames
+impl Eq for Closed
+impl Eq for Frame
+impl Eq for Seen
+impl Error for Closed
+impl PartialEq for Closed
 impl PartialEq for Found
+impl PartialEq for Frame
+impl PartialEq for Seen
+impl StructuralPartialEq for Closed
 impl StructuralPartialEq for Found
+impl StructuralPartialEq for Frame
+impl StructuralPartialEq for Seen
 mod aio_net
 mod aio_net::discovery
 mod aio_net::gate
 mod aio_net::security
+mod aio_net::side
 mod aio_net::tls
 struct aio_net::discovery::Announce
 struct aio_net::discovery::Found
 struct aio_net::security::Page
+struct aio_net::side::Closed
+struct aio_net::side::Frame
+struct aio_net::side::Frames
+struct aio_net::side::Seqs
 struct aio_net::tls::Tls
 use aio_net::security::Directive = aio_config::security::Directive
 use aio_net::security::Hsts = aio_config::security::Hsts

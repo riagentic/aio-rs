@@ -278,6 +278,7 @@ dependencies = [
  "aio-rs-config",
  "axum",
  "base64 0.23.1",
+ "futures-util",
  "libc",
  "rcgen",
  "ring",
@@ -288,6 +289,7 @@ dependencies = [
  "time",
  "tokio",
  "tokio-rustls",
+ "tokio-tungstenite",
  "uuid",
 ]
 

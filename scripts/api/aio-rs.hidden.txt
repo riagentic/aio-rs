@@ -1091,7 +1091,6 @@ impl TrivialClone for Problem
 impl TrivialClone for ProgressOf
 impl TrivialClone for SameSite
 impl TrivialClone for Scale
-impl TrivialClone for Seen
 impl TrivialClone for Severity
 impl TrivialClone for Size
 impl TrivialClone for Slice

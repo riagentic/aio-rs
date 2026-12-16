@@ -44,7 +44,9 @@ use std::sync::Arc;
 
 pub mod encoding;
 mod file;
-pub mod side;
+pub mod side {
+    pub use aio_net::side::{Closed, Frame, Frames, HIGH_WATER, MOD, Seen, Seqs, decode, encode};
+}
 pub use file::serve_file;
 
 /// Largest request body a route is handed unless it says

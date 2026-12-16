@@ -37,7 +37,7 @@ version may break things.
   `aio-rs-secrets` hold translations, CPace, accounts/password/TOTP/login
   budgets, JSON Schema patterns and Unicode tables, JSON state helpers, USB
   device access, the network primitives (HTTP gate and security headers,
-  local TLS, LAN discovery), OS/web secret stores and the test harnesses,
+  binary side channels, local TLS, LAN discovery), OS/web secret stores and the test harnesses,
   all re-exported through `aio` unchanged.
 - `scripts/release-table` derives the `ax` build contract from release
   manifests; the compatibility CI matrix runs current `ax` against every

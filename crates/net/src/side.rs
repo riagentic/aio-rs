@@ -1,7 +1,7 @@
 //! Binary side channels (aio's binary streams): screen frames, audio,
 //! telemetry, remote input. The cell carries control (who, which session,
 //! start and stop: methods, ordered and acked); a WebSocket route
-//! ([`super::Route::socket`]) carries the payload, never persisted, diffed
+//! (`Route::socket`) carries the payload, never persisted, diffed
 //! or sent to every client.
 //!
 //! Each frame is `[kind:u8][seq:u24 little-endian][payload…]`, with one
@@ -123,7 +123,9 @@ pub struct Frames {
 }
 
 impl Frames {
-    pub(crate) fn new(ws: WebSocket) -> Self {
+    /// Wrap an upgraded WebSocket (used by aio-rs's `Route::socket`).
+    #[doc(hidden)]
+    pub fn new(ws: WebSocket) -> Self {
         let (sink, rx) = ws.split();
         let (tx, queue) = tokio::sync::mpsc::unbounded_channel();
         let queued = Arc::new(AtomicUsize::new(0));

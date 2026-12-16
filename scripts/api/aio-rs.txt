@@ -965,22 +965,6 @@ aio::http::parse_cookies: fn parse_cookies(headers: &axum::http::HeaderMap) -> s
 aio::http::serve_file: async fn serve_file(req: &super::Req, path: impl AsRef<std::path::Path>, content_type: Option<&str>) -> super::Reply
 aio::http::serve_window: async fn serve_window(http: Http, l: crate::ipc::Listener) -> std::io::Result<()>
 aio::http::set_cookie: fn set_cookie(name: &str, value: &str, o: &CookieOpts) -> Option<String>
-aio::http::side::Closed(String)
-aio::http::side::Frame.body: Vec<u8>
-aio::http::side::Frame.kind: u8
-aio::http::side::Frame.seen: Seen
-aio::http::side::Frame.seq: u32
-aio::http::side::Frames::queued: fn queued(&self) -> usize
-aio::http::side::Frames::recv: async fn recv(&mut self) -> Option<Frame>
-aio::http::side::Frames::send: fn send(&mut self, kind: u8, body: &[u8], droppable: bool) -> Result<bool, Closed>
-aio::http::side::Seen::Gap(u32)
-aio::http::side::Seen::Next
-aio::http::side::Seen::Old
-aio::http::side::Seqs(_)
-aio::http::side::Seqs::accept: fn accept(&mut self, kind: u8, seq: u32) -> Seen
-aio::http::side::Seqs::next: fn next(&mut self, kind: u8) -> u32
-aio::http::side::decode: fn decode(frame: &[u8]) -> Option<(u8, u32, &[u8])>
-aio::http::side::encode: fn encode(kind: u8, seq: u32, body: &[u8]) -> Vec<u8>
 aio::i18n::install: fn install(catalog: &'static super::Catalog)
 aio::i18n::lang: fn lang() -> String
 aio::i18n::set_lang: fn set_lang(lang: &str)
@@ -2897,8 +2881,6 @@ const aio::health::STALE_MS: i64
 const aio::held::SETTLE: std::time::Duration
 const aio::http::MAX_BODY: usize
 const aio::http::encoding::MIN_COMPRESS: usize
-const aio::http::side::HIGH_WATER: usize
-const aio::http::side::MOD: u32
 const aio::ipc::SUN_PATH: usize
 const aio::kit::CSS: &str
 const aio::kit::FRAME: std::time::Duration
@@ -2984,7 +2966,6 @@ enum aio::health::Unit
 enum aio::held::State<T>
 enum aio::http::SameSite
 enum aio::http::encoding::Encoding
-enum aio::http::side::Seen
 enum aio::kit::Align
 enum aio::kit::Go
 enum aio::kit::GuestEvent
@@ -3063,7 +3044,6 @@ impl Clone for ChartHover
 impl Clone for CheckboxProps
 impl Clone for Chunks
 impl Clone for Client
-impl Clone for Closed
 impl Clone for Code
 impl Clone for CodeAreaProps
 impl Clone for Col
@@ -3205,10 +3185,8 @@ impl Clone for SameSite
 impl Clone for Save
 impl Clone for Saved
 impl Clone for Scale
-impl Clone for Seen
 impl Clone for Select
 impl Clone for SelectProps
-impl Clone for Seqs
 impl Clone for Series
 impl Clone for Server
 impl Clone for Severity
@@ -3289,7 +3267,6 @@ impl Copy for Problem
 impl Copy for ProgressOf
 impl Copy for SameSite
 impl Copy for Scale
-impl Copy for Seen
 impl Copy for Severity
 impl Copy for Size
 impl Copy for Slice
@@ -3336,7 +3313,6 @@ impl Debug for CanvasPointer
 impl Debug for CellHealth
 impl Debug for ChartHover
 impl Debug for Client
-impl Debug for Closed
 impl Debug for Code
 impl Debug for Col
 impl Debug for Columns
@@ -3458,9 +3434,7 @@ impl Debug for Sampler
 impl Debug for Save
 impl Debug for Saved
 impl Debug for Scale
-impl Debug for Seen
 impl Debug for Select
-impl Debug for Seqs
 impl Debug for Series
 impl Debug for Server
 impl Debug for Serving
@@ -3564,7 +3538,6 @@ impl Default for Sampler
 impl Default for Save
 impl Default for Saved
 impl Default for Scale
-impl Default for Seqs
 impl Default for Server
 impl Default for Size
 impl Default for Snapshot
@@ -3582,7 +3555,6 @@ impl Default for Variant
 impl Default for Viewer
 impl Default for ZoomView
 impl Display for AuthError
-impl Display for Closed
 impl Display for Error
 impl Display for EvalError
 impl Display for Loc
@@ -3590,7 +3562,6 @@ impl Display for Rejected
 impl Display for UpdateError
 impl Drop for Child
 impl Drop for Deciding
-impl Drop for Frames
 impl Drop for Listener
 impl Drop for Sandbox
 impl Drop for Spinner
@@ -3610,7 +3581,6 @@ impl Eq for By
 impl Eq for Caller
 impl Eq for CellHealth
 impl Eq for Client
-impl Eq for Closed
 impl Eq for Code
 impl Eq for Conn
 impl Eq for Contract
@@ -3626,7 +3596,6 @@ impl Eq for Error
 impl Eq for Fetched
 impl Eq for Field
 impl Eq for Found
-impl Eq for Frame
 impl Eq for Gate
 impl Eq for Guest
 impl Eq for HeldEffect
@@ -3682,7 +3651,6 @@ impl Eq for Row
 impl Eq for SameSite
 impl Eq for Saved
 impl Eq for Scale
-impl Eq for Seen
 impl Eq for Server
 impl Eq for Severity
 impl Eq for Signed
@@ -3706,7 +3674,6 @@ impl Eq for Variant
 impl Eq for Viewer
 impl Eq for Weather
 impl Error for AuthError
-impl Error for Closed
 impl Error for Error
 impl Error for EvalError
 impl Error for Rejected
@@ -3742,7 +3709,6 @@ impl PartialEq for CanvasPointer
 impl PartialEq for CellHealth
 impl PartialEq for ChartHover
 impl PartialEq for Client
-impl PartialEq for Closed
 impl PartialEq for Code
 impl PartialEq for Col
 impl PartialEq for Columns
@@ -3857,7 +3823,6 @@ impl PartialEq for SameSite
 impl PartialEq for Save
 impl PartialEq for Saved
 impl PartialEq for Scale
-impl PartialEq for Seen
 impl PartialEq for Select
 impl PartialEq for Series
 impl PartialEq for Server
@@ -3982,7 +3947,6 @@ impl StructuralPartialEq for Caller
 impl StructuralPartialEq for CanvasPointer
 impl StructuralPartialEq for CellHealth
 impl StructuralPartialEq for ChartHover
-impl StructuralPartialEq for Closed
 impl StructuralPartialEq for Code
 impl StructuralPartialEq for Col
 impl StructuralPartialEq for Columns
@@ -4094,7 +4058,6 @@ impl StructuralPartialEq for SameSite
 impl StructuralPartialEq for Save
 impl StructuralPartialEq for Saved
 impl StructuralPartialEq for Scale
-impl StructuralPartialEq for Seen
 impl StructuralPartialEq for Select
 impl StructuralPartialEq for Series
 impl StructuralPartialEq for Server
@@ -4451,10 +4414,6 @@ struct aio::http::Req
 struct aio::http::Route
 struct aio::http::TabWire
 struct aio::http::Viewer
-struct aio::http::side::Closed
-struct aio::http::side::Frame
-struct aio::http::side::Frames
-struct aio::http::side::Seqs
 struct aio::ipc::Blocking
 struct aio::ipc::Listener
 struct aio::ipc::Only
@@ -4739,6 +4698,15 @@ use aio::gate::proxy_warning = aio_net::gate::proxy_warning
 use aio::gate::refusal = aio_net::gate::refusal
 use aio::gate::relayed = aio_net::gate::relayed
 use aio::http::reserved = aio_config::config::reserved
+use aio::http::side::Closed = aio_net::side::Closed
+use aio::http::side::Frame = aio_net::side::Frame
+use aio::http::side::Frames = aio_net::side::Frames
+use aio::http::side::HIGH_WATER = aio_net::side::HIGH_WATER
+use aio::http::side::MOD = aio_net::side::MOD
+use aio::http::side::Seen = aio_net::side::Seen
+use aio::http::side::Seqs = aio_net::side::Seqs
+use aio::http::side::decode = aio_net::side::decode
+use aio::http::side::encode = aio_net::side::encode
 use aio::hue = aio_config_macro::hue
 use aio::hw::* = aio_hw::*
 use aio::i18n::* = aio_i18n::*
