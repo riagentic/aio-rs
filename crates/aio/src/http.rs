@@ -1798,11 +1798,17 @@ pub fn content_name(name: &str, bytes: &[u8]) -> String {
 
 /// Whether `name` is [`content_name`]'s for `bytes` (pure).
 fn named_by_content(name: &str, bytes: &[u8]) -> bool {
-    let mut parts = name.rsplitn(3, '.');
-    match (parts.next(), parts.next(), parts.next()) {
-        (Some(ext), Some(hex), Some(stem)) if hex.len() == 16 => content_name(&format!("{stem}.{ext}"), bytes) == name,
-        _ => false,
+    let is_hash = |s: &str| s.len() == 16 && s.bytes().all(|b| b.is_ascii_hexdigit());
+    // With an extension, the hash sits before it (`page.<hex>.js`); without
+    // one, the name has no extension after the hash (`LICENSE.<hex>`).
+    if let Some((before, ext)) = name.rsplit_once('.')
+        && let Some((stem, hex)) = before.rsplit_once('.')
+        && is_hash(hex)
+        && content_name(&format!("{stem}.{ext}"), bytes) == name
+    {
+        return true;
     }
+    name.rsplit_once('.').is_some_and(|(stem, hex)| is_hash(hex) && content_name(stem, bytes) == name)
 }
 
 /// A static file's answer: a small one is read whole (typed by its bytes,
@@ -1899,6 +1905,10 @@ mod tests {
         );
         assert!(super::named_by_content(&name, b"x()"));
         assert!(!super::named_by_content(&name, b"y()") && !super::named_by_content("page.js", b"x()"));
+        let plain = super::content_name("LICENSE", b"x()");
+        assert_eq!(plain, format!("LICENSE.{}", &name[5..21]));
+        assert!(super::named_by_content(&plain, b"x()"));
+        assert!(!super::named_by_content(&plain, b"y()"));
         let d = tempfile::tempdir().unwrap();
         std::fs::write(d.path().join(&name), "x()").unwrap();
         std::fs::write(d.path().join("page.js"), "x()").unwrap();

@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- A static file named by its content with no extension (`LICENSE.<hash>`)
+  is recognized as immutable again, as one with an extension is: it gets
+  the year-long cache header.
 - The login doors' mail budget check spends nothing when one of its keys
   (the address or the account) is already spent: an address past its mail
   limit no longer kept draining a target account's own budget, which could
