@@ -77,6 +77,18 @@ aio_auth::budget::Meter::refund: fn refund(&mut self, key: &str)
 aio_auth::budget::Meter::spent: fn spent(&mut self, key: &str, budget: (usize, i64), now: i64) -> bool
 aio_auth::budget::block_ms: fn block_ms(n: u32) -> i64
 aio_auth::budget::bucket: fn bucket(ip: std::net::IpAddr) -> String
+aio_auth::oidc::Oidc.client_id: String
+aio_auth::oidc::Oidc.client_secret: Option<String>
+aio_auth::oidc::Oidc.issuer: String
+aio_auth::oidc::Oidc::new: fn new(issuer: impl Into<String>, client_id: impl Into<String>) -> Self
+aio_auth::oidc::Oidc::redirect_uri: fn redirect_uri(self, uri: impl Into<String>) -> Self
+aio_auth::oidc::Oidc::role: fn role(self, f: impl Fn(&Value) -> Result<String, String> + Send + Sync + 'static) -> Self
+aio_auth::oidc::Oidc::secret: fn secret(self, s: impl Into<String>) -> Self
+aio_auth::oidc::Oidc::signup: fn signup(self, open: bool) -> Self
+aio_auth::oidc::account_id: fn account_id(issuer: &str, sub: &str) -> String
+aio_auth::oidc::return_path: fn return_path(p: Option<&str>) -> String
+aio_auth::oidc::select: fn select<'a>(keys: &'a [serde_json::Value], kid: Option<&str>) -> Option<&'a serde_json::Value>
+aio_auth::oidc::verify: fn verify(token: &str, issuer: &str, client_id: &str, keys: &[serde_json::Value], now_ms: i64) -> Result<serde_json::Value, &'static str>
 aio_auth::password::hash: fn hash(password: &str) -> String
 aio_auth::password::verify: fn verify(password: &str, stored: &str) -> bool
 aio_auth::totp::accept: fn accept(secret: &[u8], submitted: &str, now: i64, used: i64) -> Option<i64>
@@ -106,6 +118,7 @@ enum aio_auth::auth::Refusal
 impl Clone for Known
 impl Clone for Login
 impl Clone for Mail
+impl Clone for Oidc
 impl Clone for Refusal
 impl Clone for Session
 impl Clone for User
@@ -145,6 +158,7 @@ impl StructuralPartialEq for User
 mod aio_auth
 mod aio_auth::auth
 mod aio_auth::budget
+mod aio_auth::oidc
 mod aio_auth::password
 mod aio_auth::totp
 struct aio_auth::auth::Auth
@@ -156,4 +170,5 @@ struct aio_auth::auth::Users
 struct aio_auth::budget::Budgets
 struct aio_auth::budget::Guesses
 struct aio_auth::budget::Meter
+struct aio_auth::oidc::Oidc
 type aio_auth::auth::Result<T, E> = std::result::Result<T, E>

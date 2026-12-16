@@ -337,18 +337,6 @@ aio::auth::client::Signup::Signed(Signed)
 aio::auth::client::Signup::Verify { sent: bool }
 aio::auth::client::Sso.url: String
 aio::auth::client::text: fn text(code: &str, status: u16) -> String
-aio::auth::oidc::Oidc.client_id: String
-aio::auth::oidc::Oidc.client_secret: Option<String>
-aio::auth::oidc::Oidc.issuer: String
-aio::auth::oidc::Oidc::new: fn new(issuer: impl Into<String>, client_id: impl Into<String>) -> Self
-aio::auth::oidc::Oidc::redirect_uri: fn redirect_uri(self, uri: impl Into<String>) -> Self
-aio::auth::oidc::Oidc::role: fn role(self, f: impl Fn(&Value) -> Result<String, String> + Send + Sync + 'static) -> Self
-aio::auth::oidc::Oidc::secret: fn secret(self, s: impl Into<String>) -> Self
-aio::auth::oidc::Oidc::signup: fn signup(self, open: bool) -> Self
-aio::auth::oidc::account_id: fn account_id(issuer: &str, sub: &str) -> String
-aio::auth::oidc::return_path: fn return_path(p: Option<&str>) -> String
-aio::auth::oidc::select: fn select<'a>(keys: &'a [serde_json::Value], kid: Option<&str>) -> Option<&'a serde_json::Value>
-aio::auth::oidc::verify: fn verify(token: &str, issuer: &str, client_id: &str, keys: &[serde_json::Value], now_ms: i64) -> Result<serde_json::Value, &'static str>
 aio::backup::app_of: fn app_of(file: &std::path::Path) -> io::Result<String>
 aio::backup::backup: fn backup(id: &str, store: &std::path::Path, to: &std::path::Path) -> io::Result<()>
 aio::backup::backup_all: fn backup_all(id: &str, store: &std::path::Path, to: &std::path::Path) -> io::Result<()>
@@ -3092,7 +3080,6 @@ impl Clone for Near
 impl Clone for Nest
 impl Clone for NewWindow
 impl Clone for Offer
-impl Clone for Oidc
 impl Clone for Only
 impl Clone for Op
 impl Clone for Opt
@@ -4289,7 +4276,6 @@ struct aio::auth::client::Client
 struct aio::auth::client::Me
 struct aio::auth::client::Signed
 struct aio::auth::client::Sso
-struct aio::auth::oidc::Oidc
 struct aio::big::Big<T>
 struct aio::blobs::Blob
 struct aio::blobs::Blobs
@@ -4580,6 +4566,11 @@ use aio::auth::Users = aio_auth::auth::Users
 use aio::auth::VERIFY_MS = aio_auth::auth::VERIFY_MS
 use aio::auth::generated_password = aio_auth::auth::generated_password
 use aio::auth::normalize = aio_auth::auth::normalize
+use aio::auth::oidc::Oidc = aio_auth::oidc::Oidc
+use aio::auth::oidc::account_id = aio_auth::oidc::account_id
+use aio::auth::oidc::return_path = aio_auth::oidc::return_path
+use aio::auth::oidc::select = aio_auth::oidc::select
+use aio::auth::oidc::verify = aio_auth::oidc::verify
 use aio::auth::password::ITERATIONS = aio_auth::password::ITERATIONS
 use aio::auth::password::hash = aio_auth::password::hash
 use aio::auth::password::verify = aio_auth::password::verify

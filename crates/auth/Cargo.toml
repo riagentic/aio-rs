@@ -1,6 +1,6 @@
 [package]
 name = "aio-rs-auth"
-description = "aio-rs accounts, password, TOTP and login budget helpers"
+description = "aio-rs accounts, password, TOTP, OIDC verification and login budget helpers"
 edition.workspace = true
 rust-version.workspace = true
 version.workspace = true
@@ -15,6 +15,7 @@ name = "aio_auth"
 
 [dependencies]
 aio-config = { workspace = true }
+base64 = "0.23"
 ring = "0.17"
 rusqlite = { version = "0.41", default-features = false, features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }

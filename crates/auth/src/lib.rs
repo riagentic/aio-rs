@@ -2,6 +2,7 @@
 //! budgets, kept apart from `aio-rs`'s runtime and HTTP server.
 pub mod auth;
 pub mod budget;
+pub mod oidc;
 pub mod password;
 pub mod totp;
 

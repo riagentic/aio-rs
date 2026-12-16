@@ -82,6 +82,7 @@ name = "aio-rs-auth"
 version = "0.7.2"
 dependencies = [
  "aio-rs-config",
+ "base64 0.23.1",
  "ring",
  "rusqlite",
  "serde",
