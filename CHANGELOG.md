@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- `aio::date::next_day` returns the instant the local date next changes when
+  a clock change skips midnight (for example `America/Sao_Paulo` on
+  2018-11-04): it returned an hour away instead of the transition.
 - `use_key_claim` matches claimed chords in the page's capture phase the
   same way `Chord::hit` does in the app: by a letter's or digit's US key
   place on non-Latin/AZERTY layouts and by punctuation's shifted twin or

@@ -132,10 +132,28 @@ pub fn next_day(ms: i64) -> i64 {
 const DAY: i64 = 86_400_000;
 
 /// The instant local day `day` starts where the clock is `east(ms)`
-/// seconds ahead of UTC (pure): the offset there, found in two steps.
+/// seconds ahead of UTC (pure): the offset there, or the clock change that
+/// skips its midnight.
 fn day_start(day: i64, east: &dyn Fn(i64) -> i64) -> i64 {
     let wall = day * DAY;
-    wall - east(wall - east(wall) * 1000) * 1000
+    let day_at = |t: i64| (t + east(t) * 1000).div_euclid(DAY);
+    let guess = wall - east(wall) * 1000;
+    if day_at(guess) >= day && day_at(guess - 1) < day {
+        return guess;
+    }
+    // A midnight that exists under another offset (or was skipped by a clock
+    // change): the first instant whose local day is `day` or later. A window
+    // wider than any offset holds it.
+    let (mut lo, mut hi) = (wall - 3 * DAY, wall + 3 * DAY);
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if day_at(mid) >= day {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    lo
 }
 
 /// `2026-10-27T23:01:02.123Z` for ms since the epoch (RFC 3339, UTC).
@@ -220,9 +238,32 @@ mod tests {
         // Clocks go forward at 01:00 UTC on day 10 (1 h east before, 2 h after): day 11 starts on the new offset.
         let dst = |ms: i64| if ms < 10 * DAY + 3_600_000 { 3600 } else { 7200 };
         assert_eq!((day_start(10, &dst), day_start(11, &dst)), (10 * DAY - 3_600_000, 11 * DAY - 7_200_000));
+        // Clocks go forward at midnight (03:00 UTC, -3h → -2h): the day starts
+        // at the change, not an hour before or after it.
+        let day = days(2018, 11, 4);
+        let gap_at = day * DAY + 3 * 3_600_000;
+        let gap = |ms: i64| if ms < gap_at { -10_800 } else { -7_200 };
+        assert_eq!(day_start(day, &gap), gap_at);
+        // A gap from 23:30 to 00:30 (+1h → +2h): the new day starts at the change.
+        let day = days(2027, 1, 16);
+        let late_at = day * DAY - 90 * 60_000;
+        let late = |ms: i64| if ms < late_at { 3600 } else { 7200 };
+        assert_eq!(day_start(day, &late), late_at);
         assert_eq!(rfc3339(1_793_142_062_123), "2026-10-27T23:01:02.123Z");
         assert_eq!(parse_rfc3339("2026-10-27T23:01:02.123Z"), Some(1_793_142_062_123));
         assert_eq!(rfc3339(-1), "1969-12-31T23:59:59.999Z");
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn the_day_starts_at_the_clock_change_when_midnight_is_skipped() {
+        let tz = jiff::tz::TimeZone::get("America/Sao_Paulo").unwrap();
+        let east = |ms: i64| i64::from(tz.to_offset(jiff::Timestamp::from_millisecond(ms).unwrap()).seconds());
+        let day = days(2018, 11, 4);
+        let start = day_start(day, &east);
+        assert_eq!(start, parse_rfc3339("2018-11-04T03:00:00Z").unwrap());
+        let day_at = |t: i64| (t + east(t) * 1000).div_euclid(DAY);
+        assert_eq!((day_at(start - 1), day_at(start)), (day - 1, day));
     }
 
     #[cfg(not(target_arch = "wasm32"))]
