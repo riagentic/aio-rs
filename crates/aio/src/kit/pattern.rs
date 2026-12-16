@@ -379,6 +379,9 @@ impl Parser<'_> {
                         return Ok(atom);
                     }
                     Some((min, Some(max))) if max < min => return Err(format!("{{{min},{max}}} out of order")),
+                    Some((min, max)) if min > OPS || max.is_some_and(|m| m > OPS) => {
+                        return Err("too large (a large repeat count)".into());
+                    }
                     Some(b) => {
                         self.i -= 1;
                         b
@@ -730,5 +733,12 @@ mod tests {
             assert!(Pattern::new(bad, crate::unicode!(PROPS)).is_err(), "{bad}");
         }
         assert!(Pattern::new(&format!("a{{{}}}", OPS + 1), Unicode::NONE).is_err(), "too large");
+        // A repeat count past the instruction budget is refused before it is
+        // expanded, even with an atom that emits no instruction.
+        let at = std::time::Instant::now();
+        for huge in ["a{1000000000}", "a{0,1000000000}", "(?:){999999999}", "(?:a){999999999}"] {
+            assert!(Pattern::new(huge, Unicode::NONE).is_err(), "{huge}");
+        }
+        assert!(at.elapsed().as_secs() < 1, "{:?}", at.elapsed());
     }
 }

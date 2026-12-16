@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- A JSON Schema `pattern` with a huge `{n}` repeat count (`a{1000000000}`,
+  even on an empty group) is refused at compile time instead of expanding
+  past the instruction budget and hanging the schema check.
 - `Chart`'s log axis gives a span of one decade to a range fixed to one value
   (instead of a zero-width span that put `NaN` in every point's path), and
   picks 2 and 5 ticks for a set range spanning one decade (`5..50`).
