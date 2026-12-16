@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- HTTP `Range` parsing ignores a malformed range whose end precedes its
+  start (`bytes=20-19`) even when its start is past the file's end, instead
+  of answering 416 for a header RFC 9110 says to ignore.
 - `aio::fmt::dur` rounds before choosing the format: 9.96 s reads `10s`
   (not `10.0s`) and 59.6 s carries to `1m 00s` (not `60s`).
 - `aio::route::resolve` keeps the path of a relative target from an empty

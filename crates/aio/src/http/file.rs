@@ -36,9 +36,11 @@ pub fn parse_range(header: Option<&str>, size: u64) -> Range {
         (None, None) => Range::Whole,
         (None, Some(n)) if n == 0 || size == 0 => Range::Unsatisfiable,
         (None, Some(n)) => Range::Part(size.saturating_sub(n), size),
+        // A malformed range (last < first) is ignored before asking whether
+        // it is past the end, as `bytes=5-2` is for a longer file.
+        (Some(s), Some(e)) if e < s => Range::Whole,
         (Some(s), _) if s >= size => Range::Unsatisfiable,
         (Some(s), None) => Range::Part(s, size),
-        (Some(s), Some(e)) if e < s => Range::Whole,
         (Some(s), Some(e)) => Range::Part(s, e.saturating_add(1).min(size)),
     }
 }
@@ -308,6 +310,8 @@ mod tests {
             (Some("bytes=19-19"), Part(19, 20)),
             (Some(" bytes=0-0 "), Part(0, 1)),
             (Some("bytes=5-2"), Whole),
+            (Some("bytes=20-19"), Whole),
+            (Some("bytes=99-2"), Whole),
             (Some("bytes=0-1,4-5"), Whole),
             (Some("chunks=0-1"), Whole),
             (Some("bytes=-"), Whole),
