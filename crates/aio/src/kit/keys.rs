@@ -210,7 +210,9 @@ pub fn GlobalKeys(#[props(extends = GlobalAttributes)] attributes: Vec<Attribute
         }
     });
     task(move || async move {
-        let mut e = eval("document.addEventListener('visibilitychange', () => aio.send(!document.hidden))");
+        let mut e = eval(
+            "const tell = () => aio.send(!document.hidden); tell(); document.addEventListener('visibilitychange', tell)",
+        );
         while let Ok(shown) = e.recv::<bool>().await {
             sight.call(shown);
         }

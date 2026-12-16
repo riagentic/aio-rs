@@ -508,9 +508,10 @@ and bytes, never its path.) The element's own `ondrop` still runs.
 ### In sight, out of sight
 
 `WindowEvent::Hidden` says the window left the person's sight (hidden to
-the tray, minimized; on a phone, the app in the background), and
-`WindowEvent::Shown` that it is back. `WindowEvent::Touch` is a finger
-down anywhere. An idle lock uses the three.
+the tray, minimized; on a phone, the app in the background; a launch with
+`--hidden` starts Hidden), and `WindowEvent::Shown` that it is back.
+`WindowEvent::Touch` is a finger down anywhere. An idle lock uses the
+three.
 
 ## Other sites in the app
 

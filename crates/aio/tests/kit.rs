@@ -692,6 +692,11 @@ fn a_window_listener_hears_any_event_type_until_it_goes() {
     std::thread::sleep(Duration::from_millis(300));
     ui.eval("0");
     assert_eq!(ui.text("heard"), "ping,pong 3,pong 4", "removed with its component");
+    assert_eq!(
+        ui.eval("Object.keys(window.__aioOff || {}).length"),
+        serde_json::json!(0),
+        "its page listener went too"
+    );
 }
 
 #[component]
@@ -1546,6 +1551,17 @@ fn Sight() -> View {
         })
     });
     rsx! { p { "data-t": "p", "here" } }
+}
+
+#[test]
+fn a_window_that_starts_hidden_is_told_hidden() {
+    let _world = aio::testing::exclusive();
+    let mut ui = aio::testing::Mount::default()
+        .before(|| {
+            let _ = eval("Object.defineProperty(document, 'hidden', { value: true, configurable: true }); true");
+        })
+        .app(|| styled(rsx! { GlobalKeys { Sight {} } }));
+    hears(&mut ui, &["hidden"], "the page was already in the background at start");
 }
 
 #[test]

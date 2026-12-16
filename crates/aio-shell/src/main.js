@@ -1243,6 +1243,7 @@ app.whenReady().then(() => {
       // for; with no tray to bring it back from, minimized.
       if (arg('hidden') === '1') {
         if (!tray || host === false) w.minimize()
+        tell({ t: 'window', state: 'unseen' })
       } else {
         if (SHELL.fullscreen) w.setFullScreen(true)
         else if (p.maximized) w.maximize()

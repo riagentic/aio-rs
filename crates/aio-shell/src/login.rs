@@ -226,6 +226,7 @@ mod tests {
         assert!(run.contains(r#".args(hidden.then_some("--aio-hidden=1"))"#));
         assert!(run.contains(r#".args(devtools.then_some("--aio-devtools=1"))"#));
         assert!(main.contains("if (arg('hidden') === '1') {\n        if (!tray || host === false) w.minimize()"));
+        assert!(main.contains("tell({ t: 'window', state: 'unseen' })"), "the views hear a hidden start");
         assert!(main.contains("if (!SPLASH || arg('hidden') === '1') return"));
         assert!(main.contains("SHELL.devtools || arg('devtools') === '1'"));
         // Asked or not, a build outside ax dev opens no port without the app's say.

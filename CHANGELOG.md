@@ -38,6 +38,10 @@ version may break things.
 
 ### Fixed
 
+- `WindowEvent::Hidden` is told when the window starts out of sight (a
+  background tab or phone app, or a launch with `--hidden`), not only on a
+  later visibility change. `use_window_listener` removes its page entry on
+  unmount instead of keeping the listener closure.
 - On Linux, the shell, the cold and warm Electron test browsers and the
   headless test browser start their Chromium process with no core dump
   (`RLIMIT_CORE=0`, and an empty `coredump_filter` for piped core handlers

@@ -104,5 +104,9 @@ pub fn use_window_listener(kind: &str, f: impl FnMut(serde_json::Value) + 'stati
             run.call(v);
         }
     });
-    on_cleanup(move || _ = eval(&format!("window.__aioOff && window.__aioOff[{id}] && window.__aioOff[{id}]()")));
+    on_cleanup(move || {
+        _ = eval(&format!(
+            "const off = window.__aioOff && window.__aioOff[{id}]; if (off) {{ delete window.__aioOff[{id}]; off() }}"
+        ))
+    });
 }
