@@ -654,12 +654,27 @@ fn setup_warms(check: bool, terminal: bool, env: Option<&str>) -> bool {
     !check && terminal && dev::warms_after_create(false, env)
 }
 
-/// The build folder `ax setup --warm` builds into from `here`: the scratch
-/// app's toolchain is the template's pin, and the scratch app lives outside
-/// any checkout, so the caller's linked worktree adds no suffix.
-fn warm_target(here: &Path) -> PathBuf {
+/// The build folder `ax create` builds its new app into at `at`: the
+/// template's toolchain pin, and the app's own folder names a linked
+/// worktree's build folder as its nested `ax dev` will.
+fn create_target(at: &Path) -> PathBuf {
     let rustup = dev::asked_toolchain();
-    dev::shared_target_plain(here, rustup.as_deref().or(Some(crate::setup::toolchain())))
+    dev::shared_target_with(at, rustup.as_deref().or(Some(crate::setup::toolchain())))
+}
+
+/// The build folder `ax setup --warm` builds into: the scratch app's
+/// toolchain is the template's pin. Without a checkout the scratch app
+/// lives in the cache home, in no worktree, so it warms the plain shared
+/// folder. With a checkout it lives under the checkout's `target`, so a
+/// linked worktree of that checkout gives it the worktree's folder, as the
+/// nested `ax dev` does.
+fn warm_target(here: &Path, checkout: Option<&Path>) -> PathBuf {
+    let rustup = dev::asked_toolchain();
+    let pin = rustup.as_deref().or(Some(crate::setup::toolchain()));
+    match checkout {
+        Some(c) => dev::shared_target_with(&c.join("target").join("aio-warm").join("aio-warm"), pin),
+        None => dev::shared_target_plain(here, pin),
+    }
 }
 
 /// `ax setup --warm`: a scratch app from the template, on this ax's aio-rs
@@ -668,8 +683,8 @@ fn warm_target(here: &Path) -> PathBuf {
 /// seconds, not the 20 s of aio-rs and its dependencies).
 fn setup_warm(aio: Option<&Path>) -> Result<String, String> {
     let here = std::env::current_dir().map_err(|e| e.to_string())?;
-    let target = warm_target(&here);
     let checkout = aio.map(|a| here.join(a));
+    let target = warm_target(&here, checkout.as_deref());
     // On a checkout, beside it (an app names its checkout by a relative path).
     let home = match &checkout {
         Some(c) => c.join("target").join("aio-warm"),
@@ -1275,9 +1290,8 @@ fn run(args: &[String]) -> Result<String, Fail> {
                 _ => usage(e),
             })?;
             // The folder the new app's builds go to: its toolchain is the template's pin.
-            let rustup = dev::asked_toolchain();
-            let pin = rustup.as_deref().or(Some(crate::setup::toolchain()));
-            let (target, installed) = (dev::shared_target_with(&here, pin), places().install);
+            let at = here.join(new.dir);
+            let (target, installed) = (create_target(&at), places().install);
             let mut made = create::run(&here, &new, (&target, &installed), has("--force"))?;
             if let (Some(dir), create::Aio::Tag(t)) = (create::this_checkout(), &new.aio) {
                 made.notes.push(format!(

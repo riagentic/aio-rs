@@ -2138,7 +2138,7 @@ fn fat_request(pkg: &Pkg, name: &str, stop: &Stop) -> Option<crate::hotpatch::Re
         package: pkg.name.clone(),
         bin: name.into(),
         cargo_args,
-        envs: vec![("AIORT_ASSETS".into(), stamp)],
+        envs: vec![("AIORT_ASSETS".into(), stamp), ("AIORT_APP_VERSION".into(), pkg.app_version.clone())],
         ax: std::env::current_exe().unwrap_or_else(|_| "ax".into()),
         stop: stop.clone(),
         low: false,
@@ -3367,6 +3367,14 @@ mod tests {
             "1.98.0",
             "a scratch app outside a checkout warms the plain folder"
         );
+        assert!(
+            store_for(&tree.join("target/aio-warm/aio-warm"), Some("1.98.0"))
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("1.98.0-wt-"),
+            "a scratch app inside a checkout in this worktree warms its folder"
+        );
         // A nested package in the worktree still finds the worktree's `.git` above it.
         assert_eq!(worktree_hash(&repo.join("app")), None, "the main checkout: no suffix");
     }
@@ -3385,9 +3393,16 @@ mod tests {
                 "dependencies": []
             }]
         });
-        let pkg = locate(&meta, "notes").unwrap();
+        let mut pkg = locate(&meta, "notes").unwrap();
         assert_eq!(pkg.version, "0.1.0", "the package's stays as cargo metadata said");
         assert_eq!(pkg.app_version, "2.4.7", "the dev/start/test build stamps the app's version");
+        pkg.dev_feature = Some("dev".into());
+        let req = fat_request(&pkg, "notes", &Stop::default()).unwrap();
+        assert!(
+            req.envs.contains(&("AIORT_APP_VERSION".into(), "2.4.7".into())),
+            "the hot-patching dev build stamps the app's version too: {:?}",
+            req.envs
+        );
     }
 
     #[test]

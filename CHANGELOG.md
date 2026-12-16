@@ -31,9 +31,10 @@ version may break things.
 - Each linked git worktree of an app builds in its own folder in the shared
   target store (`<toolchain>-wt-<hash>`): two working copies no longer
   share workspace-crate fingerprints and link each other's crate. The main
-  checkout keeps the shared folder, `ax setup --warm` always warms that
-  shared folder, and plain cargo's `.cargo/local.toml` names the same
-  folder as ax (with the active toolchain when no toolchain file is set).
+  checkout keeps the shared folder, `ax create` and `ax setup --warm` use
+  the folder of the app they make, and plain cargo's `.cargo/local.toml`
+  names the same folder as ax (with the active toolchain when no toolchain
+  file is set).
 
 ### Fixed
 
