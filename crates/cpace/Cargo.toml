@@ -1,6 +1,6 @@
 [package]
 name = "aio-rs-cpace"
-description = "aio-rs CPace (CPACE-X25519-SHA512) and Elligator2"
+description = "aio-rs CPace (CPACE-X25519-SHA512), Elligator2 and the PIN/PAKE pairing state machine"
 edition.workspace = true
 rust-version.workspace = true
 version.workspace = true

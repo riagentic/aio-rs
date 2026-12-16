@@ -14,6 +14,23 @@ aio_cpace::generator_string: fn generator_string(dsi: &[u8], prs: &[u8], ci: &[u
 aio_cpace::isk: fn isk(sid: &[u8], k: &[u8], ya: &[u8], ada: &[u8], yb: &[u8], adb: &[u8]) -> Vec<u8>
 aio_cpace::lv_cat: fn lv_cat(parts: &[&[u8]]) -> Vec<u8>
 aio_cpace::open: fn open(isk: &[u8], sid: &[u8], sealed: &[u8]) -> Option<String>
+aio_cpace::pairing::Confirmed.isk: Vec<u8>
+aio_cpace::pairing::Confirmed.sid: Vec<u8>
+aio_cpace::pairing::Confirmed.tb: Vec<u8>
+aio_cpace::pairing::Offer.adb: Vec<u8>
+aio_cpace::pairing::Offer.id: String
+aio_cpace::pairing::Offer.yb: [u8; 32]
+aio_cpace::pairing::Pairing::check: fn check(&self, guess: &str, from: IpAddr, now: Instant) -> Result<(), Refused>
+aio_cpace::pairing::Pairing::confirm: fn confirm(&self, id: &str, ta: &[u8], from: IpAddr, now: Instant) -> Result<Confirmed, Refused>
+aio_cpace::pairing::Pairing::new_pake_pin: fn new_pake_pin(&self) -> String
+aio_cpace::pairing::Pairing::new_pin: fn new_pin(&self) -> String
+aio_cpace::pairing::Pairing::offer: fn offer(&self, sid: &[u8; 16], ya: &[u8; 32], fp: &[u8], from: IpAddr, now: Instant) -> Result<Offer, Refused>
+aio_cpace::pairing::Refused::Busy
+aio_cpace::pairing::Refused::Invalid
+aio_cpace::pairing::Refused::PakeOnly
+aio_cpace::pairing::Refused::TooMany
+aio_cpace::pairing::Refused::Unknown
+aio_cpace::pairing::pairing: fn pairing() -> std::sync::Arc<Pairing>
 aio_cpace::prepend_len: fn prepend_len(data: &[u8]) -> Vec<u8>
 aio_cpace::random: fn random<const N: usize>() -> [u8; N]
 aio_cpace::respond: fn respond(pin: &str, fp: &[u8], sid: &[u8], ya: &[u8; 32], y: [u8; 32]) -> Option<Offer>
@@ -23,7 +40,21 @@ aio_cpace::start: fn start(pin: &str, fp: &[u8], y: [u8; 32], sid: [u8; 16]) -> 
 aio_cpace::unb64: fn unb64<const N: usize>(s: &serde_json::Value) -> Option<[u8; N]>
 aio_cpace::unb64_vec: fn unb64_vec(s: &serde_json::Value) -> Option<Vec<u8>>
 const aio_cpace::SUITE: &str
+const aio_cpace::pairing::OFFER_TTL: std::time::Duration
+const aio_cpace::pairing::PER_ADDRESS: u32
+const aio_cpace::pairing::PIN_TTL: std::time::Duration
+const aio_cpace::pairing::TOTAL: u32
+enum aio_cpace::pairing::Refused
+impl Debug for Refused
+impl Default for Pairing
+impl Eq for Refused
+impl PartialEq for Refused
+impl StructuralPartialEq for Refused
 mod aio_cpace
+mod aio_cpace::pairing
 struct aio_cpace::Keys
 struct aio_cpace::Offer
 struct aio_cpace::Start
+struct aio_cpace::pairing::Confirmed
+struct aio_cpace::pairing::Offer
+struct aio_cpace::pairing::Pairing

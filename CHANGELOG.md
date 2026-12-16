@@ -34,7 +34,7 @@ version may break things.
   `aio-rs-kit` (the view kit and page shell), `aio-rs-testing` (the test harnesses) and
   battery crates: `aio-rs-i18n`, `aio-rs-cpace`, `aio-rs-auth`,
   `aio-rs-schema`, `aio-rs-json`, `aio-rs-hw`, `aio-rs-net` and
-  `aio-rs-secrets` hold translations, CPace, accounts/password/TOTP/OIDC
+  `aio-rs-secrets` hold translations, CPace and the PIN/PAKE pairing state machine, accounts/password/TOTP/OIDC
   verification/login budgets, JSON Schema patterns and Unicode tables, JSON state helpers, USB
   device access, the network primitives (HTTP gate and security headers,
   binary side channels, reply encoding, static files, local TLS, LAN discovery),

@@ -25,6 +25,8 @@
 //! big-integer implementation and check five RFC 9380 vectors.
 use ring::{aead, digest, hkdf, hmac};
 
+pub mod pairing;
+
 pub const SUITE: &str = "CPACE-X25519-SHA512";
 
 fn cat(parts: &[&[u8]]) -> Vec<u8> {

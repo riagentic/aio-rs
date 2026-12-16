@@ -1656,28 +1656,12 @@ aio::page::policy: fn policy(html: &str, connect: &str, media: &str) -> String
 aio::page::render_probe: fn render_probe(v: &crate::vitals::Vitals) -> String
 aio::page::sealed: fn sealed(html: &str, connect: &str, media: &str) -> String
 aio::page::web: fn web(media: &str) -> String
-aio::pairing::Confirmed.isk: Vec<u8>
-aio::pairing::Confirmed.sid: Vec<u8>
-aio::pairing::Confirmed.tb: Vec<u8>
-aio::pairing::Offer.adb: Vec<u8>
-aio::pairing::Offer.id: String
-aio::pairing::Offer.yb: [u8; 32]
-aio::pairing::Pairing::check: fn check(&self, guess: &str, from: IpAddr, now: Instant) -> Result<(), Refused>
-aio::pairing::Pairing::confirm: fn confirm(&self, id: &str, ta: &[u8], from: IpAddr, now: Instant) -> Result<Confirmed, Refused>
-aio::pairing::Pairing::new_pake_pin: fn new_pake_pin(&self) -> String
-aio::pairing::Pairing::new_pin: fn new_pin(&self) -> String
-aio::pairing::Pairing::offer: fn offer(&self, sid: &[u8; 16], ya: &[u8; 32], fp: &[u8], from: IpAddr, now: Instant) -> Result<Offer, Refused>
 aio::pairing::Profile.cert: Option<String>
 aio::pairing::Profile.host: Option<String>
 aio::pairing::Profile.key: String
 aio::pairing::Profile.name: String
 aio::pairing::Profile.port: u16
 aio::pairing::Profile.tls: bool
-aio::pairing::Refused::Busy
-aio::pairing::Refused::Invalid
-aio::pairing::Refused::PakeOnly
-aio::pairing::Refused::TooMany
-aio::pairing::Refused::Unknown
 aio::pairing::Serving.host: Option<String>
 aio::pairing::Serving.port: u16
 aio::pairing::Serving.tls: bool
@@ -1686,7 +1670,6 @@ aio::pairing::import: fn import(data: &std::path::Path, app: &str, text: &str) -
 aio::pairing::local_profile: fn local_profile(data: &std::path::Path, name: &str) -> std::io::Result<(serde_json::Value, bool)>
 aio::pairing::mint: async fn mint(data: &std::path::Path, plain: bool) -> std::io::Result<String>
 aio::pairing::pair: async fn pair(addr: &str, pin: &str) -> std::io::Result<Profile>
-aio::pairing::pairing: fn pairing() -> std::sync::Arc<Pairing>
 aio::pairing::pin_holds: async fn pin_holds(link: &crate::sync::Link) -> std::io::Result<bool>
 aio::pairing::pin_proof_for: fn pin_proof_for(key: &str, nonce: &str, cert: &str) -> String
 aio::pairing::pin_proof_tag: fn pin_proof_tag(key: &str, nonce: &str) -> String
@@ -2858,10 +2841,6 @@ const aio::page::THROWN: &str
 const aio::page::TRAVEL_KEY: &str
 const aio::page::TYPING: &str
 const aio::page::WHEEL: &str
-const aio::pairing::OFFER_TTL: std::time::Duration
-const aio::pairing::PER_ADDRESS: u32
-const aio::pairing::PIN_TTL: std::time::Duration
-const aio::pairing::TOTAL: u32
 const aio::paths::BACKOFF_MS: [u64; 10]
 const aio::paths::ELECTRON: &str
 const aio::paths::FLAGS: [&str; 25]
@@ -2935,7 +2914,6 @@ enum aio::kit::WindowEvent
 enum aio::kit::markdown::Align
 enum aio::kit::markdown::Block
 enum aio::kit::markdown::Inline
-enum aio::pairing::Refused
 enum aio::perf::Weather
 enum aio::prelude::By
 enum aio::prelude::Code
@@ -3358,7 +3336,6 @@ impl Debug for Reading
 impl Debug for Ready
 impl Debug for Recovered
 impl Debug for RefLine
-impl Debug for Refused
 impl Debug for Rejected
 impl Debug for Release
 impl Debug for Render
@@ -3460,7 +3437,6 @@ impl Default for Only
 impl Default for Options
 impl Default for Opts
 impl Default for Paint
-impl Default for Pairing
 impl Default for Palette
 impl Default for Parts
 impl Default for Patches
@@ -3577,7 +3553,6 @@ impl Eq for ProgressOf
 impl Eq for QrState
 impl Eq for Reading
 impl Eq for Ready
-impl Eq for Refused
 impl Eq for Rejected
 impl Eq for Release
 impl Eq for Req
@@ -3739,7 +3714,6 @@ impl PartialEq for Reading
 impl PartialEq for Ready
 impl PartialEq for Recovered
 impl PartialEq for RefLine
-impl PartialEq for Refused
 impl PartialEq for Rejected
 impl PartialEq for Release
 impl PartialEq for Render
@@ -3970,7 +3944,6 @@ impl StructuralPartialEq for Reading
 impl StructuralPartialEq for Ready
 impl StructuralPartialEq for Recovered
 impl StructuralPartialEq for RefLine
-impl StructuralPartialEq for Refused
 impl StructuralPartialEq for Rejected
 impl StructuralPartialEq for Release
 impl StructuralPartialEq for Render
@@ -4410,9 +4383,6 @@ struct aio::kit::ZoomView
 struct aio::kit::markdown::MarkdownProps
 struct aio::lifecycle::Watch
 struct aio::log::Rotating
-struct aio::pairing::Confirmed
-struct aio::pairing::Offer
-struct aio::pairing::Pairing
 struct aio::pairing::Profile
 struct aio::pairing::Serving
 struct aio::paths::AppDirs
@@ -4669,6 +4639,15 @@ use aio::merge::show = aio_json::merge::show
 use aio::merge::text3 = aio_json::merge::text3
 use aio::merge::tokens = aio_json::merge::tokens
 use aio::methods = aio_macros::methods
+use aio::pairing::Confirmed = aio_cpace::pairing::Confirmed
+use aio::pairing::OFFER_TTL = aio_cpace::pairing::OFFER_TTL
+use aio::pairing::Offer = aio_cpace::pairing::Offer
+use aio::pairing::PER_ADDRESS = aio_cpace::pairing::PER_ADDRESS
+use aio::pairing::PIN_TTL = aio_cpace::pairing::PIN_TTL
+use aio::pairing::Pairing = aio_cpace::pairing::Pairing
+use aio::pairing::Refused = aio_cpace::pairing::Refused
+use aio::pairing::TOTAL = aio_cpace::pairing::TOTAL
+use aio::pairing::pairing = aio_cpace::pairing::pairing
 use aio::patch::APPEND_MIN = aio_json::patch::APPEND_MIN
 use aio::patch::Op = aio_json::patch::Op
 use aio::patch::Step = aio_json::patch::Step
