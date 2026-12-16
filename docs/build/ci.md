@@ -37,13 +37,14 @@ part of [before a release](#before-a-release) in one command.
 
 ## The aio-rs dependency
 
-`ax create` makes an app that takes aio-rs from git at a release tag: a
-runner fetches it like any other crate. An app made on a checkout
+`ax create` makes an app that takes aio-rs from crates.io at a release:
+a runner fetches it like any other crate. An app made on a checkout
 (`ax create --aio <dir>`) has its `aio-rs` crates as a **path** to it
 (`Cargo.toml` and `app/Cargo.toml`), a folder a runner doesn't have.
-The release workflow (`ax release --workflow`) handles both cases by
-itself ([release](release.md#github-workflow)); for this CI workflow,
-two ways:
+The release workflow (`ax release --workflow`) handles a crates.io pin,
+a git pin and a checkout path by itself
+([release](release.md#github-workflow)); for this CI workflow, the
+default crates.io pin needs nothing, and the alternatives are:
 
 - **Depend by git** (the release workflow then installs `ax` from the
   same commit):
@@ -56,7 +57,7 @@ two ways:
   `Cargo.lock` then pins the commit.
 - **Check aio-rs out beside the app** and point the paths there, as the
   release workflow does: `actions/checkout` with `repository:
-  riagentic/aio-rs`, `ref: v0.7.2`, `path: aio-rs`, the app's own checkout
+  riagentic/aio-rs`, `ref: v0.8.0`, `path: aio-rs`, the app's own checkout
   at `path: app`, then rewrite each `path = "…/aio"`, `"…/aio-shell"` to
   `$GITHUB_WORKSPACE/aio-rs/crates/…`.
 

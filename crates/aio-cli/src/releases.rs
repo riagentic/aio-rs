@@ -148,6 +148,14 @@ pub const RELEASES: &[Release] = &[
         ],
         shell: &["air", "default", "dev", "door", "native-splash", "port", "updates", "web"],
     },
+    Release {
+        version: "0.8.0",
+        aio: &[
+            "air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "peer",
+            "secrets", "server", "testing", "tls", "unstable", "updates", "usb", "video", "web",
+        ],
+        shell: &["air", "default", "dev", "door", "native-splash", "port", "updates", "web"],
+    },
 ];
 
 /// aio features: the first release that had each.
@@ -169,6 +177,7 @@ pub const AIO_SINCE: &[(&str, &str)] = &[
     ("server", "0.1.0"),
     ("testing", "0.1.0"),
     ("tls", "0.1.0"),
+    ("unstable", "0.8.0"),
     ("updates", "0.4.0"),
     ("usb", "0.5.0"),
     ("video", "0.1.0"),

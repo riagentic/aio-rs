@@ -30,17 +30,17 @@ rustup already put on `PATH`.
 x86_64:
 
 ```sh
-curl -fsSL https://github.com/riagentic/aio-rs/releases/download/v0.7.2/install.sh | sh
+curl -fsSL https://github.com/riagentic/aio-rs/releases/download/v0.8.0/install.sh | sh
 ```
 
 Windows x86_64, in PowerShell (aio's one line):
 
 ```powershell
-irm https://github.com/riagentic/aio-rs/releases/download/v0.7.2/install.ps1 | iex
+irm https://github.com/riagentic/aio-rs/releases/download/v0.8.0/install.ps1 | iex
 ```
 
 or download `install.ps1` from the
-[release](https://github.com/riagentic/aio-rs/releases/tag/v0.7.2), then
+[release](https://github.com/riagentic/aio-rs/releases/tag/v0.8.0), then
 `powershell -ExecutionPolicy Bypass -File install.ps1`. A failure is said
 and leaves the window open (under `-File`, exit code 1).
 
@@ -69,13 +69,14 @@ Electron folder copied over and put `wasm-bindgen` on `PATH`
 **From source** (minutes):
 
 ```sh
-git clone --branch v0.7.2 https://github.com/riagentic/aio-rs
+git clone --branch v0.8.0 https://github.com/riagentic/aio-rs
 cargo install --locked --path aio-rs/crates/aio-cli
 ```
 
-At the release tag: an `ax` built from `main` writes `main`'s templates
-but pins its release tag, so its apps don't build until made on that
-checkout (`ax create <name> --aio <checkout>`, which `ax create` says).
+At the release: an `ax` built from `main` writes `main`'s templates but
+pins its release version on crates.io, so its apps don't build until made
+on that checkout (`ax create <name> --aio <checkout>`, which `ax create`
+says).
 
 The package is `aio-rs-cli`, its binary `ax`.
 
@@ -83,7 +84,7 @@ The package is `aio-rs-cli`, its binary `ax`.
 
 ```sh
 ax upgrade                    # to aio-rs's newest release
-ax upgrade 0.7.2              # to that release (again, if it is this one)
+ax upgrade 0.8.0              # to that release (again, if it is this one)
 ax upgrade --aio ../aio-rs    # ax built from a checkout (plain ax upgrade returns)
 ```
 
@@ -97,21 +98,21 @@ aio-rs until `ax pin` moves it (below).
 
 ### Where an app gets aio-rs from
 
-An app `ax create` makes takes aio-rs from git, at this `ax`'s release
-tag, in both of its `Cargo.toml` files:
+An app `ax create` makes takes aio-rs from crates.io, at this `ax`'s
+release, in both of its `Cargo.toml` files:
 
 ```toml
-aio = { package = "aio-rs", git = "https://github.com/riagentic/aio-rs", tag = "v0.7.2", features = ["kit", "outbound"] }
+aio = { package = "aio-rs", version = "0.8.0", features = ["kit", "outbound"] }
 ```
 
-`Cargo.lock` pins the commit. A clone builds on any machine, with or
-without an aio-rs checkout, and nothing of the machine the app was made on
-is in it. To pick or change the version (aio's `am pin`):
+`Cargo.lock` pins the exact release. A clone builds on any machine, with
+or without an aio-rs checkout, and nothing of the machine the app was made
+on is in it. To pick or change the version (aio's `am pin`):
 
 ```sh
-ax create notes --aio-version 0.7.2   # another release (main: the branch; latest: the newest)
+ax create notes --aio-version 0.8.0   # another release (main: the branch; latest: the newest)
 ax pin                                # in the app: what Cargo.toml asks for, what Cargo.lock built, the releases
-ax pin 0.7.2                          # every one moved to that release, Cargo.lock with it
+ax pin 0.8.0                          # every one moved to that release, Cargo.lock with it
 ax pin ../aio-rs                      # to a checkout, co-developing aio-rs
 ```
 
@@ -119,7 +120,7 @@ ax pin ../aio-rs                      # to a checkout, co-developing aio-rs
 never by its absolute path; the app and the checkout must share a folder
 below the root. A clone that holds such a path and has no checkout beside
 it: `ax pin <version>` moves it back to a release. A move cargo can't
-resolve (no such tag, no network) changes nothing.
+resolve (no such release, no network) changes nothing.
 
 ## 3. ax setup
 

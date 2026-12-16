@@ -273,8 +273,8 @@ skip = [
 "aio-rs-shell dev" = 76
 "app kit" = 76
 "app kit,net" = 120
-"aio-rs-cli" = 136
-"workspace all (dev+build)" = 159
+"aio-rs-cli" = 137 # 0.8.0: fiat-crypto direct for CPace Elligator2 (+1)
+"workspace all (dev+build)" = 160 # 0.8.0: fiat-crypto direct for CPace Elligator2 (+1)
 
 # Features an app's graph (`app kit`) must keep on, for its size: `scripts/slim-metrics --check`
 # fails when one is off. "<crate>/<feature>" = why.

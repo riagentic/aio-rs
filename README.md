@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <code>0.7.2</code> · <b>ALPHA API</b>, beta-grade runtime · <a href="https://github.com/riagentic/aio-rs/blob/main/LICENSE">MIT</a> ·
+  <code>0.8.0</code> · <b>BETA · 1.0 CORE FROZEN</b>, beta-grade runtime · <a href="https://github.com/riagentic/aio-rs/blob/main/LICENSE">MIT</a> ·
   <a href="docs/README.md">Docs</a> ·
   <a href="docs/basics/quickstart.md">Quickstart</a> ·
   <a href="CHANGELOG.md">Changelog</a>
@@ -18,17 +18,18 @@
 
 ---
 
-**aio-rs's API is ALPHA** (0.7.2, its seventeenth release): it changes on
-purpose while it gets better, so until 1.0.0 a minor version may break
-things; `ax lint --from <old> --fix` rewrites what it can and the
-[migration guide](https://github.com/riagentic/aio-rs/blob/main/docs/migration/README.md) says the rest
+**aio-rs's API is BETA** (0.8.0, its eighteenth release): the 1.0 core
+(cells, methods, `rsx!`/`aio::ui` basics, `aio.toml`, the store format and
+the wire) is frozen and follows 1.0 semver rules from here on; experimental
+features behind `unstable` may still change in a minor release. `ax lint
+--from <old> --fix` rewrites what it can and the [migration guide](https://github.com/riagentic/aio-rs/blob/main/docs/migration/README.md) says the rest
 ([versions](https://github.com/riagentic/aio-rs/blob/main/docs/basics/versioning.md)). **Its runtime is beta-grade:**
 every release passes the same gates on Linux, Windows, macOS and Android
 (what is gated and what is not: *Honestly*, below).
 
 **Read first: [when to use aio-rs, and when not](https://github.com/riagentic/aio-rs/blob/main/docs/basics/when.md).**
 Yes for an app with a window and state; no for SEO pages, a CDN or the
-edge. Pin a release tag; experimental parts are marked there.
+edge. Pin a release; experimental parts are marked there.
 
 ### aio or aio-rs?
 
@@ -39,7 +40,7 @@ surface, builds in seconds with no compiler to install, an edit in one
 big app under 2 s, and a smaller web page. Pick **aio-rs** for Rust:
 types checked at compile time from the cell to the view, a measured
 faster UI with about half the memory, one native binary per app, a
-package 5-10× smaller; its API is alpha and still changes. Both read
+package 5-10× smaller; its 1.0 core API is frozen, while experimental features behind `unstable` still change. Both read
 the same app data (`state.db`) and speak the same wire, so an app can
 move one piece at a time: [aio and aio-rs compared](https://github.com/riagentic/aio-rs/blob/main/docs/aio-vs-aio-rs.md)
 (where each is ahead), [the migration guide](https://github.com/riagentic/aio-rs/blob/main/docs/migration/README.md).
@@ -48,22 +49,22 @@ move one piece at a time: [aio and aio-rs compared](https://github.com/riagentic
 
 You need Rust ([rustup](https://rustup.rs)) and a C toolchain; per OS:
 [setup](https://github.com/riagentic/aio-rs/blob/main/docs/basics/setup.md). From source, on Linux, Windows or macOS,
-at the release tag (an app takes aio-rs from git at its `ax`'s release, so
+at the release tag (an app takes aio-rs from crates.io at its `ax`'s release, so
 no checkout is needed afterwards):
 
 ```sh
-git clone --branch v0.7.2 https://github.com/riagentic/aio-rs
-cargo install --locked --path aio-rs/crates/aio-cli   # ax 0.7.2
+git clone --branch v0.8.0 https://github.com/riagentic/aio-rs
+cargo install --locked --path aio-rs/crates/aio-cli   # ax 0.8.0
 ax setup                                             # checks the machine, fetches the runtime
 ```
 
 Or a prebuilt `ax` for Linux x86_64 and macOS arm64 and x86_64 (Windows
 x86_64: `install.ps1` from the
-[release](https://github.com/riagentic/aio-rs/releases/tag/v0.7.2)), each
+[release](https://github.com/riagentic/aio-rs/releases/tag/v0.8.0)), each
 archive's SHA-256 pinned in the installer:
 
 ```sh
-curl -fsSL https://github.com/riagentic/aio-rs/releases/download/v0.7.2/install.sh | sh   # then runs ax setup
+curl -fsSL https://github.com/riagentic/aio-rs/releases/download/v0.8.0/install.sh | sh   # then runs ax setup
 ```
 
 An `ax` built from `main` writes `main`'s templates but pins its release
@@ -179,8 +180,10 @@ plain Rust: [why aio-rs](https://github.com/riagentic/aio-rs/blob/main/docs/basi
 
 ## 🎯 Honestly
 
-- 🧊 **ALPHA API, beta-grade runtime.** The API still changes for the
-  better: a minor version may break things until 1.0.0; the
+- 🧊 **BETA API, frozen 1.0 core, beta-grade runtime.** The core (cells,
+  methods, `rsx!`/`aio::ui` basics, `aio.toml`, the store format and the wire)
+  follows 1.0 semver rules from 0.8.0; experimental features behind `unstable`
+  may still change in a minor release. The
   [changelog](https://github.com/riagentic/aio-rs/blob/main/CHANGELOG.md) says how to move and `ax lint --fix` rewrites
   what it can. What runs is held to the release gates below. Every change to the public
   API shows in review: `./ci.sh` checks it against a committed snapshot.

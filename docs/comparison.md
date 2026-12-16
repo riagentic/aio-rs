@@ -232,8 +232,7 @@ for the window.
   draw in the system's WebView: aio-rs fetches its shared Electron
   runtime once per machine.
 - **Memory, counting shared pages** (PSS): both are a little lower when idle.
-- **Maturity.** Tauri 2's API is stable and on crates.io; aio-rs is alpha
-  and taken from git.
+- **Maturity.** Tauri 2's API is stable, and aio-rs's 1.0 core is frozen from 0.8.0 (experimental features behind `unstable` may still change in a minor release).
 - **Desktop reach.** aio-rs opens secondary app windows
   (`aio::ui::window::new_window`) and native menus (`Window { menu }`),
   and signs/notarizes bundles from `[build.macos]` and `[build.windows]`

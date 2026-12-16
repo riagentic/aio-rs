@@ -253,7 +253,7 @@ machine after a clone: its own workspace and git repository (a first
 commit; not inside another repository), `aio.toml`, a test, a `README.md`,
 and for coding agents `AGENTS.md` (the rules and the loop inline, the rest
 by `ax agent` and the guide's URL) and a `CLAUDE.md` importing it. aio-rs
-comes from git at a release tag; nothing of the machine it was made on is
+comes from crates.io at a release; nothing of the machine it was made on is
 written in it.
 
 | Flag | Does |
@@ -267,7 +267,7 @@ written in it.
 | `--template todo` | a window on a saved todo list: add, tick, remove, filter (the window's own), clear done |
 | `--template canvas` | a window drawing bouncing balls: `step`, the pure function that moves them, tested; one script draws a frame |
 | `--id id` | its id, its data's home (default: the name; refused when an installed app has it) |
-| `--aio-version v` | the aio-rs release it takes from git: `0.4.0`, `main` (the branch), `latest` (the newest release); default: this `ax`'s |
+| `--aio-version v` | the aio-rs release it takes from crates.io: `0.4.0`, `main` (the branch), `latest` (the newest release); default: this `ax`'s |
 | `--aio dir` | an aio-rs checkout instead, a folder named from here (or, when that is none, from the app's folder); the app's `Cargo.toml` names it relative to the app (they share a folder below the root), and `ax create` prints the checkout it found |
 | `--target a,b` | its `[build] targets` (`ax build <app> --list` names the kinds) |
 | `--css tailwind` | `[build] css` runs Tailwind on `src/app.css` into `assets/style.css` (a window app) |
@@ -389,7 +389,7 @@ Which aio-rs the app uses, and how to change it (aio's `am pin`). `<app>`
 is its name or folder, left out inside it. No running app is needed.
 
 With no version it changes nothing and says what each `Cargo.toml` file
-asks for (a release tag, a branch, a checkout), what `Cargo.lock` built
+asks for (a release on crates.io, a git tag or branch, a checkout), what `Cargo.lock` built
 (version, source, commit), this `ax`'s version and whether they match,
 and aio-rs's releases (its git tags; offline: said). Then, as aio does:
 drift (Cargo.lock built something Cargo.toml didn't ask for: exit 1),
@@ -405,7 +405,7 @@ offline, from what cargo has, said); a
 
 | version | moves to |
 |---|---|
-| `0.4.0`, `v0.4.0`, `0.4` | that release's git tag (refused when aio-rs has no such tag) |
+| `0.4.0`, `v0.4.0`, `0.4` | that release on crates.io (refused when aio-rs has no such release) |
 | `latest` | the newest release in the app's major; `--major`: any (a breaking move, said) |
 | `main` | the branch tip; `Cargo.lock` holds the exact commit; re-run to advance |
 | `../aio-rs` | an aio-rs checkout, named relative to the app: this machine only (said) |
@@ -451,7 +451,8 @@ object.
 The text `ax create` wrote about the app's aio-rs follows the move: each
 link into aio-rs's guide (`…/blob/v0.5.0/docs/…`) in the app's
 `AGENTS.md`, `README.md` and `aio.toml`, the brief's `Its aio-rs: …`
-line and the README's `takes aio-rs from git (…)`. The app's own words
+line, the README's sentence on where aio-rs comes from and the Cargo.toml
+comment. The app's own words
 stay. A move to a checkout leaves the text on its release. `--json`:
 the files, as `restamped`.
 
@@ -2339,7 +2340,7 @@ ax stop notes
 | `am pin`, `am pin <v>\|main\|latest\|<path>`, `--latest`, `--major`, `--force` | `ax pin`, `ax pin <v>\|main\|latest\|<path>`, `--major`, `--force` (its preflight of removed APIs); `ax create --aio-version` |
 | `am upgrade`, `am uninstall` | `ax upgrade`, `ax uninstall` (an app's aio-rs: `ax pin`) |
 | `am prune versions` | nothing to prune: an app pins aio-rs in its `Cargo.lock` |
-| `am fix`, `am link` | nothing to repair: a clone builds as it is (aio-rs from git); `ax pin <v>` moves a checkout's path back to a release |
+| `am fix`, `am link` | nothing to repair: a clone builds as it is (aio-rs from crates.io); `ax pin <v>` moves a checkout's path back to a release |
 | `am check`, `am where` | `ax check` (its `web` step: the page's code builds for wasm32), `ax where` |
 
 The full map of aio's commands and constructs: [migration](../migration/README.md).

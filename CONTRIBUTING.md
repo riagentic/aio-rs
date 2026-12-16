@@ -17,7 +17,7 @@ page is for working on aio-rs itself; building apps with it is in
 | `aio-rs-cli` | `crates/aio-cli` | `ax`, and the templates of `ax create` |
 
 From a checkout, `cargo install --locked --path crates/aio-cli` installs
-`ax`. A new app takes aio-rs from git at that `ax`'s release tag, whose
+`ax`. A new app takes aio-rs from crates.io at that `ax`'s release, whose
 templates may be older than `main`'s: on `main`, make it on your checkout
 (`ax create <name> --aio <dir>`; the app names it by a relative path,
 so make the app beside the checkout).
@@ -165,10 +165,13 @@ Each check runs once: on GitHub, which has the three systems.
    `git push origin v<version>`. The release workflow
    (`.github/workflows/release.yml`) first checks the version, the
    `AIO_RELEASE_KEY` secret (the update key file) and the key pinned in
-   `crates/aio-cli/release.pub`. It builds `ax` and the prebuilt packs on
-   each system, pins every archive in `install.sh` / `install.ps1`, signs
-   `SHA256SUMS`, installs the release on each system and publishes it. The
-   installers download from there
+   `crates/aio-cli/release.pub`. It publishes the workspace's crates to
+   crates.io with crates.io trusted publishing (GitHub's OIDC token, no
+   stored registry token; each crate's trusted publisher names this
+   repository and `.github/workflows/release.yml`), then builds `ax` and
+   the prebuilt packs on each system, pins every archive in `install.sh` /
+   `install.ps1`, signs `SHA256SUMS`, installs the release on each system
+   and publishes it. The installers download from there
    (`https://github.com/riagentic/aio-rs/releases/download/v<version>/`,
    the default of `--url`).
 
@@ -178,6 +181,16 @@ certificate or Apple identity): on an arm64 Mac
 copy the two archives into the Linux folder, then on Linux
 `ax release --aio --windows --dir dist/v<version>`, check, and
 `gh release create v<version> --repo riagentic/aio-rs dist/v<version>/*`.
+
+Crates.io's trusted publishing cannot create a crate name that has never
+been published (0.8.0's new `aio-rs-core` and battery crates). For such a
+release, set the repository secret `CRATES_IO_BOOTSTRAP_TOKEN` to a
+crates.io API token with publish-new and publish-update scopes: the
+workflow uses it instead of OIDC for that tag. Then add each crate's
+trusted publisher (repository `riagentic/aio-rs`, workflow
+`.github/workflows/release.yml`), delete the secret and revoke the token.
+Without that secret, publish each new crate name once manually first and
+add its trusted publisher before tagging; later releases use OIDC only.
 
 `dist/` is git-ignored. The version is `[workspace.package] version` in
 `Cargo.toml` (every crate takes it) and the nine `[workspace.dependencies]`

@@ -12,13 +12,13 @@ aio-rs is `0.x`. The crates (`aio-rs`, `aio-rs-core`, `aio-rs-ui`, `aio-rs-kit`,
 the workspace's, and are released together; `ax version` and
 `aio::VERSION` say it.
 
-It follows [Semantic Versioning](https://semver.org/). From the 0.8 beta the
+It follows [Semantic Versioning](https://semver.org/). From 0.8.0 (the first beta) the
 **1.0 core** is frozen: the API behind the default feature set and the stable
 features `kit`, `web` and `testing` (cells, methods, `rsx!`/`aio::ui` basics,
 `aio.toml`, the store format and the wire). A change to the core follows
 1.0 semver rules now, not at 1.0.0:
 
-| Change | Core (frozen at 0.8 beta) | Experimental (`unstable`) |
+| Change | Core (frozen at 0.8.0) | Experimental (`unstable`) |
 |---|---|---|
 | item removed or renamed, signature changed | major (or a deprecation first) | minor |
 | default changed so an app behaves differently | major | minor |

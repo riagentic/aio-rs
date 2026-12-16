@@ -5,7 +5,13 @@ All notable changes to aio-rs are written here. The format follows
 follow [Semantic Versioning](https://semver.org/): before 1.0.0 a minor
 version may break things.
 
-## [Unreleased]
+## [0.8.0] - 2026-12-16
+
+The first beta: the 1.0 core (cells, methods, `rsx!`/`aio::ui` basics,
+`aio.toml`, the store format and the wire) is frozen behind the default,
+`kit`, `web` and `testing` features and follows 1.0 semver rules from here;
+experimental capabilities sit behind the `unstable` marker. `aio` is now a
+thin facade over `aio-rs-core` and separately versioned battery crates.
 
 ### Added
 
@@ -40,6 +46,14 @@ version may break things.
   binary side channels, route matching and queries, reply encoding, static files, streamed body readers, local TLS, LAN discovery, capability-checked outbound),
   OS/web secret stores and the test harnesses,
   all re-exported through `aio` unchanged.
+- `ax create` pins aio-rs from crates.io at this `ax`'s release (a
+  `version = "0.8.0"` workspace dependency, resolved through `Cargo.lock`)
+  instead of a git tag; `ax pin`, `ax lint --from`, prebuilt pack lookup and
+  generated release workflows understand a crates.io pin as well as git and
+  checkout paths. The release workflow publishes every workspace crate to
+  crates.io through crates.io trusted publishing (GitHub's OIDC token, no
+  stored registry token) before building the prebuilt packs from that
+  release.
 - `scripts/release-table` derives the `ax` build contract from release
   manifests; the compatibility CI matrix runs current `ax` against every
   released minor.

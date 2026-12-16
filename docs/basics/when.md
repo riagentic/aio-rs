@@ -37,16 +37,15 @@ purpose.
 
 ## Pin the version
 
-Never build on aio-rs's `main`: build on a release tag, and move on
-purpose.
+Never build on aio-rs's `main`: build on a release, and move on purpose.
 
 ```sh
-ax create notes --aio-version 0.7.2   # the app depends on the tag v0.7.2
+ax create notes --aio-version 0.8.0   # the app depends on aio-rs 0.8.0 (crates.io)
 ax pin notes                          # says which aio-rs the app uses
 ax pin notes latest                   # moves it, read the CHANGELOG first
 ```
 
-`Cargo.lock` pins the commit; commit it. Read the
+`Cargo.lock` pins the exact release; commit it. Read the
 [CHANGELOG](../../CHANGELOG.md) before each move: until 1.0.0 a minor
 version may break things, and each break says how to move.
 

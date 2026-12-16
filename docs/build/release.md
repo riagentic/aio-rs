@@ -596,13 +596,15 @@ only when the APK is signed with the same key
   macOS each check the app out in `app/`, install `ax`, build and sign
   the release with `ax release`, and check that the tag is the app's
   version.
-- Where `ax` and aio-rs come from: an app that depends on aio-rs by git
-  installs `ax` from the commit its `Cargo.lock` pins. One `ax create`
-  made (a path to a local checkout, which a runner doesn't have) gets
-  aio-rs checked out beside it in `aio-rs/`, at the release tag of the
-  `ax` that wrote the workflow (`v0.7.2`; the repository variables
-  `AIO_REPO` and `AIO_REF` name another), its `Cargo.toml` paths pointed
-  there, and `ax` installed from it. Nothing to change in the app.
+- Where `ax` and aio-rs come from: a default `ax create` app pins
+  aio-rs on crates.io, so the workflow installs `ax` from crates.io at the
+  same version. An app that depends on aio-rs by git installs `ax` from
+  the commit its `Cargo.lock` pins. One made on a checkout (a path to a
+  local checkout, which a runner doesn't have) gets aio-rs checked out
+  beside it in `aio-rs/`, at the release version of the `ax` that wrote
+  the workflow (`v0.8.0`; the repository variables `AIO_REPO` and
+  `AIO_REF` name another), its `Cargo.toml` paths pointed there, and `ax`
+  installed from it. Nothing to change in the app.
 - One job then puts every file on the tag's GitHub release, files before
   manifests, as a draft until all are there; on `stable`, it is marked
   latest only when it is the highest version tagged.

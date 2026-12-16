@@ -26,9 +26,9 @@ window (not one copy per app), so pages render exactly as in Chromium and
 every web API works. The app's code stays in its Rust process; the page
 gets DOM edits over a private socket.
 
-**Is it production ready?** It is alpha: 0.x versions, and a minor version
-may break (the changelog says how to move). 1.0.0 comes when the design is
-frozen.
+**Is it production ready?** The runtime is beta-grade and the 1.0 core is
+frozen from 0.8.0; experimental features behind `unstable` may still break
+in a minor version (the changelog says how to move).
 
 **Do I need a server?** No. `standalone` keeps everything in the app's
 `state.db`. Add `shared` and `mode = "client-server"` when several devices
@@ -74,7 +74,7 @@ instead (`[build] runtime = "bundled"`) for offline installs.
 | `ax lint` | what types can't check: impure methods, secrets, hooks, a11y | `--safe-fix` rewrites what it safely can |
 
 aio's `am fix` and `am link` (repairing a checkout's `dep/aio` link) have
-no twin: an aio-rs app takes aio-rs from git at a release tag, so a clone
+no twin: an aio-rs app takes aio-rs from crates.io at a release, so a clone
 builds as it is; `ax pin <version>` moves it (aio's `am pin`).
 
 **When is aio-rs the wrong tool?** When the state is not the point

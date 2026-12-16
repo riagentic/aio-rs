@@ -40,10 +40,9 @@ app builds, so a typo in it is one too.
 
 ## When not to use aio-rs
 
-- **It is alpha.** Until 1.0.0 a minor
-  version may break things ([versions](versioning.md)).
-- **From git.** An app `ax create` makes takes aio-rs from git at a release
-  tag ([setup](setup.md#where-an-app-gets-aio-rs-from)).
+- **It is beta, not 1.0.** The 1.0 core is frozen from 0.8.0; experimental
+  features behind `unstable` may still break in a minor version
+  ([versions](versioning.md)).
 - **Electron draws desktop windows.** One pinned runtime (284 MB unpacked)
   is fetched once per machine and shared by every aio-rs app, or bundled
   into a release (`[build] runtime = "bundled"`). An idle window costs

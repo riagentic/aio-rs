@@ -494,7 +494,7 @@ byte-identical with `aio::compat::js`, where Rust's `{:.1}` would differ
 | `state --wait=N` (print every N s) | `ax state <app> <cell> --watch` (a line at each change) |
 | `state --prod` (the read-only client view) | none needed: a release build's door (`ax start`'s or an installed app's) answers as a client; per user, `--as <user>` |
 | `state --ui [user]` (the client view of a user) | `ax state <app> <cell> --as <user>` |
-| `create --dir d`, `--client`, `--jsr`, `--mirror` | `ax create <dir>`; `[app] mode` in its `aio.toml`; none (an app takes aio-rs from git: `--aio-version`, `--aio <checkout>`) |
+| `create --dir d`, `--client`, `--jsr`, `--mirror` | `ax create <dir>`; `[app] mode` in its `aio.toml`; none (an app takes aio-rs from crates.io: `--aio-version`, `--aio <checkout>`) |
 | `dev --client=…`, `ui --client` | `[app] mode`, the launch flag `--client=window\|browser\|server-only`; `ax ui --window\|--browser` |
 | `build --all-platforms` | `ax build <app> --platforms all` |
 | `backup --force`, `snapshot --force` | none needed: both are safe while the app runs |
