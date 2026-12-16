@@ -679,8 +679,17 @@ const HINTS: &[(&[&[&str]], &str)] = &[
 
 /// The handles a view reads state through, as rustc names them: by their
 /// path, or by name alone when the name is unique in the build.
-const HANDLES: [(&str, &str); 3] =
-    [("aio::ui::Part<", "Part"), ("aio::ui::Signal<", "Signal"), ("aio::ui::Memo<", "Memo")];
+const HANDLES: [(&str, &str); 9] = [
+    ("aio::ui::Part<", "Part"),
+    ("aio_ui::ui::Part<", "Part"),
+    ("aio::ui::Signal<", "Signal"),
+    ("aio_ui::ui::Signal<", "Signal"),
+    ("air::Signal<", "Signal"),
+    ("air::reactive::Signal<", "Signal"),
+    ("aio::ui::Memo<", "Memo"),
+    ("aio_ui::ui::Memo<", "Memo"),
+    ("air::Memo<", "Memo"),
+];
 
 /// A handle used as its value: a mismatch, an operator, a method or a
 /// trait it hasn't.

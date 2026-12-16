@@ -1859,7 +1859,7 @@ mod tests {
     #[test]
     fn handle_gains_no_method_an_app_may_have() {
         let mut found = std::collections::BTreeSet::new();
-        for f in ["../aio/src/handle.rs", "../aio/src/web/handle.rs"] {
+        for f in ["../core/src/handle.rs", "../core/src/web/handle.rs"] {
             let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(f)).unwrap();
             let body = src.split("\nimpl<T: Cell> Handle<T> {\n").nth(1).unwrap();
             let body = &body[..body.find("\n}\n").unwrap()];

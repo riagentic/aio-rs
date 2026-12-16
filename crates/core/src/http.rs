@@ -44,7 +44,9 @@ use std::sync::Arc;
 pub use aio_net::http::{
     BodyReader, CookieOpts, Params, Reply, SameSite, content_name, match_route, parse_cookies, set_cookie,
 };
-pub(crate) use aio_net::http::{Io, Query, decode, json, query_pairs, request};
+#[cfg(feature = "tls")]
+pub(crate) use aio_net::http::{Io, request};
+pub(crate) use aio_net::http::{Query, decode, json, query_pairs};
 use aio_net::http::{Static, broken, internal, route_shaped, served_type};
 pub mod encoding {
     pub use aio_net::http::encoding::*;

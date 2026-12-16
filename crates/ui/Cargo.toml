@@ -33,6 +33,8 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 aio-hotpatch = { workspace = true, optional = true }
 
 [dev-dependencies]
+# The crate's doc examples use the facade path apps use.
+aio = { workspace = true, features = ["kit", "testing"] }
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "time", "sync", "macros", "test-util"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

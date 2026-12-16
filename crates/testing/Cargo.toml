@@ -37,6 +37,8 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 libc = "0.2"
 
 [dev-dependencies]
+# The crate's doc examples use the facade path apps use.
+aio = { workspace = true, features = ["kit", "testing"] }
 tempfile = "3"
 
 [lints]
