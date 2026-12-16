@@ -1,6 +1,6 @@
 [package]
 name = "aio-rs-schema"
-description = "aio-rs JSON Schema patterns and Unicode property tables"
+description = "aio-rs JSON Schema patterns, Unicode property tables and SQL table columns"
 edition.workspace = true
 rust-version.workspace = true
 version.workspace = true

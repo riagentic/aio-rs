@@ -35,7 +35,7 @@ version may break things.
   battery crates: `aio-rs-i18n`, `aio-rs-cpace`, `aio-rs-auth`,
   `aio-rs-schema`, `aio-rs-json`, `aio-rs-hw`, `aio-rs-net`,
   `aio-rs-update` and `aio-rs-secrets` hold translations, calendar date helpers and human-readable formatting, CPace, the PIN/PAKE pairing state machine, PIN proof and pairing client, accounts/password/TOTP/OIDC
-  verification/login budgets, login routes, the login client and the OIDC authorization-code flow, update manifests/signatures/patches/versions, JSON Schema patterns and Unicode tables, JSON state helpers, USB
+  verification/login budgets, login routes, the login client and the OIDC authorization-code flow, update manifests/signatures/patches/versions, JSON Schema patterns, Unicode tables and typed SQL table columns, JSON state helpers, USB
   device access, the network primitives (HTTP gate and security headers,
   binary side channels, route matching and queries, reply encoding, static files, streamed body readers, local TLS, LAN discovery, capability-checked outbound),
   OS/web secret stores and the test harnesses,

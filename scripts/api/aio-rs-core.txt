@@ -433,33 +433,6 @@ aio::cli::parse: fn parse<S: AsRef<str>>(spec: &Spec, argv: &[S]) -> Result<Args
 aio::cli::table: fn table<S: AsRef<str>>(columns: &[Column<'_>], rows: &[Vec<S>], style: Style) -> String
 aio::cli::watch: fn watch<T, F>(now: &T, listen: impl FnOnce(Box<dyn Fn(&std::sync::Arc<T>) + Send + Sync>), render: F) where T: Send + Sync + 'static, F: Fn(&T) -> String + Send + Sync + 'static
 aio::cli::width: fn width(s: &str) -> usize
-aio::columns::Col.default: Option<Fill>
-aio::columns::Col.name: &'static str
-aio::columns::Col.nullable: bool
-aio::columns::Col.pk: bool
-aio::columns::Col.refs: Option<&'static str>
-aio::columns::Col.ty: &'static str
-aio::columns::Col.unique: bool
-aio::columns::Col::default_int: const fn default_int(self, v: i64) -> Self
-aio::columns::Col::default_real: const fn default_real(self, v: f64) -> Self
-aio::columns::Col::default_text: const fn default_text(self, v: &'static str) -> Self
-aio::columns::Col::nullable: const fn nullable(self) -> Self
-aio::columns::Col::unique: const fn unique(self) -> Self
-aio::columns::Columns::Sql(&'static str)
-aio::columns::Columns::Typed(&'static [Col])
-aio::columns::Columns::sql: fn sql(&self) -> Result<String, String>
-aio::columns::Fill::Int(i64)
-aio::columns::Fill::Real(f64)
-aio::columns::Fill::Text(&'static str)
-aio::columns::boolean: const fn boolean(name: &'static str) -> Col
-aio::columns::create: fn create(table: &str, cols: &[Col]) -> Result<String, String>
-aio::columns::integer: const fn integer(name: &'static str) -> Col
-aio::columns::json: const fn json(name: &'static str) -> Col
-aio::columns::pk: const fn pk(name: &'static str) -> Col
-aio::columns::real: const fn real(name: &'static str) -> Col
-aio::columns::refs: const fn refs(name: &'static str, table: &'static str) -> Col
-aio::columns::sql: fn sql(cols: &[Col]) -> Result<String, String>
-aio::columns::text: const fn text(name: &'static str) -> Col
 aio::compat::data::Home.data: std::path::PathBuf
 aio::compat::data::Home.home: std::path::PathBuf
 aio::compat::data::Home::open: fn open(home: &Path, app: &str, profile: Option<&str>) -> io::Result<Self>
@@ -2371,8 +2344,6 @@ enum aio::Travel
 enum aio::cassette::Mode
 enum aio::cli::Kind
 enum aio::cli::Stop
-enum aio::columns::Columns
-enum aio::columns::Fill
 enum aio::compat::data::Replay
 enum aio::compat::scatter::Outcome
 enum aio::config::Gate
@@ -2453,8 +2424,6 @@ impl Clone for ChartHover
 impl Clone for CheckboxProps
 impl Clone for Code
 impl Clone for CodeAreaProps
-impl Clone for Col
-impl Clone for Columns
 impl Clone for ConfirmButtonProps
 impl Clone for ConfirmProps
 impl Clone for Conn
@@ -2477,7 +2446,6 @@ impl Clone for Event
 impl Clone for Feedback
 impl Clone for Field
 impl Clone for FieldProps
-impl Clone for Fill
 impl Clone for Flag
 impl Clone for Found
 impl Clone for Frame
@@ -2615,14 +2583,11 @@ impl Clone for WindowEvent
 impl Clone for ZoomView
 impl Copy for Align
 impl Copy for Backoff
-impl Copy for Col
-impl Copy for Columns
 impl Copy for Conn
 impl Copy for Data
 impl Copy for Declared
 impl Copy for Done
 impl Copy for Field
-impl Copy for Fill
 impl Copy for Gate
 impl Copy for Island
 impl Copy for Kind
@@ -2681,8 +2646,6 @@ impl Debug for Cancel
 impl Debug for CellHealth
 impl Debug for ChartHover
 impl Debug for Code
-impl Debug for Col
-impl Debug for Columns
 impl Debug for Conn
 impl Debug for Context
 impl Debug for Cron
@@ -2699,7 +2662,6 @@ impl Debug for EvalError
 impl Debug for Event
 impl Debug for Feedback
 impl Debug for Field
-impl Debug for Fill
 impl Debug for Flag
 impl Debug for Found
 impl Debug for Frame
@@ -2993,8 +2955,6 @@ impl PartialEq for Caller
 impl PartialEq for CellHealth
 impl PartialEq for ChartHover
 impl PartialEq for Code
-impl PartialEq for Col
-impl PartialEq for Columns
 impl PartialEq for Conn
 impl PartialEq for Context
 impl PartialEq for Cron
@@ -3012,7 +2972,6 @@ impl PartialEq for EvalError
 impl PartialEq for Event
 impl PartialEq for Feedback
 impl PartialEq for Field
-impl PartialEq for Fill
 impl PartialEq for Found
 impl PartialEq for Frame
 impl PartialEq for Gate
@@ -3188,8 +3147,6 @@ impl StructuralPartialEq for Caller
 impl StructuralPartialEq for CellHealth
 impl StructuralPartialEq for ChartHover
 impl StructuralPartialEq for Code
-impl StructuralPartialEq for Col
-impl StructuralPartialEq for Columns
 impl StructuralPartialEq for Conn
 impl StructuralPartialEq for Context
 impl StructuralPartialEq for Cron
@@ -3207,7 +3164,6 @@ impl StructuralPartialEq for EvalError
 impl StructuralPartialEq for Event
 impl StructuralPartialEq for Feedback
 impl StructuralPartialEq for Field
-impl StructuralPartialEq for Fill
 impl StructuralPartialEq for Found
 impl StructuralPartialEq for Frame
 impl StructuralPartialEq for Gate
@@ -3532,7 +3488,6 @@ struct aio::cli::Prompt<I, O>
 struct aio::cli::Spec
 struct aio::cli::Spinner
 struct aio::cli::Style
-struct aio::columns::Col
 struct aio::compat::data::Home
 struct aio::compat::data::Slice
 struct aio::compat::scatter::Layout
@@ -3788,6 +3743,7 @@ use aio::cell = aio_macros::cell
 use aio::cli::Options = aio_macros::Options
 use aio::colors::hue = aio_config::icon::hue
 use aio::colors::identity = aio_config::colors::identity
+use aio::columns::* = aio_schema::columns::*
 use aio::compat::js = aio_json::js
 use aio::config::* = aio_config::config::*
 use aio::credits = aio_macros::credits

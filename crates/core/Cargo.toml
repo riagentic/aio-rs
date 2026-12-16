@@ -18,7 +18,8 @@ doctest = false
 aio-macros = { workspace = true }
 aio-i18n = { workspace = true }
 aio-cpace = { workspace = true, optional = true }
-aio-schema = { workspace = true, optional = true }
+# SQL table columns (`aio::columns`) and, with `kit`, schema patterns.
+aio-schema = { workspace = true }
 aio-json = { workspace = true }
 aio-hw = { workspace = true, optional = true }
 aio-secrets = { workspace = true, optional = true }
@@ -79,7 +80,7 @@ br = ["unstable", "server", "aio-net/br"]
 net = ["unstable", "tls", "oidc"]
 # The views (`aio::ui::prelude`), the kit (`aio::kit`), the router and,
 # with `testing`, `aio::testing::TestUi`: all on air, aio-rs's renderer.
-kit = ["dep:air", "dep:aio-schema"]
+kit = ["dep:air"]
 # The same as `kit`: the name of air's lane before 0.2.0.
 air = ["kit"]
 # The kit's canvas drawing (`Heatmap`, `Canvas`): an app that draws none

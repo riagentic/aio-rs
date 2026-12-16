@@ -2,20 +2,66 @@ aio_schema::Pattern::found: fn found(&self, text: &str) -> bool
 aio_schema::Pattern::new: fn new(src: &str, unicode: Unicode) -> Result<Self, String>
 aio_schema::Unicode(_)
 aio_schema::Unicode::libraries: fn libraries() -> Self
+aio_schema::columns::Col.default: Option<Fill>
+aio_schema::columns::Col.name: &'static str
+aio_schema::columns::Col.nullable: bool
+aio_schema::columns::Col.pk: bool
+aio_schema::columns::Col.refs: Option<&'static str>
+aio_schema::columns::Col.ty: &'static str
+aio_schema::columns::Col.unique: bool
+aio_schema::columns::Col::default_int: const fn default_int(self, v: i64) -> Self
+aio_schema::columns::Col::default_real: const fn default_real(self, v: f64) -> Self
+aio_schema::columns::Col::default_text: const fn default_text(self, v: &'static str) -> Self
+aio_schema::columns::Col::nullable: const fn nullable(self) -> Self
+aio_schema::columns::Col::unique: const fn unique(self) -> Self
+aio_schema::columns::Columns::Sql(&'static str)
+aio_schema::columns::Columns::Typed(&'static [Col])
+aio_schema::columns::Columns::sql: fn sql(&self) -> Result<String, String>
+aio_schema::columns::Fill::Int(i64)
+aio_schema::columns::Fill::Real(f64)
+aio_schema::columns::Fill::Text(&'static str)
+aio_schema::columns::boolean: const fn boolean(name: &'static str) -> Col
+aio_schema::columns::create: fn create(table: &str, cols: &[Col]) -> Result<String, String>
+aio_schema::columns::integer: const fn integer(name: &'static str) -> Col
+aio_schema::columns::json: const fn json(name: &'static str) -> Col
+aio_schema::columns::pk: const fn pk(name: &'static str) -> Col
+aio_schema::columns::real: const fn real(name: &'static str) -> Col
+aio_schema::columns::refs: const fn refs(name: &'static str, table: &'static str) -> Col
+aio_schema::columns::sql: fn sql(cols: &[Col]) -> Result<String, String>
+aio_schema::columns::text: const fn text(name: &'static str) -> Col
 aio_schema::pattern::Pattern::found: fn found(&self, text: &str) -> bool
 aio_schema::pattern::Pattern::new: fn new(src: &str, unicode: Unicode) -> Result<Self, String>
 aio_schema::pattern::Unicode(_)
 aio_schema::pattern::Unicode::libraries: fn libraries() -> Self
+enum aio_schema::columns::Columns
+enum aio_schema::columns::Fill
+impl Clone for Col
+impl Clone for Columns
+impl Clone for Fill
 impl Clone for Unicode
+impl Copy for Col
+impl Copy for Columns
+impl Copy for Fill
 impl Copy for Unicode
+impl Debug for Col
+impl Debug for Columns
+impl Debug for Fill
 impl Debug for Pattern
 impl Debug for Prop
+impl PartialEq for Col
+impl PartialEq for Columns
+impl PartialEq for Fill
+impl StructuralPartialEq for Col
+impl StructuralPartialEq for Columns
+impl StructuralPartialEq for Fill
 macro aio_schema::unicode!
 mod aio_schema
+mod aio_schema::columns
 mod aio_schema::pattern
 mod aio_schema::ucd
 struct aio_schema::Pattern
 struct aio_schema::Unicode
+struct aio_schema::columns::Col
 struct aio_schema::pattern::Pattern
 struct aio_schema::pattern::Unicode
 struct aio_schema::ucd::Prop

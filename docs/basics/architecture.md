@@ -136,7 +136,7 @@ When lost:
 | `aio-rs-i18n` | none of the runtime | translations, plurals, numbers, human-readable sizes/durations, calendar dates and locale-aware dates |
 | `aio-rs-cpace` | `aio-rs-config`, `aio-rs-net` (client) | CPace, Elligator2, the PIN/PAKE pairing state machine, PIN proof and pairing client |
 | `aio-rs-auth` | `aio-rs-config`, `aio-rs-net` (server, client) | accounts, password, TOTP, login budgets, login routes, the login client and the OIDC sign-in flow |
-| `aio-rs-schema` | none of the runtime | the JSON Schema pattern engine and Unicode tables |
+| `aio-rs-schema` | none of the runtime | the JSON Schema pattern engine, Unicode tables and typed SQL table columns |
 | `aio-rs-json` | none of the runtime | JSON state helpers: filters, patches, merges, hashes |
 | `aio-rs-hw` | none of the runtime | USB device access |
 | `aio-rs-net` | `aio-rs-config` | HTTP gate, routes, replies, streamed bodies and static files, side channels, security headers, capability-checked outbound, local TLS and discovery |

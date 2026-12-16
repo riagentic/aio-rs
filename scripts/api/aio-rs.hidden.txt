@@ -1064,14 +1064,11 @@ impl TrivialClone for Align
 impl TrivialClone for Backoff
 impl TrivialClone for Bridged
 impl TrivialClone for CanvasPointer
-impl TrivialClone for Col
-impl TrivialClone for Columns
 impl TrivialClone for Conn
 impl TrivialClone for Data
 impl TrivialClone for Declared
 impl TrivialClone for Done
 impl TrivialClone for Field
-impl TrivialClone for Fill
 impl TrivialClone for Gate
 impl TrivialClone for Hit
 impl TrivialClone for Island

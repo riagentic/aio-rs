@@ -3,4 +3,7 @@ aio_schema::pattern::Unicode::new: const fn new(linked: &'static [Option<&'stati
 aio_schema::ucd::linked: const fn linked(used: [bool; 433]) -> [Option<&'static Prop>; 433]
 aio_schema::ucd::used: const fn used(text: &str) -> [bool; 433]
 const aio_schema::ucd::TABLES: usize
+impl TrivialClone for Col
+impl TrivialClone for Columns
+impl TrivialClone for Fill
 impl TrivialClone for Unicode
