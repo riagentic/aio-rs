@@ -475,6 +475,7 @@ impl Check {
         self.types.contains(&Ty::Null)
             || self.one_of.as_ref().is_some_and(|e| e.contains(&Value::Null))
             || self.any.iter().any(|a| a.nullable(d))
+            || self.all.iter().any(|a| a.refer.is_some() && a.nullable(d))
             || self.refer.as_ref().is_some_and(|r| d.defs[r].nullable(d))
     }
 }
@@ -1132,6 +1133,17 @@ mod tests {
             assert_eq!(f.parse(&json!({ "site": empty })), Ok(json!({ "site": null })), "{empty}");
         }
         assert_eq!(f.parse(&json!({})).unwrap_err(), vec![("site", "Required".to_string())], "left out");
+        // A reference to the nullable shape is nullable too.
+        let r = fields(
+            r##"{ "type": "object",
+          "properties": { "site": { "$ref": "#/$defs/site" } },
+          "required": ["site"],
+          "$defs": { "site": { "anyOf": [{ "type": "string", "format": "uri" }, { "type": "null" }] } } }"##,
+        )
+        .unwrap();
+        for empty in [json!(""), json!(null)] {
+            assert_eq!(r.parse(&json!({ "site": empty })), Ok(json!({ "site": null })), "{empty}");
+        }
     }
 
     /// An `enum` with no `type` (Valibot's `picklist([1, 2, 3])`): the form's

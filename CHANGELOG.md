@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- A required JSON Schema field whose rule is a `$ref` to a nullable
+  definition takes an empty input or `null` as null, as the same nullable
+  rule written inline does, instead of answering `Required`.
 - JSON Schema reading refuses non-boolean `nullable` and `uniqueItems`
   values instead of silently treating them as false, as its no-rule-skipped
   contract requires.
