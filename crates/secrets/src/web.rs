@@ -41,7 +41,7 @@ fn info(name: &str) -> Vec<u8> {
 /// so a passkey made again replaces the old one on its device, and nothing
 /// about the user (pure).
 fn user_id(origin: &str) -> [u8; 16] {
-    let h = crate::sha256::Sha256::digest([b"aio-rs secrets\0".as_slice(), origin.as_bytes()].concat());
+    let h = aio_json::sha256::Sha256::digest([b"aio-rs secrets\0".as_slice(), origin.as_bytes()].concat());
     h[..16].try_into().expect("16 of 32")
 }
 
@@ -129,11 +129,33 @@ fn refused(dom: &str, msg: &str) -> io::Error {
 #[cfg(target_arch = "wasm32")]
 pub(super) use page::{delete, get, put};
 
+/// The page's `localStorage`: none in a context that has it switched off.
+#[cfg(target_arch = "wasm32")]
+struct Local;
+
+#[cfg(target_arch = "wasm32")]
+impl Local {
+    fn store() -> Option<web_sys::Storage> {
+        web_sys::window()?.local_storage().ok().flatten()
+    }
+    fn get(&self, key: &str) -> Option<String> {
+        Self::store()?.get_item(key).ok().flatten()
+    }
+    fn set(&self, key: &str, value: &str) -> Result<(), String> {
+        let s = Self::store().ok_or("this page has no localStorage")?;
+        s.set_item(key, value).map_err(|e| format!("{e:?}"))
+    }
+    fn remove(&self, key: &str) {
+        if let Some(s) = Self::store() {
+            _ = s.remove_item(key);
+        }
+    }
+}
+
 #[cfg(target_arch = "wasm32")]
 mod page {
     use super::super::Secret;
     use super::*;
-    use crate::web::{Local, storage::Kv};
     use js_sys::{Array, Reflect, Uint8Array};
     use wasm_bindgen::{JsCast, JsValue};
     use wasm_bindgen_futures::JsFuture;
@@ -145,7 +167,7 @@ mod page {
         super::super::check(name)?;
         let _one = ONE.lock().await;
         let (w, k) = aes(name, true).await?;
-        let iv = crate::random_bytes::<IV>();
+        let iv = crate::random::<IV>();
         let ct = bytes(&wait(subtle(&w)?.encrypt_with_object_and_u8_array(&gcm(&iv), &k, v)).await?);
         Local.set(&key(name), &seal(&iv, &ct)).map_err(|e| io::Error::other(format!("secret {name} not kept: {e}")))
     }
@@ -266,7 +288,7 @@ mod page {
     /// input (the passkey signs nothing anyone checks: only its PRF is used).
     fn options(o: &Value) -> io::Result<JsValue> {
         let o = js_sys::JSON::parse(&o.to_string()).map_err(js)?;
-        set(&o, &["publicKey", "challenge"], &crate::random_bytes::<32>());
+        set(&o, &["publicKey", "challenge"], &crate::random::<32>());
         set(&o, &["publicKey", "extensions", "prf", "eval", "first"], PRF_INPUT);
         Ok(o)
     }
@@ -362,7 +384,7 @@ mod tests {
         assert_ne!(info("a"), info("b"));
         assert_eq!(key("session"), "aio-secrets/s_session");
         assert_ne!(key("passkey"), PASSKEY, "no name lands on the passkey's id");
-        assert!(!key("x").starts_with(&crate::web::storage::prefix("x")), "apart from the cells' documents");
+        assert!(!key("x").starts_with("aio.x"), "apart from the cells' documents");
         assert_eq!(PRF_INPUT, b"aio-rs secrets v1", "changing it loses every kept secret: a new scheme");
     }
 

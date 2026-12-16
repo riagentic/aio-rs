@@ -2221,7 +2221,6 @@ aio::route::start_place: fn start_place() -> String
 aio::route::step_back: fn step_back(h: &mut History) -> bool
 aio::route::unbased: fn unbased(base: &str, address: &str) -> String
 aio::rt: fn rt() -> &'static tokio::runtime::Runtime
-aio::secrets::Secret(_)
 aio::secrets::delete: async fn delete(name: &str) -> io::Result<()>
 aio::secrets::get: async fn get(name: &str) -> io::Result<Option<Secret>>
 aio::secrets::set: async fn set(name: &str, value: &[u8]) -> io::Result<()>
@@ -3547,7 +3546,6 @@ impl Debug for Sampler
 impl Debug for Save
 impl Debug for Saved
 impl Debug for Scale
-impl Debug for Secret
 impl Debug for Seen
 impl Debug for Select
 impl Debug for Seqs
@@ -3674,7 +3672,6 @@ impl Default for Updates
 impl Default for Variant
 impl Default for Viewer
 impl Default for ZoomView
-impl Deref for Secret
 impl Display for AuthError
 impl Display for Closed
 impl Display for Error
@@ -3688,7 +3685,6 @@ impl Drop for Deciding
 impl Drop for Frames
 impl Drop for Listener
 impl Drop for Sandbox
-impl Drop for Secret
 impl Drop for Spinner
 impl Drop for Subscription
 impl Drop for TestApps
@@ -4680,7 +4676,6 @@ struct aio::route::History
 struct aio::route::Loc
 struct aio::route::Nest
 struct aio::route::StartAt
-struct aio::secrets::Secret
 struct aio::sync::Hello
 struct aio::sync::Link
 struct aio::sync::Live
@@ -4883,6 +4878,7 @@ use aio::prelude::methods = aio_macros::methods
 use aio::report::KEEP = aio_config::report::KEEP
 use aio::report::Severity = aio_config::log::Level
 use aio::rusqlite = rusqlite
+use aio::secrets::Secret = aio_secrets::Secret
 use aio::security::* = aio_net::security::*
 use aio::sha256::Sha256 = aio_json::sha256::Sha256
 use aio::sha256::hex = aio_json::sha256::hex

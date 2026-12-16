@@ -30,11 +30,12 @@ version may break things.
   core-only API snapshot holds the boundary and `docs/basics/versioning.md`
   states the policy.
 - `aio-rs-i18n`, `aio-rs-cpace`, `aio-rs-auth`, `aio-rs-schema`,
-  `aio-rs-json`, `aio-rs-hw` and `aio-rs-net` battery crates hold
-  translations, CPace, password/TOTP/login budgets, JSON Schema patterns
-  and Unicode tables, JSON state helpers, USB device access and the
-  network primitives (HTTP security headers, local TLS, LAN discovery),
-  all re-exported through `aio` unchanged.
+  `aio-rs-json`, `aio-rs-hw`, `aio-rs-net` and `aio-rs-secrets` battery
+  crates hold translations, CPace, password/TOTP/login budgets, JSON Schema
+  patterns and Unicode tables, JSON state helpers, USB device access, the
+  network primitives (HTTP gate and security headers, local TLS, LAN
+  discovery) and OS/web secret stores, all re-exported through `aio`
+  unchanged.
 - `scripts/release-table` derives the `ax` build contract from release
   manifests; the compatibility CI matrix runs current `ax` against every
   released minor.

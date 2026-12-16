@@ -46,6 +46,7 @@ CRATES = [
     ("aio-rs-hw", "aio_hw"),
     ("aio-rs-auth", "aio_auth"),
     ("aio-rs-net", "aio_net"),
+    ("aio-rs-secrets", "aio_secrets"),
     ("aio-rs-config-macro", "aio_config_macro"),
     ("aio-rs-air-macro", "air_macro"),
     ("aio-rs-air-rsx", "air_rsx"),

@@ -25,6 +25,7 @@ dependencies = [
  "aio-rs-macros",
  "aio-rs-net",
  "aio-rs-schema",
+ "aio-rs-secrets",
  "axum",
  "base64 0.23.1",
  "brotli",
@@ -224,6 +225,24 @@ dependencies = [
 [[package]]
 name = "aio-rs-schema"
 version = "0.7.2"
+
+[[package]]
+name = "aio-rs-secrets"
+version = "0.7.2"
+dependencies = [
+ "aio-rs-json",
+ "base64 0.23.1",
+ "js-sys",
+ "libc",
+ "ring",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "aio-rs-shell"

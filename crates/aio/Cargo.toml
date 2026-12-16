@@ -20,6 +20,7 @@ aio-cpace = { workspace = true, optional = true }
 aio-schema = { workspace = true, optional = true }
 aio-json = { workspace = true }
 aio-hw = { workspace = true, optional = true }
+aio-secrets = { workspace = true, optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.157"
 # aio.toml's types and checks; never its parser (that runs in `aio::config!()`, on the build's host).
@@ -99,6 +100,7 @@ dev = ["unstable", "dep:aio-hotpatch", "air?/dev", "aio-config/dev"]
 # OS and browser already has: no crate.
 secrets = [
     "unstable",
+    "dep:aio-secrets",
     "windows-sys/Win32_Security_Cryptography",
     "web-sys/CredentialCreationOptions",
     "web-sys/CredentialRequestOptions",
@@ -360,6 +362,10 @@ workspace = true
 [[test]]
 name = "usb"
 required-features = ["usb"]
+
+[[test]]
+name = "secrets"
+required-features = ["secrets"]
 
 [[example]]
 name = "usb"
