@@ -94,10 +94,36 @@ pub fn set_scroll(selector: &str, y: f64) {
     ));
 }
 
+/// Scroll the first element matching `selector` into view at its nearest
+/// edge, without smooth scrolling (a list moving to its cursor line, a
+/// page keeping a focused line visible). [`reveal`] scrolls it to the top
+/// or centre smoothly.
+pub fn scroll_into_view(selector: &str) {
+    run(&format!(
+        "document.querySelector({})?.scrollIntoView({{block:'nearest',inline:'nearest',behavior:'auto'}})",
+        json!(selector)
+    ));
+}
+
+/// Scroll the element matching `selector` to `(x, y)` px from its content's
+/// top left (a sheet's pan, a list's cursor position; both axes).
+pub fn scroll_to(selector: &str, x: f64, y: f64) {
+    run(&format!(
+        "requestAnimationFrame(()=>{{const el=document.querySelector({});if(el){{el.scrollLeft={x};el.scrollTop={y}}}}})",
+        json!(selector)
+    ));
+}
+
 /// The keyboard's focus on the first element matching `selector` (one
 /// drawn by this change too: it waits a frame).
 pub fn focus(selector: &str) {
     run(&format!("requestAnimationFrame(()=>document.querySelector({})?.focus())", json!(selector)));
+}
+
+/// Wait until the page has drawn its next frame (after a change that needs
+/// layout, or to let a scroll or a transition begin).
+pub async fn next_frame() {
+    let _ = eval("new Promise((r) => requestAnimationFrame(() => r(true)))").join::<bool>().await;
 }
 
 /// Where the caret is in the text field matching `selector` (in UTF-16

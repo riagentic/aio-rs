@@ -875,8 +875,9 @@ functions.
 | Call | Does |
 |---|---|
 | `copy(text).await` | puts text on the clipboard; `false` if the page was refused |
-| `reveal(selector, center)`, `reveal_id(id, center)` | scrolls an element into view |
-| `set_scroll(selector, y)`, `focus(selector)` | sets a scroll position, moves the keyboard's focus |
+| `reveal(selector, center)`, `reveal_id(id, center)`, `scroll_into_view(selector)` | scrolls an element into view (smooth to the top or centre; or immediately to its nearest edge) |
+| `set_scroll(selector, y)`, `scroll_to(selector, x, y)`, `focus(selector)` | sets a scroll position (one axis, or both), moves the keyboard's focus |
+| `next_frame().await` | waits for the page's next animation frame (after a change that needs layout) |
 | `caret(selector).await`, `selection(selector).await`, `set_selection(selector, s)`, `insert_text(selector, text)` | a field's caret and selection, as `MountedData`'s ([below](#a-text-fields-selection)), for a field the view didn't draw |
 | `pick(&Pick { .. }).await`, `pick_many`, `pick_file().await`, `save(&Save { .. }).await` | the system's open and save dialogs; the answer is a path |
 | `aio::ui::save_file(name, mime, &bytes)` | hands the person bytes as a file (a Save dialog in a window, a download in a browser) |

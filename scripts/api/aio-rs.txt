@@ -2818,6 +2818,7 @@ aio::ui::window::host: fn host(h: Host)
 aio::ui::window::insert_text: async fn insert_text(selector: &str, text: &str) -> Result<(), crate::ui::prelude::EvalError>
 aio::ui::window::maximize: fn maximize()
 aio::ui::window::minimize: fn minimize()
+aio::ui::window::next_frame: async fn next_frame()
 aio::ui::window::open_path: async fn open_path(path: impl AsRef<std::path::Path>) -> io::Result<()>
 aio::ui::window::pick: async fn pick(p: &Pick) -> io::Result<Option<String>>
 aio::ui::window::pick_file: async fn pick_file() -> io::Result<Option<String>>
@@ -2828,6 +2829,8 @@ aio::ui::window::reveal: fn reveal(selector: &str, center: bool)
 aio::ui::window::reveal_id: fn reveal_id(id: &str, center: bool)
 aio::ui::window::reveal_path: async fn reveal_path(path: impl AsRef<std::path::Path>) -> io::Result<()>
 aio::ui::window::save: async fn save(s: &Save) -> io::Result<Option<String>>
+aio::ui::window::scroll_into_view: fn scroll_into_view(selector: &str)
+aio::ui::window::scroll_to: fn scroll_to(selector: &str, x: f64, y: f64)
 aio::ui::window::selection: async fn selection(selector: &str) -> Result<crate::ui::prelude::TextSelection, crate::ui::prelude::EvalError>
 aio::ui::window::set_position: fn set_position(x: i32, y: i32)
 aio::ui::window::set_scroll: fn set_scroll(selector: &str, y: f64)

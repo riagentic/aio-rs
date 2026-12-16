@@ -806,6 +806,43 @@ fn keyed() -> View {
 }
 
 #[test]
+fn window_scroll_focus_and_next_frame_need_no_page_script() {
+    fn app() -> View {
+        let done = signal(|| false);
+        let go = move |_| {
+            _ = spawn(async move {
+                aio::ui::window::scroll_into_view("[data-t=row16]");
+                aio::ui::window::next_frame().await;
+                aio::ui::window::focus("[data-t=field]");
+                done.set(true);
+            });
+        };
+        let pan = move |_| aio::ui::window::scroll_to("[data-t=box]", 3.0, 120.0);
+        rsx! {
+            div { "data-t": "box", style: "height: 80px; width: 120px; overflow: auto",
+                for i in 0..20usize {
+                    div { key: "{i}", "data-t": "row{i}", style: "height: 20px; width: 300px", "row {i}" }
+                }
+            }
+            input { "data-t": "field", "aria-label": "field" }
+            button { "data-t": "go", onclick: go, "Go" }
+            button { "data-t": "pan", onclick: pan, "Pan" }
+            span { "data-t": "done", {if done.get() { "yes" } else { "no" }} }
+        }
+    }
+    let mut ui = TestUi::new(app);
+    ui.click("go");
+    ui.until_text("done", "yes");
+    assert_eq!(ui.eval("document.querySelector('[data-t=field]').matches(':focus')"), serde_json::json!(true));
+    let top = ui.eval("document.querySelector('[data-t=box]').scrollTop");
+    assert!(top.as_f64().unwrap_or(0.0) >= 200.0, "row 16 was scrolled into view: {top}");
+    ui.click("pan");
+    let pos =
+        ui.eval("(() => { const b = document.querySelector('[data-t=box]'); return [b.scrollLeft, b.scrollTop]; })()");
+    assert_eq!(pos, serde_json::json!([3, 120]));
+}
+
+#[test]
 fn the_page_keeps_the_keys_an_element_names_and_the_view_still_hears_them() {
     use aio::ui::prelude::{Key, Modifiers};
     let mut ui = TestUi::new(keyed);

@@ -8,8 +8,8 @@ use std::io;
 
 pub use aio::ui::window::{
     Pick, Save, caret, center, close, copy, cover, focus, fullscreen, hide, hold_close, insert_text, maximize,
-    minimize, pick_file, print, quit, reveal, reveal_id, reveal_path, selection, set_position, set_scroll,
-    set_selection, set_size, set_zoom, show, show_logs,
+    minimize, next_frame, pick_file, print, quit, reveal, reveal_id, reveal_path, scroll_into_view, scroll_to,
+    selection, set_position, set_scroll, set_selection, set_size, set_zoom, show, show_logs,
 };
 
 /// The app's logs folder ([`show_logs`]).
