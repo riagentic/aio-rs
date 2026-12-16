@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- JSON Schema `time` and `date-time` checks reject a malformed zone tail
+  such as `12:30:00Z01:00`: the zone's first byte must be `Z`/`z` alone or a
+  `+`/`-` offset.
 - A static file named by its content with no extension (`LICENSE.<hash>`)
   is recognized as immutable again, as one with an extension is: it gets
   the year-long cache header.

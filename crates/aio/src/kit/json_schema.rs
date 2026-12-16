@@ -764,7 +764,10 @@ fn time(s: &str, zone: bool) -> bool {
     let off = match rest {
         "" => !zone,
         "Z" | "z" => true,
-        r => r.get(1..).and_then(|o| o.split_once(':')).is_some_and(|(h, m)| two(h, 23) && two(m, 59)),
+        r => {
+            r.starts_with(['+', '-'])
+                && r.get(1..).and_then(|o| o.split_once(':')).is_some_and(|(h, m)| two(h, 23) && two(m, 59))
+        }
     };
     (p.len() == 3 || p.len() == 2 && frac == "1" && !zone)
         && two(p[0], 23)
@@ -1578,6 +1581,7 @@ mod tests {
         assert!(ok("date", "2024-02-29") && !ok("date", "2023-02-29") && !ok("date", "2024-13-01"));
         assert!(ok("date-time", "2024-02-29T12:30:00Z") && ok("date-time", "2024-02-29T12:30:00.5+02:00"));
         assert!(!ok("date-time", "2024-02-29T12:30:00") && !ok("date-time", "2024-02-29T24:00:00Z"));
+        assert!(!ok("date-time", "2024-02-29T12:30:00Z01:00") && !ok("time", "08:15:00Z01:00"));
         assert!(ok("time", "08:15:00") && !ok("time", "8:15:00"));
         assert!(ok("uuid", "123e4567-e89b-12d3-a456-426614174000") && !ok("uuid", "123e4567"));
         assert!(ok("uri", "https://x.io/a?b") && ok("uri", "mailto:a@b.c") && !ok("uri", "x y:z"));
