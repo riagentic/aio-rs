@@ -111,7 +111,19 @@ fn expand(cls: &str, body: &str) -> String {
             }
             b'@' if at_top(&body[..i]) => {
                 let name: String = body[i + 1..].chars().take_while(|c| c.is_alphanumeric() || *c == '-').collect();
-                let Some(open) = body[i..].find(['{', ';']).map(|o| i + o) else { break };
+                let (mut open, mut j) = (None, i + 1);
+                while j < b.len() {
+                    match b[j] {
+                        b'"' | b'\'' => j = skip_string(b, j),
+                        b'/' if b.get(j + 1) == Some(&b'*') => j = skip_comment(b, j),
+                        b'{' | b';' => {
+                            open = Some(j);
+                            break;
+                        }
+                        _ => j += 1,
+                    }
+                }
+                let Some(open) = open else { break };
                 if b[open] == b';' || GROUP.contains(&name.to_ascii_lowercase().as_str()) {
                     i = open + 1;
                     continue;
@@ -231,6 +243,15 @@ mod tests {
             expand("aio-x", "/* { */ @keyframes s { from { a: b } /* } */ } .c { d: e }"),
             "@keyframes s { from { a: b } /* } */ }.aio-x{/* { */  .c { d: e }}",
             "a brace in a comment is no block and no end"
+        );
+        assert_eq!(
+            expand("aio-x", "@import \"a;b.css\"; @supports (content: \"{\") { x: y } .c { d: e }"),
+            ".aio-x{@import \"a;b.css\"; @supports (content: \"{\") { x: y } .c { d: e }}",
+            "a string or comment in an at-rule prelude is no block open or statement end"
+        );
+        assert_eq!(
+            expand("aio-x", "@font-face /* { */ { font-family: x } .c { d: e }"),
+            "@font-face /* { */ { font-family: x }.aio-x{.c { d: e }}"
         );
     }
 }

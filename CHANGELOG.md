@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- `aio::ui::css` finds an at-rule's opening `{` or `;` outside strings and
+  comments, so a prelude like `@supports (content: "{")` no longer opens
+  the block at the quoted brace and breaks the lifted rule.
 - `aio::ui::css` keeps whitespace inside strings and comments when it
   keys a rule, so `content: "a  b"` and `content: "a b"` get different
   scoped classes instead of sharing the first rule's CSS.
