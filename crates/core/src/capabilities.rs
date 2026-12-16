@@ -1,10 +1,10 @@
 //! `[capabilities]`: the network list lives in the aio-rs-net battery crate;
 //! USB policy stays with the core's hardware/runtime glue.
-pub use aio_net::capabilities::{allows, bad_entry, check, grant, held, host_port, imply, network, refused, set};
-#[cfg(feature = "outbound")]
-pub use aio_net::capabilities::{agent, fetch};
 #[cfg(feature = "tls")]
 pub(crate) use aio_net::capabilities::revoke;
+#[cfg(feature = "outbound")]
+pub use aio_net::capabilities::{agent, fetch};
+pub use aio_net::capabilities::{allows, bad_entry, check, grant, held, host_port, imply, network, refused, set};
 
 use std::sync::RwLock;
 
@@ -32,7 +32,6 @@ pub(crate) fn usb_allows(vendor: u16, product: u16) -> bool {
         .as_deref()
         .is_none_or(|u| aio_config::capabilities::allows_usb(u, vendor, product))
 }
-
 
 #[cfg(all(feature = "kit", feature = "testing"))]
 pub(crate) fn hold_for_tests(hosts: &[String]) {
@@ -69,5 +68,4 @@ mod tests {
         assert_eq!(file.lines().count(), 3, "a comment, then one rule per vendor or product: {file}");
         assert_eq!(udev_rules("wallet", &n(&["*"])), None, "any device: no rule (too wide)");
     }
-
 }

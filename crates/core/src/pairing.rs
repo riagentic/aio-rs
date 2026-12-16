@@ -2,7 +2,7 @@
 //! CPace client, state machine and PIN proof live in the aio-rs-cpace battery
 //! crate; the host keeps paths, profiles and links.
 pub use aio_cpace::client::{Profile, pair, reached_at, reprove};
-pub use aio_cpace::pairing::{Confirmed, OFFER_TTL, PER_ADDRESS, PIN_TTL, Offer, Pairing, Refused, TOTAL, pairing};
+pub use aio_cpace::pairing::{Confirmed, OFFER_TTL, Offer, PER_ADDRESS, PIN_TTL, Pairing, Refused, TOTAL, pairing};
 #[doc(hidden)]
 pub use aio_cpace::pin_proof::proven_root;
 pub use aio_cpace::pin_proof::{answer_pin_proof, pin_proof_for, pin_proof_tag, served_cert};
@@ -135,5 +135,4 @@ mod tests {
         };
         assert!(local, "a loopback app's profile works here only");
     }
-
 }

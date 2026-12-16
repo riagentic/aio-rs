@@ -3,13 +3,13 @@
 //! aio-rs-auth battery crate; the client wrapper here keeps the sync-link glue.
 #[cfg(server)]
 pub(crate) use aio_auth::auth::serve;
+pub use aio_auth::auth::{
+    Auth, EXTERNAL_PREFIX, Known, LOCK_AFTER, LOCK_MS, Login, Mail, RECOVERY_CODES, RESET_MS, Refusal, Result, Session,
+    TOTP_PENDING_MS, USERS_RECHECK, USERS_WAIT, User, Users, VERIFY_MS, generated_password, normalize, policy_refusal,
+    serving,
+};
 #[cfg(server)]
 pub(crate) use aio_auth::budget;
-pub use aio_auth::auth::{
-    Auth, EXTERNAL_PREFIX, Known, LOCK_AFTER, LOCK_MS, Login, Mail, RECOVERY_CODES, RESET_MS, Refusal, Result,
-    Session, TOTP_PENDING_MS, USERS_RECHECK, USERS_WAIT, User, Users, VERIFY_MS, generated_password, normalize,
-    policy_refusal, serving,
-};
 pub use aio_config::auth::{MAX_TTL_MS, Policy};
 #[cfg(server)]
 pub mod client;

@@ -217,11 +217,9 @@ impl Route {
             let f = f.clone();
             async move {
                 match f(r).await {
-                    Ok(take) => {
-                        Reply::of("text/plain", Vec::new())
-                            .status(101)
-                            .upgrade(move |s| -> Pin<Box<dyn Future<Output = ()> + Send>> { Box::pin(take(s)) })
-                    }
+                    Ok(take) => Reply::of("text/plain", Vec::new())
+                        .status(101)
+                        .upgrade(move |s| -> Pin<Box<dyn Future<Output = ()> + Send>> { Box::pin(take(s)) }),
                     Err(refused) => refused,
                 }
             }
@@ -1174,11 +1172,7 @@ async fn serve_blob(blobs: &crate::blobs::Blobs, asked: &HeaderMap, method: &str
             ("content-security-policy", "sandbox"),
             ("x-content-type-options", "nosniff"),
         ];
-        aio_net::http::serve_file_headers(
-            &asked,
-            &p,
-            headers.map(|(k, v)| (k.to_string(), v.to_string())).to_vec(),
-        )
+        aio_net::http::serve_file_headers(&asked, &p, headers.map(|(k, v)| (k.to_string(), v.to_string())).to_vec())
     });
     match sent.await {
         Ok(Ok(Some(r))) => r,
@@ -1506,5 +1500,4 @@ mod tests {
             assert_eq!(served(&http, "/shared/link.js"), None);
         }
     }
-
 }

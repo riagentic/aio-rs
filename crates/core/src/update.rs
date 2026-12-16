@@ -53,7 +53,6 @@ pub fn contract() -> Contract {
     Contract { schema: crate::store::SCHEMA as u32, cells: OPENED.lock().unwrap_or_else(|e| e.into_inner()).clone() }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;

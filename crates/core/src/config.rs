@@ -277,7 +277,6 @@ fn token_file(p: &std::path::Path) -> std::io::Result<Option<String>> {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
