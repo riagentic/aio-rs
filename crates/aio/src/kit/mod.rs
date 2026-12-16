@@ -38,7 +38,6 @@ mod layout;
 pub mod markdown;
 mod modal;
 mod motion;
-mod pattern;
 mod portal;
 mod qr;
 #[doc(hidden)]
@@ -51,8 +50,6 @@ mod transition;
 #[cfg(not(target_arch = "wasm32"))]
 #[doc(hidden)]
 pub mod travel;
-#[doc(hidden)]
-pub mod ucd;
 mod vlist;
 mod window;
 mod zoom;
@@ -85,7 +82,14 @@ pub use layout::*;
 pub use markdown::Markdown;
 pub use modal::*;
 pub use motion::{FRAME, Spring, SpringValue, spring_step, use_frame, use_interval, use_spring};
-pub use pattern::Unicode;
+#[doc(hidden)]
+pub mod ucd {
+    pub use aio_schema::ucd::*;
+}
+pub(crate) mod pattern {
+    pub use aio_schema::{Pattern, Unicode};
+}
+pub use aio_schema::Unicode;
 pub use portal::{Portal, PortalHost};
 pub use qr::{QrScanner, QrState, decode_qr};
 pub use redux::{ReduxDevTools, redux_devtools};

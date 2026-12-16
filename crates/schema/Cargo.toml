@@ -1,0 +1,17 @@
+[package]
+name = "aio-rs-schema"
+description = "aio-rs JSON Schema patterns and Unicode property tables"
+edition.workspace = true
+rust-version.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lib]
+name = "aio_schema"
+
+[lints]
+workspace = true

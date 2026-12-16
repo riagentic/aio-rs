@@ -17,6 +17,7 @@ name = "aio"
 aio-macros = { workspace = true }
 aio-i18n = { workspace = true }
 aio-cpace = { workspace = true, optional = true }
+aio-schema = { workspace = true, optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.157"
 # aio.toml's types and checks; never its parser (that runs in `aio::config!()`, on the build's host).
@@ -76,7 +77,7 @@ br = ["unstable", "server", "dep:brotli"]
 net = ["unstable", "tls", "oidc"]
 # The views (`aio::ui::prelude`), the kit (`aio::kit`), the router and,
 # with `testing`, `aio::testing::TestUi`: all on air, aio-rs's renderer.
-kit = ["dep:air"]
+kit = ["dep:air", "dep:aio-schema"]
 # The same as `kit`: the name of air's lane before 0.2.0.
 air = ["kit"]
 # The kit's canvas drawing (`Heatmap`, `Canvas`): an app that draws none

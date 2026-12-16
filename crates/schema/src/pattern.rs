@@ -9,7 +9,7 @@
 //! and a pattern that backtracks without end gives up (no match) instead of
 //! hanging. What it can't check is refused when the schema is read, never
 //! ignored.
-use super::ucd::{self, Prop, TABLES};
+use crate::ucd::{self, Prop, TABLES};
 
 /// Steps one `found` may take: tens of milliseconds, then no match.
 const STEPS: u32 = 10_000_000;
@@ -91,7 +91,7 @@ fn space(c: char) -> bool {
 }
 
 /// The Unicode tables a schema's patterns may use: the ones
-/// [`aio::unicode!`](crate::unicode) linked in, by property.
+/// [`unicode!`](crate::unicode) linked in, by property.
 #[derive(Clone, Copy)]
 pub struct Unicode(&'static [Option<&'static Prop>; TABLES]);
 
@@ -101,7 +101,7 @@ impl Unicode {
     pub(crate) const NONE: Self = Self(&[None; TABLES]);
 
     /// The properties Zod's, Valibot's and ArkType's own patterns name (their emoji checks).
-    pub(crate) fn libraries() -> Self {
+    pub fn libraries() -> Self {
         crate::unicode!(r"\p{Extended_Pictographic} \p{Emoji_Component} \p{Regional_Indicator}")
     }
 
@@ -118,9 +118,9 @@ impl Unicode {
 #[macro_export]
 macro_rules! unicode {
     ($text:expr) => {{
-        static LINKED: [::core::option::Option<&'static $crate::kit::ucd::Prop>; $crate::kit::ucd::TABLES] =
-            $crate::kit::ucd::linked($crate::kit::ucd::used($text));
-        $crate::kit::Unicode::new(&LINKED)
+        static LINKED: [::core::option::Option<&'static $crate::ucd::Prop>; $crate::ucd::TABLES] =
+            $crate::ucd::linked($crate::ucd::used($text));
+        $crate::Unicode::new(&LINKED)
     }};
 }
 

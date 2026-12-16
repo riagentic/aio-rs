@@ -1,0 +1,21 @@
+aio_schema::Pattern::found: fn found(&self, text: &str) -> bool
+aio_schema::Pattern::new: fn new(src: &str, unicode: Unicode) -> Result<Self, String>
+aio_schema::Unicode(_)
+aio_schema::Unicode::libraries: fn libraries() -> Self
+aio_schema::pattern::Pattern::found: fn found(&self, text: &str) -> bool
+aio_schema::pattern::Pattern::new: fn new(src: &str, unicode: Unicode) -> Result<Self, String>
+aio_schema::pattern::Unicode(_)
+aio_schema::pattern::Unicode::libraries: fn libraries() -> Self
+impl Clone for Unicode
+impl Copy for Unicode
+impl Debug for Pattern
+impl Debug for Prop
+macro aio_schema::unicode!
+mod aio_schema
+mod aio_schema::pattern
+mod aio_schema::ucd
+struct aio_schema::Pattern
+struct aio_schema::Unicode
+struct aio_schema::pattern::Pattern
+struct aio_schema::pattern::Unicode
+struct aio_schema::ucd::Prop

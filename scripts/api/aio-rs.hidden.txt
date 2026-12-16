@@ -759,7 +759,6 @@ aio::kit::UiStylesPropsBuilder::__val_scheme: fn __val_scheme<__V: air::__rt::Op
 aio::kit::UiStylesPropsBuilder::build: fn build(self) -> UiStylesProps
 aio::kit::UiStylesPropsBuilder::hue: fn hue<__X: ::core::convert::Into<u16>>(self, f: impl ::core::ops::FnOnce() -> __X) -> UiStylesPropsBuilder<air::__rt::Set>
 aio::kit::UiStylesPropsBuilder::scheme: fn scheme<__X: air::__rt::IntoOpt<crate::ui::Scheme, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
-aio::kit::Unicode::new: const fn new(linked: &'static [Option<&'static Prop>; 433]) -> Self
 aio::kit::keycap_match: fn keycap_match(bind: &str, key: &str, code: &str, shift: bool, alt: bool) -> bool
 aio::kit::lazy_view: fn lazy_view(entry: fn() -> View) -> Load
 aio::kit::markdown::MarkdownPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
@@ -810,8 +809,6 @@ aio::kit::travel::Travel.cell: &'static str
 aio::kit::travel::Travel.timeline: fn() -> Memo<Option<crate::Timeline>>
 aio::kit::travel::register: fn register(t: Travel)
 aio::kit::travel::toggle: fn toggle()
-aio::kit::ucd::linked: const fn linked(used: [bool; 433]) -> [Option<&'static Prop>; 433]
-aio::kit::ucd::used: const fn used(text: &str) -> [bool; 433]
 aio::log::emit: fn emit(level: Level, module: &str, cat: Option<&str>, msg: std::fmt::Arguments<'_>, data: &[(&str, &dyn Display)])
 aio::log::hot_patched: fn hot_patched(n: u64, functions: usize) -> String
 aio::log::main_error: fn main_error() -> Option<String>
@@ -936,7 +933,6 @@ aio::web::chunk_file: fn chunk_file(hash: &str, slot: Option<u32>) -> String
 const aio::ISLAND_SANDBOX: &str
 const aio::cost::KEPT: i64
 const aio::kit::theme::LOOK_BARE: &str
-const aio::kit::ucd::TABLES: usize
 const aio::testing::HEADLESS_SHELL: &str
 const aio::ui::DEV: bool
 const aio::ui::LIVE_SHEETS: bool
@@ -957,7 +953,6 @@ impl Copy for Hit
 impl Debug for Chord
 impl Debug for Hit
 impl Debug for Meter
-impl Debug for Prop
 impl Debug for Told
 impl Default for Chord
 impl Default for Meter
@@ -1048,7 +1043,6 @@ impl TrivialClone for Transaction
 impl TrivialClone for Travel
 impl TrivialClone for Trend
 impl TrivialClone for Trigger
-impl TrivialClone for Unicode
 impl TrivialClone for Unit
 impl TrivialClone for Variant
 impl TrivialClone for ZoomView
@@ -1129,7 +1123,6 @@ struct aio::kit::redux::Bridged
 struct aio::kit::travel::TimeTravelPanelProps
 struct aio::kit::travel::TimeTravelPanelPropsBuilder<__R0>
 struct aio::kit::travel::Travel
-struct aio::kit::ucd::Prop
 struct aio::process::Detached
 struct aio::route::HostBack
 struct aio::ui::Nudge
@@ -1170,6 +1163,7 @@ use aio::__span_ms_of = aio_config::config::span_ms
 use aio::__theme_lit = aio_config_macro::theme
 use aio::__theme_parts = aio_config_macro::theme_parts
 use aio::__tokio = tokio
+use aio::kit::ucd::* = aio_schema::ucd::*
 use aio::serde = serde
 use aio::serde_json = serde_json
 use aio::ui::parent_context = air::reactive::parent_context

@@ -1395,7 +1395,6 @@ aio::kit::Trigger::Viewport
 aio::kit::UiStyles: fn UiStyles(_: UiStylesProps) -> crate::ui::prelude::View
 aio::kit::UiStylesProps.hue: u16
 aio::kit::UiStylesProps.scheme: Option<crate::ui::Scheme>
-aio::kit::Unicode(_)
 aio::kit::Variant::Danger
 aio::kit::Variant::Ghost
 aio::kit::Variant::Primary
@@ -2863,7 +2862,6 @@ impl Clone for Travel
 impl Clone for Trend
 impl Clone for Trigger
 impl Clone for UiStylesProps
-impl Clone for Unicode
 impl Clone for Unit
 impl Clone for User
 impl Clone for Users
@@ -2916,7 +2914,6 @@ impl Copy for Transaction
 impl Copy for Travel
 impl Copy for Trend
 impl Copy for Trigger
-impl Copy for Unicode
 impl Copy for Unit
 impl Copy for Variant
 impl Copy for ZoomView
@@ -3773,7 +3770,6 @@ macro aio::tr!
 macro aio::trace!
 macro aio::ui::prelude::act!
 macro aio::ui::prelude::use_css!
-macro aio::unicode!
 macro aio::use_css!
 macro aio::warn!
 mod aio
@@ -3997,7 +3993,6 @@ struct aio::kit::Toast
 struct aio::kit::ToastHostProps
 struct aio::kit::TooltipProps
 struct aio::kit::UiStylesProps
-struct aio::kit::Unicode
 struct aio::kit::ZoomView
 struct aio::kit::markdown::MarkdownProps
 struct aio::lifecycle::Watch
@@ -4141,6 +4136,7 @@ use aio::kit::DevTimeTravel = travel::DevTimeTravel
 use aio::kit::Hit = keys::Hit
 use aio::kit::ReduxDevTools = redux::ReduxDevTools
 use aio::kit::TimeTravelPanel = travel::TimeTravelPanel
+use aio::kit::Unicode = aio_schema::pattern::Unicode
 use aio::kit::keycap_match = keys::keycap_match
 use aio::kit::normalize_key = keys::normalize_key
 use aio::kit::redux_devtools = redux::redux_devtools
@@ -4367,6 +4363,7 @@ use aio::ui::try_context = air::reactive::try_context
 use aio::ui::untrack = air::reactive::untrack
 use aio::ui::use_optimistic = air::reactive::use_optimistic
 use aio::ui::watch = air::reactive::watch
+use aio::unicode = aio_schema::unicode
 use aio::update::channel_refused = aio_config::update::channel_refused
 use aio::update::git_remote = aio_config::update::git_remote
 use aio::update::github_repo = aio_config::update::github_repo

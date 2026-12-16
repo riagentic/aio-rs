@@ -2,7 +2,7 @@
 //! ECMAScript has them: the general categories, scripts and script
 //! extensions, and its binary properties. Written by `scripts/ucd` from the
 //! Unicode Character Database; don't edit. Each property is a `const`
-//! reached through `prop`, a `const fn` only [`aio::unicode!`](crate::unicode)
+//! reached through `prop`, a `const fn` only [`unicode!`](crate::unicode)
 //! runs: an app links the tables its schemas name, and no other.
 #![allow(clippy::unreadable_literal)]
 

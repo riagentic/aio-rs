@@ -195,6 +195,10 @@ macro_rules! theme {
         $crate::__theme_lit!($($file)?)
     }};
 }
+/// The Unicode tables a schema's patterns name, linked only when named:
+/// `aio::unicode!(TEXT)` (`aio::kit::Unicode::new` takes it).
+#[cfg(feature = "kit")]
+pub use aio_schema::unicode;
 pub use aio_macros::{cell, data, methods};
 pub use answer::{Answer, Parts, confirmed};
 #[doc(hidden)]
