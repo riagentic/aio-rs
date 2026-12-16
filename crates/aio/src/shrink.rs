@@ -73,17 +73,22 @@ pub const fn css(src: &[u8], out: &mut [u8]) -> usize {
 /// joined; blank ones go); a space is kept only where two tokens would run
 /// into one (`a b`, `+ +`, `/ /`, `1 .x`, `< !`, `- >`). Strings, template
 /// literals (`${}` within, over lines) and regular expressions are copied as
-/// written. A `/` starts a regular expression unless it follows a name
-/// (not a keyword such as `return`), a number, a string, `)` or `]` — but
-/// after a control statement's `)` (`if (a) /re/`) a statement starts, so it
-/// is a regular expression.
+/// written. A `/` starts a regular expression where an expression starts:
+/// not after a value (an identifier or property name, a literal, `)`, `]`,
+/// an object literal's `}`, or a postfix `++`/`--`), but after a keyword such
+/// as `return` or `default`, and after a control statement's `)` (`if (a) /re/`).
 /// `None`: `src` is not JavaScript this reads (an unclosed string, comment,
 /// template or regular expression): it is left as it is.
 pub const fn js(src: &[u8], out: &mut [u8]) -> Option<usize> {
     let (mut i, mut n, mut space) = (0, 0, false);
-    // The last byte written (`\n` at a line's start) and the last token, if
-    // a name: where it is (an empty range: none).
+    // The last byte written (`\n` at a line's start), the last token if a
+    // name (an empty range: none, or a property name after `.`, which is no
+    // keyword), whether it ended a value, whether a `.` expects a property
+    // name, whether the last token was `=>`, and which `{` opened an object
+    // literal (its `}` ends a value) rather than a block.
     let (mut last, mut name) = (b'\n', (0, 0));
+    let (mut value, mut after_dot, mut arrow) = (false, false, false);
+    let mut braces = [false; 64];
     // The `{` depth, and the depths at which template literals' `${` opened.
     let (mut depth, mut opened, mut nest) = (0u32, 0usize, [0u32; 16]);
     // Which `(` opened a control statement's condition (`if (`, `while (`,
@@ -129,16 +134,24 @@ pub const fn js(src: &[u8], out: &mut [u8]) -> Option<usize> {
         // Whitespace and comments leave it too: a statement may start after them.
         let after_cond = stmt;
         stmt = false;
+        let was_arrow = arrow;
+        let was_dot = after_dot;
+        after_dot = false;
+        let arrow_now = c == b'>' && last == b'=' && name.0 == name.1 && !space;
+        let mut val = false;
         let (j, was_name) = if c == b'"' || c == b'\'' {
             match quoted(src, i) {
-                Some(j) => (j, false),
+                Some(j) => {
+                    val = true;
+                    (j, false)
+                }
                 None => return None,
             }
         } else if c == b'`' || (c == b'}' && opened > 0 && nest[opened - 1] == depth) {
             if c == b'}' {
                 (opened, depth) = (opened - 1, depth - 1);
             }
-            let mut j = i + 1;
+            let (mut j, mut more) = (i + 1, false);
             loop {
                 if j >= src.len() {
                     return None;
@@ -153,16 +166,22 @@ pub const fn js(src: &[u8], out: &mut [u8]) -> Option<usize> {
                         return None;
                     }
                     depth += 1;
-                    (nest[opened], opened, j) = (depth, opened + 1, j + 2);
+                    (nest[opened], opened, j, more) = (depth, opened + 1, j + 2, true);
                     break;
                 } else {
                     j += 1;
                 }
             }
+            // A template that stops at `${` opens an expression; one that
+            // ends at its backtick is a value.
+            val = !more;
             (j, false)
-        } else if c == b'/' && regex_after(src, last, name, after_cond) {
+        } else if c == b'/' && (after_cond || !value) {
             match regex(src, i) {
-                Some(j) => (j, false),
+                Some(j) => {
+                    val = true;
+                    (j, false)
+                }
                 None => return None,
             }
         } else if word(c) {
@@ -170,28 +189,62 @@ pub const fn js(src: &[u8], out: &mut [u8]) -> Option<usize> {
             while j < src.len() && (word(src[j]) || (src[j] == b'.' && c.is_ascii_digit())) {
                 j += 1;
             }
+            val = was_dot || !one_of(src, (i, j), &NON_VALUE_KEYWORDS);
             (j, true)
         } else {
-            match c {
-                b'{' => depth += 1,
-                b'}' => depth = depth.saturating_sub(1),
+            let j = match c {
+                b'{' => {
+                    let block = after_cond || value || was_arrow || (!was_dot && one_of(src, name, &BLOCK_KEYWORDS));
+                    if depth < braces.len() as u32 {
+                        braces[depth as usize] = !block;
+                    }
+                    depth += 1;
+                    i + 1
+                }
+                b'}' => {
+                    depth = depth.saturating_sub(1);
+                    val = depth < braces.len() as u32 && braces[depth as usize];
+                    i + 1
+                }
                 b'(' => {
-                    let control = control(src, name);
+                    let control = !was_dot && control(src, name);
                     if parens == cond.len() {
                         lost += 1;
                     } else {
                         cond[parens] = control;
                         parens += 1;
                     }
+                    i + 1
                 }
-                b')' if lost > 0 => lost -= 1,
-                b')' if parens > 0 => {
-                    parens -= 1;
-                    stmt = cond[parens];
+                b')' if lost > 0 => {
+                    lost -= 1;
+                    val = true;
+                    i + 1
                 }
-                _ => {}
-            }
-            (i + 1, false)
+                b')' => {
+                    if parens > 0 {
+                        parens -= 1;
+                        stmt = cond[parens];
+                    }
+                    val = true;
+                    i + 1
+                }
+                b'[' => i + 1,
+                b']' => {
+                    val = true;
+                    i + 1
+                }
+                b'+' | b'-' if next == c => {
+                    val = value;
+                    i + 2
+                }
+                b'.' => {
+                    after_dot = true;
+                    i + 1
+                }
+                _ => i + 1,
+            };
+            (j, false)
         };
         if space && last != b'\n' && apart(last, c) {
             n = put(out, n, b' ');
@@ -201,7 +254,9 @@ pub const fn js(src: &[u8], out: &mut [u8]) -> Option<usize> {
             n = put(out, n, src[k]);
             k += 1;
         }
-        (last, name, space) = (src[j - 1], if was_name { (i, j) } else { (j, j) }, false);
+        (last, name, space) = (src[j - 1], if was_name && !was_dot { (i, j) } else { (j, j) }, false);
+        value = val;
+        arrow = arrow_now;
         i = j;
     }
     if opened > 0 {
@@ -226,41 +281,59 @@ const fn apart(a: u8, b: u8) -> bool {
         || (a == b'-' && b == b'>')
 }
 
-/// Whether a `/` starts a regular expression, after `last`, the name in
-/// `src` at `name` (if the last token was one), and `stmt` (the last token
-/// closed a control statement's condition: a statement starts): not after a
-/// value.
-const fn regex_after(src: &[u8], last: u8, name: (usize, usize), stmt: bool) -> bool {
-    if stmt {
-        return true;
-    }
-    if name.0 < name.1 {
-        const KEYWORDS: [&[u8]; 14] = [
-            b"return",
-            b"typeof",
-            b"case",
-            b"do",
-            b"else",
-            b"in",
-            b"of",
-            b"new",
-            b"delete",
-            b"void",
-            b"throw",
-            b"instanceof",
-            b"yield",
-            b"await",
-        ];
-        let mut k = 0;
-        while k < KEYWORDS.len() {
-            if is(src, name, KEYWORDS[k]) {
-                return true;
-            }
-            k += 1;
+/// Keywords that don't end an expression (the rest, identifiers and the
+/// value keywords `true`, `false`, `null`, `this`, `super`, do).
+const NON_VALUE_KEYWORDS: [&[u8]; 35] = [
+    b"return",
+    b"typeof",
+    b"case",
+    b"do",
+    b"else",
+    b"in",
+    b"of",
+    b"new",
+    b"delete",
+    b"void",
+    b"throw",
+    b"instanceof",
+    b"yield",
+    b"await",
+    b"default",
+    b"extends",
+    b"if",
+    b"while",
+    b"for",
+    b"with",
+    b"switch",
+    b"catch",
+    b"try",
+    b"finally",
+    b"function",
+    b"class",
+    b"var",
+    b"let",
+    b"const",
+    b"import",
+    b"export",
+    b"break",
+    b"continue",
+    b"debugger",
+    b"enum",
+];
+
+/// Keywords a `{` follows as a block, not an object literal.
+const BLOCK_KEYWORDS: [&[u8]; 6] = [b"else", b"do", b"try", b"finally", b"catch", b"class"];
+
+/// Whether `name` is one of `list`.
+const fn one_of(src: &[u8], name: (usize, usize), list: &[&[u8]]) -> bool {
+    let mut k = 0;
+    while k < list.len() {
+        if is(src, name, list[k]) {
+            return true;
         }
-        return false;
+        k += 1;
     }
-    !matches!(last, b')' | b']' | b'"' | b'\'' | b'`') && !word(last)
+    false
 }
 
 /// Whether the token at `name` is a statement keyword whose `(` opens a
@@ -444,6 +517,20 @@ mod tests {
         assert_eq!(js_of("while (a) /[/*]/.test(b); // c\n").unwrap(), "while(a)/[/*]/.test(b);\n");
         assert_eq!(js_of("for (;;) /a/.test(b)\n").unwrap(), "for(;;)/a/.test(b)\n");
         assert_eq!(js_of("x = f(a) / b; // c\n").unwrap(), "x=f(a)/b;\n", "a call is a value");
+        // A slash after a keyword expecting an expression, a postfix update, a
+        // regex or an object literal is a division, not a regex.
+        assert_eq!(js_of("export default /a  b/;\n").unwrap(), "export default/a  b/;\n");
+        assert_eq!(js_of("export default /  /.test('  ');\n").unwrap(), "export default/  /.test('  ');\n");
+        assert_eq!(
+            js_of("let x = 10; let y = x++ / 2; let z = x-- / 2;\n").unwrap(),
+            "let x=10;let y=x++/2;let z=x--/2;\n"
+        );
+        assert_eq!(js_of("let d = /a/ / 2; let o = {} / 2;\n").unwrap(), "let d=/a/ /2;let o={}/2;\n");
+        assert_eq!(
+            js_of("obj.if / 2; obj.return / 3;\n").unwrap(),
+            "obj.if/2;obj.return/3;\n",
+            "a property is a value"
+        );
         // Parentheses deeper than tracked lose no count of the rest.
         let deep = format!("x = {}{} / 2; // c\n", "(".repeat(70), ")".repeat(70));
         let want = format!("x={}{}/2;\n", "(".repeat(70), ")".repeat(70));

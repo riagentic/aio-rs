@@ -38,6 +38,10 @@ version may break things.
 
 ### Fixed
 
+- `aio::shrink::js` reads a `/` after a keyword that expects an expression
+  (`export default /a  b/`), a postfix `++`/`--`, a regex literal or an
+  object literal as division, not the start of a regex: `shrunk!` no longer
+  panics on valid scripts like `x++ / 2`, and spaces inside a regex are kept.
 - `ax dev` finds cargo's final app binary beside its dep-info under Cargo
   1.100's `build/<package>/<unit>/out` layout too: resuming a build no
   longer missed a changed `include_str!` file outside the crate (running
