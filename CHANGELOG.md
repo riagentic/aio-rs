@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- The Canvas painter caches bitmap images by their dimensions and bytes, so
+  two `Pixels` with the same bytes at different sizes no longer share one
+  bitmap and draw in the wrong dimensions.
 - `TransitionGroup` forgets a row's finished exit when the row is shown again
   and gives each leave its own token, so an earlier exit timer no longer
   removes a row that left again before its new exit is over.

@@ -62,6 +62,40 @@ fn a_canvas_paints_its_draw_list_and_paints_again_when_it_changes() {
     assert_eq!(pixel(&mut ui, "cv", 5, 5), [255, 0, 0, 255]);
 }
 
+fn two_bitmaps() -> View {
+    let size = signal(String::new);
+    let mut d = Draw::new();
+    d.smooth(false);
+    let wide = Pixels::rgba(2, 1, &[255, 0, 0, 255, 0, 255, 0, 255]);
+    let tall = Pixels::rgba(1, 2, &[255, 0, 0, 255, 0, 255, 0, 255]);
+    d.pixels(&wide, 0.0, 0.0, 20.0, 20.0);
+    d.pixels(&tall, 30.0, 0.0, 20.0, 20.0);
+    rsx! {
+        div { style: "width: 200px",
+            Canvas { "data-t": "px", draw: d, style: "height: 40px",
+                onsize: move |(w, h): (f64, f64)| size.set(format!("{w}x{h}")),
+            }
+        }
+        p { "data-t": "size", "{size}" }
+    }
+}
+
+/// Two bitmaps can hold the same bytes at different sizes (2 × 1 and 1 × 2):
+/// each keeps its own dimensions.
+#[test]
+fn bitmaps_with_the_same_bytes_and_other_dimensions_are_not_confused() {
+    let mut ui = TestUi::new(two_bitmaps);
+    ui.until_text("size", "200x40");
+    let end = std::time::Instant::now() + Duration::from_secs(5);
+    while pixel(&mut ui, "px", 45, 5) != [255, 0, 0, 255] {
+        assert!(std::time::Instant::now() < end, "the two bitmaps painted");
+        ui.wait(Duration::from_millis(10));
+    }
+    assert_eq!(pixel(&mut ui, "px", 45, 15), [0, 255, 0, 255], "1 × 2: top red, bottom green");
+    assert_eq!(pixel(&mut ui, "px", 5, 5), [255, 0, 0, 255], "2 × 1: left red");
+    assert_eq!(pixel(&mut ui, "px", 15, 15), [0, 255, 0, 255], "2 × 1: right green");
+}
+
 #[test]
 fn a_canvas_sends_pointer_events_in_its_own_coordinates() {
     let mut ui = TestUi::new(canvas);

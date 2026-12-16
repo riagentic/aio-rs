@@ -98,9 +98,10 @@ return (el, p, emit) => {
         break;
       }
       case 'g': {
-        let b = bits.get(o[3]) || now.get(o[3]);
+        const key = o[1] + 'x' + o[2] + ':' + o[3];
+        let b = bits.get(key) || now.get(key);
         if (!b || b.l !== o[4]) b = { l: o[4], c: bitmap(o) };
-        now.set(o[3], b);
+        now.set(key, b);
         if (b.c) g.drawImage(b.c, o[5], o[6], o[7], o[8]);
         break;
       }
