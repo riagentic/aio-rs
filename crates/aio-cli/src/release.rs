@@ -2042,7 +2042,8 @@ mod tests {
                     .spawn()
                     .unwrap();
                 std::io::Write::write_all(&mut p.stdin.take().unwrap(), text.as_bytes()).unwrap();
-                let out = String::from_utf8(p.wait_with_output().unwrap().stdout).unwrap();
+                // Perl on Windows writes text-mode CRLF; the template uses LF.
+                let out = String::from_utf8(p.wait_with_output().unwrap().stdout).unwrap().replace("\r\n", "\n");
                 assert!(!out.contains("my aio"), "{rel}: {out}");
                 if !text.contains(r#"package = "aio-rs""#) {
                     assert_eq!(out, text, "{rel}: only the workspace pin names the checkout");
