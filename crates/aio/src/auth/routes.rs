@@ -402,8 +402,8 @@ impl Doors {
             "reset/request" => {
                 need_mail()?;
                 if let Some(id) = s("id") {
-                    let one = format!("reset:{key}|{}", super::normalize(id));
-                    if self.mails(&[format!("reset:{key}"), one], now) {
+                    let account = format!("reset-account:{}", super::normalize(id));
+                    if self.mails(&[format!("reset:{key}"), account], now) {
                         // An external identity's password is its provider's: treated as a miss.
                         let u = self.auth.user(id).map_err(fail)?.filter(|u| !u.id.starts_with(super::EXTERNAL_PREFIX));
                         let subject = u.as_ref().map_or(DECOY, |u| u.id.as_str());
@@ -616,5 +616,17 @@ mod tests {
         assert_eq!(s, 200);
         let got = rx.recv_timeout(std::time::Duration::from_secs(2)).expect("another address still reaches ann");
         assert_eq!(got.to, "ann@example.com");
+        // The per-account budget is shared across addresses: once ten
+        // mails went to ann, a new address gets no more.
+        for i in 0..9 {
+            let ip: IpAddr = format!("203.0.113.{}", i + 1).parse().unwrap();
+            let (s, _) = doors.answer(true, "reset/request", ip, None, br#"{"id":"ann"}"#, now);
+            assert_eq!(s, 200);
+            rx.recv_timeout(std::time::Duration::from_secs(2)).expect("within ann's budget");
+        }
+        let ip: IpAddr = "203.0.113.99".parse().unwrap();
+        let (s, _) = doors.answer(true, "reset/request", ip, None, br#"{"id":"ann"}"#, now);
+        assert_eq!(s, 200);
+        assert!(rx.recv_timeout(std::time::Duration::from_millis(200)).is_err(), "ann's per-account budget is spent");
     }
 }

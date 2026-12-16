@@ -38,6 +38,10 @@ version may break things.
 
 ### Fixed
 
+- Password-reset mail is budgeted per account across addresses again: the
+  per-account key included the caller's address, so every new address got
+  ten more reset mails to the same inbox. It is now `reset-account:<id>`
+  beside the address's `reset:<address>`.
 - JSON Schema `time` and `date-time` checks reject a malformed zone tail
   such as `12:30:00Z01:00`: the zone's first byte must be `Z`/`z` alone or a
   `+`/`-` offset.
