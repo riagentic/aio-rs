@@ -49,24 +49,29 @@ aio-hotpatch = { workspace = true, optional = true }
 # The core alone: cells, the event log, replay, the local door. Each
 # feature adds one capability; an app picks one fixed set (a template's).
 default = []
+# The frozen 1.0 core: cells, the event log, replay, the local door, the views
+# (`kit`), the web page (`web`) and the test kit (`testing`). Everything else
+# is experimental: its feature names `unstable`, and its API may still change
+# in a minor release until it graduates into the core.
+unstable = []
 # aio's HTTPS client, held to `[capabilities] network` (`aio::capabilities::agent`).
-outbound = ["dep:ureq"]
+outbound = ["unstable", "dep:ureq"]
 # Sync and its server (`aio::sync`, `aio::http`, server fns, accounts'
 # doors), plain HTTP and WebSocket.
 # A typed copy of another app's cell on this machine, over its local door
 # (`aio::peer::Peer::cell`, `aio::sync::Remote`): no HTTP or WebSocket
 # stack, for a command line that calls a running server.
-peer = []
-server = ["peer", "dep:axum", "dep:hyper", "dep:hyper-util", "dep:httpdate", "dep:tokio-tungstenite", "dep:percent-encoding", "dep:flate2", "aio-config/png"]
+peer = ["unstable"]
+server = ["unstable", "peer", "dep:axum", "dep:hyper", "dep:hyper-util", "dep:httpdate", "dep:tokio-tungstenite", "dep:percent-encoding", "dep:flate2", "aio-config/png"]
 # The server over TLS, pairing (PIN, CPace) and LAN discovery.
-tls = ["server", "dep:rustls", "dep:tokio-rustls", "dep:time", "dep:curve25519-dalek", "dep:rcgen", "dep:socket2", "tokio-tungstenite?/__rustls-tls"]
+tls = ["unstable", "server", "dep:rustls", "dep:tokio-rustls", "dep:time", "dep:curve25519-dalek", "dep:rcgen", "dep:socket2", "tokio-tungstenite?/__rustls-tls"]
 # Sign-in with an identity provider (`aio::auth::oidc`).
-oidc = ["server", "outbound"]
+oidc = ["unstable", "server", "outbound"]
 # Brotli answers beside gzip (`aio::http::encoding`): about 1 MB of encoder and
 # tables, so a server that serves no app page (`aio-shell/web`) leaves it out.
-br = ["server", "dep:brotli"]
+br = ["unstable", "server", "dep:brotli"]
 # Everything networked: what `default` was before the split.
-net = ["tls", "oidc"]
+net = ["unstable", "tls", "oidc"]
 # The views (`aio::ui::prelude`), the kit (`aio::kit`), the router and,
 # with `testing`, `aio::testing::TestUi`: all on air, aio-rs's renderer.
 kit = ["dep:air"]
@@ -74,20 +79,21 @@ kit = ["dep:air"]
 air = ["kit"]
 # The kit's canvas drawing (`Heatmap`, `Canvas`): an app that draws none
 # builds none of it. `Chart` (SVG) is in `kit`.
-draw = ["kit"]
+draw = ["unstable", "kit"]
 # The app's views mounted in its own page (`aio::web::launch`, `ax build --web`).
 web = []
 # Working with aio, the Deno-based framework (`aio::compat`): aio pages and
 # tools on `/ws` (protocol v3, with `server`), `AioLink` (an aio-rs app calling
 # an aio app), aio's move of a scattered layout into its home, `#[on_aio]`.
 # A ported app's `state.db` needs none of it.
-compat = []
+compat = ["unstable"]
 # `ax dev`: cell methods hot-patched (through `aio-shell/dev`); a release has none of it.
-dev = ["dep:aio-hotpatch", "air?/dev", "aio-config/dev"]
+dev = ["unstable", "dep:aio-hotpatch", "air?/dev", "aio-config/dev"]
 # `aio::secrets`: the OS's secret store (Keychain, Secret Service, DPAPI,
 # Android's Keystore; in a page a passkey's PRF and WebCrypto), on what each
 # OS and browser already has: no crate.
 secrets = [
+    "unstable",
     "windows-sys/Win32_Security_Cryptography",
     "web-sys/CredentialCreationOptions",
     "web-sys/CredentialRequestOptions",
@@ -97,19 +103,19 @@ secrets = [
 ]
 # `aio::hw`: USB devices (list, watch, open, transfers), held to
 # `[capabilities] usb`; with `testing`, `aio::testing::usb`'s fake devices.
-usb = ["dep:nusb"]
+usb = ["unstable", "dep:nusb"]
 # `aio::imbl`: persistent collections, so a call's copy of big state is O(1).
-imbl = ["dep:imbl"]
+imbl = ["unstable", "dep:imbl"]
 # The `updates` cell (`aio::update::Updates`, `share`): what an app's UI shows
 # of its updates. aio-rs-shell's `updates` turns it on; an app without
 # updates compiles none of it (~0.5 MB of a debug build).
-updates = []
+updates = ["unstable"]
 # `aio::testing`, the test kit (TestCells, TestServer, TestUi with `kit`):
 # an app's tests get it as a dev-dependency (`features = ["testing"]`, as
 # `ax create` writes it), so its own builds never compile it.
 testing = []
 # `AIO_TEST_VIDEO=<dir>` records each UI test (`ax test --video`).
-video = ["testing"]
+video = ["unstable", "testing"]
 
 [dev-dependencies]
 # Its own tests use the test kit, as an app's do. By path alone: a version

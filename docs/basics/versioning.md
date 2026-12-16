@@ -12,14 +12,30 @@ aio-rs is `0.x`. The crates (`aio-rs`, `aio-rs-shell`, `aio-rs-macros`,
 the workspace's, and are released together; `ax version` and
 `aio::VERSION` say it.
 
-It follows [Semantic Versioning](https://semver.org/) with the 0.x rule:
+It follows [Semantic Versioning](https://semver.org/). From the 0.8 beta the
+**1.0 core** is frozen: the API behind the default feature set and the stable
+features `kit`, `web` and `testing` (cells, methods, `rsx!`/`aio::ui` basics,
+`aio.toml`, the store format and the wire). A change to the core follows
+1.0 semver rules now, not at 1.0.0:
 
-| Change | Before 1.0 | From 1.0 |
+| Change | Core (frozen at 0.8 beta) | Experimental (`unstable`) |
 |---|---|---|
-| a public item removed or renamed, a signature changed | minor (`0.1` → `0.2`) | major |
-| a default changed so an app behaves differently | minor | major |
-| a new item, a new optional key, a new flag | patch or minor | minor |
-| a fix that makes the code do what the docs say | patch | patch |
+| item removed or renamed, signature changed | major (or a deprecation first) | minor |
+| default changed so an app behaves differently | major | minor |
+| new item, optional key, flag | minor | minor |
+| fix that makes the code do what the docs say | patch | patch |
+
+Everything outside the core is behind an **experimental feature** that turns
+on `aio`'s `unstable` feature (`outbound`, `server`, `tls`, `oidc`, `net`,
+`br`, `peer`, `draw`, `compat`, `dev`, `secrets`, `usb`, `imbl`, `updates`,
+`video`). Their API is not part of the frozen 1.0 promise and may change in
+a minor release; `scripts/api/aio-rs-core.txt` snapshots the frozen core
+separately from the full `scripts/api/aio-rs.txt` listing, so review sees a
+core change apart from an experimental one. Moving an experimental feature
+into the core is a minor release with the new core listing.
+
+Releases of a minor line are cut on a cadence rather than on demand; a patch
+release only carries fixes and small additive changes.
 
 Every change is in [CHANGELOG.md](../../CHANGELOG.md), with what to do
 when a minor version breaks something.
@@ -68,15 +84,14 @@ above each use it can't rewrite surely ([ax pin](../clients/ax.md#ax-pin));
 hand, `--dry` shows the diff. Each release's rewrites are a table in
 `crates/aio-cli/src/breaks.rs`, checked against the API listings.
 
-### Gaps against aio's policy
+### Stability marker
 
-- No `experimental` marker: every public item carries the same 0.x
-  promise, and the API snapshot gate (`scripts/public-api --check` in
-  CI) fails on any change, additive or not, so a marker would classify
-  nothing. aio's marker only turned a removal into an additive change
-  for its gate, and aio's own policy has no experimental items left.
-- No release phases or freeze: aio froze its surface before its 1.0;
-  aio-rs's API is alpha, and a minor version may break things.
+The `unstable` Cargo feature is the explicit marker: the experimental
+features above enable it, the core does not. `scripts/public-api --check`
+holds both the full API and the core-only `aio-rs-core.txt` snapshot, and
+`ax pin` checks the generated release table
+(`crates/aio-cli/src/releases.rs`, built from every release tag's manifests
+by `scripts/release-table`) before moving an app to another release.
 
 ## Your app's version
 

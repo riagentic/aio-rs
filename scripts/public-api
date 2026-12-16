@@ -45,13 +45,17 @@ CRATES = [
 ]
 # What 0.2.0 dropped: none of it may be named.
 GONE = ("dioxus", "generational_box", "subsecond")
+# aio-rs's frozen 1.0 core: the features whose API scripts/api/aio-rs-core.txt
+# snapshots apart from the experimental ones in aio-rs.txt.
+CORE_FEATURES = ["kit", "web", "testing"]
 
 
-def doc_json(package, lib, hidden=False):
+def doc_json(package, lib, hidden=False, features=None):
     target = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
     env = dict(os.environ, RUSTC_BOOTSTRAP="1")
+    selected = ["--all-features"] if features is None else ["--no-default-features", "--features", ",".join(features)]
     subprocess.run(
-        ["cargo", "rustdoc", "-q", "--locked", "-p", package, "--lib", "--all-features", "--",
+        ["cargo", "rustdoc", "-q", "--locked", "-p", package, "--lib", *selected, "--",
          "-Z", "unstable-options", "--output-format", "json"]
         # Hidden items' docs may link to private ones: not the API's docs.
         + (["--document-hidden-items", "-A", "rustdoc::private_intra_doc_links"] if hidden else []),
@@ -345,8 +349,8 @@ class Api:
             self.emit(f"{here}::{n}: {kind}")
 
 
-def api(package, lib, hidden=False):
-    d = doc_json(package, lib, hidden)
+def api(package, lib, hidden=False, features=None):
+    d = doc_json(package, lib, hidden, features)
     a = Api(d)
     root = a.item(d["root"])
     a.walk(d["root"], "")
@@ -397,11 +401,13 @@ def main():
         named = [l for l in lines if any(g in l.lower() for g in GONE)]
         if named:
             bad.append(f"{package} names what 0.2.0 dropped:\n  " + "\n  ".join(named[:20]))
+        entries = [(OUT / f"{package}.txt", lines, "public API")]
+        if package == "aio-rs":
+            core, _ = api(package, lib, features=CORE_FEATURES)
+            entries.append((OUT / "aio-rs-core.txt", core, "frozen core API"))
         hid = sorted(set(api(package, lib, hidden=True)[0]) - set(lines))
-        for f, items, what in (
-            (OUT / f"{package}.txt", lines, "public API"),
-            (OUT / f"{package}.hidden.txt", hid, "hidden items"),
-        ):
+        entries.append((OUT / f"{package}.hidden.txt", hid, "hidden items"))
+        for f, items, what in entries:
             text = "".join(f"{l}\n" for l in items)
             if check:
                 bad += filter(None, [differs(f, items, what, package)])
