@@ -1,10 +1,10 @@
 //! Fake USB devices (aio's tests of an app's hardware path): declare one's
 //! descriptors, script its answers, plug it in and out at will. The app's
-//! code under test uses [`crate::hw`] unchanged: in the test world (a
+//! code under test uses `aio::hw` unchanged: in the test world (a
 //! plugged device holds one) `aio::hw` sees these devices only, never the
 //! machine's.
 //!
-//! ```
+//! ```ignore
 //! use aio::hw::{self, Filter, InterfaceInfo};
 //! use aio::testing::usb::{self, Reply, Transfer};
 //! use std::time::Duration;
@@ -31,7 +31,7 @@
 //! });
 //! assert_eq!(key.transfers()[0], Transfer::Write { endpoint: 0x01, data: b"ping".to_vec() });
 //! ```
-use crate::hw::{Control, DeviceInfo, Id, Ids, InterfaceInfo, endpoint, packets};
+use crate::{Control, DeviceInfo, Id, Ids, InterfaceInfo, endpoint, packets};
 use std::collections::{HashMap, VecDeque};
 use std::io;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
@@ -140,12 +140,12 @@ impl Io {
 /// A plugged-in fake device: unplugged when dropped (or by [`Plugged::unplug`]).
 pub struct Plugged {
     fake: Arc<Fake>,
-    _world: crate::paths::Sandbox,
+    _world: Box<dyn std::any::Any + Send + Sync>,
 }
 
 /// Plug `device` in: a watch hears it, `list` and `open` find it.
 pub fn plug(device: Device) -> Plugged {
-    let world = crate::paths::sandbox().expect("a test sandbox");
+    let world = crate::new_test_guard();
     let b = bus();
     let id = {
         let mut n = lock(&b.next);

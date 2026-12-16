@@ -48,6 +48,8 @@ static USB: RwLock<Option<Vec<String>>> = RwLock::new(None);
 /// usb`) from now on: any other is invisible to it.
 pub fn set_usb(usb: &[String]) {
     *USB.write().unwrap_or_else(|e| e.into_inner()) = Some(usb.to_vec());
+    #[cfg(feature = "usb")]
+    crate::hw::install_usb_policy();
 }
 
 /// This process's USB list ([`set_usb`]); `None`: not held (not an app).

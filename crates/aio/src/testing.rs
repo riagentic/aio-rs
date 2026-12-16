@@ -14,8 +14,18 @@ mod leaks;
 mod sim;
 #[cfg(feature = "kit")]
 mod ui;
+/// Fake USB devices (`aio_hw::usb`) in the test world: [`usb::plug`] installs
+/// aio's sandbox hooks first, then the device sees only fakes.
 #[cfg(feature = "usb")]
-pub mod usb;
+pub mod usb {
+    pub use aio_hw::usb::*;
+
+    /// Plug `device` in (in a test world of its own, as `aio_hw::usb::plug`).
+    pub fn plug(device: Device) -> Plugged {
+        crate::hw::install_test_world();
+        aio_hw::usb::plug(device)
+    }
+}
 #[cfg(feature = "kit")]
 mod video;
 

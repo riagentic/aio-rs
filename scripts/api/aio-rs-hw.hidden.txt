@@ -1,0 +1,45 @@
+aio_hw::set_runtime: fn set_runtime(handle: tokio::runtime::Handle)
+aio_hw::set_test_world: fn set_test_world(in_sandbox: fn() -> bool, guard: fn() -> Box<dyn std::any::Any + Send + Sync>)
+aio_hw::set_usb_policy: fn set_usb_policy(f: fn(u16, u16) -> bool)
+aio_hw::usb::Device::interface: fn interface(self, info: InterfaceInfo, endpoints: &[(u8, usize)]) -> Self
+aio_hw::usb::Device::new: fn new(vendor: u16, product: u16) -> Self
+aio_hw::usb::Device::respond: fn respond(self, f: impl FnMut(&Transfer, &mut Io) -> Reply + Send + 'static) -> Self
+aio_hw::usb::Device::strings: fn strings(self, manufacturer: &str, product: &str, serial: &str) -> Self
+aio_hw::usb::Io(_)
+aio_hw::usb::Io::send: fn send(&mut self, endpoint: u8, data: impl Into<Vec<u8>>)
+aio_hw::usb::Plugged::info: fn info(&self) -> DeviceInfo
+aio_hw::usb::Plugged::send: fn send(&self, endpoint: u8, data: impl Into<Vec<u8>>)
+aio_hw::usb::Plugged::transfers: fn transfers(&self) -> Vec<Transfer>
+aio_hw::usb::Plugged::unplug: fn unplug(self) -> Device
+aio_hw::usb::Reply::Data(Vec<u8>)
+aio_hw::usb::Reply::Done
+aio_hw::usb::Reply::Stall
+aio_hw::usb::Reply::Wait
+aio_hw::usb::Transfer::ControlIn { setup: crate::Control, len: u16 }
+aio_hw::usb::Transfer::ControlOut { setup: crate::Control, data: Vec<u8> }
+aio_hw::usb::Transfer::Read { endpoint: u8, max: usize }
+aio_hw::usb::Transfer::Write { endpoint: u8, data: Vec<u8> }
+aio_hw::usb::plug: fn plug(device: Device) -> Plugged
+enum aio_hw::usb::Reply
+enum aio_hw::usb::Transfer
+impl Clone for Reply
+impl Clone for Transfer
+impl Debug for Reply
+impl Debug for Transfer
+impl Default for Io
+impl Drop for Plugged
+impl Eq for Reply
+impl Eq for Transfer
+impl PartialEq for Reply
+impl PartialEq for Transfer
+impl StructuralPartialEq for Reply
+impl StructuralPartialEq for Transfer
+impl TrivialClone for Control
+impl TrivialClone for ControlKind
+impl TrivialClone for Id
+impl TrivialClone for InterfaceInfo
+impl TrivialClone for Recipient
+mod aio_hw::usb
+struct aio_hw::usb::Device
+struct aio_hw::usb::Io
+struct aio_hw::usb::Plugged

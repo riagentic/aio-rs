@@ -1219,14 +1219,17 @@ pub fn refused(method: &str, e: &Rejected) {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn rt() -> &'static tokio::runtime::Runtime {
     static RT: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
-    RT.get_or_init(|| {
+    let rt = RT.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .thread_name("aio-rt")
             .enable_all()
             .build()
             .expect("aio background runtime")
-    })
+    });
+    #[cfg(feature = "usb")]
+    aio_hw::set_runtime(rt.handle().clone());
+    rt
 }
 
 /// `f` as the one task type tokio sees: it compiles ~2 KB of task code for

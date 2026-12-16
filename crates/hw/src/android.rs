@@ -1,12 +1,12 @@
 //! Android: the USB host API, through the app's host (aio-shell's
-//! `aio.rt.Host.usbList`, `usbOpen`, handed in as [`crate::USB_HOST`]); its
-//! attach and detach broadcasts reach [`crate::usb_changed`].
+//! `aio.rt.Host.usbList`, `usbOpen`, handed in by aio and hooks here); its
+//! attach and detach broadcasts reach the watches.
 use super::{DeviceInfo, Id, Ids, InterfaceInfo};
 use std::io;
 
 #[cfg(target_os = "android")]
-fn host() -> io::Result<&'static crate::UsbHost> {
-    crate::USB_HOST
+fn host() -> io::Result<&'static crate::AndroidUsb> {
+    crate::ANDROID_USB
         .get()
         .ok_or_else(|| io::Error::other("no USB host yet: the app's Android host hands it in at start"))
 }
@@ -26,7 +26,7 @@ pub(super) fn open(info: &DeviceInfo) -> io::Result<std::os::fd::OwnedFd> {
 
 #[cfg(target_os = "android")]
 pub(super) fn changes() -> tokio::sync::watch::Receiver<u64> {
-    crate::USB_CHANGED.subscribe()
+    (host().unwrap().changed)()
 }
 
 /// One device as `usbList` writes it.

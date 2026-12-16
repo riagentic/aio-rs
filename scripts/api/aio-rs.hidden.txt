@@ -995,8 +995,6 @@ impl TrivialClone for CanvasPointer
 impl TrivialClone for Col
 impl TrivialClone for Columns
 impl TrivialClone for Conn
-impl TrivialClone for Control
-impl TrivialClone for ControlKind
 impl TrivialClone for Data
 impl TrivialClone for Declared
 impl TrivialClone for Done
@@ -1005,8 +1003,6 @@ impl TrivialClone for Field
 impl TrivialClone for Fill
 impl TrivialClone for Gate
 impl TrivialClone for Hit
-impl TrivialClone for Id
-impl TrivialClone for InterfaceInfo
 impl TrivialClone for Island
 impl TrivialClone for Kind
 impl TrivialClone for Mark
@@ -1022,7 +1018,6 @@ impl TrivialClone for PointerKind
 impl TrivialClone for Position
 impl TrivialClone for Problem
 impl TrivialClone for ProgressOf
-impl TrivialClone for Recipient
 impl TrivialClone for SameSite
 impl TrivialClone for Scale
 impl TrivialClone for Seen
@@ -1167,5 +1162,6 @@ use aio::__tokio = tokio
 use aio::kit::ucd::* = aio_schema::ucd::*
 use aio::serde = serde
 use aio::serde_json = serde_json
+use aio::testing::usb::* = aio_hw::usb::*
 use aio::ui::parent_context = air::reactive::parent_context
 use aio::ui::prelude::air = air

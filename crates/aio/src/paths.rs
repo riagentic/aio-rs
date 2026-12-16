@@ -66,6 +66,8 @@ pub fn in_sandbox() -> bool {
 
 /// Enter (or share) the test world.
 pub fn sandbox() -> io::Result<Sandbox> {
+    #[cfg(feature = "usb")]
+    crate::hw::install_test_world();
     let real = home_in(&real_env);
     let mut s = sandbox_lock();
     match s.as_mut() {

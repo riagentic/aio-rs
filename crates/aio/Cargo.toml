@@ -19,6 +19,7 @@ aio-i18n = { workspace = true }
 aio-cpace = { workspace = true, optional = true }
 aio-schema = { workspace = true, optional = true }
 aio-json = { workspace = true }
+aio-hw = { workspace = true, optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.157"
 # aio.toml's types and checks; never its parser (that runs in `aio::config!()`, on the build's host).
@@ -107,7 +108,7 @@ secrets = [
 ]
 # `aio::hw`: USB devices (list, watch, open, transfers), held to
 # `[capabilities] usb`; with `testing`, `aio::testing::usb`'s fake devices.
-usb = ["unstable", "dep:nusb"]
+usb = ["unstable", "dep:aio-hw"]
 # `aio::imbl`: persistent collections, so a call's copy of big state is O(1).
 imbl = ["unstable", "dep:imbl"]
 # The `updates` cell (`aio::update::Updates`, `share`): what an app's UI shows
@@ -117,7 +118,7 @@ updates = ["unstable"]
 # `aio::testing`, the test kit (TestCells, TestServer, TestUi with `kit`):
 # an app's tests get it as a dev-dependency (`features = ["testing"]`, as
 # `ax create` writes it), so its own builds never compile it.
-testing = []
+testing = ["aio-hw?/testing"]
 # `AIO_TEST_VIDEO=<dir>` records each UI test (`ax test --video`).
 video = ["unstable", "testing"]
 
@@ -254,9 +255,6 @@ ring = "0.17"
 ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }
 # The local door's frames (`door`).
 bytes = "1"
-# `aio::hw`: USB devices from the app's code, pure Rust over each OS's own
-# USB stack (usbfs, WinUSB, IOKit; Android's from the fd the OS hands out).
-nusb = { version = "0.2", optional = true }
 tokio-util = { version = "0.7", default-features = false, features = ["codec"] }
 # Account ids are one key however they are typed (NFC).
 unicode-normalization = { version = "0.1", default-features = false }

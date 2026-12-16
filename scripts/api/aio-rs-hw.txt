@@ -1,0 +1,111 @@
+aio_hw::Control.index: u16
+aio_hw::Control.kind: ControlKind
+aio_hw::Control.recipient: Recipient
+aio_hw::Control.request: u8
+aio_hw::Control.value: u16
+aio_hw::ControlKind::Class
+aio_hw::ControlKind::Standard
+aio_hw::ControlKind::Vendor
+aio_hw::Device::claim: async fn claim(&self, number: u8) -> io::Result<Interface>
+aio_hw::Device::info: fn info(&self) -> &DeviceInfo
+aio_hw::DeviceInfo.class: u8
+aio_hw::DeviceInfo.id: Id
+aio_hw::DeviceInfo.interfaces: Vec<InterfaceInfo>
+aio_hw::DeviceInfo.manufacturer: Option<String>
+aio_hw::DeviceInfo.product: u16
+aio_hw::DeviceInfo.product_name: Option<String>
+aio_hw::DeviceInfo.serial: Option<String>
+aio_hw::DeviceInfo.vendor: u16
+aio_hw::DeviceInfo::open: async fn open(&self) -> io::Result<Device>
+aio_hw::Event::Plugged(DeviceInfo)
+aio_hw::Event::Unplugged(DeviceInfo)
+aio_hw::Filter::any: fn any() -> Self
+aio_hw::Filter::device: fn device(vendor: u16, product: u16) -> Self
+aio_hw::Filter::matches: fn matches(&self, d: &DeviceInfo) -> bool
+aio_hw::Filter::serial: fn serial(self, serial: impl Into<String>) -> Self
+aio_hw::Filter::vendor: fn vendor(vendor: u16) -> Self
+aio_hw::Id(_)
+aio_hw::Interface::control_in: async fn control_in(&self, setup: Control, len: u16, timeout: Duration) -> io::Result<Vec<u8>>
+aio_hw::Interface::control_out: async fn control_out(&self, setup: Control, data: &[u8], timeout: Duration) -> io::Result<()>
+aio_hw::Interface::number: fn number(&self) -> u8
+aio_hw::Interface::read: async fn read(&self, endpoint: u8, max: usize, timeout: Duration) -> io::Result<Vec<u8>>
+aio_hw::Interface::write: async fn write(&self, endpoint: u8, data: &[u8], timeout: Duration) -> io::Result<()>
+aio_hw::InterfaceInfo.class: u8
+aio_hw::InterfaceInfo.number: u8
+aio_hw::InterfaceInfo.protocol: u8
+aio_hw::InterfaceInfo.subclass: u8
+aio_hw::Recipient::Device
+aio_hw::Recipient::Endpoint
+aio_hw::Recipient::Interface
+aio_hw::Recipient::Other
+aio_hw::Watch::next: async fn next(&mut self) -> io::Result<Event>
+aio_hw::list: async fn list() -> io::Result<Vec<DeviceInfo>>
+aio_hw::open: async fn open(filter: &Filter) -> io::Result<Device>
+aio_hw::watch: fn watch() -> io::Result<Watch>
+enum aio_hw::ControlKind
+enum aio_hw::Event
+enum aio_hw::Recipient
+impl Clone for Control
+impl Clone for ControlKind
+impl Clone for Device
+impl Clone for DeviceInfo
+impl Clone for Event
+impl Clone for Filter
+impl Clone for Id
+impl Clone for Interface
+impl Clone for InterfaceInfo
+impl Clone for Recipient
+impl Copy for Control
+impl Copy for ControlKind
+impl Copy for Id
+impl Copy for InterfaceInfo
+impl Copy for Recipient
+impl Debug for Control
+impl Debug for ControlKind
+impl Debug for Device
+impl Debug for DeviceInfo
+impl Debug for Event
+impl Debug for Filter
+impl Debug for Id
+impl Debug for Interface
+impl Debug for InterfaceInfo
+impl Debug for Recipient
+impl Default for Filter
+impl Display for DeviceInfo
+impl Display for Filter
+impl Drop for Watch
+impl Eq for Control
+impl Eq for ControlKind
+impl Eq for DeviceInfo
+impl Eq for Event
+impl Eq for Filter
+impl Eq for Id
+impl Eq for InterfaceInfo
+impl Eq for Recipient
+impl Hash for Id
+impl Hash for InterfaceInfo
+impl PartialEq for Control
+impl PartialEq for ControlKind
+impl PartialEq for DeviceInfo
+impl PartialEq for Event
+impl PartialEq for Filter
+impl PartialEq for Id
+impl PartialEq for InterfaceInfo
+impl PartialEq for Recipient
+impl StructuralPartialEq for Control
+impl StructuralPartialEq for ControlKind
+impl StructuralPartialEq for DeviceInfo
+impl StructuralPartialEq for Event
+impl StructuralPartialEq for Filter
+impl StructuralPartialEq for Id
+impl StructuralPartialEq for InterfaceInfo
+impl StructuralPartialEq for Recipient
+mod aio_hw
+struct aio_hw::Control
+struct aio_hw::Device
+struct aio_hw::DeviceInfo
+struct aio_hw::Filter
+struct aio_hw::Id
+struct aio_hw::Interface
+struct aio_hw::InterfaceInfo
+struct aio_hw::Watch
