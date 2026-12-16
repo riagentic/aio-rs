@@ -49,6 +49,8 @@ jobs:
           # then has to test and start that app on the release's source.
           git worktree add --detach .aio-source "v${{ matrix.aio }}"
           (cd .aio-source && cargo build --locked -p aio-rs-cli --bin ax)
+          # The runtime that release's apps expect (its Electron pin).
+          .aio-source/target/debug/ax setup
           .aio-source/target/debug/ax create compat-demo --template app --aio .aio-source
           cd compat-demo
           "$GITHUB_WORKSPACE/target/debug/ax" test compat-demo
