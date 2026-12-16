@@ -65,6 +65,7 @@ impl TestBrowser {
             };
         }
         cmd.envs(own_home(&profile, std::env::consts::OS, &|k| std::env::var(k).ok())?).env("TMPDIR", &profile);
+        super::no_core_dumps(&mut cmd);
         // One cold start at a time: browsers started together slow each other
         // far past their sum (8 at once on an 8-core Windows took 22 s each,
         // one 0.5 s), so parallel tests queue here instead.

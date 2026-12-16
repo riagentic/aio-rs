@@ -22,6 +22,34 @@ mod video;
 pub use browser::{HEADLESS_SHELL, TestBrowser, headless_shell_at, headless_shell_platform};
 #[cfg(feature = "kit")]
 pub use electron::{Answered, Asked};
+
+/// Linux: keep a test browser and its pages from dumping a useful core
+/// (RLIMIT_CORE=0 for a file core, and an empty coredump_filter for a piped
+/// core such as systemd-coredump's, which ignores RLIMIT_CORE).
+fn no_core_dumps(cmd: &mut std::process::Command) {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: `pre_exec` runs after fork and before exec; `setrlimit`,
+        // `open`, `write` and `close` are async-signal-safe and touch only
+        // this child's own state.
+        unsafe {
+            cmd.pre_exec(|| {
+                let lim = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+                _ = libc::setrlimit(libc::RLIMIT_CORE, &lim);
+                let path = b"/proc/self/coredump_filter\0";
+                let fd = libc::open(path.as_ptr().cast(), libc::O_WRONLY | libc::O_CLOEXEC);
+                if fd >= 0 {
+                    _ = libc::write(fd, b"0\n".as_ptr().cast(), 2);
+                    libc::close(fd);
+                }
+                Ok(())
+            });
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = cmd;
+}
 #[cfg(server)]
 pub use sim::Sim;
 #[cfg(feature = "kit")]
@@ -1741,6 +1769,16 @@ mod tests {
 
     use super::*;
     use serde_json::json;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_test_browser_child_dumps_no_core() {
+        let mut cmd = std::process::Command::new("sh");
+        cmd.args(["-c", "ulimit -c; cat /proc/self/coredump_filter"]);
+        no_core_dumps(&mut cmd);
+        let out = cmd.output().unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout).lines().collect::<Vec<_>>(), ["0", "00000000"]);
+    }
 
     #[test]
     fn tests_that_take_the_world_run_one_at_a_time_and_a_failed_one_passes_it_on() {

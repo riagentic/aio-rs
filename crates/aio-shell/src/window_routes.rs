@@ -52,8 +52,8 @@ async fn the_window_fetches_the_app_s_routes_over_its_socket_and_nothing_else_is
             Reply::stream("application/x-ndjson", futures_util::stream::iter(["{\"n\":1}\n", "{\"n\":2}\n"]))
         }));
     tokio::spawn(aio::http::serve_window(http, aio::ipc::Listener::bind(&http_sock).unwrap()));
-    let mut child = tokio::process::Command::new(&exe)
-        .arg(&dir)
+    let mut cmd = tokio::process::Command::new(&exe);
+    cmd.arg(&dir)
         .args(crate::runtime::sandbox_args(&rt))
         .args(["--ozone-platform=headless", "--aio-title=Routed", "--aio-width=640", "--aio-height=480"])
         .args(["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
@@ -70,9 +70,9 @@ async fn the_window_fetches_the_app_s_routes_over_its_socket_and_nothing_else_is
         .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}", d.path().join("no-bus").display()))
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap();
+        .kill_on_drop(true);
+    crate::runtime::no_core_dumps(cmd.as_std_mut());
+    let mut child = cmd.spawn().unwrap();
     // The window's gate names this runtime, as `run` does.
     aio::ipc::Only::window().arm(child.id().unwrap());
     let said = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
