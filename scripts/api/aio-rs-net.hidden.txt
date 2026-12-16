@@ -24,6 +24,7 @@ aio_net::http::Static::public_or_shell: fn public_or_shell(&self, path: &str, ac
 aio_net::http::Static::serve: async fn serve(&self, asked: &HeaderMap, path: &str) -> Reply
 aio_net::http::Static::shell: fn shell(&mut self, dir: PathBuf)
 aio_net::http::Static::takes: fn takes(&self, path: &str) -> bool
+aio_net::http::body_reader: fn body_reader(body: axum::body::Body, max: usize) -> BodyReader
 aio_net::http::broken: fn broken(why: &str) -> Reply
 aio_net::http::decode: fn decode(s: &str) -> std::borrow::Cow<'_, str>
 aio_net::http::internal: fn internal() -> axum::response::Response

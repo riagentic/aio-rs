@@ -861,7 +861,6 @@ aio::held::State::Failed(String)
 aio::held::State::Open(std::sync::Arc<T>)
 aio::held::State::Opening
 aio::held::State::value: fn value(&self) -> Option<&Arc<T>>
-aio::http::BodyReader::idle: fn idle(self, d: std::time::Duration) -> Self
 aio::http::Http::assets: fn assets(self, files: &'static [(&'static str, &'static [u8])]) -> Self
 aio::http::Http::blobs: fn blobs(self, blobs: crate::blobs::Blobs) -> Self
 aio::http::Http::cell: fn cell<U: crate::Cell>(self, h: crate::Handle<U>) -> Self
@@ -3798,7 +3797,6 @@ impl Props for ToastHostProps
 impl Props for TooltipProps
 impl Props for UiStylesProps
 impl Read for Blocking
-impl Read for BodyReader
 impl Runtime for Stub
 impl Serialize for Blob
 impl Serialize for Blocked
@@ -4301,7 +4299,6 @@ struct aio::health::Reading
 struct aio::health::Sampler
 struct aio::held::Held<K, T>
 struct aio::held::Hold<K: Clone + Eq + Hash + Send + Sync + 'static, T: Send + Sync + 'static>
-struct aio::http::BodyReader
 struct aio::http::Http
 struct aio::http::Paint
 struct aio::http::Presence
@@ -4593,6 +4590,7 @@ use aio::gate::proxied_https = aio_net::gate::proxied_https
 use aio::gate::proxy_warning = aio_net::gate::proxy_warning
 use aio::gate::refusal = aio_net::gate::refusal
 use aio::gate::relayed = aio_net::gate::relayed
+use aio::http::BodyReader = aio_net::http::body::BodyReader
 use aio::http::CookieOpts = aio_net::http::CookieOpts
 use aio::http::Params = aio_net::http::route::Params
 use aio::http::Reply = aio_net::http::Reply

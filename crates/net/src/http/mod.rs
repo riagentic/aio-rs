@@ -9,6 +9,10 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
+mod body;
+pub use body::BodyReader;
+#[doc(hidden)]
+pub use body::body_reader;
 mod client;
 pub mod encoding;
 mod file;

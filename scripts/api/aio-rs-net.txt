@@ -21,6 +21,7 @@ aio_net::gate::proxied_https: fn proxied_https(headers: &axum::http::HeaderMap, 
 aio_net::gate::proxy_warning: fn proxy_warning(peer: std::net::IpAddr, headers: &axum::http::HeaderMap, trust: Option<&str>) -> Option<String>
 aio_net::gate::refusal: fn refusal(host: Option<&str>, origin: Option<&str>, post: bool, content_type: Option<&str>, hosts: &[String], need_origin: bool) -> Option<(u16, String)>
 aio_net::gate::relayed: fn relayed(headers: &axum::http::HeaderMap, trust: Option<&str>) -> bool
+aio_net::http::BodyReader::idle: fn idle(self, d: std::time::Duration) -> Self
 aio_net::http::CookieOpts.domain: Option<String>
 aio_net::http::CookieOpts.expires: Option<std::time::SystemTime>
 aio_net::http::CookieOpts.http_only: bool
@@ -146,6 +147,7 @@ impl PartialEq for Frame
 impl PartialEq for Reply
 impl PartialEq for SameSite
 impl PartialEq for Seen
+impl Read for BodyReader
 impl StructuralPartialEq for Closed
 impl StructuralPartialEq for CookieOpts
 impl StructuralPartialEq for Encoding
@@ -164,6 +166,7 @@ mod aio_net::side
 mod aio_net::tls
 struct aio_net::discovery::Announce
 struct aio_net::discovery::Found
+struct aio_net::http::BodyReader
 struct aio_net::http::CookieOpts
 struct aio_net::http::Reply
 struct aio_net::security::Page
