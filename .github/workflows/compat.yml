@@ -1,0 +1,51 @@
+name: compat
+# Current ax against every released aio-rs minor: a template app pinned to
+# each release's latest patch must test and start. The release list comes
+# from the tags; a new minor joins the matrix on its own.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: compat-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.tags.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: tags
+        run: echo "matrix=$(scripts/release-table --matrix)" >> "$GITHUB_OUTPUT"
+  template:
+    needs: plan
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        aio: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb ffmpeg gnome-keyring libsecret-1-0 dbus
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The Electron runtime the template app's window starts on.
+      - run: cargo run --locked -p aio-rs-cli -- setup
+      - run: cargo build --locked -p aio-rs-cli --bin ax
+      - name: template on aio-rs ${{ matrix.aio }}
+        run: |
+          set -eu
+          "$GITHUB_WORKSPACE/target/debug/ax" create compat-app --template app --aio-version "${{ matrix.aio }}"
+          cd compat-app
+          "$GITHUB_WORKSPACE/target/debug/ax" test compat-app
+          "$GITHUB_WORKSPACE/target/debug/ax" start compat-app --wait 120
+          "$GITHUB_WORKSPACE/target/debug/ax" status compat-app
+          "$GITHUB_WORKSPACE/target/debug/ax" stop compat-app

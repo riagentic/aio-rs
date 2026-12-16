@@ -29,6 +29,8 @@ msrv=$(sed -n 's/^channel = "\([0-9]*\.[0-9]*\).*/\1/p' rust-toolchain.toml)
 grep -q "^rust-version = \"$msrv\"" Cargo.toml || { echo "ci: Cargo.toml's rust-version is not rust-toolchain.toml's $msrv" >&2; exit 1; }
 # Every crate listed with its reason, no unlisted duplicate, no set above its ceiling (deps.toml).
 scripts/deps-check
+# The release table embedded in ax matches every release tag's manifests.
+scripts/release-table --check
 scripts/slim-metrics --check
 # The published crates' public API as checked in (scripts/api, TS21): a change
 # shows in review, and none names aio-rs 0.1's renderer.

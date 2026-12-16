@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Generate crates/aio-cli/src/releases.rs from every release tag's manifests.
+
+The table is what ax negotiates against when it builds an app pinned to an
+older aio-rs: each release's aio and aio-shell features, and the first
+release that had each. `--check` fails when the checked-in file is stale.
+
+  scripts/release-table          rewrite the file
+  scripts/release-table --check  verify it matches the tags
+  scripts/release-table --matrix print the latest patch of every released minor (JSON)
+"""
+import pathlib
+import subprocess
+import sys
+import tomllib
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+OUT = ROOT / "crates" / "aio-cli" / "src" / "releases.rs"
+
+
+def run(*args):
+    p = subprocess.run(args, cwd=ROOT, capture_output=True, text=True)
+    return p.stdout if p.returncode == 0 else None
+
+
+def version_key(tag):
+    v = tag[1:] if tag.startswith("v") else tag
+    core, _, pre = v.partition("-")
+    nums = []
+    for part in core.split("."):
+        try:
+            nums.append(int(part))
+        except ValueError:
+            nums.append(0)
+    while len(nums) < 3:
+        nums.append(0)
+    return (nums, pre == "", pre)
+
+
+def features(tag, crate):
+    text = run("git", "show", f"{tag}:crates/{crate}/Cargo.toml")
+    if text is None:
+        return []
+    data = tomllib.loads(text)
+    return sorted(data.get("features", {}).keys())
+
+
+def table(entries, key):
+    first = {}
+    for release, names in entries:
+        for name in names:
+            first.setdefault(name, release)
+    lines = ["pub const %s: &[(&str, &str)] = &[" % key]
+    for name in sorted(first):
+        lines.append(f'    ("{name}", "{first[name]}"),')
+    lines.append("];")
+    return "\n".join(lines)
+
+
+def main():
+    tags = []
+    for line in (run("git", "tag", "--list", "v*") or "").splitlines():
+        tag = line.strip()
+        if tag and version_key(tag):
+            tags.append(tag)
+    tags.sort(key=version_key)
+    if not tags:
+        sys.exit("release-table: no v* tags found (fetch tags first)")
+    releases = []
+    shell_since = []
+    aio_since = []
+    for tag in tags:
+        version = tag[1:]
+        aio = features(tag, "aio")
+        shell = features(tag, "aio-shell")
+        releases.append((version, aio, shell))
+        aio_since.append((version, aio))
+        shell_since.append((version, shell))
+    chunks = [
+        "//! Release manifests embedded in ax: what each aio-rs release's crates",
+        "//! had, generated from its tags by `scripts/release-table`. Do not edit.",
+        "",
+        "/// One released aio-rs: its crates' features, from its manifests.",
+        "#[derive(Debug)]",
+        "#[allow(dead_code)]",
+        "pub struct Release {",
+        "    pub version: &'static str,",
+        "    pub aio: &'static [&'static str],",
+        "    pub shell: &'static [&'static str],",
+        "}",
+        "",
+        "/// Every release tag, oldest first.",
+        "pub const RELEASES: &[Release] = &[",
+    ]
+    for version, aio, shell in releases:
+        aio_l = ", ".join(f'"{f}"' for f in aio)
+        shell_l = ", ".join(f'"{f}"' for f in shell)
+        chunks += [
+            "    Release {",
+            f'        version: "{version}",',
+            f"        aio: &[{aio_l}],",
+            f"        shell: &[{shell_l}],",
+            "    },",
+        ]
+    chunks += [
+        "];",
+        "",
+        "/// aio features: the first release that had each.",
+        "#[allow(dead_code)]",
+        table(aio_since, "AIO_SINCE"),
+        "",
+        "/// aio-shell features: the first release that had each.",
+        table(shell_since, "SHELL_SINCE"),
+        "",
+    ]
+    text = "\n".join(chunks)
+    if "--matrix" in sys.argv[1:]:
+        latest = {}
+        for tag in tags:
+            v = version_key(tag)[0]
+            latest[(v[0], v[1])] = tag[1:]
+        print("[" + ", ".join(f'"{v}"' for _, v in sorted(latest.items())) + "]")
+        return
+    if "--check" in sys.argv[1:]:
+        old = OUT.read_text() if OUT.exists() else ""
+        if old != text:
+            sys.exit("release-table: crates/aio-cli/src/releases.rs is stale; run scripts/release-table")
+        print(f"release-table: {len(releases)} releases up to date")
+        return
+    OUT.write_text(text)
+    print(f"release-table: wrote {len(releases)} releases to {OUT.relative_to(ROOT)}")
+
+
+if __name__ == "__main__":
+    main()

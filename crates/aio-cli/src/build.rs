@@ -683,18 +683,11 @@ pub fn release_binary(
 }
 
 /// The aio-rs-shell features ax turns on and the aio-rs release that first
-/// had each: cargo refuses a feature a package lacks, so an app on an older
-/// aio-rs builds without one its release didn't have (as that release's ax
-/// built it). A feature ax starts passing goes here (a test holds the list to
-/// aio-shell's manifest).
-pub const SHELL_SINCE: &[(&str, &str)] = &[
-    ("dev", "0.1.0"),
-    ("web", "0.1.0"),
-    ("native-splash", "0.2.0"),
-    ("updates", "0.3.0"),
-    ("door", "0.5.0"),
-    ("port", "0.6.0"),
-];
+/// had each, generated from the release tags' manifests by
+/// `scripts/release-table`: cargo refuses a feature a package lacks, so an
+/// app on an older aio-rs builds without one its release didn't have (as
+/// that release's ax built it).
+pub use crate::releases::SHELL_SINCE;
 
 /// The aio-rs-shell an app builds with: the name its manifest gives it
 /// (`aio-shell`) and what says which features it has.
@@ -721,11 +714,19 @@ impl Shell {
     pub fn has(&self, feature: &str) -> bool {
         match &self.has {
             Has::Declared(fs) => fs.iter().any(|f| f == feature),
-            Has::Version(v) => SHELL_SINCE
+            Has::Version(v) => crate::releases::RELEASES
                 .iter()
-                .find(|(f, _)| *f == feature)
-                .and_then(|(_, since)| aio::update::parse_version(since))
-                .is_none_or(|(since, _)| *v >= since),
+                .find(|r| aio::update::parse_version(r.version).is_some_and(|(rv, _)| &rv == v))
+                .map_or_else(
+                    || {
+                        SHELL_SINCE
+                            .iter()
+                            .find(|(f, _)| *f == feature)
+                            .and_then(|(_, since)| aio::update::parse_version(since))
+                            .is_none_or(|(since, _)| *v >= since)
+                    },
+                    |r| r.shell.contains(&feature),
+                ),
             Has::Unknown => true,
         }
     }

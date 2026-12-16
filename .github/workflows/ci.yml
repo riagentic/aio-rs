@@ -26,6 +26,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
+      - if: matrix.part == 'lint'
+        run: git fetch --tags --force
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 xvfb ffmpeg gnome-keyring libsecret-1-0 dbus
       # Chromium's sandbox, which an app's other sites need (aio::kit::Browser,
       # child windows: off without it), starts in a user namespace.

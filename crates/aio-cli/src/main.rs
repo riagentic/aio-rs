@@ -9,6 +9,7 @@ mod auth;
 mod boxlab;
 mod breaks;
 mod build;
+mod releases;
 mod builds;
 mod bundle;
 mod cdp;
