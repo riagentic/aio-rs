@@ -243,6 +243,7 @@ fn check(s: &Value, at: &str, refs: &mut Vec<(String, String)>, u: Unicode) -> R
             _ if NOTES.contains(&k) => {}
             "type" => {
                 c.types = match v {
+                    Value::Array(ts) if ts.is_empty() => return Err(format!("{at}: at least one type")),
                     Value::Array(ts) => {
                         ts.iter().map(|t| ty(t.as_str().unwrap_or_default())).collect::<Result<_, _>>()?
                     }
@@ -267,7 +268,13 @@ fn check(s: &Value, at: &str, refs: &mut Vec<(String, String)>, u: Unicode) -> R
                 v.as_f64().filter(|m| *m > 0.0).ok_or_else(|| format!("{at}: more than 0"))?;
                 c.multiple_of = Some(v.clone());
             }
-            "enum" => c.one_of = Some(list(v, &at)?.clone()),
+            "enum" => {
+                let values = list(v, &at)?;
+                if values.is_empty() {
+                    return Err(format!("{at}: at least one value"));
+                }
+                c.one_of = Some(values.clone());
+            }
             "const" => c.one_of = Some(vec![v.clone()]),
             "items" if v.is_array() => c.prefix = list(v, &at)?.iter().map(sub).collect::<Result<_, _>>()?,
             "items" | "additionalItems" => c.items = Some(Box::new(sub(v)?)),
@@ -282,7 +289,12 @@ fn check(s: &Value, at: &str, refs: &mut Vec<(String, String)>, u: Unicode) -> R
                     .map(|(n, s)| Ok((named(n), check(s, &format!("{at}.{n}"), refs, u)?)))
                     .collect::<Result<_, String>>()?;
             }
-            "required" => c.required = list(v, &at)?.iter().filter_map(Value::as_str).map(str::to_string).collect(),
+            "required" => {
+                c.required = list(v, &at)?
+                    .iter()
+                    .map(|r| r.as_str().map(str::to_string).ok_or_else(|| format!("{at}: each a field name")))
+                    .collect::<Result<_, _>>()?;
+            }
             "additionalProperties" => {
                 c.extra = Some(match v {
                     Value::Bool(false) => None,
@@ -293,10 +305,20 @@ fn check(s: &Value, at: &str, refs: &mut Vec<(String, String)>, u: Unicode) -> R
             "minProperties" => c.min_props = Some(count(v, &at)?),
             "maxProperties" => c.max_props = Some(count(v, &at)?),
             "anyOf" | "oneOf" => {
-                c.any = list(v, &at)?.iter().map(sub).collect::<Result<_, _>>()?;
+                let rules = list(v, &at)?;
+                if rules.is_empty() {
+                    return Err(format!("{at}: at least one rule"));
+                }
+                c.any = rules.iter().map(sub).collect::<Result<_, _>>()?;
                 c.exactly_one = k == "oneOf";
             }
-            "allOf" => c.all.extend(list(v, &at)?.iter().map(sub).collect::<Result<Vec<_>, _>>()?),
+            "allOf" => {
+                let rules = list(v, &at)?;
+                if rules.is_empty() {
+                    return Err(format!("{at}: at least one rule"));
+                }
+                c.all.extend(rules.iter().map(sub).collect::<Result<Vec<_>, _>>()?);
+            }
             "$ref" => {
                 let to = v.as_str().ok_or_else(|| format!("{at}: a text"))?.to_string();
                 refs.push((to.clone(), at));
@@ -1204,6 +1226,17 @@ mod tests {
         assert!(a(r#"{"not":{}}"#).contains("`not`"));
         assert!(a(r##"{"$ref":"#/$defs/b"}"##).contains("#/$defs/b: not"));
         assert!(a(r#"{"type":"set"}"#).contains("type set"));
+        for bad in [r#"{"type":[]}"#, r#"{"enum":[]}"#, r#"{"anyOf":[]}"#, r#"{"oneOf":[]}"#, r#"{"allOf":[]}"#] {
+            let e = a(bad);
+            assert!(e.contains("at least one"), "{bad}: {e}");
+        }
+        assert!(
+            fields(r#"{"type":"object","properties":{"a":{"type":"string"}},"required":[1]}"#)
+                .err()
+                .unwrap()
+                .contains("each a field name"),
+            "a required entry that isn't a name is refused, not dropped"
+        );
         assert!(e(r##"{"properties":{"a":{"$ref":"#/$defs/b"}},"$defs":{"b":{"$ref":"#/$defs/c"},"c":{"anyOf":[{"$ref":"#/$defs/b"}]}}}"##).contains("loop"));
         assert!(e(r#"{"type":"string"}"#).contains("one object"));
         assert!(e(r#"{"properties":{"a":{}},"allOf":[{"required":["a"]}]}"#).contains("one object"));

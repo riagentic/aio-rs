@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- JSON Schema reading refuses an empty `type`, `enum`, `anyOf`, `oneOf` or
+  `allOf` list and a non-string `required` entry instead of silently
+  skipping that rule, as its no-rule-skipped contract requires.
 - `aio::ui::css` finds an at-rule's opening `{` or `;` outside strings and
   comments, so a prelude like `@supports (content: "{")` no longer opens
   the block at the quoted brace and breaks the lifted rule.
