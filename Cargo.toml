@@ -28,7 +28,7 @@ aio-cpace = { package = "aio-rs-cpace", version = "0.7.2", path = "crates/cpace"
 aio-schema = { package = "aio-rs-schema", version = "0.7.2", path = "crates/schema" }
 aio-json = { package = "aio-rs-json", version = "0.7.2", path = "crates/json" }
 aio-hw = { package = "aio-rs-hw", version = "0.7.2", path = "crates/hw" }
-aio-auth = { package = "aio-rs-auth", version = "0.7.2", path = "crates/auth" }
+aio-auth = { package = "aio-rs-auth", version = "0.7.2", path = "crates/auth", default-features = false }
 aio-net = { package = "aio-rs-net", version = "0.7.2", path = "crates/net" }
 aio-secrets = { package = "aio-rs-secrets", version = "0.7.2", path = "crates/secrets" }
 aio-update = { package = "aio-rs-update", version = "0.7.2", path = "crates/update" }
