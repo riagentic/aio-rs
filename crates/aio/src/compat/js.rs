@@ -40,7 +40,17 @@ pub fn number(x: f64) -> String {
     if k >= 16 {
         let exact = exact_digits(x.abs());
         if exact.len() == k + 1 && exact.ends_with('5') && (exact.as_bytes()[k - 1] - b'0').is_multiple_of(2) {
-            digits = exact[..k].trim_end_matches('0').to_string();
+            // The lower even neighbour is only a shortest form if it still
+            // reads back as `x`: just below a power of two the spacing is
+            // half as wide, so it can land on the double before `x`.
+            let lower = &exact[..k];
+            let said = match lower.len() {
+                0 | 1 => format!("{lower}e{exp}"),
+                _ => format!("{}.{}e{exp}", &lower[..1], &lower[1..]),
+            };
+            if said.parse::<f64>() == Ok(x.abs()) {
+                digits = lower.trim_end_matches('0').to_string();
+            }
         }
     }
     let (k, n) = (digits.len() as i64, exp.parse::<i64>().unwrap_or(0) + 1);
@@ -163,6 +173,8 @@ mod tests {
             (0.5509719848632812, "0.5509719848632812"),
             (-89712289574976.12, "-89712289574976.12"),
             (14.761734008789062, "14.761734008789062"),
+            // 2^-24: the lower even neighbour reads as the previous double.
+            (5.960464477539063e-8, "5.960464477539063e-8"),
         ] {
             assert_eq!(number(x), js, "{x:e}");
         }

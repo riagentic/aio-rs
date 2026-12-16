@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- `aio::compat::js::number` kept the wrong shortest form at a power of
+  two whose lower even neighbour rounds to the previous double
+  (`2^-24` printed `5.960464477539062e-8`; JavaScript prints `…063`).
 - `WindowEvent::Hidden` is told when the window starts out of sight (a
   background tab or phone app, or a launch with `--hidden`), not only on a
   later visibility change. `use_window_listener` removes its page entry on
