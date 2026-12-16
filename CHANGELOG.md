@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- A JSON Schema `pattern` with a numeric backreference to a group that
+  doesn't exist (`\1` with no group) is refused as ECMAScript does,
+  instead of compiling to a reference that silently matches empty.
 - JSON Schema reading refuses an empty `type`, `enum`, `anyOf`, `oneOf` or
   `allOf` list and a non-string `required` entry instead of silently
   skipping that rule, as its no-rule-skipped contract requires.

@@ -445,7 +445,12 @@ impl Compiler {
                 self.progs.push(sub);
                 out.push(Op::Look(self.progs.len() - 1, *neg, *behind));
             }
-            Node::Back(g) => out.push(Op::Back(*g)),
+            Node::Back(g) => {
+                if *g == 0 || *g >= self.regs / 2 {
+                    return Err(format!("backreference \\{g} names no group"));
+                }
+                out.push(Op::Back(*g));
+            }
             Node::BackName(name) => {
                 let g = self.names.iter().find(|(n, _)| n == name).ok_or_else(|| format!("no group named {name}"))?.1;
                 out.push(Op::Back(g));
@@ -708,6 +713,7 @@ mod tests {
         assert!(m("^(\\w)-\\1$", "a-a") && !m("^(\\w)-\\1$", "a-b"), "backreference");
         assert!(m("^(?<q>['\"]).*\\k<q>$", "'x'") && !m("^(?<q>['\"]).*\\k<q>$", "'x\""), "named");
         assert!(m("^(x)?-\\1$", "-"), "a group that took no part matches nothing");
+        assert!(m("^\\1(a)$", "a"), "a forward backreference is valid");
         assert!(m("^\\p{Alphabetic}+ \\p{N}$", "Zoë ٣") && !m("^\\P{Lowercase}$", "a"), "properties");
         assert!(m("^[\\p{L} '-]+$", "Zoë O'Brien-Łukasz 李") && !m("^\\p{L}+$", "a1") && !m("^\\p{L}$", "_"));
         assert!(m("^\\p{Extended_Pictographic}\\p{Emoji_Component}$", "😀\u{fe0f}") && !m("^\\p{ExtPict}$", "a"));
@@ -727,9 +733,21 @@ mod tests {
         let zod =
             "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$";
         assert!(m(zod, "ada.l@x.io") && !m(zod, "ada..l@x.io") && !m(zod, "ada@x"));
-        for bad in
-            ["(?i)a", "[b-a]", "(a", "a)", "*a", "a{2,1}", "\\p{Script=Nope}", "\\p{Foo}", "\\k<z>", "^*", "(?=a)+"]
-        {
+        for bad in [
+            "(?i)a",
+            "[b-a]",
+            "(a",
+            "a)",
+            "*a",
+            "a{2,1}",
+            "\\1",
+            "^(a)\\2$",
+            "\\p{Script=Nope}",
+            "\\p{Foo}",
+            "\\k<z>",
+            "^*",
+            "(?=a)+",
+        ] {
             assert!(Pattern::new(bad, crate::unicode!(PROPS)).is_err(), "{bad}");
         }
         assert!(Pattern::new(&format!("a{{{}}}", OPS + 1), Unicode::NONE).is_err(), "too large");
