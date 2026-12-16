@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- `aio::auth::totp::unbase32` refuses base32 with an impossible leftover length
+  (`A`, `AAA`, `AAAAAA`) or non-zero pad bits (`MZ`), instead of decoding it as
+  bytes.
 - `Blobs::read` refuses a backwards range (`start > end`) as `Blobs::stream`
   already does, instead of silently returning no bytes.
 - Long-poll takes, `ax dev --web` build waits and the USB test fake register

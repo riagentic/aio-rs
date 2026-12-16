@@ -35,6 +35,11 @@ pub fn unbase32(s: &str) -> Option<Vec<u8>> {
             bits -= 8;
         }
     }
+    // A whole character is five bits, so a byte stream leaves fewer than
+    // five bits over, and those pad bits must be zero.
+    if bits >= 5 || (bits > 0 && acc & ((1 << bits) - 1) != 0) {
+        return None;
+    }
     Some(out)
 }
 
@@ -105,7 +110,10 @@ mod tests {
     fn base32_round_trips_as_rfc_4648() {
         assert_eq!(base32(b"foobar"), "MZXW6YTBOI");
         assert_eq!(unbase32("mzxw6ytboi======").as_deref(), Some(&b"foobar"[..]));
-        assert_eq!(unbase32("MZ1"), None);
+        assert_eq!(unbase32("MZXW6").as_deref(), Some(&b"foo"[..]));
+        for bad in ["MZ1", "A", "AAA", "AAAAAA", "MZ"] {
+            assert_eq!(unbase32(bad), None, "{bad}");
+        }
         let s = secret();
         assert_eq!((s.len(), unbase32(&s).map(|b| b.len())), (32, Some(20)));
     }
