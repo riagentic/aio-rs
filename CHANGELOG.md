@@ -7,17 +7,42 @@ version may break things.
 
 ## [Unreleased]
 
+### Added
+
+- `aio::ui::window::scroll_into_view(selector)`,
+  `aio::ui::window::scroll_to(selector, x, y)` and
+  `aio::ui::window::next_frame().await` (re-exported by `aio_shell::page`),
+  so a list can move to its cursor row, a view can pan both axes and wait
+  for the page's next frame with no eval string of its own.
+- `ax lint` hints at a tracked read (`get()`/`read()`) of a signal or
+  `Global` inside an `effect` that also writes it: every write runs the
+  effect again.
+
 ### Changed
 
 - `ax upgrade` builds `ax` from source, at the release's tag, when no newer
   release has files to install (or the version named has none), where it
   stopped. It says so first: a build takes minutes and no release signature
   covers it.
+- `ax start`, `ax dev` and `ax test` stamp the app's version from
+  `[app] version` as `ax build` does (`AIORT_APP_VERSION`), so
+  `aio::app_version!()` no longer falls back to the package's version in
+  those builds.
+- Each linked git worktree of an app builds in its own folder in the shared
+  target store (`<toolchain>-wt-<hash>`): two working copies no longer
+  share workspace-crate fingerprints and link each other's crate. The main
+  checkout keeps the shared folder, and plain cargo's `.cargo/local.toml`
+  names the same folder as ax (with the active toolchain when no toolchain
+  file is set).
 
 ### Fixed
 
 - `ax upgrade --aio` replaces an `ax` the install script put there, and on
   Windows the `ax` that is running: cargo refused both.
+- The shell logged Chromium's own `background-sync` and
+  `automatic-fullscreen` permission checks as warnings about the app's
+  page (`UNASKED` in main.js), though neither is the page asking for a
+  permission.
 
 ## [0.7.2] - 2026-12-13
 
