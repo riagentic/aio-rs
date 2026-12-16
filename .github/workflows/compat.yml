@@ -43,9 +43,9 @@ jobs:
       - name: template on aio-rs ${{ matrix.aio }}
         run: |
           set -eu
-          "$GITHUB_WORKSPACE/target/debug/ax" create compat-app --template app --aio-version "${{ matrix.aio }}"
-          cd compat-app
-          "$GITHUB_WORKSPACE/target/debug/ax" test compat-app
-          "$GITHUB_WORKSPACE/target/debug/ax" start compat-app --wait 120
-          "$GITHUB_WORKSPACE/target/debug/ax" status compat-app
-          "$GITHUB_WORKSPACE/target/debug/ax" stop compat-app
+          "$GITHUB_WORKSPACE/target/debug/ax" create compat-demo --template app --aio-version "${{ matrix.aio }}"
+          cd compat-demo
+          "$GITHUB_WORKSPACE/target/debug/ax" test compat-demo
+          "$GITHUB_WORKSPACE/target/debug/ax" start compat-demo --wait 120
+          "$GITHUB_WORKSPACE/target/debug/ax" status compat-demo
+          "$GITHUB_WORKSPACE/target/debug/ax" stop compat-demo
