@@ -23,6 +23,7 @@ dependencies = [
  "aio-rs-i18n",
  "aio-rs-json",
  "aio-rs-macros",
+ "aio-rs-net",
  "aio-rs-schema",
  "axum",
  "base64 0.23.1",
@@ -198,6 +199,26 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "aio-rs-net"
+version = "0.7.2"
+dependencies = [
+ "aio-rs-config",
+ "axum",
+ "base64 0.23.1",
+ "libc",
+ "rcgen",
+ "ring",
+ "rustls",
+ "serde_json",
+ "socket2",
+ "tempfile",
+ "time",
+ "tokio",
+ "tokio-rustls",
+ "uuid",
 ]
 
 [[package]]

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/air", "crates/air-macro", "crates/air-rsx", "crates/air-bench", "crates/aio", "crates/aio-config", "crates/aio-config-macro", "crates/aio-macros", "crates/i18n", "crates/cpace", "crates/schema", "crates/json", "crates/hw", "crates/auth", "crates/aio-shell", "crates/aio-cli", "crates/hotpatch"]
+members = ["crates/air", "crates/air-macro", "crates/air-rsx", "crates/air-bench", "crates/aio", "crates/aio-config", "crates/aio-config-macro", "crates/aio-macros", "crates/i18n", "crates/cpace", "crates/schema", "crates/json", "crates/hw", "crates/auth", "crates/net", "crates/aio-shell", "crates/aio-cli", "crates/hotpatch"]
 
 [workspace.package]
 edition = "2024"
@@ -25,6 +25,7 @@ aio-schema = { package = "aio-rs-schema", version = "0.7.2", path = "crates/sche
 aio-json = { package = "aio-rs-json", version = "0.7.2", path = "crates/json" }
 aio-hw = { package = "aio-rs-hw", version = "0.7.2", path = "crates/hw" }
 aio-auth = { package = "aio-rs-auth", version = "0.7.2", path = "crates/auth" }
+aio-net = { package = "aio-rs-net", version = "0.7.2", path = "crates/net" }
 air = { package = "aio-rs-air", version = "0.7.2", path = "crates/air" }
 air-macro = { package = "aio-rs-air-macro", version = "0.7.2", path = "crates/air-macro" }
 air-rsx = { package = "aio-rs-air-rsx", version = "0.7.2", path = "crates/air-rsx" }

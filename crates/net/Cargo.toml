@@ -1,0 +1,46 @@
+[package]
+name = "aio-rs-net"
+description = "aio-rs network primitives: HTTP gate and security headers, TLS and LAN discovery"
+edition.workspace = true
+rust-version.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lib]
+name = "aio_net"
+
+[features]
+default = []
+# The HTTP gate (`aio::gate`): request validation, proxying and headers.
+gate = ["dep:axum", "dep:libc"]
+# TLS (rcgen, rustls, time), LAN discovery and their runtime support.
+tls = ["dep:rustls", "dep:rcgen", "dep:time", "dep:tokio", "dep:socket2", "dep:serde_json", "dep:uuid", "dep:libc"]
+
+[dependencies]
+aio-config = { workspace = true }
+base64 = "0.23"
+ring = "0.17"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"], optional = true }
+time = { version = "0.3", optional = true }
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem", "crypto"], optional = true }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "macros", "io-util"], optional = true }
+socket2 = { version = "0.6", optional = true }
+serde_json = { version = "1.0.157", optional = true }
+uuid = { version = "1", optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { version = "0.2", optional = true }
+
+[dev-dependencies]
+tempfile = "3"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+
+[lints]
+workspace = true

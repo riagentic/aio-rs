@@ -1,0 +1,68 @@
+aio_net::discovery::Announce(_)
+aio_net::discovery::Found.host: Option<std::net::IpAddr>
+aio_net::discovery::Found.name: String
+aio_net::discovery::Found.needs_auth: bool
+aio_net::discovery::Found.port: u16
+aio_net::discovery::Found.title: Option<String>
+aio_net::discovery::Found.tls: bool
+aio_net::discovery::announce: fn announce(app: Found) -> std::io::Result<Announce>
+aio_net::discovery::browse: async fn browse(port: u16, every: std::time::Duration, stale: std::time::Duration, on: impl FnMut(&[(Found, Option<serde_json::Value>)]))
+aio_net::discovery::port: fn port() -> u16
+aio_net::discovery::probe: async fn probe(targets: &[std::net::SocketAddr], wait: std::time::Duration) -> std::io::Result<Vec<Found>>
+aio_net::discovery::probe_info: async fn probe_info(targets: &[std::net::SocketAddr], wait: std::time::Duration) -> std::io::Result<Vec<(Found, Option<serde_json::Value>)>>
+aio_net::discovery::probe_lan: async fn probe_lan(port: u16, wait: std::time::Duration) -> std::io::Result<Vec<Found>>
+aio_net::discovery::respond: async fn respond(port: u16, apps: Vec<Found>) -> std::io::Result<()>
+aio_net::discovery::set_info: fn set_info(info: Option<serde_json::Value>) -> std::io::Result<()>
+aio_net::discovery::targets: fn targets(port: u16, interfaces: &[(std::net::Ipv4Addr, std::net::Ipv4Addr)]) -> Vec<std::net::SocketAddr>
+aio_net::gate::client: fn client(peer: std::net::IpAddr, headers: &axum::http::HeaderMap, trust: Option<&str>) -> std::net::IpAddr
+aio_net::gate::machine_name: fn machine_name() -> Option<String>
+aio_net::gate::navigation: fn navigation(headers: &axum::http::HeaderMap) -> bool
+aio_net::gate::proxied_https: fn proxied_https(headers: &axum::http::HeaderMap, trust: Option<&str>) -> bool
+aio_net::gate::proxy_warning: fn proxy_warning(peer: std::net::IpAddr, headers: &axum::http::HeaderMap, trust: Option<&str>) -> Option<String>
+aio_net::gate::refusal: fn refusal(host: Option<&str>, origin: Option<&str>, post: bool, content_type: Option<&str>, hosts: &[String], need_origin: bool) -> Option<(u16, String)>
+aio_net::gate::relayed: fn relayed(headers: &axum::http::HeaderMap, trust: Option<&str>) -> bool
+aio_net::security::Page.headers: Vec<(&'static str, String)>
+aio_net::security::Page::new: fn new(s: &Security, hosts: &[String], own_cert: bool) -> Result<Self, String>
+aio_net::security::Page::stamp: fn stamp(&self, html: &str) -> Option<(String, String)>
+aio_net::security::nonce: fn nonce() -> String
+aio_net::security::with_nonce: fn with_nonce(html: &str, nonce: &str) -> String
+aio_net::tls::Tls.leaf_der: Vec<u8>
+aio_net::tls::Tls.own: bool
+aio_net::tls::Tls.root_pem: String
+aio_net::tls::Tls.server: std::sync::Arc<rustls::ServerConfig>
+aio_net::tls::client: fn client(root_pem: &str) -> io::Result<std::sync::Arc<rustls::ClientConfig>>
+aio_net::tls::interfaces: fn interfaces() -> Vec<(std::net::Ipv4Addr, std::net::Ipv4Addr)>
+aio_net::tls::local_addrs: fn local_addrs() -> Vec<std::net::IpAddr>
+aio_net::tls::own: fn own(cert: &std::path::Path, key: &std::path::Path) -> io::Result<Tls>
+aio_net::tls::permitted: fn permitted(ip: std::net::IpAddr) -> bool
+aio_net::tls::root: fn root(dir: &std::path::Path) -> io::Result<(String, rcgen::KeyPair)>
+aio_net::tls::sans: fn sans(addrs: impl IntoIterator<Item = std::net::IpAddr>) -> Vec<rcgen::SanType>
+aio_net::tls::server: fn server(dir: &std::path::Path, id: &str) -> io::Result<Tls>
+const aio_net::discovery::INFO_MAX: usize
+const aio_net::discovery::PORT: u16
+const aio_net::discovery::WAIT: std::time::Duration
+impl Clone for Found
+impl Clone for Page
+impl Clone for Tls
+impl Debug for Found
+impl Debug for Page
+impl Default for Page
+impl Drop for Announce
+impl PartialEq for Found
+impl StructuralPartialEq for Found
+mod aio_net
+mod aio_net::discovery
+mod aio_net::gate
+mod aio_net::security
+mod aio_net::tls
+struct aio_net::discovery::Announce
+struct aio_net::discovery::Found
+struct aio_net::security::Page
+struct aio_net::tls::Tls
+use aio_net::security::Directive = aio_config::security::Directive
+use aio_net::security::Hsts = aio_config::security::Hsts
+use aio_net::security::Security = aio_config::security::Security
+use aio_net::security::frame_ancestors = aio_config::security::frame_ancestors
+use aio_net::security::headers = aio_config::security::headers
+use aio_net::security::host_source = aio_config::security::host_source
+use aio_net::security::policy = aio_config::security::policy

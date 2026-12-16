@@ -762,22 +762,7 @@ aio::db::controls_tx: fn controls_tx(sql: &str) -> bool
 aio::db::pragmas: fn pragmas(over: &[String], readonly: bool) -> Vec<String>
 aio::deciding::Deciding(_)
 aio::deciding::start: fn start() -> Deciding
-aio::discovery::Announce(_)
-aio::discovery::Found.host: Option<std::net::IpAddr>
-aio::discovery::Found.name: String
-aio::discovery::Found.needs_auth: bool
-aio::discovery::Found.port: u16
-aio::discovery::Found.title: Option<String>
-aio::discovery::Found.tls: bool
 aio::discovery::announce: fn announce(app: Found) -> std::io::Result<Announce>
-aio::discovery::browse: async fn browse(port: u16, every: std::time::Duration, stale: std::time::Duration, on: impl FnMut(&[(Found, Option<serde_json::Value>)]))
-aio::discovery::port: fn port() -> u16
-aio::discovery::probe: async fn probe(targets: &[std::net::SocketAddr], wait: std::time::Duration) -> std::io::Result<Vec<Found>>
-aio::discovery::probe_info: async fn probe_info(targets: &[std::net::SocketAddr], wait: std::time::Duration) -> std::io::Result<Vec<(Found, Option<serde_json::Value>)>>
-aio::discovery::probe_lan: async fn probe_lan(port: u16, wait: std::time::Duration) -> std::io::Result<Vec<Found>>
-aio::discovery::respond: async fn respond(port: u16, apps: Vec<Found>) -> std::io::Result<()>
-aio::discovery::set_info: fn set_info(info: Option<serde_json::Value>) -> std::io::Result<()>
-aio::discovery::targets: fn targets(port: u16, interfaces: &[(std::net::Ipv4Addr, std::net::Ipv4Addr)]) -> Vec<std::net::SocketAddr>
 aio::door::at: fn at(app: &str, data: &std::path::Path, cell: &str) -> std::io::Result<String>
 aio::door::is_door: fn is_door(addr: &str) -> bool
 aio::door::open: fn open(app: &str, data: &std::path::Path) -> Vec<String>
@@ -852,13 +837,6 @@ aio::fns::Req.who: crate::Caller
 aio::fns::ServerFn::name: fn name(&self) -> &'static str
 aio::fns::ServerFn::new: const fn new(name: &'static str) -> Self
 aio::fns::ServerFn::timeout: const fn timeout(self, t: Duration) -> Self
-aio::gate::client: fn client(peer: std::net::IpAddr, headers: &axum::http::HeaderMap, trust: Option<&str>) -> std::net::IpAddr
-aio::gate::machine_name: fn machine_name() -> Option<String>
-aio::gate::navigation: fn navigation(headers: &axum::http::HeaderMap) -> bool
-aio::gate::proxied_https: fn proxied_https(headers: &axum::http::HeaderMap, trust: Option<&str>) -> bool
-aio::gate::proxy_warning: fn proxy_warning(peer: std::net::IpAddr, headers: &axum::http::HeaderMap, trust: Option<&str>) -> Option<String>
-aio::gate::refusal: fn refusal(host: Option<&str>, origin: Option<&str>, post: bool, content_type: Option<&str>, hosts: &[String], need_origin: bool) -> Option<(u16, String)>
-aio::gate::relayed: fn relayed(headers: &axum::http::HeaderMap, trust: Option<&str>) -> bool
 aio::head::Head.link: Vec<Tag>
 aio::head::Head.meta: Vec<Tag>
 aio::head::Head.title: Option<String>
@@ -2248,11 +2226,6 @@ aio::secrets::delete: async fn delete(name: &str) -> io::Result<()>
 aio::secrets::get: async fn get(name: &str) -> io::Result<Option<Secret>>
 aio::secrets::set: async fn set(name: &str, value: &[u8]) -> io::Result<()>
 aio::secrets::set_biometric: async fn set_biometric(name: &str, value: &[u8]) -> io::Result<()>
-aio::security::Page.headers: Vec<(&'static str, String)>
-aio::security::Page::new: fn new(s: &Security, hosts: &[String], own_cert: bool) -> Result<Self, String>
-aio::security::Page::stamp: fn stamp(&self, html: &str) -> Option<(String, String)>
-aio::security::nonce: fn nonce() -> String
-aio::security::with_nonce: fn with_nonce(html: &str, nonce: &str) -> String
 aio::shape_of: fn shape_of(v: &serde_json::Value) -> serde_json::Value
 aio::shutdown: fn shutdown(budget: std::time::Duration) -> Vec<String>
 aio::sync::Hello.aio: Option<String>
@@ -2571,18 +2544,9 @@ aio::testing::shape_drift: fn shape_drift(id: &str, old: &serde_json::Value, now
 aio::testing::smoke: fn smoke(bundle: &std::path::Path) -> String
 aio::testing::totp_code: fn totp_code(secret: &str, at: i64) -> String
 aio::testing::usb::plug: fn plug(device: Device) -> Plugged
-aio::tls::Tls.leaf_der: Vec<u8>
-aio::tls::Tls.own: bool
-aio::tls::Tls.root_pem: String
-aio::tls::Tls.server: std::sync::Arc<rustls::ServerConfig>
-aio::tls::client: fn client(root_pem: &str) -> io::Result<std::sync::Arc<rustls::ClientConfig>>
-aio::tls::interfaces: fn interfaces() -> Vec<(std::net::Ipv4Addr, std::net::Ipv4Addr)>
-aio::tls::local_addrs: fn local_addrs() -> Vec<std::net::IpAddr>
-aio::tls::own: fn own(cert: &std::path::Path, key: &std::path::Path) -> io::Result<Tls>
-aio::tls::permitted: fn permitted(ip: std::net::IpAddr) -> bool
-aio::tls::root: fn root(dir: &std::path::Path) -> io::Result<(String, rcgen::KeyPair)>
-aio::tls::sans: fn sans(addrs: impl IntoIterator<Item = std::net::IpAddr>) -> Vec<rcgen::SanType>
-aio::tls::server: fn server(dir: &std::path::Path, id: &str) -> io::Result<Tls>
+aio::tls::own: fn own(cert: &std::path::Path, key: &std::path::Path) -> std::io::Result<Tls>
+aio::tls::root: fn root(dir: &std::path::Path) -> std::io::Result<(String, rcgen::KeyPair)>
+aio::tls::server: fn server(dir: &std::path::Path, id: &str) -> std::io::Result<Tls>
 aio::ui::BrowserTab.user: Option<String>
 aio::ui::BrowserTab::new: fn new(user: Option<String>) -> Self
 aio::ui::BrowserTab::source: fn source<T: crate::Cell>(&self) -> Option<crate::Source<T>>
@@ -2998,9 +2962,6 @@ const aio::cli::USAGE: i32
 const aio::db::MAX_PARAMS: usize
 const aio::db::PRAGMAS: [&str; 5]
 const aio::db::TIMEOUT: std::time::Duration
-const aio::discovery::INFO_MAX: usize
-const aio::discovery::PORT: u16
-const aio::discovery::WAIT: std::time::Duration
 const aio::door::OPERATOR: bool
 const aio::door::VERSION: u8
 const aio::effect::CALL_CEILING: std::time::Duration
@@ -3279,7 +3240,6 @@ impl Clone for Opt
 impl Clone for Opts
 impl Clone for Order
 impl Clone for Outcome
-impl Clone for Page
 impl Clone for PaginationProps
 impl Clone for Paint
 impl Clone for Palette
@@ -3365,7 +3325,6 @@ impl Clone for TextareaProps
 impl Clone for TimeAsk
 impl Clone for Timeline
 impl Clone for Timing
-impl Clone for Tls
 impl Clone for Toast
 impl Clone for ToastHostProps
 impl Clone for Tone
@@ -3543,7 +3502,6 @@ impl Debug for Opts
 impl Debug for Order
 impl Debug for Outcome
 impl Debug for Output
-impl Debug for Page
 impl Debug for Paint
 impl Debug for Palette
 impl Debug for Part
@@ -3681,7 +3639,6 @@ impl Default for Offer
 impl Default for Only
 impl Default for Options
 impl Default for Opts
-impl Default for Page
 impl Default for Paint
 impl Default for Pairing
 impl Default for Palette
@@ -3726,7 +3683,6 @@ impl Display for Loc
 impl Display for Refusal
 impl Display for Rejected
 impl Display for UpdateError
-impl Drop for Announce
 impl Drop for Child
 impl Drop for Deciding
 impl Drop for Frames
@@ -4585,8 +4541,6 @@ struct aio::db::Rows
 struct aio::db::Select
 struct aio::db::Tx<'a>
 struct aio::deciding::Deciding
-struct aio::discovery::Announce
-struct aio::discovery::Found
 struct aio::effect::Cancel
 struct aio::effect::Effect<T: Cell>
 struct aio::feedback::Feedback
@@ -4727,7 +4681,6 @@ struct aio::route::Loc
 struct aio::route::Nest
 struct aio::route::StartAt
 struct aio::secrets::Secret
-struct aio::security::Page
 struct aio::sync::Hello
 struct aio::sync::Link
 struct aio::sync::Live
@@ -4758,7 +4711,6 @@ struct aio::testing::TestIo
 struct aio::testing::TestPage<'a, T: Cell>
 struct aio::testing::TestServer<T: Cell>
 struct aio::testing::TestUi
-struct aio::tls::Tls
 struct aio::ui::BrowserTab
 struct aio::ui::Current<T, D>
 struct aio::ui::LiveValue<T>
@@ -4860,11 +4812,31 @@ use aio::credits = aio_macros::credits
 use aio::data = aio_macros::data
 use aio::db::Sql = rusqlite::types::value::Value
 use aio::db::pragma_name = aio_config::db::pragma_name
+use aio::discovery::Announce = aio_net::discovery::Announce
+use aio::discovery::Found = aio_net::discovery::Found
+use aio::discovery::INFO_MAX = aio_net::discovery::INFO_MAX
+use aio::discovery::PORT = aio_net::discovery::PORT
+use aio::discovery::WAIT = aio_net::discovery::WAIT
+use aio::discovery::browse = aio_net::discovery::browse
+use aio::discovery::port = aio_net::discovery::port
+use aio::discovery::probe = aio_net::discovery::probe
+use aio::discovery::probe_info = aio_net::discovery::probe_info
+use aio::discovery::probe_lan = aio_net::discovery::probe_lan
+use aio::discovery::respond = aio_net::discovery::respond
+use aio::discovery::set_info = aio_net::discovery::set_info
+use aio::discovery::targets = aio_net::discovery::targets
 use aio::door::Limits = aio_config::config::Limits
 use aio::filter::Filter = aio_json::filter::Filter
 use aio::filter::graft = aio_json::filter::graft
 use aio::filter::reattach = aio_json::filter::reattach
 use aio::filter::strip = aio_json::filter::strip
+use aio::gate::client = aio_net::gate::client
+use aio::gate::machine_name = aio_net::gate::machine_name
+use aio::gate::navigation = aio_net::gate::navigation
+use aio::gate::proxied_https = aio_net::gate::proxied_https
+use aio::gate::proxy_warning = aio_net::gate::proxy_warning
+use aio::gate::refusal = aio_net::gate::refusal
+use aio::gate::relayed = aio_net::gate::relayed
 use aio::http::reserved = aio_config::config::reserved
 use aio::hue = aio_config_macro::hue
 use aio::hw::* = aio_hw::*
@@ -4911,13 +4883,7 @@ use aio::prelude::methods = aio_macros::methods
 use aio::report::KEEP = aio_config::report::KEEP
 use aio::report::Severity = aio_config::log::Level
 use aio::rusqlite = rusqlite
-use aio::security::Directive = aio_config::security::Directive
-use aio::security::Hsts = aio_config::security::Hsts
-use aio::security::Security = aio_config::security::Security
-use aio::security::frame_ancestors = aio_config::security::frame_ancestors
-use aio::security::headers = aio_config::security::headers
-use aio::security::host_source = aio_config::security::host_source
-use aio::security::policy = aio_config::security::policy
+use aio::security::* = aio_net::security::*
 use aio::sha256::Sha256 = aio_json::sha256::Sha256
 use aio::sha256::hex = aio_json::sha256::hex
 use aio::sync::Limits = aio_config::config::Limits
@@ -4929,6 +4895,12 @@ use aio::time::Instant = tokio::time::instant::Instant
 use aio::time::sleep = tokio::time::sleep::sleep
 use aio::time::sleep_until = tokio::time::sleep::sleep_until
 use aio::time::timeout = tokio::time::timeout::timeout
+use aio::tls::Tls = aio_net::tls::Tls
+use aio::tls::client = aio_net::tls::client
+use aio::tls::interfaces = aio_net::tls::interfaces
+use aio::tls::local_addrs = aio_net::tls::local_addrs
+use aio::tls::permitted = aio_net::tls::permitted
+use aio::tls::sans = aio_net::tls::sans
 use aio::ui::Attribute = air::props::Attribute
 use aio::ui::Callback = air::reactive::Callback
 use aio::ui::Component = air::Component

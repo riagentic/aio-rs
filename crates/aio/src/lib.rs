@@ -195,11 +195,11 @@ macro_rules! theme {
         $crate::__theme_lit!($($file)?)
     }};
 }
+pub use aio_macros::{cell, data, methods};
 /// The Unicode tables a schema's patterns name, linked only when named:
 /// `aio::unicode!(TEXT)` (`aio::kit::Unicode::new` takes it).
 #[cfg(feature = "kit")]
 pub use aio_schema::unicode;
-pub use aio_macros::{cell, data, methods};
 pub use answer::{Answer, Parts, confirmed};
 #[doc(hidden)]
 pub use answer::{Confirming, Reply, Step, call_key, finish, split_first, ttl_key};
@@ -1229,6 +1229,8 @@ pub fn rt() -> &'static tokio::runtime::Runtime {
     });
     #[cfg(feature = "usb")]
     aio_hw::set_runtime(rt.handle().clone());
+    #[cfg(feature = "tls")]
+    aio_net::set_runtime(rt.handle().clone());
     rt
 }
 

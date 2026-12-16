@@ -1929,11 +1929,6 @@ aio::route::start_place: fn start_place() -> String
 aio::route::step_back: fn step_back(h: &mut History) -> bool
 aio::route::unbased: fn unbased(base: &str, address: &str) -> String
 aio::rt: fn rt() -> &'static tokio::runtime::Runtime
-aio::security::Page.headers: Vec<(&'static str, String)>
-aio::security::Page::new: fn new(s: &Security, hosts: &[String], own_cert: bool) -> Result<Self, String>
-aio::security::Page::stamp: fn stamp(&self, html: &str) -> Option<(String, String)>
-aio::security::nonce: fn nonce() -> String
-aio::security::with_nonce: fn with_nonce(html: &str, nonce: &str) -> String
 aio::shape_of: fn shape_of(v: &serde_json::Value) -> serde_json::Value
 aio::shutdown: fn shutdown(budget: std::time::Duration) -> Vec<String>
 aio::tell::Tell::Icon { window: Option<Vec<String>>, tray: Option<Vec<String>>, tooltip: Option<String>, fps: u8 }
@@ -2735,7 +2730,6 @@ impl Clone for Opt
 impl Clone for Opts
 impl Clone for Order
 impl Clone for Outcome
-impl Clone for Page
 impl Clone for PaginationProps
 impl Clone for Part
 impl Clone for Parts
@@ -2964,7 +2958,6 @@ impl Debug for Opts
 impl Debug for Order
 impl Debug for Outcome
 impl Debug for Output
-impl Debug for Page
 impl Debug for Part
 impl Debug for Parts
 impl Debug for Patch
@@ -3075,7 +3068,6 @@ impl Default for NewWindow
 impl Default for Offer
 impl Default for Only
 impl Default for Opts
-impl Default for Page
 impl Default for Parts
 impl Default for Phase
 impl Default for Phases
@@ -3962,7 +3954,6 @@ struct aio::route::History
 struct aio::route::Loc
 struct aio::route::Nest
 struct aio::route::StartAt
-struct aio::security::Page
 struct aio::testing::Answered
 struct aio::testing::Asked
 struct aio::testing::Captured
@@ -4121,13 +4112,7 @@ use aio::prelude::methods = aio_macros::methods
 use aio::report::KEEP = aio_config::report::KEEP
 use aio::report::Severity = aio_config::log::Level
 use aio::rusqlite = rusqlite
-use aio::security::Directive = aio_config::security::Directive
-use aio::security::Hsts = aio_config::security::Hsts
-use aio::security::Security = aio_config::security::Security
-use aio::security::frame_ancestors = aio_config::security::frame_ancestors
-use aio::security::headers = aio_config::security::headers
-use aio::security::host_source = aio_config::security::host_source
-use aio::security::policy = aio_config::security::policy
+use aio::security::* = aio_net::security::*
 use aio::sha256::Sha256 = aio_json::sha256::Sha256
 use aio::sha256::hex = aio_json::sha256::hex
 use aio::testing::Key = keyboard_types::key::Key

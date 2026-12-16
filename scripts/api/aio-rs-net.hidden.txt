@@ -1,0 +1,4 @@
+aio_net::gate::bearer: fn bearer(headers: &axum::http::HeaderMap) -> bool
+aio_net::gate::name_of: fn name_of(h: &str) -> &str
+aio_net::set_paths: fn set_paths(private_dir: fn(&std::path::Path) -> io::Result<()>, write_atomic: fn(&std::path::Path, &[u8], bool) -> io::Result<()>)
+aio_net::set_runtime: fn set_runtime(handle: tokio::runtime::Handle)
