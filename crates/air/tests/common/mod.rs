@@ -4,10 +4,11 @@
 extern "C" fn scrub() {
     let keys: Vec<_> = std::env::vars_os()
         .map(|(k, _)| k)
-        .filter(|k| {
-            let k = k.to_string_lossy();
-            k.starts_with("AIORT_") || k.starts_with("AIO_")
-        })
+        // Only the ambient app-runtime variables (AIORT_*). Never AIO_*: tests
+        // pass AIO_* flags (AIO_GTK_CHILD, AIO_TEST_*, AIO_LEAKS_CHILD, ...) to
+        // the child test processes they re-exec themselves into, and clearing
+        // those here makes a child re-enter the parent branch and fork forever.
+        .filter(|k| k.to_string_lossy().starts_with("AIORT_"))
         .collect();
     for k in keys {
         // SAFETY: constructor before main, single-threaded.
