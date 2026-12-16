@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- Markdown link and image targets with a protocol-relative or backslash
+  authority (`//host`, `\\host`, `/\host`) are dropped instead of being
+  rendered as relative links that leave the app's origin.
 - `aio::auth::totp::unbase32` refuses base32 with an impossible leftover length
   (`A`, `AAA`, `AAAAAA`) or non-zero pad bits (`MZ`), instead of decoding it as
   bytes.

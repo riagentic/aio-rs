@@ -77,6 +77,11 @@ pub fn safe_href(url: &str) -> Option<String> {
     if u.is_empty() {
         return None;
     }
+    // A special URL reads `//host` and `\\host` (either slash) as another
+    // origin, not a relative path.
+    if u.len() >= 2 && u.starts_with(['/', '\\']) && u[1..].starts_with(['/', '\\']) {
+        return None;
+    }
     if ["http:", "https:", "mailto:"].iter().any(|s| low.starts_with(s)) || u.starts_with(['.', '/', '#', '?']) {
         return Some(u.into());
     }
@@ -804,6 +809,12 @@ mod tests {
         assert_eq!(safe_href("java\tscript:x"), None, "a tab inside the scheme is dropped by the parser");
         assert_eq!(safe_href("example.com/x"), Some("example.com/x".into()));
         assert_eq!(safe_href("mailto:a@b.c"), Some("mailto:a@b.c".into()));
+        // A special URL reads two leading slashes or backslashes as another host.
+        for target in ["//evil.example/x", "\\\\evil.example/x", "/\\evil.example/x", "\\/evil.example/x"] {
+            assert_eq!(safe_href(target), None, "{target:?}");
+        }
+        assert_eq!(safe_href("/home"), Some("/home".into()));
+        assert_eq!(safe_href("./x"), Some("./x".into()));
     }
 
     #[test]
