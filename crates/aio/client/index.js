@@ -84,7 +84,10 @@ export function apply(view, ops) {
         if (typeof k !== "number" || k > c.length) throw new Error(`no array to insert into at index ${k}`);
         c.splice(k, 0, op.value);
       });
-    else if (op.op === "append")
+    else if (op.op === "append" && p.length === 0) {
+      if (typeof view !== "string") throw new Error("append to a missing or non-string value");
+      view += op.value;
+    } else if (op.op === "append")
       view = parentOf(view, p, (c, k) => {
         if (typeof c[k] !== "string") throw new Error("append to a missing or non-string value");
         c[k] += op.value;

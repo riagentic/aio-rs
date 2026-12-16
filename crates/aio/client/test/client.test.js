@@ -83,6 +83,7 @@ test("a patch applies without touching its input, sharing what it didn't change"
   assert.equal(apply(untouched, [{ op: "set", path: ["other"], value: 2 }]).keep, untouched.keep);
   assert.deepEqual(apply({ a: 1 }, [{ op: "del", path: ["a"] }]), {});
   assert.deepEqual(apply(1, [{ op: "set", path: [], value: { b: 2 } }]), { b: 2 });
+  assert.equal(apply("x".repeat(300), [{ op: "append", path: [], value: "yz" }]), "x".repeat(300) + "yz");
   for (const bad of [
     { op: "set", path: ["no", "x"], value: 1 },
     { op: "del", path: ["no"] },

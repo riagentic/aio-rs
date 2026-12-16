@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- The JavaScript client applies a root `append` patch (`path: []`, as the
+  server sends for a grown root string) instead of throwing on an undefined
+  path step.
 - Password-reset mail is budgeted per account across addresses again: the
   per-account key included the caller's address, so every new address got
   ten more reset mails to the same inbox. It is now `reset-account:<id>`
