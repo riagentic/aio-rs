@@ -1,6 +1,6 @@
 [package]
 name = "aio-rs-net"
-description = "aio-rs network primitives: HTTP gate, side channels and security headers, TLS and LAN discovery"
+description = "aio-rs network primitives: HTTP gate, side channels, replies and static files, security headers, TLS and LAN discovery"
 edition.workspace = true
 rust-version.workspace = true
 version.workspace = true
@@ -15,8 +15,10 @@ name = "aio_net"
 
 [features]
 default = []
-# The HTTP gate (`aio::gate`): request validation, proxying and headers.
-gate = ["dep:axum", "dep:libc", "dep:serde_json", "dep:futures-util", "dep:tokio", "aio-config/png"]
+# The HTTP gate (`aio::gate`): request validation, proxying and headers, plus HTTP answers.
+gate = ["dep:axum", "dep:libc", "dep:serde_json", "dep:futures-util", "dep:tokio", "dep:flate2", "dep:httpdate", "dep:percent-encoding", "aio-config/png"]
+# Brotli answer encoding beside gzip (`aio::http::encoding`).
+br = ["dep:brotli"]
 # TLS (rcgen, rustls, time), LAN discovery and their runtime support.
 tls = ["dep:rustls", "dep:rcgen", "dep:time", "dep:tokio", "dep:socket2", "dep:serde_json", "dep:uuid", "dep:libc"]
 
@@ -24,6 +26,7 @@ tls = ["dep:rustls", "dep:rcgen", "dep:time", "dep:tokio", "dep:socket2", "dep:s
 aio-config = { workspace = true }
 base64 = "0.23"
 ring = "0.17"
+serde = { version = "1", features = ["derive"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "ws"], optional = true }
@@ -35,6 +38,10 @@ socket2 = { version = "0.6", optional = true }
 serde_json = { version = "1.0.157", optional = true }
 uuid = { version = "1", optional = true }
 futures-util = { version = "0.3", default-features = false, features = ["std"], optional = true }
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"], optional = true }
+httpdate = { version = "1", optional = true }
+percent-encoding = { version = "2", optional = true }
+brotli = { version = "8", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = { version = "0.2", optional = true }

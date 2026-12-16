@@ -32,7 +32,7 @@
 //! with route, method and path), never the server.
 use axum::http::HeaderMap;
 use futures_util::FutureExt;
-use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
+use percent_encoding::percent_decode_str;
 use serde::Serialize;
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -42,7 +42,11 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
 
-pub mod encoding;
+pub use aio_net::http::{CookieOpts, Reply, SameSite, content_name, parse_cookies, set_cookie};
+use aio_net::http::{Static, broken, internal, route_shaped, served_type};
+pub mod encoding {
+    pub use aio_net::http::encoding::*;
+}
 mod file;
 pub mod side {
     pub use aio_net::side::{Closed, Frame, Frames, HIGH_WATER, MOD, Seen, Seqs, decode, encode};
@@ -52,9 +56,6 @@ pub use file::serve_file;
 /// Largest request body a route is handed unless it says
 /// ([`Route::max_body`]); a bigger one is 413, counted as it arrives.
 pub const MAX_BODY: usize = 2 << 20;
-/// A file this small is read whole to be served (tagged by its content and
-/// compressed); a bigger one is streamed as it is read.
-const BUFFER: u64 = 8 << 20;
 
 pub type Params = HashMap<String, String>;
 
@@ -144,96 +145,6 @@ fn exact(pattern: &str, path: &str) -> bool {
 
 fn literal(pattern: &str) -> bool {
     !pattern.contains([':', '*'])
-}
-
-/// The request's cookies (every `Cookie` header), values decoded.
-pub fn parse_cookies(headers: &HeaderMap) -> HashMap<String, String> {
-    let all = headers.get_all(axum::http::header::COOKIE).iter().filter_map(|v| v.to_str().ok());
-    all.flat_map(|h| h.split(';'))
-        .filter_map(|part| part.split_once('='))
-        .filter(|(k, _)| !k.trim().is_empty())
-        .map(|(k, v)| (k.trim().to_string(), decode(v.trim()).into_owned()))
-        .collect()
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SameSite {
-    Strict,
-    Lax,
-    None,
-}
-
-/// A `Set-Cookie`'s attributes.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct CookieOpts {
-    pub path: Option<String>,
-    pub domain: Option<String>,
-    /// Seconds.
-    pub max_age: Option<i64>,
-    pub expires: Option<std::time::SystemTime>,
-    pub http_only: bool,
-    pub secure: bool,
-    pub same_site: Option<SameSite>,
-}
-
-/// What `encodeURIComponent` leaves as is.
-const COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'_')
-    .remove(b'.')
-    .remove(b'!')
-    .remove(b'~')
-    .remove(b'*')
-    .remove(b'\'')
-    .remove(b'(')
-    .remove(b')');
-
-/// One `Set-Cookie` value, the value encoded; `None` for a name that isn't
-/// an RFC 6265 token (it goes in verbatim, so it could add attributes or a
-/// second cookie).
-pub fn set_cookie(name: &str, value: &str, o: &CookieOpts) -> Option<String> {
-    let token = |c: char| c.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(c);
-    if name.is_empty() || !name.chars().all(token) {
-        return None;
-    }
-    let mut s = format!("{name}={}", utf8_percent_encode(value, COMPONENT));
-    // An attribute value with `;` or a line break would add attributes too.
-    let clean = |v: &str| v.chars().filter(|c| *c != ';' && !c.is_control()).collect::<String>();
-    if let Some(p) = &o.path {
-        s += &format!("; Path={}", clean(p));
-    }
-    if let Some(d) = &o.domain {
-        s += &format!("; Domain={}", clean(d));
-    }
-    if let Some(m) = o.max_age {
-        s += &format!("; Max-Age={m}");
-    }
-    if let Some(e) = o.expires {
-        s += &format!("; Expires={}", http_date(e));
-    }
-    if o.http_only {
-        s += "; HttpOnly";
-    }
-    if o.secure {
-        s += "; Secure";
-    }
-    if let Some(ss) = o.same_site {
-        s += &format!("; SameSite={ss:?}");
-    }
-    Some(s)
-}
-
-/// `e` as `httpdate` writes it: one before 1970 is 1970 (already expired),
-/// one past 9999 is its last second (far future), where it refuses with a
-/// panic that would take the answer down with it.
-fn http_date(e: std::time::SystemTime) -> String {
-    // 9999-12-31T23:59:59Z: httpdate's own limit is the year 10000.
-    const LAST: u64 = 253_402_300_799;
-    let at = match e.duration_since(std::time::UNIX_EPOCH) {
-        Ok(d) => std::time::UNIX_EPOCH + std::time::Duration::from_secs(d.as_secs().min(LAST)),
-        Err(_) => std::time::UNIX_EPOCH,
-    };
-    httpdate::fmt_http_date(at)
 }
 
 /// What a route is handed.
@@ -403,168 +314,6 @@ impl std::io::Read for BodyReader {
     }
 }
 
-/// What a route answers: built with `text`, `json`, `redirect` or
-/// `stream`, then `status`, `header` and `cookie` on top.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Reply {
-    pub status: u16,
-    pub headers: Vec<(String, String)>,
-    pub body: Vec<u8>,
-    /// A file sent as it is read, instead of `body`.
-    window: Option<file::Window>,
-    /// A body sent as it is made, instead of `body`.
-    stream: Option<Once<axum::body::Body>>,
-    /// A socket route's taker of its socket ([`Route::socket`]).
-    upgrade: Option<Once<Taker>>,
-}
-
-/// What takes a side channel's socket.
-type Taker = Box<dyn FnOnce(side::Frames) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send>;
-
-/// Something a [`Reply`] carries to its send, taken once there.
-struct Once<X>(Arc<std::sync::Mutex<Option<X>>>);
-
-impl<X> Once<X> {
-    fn new(x: X) -> Self {
-        Self(Arc::new(std::sync::Mutex::new(Some(x))))
-    }
-
-    fn take(&self) -> Option<X> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).take()
-    }
-}
-
-impl<X> Clone for Once<X> {
-    fn clone(&self) -> Self {
-        Self(self.0.clone())
-    }
-}
-
-impl<X> PartialEq for Once<X> {
-    fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
-    }
-}
-
-impl<X> Eq for Once<X> {}
-
-impl<X> std::fmt::Debug for Once<X> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Once")
-    }
-}
-
-impl Reply {
-    fn of(content_type: &str, body: Vec<u8>) -> Self {
-        Self {
-            status: 200,
-            headers: vec![("content-type".into(), content_type.into())],
-            body,
-            window: None,
-            stream: None,
-            upgrade: None,
-        }
-    }
-
-    /// A body sent part by part as `parts` makes them, each at once (aio's
-    /// streamed `Response`): server-sent events (`text/event-stream`,
-    /// `data: …\n\n` each), NDJSON, a long download. The answer ends with
-    /// the stream; a client that leaves drops it. Never compressed, cached
-    /// or buffered by a proxy.
-    pub fn stream<S, B>(content_type: &str, parts: S) -> Self
-    where
-        S: futures_util::Stream<Item = B> + Send + 'static,
-        B: Into<axum::body::Bytes> + 'static,
-    {
-        use futures_util::StreamExt;
-        let body = axum::body::Body::from_stream(parts.map(|b| Ok::<_, std::convert::Infallible>(b.into())));
-        Self { stream: Some(Once::new(body)), ..Self::of(content_type, Vec::new()) }
-            .header("cache-control", "no-cache")
-            .header("x-accel-buffering", "no")
-    }
-
-    pub fn text(body: impl Into<String>) -> Self {
-        Self::of("text/plain; charset=utf-8", body.into().into_bytes())
-    }
-
-    /// An unserializable value is a 500, logged.
-    pub fn json(v: &impl Serialize) -> Self {
-        match serde_json::to_vec(v) {
-            Ok(b) => Self::of("application/json; charset=utf-8", b),
-            Err(e) => broken(&format!("a route's JSON answer: {e}")),
-        }
-    }
-
-    /// 302 to `to`; `.status(303)` etc. for another.
-    pub fn redirect(to: &str) -> Self {
-        Self {
-            status: 302,
-            headers: vec![("location".into(), to.into())],
-            body: Vec::new(),
-            window: None,
-            stream: None,
-            upgrade: None,
-        }
-    }
-
-    pub fn status(mut self, code: u16) -> Self {
-        self.status = code;
-        self
-    }
-
-    /// Set `name`, replacing what it was (a content type, say).
-    pub fn header(mut self, name: &str, value: &str) -> Self {
-        self.headers.retain(|(k, _)| !k.eq_ignore_ascii_case(name));
-        self.headers.push((name.to_ascii_lowercase(), value.into()));
-        self
-    }
-
-    /// Add a cookie. A name that isn't a token makes the answer a 500,
-    /// logged: the cookie is never sent half-made.
-    pub fn cookie(mut self, name: &str, value: &str, opts: &CookieOpts) -> Self {
-        match set_cookie(name, value, opts) {
-            Some(c) => {
-                self.headers.push(("set-cookie".into(), c));
-                self
-            }
-            None => broken(&format!("invalid cookie name {name:?}: RFC 6265 token characters only")),
-        }
-    }
-
-    fn into_response(self) -> axum::response::Response {
-        let mut b = axum::http::Response::builder().status(self.status);
-        for (k, v) in &self.headers {
-            b = b.header(k, v);
-        }
-        let streamed = self.stream.and_then(|s| s.take());
-        let body = match self.window {
-            _ if let Some(body) = streamed => body,
-            Some(w) => {
-                if !w.gzip {
-                    b = b.header("content-length", w.len);
-                }
-                w.body()
-            }
-            None => axum::body::Body::from(self.body),
-        };
-        b.body(body).unwrap_or_else(|e| {
-            eprintln!("WARN  [aio] http: a route's answer can't be sent: {e}");
-            internal()
-        })
-    }
-}
-
-fn broken(why: &str) -> Reply {
-    eprintln!("ERROR [aio] http: {why}; answered 500");
-    Reply::text("Internal Server Error").status(500)
-}
-
-fn internal() -> axum::response::Response {
-    let mut r = axum::response::Response::new(axum::body::Body::from("Internal Server Error"));
-    *r.status_mut() = axum::http::StatusCode::INTERNAL_SERVER_ERROR;
-    r
-}
-
 /// One route: a pattern, the methods it takes (none: any) and its handler.
 #[derive(Clone)]
 pub struct Route {
@@ -617,8 +366,9 @@ impl Route {
             async move {
                 match f(r).await {
                     Ok(take) => {
-                        let take: Taker = Box::new(move |s| Box::pin(take(s)));
-                        Reply { upgrade: Some(Once::new(take)), ..Reply::of("text/plain", Vec::new()).status(101) }
+                        Reply::of("text/plain", Vec::new())
+                            .status(101)
+                            .upgrade(move |s| -> Pin<Box<dyn Future<Output = ()> + Send>> { Box::pin(take(s)) })
                     }
                     Err(refused) => refused,
                 }
@@ -725,17 +475,6 @@ fn find<'a>(routes: &'a [Route], method: &str, path: &str) -> Option<Result<(&'a
     Some(ok.into_iter().next().ok_or_else(|| refused.into_iter().map(|(r, _)| r).collect()))
 }
 
-/// A directory served read-only at `prefix`; the shell is the one at `/`
-/// that answers route-shaped paths with its `index.html`.
-#[derive(Clone)]
-struct Root {
-    prefix: String,
-    dir: PathBuf,
-    shell: bool,
-    /// Read without the key.
-    public: bool,
-}
-
 pub(crate) use crate::link::OnLink;
 pub use crate::link::Presence;
 
@@ -825,7 +564,7 @@ pub struct Http {
     /// Plugins' routes ([`crate::plugin`]): asked only for a path no route
     /// of the app's own takes, so the app always wins.
     plugin_routes: Vec<Route>,
-    roots: Vec<Root>,
+    roots: Static,
     compress: bool,
     pub(crate) fns: crate::fns::Fns,
     pub(crate) on_link: Option<OnLink>,
@@ -852,7 +591,7 @@ impl Default for Http {
         Self {
             routes: Vec::new(),
             plugin_routes: Vec::new(),
-            roots: Vec::new(),
+            roots: Static::default(),
             compress: true,
             fns: Default::default(),
             on_link: None,
@@ -1070,23 +809,20 @@ impl Http {
         F: Fn(TabWire) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = ()> + Send + 'static,
     {
-        self.roots.retain(|r| !r.shell);
+        self.roots.clear_shell();
         self.ui = Some(Ui { page: Arc::new(page.into()), tab: Arc::new(move |t| Box::pin(tab(t))) });
         self
     }
 
     /// Does it serve a page at `/` (a shell, or tabs drawn here)?
     pub(crate) fn has_page(&self) -> bool {
-        self.ui.is_some() || self.roots.iter().any(|r| r.shell)
+        self.ui.is_some() || self.roots.has_shell()
     }
 
     /// Serve the app shell (its built `dist`) at `/`.
     pub fn shell(mut self, dir: impl Into<PathBuf>) -> Self {
-        let dir = dir.into();
-        warn_root("the shell", &dir);
         self.ui = None;
-        self.roots.retain(|r| !r.shell);
-        self.roots.push(Root { prefix: "/".into(), dir, shell: true, public: false });
+        self.roots.shell(dir.into());
         self
     }
 
@@ -1161,65 +897,8 @@ impl Http {
         let prefix = prefix.trim_end_matches('/');
         assert!(prefix.starts_with('/'), "dir {prefix:?}: a prefix starts with / and isn't /");
         assert!(!reserved(prefix), "dir {prefix:?}: /ws and /__aio… are aio's own paths");
-        warn_root(&format!("dir {prefix:?}"), &dir);
-        self.roots.push(Root { prefix: prefix.into(), dir, shell: false, public });
-        // Longest prefix first; the shell (`/`) last.
-        self.roots.sort_by_key(|r| (r.shell, std::cmp::Reverse(r.prefix.len())));
+        self.roots.add(prefix, dir, public);
         self
-    }
-}
-
-/// A root that isn't a directory, said once, resolved: a relative path that
-/// points elsewhere than meant is the likely mistake.
-fn warn_root(what: &str, dir: &Path) {
-    if let Some(w) = root_problem(what, dir) {
-        eprintln!("WARN  [aio] http: {w}");
-    }
-}
-
-fn root_problem(what: &str, dir: &Path) -> Option<String> {
-    (!dir.is_dir()).then(|| {
-        let at = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
-        format!("{what} is served from {}, which is not a directory: its paths answer 404", at.display())
-    })
-}
-
-/// What a file path asks for.
-#[derive(Debug, PartialEq, Eq)]
-enum Ask {
-    /// This file (it may not exist).
-    File(PathBuf),
-    /// No file: a path ending in `/`, or no root takes it.
-    Nothing,
-    /// Never served: a dotfile, a traversal, a separator inside a segment.
-    Refused,
-}
-
-/// Where `path` points under `roots` (pure), and whether that root is the shell.
-fn locate<'a>(roots: &'a [Root], path: &str) -> (Option<&'a Root>, Ask) {
-    let Some(root) = roots.iter().find(|r| {
-        r.shell || path == r.prefix || path.strip_prefix(&r.prefix).is_some_and(|rest| rest.starts_with('/'))
-    }) else {
-        return (None, Ask::Nothing);
-    };
-    let rest = if root.shell { path } else { &path[root.prefix.len()..] };
-    let segs: Vec<Cow<str>> = rest.split('/').skip(1).map(decode).collect();
-    let mut file = root.dir.clone();
-    for (i, s) in segs.iter().enumerate() {
-        let last = i + 1 == segs.len();
-        if s.is_empty() && !last {
-            return (Some(root), Ask::Refused);
-        }
-        // `:` would turn into a drive or a stream on Windows.
-        let bad = s.contains(['/', '\\', '\0', ':']) || (s.starts_with('.') && !(i == 0 && s == ".well-known"));
-        if bad {
-            return (Some(root), Ask::Refused);
-        }
-        file.push(s.as_ref());
-    }
-    match segs.last() {
-        Some(s) if !s.is_empty() => (Some(root), Ask::File(file)),
-        _ => (Some(root), Ask::Nothing),
     }
 }
 
@@ -1256,77 +935,6 @@ pub(crate) fn unpacked(files: &[(&str, &[u8])], under: &Path) -> std::io::Result
         }
         r => r.map(|_| dir),
     }
-}
-
-/// `file`, if it is a file inside `dir` once links are followed.
-fn inside(dir: &Path, file: &Path) -> Option<PathBuf> {
-    let (dir, file) = (dir.canonicalize().ok()?, file.canonicalize().ok()?);
-    (file.starts_with(&dir) && file.is_file()).then_some(file)
-}
-
-/// The content type for a file name, by extension (any case); `None`: not
-/// a kind of file this serves by name, so a missing one is route-shaped.
-fn content_type(name: &str) -> Option<&'static str> {
-    let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
-    Some(match ext.as_str() {
-        "html" | "htm" => "text/html",
-        "css" => "text/css",
-        "js" | "mjs" => "text/javascript",
-        "json" | "map" => "application/json",
-        "webmanifest" => "application/manifest+json",
-        "wasm" => "application/wasm",
-        "txt" => "text/plain",
-        "md" => "text/markdown",
-        "csv" => "text/csv",
-        "xml" => "application/xml",
-        "svg" => "image/svg+xml",
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "avif" => "image/avif",
-        "ico" => "image/x-icon",
-        "woff" => "font/woff",
-        "woff2" => "font/woff2",
-        "ttf" => "font/ttf",
-        "otf" => "font/otf",
-        "pdf" => "application/pdf",
-        "mp3" => "audio/mpeg",
-        "ogg" => "audio/ogg",
-        "wav" => "audio/wav",
-        "mp4" => "video/mp4",
-        "webm" => "video/webm",
-        _ => return None,
-    })
-}
-
-/// The type a file goes out as: text says UTF-8 only when it is.
-fn served_type(name: &str, bytes: &[u8]) -> String {
-    let t = content_type(name).unwrap_or("application/octet-stream");
-    let text = t.starts_with("text/") || t.ends_with("json") || t.ends_with("xml");
-    if text && std::str::from_utf8(bytes).is_ok() { format!("{t}; charset=utf-8") } else { t.into() }
-}
-
-/// The file `path` serves, or `None` (404).
-fn file_for(roots: &[Root], path: &str) -> Option<PathBuf> {
-    let (root, ask) = locate(roots, path);
-    let root = root?;
-    let shell = || root.shell.then(|| inside(&root.dir, &root.dir.join("index.html"))).flatten();
-    let route_shaped = route_shaped(path);
-    match ask {
-        Ask::Refused => None,
-        Ask::File(f) => inside(&root.dir, &f).or_else(|| (f.is_dir() || route_shaped).then(shell)?),
-        Ask::Nothing => route_shaped.then(shell)?,
-    }
-}
-
-/// A name with a file's extension is a file, also asked with a trailing `/`.
-fn route_shaped(path: &str) -> bool {
-    content_type(path.trim_end_matches('/').rsplit('/').next().unwrap_or("")).is_none()
-}
-
-fn path_name(p: &Path) -> String {
-    p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 /// How the sync server checks the key and hands it to a browser.
@@ -1484,12 +1092,12 @@ async fn answer_in(http: &Http, key: &Key, req: axum::extract::Request, ip: IpAd
     }
     // A file is public in a public dir, or in the shell when there are
     // accounts (the sign-in page must load).
-    let public_file = || locate(&http.roots, &path).0.is_some_and(|r| r.public || (r.shell && key.auth.is_some()));
+    let public_file = || http.roots.public_or_shell(&path, key.auth.is_some());
     let ui_page = found.is_none()
         && blob.is_none()
         && (method == "GET" || method == "HEAD" || form_nav)
         && route_shaped(&path)
-        && locate(&http.roots, &path).0.is_none();
+        && !http.roots.takes(&path);
     let ui_page = http.ui.as_ref().filter(|_| ui_page);
     let public = match &found {
         Some(Ok((r, _))) => r.public,
@@ -1590,12 +1198,12 @@ async fn answer_in(http: &Http, key: &Key, req: axum::extract::Request, ip: IpAd
             // The page names its own policy (its scripts by hash); who may frame it is the header's.
             .header("content-security-policy", &format!("frame-ancestors {}", key.ancestors)),
         None if http.roots.is_empty() => plain(404, "Not Found"),
-        None if form_nav && route_shaped(&path) && http.roots.iter().any(|r| r.shell) => {
-            stamped(&key.page, serve_static(&http.roots, &HeaderMap::new(), "/").await)
+        None if form_nav && route_shaped(&path) && http.roots.has_shell() => {
+            stamped(&key.page, http.roots.serve(&HeaderMap::new(), "/").await)
         }
         None if method != "GET" && method != "HEAD" => plain(405, "Method Not Allowed").header("allow", "GET, HEAD"),
-        None if locate(&http.roots, &path).0.is_some_and(|r| r.shell) => {
-            let r = serve_static(&http.roots, &asked, &path).await;
+        None if http.roots.is_shell(&path) => {
+            let r = http.roots.serve(&asked, &path).await;
             // A browser's navigation (or a crawler's plain GET) is painted;
             // what a page's script fetches (the worker's offline copy) is the shell.
             let navigated = asked.get("sec-fetch-mode").is_none_or(|m| m == "navigate");
@@ -1612,7 +1220,7 @@ async fn answer_in(http: &Http, key: &Key, req: axum::extract::Request, ip: IpAd
             };
             stamped(&key.page, r)
         }
-        None => serve_static(&http.roots, &asked, &path).await,
+        None => http.roots.serve(&asked, &path).await,
     };
     let reply = match slid {
         // Unless the answer sets the cookie itself (a sign-in, a sign-out).
@@ -1633,18 +1241,18 @@ async fn answer_in(http: &Http, key: &Key, req: axum::extract::Request, ip: IpAd
     let reply = match cookie {
         Some(c) if (200..400).contains(&reply.status) => {
             let mut headers: Vec<(String, String)> =
-                reply.headers.into_iter().filter(|(k, _)| k != "etag" && k != "cache-control").collect();
+                reply.headers.iter().filter(|(k, _)| k != "etag" && k != "cache-control").cloned().collect();
             headers.extend([("cache-control".into(), "no-store".into()), ("set-cookie".into(), c)]);
-            Reply { headers, ..reply }
+            reply.with_headers(headers)
         }
         _ => reply,
     };
     let compress = http.compress;
-    if let (Some((ws, max)), Some(take)) = (upgrading, reply.upgrade.as_ref().and_then(Once::take)) {
+    if let (Some((ws, max)), Some(take)) = (upgrading, reply.take_upgrade()) {
         return ws.max_message_size(max).max_frame_size(max).on_upgrade(move |s| take(side::Frames::new(s)));
     }
     // Streamed: each part goes as it comes, untouched.
-    if reply.stream.is_some() {
+    if reply.has_stream() {
         return reply.into_response();
     }
     if reply.body.len() < encoding::MIN_COMPRESS {
@@ -1694,8 +1302,8 @@ async fn serve_blob(blobs: &crate::blobs::Blobs, asked: &HeaderMap, method: &str
     let (blobs, id, asked) = (blobs.clone(), id.to_string(), asked.clone());
     let sent = tokio::task::spawn_blocking(move || {
         let Some(b) = blobs.info(&id)? else { return Ok(None) };
-        let Some(f) = blobs.path(&id)?.map(|p| file::open(&p)).transpose()?.flatten() else { return Ok(None) };
-        let ct = b.name.as_deref().map_or("application/octet-stream", file::inert_type);
+        let Some(p) = blobs.path(&id)? else { return Ok(None) };
+        let ct = b.name.as_deref().map_or("application/octet-stream", aio_net::http::inert_type);
         let headers = [
             ("content-type", ct),
             ("etag", &format!("\"{id}\"")),
@@ -1703,11 +1311,11 @@ async fn serve_blob(blobs: &crate::blobs::Blobs, asked: &HeaderMap, method: &str
             ("content-security-policy", "sandbox"),
             ("x-content-type-options", "nosniff"),
         ];
-        Ok::<_, std::io::Error>(Some(file::send(
+        aio_net::http::serve_file_headers(
             &asked,
-            &f,
+            &p,
             headers.map(|(k, v)| (k.to_string(), v.to_string())).to_vec(),
-        )))
+        )
     });
     match sent.await {
         Ok(Ok(Some(r))) => r,
@@ -1726,7 +1334,7 @@ async fn paint_reply(r: Reply, f: OnPaint, viewer: Viewer, page: &crate::securit
     use futures_util::StreamExt;
     let html = r.headers.iter().any(|(k, v)| k == "content-type" && v.starts_with("text/html"));
     let Some(shell) =
-        (r.status == 200 && r.window.is_none() && html).then(|| String::from_utf8(r.body.clone()).ok()).flatten()
+        (r.status == 200 && r.is_buffered() && html).then(|| String::from_utf8(r.body.clone()).ok()).flatten()
     else {
         return r;
     };
@@ -1736,7 +1344,7 @@ async fn paint_reply(r: Reply, f: OnPaint, viewer: Viewer, page: &crate::securit
         let e = painting.await.err().map_or_else(|| "nothing painted".into(), |e| e.to_string());
         return broken(&format!("the page's first paint failed: {e}"));
     };
-    let mut r = Reply { body: painted(&shell, &p).into_bytes(), ..r };
+    let mut r = r.with_body(painted(&shell, &p).into_bytes());
     r.headers.retain(|(k, _)| k != "etag" && k != "cache-control");
     let r = r.header("cache-control", "no-store");
     if !more {
@@ -1765,86 +1373,16 @@ async fn paint_reply(r: Reply, f: OnPaint, viewer: Viewer, page: &crate::securit
 fn stamped(page: &crate::security::Page, r: Reply) -> Reply {
     let html = r.headers.iter().any(|(k, v)| k == "content-type" && v.starts_with("text/html"));
     // A streamed page was stamped before its first part.
-    let Some((body, csp)) = (r.status == 200 && r.window.is_none() && r.stream.is_none() && html)
+    let Some((body, csp)) = (r.status == 200 && r.is_buffered() && html)
         .then(|| std::str::from_utf8(&r.body).ok())
         .flatten()
         .and_then(|h| page.stamp(h))
     else {
         return r;
     };
-    let mut r = Reply { body: body.into_bytes(), ..r };
+    let mut r = r.with_body(body.into_bytes());
     r.headers.retain(|(k, _)| k != "etag");
     r.header("cache-control", "no-store").header("content-security-policy", &csp)
-}
-
-async fn serve_static(roots: &[Root], asked: &HeaderMap, path: &str) -> Reply {
-    let (roots, asked, path) = (roots.to_vec(), asked.clone(), path.to_string());
-    let read = tokio::task::spawn_blocking(move || {
-        let Some(f) = file_for(&roots, &path) else { return Ok(None) };
-        let Some(opened) = file::open(&f)? else { return Ok(None) };
-        static_reply(&asked, &opened, &path_name(&f)).map(Some)
-    });
-    match read.await {
-        Ok(Ok(Some(r))) => r,
-        Ok(Ok(None)) => plain(404, "Not Found"),
-        Ok(Err(e)) => broken(&format!("a file can't be served: {}", e.kind())),
-        Err(e) => broken(&format!("a file can't be served: {e}")),
-    }
-}
-
-/// `name` (`page.js`) as the file of `bytes` is named for good: the first
-/// 8 bytes of their SHA-256 before its extension (`page.0123456789abcdef.js`).
-/// aio's server lets a browser keep such a file a year without asking
-/// again: a page that names it loads it from the cache at once (pure).
-pub fn content_name(name: &str, bytes: &[u8]) -> String {
-    let hex: String = crate::sha256::Sha256::digest(bytes)[..8].iter().map(|b| format!("{b:02x}")).collect();
-    match name.rsplit_once('.') {
-        Some((stem, ext)) => format!("{stem}.{hex}.{ext}"),
-        None => format!("{name}.{hex}"),
-    }
-}
-
-/// Whether `name` is [`content_name`]'s for `bytes` (pure).
-fn named_by_content(name: &str, bytes: &[u8]) -> bool {
-    let is_hash = |s: &str| s.len() == 16 && s.bytes().all(|b| b.is_ascii_hexdigit());
-    // With an extension, the hash sits before it (`page.<hex>.js`); without
-    // one, the name has no extension after the hash (`LICENSE.<hex>`).
-    if let Some((before, ext)) = name.rsplit_once('.')
-        && let Some((stem, hex)) = before.rsplit_once('.')
-        && is_hash(hex)
-        && content_name(&format!("{stem}.{ext}"), bytes) == name
-    {
-        return true;
-    }
-    name.rsplit_once('.').is_some_and(|(stem, hex)| is_hash(hex) && content_name(stem, bytes) == name)
-}
-
-/// A static file's answer: a small one is read whole (typed by its bytes,
-/// tagged by its content, so it can be compressed); a big one is streamed
-/// with its mtime+size tag. Both take a Range. One named by its content
-/// ([`content_name`]) is kept a year, never asked for again.
-fn static_reply(asked: &HeaderMap, f: &file::Opened, name: &str) -> std::io::Result<Reply> {
-    let whole = file::Window { file: f.file.clone(), start: 0, len: f.size, gzip: false };
-    let all = (f.size <= BUFFER).then(|| whole.read()).transpose()?;
-    let (ct, etag) = match &all {
-        Some(b) => (served_type(name, b), encoding::etag_of(b)),
-        None => (content_type(name).unwrap_or("application/octet-stream").into(), f.etag.clone()),
-    };
-    let mut headers = vec![("content-type".to_string(), ct), ("etag".into(), etag)];
-    // The shell must pick up a new build at once.
-    if name == "index.html" {
-        headers.push(("cache-control".into(), "no-cache".into()));
-    } else if all.as_ref().is_some_and(|b| named_by_content(name, b)) {
-        headers.push(("cache-control".into(), "public, max-age=31536000, immutable".into()));
-    }
-    let mut r = file::send(asked, f, headers);
-    if let Some(b) = all
-        && let Some(w) = r.window.take()
-    {
-        let at = |n: u64| usize::try_from(n).unwrap_or(usize::MAX).min(b.len());
-        r.body = b[at(w.start)..at(w.start + w.len)].to_vec();
-    }
-    Ok(r)
 }
 
 pub(crate) trait Io: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send {}
@@ -1899,34 +1437,6 @@ mod tests {
         assert_ne!(two, at);
         let left: Vec<_> = std::fs::read_dir(d.path()).unwrap().flatten().map(|e| e.path()).collect();
         assert_eq!(left, [two], "the older build gone");
-    }
-
-    /// A file named by its content is kept for good; the name of other
-    /// bytes, or no hash in it, is not.
-    #[test]
-    fn a_file_named_by_its_content_is_immutable() {
-        let name = super::content_name("page.js", b"x()");
-        assert!(name.starts_with("page.") && name.ends_with(".js") && name.len() == "page..js".len() + 16, "{name}");
-        assert_eq!(
-            super::content_name("LICENSE", b"x"),
-            format!("LICENSE.{}", &super::content_name("a.b", b"x")[2..18])
-        );
-        assert!(super::named_by_content(&name, b"x()"));
-        assert!(!super::named_by_content(&name, b"y()") && !super::named_by_content("page.js", b"x()"));
-        let plain = super::content_name("LICENSE", b"x()");
-        assert_eq!(plain, format!("LICENSE.{}", &name[5..21]));
-        assert!(super::named_by_content(&plain, b"x()"));
-        assert!(!super::named_by_content(&plain, b"y()"));
-        let d = tempfile::tempdir().unwrap();
-        std::fs::write(d.path().join(&name), "x()").unwrap();
-        std::fs::write(d.path().join("page.js"), "x()").unwrap();
-        let cache = |f: &str| {
-            let opened = super::file::open(&d.path().join(f)).unwrap().unwrap();
-            let r = super::static_reply(&Default::default(), &opened, f).unwrap();
-            r.headers.iter().find(|(k, _)| k == "cache-control").map(|(_, v)| v.clone())
-        };
-        assert_eq!(cache(&name).as_deref(), Some("public, max-age=31536000, immutable"));
-        assert_eq!(cache("page.js"), None, "asked again: a new build may change it");
     }
 
     use super::*;
@@ -2089,81 +1599,6 @@ mod tests {
         assert_eq!(found(&routes, "GET", "/files/a/view/edit"), None);
     }
 
-    fn cookie_header(v: &str) -> HeaderMap {
-        let mut h = HeaderMap::new();
-        h.insert(axum::http::header::COOKIE, v.parse().unwrap());
-        h
-    }
-
-    #[test]
-    fn cookies_parse_decoded_and_never_fail() {
-        let c = parse_cookies(&cookie_header("a=1; b=hello%20world; c=; junk; =x"));
-        assert_eq!(c.len(), 3);
-        assert_eq!((c["a"].as_str(), c["b"].as_str(), c["c"].as_str()), ("1", "hello world", ""));
-        assert!(parse_cookies(&HeaderMap::new()).is_empty());
-        let c = parse_cookies(&cookie_header("sid=%zz; ok=a%20b; bare=%E0%A4%A"));
-        assert_eq!((c["sid"].as_str(), c["ok"].as_str(), c["bare"].as_str()), ("%zz", "a b", "%E0%A4%A"));
-    }
-
-    #[test]
-    fn set_cookie_writes_attributes_and_refuses_injecting_names() {
-        let o = CookieOpts {
-            http_only: true,
-            path: Some("/".into()),
-            same_site: Some(SameSite::Lax),
-            ..Default::default()
-        };
-        assert_eq!(set_cookie("sid", "abc", &o).unwrap(), "sid=abc; Path=/; HttpOnly; SameSite=Lax");
-        assert_eq!(set_cookie("k", "a b", &CookieOpts::default()).unwrap(), "k=a%20b");
-        assert_eq!(set_cookie("sid", "a b;c", &CookieOpts::default()).unwrap(), "sid=a%20b%3Bc");
-        assert_eq!(
-            set_cookie("__Host-x", "1", &CookieOpts { path: Some("/".into()), ..Default::default() }).unwrap(),
-            "__Host-x=1; Path=/"
-        );
-        let all = CookieOpts {
-            domain: Some("x.local".into()),
-            max_age: Some(60),
-            expires: Some(std::time::SystemTime::UNIX_EPOCH),
-            secure: true,
-            same_site: Some(SameSite::Strict),
-            path: Some("/a; HttpOnly".into()),
-            ..Default::default()
-        };
-        assert_eq!(
-            set_cookie("s", "v", &all).unwrap(),
-            "s=v; Path=/a HttpOnly; Domain=x.local; Max-Age=60; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Secure; SameSite=Strict"
-        );
-        // An expiry httpdate can't write (before 1970, past 9999) is held at
-        // its edge: a panic here took the answer down.
-        let past = std::time::UNIX_EPOCH - std::time::Duration::from_secs(1);
-        let far = std::time::UNIX_EPOCH + std::time::Duration::from_secs(253_402_300_800);
-        let expires = |e| CookieOpts { expires: Some(e), ..Default::default() };
-        assert_eq!(set_cookie("s", "v", &expires(past)).unwrap(), "s=v; Expires=Thu, 01 Jan 1970 00:00:00 GMT");
-        assert_eq!(set_cookie("s", "v", &expires(far)).unwrap(), "s=v; Expires=Fri, 31 Dec 9999 23:59:59 GMT");
-        for bad in ["sid; Path=/", "a=b", "sid\nSet-Cookie: x=y", "s id", "", "é"] {
-            assert_eq!(set_cookie(bad, "v", &CookieOpts::default()), None, "{bad:?}");
-        }
-    }
-
-    #[test]
-    fn replies_carry_types_headers_and_cookies() {
-        let j = Reply::json(&serde_json::json!({ "id": "42" }));
-        assert_eq!(
-            (j.status, j.headers[0].1.as_str(), j.body.as_slice()),
-            (200, "application/json; charset=utf-8", &br#"{"id":"42"}"#[..])
-        );
-        let t = Reply::text("hi").header("Content-Type", "text/csv").header("x-total", "1").status(201);
-        assert_eq!(t.headers, [("content-type".to_string(), "text/csv".to_string()), ("x-total".into(), "1".into())]);
-        assert_eq!(t.status, 201);
-        let r = Reply::redirect("/login").cookie("sid", "s1", &CookieOpts::default());
-        assert_eq!(
-            (r.status, r.headers.clone()),
-            (302, vec![("location".into(), "/login".into()), ("set-cookie".into(), "sid=s1".into())])
-        );
-        assert_eq!(r.clone().status(303).status, 303);
-        assert_eq!(Reply::text("x").cookie("bad name", "v", &CookieOpts::default()).status, 500);
-    }
-
     fn tree() -> (tempfile::TempDir, Http) {
         let t = tempfile::tempdir().unwrap();
         let (app, shared) = (t.path().join("dist"), t.path().join("core/lib"));
@@ -2188,7 +1623,7 @@ mod tests {
     }
 
     fn served(http: &Http, path: &str) -> Option<String> {
-        file_for(&http.roots, path).map(|f| std::fs::read_to_string(f).unwrap())
+        http.roots.file_for(path).map(|f| std::fs::read_to_string(f).unwrap())
     }
 
     #[test]
@@ -2259,21 +1694,4 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_root_that_is_not_a_directory_says_so_resolved() {
-        let w = root_problem("dir \"/shared\"", Path::new("no-such-dir-xyz")).unwrap();
-        assert!(w.contains(&std::path::absolute("no-such-dir-xyz").unwrap().display().to_string()), "{w}");
-        assert!(root_problem("x", Path::new(".")).is_none());
-        let http = Http::default().dir("/shared", "no-such-dir-xyz");
-        assert_eq!(served(&http, "/shared/sse.js"), None);
-    }
-
-    #[test]
-    fn files_go_out_with_their_type_utf8_only_when_it_is() {
-        assert_eq!(served_type("a.CSS", b"x"), "text/css; charset=utf-8");
-        assert_eq!(served_type("b.SVG", b"<svg/>"), "image/svg+xml; charset=utf-8");
-        assert_eq!(served_type("t.txt", &[0xff, 0xfe]), "text/plain");
-        assert_eq!(served_type("p.png", b"x"), "image/png");
-        assert_eq!(served_type("blob", b"x"), "application/octet-stream");
-    }
 }

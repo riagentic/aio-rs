@@ -1019,6 +1019,7 @@ impl Clone for Dir
 impl Clone for Hit
 impl Clone for HostBack
 impl Clone for Meter
+impl Clone for Reply
 impl Clone for TimeTravelPanelProps
 impl Clone for Told
 impl Copy for Bridged
@@ -1069,7 +1070,6 @@ impl TrivialClone for Conn
 impl TrivialClone for Data
 impl TrivialClone for Declared
 impl TrivialClone for Done
-impl TrivialClone for Encoding
 impl TrivialClone for Field
 impl TrivialClone for Fill
 impl TrivialClone for Gate
@@ -1089,7 +1089,6 @@ impl TrivialClone for PointerKind
 impl TrivialClone for Position
 impl TrivialClone for Problem
 impl TrivialClone for ProgressOf
-impl TrivialClone for SameSite
 impl TrivialClone for Scale
 impl TrivialClone for Severity
 impl TrivialClone for Size

@@ -39,8 +39,6 @@ time = { version = "0.3", optional = true }
 curve25519-dalek = { version = "5", default-features = false, optional = true }
 base64 = "0.23"
 # HTTP answers compressed as the client asks (`aio::http::encoding`).
-flate2 = { version = "1", default-features = false, features = ["zlib-rs"], optional = true }
-brotli = { version = "8", optional = true }
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem", "crypto"], optional = true }
 # Ids: their bits from `aio::random_bytes` (ring, or the page's crypto), so no getrandom.
 uuid = { version = "1", features = ["serde"] }
@@ -69,14 +67,14 @@ outbound = ["unstable", "dep:ureq"]
 # (`aio::peer::Peer::cell`, `aio::sync::Remote`): no HTTP or WebSocket
 # stack, for a command line that calls a running server.
 peer = ["unstable", "aio-json/peer"]
-server = ["unstable", "peer", "aio-net/gate", "dep:axum", "dep:hyper", "dep:hyper-util", "dep:httpdate", "dep:tokio-tungstenite", "dep:percent-encoding", "dep:flate2", "aio-config/png"]
+server = ["unstable", "peer", "aio-net/gate", "dep:axum", "dep:hyper", "dep:hyper-util", "dep:tokio-tungstenite", "dep:percent-encoding", "aio-config/png"]
 # The server over TLS, pairing (PIN, CPace) and LAN discovery.
 tls = ["unstable", "server", "aio-net/tls", "dep:aio-cpace", "dep:rustls", "dep:tokio-rustls", "dep:time", "dep:curve25519-dalek", "dep:rcgen", "dep:socket2", "tokio-tungstenite?/__rustls-tls"]
 # Sign-in with an identity provider (`aio::auth::oidc`).
 oidc = ["unstable", "server", "outbound"]
 # Brotli answers beside gzip (`aio::http::encoding`): about 1 MB of encoder and
 # tables, so a server that serves no app page (`aio-shell/web`) leaves it out.
-br = ["unstable", "server", "dep:brotli"]
+br = ["unstable", "server", "aio-net/br"]
 # Everything networked: what `default` was before the split.
 net = ["unstable", "tls", "oidc"]
 # The views (`aio::ui::prelude`), the kit (`aio::kit`), the router and,
@@ -135,7 +133,6 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 tempfile = "3"
 # The tz database the calendar's and cron's tests check against.
 jiff = { workspace = true, features = ["tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
-flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake"] }
 serde_json = "1"
@@ -169,8 +166,6 @@ axum = { version = "0.8", default-features = false, features = ["ws", "tokio", "
 hyper = { version = "1", default-features = false, features = ["http1", "server"], optional = true }
 hyper-util = { version = "0.1", default-features = false, features = ["tokio", "service"], optional = true }
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake"], optional = true }
-# A cookie's `Expires` (IMF-fixdate), as axum's hyper writes its `Date`.
-httpdate = { version = "1", optional = true }
 
 # The browser build: the page's clock, randomness, socket and storage.
 [target.'cfg(target_arch = "wasm32")'.dependencies]

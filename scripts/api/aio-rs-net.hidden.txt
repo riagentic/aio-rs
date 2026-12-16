@@ -5,9 +5,39 @@ aio_net::doorstep::routes: fn routes(app: axum::Router, title: &str, hue: u16) -
 aio_net::doorstep::unpaired: fn unpaired(title: &str) -> axum::response::Response
 aio_net::gate::bearer: fn bearer(headers: &axum::http::HeaderMap) -> bool
 aio_net::gate::name_of: fn name_of(h: &str) -> &str
+aio_net::http::Reply::has_stream: fn has_stream(&self) -> bool
+aio_net::http::Reply::into_response: fn into_response(self) -> axum::response::Response
+aio_net::http::Reply::is_buffered: fn is_buffered(&self) -> bool
+aio_net::http::Reply::of: fn of(content_type: &str, body: Vec<u8>) -> Self
+aio_net::http::Reply::take_upgrade: fn take_upgrade(&self) -> Option<Taker>
+aio_net::http::Reply::upgrade: fn upgrade(self, take: impl FnOnce(crate::side::Frames) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send + 'static) -> Self
+aio_net::http::Reply::with_body: fn with_body(self, body: Vec<u8>) -> Self
+aio_net::http::Reply::with_headers: fn with_headers(self, headers: Vec<(String, String)>) -> Self
+aio_net::http::Static::add: fn add(&mut self, prefix: &str, dir: PathBuf, public: bool)
+aio_net::http::Static::clear_shell: fn clear_shell(&mut self)
+aio_net::http::Static::file_for: fn file_for(&self, path: &str) -> Option<PathBuf>
+aio_net::http::Static::has_shell: fn has_shell(&self) -> bool
+aio_net::http::Static::is_empty: fn is_empty(&self) -> bool
+aio_net::http::Static::is_shell: fn is_shell(&self, path: &str) -> bool
+aio_net::http::Static::public_or_shell: fn public_or_shell(&self, path: &str, accounts: bool) -> bool
+aio_net::http::Static::serve: async fn serve(&self, asked: &HeaderMap, path: &str) -> Reply
+aio_net::http::Static::shell: fn shell(&mut self, dir: PathBuf)
+aio_net::http::Static::takes: fn takes(&self, path: &str) -> bool
+aio_net::http::broken: fn broken(why: &str) -> Reply
+aio_net::http::internal: fn internal() -> axum::response::Response
+aio_net::http::route_shaped: fn route_shaped(path: &str) -> bool
+aio_net::http::serve_file: async fn serve_file(method: &str, asked: &axum::http::HeaderMap, path: impl AsRef<std::path::Path>, content_type: Option<&str>) -> super::Reply
+aio_net::http::serve_file_headers: fn serve_file_headers(req: &axum::http::HeaderMap, path: &std::path::Path, headers: Vec<(String, String)>) -> std::io::Result<Option<Reply>>
+aio_net::http::served_type: fn served_type(name: &str, bytes: &[u8]) -> String
 aio_net::set_paths: fn set_paths(private_dir: fn(&std::path::Path) -> io::Result<()>, write_atomic: fn(&std::path::Path, &[u8], bool) -> io::Result<()>)
 aio_net::set_runtime: fn set_runtime(handle: tokio::runtime::Handle)
 aio_net::side::Frames::new: fn new(ws: WebSocket) -> Self
 const aio_net::doorstep::PAGE: &str
+impl Clone for Static
+impl Default for Static
+impl TrivialClone for Encoding
+impl TrivialClone for SameSite
 impl TrivialClone for Seen
 mod aio_net::doorstep
+struct aio_net::http::Static
+type aio_net::http::Taker = Box<dyn FnOnce(crate::side::Frames) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> + Send>

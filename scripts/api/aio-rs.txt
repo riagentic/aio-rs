@@ -874,13 +874,6 @@ aio::held::State::Open(std::sync::Arc<T>)
 aio::held::State::Opening
 aio::held::State::value: fn value(&self) -> Option<&Arc<T>>
 aio::http::BodyReader::idle: fn idle(self, d: std::time::Duration) -> Self
-aio::http::CookieOpts.domain: Option<String>
-aio::http::CookieOpts.expires: Option<std::time::SystemTime>
-aio::http::CookieOpts.http_only: bool
-aio::http::CookieOpts.max_age: Option<i64>
-aio::http::CookieOpts.path: Option<String>
-aio::http::CookieOpts.same_site: Option<SameSite>
-aio::http::CookieOpts.secure: bool
 aio::http::Http::assets: fn assets(self, files: &'static [(&'static str, &'static [u8])]) -> Self
 aio::http::Http::blobs: fn blobs(self, blobs: crate::blobs::Blobs) -> Self
 aio::http::Http::cell: fn cell<U: crate::Cell>(self, h: crate::Handle<U>) -> Self
@@ -908,16 +901,6 @@ aio::http::Paint.title: Option<String>
 aio::http::Presence.from: String
 aio::http::Presence.online: bool
 aio::http::Presence.user: String
-aio::http::Reply.body: Vec<u8>
-aio::http::Reply.headers: Vec<(String, String)>
-aio::http::Reply.status: u16
-aio::http::Reply::cookie: fn cookie(self, name: &str, value: &str, opts: &CookieOpts) -> Self
-aio::http::Reply::header: fn header(self, name: &str, value: &str) -> Self
-aio::http::Reply::json: fn json(v: &impl Serialize) -> Self
-aio::http::Reply::redirect: fn redirect(to: &str) -> Self
-aio::http::Reply::status: fn status(self, code: u16) -> Self
-aio::http::Reply::stream: fn stream<S, B>(content_type: &str, parts: S) -> Self where S: futures_util::Stream<Item = B> + Send + 'static, B: Into<axum::body::Bytes> + 'static
-aio::http::Reply::text: fn text(body: impl Into<String>) -> Self
 aio::http::Req::body: fn body(&self) -> &[u8]
 aio::http::Req::body_reader: fn body_reader(&self) -> Option<BodyReader>
 aio::http::Req::cookie: fn cookie(&self, name: &str) -> Option<&str>
@@ -938,33 +921,16 @@ aio::http::Route::post: fn post<F, Fut>(pattern: &str, f: F) -> Self where F: Fn
 aio::http::Route::public: fn public(self) -> Self
 aio::http::Route::socket: fn socket<F, Fut, T, TFut>(pattern: &str, f: F) -> Self where F: Fn(Req) -> Fut + Send + Sync + 'static, Fut: Future<Output = std::result::Result<T, Reply>> + Send + 'static, T: FnOnce(side::Frames) -> TFut + Send + 'static, TFut: Future<Output = ()> + Send + 'static
 aio::http::Route::streamed: fn streamed(self) -> Self
-aio::http::SameSite::Lax
-aio::http::SameSite::None
-aio::http::SameSite::Strict
 aio::http::TabWire.user: Option<String>
 aio::http::TabWire.wire: tokio::io::DuplexStream
 aio::http::Viewer.linked: bool
 aio::http::Viewer.path: String
 aio::http::Viewer.role: Option<String>
 aio::http::Viewer.user: Option<String>
-aio::http::content_name: fn content_name(name: &str, bytes: &[u8]) -> String
-aio::http::encoding::Encoding::Br
-aio::http::encoding::Encoding::Deflate
-aio::http::encoding::Encoding::Gzip
-aio::http::encoding::compress: fn compress(e: Encoding, bytes: &[u8]) -> Vec<u8>
-aio::http::encoding::compressible: fn compressible(content_type: &str) -> bool
-aio::http::encoding::encode: fn encode(method: &str, req: &axum::http::HeaderMap, reply: super::Reply, compress_on: bool) -> super::Reply
-aio::http::encoding::etag_matches: fn etag_matches(if_none_match: Option<&str>, etag: &str) -> bool
-aio::http::encoding::etag_of: fn etag_of(bytes: &[u8]) -> String
-aio::http::encoding::merge_vary: fn merge_vary(vary: Option<&str>, name: &str) -> String
-aio::http::encoding::negotiate: fn negotiate(accept: Option<&str>) -> Option<Encoding>
-aio::http::encoding::streaming: fn streaming(content_type: &str) -> bool
 aio::http::match_route: fn match_route(pattern: &str, path: &str) -> Option<Params>
 aio::http::painted: fn painted(page: &str, p: &Paint) -> String
-aio::http::parse_cookies: fn parse_cookies(headers: &axum::http::HeaderMap) -> std::collections::HashMap<String, String>
 aio::http::serve_file: async fn serve_file(req: &super::Req, path: impl AsRef<std::path::Path>, content_type: Option<&str>) -> super::Reply
 aio::http::serve_window: async fn serve_window(http: Http, l: crate::ipc::Listener) -> std::io::Result<()>
-aio::http::set_cookie: fn set_cookie(name: &str, value: &str, o: &CookieOpts) -> Option<String>
 aio::i18n::install: fn install(catalog: &'static super::Catalog)
 aio::i18n::lang: fn lang() -> String
 aio::i18n::set_lang: fn set_lang(lang: &str)
@@ -2880,7 +2846,6 @@ const aio::health::GAUGES: usize
 const aio::health::STALE_MS: i64
 const aio::held::SETTLE: std::time::Duration
 const aio::http::MAX_BODY: usize
-const aio::http::encoding::MIN_COMPRESS: usize
 const aio::ipc::SUN_PATH: usize
 const aio::kit::CSS: &str
 const aio::kit::FRAME: std::time::Duration
@@ -2964,8 +2929,6 @@ enum aio::health::Memory
 enum aio::health::Trend
 enum aio::health::Unit
 enum aio::held::State<T>
-enum aio::http::SameSite
-enum aio::http::encoding::Encoding
 enum aio::kit::Align
 enum aio::kit::Go
 enum aio::kit::GuestEvent
@@ -3054,7 +3017,6 @@ impl Clone for Conn
 impl Clone for ConnectionStatusProps
 impl Clone for Context
 impl Clone for Contract
-impl Clone for CookieOpts
 impl Clone for Cron
 impl Clone for Crumb
 impl Clone for Data
@@ -3066,7 +3028,6 @@ impl Clone for Done
 impl Clone for Draw
 impl Clone for Due
 impl Clone for EmptyStateProps
-impl Clone for Encoding
 impl Clone for Episode
 impl Clone for Error
 impl Clone for EvalError
@@ -3171,7 +3132,6 @@ impl Clone for Rejected
 impl Clone for Release
 impl Clone for Render
 impl Clone for Replay
-impl Clone for Reply
 impl Clone for Req
 impl Clone for Request
 impl Clone for Rng
@@ -3181,7 +3141,6 @@ impl Clone for Row
 impl Clone for RowProps
 impl Clone for Rows
 impl Clone for Said
-impl Clone for SameSite
 impl Clone for Save
 impl Clone for Saved
 impl Clone for Scale
@@ -3246,7 +3205,6 @@ impl Copy for Conn
 impl Copy for Data
 impl Copy for Declared
 impl Copy for Done
-impl Copy for Encoding
 impl Copy for Field
 impl Copy for Fill
 impl Copy for Gate
@@ -3265,7 +3223,6 @@ impl Copy for PointerKind
 impl Copy for Position
 impl Copy for Problem
 impl Copy for ProgressOf
-impl Copy for SameSite
 impl Copy for Scale
 impl Copy for Severity
 impl Copy for Size
@@ -3319,7 +3276,6 @@ impl Debug for Columns
 impl Debug for Conn
 impl Debug for Context
 impl Debug for Contract
-impl Debug for CookieOpts
 impl Debug for Cron
 impl Debug for Data
 impl Debug for Declared
@@ -3329,7 +3285,6 @@ impl Debug for Done
 impl Debug for Drained
 impl Debug for Draw
 impl Debug for Due
-impl Debug for Encoding
 impl Debug for Episode
 impl Debug for Error
 impl Debug for EvalError
@@ -3421,7 +3376,6 @@ impl Debug for Rejected
 impl Debug for Release
 impl Debug for Render
 impl Debug for Replay
-impl Debug for Reply
 impl Debug for Req
 impl Debug for Request
 impl Debug for Rng
@@ -3429,7 +3383,6 @@ impl Debug for Roster
 impl Debug for Row
 impl Debug for Rows
 impl Debug for Said
-impl Debug for SameSite
 impl Debug for Sampler
 impl Debug for Save
 impl Debug for Saved
@@ -3493,7 +3446,6 @@ impl Default for Cells
 impl Default for Chunks
 impl Default for Context
 impl Default for Contract
-impl Default for CookieOpts
 impl Default for Data
 impl Default for Doc
 impl Default for Done
@@ -3584,14 +3536,12 @@ impl Eq for Client
 impl Eq for Code
 impl Eq for Conn
 impl Eq for Contract
-impl Eq for CookieOpts
 impl Eq for Cron
 impl Eq for Data
 impl Eq for Declared
 impl Eq for Diagnostic
 impl Eq for Done
 impl Eq for Drained
-impl Eq for Encoding
 impl Eq for Error
 impl Eq for Fetched
 impl Eq for Field
@@ -3643,12 +3593,10 @@ impl Eq for Ready
 impl Eq for Refused
 impl Eq for Rejected
 impl Eq for Release
-impl Eq for Reply
 impl Eq for Req
 impl Eq for Request
 impl Eq for Roster
 impl Eq for Row
-impl Eq for SameSite
 impl Eq for Saved
 impl Eq for Scale
 impl Eq for Server
@@ -3686,7 +3634,6 @@ impl From<Error> for UpdateError
 impl From<String> for ChordSpec
 impl From<String> for Rejected
 impl Hash for Code
-impl Hash for Encoding
 impl HeadOf for Head
 impl PartialEq for About
 impl PartialEq for Align
@@ -3715,7 +3662,6 @@ impl PartialEq for Columns
 impl PartialEq for Conn
 impl PartialEq for Context
 impl PartialEq for Contract
-impl PartialEq for CookieOpts
 impl PartialEq for Cron
 impl PartialEq for Crumb
 impl PartialEq for Data
@@ -3726,7 +3672,6 @@ impl PartialEq for Done
 impl PartialEq for Drained
 impl PartialEq for Draw
 impl PartialEq for Due
-impl PartialEq for Encoding
 impl PartialEq for Episode
 impl PartialEq for Error
 impl PartialEq for EvalError
@@ -3812,14 +3757,12 @@ impl PartialEq for Rejected
 impl PartialEq for Release
 impl PartialEq for Render
 impl PartialEq for Replay
-impl PartialEq for Reply
 impl PartialEq for Req
 impl PartialEq for Request
 impl PartialEq for Roster
 impl PartialEq for Row
 impl PartialEq for Rows
 impl PartialEq for Said
-impl PartialEq for SameSite
 impl PartialEq for Save
 impl PartialEq for Saved
 impl PartialEq for Scale
@@ -3953,7 +3896,6 @@ impl StructuralPartialEq for Columns
 impl StructuralPartialEq for Conn
 impl StructuralPartialEq for Context
 impl StructuralPartialEq for Contract
-impl StructuralPartialEq for CookieOpts
 impl StructuralPartialEq for Cron
 impl StructuralPartialEq for Crumb
 impl StructuralPartialEq for Data
@@ -3964,7 +3906,6 @@ impl StructuralPartialEq for Done
 impl StructuralPartialEq for Drained
 impl StructuralPartialEq for Draw
 impl StructuralPartialEq for Due
-impl StructuralPartialEq for Encoding
 impl StructuralPartialEq for Episode
 impl StructuralPartialEq for Error
 impl StructuralPartialEq for EvalError
@@ -4047,14 +3988,12 @@ impl StructuralPartialEq for Rejected
 impl StructuralPartialEq for Release
 impl StructuralPartialEq for Render
 impl StructuralPartialEq for Replay
-impl StructuralPartialEq for Reply
 impl StructuralPartialEq for Req
 impl StructuralPartialEq for Request
 impl StructuralPartialEq for Roster
 impl StructuralPartialEq for Row
 impl StructuralPartialEq for Rows
 impl StructuralPartialEq for Said
-impl StructuralPartialEq for SameSite
 impl StructuralPartialEq for Save
 impl StructuralPartialEq for Saved
 impl StructuralPartialEq for Scale
@@ -4405,11 +4344,9 @@ struct aio::health::Sampler
 struct aio::held::Held<K, T>
 struct aio::held::Hold<K: Clone + Eq + Hash + Send + Sync + 'static, T: Send + Sync + 'static>
 struct aio::http::BodyReader
-struct aio::http::CookieOpts
 struct aio::http::Http
 struct aio::http::Paint
 struct aio::http::Presence
-struct aio::http::Reply
 struct aio::http::Req
 struct aio::http::Route
 struct aio::http::TabWire
@@ -4697,7 +4634,14 @@ use aio::gate::proxied_https = aio_net::gate::proxied_https
 use aio::gate::proxy_warning = aio_net::gate::proxy_warning
 use aio::gate::refusal = aio_net::gate::refusal
 use aio::gate::relayed = aio_net::gate::relayed
+use aio::http::CookieOpts = aio_net::http::CookieOpts
+use aio::http::Reply = aio_net::http::Reply
+use aio::http::SameSite = aio_net::http::SameSite
+use aio::http::content_name = aio_net::http::static_files::content_name
+use aio::http::encoding::* = aio_net::http::encoding::*
+use aio::http::parse_cookies = aio_net::http::parse_cookies
 use aio::http::reserved = aio_config::config::reserved
+use aio::http::set_cookie = aio_net::http::set_cookie
 use aio::http::side::Closed = aio_net::side::Closed
 use aio::http::side::Frame = aio_net::side::Frame
 use aio::http::side::Frames = aio_net::side::Frames

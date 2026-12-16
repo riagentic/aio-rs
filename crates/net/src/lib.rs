@@ -7,6 +7,8 @@
 pub mod doorstep;
 #[cfg(all(not(target_arch = "wasm32"), feature = "gate"))]
 pub mod gate;
+#[cfg(all(not(target_arch = "wasm32"), feature = "gate"))]
+pub mod http;
 pub mod security;
 #[cfg(all(not(target_arch = "wasm32"), feature = "gate"))]
 pub mod side;

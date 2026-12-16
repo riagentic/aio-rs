@@ -21,6 +21,41 @@ aio_net::gate::proxied_https: fn proxied_https(headers: &axum::http::HeaderMap, 
 aio_net::gate::proxy_warning: fn proxy_warning(peer: std::net::IpAddr, headers: &axum::http::HeaderMap, trust: Option<&str>) -> Option<String>
 aio_net::gate::refusal: fn refusal(host: Option<&str>, origin: Option<&str>, post: bool, content_type: Option<&str>, hosts: &[String], need_origin: bool) -> Option<(u16, String)>
 aio_net::gate::relayed: fn relayed(headers: &axum::http::HeaderMap, trust: Option<&str>) -> bool
+aio_net::http::CookieOpts.domain: Option<String>
+aio_net::http::CookieOpts.expires: Option<std::time::SystemTime>
+aio_net::http::CookieOpts.http_only: bool
+aio_net::http::CookieOpts.max_age: Option<i64>
+aio_net::http::CookieOpts.path: Option<String>
+aio_net::http::CookieOpts.same_site: Option<SameSite>
+aio_net::http::CookieOpts.secure: bool
+aio_net::http::Reply.body: Vec<u8>
+aio_net::http::Reply.headers: Vec<(String, String)>
+aio_net::http::Reply.status: u16
+aio_net::http::Reply::cookie: fn cookie(self, name: &str, value: &str, opts: &CookieOpts) -> Self
+aio_net::http::Reply::header: fn header(self, name: &str, value: &str) -> Self
+aio_net::http::Reply::json: fn json(v: &impl Serialize) -> Self
+aio_net::http::Reply::redirect: fn redirect(to: &str) -> Self
+aio_net::http::Reply::status: fn status(self, code: u16) -> Self
+aio_net::http::Reply::stream: fn stream<S, B>(content_type: &str, parts: S) -> Self where S: futures_util::Stream<Item = B> + Send + 'static, B: Into<axum::body::Bytes> + 'static
+aio_net::http::Reply::text: fn text(body: impl Into<String>) -> Self
+aio_net::http::SameSite::Lax
+aio_net::http::SameSite::None
+aio_net::http::SameSite::Strict
+aio_net::http::content_name: fn content_name(name: &str, bytes: &[u8]) -> String
+aio_net::http::encoding::Encoding::Br
+aio_net::http::encoding::Encoding::Deflate
+aio_net::http::encoding::Encoding::Gzip
+aio_net::http::encoding::compress: fn compress(e: Encoding, bytes: &[u8]) -> Vec<u8>
+aio_net::http::encoding::compressible: fn compressible(content_type: &str) -> bool
+aio_net::http::encoding::encode: fn encode(method: &str, req: &axum::http::HeaderMap, reply: super::Reply, compress_on: bool) -> super::Reply
+aio_net::http::encoding::etag_matches: fn etag_matches(if_none_match: Option<&str>, etag: &str) -> bool
+aio_net::http::encoding::etag_of: fn etag_of(bytes: &[u8]) -> String
+aio_net::http::encoding::merge_vary: fn merge_vary(vary: Option<&str>, name: &str) -> String
+aio_net::http::encoding::negotiate: fn negotiate(accept: Option<&str>) -> Option<Encoding>
+aio_net::http::encoding::streaming: fn streaming(content_type: &str) -> bool
+aio_net::http::inert_type: fn inert_type(name: &str) -> &'static str
+aio_net::http::parse_cookies: fn parse_cookies(headers: &axum::http::HeaderMap) -> std::collections::HashMap<String, String>
+aio_net::http::set_cookie: fn set_cookie(name: &str, value: &str, o: &CookieOpts) -> Option<String>
 aio_net::security::Page.headers: Vec<(&'static str, String)>
 aio_net::security::Page::new: fn new(s: &Security, hosts: &[String], own_cert: bool) -> Result<Self, String>
 aio_net::security::Page::stamp: fn stamp(&self, html: &str) -> Option<(String, String)>
@@ -57,48 +92,79 @@ aio_net::tls::server: fn server(dir: &std::path::Path, id: &str) -> io::Result<T
 const aio_net::discovery::INFO_MAX: usize
 const aio_net::discovery::PORT: u16
 const aio_net::discovery::WAIT: std::time::Duration
+const aio_net::http::encoding::MIN_COMPRESS: usize
 const aio_net::side::HIGH_WATER: usize
 const aio_net::side::MOD: u32
+enum aio_net::http::SameSite
+enum aio_net::http::encoding::Encoding
 enum aio_net::side::Seen
 impl Clone for Closed
+impl Clone for CookieOpts
+impl Clone for Encoding
 impl Clone for Found
 impl Clone for Frame
 impl Clone for Page
+impl Clone for Reply
+impl Clone for SameSite
 impl Clone for Seen
 impl Clone for Seqs
 impl Clone for Tls
+impl Copy for Encoding
+impl Copy for SameSite
 impl Copy for Seen
 impl Debug for Closed
+impl Debug for CookieOpts
+impl Debug for Encoding
 impl Debug for Found
 impl Debug for Frame
 impl Debug for Page
+impl Debug for Reply
+impl Debug for SameSite
 impl Debug for Seen
 impl Debug for Seqs
+impl Default for CookieOpts
 impl Default for Page
 impl Default for Seqs
 impl Display for Closed
 impl Drop for Announce
 impl Drop for Frames
 impl Eq for Closed
+impl Eq for CookieOpts
+impl Eq for Encoding
 impl Eq for Frame
+impl Eq for Reply
+impl Eq for SameSite
 impl Eq for Seen
 impl Error for Closed
+impl Hash for Encoding
 impl PartialEq for Closed
+impl PartialEq for CookieOpts
+impl PartialEq for Encoding
 impl PartialEq for Found
 impl PartialEq for Frame
+impl PartialEq for Reply
+impl PartialEq for SameSite
 impl PartialEq for Seen
 impl StructuralPartialEq for Closed
+impl StructuralPartialEq for CookieOpts
+impl StructuralPartialEq for Encoding
 impl StructuralPartialEq for Found
 impl StructuralPartialEq for Frame
+impl StructuralPartialEq for Reply
+impl StructuralPartialEq for SameSite
 impl StructuralPartialEq for Seen
 mod aio_net
 mod aio_net::discovery
 mod aio_net::gate
+mod aio_net::http
+mod aio_net::http::encoding
 mod aio_net::security
 mod aio_net::side
 mod aio_net::tls
 struct aio_net::discovery::Announce
 struct aio_net::discovery::Found
+struct aio_net::http::CookieOpts
+struct aio_net::http::Reply
 struct aio_net::security::Page
 struct aio_net::side::Closed
 struct aio_net::side::Frame

@@ -1,5 +1,5 @@
 //! Response encoding (aio's `http-encoding`): validators and compression, in
-//! the one place every route and file answer passes.
+//! the one place every route and file answer passes (in `aio-rs-net`).
 //!
 //! - **Validators**: a 200 to GET/HEAD gets an `ETag` (the handler's, else a
 //!   content hash), and a matching `If-None-Match` is a 304 that keeps the
