@@ -38,6 +38,10 @@ version may break things.
 
 ### Fixed
 
+- The CSP policy composes the per-answer nonce with an app's `script-src`
+  directive even when that directive already names a literal `'nonce-…'`
+  source, instead of dropping the runtime nonce and blocking the shell's
+  scripts.
 - JSON Schema `propertyNames` checks every key of the object, declared
   properties included, instead of only the additional ones.
 - The shared Electron runtime's directory name is parsed from the right

@@ -367,6 +367,14 @@ mod tests {
         let mut s = d(&[("script-src", Directive::Set("'self' https://cdn.example".into()))]);
         (s.csp, s.nonce) = ("strict".into(), true);
         assert!(csp(&s, Some("n0")).contains("script-src 'self' https://cdn.example 'nonce-n0'"));
+        // An app's own literal nonce source does not displace this answer's nonce.
+        let mut other = d(&[("script-src", Directive::Set("'self' 'nonce-other'".into()))]);
+        (other.csp, other.nonce) = ("strict".into(), true);
+        let c = csp(&other, Some("n0"));
+        assert!(c.contains("script-src 'self' 'nonce-other' 'nonce-n0'"), "{c}");
+        let mut same = d(&[("script-src", Directive::Set("'self' 'nonce-n0'".into()))]);
+        (same.csp, same.nonce) = ("strict".into(), true);
+        assert_eq!(csp(&same, Some("n0")).matches("'nonce-n0'").count(), 1);
         assert!(
             csp(&d(&[("script-src", Directive::Set("'self' x.com".into()))]), None)
                 .ends_with("script-src 'self' x.com")

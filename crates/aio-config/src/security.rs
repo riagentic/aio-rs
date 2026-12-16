@@ -198,7 +198,7 @@ pub fn policy(s: &Security, ancestors: &str, nonce: Option<&str>) -> Result<Opti
                         ));
                     }
                     _ if v.contains("{nonce}") => v.replace("{nonce}", &named).trim().to_string(),
-                    Some(_) if key == "script-src" && !v.contains("'nonce-") => format!("{v} {named}"),
+                    Some(_) if key == "script-src" && !v.contains(&named) => format!("{v} {named}"),
                     _ => v.to_string(),
                 };
                 set(&mut d, &key, v);
