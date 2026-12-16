@@ -3,6 +3,9 @@
 //! `tls`) the local TLS root and certificate, LAN discovery and their runtime
 //! support.
 #[cfg(all(not(target_arch = "wasm32"), feature = "gate"))]
+#[doc(hidden)]
+pub mod doorstep;
+#[cfg(all(not(target_arch = "wasm32"), feature = "gate"))]
 pub mod gate;
 pub mod security;
 

@@ -16,7 +16,7 @@ name = "aio_net"
 [features]
 default = []
 # The HTTP gate (`aio::gate`): request validation, proxying and headers.
-gate = ["dep:axum", "dep:libc"]
+gate = ["dep:axum", "dep:libc", "dep:serde_json", "aio-config/png"]
 # TLS (rcgen, rustls, time), LAN discovery and their runtime support.
 tls = ["dep:rustls", "dep:rcgen", "dep:time", "dep:tokio", "dep:socket2", "dep:serde_json", "dep:uuid", "dep:libc"]
 

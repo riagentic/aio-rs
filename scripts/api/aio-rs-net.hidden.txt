@@ -1,4 +1,11 @@
+aio_net::doorstep::manifest: fn manifest(title: &str) -> String
+aio_net::doorstep::navigated: fn navigated(headers: &axum::http::HeaderMap) -> bool
+aio_net::doorstep::page: fn page(title: &str) -> String
+aio_net::doorstep::routes: fn routes(app: axum::Router, title: &str, hue: u16) -> axum::Router
+aio_net::doorstep::unpaired: fn unpaired(title: &str) -> axum::response::Response
 aio_net::gate::bearer: fn bearer(headers: &axum::http::HeaderMap) -> bool
 aio_net::gate::name_of: fn name_of(h: &str) -> &str
 aio_net::set_paths: fn set_paths(private_dir: fn(&std::path::Path) -> io::Result<()>, write_atomic: fn(&std::path::Path, &[u8], bool) -> io::Result<()>)
 aio_net::set_runtime: fn set_runtime(handle: tokio::runtime::Handle)
+const aio_net::doorstep::PAGE: &str
+mod aio_net::doorstep
