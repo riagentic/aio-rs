@@ -24,7 +24,9 @@
 //! The HTTP doors (`/__aio/auth/*`, with per-address budgets) are served by
 //! `aio::sync` when `Options::auth` is set.
 #[cfg(server)]
-pub(crate) mod budget;
+pub(crate) mod budget {
+    pub(crate) use aio_auth::budget::*;
+}
 #[cfg(server)]
 pub mod client;
 #[cfg(feature = "oidc")]
@@ -35,10 +37,16 @@ pub(crate) mod oidc {
     pub(crate) enum Provider {}
     pub(crate) type Page = (u16, Vec<(String, String)>, String);
 }
-pub mod password;
+pub mod password {
+    pub use aio_auth::password::{ITERATIONS, hash, verify};
+    pub(crate) use aio_auth::password::decoy;
+}
 #[cfg(server)]
 pub(crate) mod routes;
-pub mod totp;
+pub mod totp {
+    pub use aio_auth::totp::{STEP_MS, accept, base32, code, secret, unbase32, uri};
+    pub(crate) use aio_auth::totp::same;
+}
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;

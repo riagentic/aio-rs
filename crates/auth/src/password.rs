@@ -9,7 +9,8 @@ pub const ITERATIONS: u32 = 600_000;
 
 /// A hash no password matches, checked for unknown ids: a login then takes
 /// the same time whether the account exists or not.
-pub(crate) fn decoy() -> String {
+#[doc(hidden)]
+pub fn decoy() -> String {
     format!("pbkdf2$sha256${ITERATIONS}${}${}", "00".repeat(16), "00".repeat(32))
 }
 

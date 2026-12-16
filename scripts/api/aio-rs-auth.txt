@@ -1,0 +1,37 @@
+aio_auth::budget::Budgets.fails: Meter
+aio_auth::budget::Budgets.mails: Meter
+aio_auth::budget::Budgets.signups: Meter
+aio_auth::budget::Budgets.work: Meter
+aio_auth::budget::Guesses::blocked: fn blocked(&mut self, ip: IpAddr, now: i64) -> Option<i64>
+aio_auth::budget::Guesses::wrong: fn wrong(&mut self, ip: IpAddr, now: i64) -> Option<i64>
+aio_auth::budget::Meter(_)
+aio_auth::budget::Meter::charge: fn charge(&mut self, key: &str, budget: (usize, i64), now: i64) -> bool
+aio_auth::budget::Meter::refund: fn refund(&mut self, key: &str)
+aio_auth::budget::Meter::spent: fn spent(&mut self, key: &str, budget: (usize, i64), now: i64) -> bool
+aio_auth::budget::block_ms: fn block_ms(n: u32) -> i64
+aio_auth::budget::bucket: fn bucket(ip: std::net::IpAddr) -> String
+aio_auth::password::hash: fn hash(password: &str) -> String
+aio_auth::password::verify: fn verify(password: &str, stored: &str) -> bool
+aio_auth::totp::accept: fn accept(secret: &[u8], submitted: &str, now: i64, used: i64) -> Option<i64>
+aio_auth::totp::base32: fn base32(bytes: &[u8]) -> String
+aio_auth::totp::code: fn code(secret: &[u8], step: i64) -> String
+aio_auth::totp::secret: fn secret() -> String
+aio_auth::totp::unbase32: fn unbase32(s: &str) -> Option<Vec<u8>>
+aio_auth::totp::uri: fn uri(secret: &str, account: &str, issuer: &str) -> String
+const aio_auth::budget::FAILS: (usize, i64)
+const aio_auth::budget::GUESSES: (usize, i64)
+const aio_auth::budget::MAILS: (usize, i64)
+const aio_auth::budget::SIGNUPS: (usize, i64)
+const aio_auth::budget::WORK: (usize, i64)
+const aio_auth::password::ITERATIONS: u32
+const aio_auth::totp::STEP_MS: i64
+impl Default for Budgets
+impl Default for Guesses
+impl Default for Meter
+mod aio_auth
+mod aio_auth::budget
+mod aio_auth::password
+mod aio_auth::totp
+struct aio_auth::budget::Budgets
+struct aio_auth::budget::Guesses
+struct aio_auth::budget::Meter

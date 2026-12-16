@@ -414,16 +414,8 @@ aio::auth::oidc::account_id: fn account_id(issuer: &str, sub: &str) -> String
 aio::auth::oidc::return_path: fn return_path(p: Option<&str>) -> String
 aio::auth::oidc::select: fn select<'a>(keys: &'a [serde_json::Value], kid: Option<&str>) -> Option<&'a serde_json::Value>
 aio::auth::oidc::verify: fn verify(token: &str, issuer: &str, client_id: &str, keys: &[serde_json::Value], now_ms: i64) -> Result<serde_json::Value, &'static str>
-aio::auth::password::hash: fn hash(password: &str) -> String
-aio::auth::password::verify: fn verify(password: &str, stored: &str) -> bool
 aio::auth::policy_refusal: fn policy_refusal(id: &str, password: &str) -> Option<Refusal>
 aio::auth::serving: fn serving() -> Option<std::sync::Arc<Auth>>
-aio::auth::totp::accept: fn accept(secret: &[u8], submitted: &str, now: i64, used: i64) -> Option<i64>
-aio::auth::totp::base32: fn base32(bytes: &[u8]) -> String
-aio::auth::totp::code: fn code(secret: &[u8], step: i64) -> String
-aio::auth::totp::secret: fn secret() -> String
-aio::auth::totp::unbase32: fn unbase32(s: &str) -> Option<Vec<u8>>
-aio::auth::totp::uri: fn uri(secret: &str, account: &str, issuer: &str) -> String
 aio::backup::app_of: fn app_of(file: &std::path::Path) -> io::Result<String>
 aio::backup::backup: fn backup(id: &str, store: &std::path::Path, to: &std::path::Path) -> io::Result<()>
 aio::backup::backup_all: fn backup_all(id: &str, store: &std::path::Path, to: &std::path::Path) -> io::Result<()>
@@ -2995,8 +2987,6 @@ const aio::auth::USERS_WAIT: std::time::Duration
 const aio::auth::VERIFY_MS: i64
 const aio::auth::client::SESSION_HEADER: &str
 const aio::auth::client::SSO_WAIT: std::time::Duration
-const aio::auth::password::ITERATIONS: u32
-const aio::auth::totp::STEP_MS: i64
 const aio::big::SLOW_COMPARE: std::time::Duration
 const aio::blobs::URL_PREFIX: &str
 const aio::budgets::STATE_ERROR: u64
@@ -4843,6 +4833,16 @@ type aio::ui::window::Later<T> = std::pin::Pin<Box<dyn Future<Output = io::Resul
 use aio::Uuid = uuid::Uuid
 use aio::auth::MAX_TTL_MS = aio_config::auth::MAX_TTL_MS
 use aio::auth::Policy = aio_config::auth::Policy
+use aio::auth::password::ITERATIONS = aio_auth::password::ITERATIONS
+use aio::auth::password::hash = aio_auth::password::hash
+use aio::auth::password::verify = aio_auth::password::verify
+use aio::auth::totp::STEP_MS = aio_auth::totp::STEP_MS
+use aio::auth::totp::accept = aio_auth::totp::accept
+use aio::auth::totp::base32 = aio_auth::totp::base32
+use aio::auth::totp::code = aio_auth::totp::code
+use aio::auth::totp::secret = aio_auth::totp::secret
+use aio::auth::totp::unbase32 = aio_auth::totp::unbase32
+use aio::auth::totp::uri = aio_auth::totp::uri
 use aio::budgets::Budgets = aio_config::budgets::Budgets
 use aio::budgets::parse_rate = aio_config::budgets::parse_rate
 use aio::budgets::parse_size = aio_config::budgets::parse_size

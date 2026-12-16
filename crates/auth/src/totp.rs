@@ -78,7 +78,8 @@ pub fn accept(secret: &[u8], submitted: &str, now: i64, used: i64) -> Option<i64
 }
 
 /// Equal, in time that doesn't depend on where they differ.
-pub(crate) fn same(a: &[u8], b: &[u8]) -> bool {
+#[doc(hidden)]
+pub fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0, |d, (x, y)| d | (x ^ y)) == 0
 }
 

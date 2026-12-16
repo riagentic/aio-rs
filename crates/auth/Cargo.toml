@@ -1,0 +1,20 @@
+[package]
+name = "aio-rs-auth"
+description = "aio-rs password, TOTP and login budget helpers"
+edition.workspace = true
+rust-version.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lib]
+name = "aio_auth"
+
+[dependencies]
+ring = "0.17"
+
+[lints]
+workspace = true
