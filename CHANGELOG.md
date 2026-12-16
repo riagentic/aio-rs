@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- JSON Schema reading refuses non-boolean `nullable` and `uniqueItems`
+  values instead of silently treating them as false, as its no-rule-skipped
+  contract requires.
 - A `no-store` response drops even a handler's own `ETag`, as its
   validator contract says, instead of leaving a stale tag on an uncached
   answer.

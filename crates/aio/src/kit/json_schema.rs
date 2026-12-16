@@ -251,8 +251,11 @@ fn check(s: &Value, at: &str, refs: &mut Vec<(String, String)>, u: Unicode) -> R
                 }
             }
             // OpenAPI 3.0 (Zod's `target: "openapi-3.0"`).
-            "nullable" if v == true => c.types.push(Ty::Null),
-            "nullable" => {}
+            "nullable" => match v {
+                Value::Bool(true) => c.types.push(Ty::Null),
+                Value::Bool(false) => {}
+                _ => return Err(format!("{at}: a boolean")),
+            },
             "minLength" => c.min_len = Some(count(v, &at)?),
             "maxLength" => c.max_len = Some(count(v, &at)?),
             "pattern" => {
@@ -281,7 +284,7 @@ fn check(s: &Value, at: &str, refs: &mut Vec<(String, String)>, u: Unicode) -> R
             "prefixItems" => c.prefix = list(v, &at)?.iter().map(sub).collect::<Result<_, _>>()?,
             "minItems" => c.min_items = Some(count(v, &at)?),
             "maxItems" => c.max_items = Some(count(v, &at)?),
-            "uniqueItems" => c.unique = v.as_bool().unwrap_or_default(),
+            "uniqueItems" => c.unique = v.as_bool().ok_or_else(|| format!("{at}: a boolean"))?,
             "properties" => {
                 let props = v.as_object().ok_or_else(|| format!("{at}: not an object"))?;
                 c.props = props
@@ -1237,6 +1240,10 @@ mod tests {
                 .contains("each a field name"),
             "a required entry that isn't a name is refused, not dropped"
         );
+        for bad in [r#"{"nullable":"yes"}"#, r#"{"uniqueItems":"yes"}"#] {
+            let e = a(bad);
+            assert!(e.contains("a boolean"), "{bad}: {e}");
+        }
         assert!(e(r##"{"properties":{"a":{"$ref":"#/$defs/b"}},"$defs":{"b":{"$ref":"#/$defs/c"},"c":{"anyOf":[{"$ref":"#/$defs/b"}]}}}"##).contains("loop"));
         assert!(e(r#"{"type":"string"}"#).contains("one object"));
         assert!(e(r#"{"properties":{"a":{}},"allOf":[{"required":["a"]}]}"#).contains("one object"));
