@@ -10,7 +10,7 @@
 //! to the app ([`Client::sso`]).
 use super::{Alert, Button, Field, Input, Size, Tone, Variant, btn_class, join};
 use aio_core::auth::client::{AuthError, Client, Login, Signed, Signup};
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {

@@ -5,7 +5,7 @@
 //! error, `aria-invalid` and `aria-required`. A caller's own attribute wins.
 //! Every prop that may change is a [`Prop`]: the control follows it.
 use super::{join, use_id};
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 
 /// What a button is for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

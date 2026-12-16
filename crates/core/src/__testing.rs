@@ -210,16 +210,6 @@ pub fn perf_watched(stop: bool) -> Vec<String> {
 }
 
 #[cfg(feature = "kit")]
-pub fn ui_telling() -> bool {
-    crate::ui::telling()
-}
-
-#[cfg(feature = "kit")]
-pub fn contrast(all: &Value) -> Vec<String> {
-    crate::ui::audit::contrast(all)
-}
-
-#[cfg(feature = "kit")]
 pub fn electron_pinned() -> PathBuf {
     crate::paths::electron_pinned()
 }

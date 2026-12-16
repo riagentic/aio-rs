@@ -6,7 +6,7 @@
 //! lists (nested, with task items, paragraphs and fences in an item),
 //! tables, quotes, rules, paragraphs. Linear in its input, any input.
 use super::join;
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 
 /// Inline content.
 #[derive(Clone, Debug, PartialEq)]

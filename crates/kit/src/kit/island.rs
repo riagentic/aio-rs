@@ -34,7 +34,7 @@
 //! script (`esbuild x.js --bundle --format=iife --global-name=m
 //! --footer:js='return m.default'`) and give it with `include_str!`.
 use super::join;
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::cell::RefCell;

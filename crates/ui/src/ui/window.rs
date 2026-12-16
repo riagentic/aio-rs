@@ -9,8 +9,8 @@
 //! browser and on Android. The window's part goes to the shell that shows
 //! the app ([`host`]): with none (a headless test, a page in a browser)
 //! the verbs do nothing and a dialog answers an error, never a cancel.
-use crate::serde_json::json;
 use crate::ui::prelude::{Eval, EvalError, EvalExt, TextSelection, eval};
+use aio_core::serde_json::json;
 use std::cell::RefCell;
 use std::future::Future;
 use std::io;

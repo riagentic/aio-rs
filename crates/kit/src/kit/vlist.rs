@@ -1,7 +1,7 @@
 //! A long list rendered a window at a time (aio's `useVirtualList`): only the
 //! rows the scroll position shows, and a few more each side, are elements.
 use super::join;
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 use geometry::PixelsVector2D;
 use std::ops::Range;
 use std::rc::Rc;

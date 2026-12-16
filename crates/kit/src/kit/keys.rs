@@ -6,11 +6,11 @@
 //! pressed with nothing focused (`<body>`) reaches them too (air routes it
 //! to the app root). [`use_key_claim`] takes a chord before
 //! anything else hears it (aio's window listener in capture mode).
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-pub use aio_core::ui::chord::{Chord, Hit, keycap_match, normalize_key};
+pub use aio_ui::ui::chord::{Chord, Hit, keycap_match, normalize_key};
 
 thread_local! {
     /// The key a field saw on its way up to the root, this keystroke.
@@ -212,8 +212,8 @@ pub fn GlobalKeys(#[props(extends = GlobalAttributes)] attributes: Vec<Attribute
         }
     });
     task(move || async move {
-        use aio_core::ui::window::Told;
-        let mut news = aio_core::ui::window::hear();
+        use aio_ui::ui::window::Told;
+        let mut news = aio_ui::ui::window::hear();
         while let Some(t) = news.recv().await {
             match t {
                 Told::Shown => sight.call(true),

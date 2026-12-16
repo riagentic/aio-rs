@@ -3,7 +3,7 @@
 //! ([`GlobalKeys`](super::GlobalKeys)): every pointer move, press and key
 //! anywhere in the window that no handler stopped on its way up, and the
 //! window's size (its viewport's). The latest `f` runs, so it sees the latest render.
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -37,8 +37,8 @@ pub enum WindowEvent {
     /// a phone app sent to the background, another browser tab chosen.
     Hidden,
     /// The person asked to close the window while the app holds its close
-    /// ([`hold_close`](aio_core::ui::window::hold_close)): nothing closed; the
-    /// app answers ([`quit`](aio_core::ui::window::quit), or lets go).
+    /// ([`hold_close`](aio_ui::ui::window::hold_close)): nothing closed; the
+    /// app answers ([`quit`](aio_ui::ui::window::quit), or lets go).
     CloseRequested,
     /// Files dropped onto the window from the desktop, by their paths, at
     /// the page's `x`, `y` in px (a desktop window; a browser gives a

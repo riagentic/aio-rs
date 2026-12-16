@@ -155,16 +155,16 @@ impl<F: Fn() -> Head + 'static> HeadOf for F {
 /// is followed, the page written only when the merged head changed.
 #[cfg(feature = "kit")]
 pub fn use_head(head: impl HeadOf) {
-    let heads = crate::ui::try_context::<Shared>().unwrap_or_else(|| air::provide_root(Shared::default()));
-    let id = crate::ui::once(|| heads.borrow_mut().owner());
+    let heads = air::try_context::<Shared>().unwrap_or_else(|| air::provide_root(Shared::default()));
+    let id = air::once(|| heads.borrow_mut().owner());
     let h = heads.clone();
-    crate::ui::effect(move || {
+    air::effect(move || {
         let head = head.head();
         if h.borrow_mut().set(id, head) {
             write(&h.borrow().merged());
         }
     });
-    crate::ui::on_cleanup(move || {
+    air::on_cleanup(move || {
         heads.borrow_mut().remove(id);
         write(&heads.borrow().merged());
     });

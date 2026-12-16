@@ -5,8 +5,8 @@
 //! A dev build mounts [`DevTimeTravel`] beside every app (aio's panel in
 //! every dev app): each `client!` cell's history, on Ctrl+. too.
 use super::keys::use_global_key;
-use aio_core::ui::prelude::*;
 use aio_core::{TimeAsk, Timeline};
+use aio_ui::ui::prelude::*;
 
 /// What the rewinds are named in the log.
 const REWIND: &str = "$rewind";

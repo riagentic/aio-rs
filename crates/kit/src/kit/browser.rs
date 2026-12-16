@@ -11,7 +11,7 @@
 //! where it was, and the next `Browser` under that id opens there (its
 //! scroll and forms cannot be kept; its session's cookies always are).
 use super::{Island, WebIsland};
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::cell::RefCell;

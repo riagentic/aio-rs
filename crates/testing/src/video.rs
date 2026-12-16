@@ -123,8 +123,8 @@ mod tests {
         assert_eq!(scheme(true, Some("v"), Some("sepia")), "dark", "a scheme no page has: the test's own");
     }
 
-    fn swatch() -> aio_core::ui::View {
-        use aio_core::ui::prelude::*;
+    fn swatch() -> aio_ui::ui::View {
+        use aio_ui::ui::prelude::*;
         let blue = signal(|| false);
         // Read in the attribute, not the body: a body runs once on air.
         rsx! {

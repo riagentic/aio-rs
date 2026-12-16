@@ -1,0 +1,41 @@
+[package]
+name = "aio-rs-ui"
+description = "aio-rs ui: the view API, routing and page scripts built on air and aio-rs core"
+edition.workspace = true
+rust-version.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lib]
+name = "aio_ui"
+
+[features]
+default = []
+kit = ["aio-core/kit", "dep:air"]
+dev = ["aio-core/dev", "dep:aio-hotpatch", "air?/dev"]
+web = ["aio-core/web"]
+server = ["aio-core/server"]
+testing = ["aio-core/testing"]
+
+[dependencies]
+aio-core = { workspace = true }
+aio-config = { workspace = true }
+air = { workspace = true, optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.157"
+base64 = "0.23"
+tokio = { version = "1", features = ["rt", "time", "sync"] }
+aio-hotpatch = { workspace = true, optional = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+wasm-bindgen = "=0.2.129"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["Blob", "BlobPropertyBag", "console", "Document", "Element", "Event", "EventTarget", "HtmlHeadElement", "Location", "MessageEvent", "Node", "NodeList", "Window"] }
+
+[lints]
+workspace = true

@@ -16,12 +16,13 @@ name = "aio_kit"
 [features]
 default = []
 draw = []
-dev = ["aio-core/dev", "air/dev"]
-web = ["aio-core/web"]
-server = ["aio-core/server"]
+dev = ["aio-core/dev", "aio-ui/dev", "air/dev"]
+web = ["aio-core/web", "aio-ui/web"]
+server = ["aio-core/server", "aio-ui/server"]
 
 [dependencies]
 aio-core = { workspace = true, features = ["kit"] }
+aio-ui = { workspace = true, features = ["kit"] }
 air = { workspace = true }
 aio-config = { workspace = true }
 aio-schema = { workspace = true }

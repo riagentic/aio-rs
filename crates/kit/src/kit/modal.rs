@@ -7,7 +7,7 @@
 use super::controls::Tone;
 use super::form::{Button, Size, Variant, btn_class};
 use super::{join, use_id};
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;

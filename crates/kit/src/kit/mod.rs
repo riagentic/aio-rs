@@ -10,7 +10,7 @@
 //! `zoomFit`, `zoomStage`, and the sign-in form's `signin…` parts.
 //!
 //! On air a component's body runs once: a prop that may change is a
-//! [`Prop`](aio_core::ui::prelude::Prop) (`value: name.get()` follows `name`),
+//! [`Prop`](aio_ui::ui::prelude::Prop) (`value: name.get()` follows `name`),
 //! and the parts of a control that show it are its holes.
 
 mod back;
@@ -116,7 +116,7 @@ pub const CSS: &str = include_str!("../../assets/kit.css");
 /// [`theme::hue`]) and the kit's components. It styles only the kit's
 /// classes: a page of plain HTML looks as the browser and the app's own CSS
 /// draw it, unless the page takes [`theme::LOOK`] too. Pass it to
-/// [`aio_core::ui::page_css`] first. In the browser the kit's part comes
+/// [`aio_ui::ui::page_css`] first. In the browser the kit's part comes
 /// without comments or needless spaces (the same rules, smaller).
 pub fn theme_css(hue: u16) -> String {
     theme::tokens_css(hue, false) + "\n" + kit_css()
@@ -137,21 +137,21 @@ fn kit_css() -> &'static str {
 /// `style { {page_css(&[&theme_css(hue)], scheme)} }`, which an app adding
 /// sheets of its own writes instead.
 #[::air::component]
-pub fn UiStyles(hue: u16, scheme: Option<aio_core::ui::Scheme>) -> aio_core::ui::prelude::View {
-    let css = aio_core::ui::page_css(&[&theme_css(hue)], scheme.unwrap_or_else(aio_core::ui::scheme));
+pub fn UiStyles(hue: u16, scheme: Option<aio_core::ui::Scheme>) -> aio_ui::ui::prelude::View {
+    let css = aio_ui::ui::page_css(&[&theme_css(hue)], scheme.unwrap_or_else(aio_core::ui::scheme));
     ::air::rsx! { style { "data-aio-ui": "", {css} } }
 }
 
-pub(crate) use aio_core::ui::clock::{Instant, sleep};
+pub(crate) use aio_ui::ui::clock::{Instant, sleep};
 
 /// A checkbox's state and handler: a bound one's from its form's field
 /// (an edit writes and touches it), else the props as given.
 fn bound_check(
     bind: Option<Bind>,
-    checked: aio_core::ui::prelude::Prop<bool>,
-    onchange: Option<aio_core::ui::prelude::EventHandler<bool>>,
-) -> (aio_core::ui::prelude::Prop<bool>, Option<aio_core::ui::prelude::EventHandler<bool>>) {
-    use aio_core::ui::prelude::*;
+    checked: aio_ui::ui::prelude::Prop<bool>,
+    onchange: Option<aio_ui::ui::prelude::EventHandler<bool>>,
+) -> (aio_ui::ui::prelude::Prop<bool>, Option<aio_ui::ui::prelude::EventHandler<bool>>) {
+    use aio_ui::ui::prelude::*;
     let Some(b) = bind else { return (checked, onchange) };
     let shown = b.clone();
     let on = EventHandler::new(move |v: bool| {
@@ -197,25 +197,25 @@ fn note_unstyled(base: &str) {
         return;
     }
     CHECKED.store(true, Ordering::Relaxed);
-    if let Some(why) = unstyled(&aio_core::ui::page_sheet(), cls) {
+    if let Some(why) = unstyled(&aio_ui::ui::page_sheet(), cls) {
         aio_core::warn!(cat: "ui", "{why}");
     }
 }
 
 /// Who a window's views are signed in as (`set_user`), per app instance.
 #[cfg(not(target_arch = "wasm32"))]
-static USER: aio_core::ui::Global<Option<(String, String)>> = aio_core::ui::Global::new(|| None);
+static USER: aio_ui::ui::Global<Option<(String, String)>> = aio_ui::ui::Global::new(|| None);
 
 /// Who this view is signed in as (aio's `useUser`), as `(id, role)`: its
 /// `get()` is `None` while it is asked, then `Some(None)` signed out (or
 /// no accounts). A hook; read it in a hole. In a page the page's server is
 /// asked; in a desktop or Android window it is the session a `SignIn` of
 /// this app signed in, until [`set_user`] says otherwise.
-pub fn use_user() -> aio_core::ui::Resource<Option<(String, String)>> {
+pub fn use_user() -> aio_ui::ui::Resource<Option<(String, String)>> {
     #[cfg(target_arch = "wasm32")]
-    return aio_core::ui::resource(|| async { aio_core::web::client().me(None).await.ok().and_then(|m| m.user) });
+    return aio_ui::ui::resource(|| async { aio_core::web::client().me(None).await.ok().and_then(|m| m.user) });
     #[cfg(not(target_arch = "wasm32"))]
-    aio_core::ui::resource(|| {
+    aio_ui::ui::resource(|| {
         let user = USER.get();
         async move { user }
     })
@@ -235,7 +235,7 @@ pub fn set_user(user: Option<(String, String)>) {
 pub fn use_id(prefix: &str) -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    aio_core::ui::once(|| format!("aio-{prefix}-{}", NEXT.fetch_add(1, Ordering::Relaxed)))
+    aio_ui::ui::once(|| format!("aio-{prefix}-{}", NEXT.fetch_add(1, Ordering::Relaxed)))
 }
 
 /// A part of a context (aio's `useContextSelector`): the provider gives a
@@ -244,8 +244,8 @@ pub fn use_id(prefix: &str) -> String {
 /// With no provider above, `f` reads `T::default()` (aio's context default).
 pub fn use_context_select<T: Default + 'static, R: PartialEq + 'static>(
     f: impl Fn(&T) -> R + 'static,
-) -> aio_core::ui::Memo<R> {
-    use aio_core::ui::prelude::*;
+) -> aio_ui::ui::Memo<R> {
+    use aio_ui::ui::prelude::*;
     let ctx = once(try_context::<Signal<T>>);
     memo(move || match ctx {
         Some(s) => f(&s.read()),

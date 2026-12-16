@@ -20,6 +20,7 @@ dependencies = [
  "aio-rs-kit",
  "aio-rs-net",
  "aio-rs-testing",
+ "aio-rs-ui",
  "axum",
  "base64 0.23.1",
  "bytes",
@@ -252,6 +253,7 @@ dependencies = [
  "aio-rs-config",
  "aio-rs-core",
  "aio-rs-schema",
+ "aio-rs-ui",
  "base64 0.23.1",
  "js-sys",
  "serde",
@@ -343,6 +345,7 @@ dependencies = [
  "aio-rs-core",
  "aio-rs-hw",
  "aio-rs-kit",
+ "aio-rs-ui",
  "base64 0.23.1",
  "futures-util",
  "libc",
@@ -350,6 +353,24 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "aio-rs-ui"
+version = "0.7.2"
+dependencies = [
+ "aio-rs-air",
+ "aio-rs-config",
+ "aio-rs-core",
+ "aio-rs-hotpatch",
+ "base64 0.23.1",
+ "js-sys",
+ "serde",
+ "serde_json",
+ "tokio",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]

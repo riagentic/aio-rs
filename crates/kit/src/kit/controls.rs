@@ -5,7 +5,7 @@
 //! Escape back to its trigger, a tooltip closes on Escape).
 use super::form::{Opt, use_field};
 use super::{join, use_id};
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 use std::rc::Rc;
 
 /// Native radios sharing one `name` in a `role="group"`: the browser gives

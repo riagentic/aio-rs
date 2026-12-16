@@ -7,7 +7,7 @@
 //! ([`use_field_array`]). A field is named with [`field!`](crate::field):
 //! `form.bind(field!(name))` wires an input (its value, its edits, its
 //! blur), `form.reset_field(field!(name))` puts one back.
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::rc::Rc;

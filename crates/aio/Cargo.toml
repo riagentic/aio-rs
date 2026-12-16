@@ -15,6 +15,7 @@ name = "aio"
 
 [dependencies]
 aio-core = { workspace = true }
+aio-ui = { workspace = true }
 aio-kit = { workspace = true, optional = true }
 
 [features]
@@ -23,22 +24,22 @@ default = []
 unstable = ["aio-core/unstable"]
 outbound = ["aio-core/outbound"]
 peer = ["aio-core/peer"]
-server = ["aio-core/server", "aio-kit?/server", "aio-testing?/server"]
+server = ["aio-core/server", "aio-ui/server", "aio-kit?/server", "aio-testing?/server"]
 tls = ["aio-core/tls", "server"]
 oidc = ["aio-core/oidc", "server"]
 br = ["aio-core/br", "server"]
 net = ["aio-core/net", "tls", "oidc"]
-kit = ["aio-core/kit", "dep:aio-kit", "aio-testing?/kit"]
+kit = ["aio-core/kit", "aio-ui/kit", "dep:aio-kit", "aio-testing?/kit"]
 air = ["aio-core/air", "kit"]
 draw = ["aio-core/draw", "kit", "aio-kit/draw"]
-web = ["aio-core/web", "aio-kit?/web"]
+web = ["aio-core/web", "aio-ui/web", "aio-kit?/web"]
 compat = ["aio-core/compat"]
-dev = ["aio-core/dev", "aio-kit?/dev"]
+dev = ["aio-core/dev", "aio-ui/dev", "aio-kit?/dev"]
 secrets = ["aio-core/secrets"]
 usb = ["aio-core/usb", "aio-testing?/usb"]
 imbl = ["aio-core/imbl"]
 updates = ["aio-core/updates"]
-testing = ["aio-core/testing", "dep:aio-testing"]
+testing = ["aio-core/testing", "aio-ui/testing", "dep:aio-testing"]
 video = ["aio-core/video", "testing"]
 
 [dev-dependencies]

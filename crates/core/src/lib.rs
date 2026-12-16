@@ -111,6 +111,8 @@ pub mod cron;
 mod cx;
 mod derived;
 pub mod effect;
+#[cfg(feature = "kit")]
+mod eval;
 pub mod filter;
 pub mod fmt;
 pub mod head;
@@ -134,8 +136,6 @@ pub mod __kit_js;
 #[cfg(feature = "kit")]
 #[doc(hidden)]
 pub mod __kit_redux;
-#[cfg(feature = "kit")]
-mod live_value;
 #[doc(hidden)]
 pub mod shrink;
 mod status;
@@ -150,6 +150,26 @@ pub mod __kit {
     #[cfg(all(target_arch = "wasm32", feature = "web"))]
     pub async fn lazy_load(slot: u32) -> Result<(), String> {
         crate::web::lazy::load(slot).await
+    }
+    #[cfg(all(target_arch = "wasm32", feature = "web"))]
+    pub async fn fetch(
+        path: &str,
+        token: Option<&str>,
+        body: Option<&serde_json::Value>,
+    ) -> std::io::Result<(u16, serde_json::Value)> {
+        crate::web::fetch(path, token, body).await
+    }
+    #[cfg(all(target_arch = "wasm32", feature = "web"))]
+    pub fn notify_show() {
+        crate::tell::show_unless_set(crate::web::notify::show);
+    }
+    #[cfg(all(target_arch = "wasm32", feature = "web"))]
+    pub fn warn_orphans() {
+        crate::web::warn_orphans_now();
+    }
+    #[cfg(all(feature = "kit", not(target_arch = "wasm32")))]
+    pub fn compared<T>(now: &std::sync::Arc<T>, was: &std::sync::Arc<T>) -> Option<u64> {
+        crate::kind::compared(now, was)
     }
 }
 pub mod web;
@@ -404,8 +424,8 @@ pub mod prelude {
     #[cfg(not(target_arch = "wasm32"))]
     pub use crate::Store;
     pub use crate::{
-        Answer, By, Caller, Cell, CellData, Code, Cx, Door, Effect, Handle, Hidden, Mode, Rejected, Result, Uuid, act,
-        call, cell, data, ensure, methods, reject,
+        Answer, By, Caller, Cell, CellData, Code, Cx, Door, Effect, Handle, Hidden, Mode, Rejected, Result, Uuid, call,
+        cell, data, ensure, methods, reject,
     };
 }
 

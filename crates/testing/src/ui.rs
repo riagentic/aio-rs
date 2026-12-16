@@ -8,9 +8,9 @@
 // submit, scroll, observers) is the browser's own.
 use super::electron::{Answered, Asked, Page};
 use super::{PATIENCE, TRACES, dump, failing_on_purpose, patience, wire_refusals};
-pub use aio_core::ui::prelude::{Key, Modifiers, MouseButton};
-use aio_core::ui::{Component, View};
 use aio_core::{Cell, Door};
+pub use aio_ui::ui::prelude::{Key, Modifiers, MouseButton};
+use aio_ui::ui::{Component, View};
 use base64::Engine;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
@@ -297,7 +297,7 @@ async fn pump(
 /// act, and hit the screen from before it.
 fn quiet() {
     let end = Instant::now() + PATIENCE;
-    while aio_core::__testing::ui_telling() && Instant::now() < end {
+    while aio_ui::ui::telling() && Instant::now() < end {
         std::thread::yield_now();
     }
 }
@@ -784,8 +784,8 @@ impl TestUi {
         self.settle_now();
         // A commit made off the UI thread waits up to `ui::BACKGROUND` to be
         // shown: the screen catches up before the test goes on.
-        let end = Instant::now() + 2 * aio_core::ui::background();
-        while aio_core::__testing::ui_telling() && Instant::now() < end {
+        let end = Instant::now() + 2 * aio_ui::ui::background();
+        while aio_ui::ui::telling() && Instant::now() < end {
             self.pause(Duration::from_millis(5));
             self.settle_now();
         }
@@ -898,7 +898,7 @@ impl TestUi {
 
     /// Global `g`'s value, read in the app's root scope (`ui.read(&DIALOG)`).
     #[track_caller]
-    pub fn read<T: Clone + 'static>(&self, g: &'static aio_core::ui::Global<T>) -> T {
+    pub fn read<T: Clone + 'static>(&self, g: &'static aio_ui::ui::Global<T>) -> T {
         self.in_root(|| g.get_untracked())
     }
 
@@ -1385,7 +1385,7 @@ impl TestUi {
     /// `data-aio-audit="off"` (no audit reads it).
     #[track_caller]
     pub fn contrast(&self) -> Vec<String> {
-        aio_core::__testing::contrast(&self.must("contrast", json!({})))
+        aio_ui::ui::audit::contrast(&self.must("contrast", json!({})))
     }
 
     /// The page's HTML, without air's anchor comments: what the app mounted, then
@@ -1621,7 +1621,7 @@ impl TestUi {
         if spec.chars().count() < 2 || !spec.contains('+') {
             return (spec.into(), Modifiers::empty());
         }
-        let c = match aio_core::ui::chord::Chord::parse(spec) {
+        let c = match aio_ui::ui::chord::Chord::parse(spec) {
             Ok(c) => c,
             Err(e) => panic!("{e}"),
         };

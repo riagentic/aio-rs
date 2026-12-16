@@ -4,7 +4,7 @@
 //! the keys it wants; the page does Tab, so typing never waits on the app.
 //! Its sheet and script come with it: an app without one pays nothing.
 use super::join;
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 use std::hash::{Hash, Hasher};
 
 /// The sheet, put in with the component (no rule in the kit's [`super::CSS`]).

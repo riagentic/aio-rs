@@ -6,7 +6,8 @@ pub mod page;
 
 /// The core's view API, for the macros this crate exports (`lazy!`).
 #[doc(hidden)]
-pub use aio_core::ui;
+#[doc(hidden)]
+pub use aio_ui::ui::View;
 
 #[cfg(test)]
 mod tests {

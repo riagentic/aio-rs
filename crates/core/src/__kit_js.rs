@@ -6,10 +6,11 @@
 //! (its hello, `#[client]` rules, `visible`, patches, pings), on the
 //! window's own copy of the cell: the app's store, or its server's (a
 //! `client` app).
+use crate::eval::EvalExt;
 use crate::link::{Gate, Hooks, Msg, Sock};
 use crate::mux::{Frame, decode, encode};
-use crate::ui::prelude::*;
 use crate::{Cell, Handle, Source};
+use air::{eval, spawn};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::future::Future;

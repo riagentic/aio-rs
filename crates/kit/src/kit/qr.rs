@@ -8,7 +8,7 @@
 mod decode;
 
 use super::join;
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 pub use decode::decode_qr;
 
 /// Where a [`QrScanner`]'s camera is.

@@ -48,6 +48,7 @@ CRATES = [
     ("aio-rs-auth", "aio_auth"),
     ("aio-rs-net", "aio_net"),
     ("aio-rs-secrets", "aio_secrets"),
+    ("aio-rs-ui", "aio_ui"),
     ("aio-rs-kit", "aio_kit"),
     ("aio-rs-testing", "aio_testing"),
     ("aio-rs-config-macro", "aio_config_macro"),
@@ -63,12 +64,13 @@ CORE_FEATURES = ["kit", "web", "testing"]
 # the facade's own paths, as the app sees it.
 INLINE = {
     "aio_core": ("aio-rs-core", "aio_core"),
+    "aio_ui": ("aio-rs-ui", "aio_ui"),
     "aio_kit": ("aio-rs-kit", "aio_kit"),
     "aio_testing": ("aio-rs-testing", "aio_testing"),
 }
 # Workspace crates the facade re-exports: canonical paths in other crates'
 # APIs name the facade (`aio::...`) as apps write them.
-CANON = {"aio_core": "aio", "aio_kit": "aio", "aio_testing": "aio::testing"}
+CANON = {"aio_core": "aio", "aio_ui": "aio::ui", "aio_kit": "aio", "aio_testing": "aio::testing"}
 
 
 def doc_json(package, lib, hidden=False, features=None):
@@ -91,6 +93,12 @@ def path(p):
     pth = p["path"]
     if pth.startswith("aio_core::"):
         pth = "crate::" + pth[len("aio_core::"):]
+    elif pth.startswith("aio_ui::ui::"):
+        pth = "crate::ui::" + pth[len("aio_ui::ui::"):]
+    elif pth.startswith("aio_ui::route::"):
+        pth = "crate::route::" + pth[len("aio_ui::route::"):]
+    elif pth.startswith("aio_ui::web::"):
+        pth = "crate::web::" + pth[len("aio_ui::web::"):]
     return pth + args(p.get("args"))
 
 
@@ -422,11 +430,20 @@ class Api:
         s = self.paths[doc].get(str(v.get("id"))) if v.get("id") is not None else None
         if s:
             parts = list(s["path"])
-            if parts and parts[0] in CANON:
+            if parts and parts[0] == "aio_ui":
+                rest = parts[1:]
+                if rest and rest[0] in ("ui", "route", "web"):
+                    parts = ["aio"] + rest
+                else:
+                    parts = ["aio", "ui"] + rest
+            elif parts and parts[0] in CANON:
                 parts[0] = CANON[parts[0]]
             return "::".join(parts)
         src = v["source"]
         first, sep, rest = src.partition("::")
+        if first == "aio_ui":
+            tail = rest if rest.split("::", 1)[0] in ("ui", "route", "web") else "ui::" + rest
+            return "aio" + sep + tail
         return CANON.get(first, first) + sep + rest
 
     def impls(self, here, ids, doc=None):

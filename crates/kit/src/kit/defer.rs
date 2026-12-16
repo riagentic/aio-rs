@@ -7,7 +7,7 @@
 //! `loadingMinMs`): the content made once its data came.
 use super::Instant;
 use super::join;
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 use std::future::Future;
 use std::pin::Pin;
 use std::rc::Rc;
@@ -65,7 +65,7 @@ pub fn lazy_view(entry: fn() -> View) -> Load {
 macro_rules! lazy {
     ($view:expr) => {{
         #[inline(never)]
-        fn __aio_lazy() -> $aio_core::ui::View {
+        fn __aio_lazy() -> $crate::View {
             $view
         }
         $crate::kit::lazy_view(__aio_lazy)

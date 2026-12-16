@@ -1522,7 +1522,7 @@ mod tests {
     /// A `says` that reads the app's language re-words the errors shown when it changes.
     #[test]
     fn a_says_that_reads_the_language_rewords_the_errors_when_it_changes() {
-        use aio_core::ui::prelude::*;
+        use aio_ui::ui::prelude::*;
         let mut page = air::testing::TestPage::mount(|| {
             let lang = signal(|| "en");
             let de = Said::table(r#"{ "minLength": "Mindestens {limit} Zeichen" }"#).unwrap();

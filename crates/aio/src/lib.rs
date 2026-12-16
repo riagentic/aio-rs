@@ -2,6 +2,28 @@
 //! re-exported here unchanged so an app depends on `aio` alone.
 
 pub use aio_core::*;
+pub use aio_ui::{act, client, router, routes, use_css};
+#[cfg(feature = "kit")]
+pub mod ui {
+    pub use aio_core::ui::*;
+    pub use aio_ui::ui::*;
+}
+pub mod route {
+    #[allow(unused_imports)]
+    pub use aio_core::route::*;
+    #[allow(unused_imports)]
+    pub use aio_ui::route::*;
+}
+pub mod prelude {
+    pub use aio_core::prelude::*;
+    pub use aio_ui::act;
+}
+pub mod web {
+    #[allow(unused_imports)]
+    pub use aio_core::web::*;
+    #[allow(unused_imports)]
+    pub use aio_ui::web::*;
+}
 #[cfg(feature = "kit")]
 pub use aio_kit::kit;
 #[cfg(all(feature = "kit", not(target_arch = "wasm32")))]

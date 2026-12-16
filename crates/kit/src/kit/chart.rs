@@ -5,7 +5,7 @@
 //! numbers; a line of more points than its width has pixels is thinned to
 //! what those pixels show (each column's first, lowest, highest and last).
 use aio_core::fmt::short;
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 
 /// How a series is drawn.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

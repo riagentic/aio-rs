@@ -8,7 +8,8 @@
 //! dispatcher calls a method (`{"type": "add", "args": [1]}`), its pause
 //! stops the sending, its commit, revert and reset work. Where the page has
 //! no extension nothing is sent. A release build carries none of it.
-use crate::ui::prelude::*;
+use crate::eval::EvalExt;
+use air::{Global, View, component, effect, eval, on_cleanup, rsx, signal, spawn, untrack};
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -269,7 +270,7 @@ pub fn ReduxDevTools() -> View {
             if n != cells.get_untracked() {
                 cells.set(n);
             }
-            crate::ui::clock::sleep(std::time::Duration::from_millis(250)).await;
+            sleep(std::time::Duration::from_millis(250)).await;
         }
     });
     // Off: none mounted (each let go of the extension as it goes).
@@ -360,6 +361,14 @@ fn Instance(at: usize) -> View {
         }
     });
     rsx! {}
+}
+
+/// The views' clock wait (`ui::clock::sleep`): tokio natively, the page's timer in wasm.
+async fn sleep(d: std::time::Duration) {
+    #[cfg(target_arch = "wasm32")]
+    crate::web::sleep(u32::try_from(d.as_millis()).unwrap_or(u32::MAX)).await;
+    #[cfg(not(target_arch = "wasm32"))]
+    tokio::time::sleep(d).await;
 }
 
 #[cfg(test)]

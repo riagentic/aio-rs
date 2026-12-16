@@ -7,7 +7,7 @@
 //! in the drawing's coordinates. An app that draws none builds none of it.
 use super::Align;
 use super::island::{Island, WebIsland};
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

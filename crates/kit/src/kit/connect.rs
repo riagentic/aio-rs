@@ -7,7 +7,7 @@
 //! `forget{n}`.
 use super::{Alert, Button, Field, Input, Tone, Variant, join};
 use aio_core::connect::{Near, Server};
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 use std::path::PathBuf;
 
 /// How long the LAN is asked.

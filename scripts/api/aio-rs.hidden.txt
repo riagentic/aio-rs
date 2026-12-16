@@ -49,6 +49,7 @@ aio::Step::Wait
 aio::Typed::Calls: type
 aio::Typed::calls: fn calls<P: Door<Self>>(door: P) -> <Self as >::Calls
 aio::Visible::show: fn show(&self, s: &S, who: &Caller) -> S
+aio::__kit::compared: fn compared<T>(now: &std::sync::Arc<T>, was: &std::sync::Arc<T>) -> Option<u64>
 aio::__kit::sort_by: fn sort_by<T>(v: &mut Vec<T>, cmp: impl Fn(&T, &T) -> std::cmp::Ordering)
 aio::__kit_js::use_js_client: fn use_js_client(cells: impl IntoIterator<Item = JsCell>)
 aio::__kit_redux::Bridged.cell: &'static str
@@ -56,7 +57,7 @@ aio::__kit_redux::Bridged.dispatch: fn(&str, serde_json::Value) -> Result<(), St
 aio::__kit_redux::Bridged.jump: fn(Option<u64>, &serde_json::Value, bool) -> Result<(), String>
 aio::__kit_redux::Bridged.state: fn() -> serde_json::Value
 aio::__kit_redux::Bridged.steps: fn() -> Steps
-aio::__kit_redux::ReduxDevTools: fn ReduxDevTools() -> View
+aio::__kit_redux::ReduxDevTools: fn ReduxDevTools() -> air::View
 aio::__kit_redux::called: fn called(cell: &'static str, method: &str, args: serde_json::Value)
 aio::__kit_redux::jump: fn jump<T: crate::Cell>(s: &crate::Source<T>, seq: Option<u64>, state: &serde_json::Value, newest: bool) -> Result<(), String>
 aio::__kit_redux::redux_devtools: fn redux_devtools(on: bool)
@@ -83,7 +84,6 @@ aio::__testing::ask_by: fn ask_by<T: Cell>(h: &crate::Handle<T>, who: &crate::Ca
 aio::__testing::call_by: fn call_by<T: Cell>(h: &crate::Handle<T>, who: &crate::Caller, method: &str, args: serde_json::Value) -> crate::Result<serde_json::Value>
 aio::__testing::cell_shape: fn cell_shape<T: Cell>() -> (String, serde_json::Value)
 aio::__testing::cli_held_empty: fn cli_held_empty() -> bool
-aio::__testing::contrast: fn contrast(all: &serde_json::Value) -> Vec<String>
 aio::__testing::drop_held: fn drop_held<T: Cell>(h: &crate::Handle<T>)
 aio::__testing::electron_pinned: fn electron_pinned() -> std::path::PathBuf
 aio::__testing::fire_due: fn fire_due<T: Cell>(h: &crate::Handle<T>, now: i64)
@@ -110,7 +110,6 @@ aio::__testing::saved_source: fn saved_source<T: Cell>() -> Option<crate::Source
 aio::__testing::start_held: fn start_held<T: Cell>(h: &crate::Handle<T>) -> usize
 aio::__testing::store_clock: fn store_clock<T: Cell>(store: &mut crate::Store<T>, clock: std::sync::Arc<std::sync::atomic::AtomicI64>)
 aio::__testing::take_failed: fn take_failed<T: Cell>(h: &crate::Handle<T>) -> Vec<String>
-aio::__testing::ui_telling: fn ui_telling() -> bool
 aio::__testing::unseen: fn unseen(what: String)
 aio::__testing::unseen_start: fn unseen_start()
 aio::__testing::unseen_take_all: fn unseen_take_all() -> Vec<String>
@@ -577,7 +576,7 @@ aio::kit::RadioGroupPropsBuilder::name: fn name<__X: air::__rt::IntoOpt<String, 
 aio::kit::RadioGroupPropsBuilder::onchange: fn onchange<__X: air::__rt::IntoOpt<EventHandler<String>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
 aio::kit::RadioGroupPropsBuilder::options: fn options<__X: air::__rt::IntoValue<Vec<Opt>, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> RadioGroupPropsBuilder<air::__rt::Set>
 aio::kit::RadioGroupPropsBuilder::value: fn value<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
-aio::kit::ReduxDevTools: fn ReduxDevTools() -> View
+aio::kit::ReduxDevTools: fn ReduxDevTools() -> air::View
 aio::kit::RowPropsBuilder::__fn_align: fn __fn_align<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
 aio::kit::RowPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
 aio::kit::RowPropsBuilder::__fn_children: fn __fn_children<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
@@ -847,7 +846,7 @@ aio::kit::redux::Bridged.dispatch: fn(&str, serde_json::Value) -> Result<(), Str
 aio::kit::redux::Bridged.jump: fn(Option<u64>, &serde_json::Value, bool) -> Result<(), String>
 aio::kit::redux::Bridged.state: fn() -> serde_json::Value
 aio::kit::redux::Bridged.steps: fn() -> Steps
-aio::kit::redux::ReduxDevTools: fn ReduxDevTools() -> View
+aio::kit::redux::ReduxDevTools: fn ReduxDevTools() -> air::View
 aio::kit::redux::called: fn called(cell: &'static str, method: &str, args: serde_json::Value)
 aio::kit::redux::jump: fn jump<T: crate::Cell>(s: &crate::Source<T>, seq: Option<u64>, state: &serde_json::Value, newest: bool) -> Result<(), String>
 aio::kit::redux::redux_devtools: fn redux_devtools(on: bool)
@@ -958,6 +957,7 @@ aio::ui::Parts::read: fn read(&self, cell: &'static str)
 aio::ui::Parts::shown: fn shown(&self) -> std::sync::Arc<T>
 aio::ui::Parts::tell: fn tell(&mut self, now: std::sync::Arc<T>, urgent: bool) -> (Vec<Signal<u64>>, bool)
 aio::ui::Parts::wait: fn wait(&self) -> std::time::Duration
+aio::ui::audit::contrast: fn contrast(all: &serde_json::Value) -> Vec<String>
 aio::ui::audit::tripwires: fn tripwires(v: &serde_json::Value) -> Vec<String>
 aio::ui::audit::watch_page: fn watch_page()
 aio::ui::bump: fn bump(told: (Vec<Signal<u64>>, bool), version: &Global<u64>, tick: &Global<u64>)
@@ -985,7 +985,9 @@ aio::ui::follow: fn follow<T: Clone + PartialEq + 'static>(f: impl Fn() -> T + '
 aio::ui::follow_commits: fn follow_commits(nudge: std::sync::Arc<Nudge>, behind: fn() -> Option<std::time::Duration>, tell: fn())
 aio::ui::follow_sheets: fn follow_sheets(sheets: &'static [Sheet])
 aio::ui::hot_markup: fn hot_markup(params: &serde_json::Value) -> Result<(Vec<String>, Vec<air::hot::Markup>), String>
+aio::ui::look_none: fn look_none() -> bool
 aio::ui::sleep: async fn sleep(d: std::time::Duration)
+aio::ui::telling: fn telling() -> bool
 aio::ui::test_source: fn test_source<T: crate::Cell>() -> Option<crate::Source<T>>
 aio::ui::whole_read: fn whole_read(cell: &str, at: &'static std::panic::Location<'static>, heap: bool)
 aio::ui::window::Told::CloseRequested

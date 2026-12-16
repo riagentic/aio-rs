@@ -10,7 +10,8 @@ use serde_json::Value;
 /// Text a person can't read on its background, from what the page's
 /// `contrast` reader (`SURFACE_JS`) gave: each element whose colour over its
 /// backdrop is under WCAG AA (pure).
-pub(crate) fn contrast(all: &Value) -> Vec<String> {
+#[doc(hidden)]
+pub fn contrast(all: &Value) -> Vec<String> {
     let rgba = |v: &Value| -> Option<Rgba> {
         let c: Vec<f32> = v.as_array()?.iter().filter_map(|n| Some(n.as_f64()? as f32)).collect();
         Some([*c.first()?, *c.get(1)?, *c.get(2)?, *c.get(3)?])
@@ -164,7 +165,7 @@ pub fn watch_page() {
             let now: BTreeSet<String> = now.into_iter().collect();
             for f in now.difference(&shown) {
                 if SAID.lock().unwrap_or_else(|e| e.into_inner()).insert(f.clone()) {
-                    crate::warn!(cat: "ui", "{f}");
+                    aio_core::warn!(cat: "ui", "{f}");
                 }
             }
             if let Some(js) = overlay_js(&shown, &now) {

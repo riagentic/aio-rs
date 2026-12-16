@@ -5,7 +5,7 @@
 //! The physics is pure, for tests without a clock.
 use super::Instant;
 use Task;
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;

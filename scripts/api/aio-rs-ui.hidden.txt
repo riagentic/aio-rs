@@ -1,0 +1,220 @@
+aio_ui::__core::Cell::ASYNC: const &'static [(&'static str, crate::Mode)]
+aio_ui::__core::Cell::CLIENT: const &'static [&'static str]
+aio_ui::__core::Cell::COALESCED: const &'static [&'static str]
+aio_ui::__core::Cell::METHODS: const &'static [&'static str]
+aio_ui::__core::Cell::ON_AIO: const Option<&'static str>
+aio_ui::__core::Cell::ON_START: const Option<&'static str>
+aio_ui::__core::Cell::ON_STOP: const Option<&'static str>
+aio_ui::__core::Cell::READS: const &'static [(&'static str, Option<&'static [&'static str]>)]
+aio_ui::__core::Cell::REDACTED: const &'static [&'static str]
+aio_ui::__core::Cell::SCHEDULES: const &'static [Declared]
+aio_ui::__core::Cell::SIGNATURES: const &'static [&'static str]
+aio_ui::__core::Cell::SKIP_IF_RUNNING: const &'static [&'static str]
+aio_ui::__core::Cell::TTL: const &'static [&'static str]
+aio_ui::__core::Cell::UNPREDICTED: const &'static [&'static str]
+aio_ui::__core::Cell::UNTRAVELED: const &'static [&'static str]
+aio_ui::__core::Cell::USES_CX: const bool
+aio_ui::__core::Cell::allow: fn allow(&self, who: &Caller, method: &str, args: &Value) -> Result
+aio_ui::__core::Cell::apply: fn apply(&mut self, cx: &Cx, method: &str, args: Value) -> Result<Value>
+aio_ui::__core::Cell::async_mode: fn async_mode(method: &str) -> Option<crate::Mode>
+aio_ui::__core::Cell::blind: fn blind(method: &str) -> u64
+aio_ui::__core::Cell::check: fn check(&self) -> Result
+aio_ui::__core::Cell::redacts: fn redacts(method: &str) -> bool
+aio_ui::__core::CellData::AIO_CELLS: const &'static [compat::data::Slice]
+aio_ui::__core::CellData::COALESCE: const bool
+aio_ui::__core::CellData::DIAGNOSTICS: const bool
+aio_ui::__core::CellData::FIELDS: const &'static [Field]
+aio_ui::__core::CellData::ID: const &'static str
+aio_ui::__core::CellData::LOG_CHANGES: const bool
+aio_ui::__core::CellData::MIGRATES: const bool
+aio_ui::__core::CellData::PERSIST: const bool
+aio_ui::__core::CellData::PERSIST_INCLUDE: const &'static [&'static str]
+aio_ui::__core::CellData::REDACT: const bool
+aio_ui::__core::CellData::RETIRED: const &'static [&'static str]
+aio_ui::__core::CellData::RETIRED_METHODS: const &'static [&'static str]
+aio_ui::__core::CellData::SAVED: const bool
+aio_ui::__core::CellData::SCREENED: const bool
+aio_ui::__core::CellData::SERVER: const &'static [&'static str]
+aio_ui::__core::CellData::SHARED: const bool
+aio_ui::__core::CellData::TABLES: const &'static [(&'static str, &'static str, Option<&'static str>, Option<columns::Columns>)]
+aio_ui::__core::CellData::TRANSACTION: const Option<Transaction>
+aio_ui::__core::CellData::TRANSIENT: const &'static [&'static str]
+aio_ui::__core::CellData::VERSION: const u32
+aio_ui::__core::CellData::advance: fn advance(&mut self, method: &str) -> Result
+aio_ui::__core::CellData::changed_fields: fn changed_fields(&self, other: &Self) -> u64
+aio_ui::__core::CellData::conceal: fn conceal(&mut self)
+aio_ui::__core::CellData::machine_ends: fn machine_ends() -> Vec<String>
+aio_ui::__core::CellData::machine_errors: fn machine_errors(methods: &[&str]) -> Vec<String>
+aio_ui::__core::CellData::migrate: fn migrate(old: Value, from: u32) -> std::result::Result<Self, String>
+aio_ui::__core::CellData::project: fn project(&self, viewer: &Caller) -> Value
+aio_ui::__core::CellData::recovered: fn recovered(self, r: &Recovered) -> Self
+aio_ui::__core::CellData::restore: fn restore(self) -> Self
+aio_ui::__core::CellData::save: fn save(&self) -> Option<Self>
+aio_ui::__core::CellData::slice_json: fn slice_json(&self, field: &str) -> Option<serde_json::Result<Value>>
+aio_ui::__core::CellData::take_fields: fn take_fields(&mut self, from: &Self, mask: u64)
+aio_ui::__core::Door::__confirmed: fn __confirmed(&self, method: &str, args: Value) -> Result<(Value, Answer)>
+aio_ui::__core::Door::ask: fn ask(&self, method: &str, args: Value) -> Result<Answer>
+aio_ui::__core::Door::call: fn call(&self, method: &str, args: Value) -> Result<Value>
+aio_ui::__core::Door::own: fn own(&self, key: &str, res: Option<Box<dyn std::any::Any + Send>>)
+aio_ui::__core::Door::read: fn read<R>(&self, f: impl FnOnce(&T) -> R) -> R
+aio_ui::__core::Typed::Calls: type
+aio_ui::__core::Typed::calls: fn calls<P: Door<Self>>(door: P) -> <Self as >::Calls
+aio_ui::__core::head::Head.link: Vec<Tag>
+aio_ui::__core::head::Head.meta: Vec<Tag>
+aio_ui::__core::head::Head.title: Option<String>
+aio_ui::__core::head::Head::link: fn link(self, attrs: &[(&str, &str)]) -> Self
+aio_ui::__core::head::Head::meta: fn meta(self, attrs: &[(&str, &str)]) -> Self
+aio_ui::__core::head::Head::title: fn title(t: impl Into<String>) -> Self
+aio_ui::__core::head::HeadOf::head: fn head(&self) -> Head
+aio_ui::__core::head::Heads::merged: fn merged(&self) -> Merged
+aio_ui::__core::head::Heads::owner: fn owner(&mut self) -> u64
+aio_ui::__core::head::Heads::remove: fn remove(&mut self, id: u64)
+aio_ui::__core::head::Heads::set: fn set(&mut self, id: u64, head: Head) -> bool
+aio_ui::__core::head::Merged.tags: Vec<(&'static str, Tag)>
+aio_ui::__core::head::Merged.title: Option<String>
+aio_ui::__core::head::attr_name: fn attr_name(k: &str) -> bool
+aio_ui::__core::head::html: fn html(m: &Merged) -> String
+aio_ui::__core::head::use_head: fn use_head(head: impl HeadOf)
+aio_ui::__core::ui::BrowserTab.user: Option<String>
+aio_ui::__core::ui::BrowserTab::new: fn new(user: Option<String>) -> Self
+aio_ui::__core::ui::BrowserTab::source: fn source<T: crate::Cell>(&self) -> Option<crate::Source<T>>
+aio_ui::__core::ui::BrowserTab::with: fn with<T: crate::Cell>(self, s: crate::Source<T>) -> Self
+aio_ui::__core::ui::Seed::cell: fn cell<T: crate::Cell>(self, h: &crate::Handle<T>) -> Self
+aio_ui::__core::ui::Seed::new: fn new(viewer: &Viewer) -> Self
+aio_ui::__core::ui::look_none: fn look_none() -> bool
+aio_ui::__core::ui::paint: fn paint(app: fn() -> super::View, viewer: &crate::http::Viewer, seed: Seed) -> Result<crate::http::Paint, String>
+aio_ui::__core::ui::scheme: fn scheme() -> Scheme
+aio_ui::__core::ui::set_look: fn set_look(look: crate::config::Look)
+aio_ui::__core::ui::set_scheme: fn set_scheme(s: Scheme)
+aio_ui::route::fields_are_params: const fn fields_are_params(pattern: &str, fields: &[&str]) -> bool
+aio_ui::ui::Client::Cell: type: crate::Typed
+aio_ui::ui::Current::new: fn new(state: std::sync::Arc<T>, door: D) -> Self
+aio_ui::ui::Nudge::send: fn send(&self)
+aio_ui::ui::Nudge::take: fn take(&self) -> bool
+aio_ui::ui::Nudge::wait: fn wait(&self) -> impl std::future::Future<Output = ()> + '_
+aio_ui::ui::Part::new: fn new(f: F, parts: &'static Global<Parts<T>>, whole: &'static Global<u64>, cell: &'static str, at: &'static std::panic::Location<'static>) -> Self
+aio_ui::ui::Parts::behind: fn behind(&self, now: &std::sync::Arc<T>) -> bool
+aio_ui::ui::Parts::find: fn find<R: ?Sized>(&self, at: &R) -> (std::sync::Arc<T>, Option<Signal<u64>>)
+aio_ui::ui::Parts::live: fn live(&mut self)
+aio_ui::ui::Parts::new: fn new(shown: std::sync::Arc<T>) -> Self
+aio_ui::ui::Parts::read: fn read(&self, cell: &'static str)
+aio_ui::ui::Parts::shown: fn shown(&self) -> std::sync::Arc<T>
+aio_ui::ui::Parts::tell: fn tell(&mut self, now: std::sync::Arc<T>, urgent: bool) -> (Vec<Signal<u64>>, bool)
+aio_ui::ui::Parts::wait: fn wait(&self) -> std::time::Duration
+aio_ui::ui::audit::contrast: fn contrast(all: &serde_json::Value) -> Vec<String>
+aio_ui::ui::audit::tripwires: fn tripwires(v: &serde_json::Value) -> Vec<String>
+aio_ui::ui::audit::watch_page: fn watch_page()
+aio_ui::ui::bump: fn bump(told: (Vec<Signal<u64>>, bool), version: &Global<u64>, tick: &Global<u64>)
+aio_ui::ui::chord::Chord.alt: bool
+aio_ui::ui::chord::Chord.cmd: bool
+aio_ui::ui::chord::Chord.ctrl: bool
+aio_ui::ui::chord::Chord.exact: bool
+aio_ui::ui::chord::Chord.in_fields: bool
+aio_ui::ui::chord::Chord.key: String
+aio_ui::ui::chord::Chord.meta: bool
+aio_ui::ui::chord::Chord.repeats: bool
+aio_ui::ui::chord::Chord.shift: bool
+aio_ui::ui::chord::Chord.tapped: bool
+aio_ui::ui::chord::Chord::hit: fn hit(&self, key: &str, code: &str, mods: Modifiers) -> Option<Hit>
+aio_ui::ui::chord::Chord::in_fields: fn in_fields(self) -> Self
+aio_ui::ui::chord::Chord::loose: fn loose(self) -> Self
+aio_ui::ui::chord::Chord::parse: fn parse(spec: &str) -> Result<Self, String>
+aio_ui::ui::chord::Chord::repeating: fn repeating(self, repeats: bool) -> Self
+aio_ui::ui::chord::Chord::tapped: fn tapped(self) -> Self
+aio_ui::ui::chord::Hit::Free
+aio_ui::ui::chord::Hit::Set
+aio_ui::ui::chord::keycap_match: fn keycap_match(bind: &str, key: &str, code: &str, shift: bool, alt: bool) -> bool
+aio_ui::ui::chord::normalize_key: fn normalize_key(key: &str) -> String
+aio_ui::ui::follow: fn follow<T: Clone + PartialEq + 'static>(f: impl Fn() -> T + 'static) -> T
+aio_ui::ui::follow_commits: fn follow_commits(nudge: std::sync::Arc<Nudge>, behind: fn() -> Option<std::time::Duration>, tell: fn())
+aio_ui::ui::follow_sheets: fn follow_sheets(sheets: &'static [Sheet])
+aio_ui::ui::hot_markup: fn hot_markup(params: &serde_json::Value) -> Result<(Vec<String>, Vec<air::hot::Markup>), String>
+aio_ui::ui::sleep: async fn sleep(d: std::time::Duration)
+aio_ui::ui::telling: fn telling() -> bool
+aio_ui::ui::test_source: fn test_source<T: crate::Cell>() -> Option<crate::Source<T>>
+aio_ui::ui::whole_read: fn whole_read(cell: &str, at: &'static std::panic::Location<'static>, heap: bool)
+aio_ui::ui::window::Told::CloseRequested
+aio_ui::ui::window::Told::Dropped { paths: Vec<String>, x: f64, y: f64 }
+aio_ui::ui::window::Told::Hidden
+aio_ui::ui::window::Told::Menu(String)
+aio_ui::ui::window::Told::Shown
+aio_ui::ui::window::enter: fn enter(win: u64, route: String)
+aio_ui::ui::window::hear: fn hear() -> tokio::sync::mpsc::UnboundedReceiver<Told>
+aio_ui::ui::window::told: fn told(t: Told)
+aio_ui::ui::window::told_to: fn told_to(win: u64, t: Told)
+const aio_ui::__core::ui::SEED_ID: &str
+const aio_ui::ui::DEV: bool
+const aio_ui::ui::LIVE_SHEETS: bool
+const aio_ui::ui::audit::TRIPWIRES: &str
+enum aio_ui::ui::chord::Hit
+enum aio_ui::ui::window::Told
+impl Clone for BrowserTab
+impl Clone for Chord
+impl Clone for Head
+impl Clone for Heads
+impl Clone for Hit
+impl Clone for HostBack
+impl Clone for Merged
+impl Clone for Told
+impl Copy for Hit
+impl Debug for Chord
+impl Debug for Head
+impl Debug for Heads
+impl Debug for Hit
+impl Debug for Merged
+impl Debug for Told
+impl Default for BrowserTab
+impl Default for Chord
+impl Default for Head
+impl Default for Heads
+impl Default for Merged
+impl Default for Nudge
+impl Eq for Chord
+impl Eq for Hit
+impl HeadOf for Head
+impl PartialEq for Chord
+impl PartialEq for Head
+impl PartialEq for Hit
+impl PartialEq for Merged
+impl PartialEq for Told
+impl StructuralPartialEq for Chord
+impl StructuralPartialEq for Head
+impl StructuralPartialEq for Hit
+impl StructuralPartialEq for Merged
+impl StructuralPartialEq for Told
+impl TrivialClone for Hit
+macro aio_ui::__core::call!
+mod aio_ui::__core
+mod aio_ui::__core::head
+mod aio_ui::__core::ui
+mod aio_ui::ui::audit
+mod aio_ui::ui::chord
+struct aio_ui::__core::head::Head
+struct aio_ui::__core::head::Heads
+struct aio_ui::__core::head::Merged
+struct aio_ui::__core::ui::BrowserTab
+struct aio_ui::__core::ui::Seed
+struct aio_ui::route::HostBack
+struct aio_ui::ui::Nudge
+struct aio_ui::ui::Parts<T>
+struct aio_ui::ui::chord::Chord
+trait aio_ui::__core::Cell: CellData
+trait aio_ui::__core::CellData: Clone + Default + PartialEq + Serialize + DeserializeOwned + Send + Sync + 'static
+trait aio_ui::__core::Door<T: Cell>
+trait aio_ui::__core::Typed: Cell
+trait aio_ui::__core::head::HeadOf: 'static
+trait aio_ui::ui::Client
+type aio_ui::__core::Result<T, E> = std::result::Result<T, E>
+type aio_ui::__core::head::Tag = Vec<(String, String)>
+use aio_ui::__core::Answer = aio::answer::Answer
+use aio_ui::__core::Handle = aio::handle::Handle
+use aio_ui::__core::Source = aio::source::Source
+use aio_ui::__core::Status = aio::status::Status
+use aio_ui::__core::TimeAsk = aio::handle::TimeAsk
+use aio_ui::__core::Timeline = aio::handle::Timeline
+use aio_ui::__core::__theme_parts = aio_config_macro::theme_parts
+use aio_ui::__core::serde_json = serde_json
+use aio_ui::__core::ui::Scheme = aio_config::config::Scheme
+use aio_ui::__core::ui::View = air::dom::View
+use aio_ui::ui::parent_context = air::reactive::parent_context
+use aio_ui::ui::prelude::air = air

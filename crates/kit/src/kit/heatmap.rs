@@ -4,7 +4,7 @@
 //! the selection are the page's own elements over it: crisp, themed,
 //! selectable.
 use super::canvas::{Canvas, CanvasPointer, Draw, Pixels, PointerKind};
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 
 /// A heat map's colours from low to high. The built-in ones are
 /// perceptually uniform (an equal step in value looks an equal step) and

@@ -1,0 +1,16 @@
+//! aio-rs ui: the view API (`ui`), routing and page scripts, built on air and
+//! aio-rs core.
+
+/// The core this battery builds on, for macro expansions (hidden).
+#[doc(hidden)]
+pub mod __core {
+    pub use aio_core::{
+        __theme_parts, Answer, Cell, CellData, Door, Handle, Result, Source, Status, Typed, call, head, serde_json, ui,
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    pub use aio_core::{TimeAsk, Timeline};
+}
+
+pub mod route;
+pub mod ui;
+pub mod web;

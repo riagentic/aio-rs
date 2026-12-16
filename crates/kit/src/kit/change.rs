@@ -4,7 +4,7 @@
 //! it waits for a change (`use_on_change_now` runs once at the start too),
 //! and what `f` returns may be a cleanup, run before the next change and
 //! when the view goes (close the old camera, then open the new one).
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 

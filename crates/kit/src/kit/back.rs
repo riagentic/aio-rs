@@ -1,7 +1,7 @@
 //! The Android Back button in a view (aio's `onBackButton`): a handler per
 //! component, asked while it is mounted, the latest first. Inert where no
-//! Back button asks ([`aio_core::ui::back_pressed`]): the desktop, tests.
-use aio_core::ui::prelude::*;
+//! Back button asks ([`aio_ui::ui::back_pressed`]): the desktop, tests.
+use aio_ui::ui::prelude::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -23,12 +23,12 @@ pub fn use_back_button(mut f: impl FnMut() -> bool + 'static) {
             let stack = provide_root(Stack::default());
             let s = stack.clone();
             spawn_forever(async move {
-                let mut asks = aio_core::ui::back_presses();
+                let mut asks = aio_ui::ui::back_presses();
                 while let Some(ask) = asks.recv().await {
                     let hs: Vec<_> = s.0.borrow().iter().map(|(_, h)| *h).collect();
                     let calls: Vec<_> = hs.iter().map(|h| move || h.call(())).collect();
                     let refs: Vec<&dyn Fn() -> bool> = calls.iter().map(|c| c as &dyn Fn() -> bool).collect();
-                    _ = ask.send(aio_core::ui::back_taken(&refs));
+                    _ = ask.send(aio_ui::ui::back_taken(&refs));
                 }
             });
             stack

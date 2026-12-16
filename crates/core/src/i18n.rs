@@ -7,7 +7,7 @@ pub use aio_i18n::*;
 #[cfg(feature = "kit")]
 mod live {
     use super::Catalog;
-    use crate::ui::Global;
+    use air::Global;
     use std::fmt::Display;
 
     static CATALOG: Global<Option<&'static Catalog>> = Global::new(|| None);

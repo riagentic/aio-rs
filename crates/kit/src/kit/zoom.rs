@@ -6,7 +6,7 @@
 //! centre and `0` goes back to the start. The camera math is pure, for
 //! tests without a DOM.
 use super::join;
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 use std::rc::Rc;
 
 /// The camera: content point (0, 0) sits at (`x`, `y`) in the viewport,

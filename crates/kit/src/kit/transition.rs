@@ -4,7 +4,7 @@
 //! slides the rows that moved from where they were (FLIP). The list
 //! bookkeeping is pure, for tests without a clock.
 use super::join;
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;

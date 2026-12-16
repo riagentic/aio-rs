@@ -6,7 +6,7 @@
 //! inside it. With no host, or `disabled`, the content stays in place. A
 //! host with a `name` anywhere on the page takes the portals that name it
 //! as their `target` (aio's `Portal target`).
-use aio_core::ui::prelude::*;
+use aio_ui::ui::prelude::*;
 use std::cell::Cell;
 use std::rc::Rc;
 
