@@ -719,13 +719,13 @@ pub fn files(n: &New) -> Result<Vec<(String, String)>, String> {
     if !ui && n.tailwind {
         return Err(format!("--css tailwind: a window app's (--template app, todo or canvas), not a {template}'s"));
     }
-    let (aio, aio1, shell1) = (n.aio.source("aio", 0), n.aio.source("aio", 1), n.aio.source("aio-shell", 1));
+    let (aio, shell) = (n.aio.source("aio", 0), n.aio.source("aio-shell", 0));
     // The window in a browser: aio's page half and the `start` binding.
     let web = format!(
         r#"
 # The browser build (`ax dev --web`, `ax build --web`): aio in the page.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-aio = {{ package = "aio-rs", {aio}, features = ["web"] }}
+aio = {{ workspace = true, features = ["web"] }}
 wasm-bindgen = "0.2"
 {futures}"#,
         futures = match template {
@@ -757,6 +757,12 @@ members = [".", "app"]
 edition = "2024"
 publish = false
 
+# One place for the aio-rs pin: both crates, the app and the launcher take it
+# from here. `ax pin <version>` moves it.
+[workspace.dependencies]
+aio = {{ package = "aio-rs", {aio}{feats} }}
+aio-shell = {{ package = "aio-rs-shell", {shell}, default-features = false }}
+
 [package]
 name = "{name}"
 version = "0.1.0"
@@ -765,11 +771,11 @@ publish.workspace = true
 
 {from}
 [dependencies]
-aio = {{ package = "aio-rs", {aio}{feats} }}
+aio.workspace = true
 
 # `aio::testing` for the tests alone: the app's own builds leave it out.
 [dev-dependencies]
-aio = {{ package = "aio-rs", {aio}, features = ["testing"] }}
+aio = {{ workspace = true, features = ["testing"] }}
 {deps}
 [profile.release]
 lto = true
@@ -823,10 +829,10 @@ path = "src/main.rs"
 
 [dependencies]
 app = {{ package = "{name}", path = ".." }}
-aio = {{ package = "aio-rs", {aio1} }}
+aio.workspace = true
 # No updater until aio.toml has an `[updates] url`: then ax's builds turn
 # on aio-rs-shell's `updates` themselves.
-aio-shell = {{ package = "aio-rs-shell", {shell1}, default-features = false }}
+aio-shell.workspace = true
 "#
     );
     let mut build = vec![];
@@ -842,6 +848,11 @@ aio-shell = {{ package = "aio-rs-shell", {shell1}, default-features = false }}
     let build = match build.is_empty() {
         true => String::new(),
         false => format!("\n[build]\n{}\n", build.join("\n")),
+    };
+    let log = if template == "cli" {
+        "\n[log]\nterminal = false       # a tool draws its own screen: the boot report and logs go to the files (`ax logs`)\n"
+    } else {
+        ""
     };
     let toml = format!(
         r#"# aio.toml: the app's one config file, with the settings to look at first.
@@ -860,7 +871,7 @@ keep = "90d"            # how long the event log keeps every step
 
 [capabilities]
 network = [{network}]            # hosts aio may reach besides this machine: "api.example.org", "*.example.org", "lan", "*"
-{look}{server}{build}"#,
+{look}{server}{build}{log}"#,
         docs = n.aio.docs(),
         network = if template == "relay" { "\"api.example.org\"" } else { "" },
         shown = match template {
@@ -1189,10 +1200,13 @@ mod tests {
             let git = format!(r#"git = "https://github.com/riagentic/aio-rs", tag = "{tag}""#);
             assert!(get("Cargo.toml").contains(&format!(r#"aio = {{ package = "aio-rs", {git}"#)), "a release");
             assert!(
-                get("app/Cargo.toml").contains(&format!(
+                get("Cargo.toml").contains(&format!(
                     r#"aio-shell = {{ package = "aio-rs-shell", {git}, default-features = false }}"#
-                ))
+                )),
+                "the launcher's shell shares the workspace pin"
             );
+            assert!(get("app/Cargo.toml").contains("aio-shell.workspace = true"));
+            assert!(get("Cargo.toml").contains("aio = { package = \"aio-rs\", "), "one pin");
             assert!(
                 get("app/Cargo.toml").contains("name = \"my-tool\"\npath = \"src/main.rs\""),
                 "the binary is the app's name"
@@ -1321,8 +1335,9 @@ mod tests {
         // The web: the app's library binds itself in the page (ax build --web links it as a cdylib).
         let root = files(&New { aio: Aio::Path("../a".into()), ..New::of("x") }).unwrap()[0].1.clone();
         let web = "[target.'cfg(target_arch = \"wasm32\")'.dependencies]\n\
-                   aio = { package = \"aio-rs\", path = \"../a/aio\", features = [\"web\"] }\nwasm-bindgen = \"0.2\"\n";
+                   aio = { workspace = true, features = [\"web\"] }\nwasm-bindgen = \"0.2\"\n";
         assert!(root.contains(web) && !root.contains("crate-type"), "{root}");
+        assert!(root.contains("aio-shell = { package = \"aio-rs-shell\", path = \"../a/aio-shell\", default-features = false }"), "{root}");
         assert!(APP_LIB.contains("#[wasm_bindgen::prelude::wasm_bindgen(start)]") && APP_LIB.contains("launch(App)"));
         assert!(!get(&of("x", "cli"), "Cargo.toml").contains("wasm32"), "a tool has no page");
         assert!(!get(&of("x", "cli"), "Cargo.toml").contains("kit"), "a tool has no views");
