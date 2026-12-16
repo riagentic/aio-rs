@@ -538,7 +538,18 @@ mod tests {
         let all = plan(found, 0, None, SystemTime::now());
         assert_eq!(apply(&all).1, ["1.98.0/desktop-dev/incremental/notes-1x: a build is running in it"]);
         drop(held);
-        assert_eq!(apply(&all).0.len(), 1);
+        // A parallel test's forked child may briefly hold the inherited
+        // descriptor before exec closes it: retry until the lock is gone.
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        let done = loop {
+            let (done, failed) = apply(&all);
+            if !done.is_empty() || std::time::Instant::now() >= until {
+                assert!(failed.is_empty(), "{failed:?}");
+                break done;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert_eq!(done.len(), 1);
         assert!(
             !a.join("incremental/notes-1x").exists() && a.join(".cargo-lock").is_file(),
             "the profile's lock stays"

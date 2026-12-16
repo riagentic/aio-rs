@@ -429,9 +429,23 @@ mod tests {
     fn a_devtools_port_nothing_opened_is_not_said_open() {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let p = l.local_addr().unwrap().port();
+        // Keep the port reserved after the listener closes: an established
+        // connection stops another test binding it between the two checks.
+        let _client = std::net::TcpStream::connect(("127.0.0.1", p)).unwrap();
+        let _accepted = l.accept().unwrap();
         assert_eq!(cdp_said("notes", p), format!(" (DevTools protocol on 127.0.0.1:{p})"));
         drop(l);
-        assert!(cdp_said("notes", p).starts_with(" (it opened no DevTools protocol on 127.0.0.1:"));
+        // A parallel test's forked child may briefly hold the inherited
+        // listener before exec closes it: wait for it to go.
+        let until = Instant::now() + Duration::from_secs(5);
+        let said = loop {
+            let said = cdp_said("notes", p);
+            if said.starts_with(" (it opened no DevTools protocol on 127.0.0.1:") || Instant::now() >= until {
+                break said;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert!(said.starts_with(" (it opened no DevTools protocol on 127.0.0.1:"), "{said}");
     }
 
     #[test]

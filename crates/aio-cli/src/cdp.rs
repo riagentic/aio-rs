@@ -601,6 +601,10 @@ pub(crate) mod tests {
         // The app's DevTools port, listening.
         let listening = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let p = listening.local_addr().unwrap().port();
+        // Keep the port reserved after the listener closes: an established
+        // connection stops another test binding it before the check below.
+        let _client = std::net::TcpStream::connect(("127.0.0.1", p)).unwrap();
+        let _accepted = listening.accept().unwrap();
         assert_eq!(open(&plan.logs, Some(p)), Ok(Some(p)));
         assert_eq!(recorded(&plan), None, "a stopped app's port is no answer");
         assert_eq!(door("notes", &plan), None, "a stopped app has no door");
@@ -612,7 +616,15 @@ pub(crate) mod tests {
             assert_eq!(reach(None, recorded(&plan), door("notes", &plan)), Ok(Reach::Port(p)), "found with no flag");
             assert_eq!(reach(Some("9333"), recorded(&plan), None), Ok(Reach::Port(9333)), "the flag wins");
             drop(listening);
-            assert_eq!(recorded(&plan), None, "started since another way, no port open: the file is no answer");
+            // A parallel test's forked child may briefly hold the inherited
+            // listener before exec closes it: wait for it to go.
+            let until = std::time::Instant::now() + Duration::from_secs(5);
+            let mut left = recorded(&plan);
+            while left.is_some() && std::time::Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(5));
+                left = recorded(&plan);
+            }
+            assert_eq!(left, None, "started since another way, no port open: the file is no answer");
             assert_eq!(open(&plan.logs, None), Ok(None));
             assert_eq!(recorded(&plan), None, "a launch without --cdp forgets it");
             assert_eq!(
