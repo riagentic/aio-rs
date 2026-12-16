@@ -64,15 +64,24 @@ impl Seqs {
         seq
     }
 
-    /// The receiver's check of frame `seq` of `kind` (aio's `accept`).
+    /// The receiver's check of frame `seq` of `kind` (aio's `accept`). An old
+    /// frame doesn't move the expectation back: the next fresh one is still
+    /// next, not a gap.
     pub fn accept(&mut self, kind: u8, seq: u32) -> Seen {
         let seq = seq % MOD;
-        let want = self.0.insert(kind, (seq + 1) % MOD);
-        match want {
-            None => Seen::Next,
-            Some(w) if w == seq => Seen::Next,
-            Some(w) if (seq + MOD - w) % MOD < MOD / 2 => Seen::Gap((seq + MOD - w) % MOD),
-            Some(_) => Seen::Old,
+        let Some(&w) = self.0.get(&kind) else {
+            self.0.insert(kind, (seq + 1) % MOD);
+            return Seen::Next;
+        };
+        if w == seq {
+            self.0.insert(kind, (seq + 1) % MOD);
+            Seen::Next
+        } else if (seq + MOD - w) % MOD < MOD / 2 {
+            let gap = (seq + MOD - w) % MOD;
+            self.0.insert(kind, (seq + 1) % MOD);
+            Seen::Gap(gap)
+        } else {
+            Seen::Old
         }
     }
 }
@@ -241,6 +250,9 @@ mod tests {
         }
         assert_eq!(rx.accept(1, 5), Seen::Gap(2));
         assert_eq!(rx.accept(1, 4), Seen::Old);
+        assert_eq!(rx.accept(1, 2), Seen::Old);
+        assert_eq!(rx.accept(1, 6), Seen::Next, "an old frame doesn't rewind the expectation");
+        assert_eq!(rx.accept(1, 6), Seen::Old);
         let mut rx = Seqs::default();
         rx.accept(9, MOD - 1);
         assert_eq!(rx.accept(9, 0), Seen::Next, "a wrap is no gap");

@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- A side channel's `Seqs::accept` keeps its expectation on an old or duplicate
+  frame: a frame arriving out of order no longer rewinds the sequence, which
+  made the next fresh frame look like a gap.
 - `aio::i18n::date` reads an English region from a tag with an encoding suffix
   (`en_US.UTF-8`), not only an exact `en-US`, so it writes `3/9/2026` as
   English does.
