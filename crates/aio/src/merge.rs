@@ -307,7 +307,12 @@ pub fn merged(how: &Merge, base: &Value, local: &Value, remote: &Value) -> Optio
             // Inserted one by one: no sort of the keys (a collect sorts), less code in every app.
             let mut out = serde_json::Map::new();
             for k in b.keys().chain(l.keys()).chain(r.keys()) {
-                if let Some(v) = three(b.get(k), l.get(k), r.get(k)) {
+                let (was, mine, theirs) = (b.get(k), l.get(k), r.get(k));
+                // A base key either side took out is gone, even if the other changed it.
+                if was.is_some() && (mine.is_none() || theirs.is_none()) {
+                    continue;
+                }
+                if let Some(v) = three(was, mine, theirs) {
                     out.insert(k.clone(), v.clone());
                 }
             }
@@ -417,6 +422,15 @@ mod tests {
                 json!({ "a": 1, "b": 3, "c": 6, "d": 1, "f": 1 })
             ),
             Some(json!({ "a": 2, "b": 3, "c": 5, "e": 1, "f": 1 }))
+        );
+        // A key either side took out is gone, even where the other changed it.
+        assert_eq!(
+            m(Merge::Keys, json!({ "a": 1, "b": 1 }), json!({ "a": 2, "b": 1 }), json!({ "b": 1 })),
+            Some(json!({ "b": 1 }))
+        );
+        assert_eq!(
+            m(Merge::Keys, json!({ "a": 1, "b": 1 }), json!({ "a": 1 }), json!({ "a": 1, "b": 2 })),
+            Some(json!({ "a": 1 }))
         );
         assert_eq!(m(Merge::Keys, json!({}), json!([]), json!({})), None, "not a record");
         // Remove-wins on either side; edits of kept items show; both sides' additions.
