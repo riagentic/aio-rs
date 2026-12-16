@@ -128,14 +128,27 @@ When lost:
 
 | Crate (used as) | Depends on | What it holds |
 |---|---|---|
-| `aio-rs` (`aio`) | the macros, the config | cells, the store, the log, effects, schedules, doors, sync and its server, auth, the kit, `aio::cli`, `aio::testing` |
+| `aio-rs` (`aio`) | the core and battery crates | the facade: everything an app calls, re-exported unchanged |
+| `aio-rs-core` (`aio_core`) | the macros, the config, the batteries below | cells, the store, the log, effects, schedules, doors and the server/runtime glue |
+| `aio-rs-ui` (`aio_ui`) | `aio-rs-core` | the view API, routing and page scripts |
+| `aio-rs-kit` (`aio_kit`) | `aio-rs-core`, `aio-rs-ui`, air | the view kit and page shell |
+| `aio-rs-testing` (`aio_testing`) | `aio-rs-core`, `aio-rs-kit`, `aio-rs-ui` | the test harnesses (`aio::testing`) |
+| `aio-rs-i18n` | none of the runtime | translations, plurals, numbers and dates |
+| `aio-rs-cpace` | none of the runtime | CPace, Elligator2 and the PIN/PAKE pairing state machine |
+| `aio-rs-auth` | `aio-rs-config` | accounts, password, TOTP, OIDC verification and login budgets |
+| `aio-rs-schema` | none of the runtime | the JSON Schema pattern engine and Unicode tables |
+| `aio-rs-json` | none of the runtime | JSON state helpers: filters, patches, merges, hashes |
+| `aio-rs-hw` | none of the runtime | USB device access |
+| `aio-rs-net` | `aio-rs-config` | HTTP gate and answers, side channels, security headers, local TLS and discovery |
+| `aio-rs-secrets` | none of the runtime | OS and web secret stores |
 | `aio-rs-macros` | none of the others | `#[cell]`, `#[methods]`, `#[data]` |
 | `aio-rs-config`, `aio-rs-config-macro` | none of the others | `aio.toml`'s types and checks; `aio::config!()` |
 | `aio-rs-shell` (`aio_shell`) | `aio-rs` | the process around the app: `start`, `run` (the window), `serve`, Android, updates, the runtime |
 | `aio-rs-cli` (`ax`) | `aio-rs`, `aio-rs-shell` | makes, runs, inspects and ships apps |
 
 The core never depends on the shell: a test, a CLI tool or a server uses
-`aio` alone. Inside `aio-rs` each capability is a Cargo feature (`kit`,
+`aio` alone. Battery crates are re-exported through `aio` so apps keep the
+same paths. Inside `aio` each capability is a Cargo feature (`kit`,
 `server`, `tls`, `oidc`, `outbound`, `web`, `compat`, ...), so an app
 compiles only what it uses ([project](project.md#cargo-features)). Every
 dependency in the graph is listed with its reason in `deps.toml`, and CI
