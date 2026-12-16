@@ -17,7 +17,7 @@ pub struct Ran {
     pub status: ExitStatus,
     pub stdout: String,
     pub said: String,
-    /// Stopped: a newer save made it stale ([`stale`]).
+    /// Stopped: a newer save made it stale ([`Stop::stale`]).
     pub stopped: bool,
 }
 
@@ -270,7 +270,7 @@ unsafe extern "system" {
 }
 
 /// The handlers, once: Unix, SIGINT, SIGTERM, SIGHUP to [`forward`];
-/// Windows, the console's events to [`console_ctrl`].
+/// Windows, the console's events to `console_ctrl`.
 fn install() {
     static HANDLER: std::sync::Once = std::sync::Once::new();
     HANDLER.call_once(|| {

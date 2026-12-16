@@ -5,7 +5,7 @@
 //! the same version and say done): `--build` builds first, `--apk <file>`
 //! installs a named one regardless. The device: `--device`, else adb's own
 //! `ANDROID_SERIAL`, else the one attached. `ax dev --android` and `ax test
-//! --android` boot an emulator when none is attached ([`ensure_device`]).
+//! --android` boot an emulator when none is attached (`ensure_device`).
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant, SystemTime};

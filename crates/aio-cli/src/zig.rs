@@ -77,7 +77,7 @@ pub fn cc_args(args: &[OsString]) -> Vec<OsString> {
 }
 
 /// `ax __zig <zig> <stubs> <target> args…`: zig's `cc` for that target,
-/// the stubs' frameworks and libraries found (what the scripts [`env`]
+/// the stubs' frameworks and libraries found (what the scripts [`env()`]
 /// writes run). `None`: ax isn't that.
 pub fn hook() -> Option<ExitCode> {
     let mut args = std::env::args_os().skip(1);

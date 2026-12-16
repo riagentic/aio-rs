@@ -17,7 +17,7 @@
 //! files to the tag's GitHub release ([`workflow`]).
 //!
 //! `ax release --aio [--windows] [--target t] [--dir d] [--url u]` makes aio-rs itself
-//! prebuilt ([`aio`]): an archive per platform, `SHA256SUMS`, and
+//! prebuilt ([`aio()`]): an archive per platform, `SHA256SUMS`, and
 //! `install.sh` / `install.ps1` with each archive's SHA-256 pinned, which
 //! check it before anything runs and fall back to a source build by name.
 //!

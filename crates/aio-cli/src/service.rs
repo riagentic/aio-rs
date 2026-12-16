@@ -1,5 +1,5 @@
 //! A server's supervisor files, beside its CLI bundle: one that runs it as
-//! the user who installs it ([`file`]: a systemd user unit, a launchd agent,
+//! the user who installs it ([`file()`]: a systemd user unit, a launchd agent,
 //! a Task Scheduler script) and one that runs it as a system service
 //! ([`system`]: a systemd system unit, a launchd daemon, a Windows service),
 //! started at boot with no one logged in, as an account of its own.

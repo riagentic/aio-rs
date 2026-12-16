@@ -65,7 +65,7 @@ pub fn prebuilt(os: &str) -> &'static str {
 pub enum Apk {
     /// The app.
     App,
-    /// A dev copy beside the app (`<application id>.dev`, "<name> (dev)"):
+    /// A dev copy beside the app (`<application id>.dev`, "`<name>` (dev)"):
     /// `ax dev --android --native`, the app's library in it.
     Dev,
     /// The dev page (`ax dev --android`): beside the app as [`Apk::Dev`],
