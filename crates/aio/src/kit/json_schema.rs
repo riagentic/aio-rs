@@ -744,10 +744,15 @@ fn rest(d: &Doc, c: &Check, m: &Map<String, Value>, out: &mut Map<String, Value>
     for r in c.required.iter().filter(|r| !c.props.iter().any(|(n, _)| n == r) && !m.contains_key(*r)) {
         bad.push((None, (said(c, "required", broke("required", r, format!("{r}: Required"))), 1)));
     }
-    for (k, v) in m.iter().filter(|(k, _)| !c.props.iter().any(|(n, _)| n == k)) {
-        if let Some(e) = c.keys.as_ref().and_then(|kc| read(d, kc, Value::String(k.clone())).err()) {
-            bad.push((None, e));
+    // `propertyNames` checks every key in the instance, declared fields included.
+    if let Some(kc) = c.keys.as_ref() {
+        for k in m.keys() {
+            if let Some(e) = read(d, kc, Value::String(k.clone())).err() {
+                bad.push((None, e));
+            }
         }
+    }
+    for (k, v) in m.iter().filter(|(k, _)| !c.props.iter().any(|(n, _)| n == k)) {
         match &c.extra {
             None => _ = out.insert(k.clone(), v.clone()),
             Some(None) => {}
@@ -1266,6 +1271,28 @@ mod tests {
         let by_ref = fields(r##"{"$ref":"#/$defs/f","$defs":{"f":{"properties":{"a":{"type":"integer"}}}}}"##).unwrap();
         assert_eq!(by_ref.parse(&json!({ "a": "x" })).unwrap_err(), vec![("a", "A number".to_string())]);
         assert!(e(r#"{"properties":{"a":{}},"anyOf":[{"required":["a"]}]}"#).contains("one object"));
+    }
+
+    #[test]
+    fn a_property_name_rule_checks_declared_fields_too() {
+        let f = fields(
+            r#"{"type":"object","properties":{"a":{"type":"string"},"b":{"type":"string"}},"propertyNames":{"pattern":"^[a-z]$"}}"#,
+        )
+        .unwrap();
+        assert_eq!(f.parse(&json!({"a":"x","b":"y"})), Ok(json!({"a":"x","b":"y"})));
+        assert_eq!(
+            f.parse(&json!({"a":"x","B":"y"})).unwrap_err(),
+            vec![("", "Not in the expected form".to_string())],
+            "an additional key"
+        );
+        let declared =
+            fields(r#"{"type":"object","properties":{"a":{"type":"string"}},"propertyNames":{"pattern":"^b$"}}"#)
+                .unwrap();
+        assert_eq!(
+            declared.parse(&json!({"a":"x"})).unwrap_err(),
+            vec![("", "Not in the expected form".to_string())],
+            "a declared key is a property name too"
+        );
     }
 
     #[test]

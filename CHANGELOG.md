@@ -38,6 +38,8 @@ version may break things.
 
 ### Fixed
 
+- JSON Schema `propertyNames` checks every key of the object, declared
+  properties included, instead of only the additional ones.
 - The shared Electron runtime's directory name is parsed from the right
   (`<version>-<os>-<arch>`), so a prerelease version such as
   `45.0.0-beta.1-linux-x64` is recognized by `ax prune`, app records and
