@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- A `no-store` response drops even a handler's own `ETag`, as its
+  validator contract says, instead of leaving a stale tag on an uncached
+  answer.
 - `aio::auth::password::verify` requires the stored hash to be a full
   32-byte PBKDF2-SHA-256 output: a truncated hash could match a password
   whose derived hash shared its prefix.

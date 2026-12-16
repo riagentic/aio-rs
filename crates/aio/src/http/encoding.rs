@@ -237,7 +237,10 @@ pub fn encode(method: &str, req: &axum::http::HeaderMap, reply: Reply, compress_
     let mut r = if squeeze { reply.header("vary", &vary) } else { reply };
     let get = method == "GET" || method == "HEAD";
     let inm = req.get("if-none-match").and_then(|v| v.to_str().ok());
-    if !no_store {
+    if no_store {
+        // A `no-store` answer carries no validator, not even a handler's.
+        r.headers.retain(|(k, _)| !k.eq_ignore_ascii_case("etag"));
+    } else {
         r = r.header("etag", &etag);
         if get && etag_matches(inm, &etag) {
             r.headers.retain(|(k, _)| k != "content-length" && k != "content-encoding");
@@ -394,6 +397,8 @@ mod tests {
         let h = req(&[("accept-encoding", "gzip")]);
         let out = encode("GET", &h, js(&big()).header("cache-control", "no-store"), true);
         assert_eq!((get(&out, "etag"), get(&out, "content-encoding")), (None, Some("gzip")));
+        let tagged = encode("GET", &h, js(&big()).header("cache-control", "no-store").header("etag", "\"x\""), true);
+        assert_eq!(get(&tagged, "etag"), None, "no-store drops even a handler's ETag");
         let out = encode("GET", &h, js(&big()), false);
         assert_eq!(get(&out, "content-encoding"), None);
         assert!(get(&out, "etag").is_some());
