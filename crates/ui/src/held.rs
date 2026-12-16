@@ -90,7 +90,7 @@ fn spawn(f: impl Future<Output = ()> + Send + 'static) {
     #[cfg(not(target_arch = "wasm32"))]
     match tokio::runtime::Handle::try_current() {
         Ok(rt) => drop(rt.spawn(f)),
-        Err(_) => drop(crate::rt().spawn(f)),
+        Err(_) => drop(aio_core::rt().spawn(f)),
     }
 }
 
@@ -116,7 +116,7 @@ impl Future for OneThread {
 async fn within(d: Duration, f: impl Future<Output = ()>) -> bool {
     #[cfg(target_arch = "wasm32")]
     {
-        let late = OneThread(Box::pin(crate::web::sleep(u32::try_from(d.as_millis()).unwrap_or(u32::MAX))));
+        let late = OneThread(Box::pin(aio_core::web::sleep(u32::try_from(d.as_millis()).unwrap_or(u32::MAX))));
         futures_util::pin_mut!(f, late);
         matches!(futures_util::future::select(f, late).await, futures_util::future::Either::Left(_))
     }
@@ -183,7 +183,7 @@ async fn opening<K: Clone + Eq + Hash + Debug, T>(pool: Arc<Pool<K, T>>, key: K,
         |p: &Pool<K, T>| p.slots.lock().unwrap_or_else(|e| e.into_inner()).live.get(&key).is_some_and(|s| s.id == id);
     if !before.is_empty() {
         if !within(SETTLE, join_all(before).map(drop)).await {
-            crate::warn!(
+            aio_core::warn!(
                 cat: "ui",
                 "held {key:?}: the close before it has not finished after {SETTLE:?}; opening anyway \
                  (an open or close that never ends holds the device)"

@@ -2,7 +2,7 @@
 //! for `key` held while the component lives, the old one let go (and its
 //! close waited for) when the key changes.
 use Task;
-use aio_core::held::{Held, Hold, State};
+use aio_ui::held::{Held, Hold, State};
 use aio_ui::ui::prelude::*;
 use std::cell::RefCell;
 use std::fmt::Debug;

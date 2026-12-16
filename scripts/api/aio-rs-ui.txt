@@ -1,3 +1,16 @@
+aio_ui::held::Held(_)
+aio_ui::held::Held::hold: fn hold(&self, key: K, after: Option<Settled>) -> Hold<K, T>
+aio_ui::held::Held::is_empty: fn is_empty(&self) -> bool
+aio_ui::held::Held::len: fn len(&self) -> usize
+aio_ui::held::Held::new: fn new<O, E, C>(open: impl Fn(K) -> O + Send + Sync + 'static, close: impl Fn(Arc<T>, K) -> C + Send + Sync + 'static) -> Self where O: Future<Output = Result<T, E>> + Send + 'static, E: Display, C: Future<Output = ()> + Send + 'static
+aio_ui::held::Hold::key: fn key(&self) -> &K
+aio_ui::held::Hold::release: fn release(self) -> Settled
+aio_ui::held::Hold::state: fn state(&self) -> State<T>
+aio_ui::held::Hold::watch: fn watch(&self) -> watch::Receiver<State<T>>
+aio_ui::held::State::Failed(String)
+aio_ui::held::State::Open(std::sync::Arc<T>)
+aio_ui::held::State::Opening
+aio_ui::held::State::value: fn value(&self) -> Option<&Arc<T>>
 aio_ui::route::Backs::add: fn add(&mut self, f: impl FnMut() -> bool + 'static) -> u64
 aio_ui::route::Backs::press: fn press(&self) -> bool
 aio_ui::route::Backs::remove: fn remove(&mut self, id: u64)
@@ -147,9 +160,11 @@ aio_ui::ui::window::set_size: fn set_size(width: u32, height: u32)
 aio_ui::ui::window::set_zoom: fn set_zoom(percent: u32)
 aio_ui::ui::window::show: fn show()
 aio_ui::ui::window::show_logs: async fn show_logs() -> io::Result<()>
+const aio_ui::held::SETTLE: std::time::Duration
 const aio_ui::route::HISTORY_MAX: usize
 const aio_ui::ui::BACKGROUND: std::time::Duration
 const aio_ui::ui::SURFACE_JS: &str
+enum aio_ui::held::State<T>
 enum aio_ui::ui::EvalError
 enum aio_ui::ui::prelude::EvalError
 impl Clone for Backs
@@ -194,13 +209,17 @@ impl StructuralPartialEq for Nest
 impl StructuralPartialEq for NewWindow
 impl StructuralPartialEq for Pick
 impl StructuralPartialEq for Save
+impl<K, T> Clone for Held<K, T>
+impl<K: Clone + Eq + Hash + Send + Sync + 'static, T: Send + Sync + 'static> Drop for Hold<K, T>
 impl<T, D: Clone> Clone for Current<T, D>
 impl<T, D> Deref for Current<T, D>
 impl<T, R: ?Sized, F: Clone> Clone for Part<T, R, F>
 impl<T, R: ?Sized, F: Copy> Copy for Part<T, R, F>
+impl<T: $crate::fmt::Debug> Debug for State<T>
 impl<T: crate::Cell, D: crate::Door<T>> Door<T> for Current<T, D>
 impl<T: crate::CellData, R: ?Sized + std::fmt::Debug, F: Fn(&T) -> &R> Debug for Part<T, R, F>
 impl<T: crate::CellData, R: ?Sized + std::fmt::Display, F: Fn(&T) -> &R> Display for Part<T, R, F>
+impl<T> Clone for State<T>
 macro aio_ui::act!
 macro aio_ui::client!
 macro aio_ui::router!
@@ -209,6 +228,7 @@ macro aio_ui::ui::prelude::act!
 macro aio_ui::ui::prelude::use_css!
 macro aio_ui::use_css!
 mod aio_ui
+mod aio_ui::held
 mod aio_ui::route
 mod aio_ui::ui
 mod aio_ui::ui::clock
@@ -216,6 +236,8 @@ mod aio_ui::ui::events
 mod aio_ui::ui::prelude
 mod aio_ui::ui::window
 mod aio_ui::web
+struct aio_ui::held::Held<K, T>
+struct aio_ui::held::Hold<K: Clone + Eq + Hash + Send + Sync + 'static, T: Send + Sync + 'static>
 struct aio_ui::route::Backs
 struct aio_ui::route::History
 struct aio_ui::route::Loc
@@ -230,6 +252,7 @@ struct aio_ui::ui::window::Pick
 struct aio_ui::ui::window::Save
 trait aio_ui::ui::EvalExt
 trait aio_ui::ui::prelude::EvalExt
+type aio_ui::held::Settled = futures_util::future::Shared<futures_util::future::BoxFuture<'static, ()>>
 type aio_ui::route::Params = std::collections::BTreeMap<String, String>
 type aio_ui::ui::BackAsk = tokio::sync::oneshot::Sender<bool>
 type aio_ui::ui::Sheet = (&'static str, &'static str)

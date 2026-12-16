@@ -392,6 +392,7 @@ dependencies = [
  "aio-rs-core",
  "aio-rs-hotpatch",
  "base64 0.23.1",
+ "futures-util",
  "js-sys",
  "serde",
  "serde_json",

@@ -2,6 +2,8 @@
 //! re-exported here unchanged so an app depends on `aio` alone.
 
 pub use aio_core::*;
+#[cfg(any(not(target_arch = "wasm32"), feature = "web", feature = "kit"))]
+pub use aio_ui::held;
 pub use aio_ui::{act, client, router, routes, use_css};
 #[cfg(feature = "kit")]
 pub mod ui {

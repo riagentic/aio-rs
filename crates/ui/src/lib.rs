@@ -11,6 +11,8 @@ pub mod __core {
     pub use aio_core::{TimeAsk, Timeline};
 }
 
+#[cfg(any(not(target_arch = "wasm32"), feature = "web", feature = "kit"))]
+pub mod held;
 pub mod route;
 pub mod ui;
 pub mod web;

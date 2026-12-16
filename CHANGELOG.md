@@ -30,7 +30,7 @@ version may break things.
   core-only API snapshot holds the boundary and `docs/basics/versioning.md`
   states the policy.
 - `aio-rs` is the facade over `aio-rs-core` (cells, store, log, door),
-  `aio-rs-ui` (the view API, routing, the pure route helpers and page scripts),
+  `aio-rs-ui` (the view API, routing, the pure route helpers, held resources and page scripts),
   `aio-rs-kit` (the view kit and page shell), `aio-rs-testing` (the test harnesses) and
   battery crates: `aio-rs-i18n`, `aio-rs-cpace`, `aio-rs-auth`,
   `aio-rs-schema`, `aio-rs-json`, `aio-rs-hw`, `aio-rs-net`,

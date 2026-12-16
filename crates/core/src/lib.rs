@@ -100,8 +100,6 @@ pub use big::Big;
 pub mod colors;
 pub mod columns;
 pub mod compat;
-#[cfg(any(not(target_arch = "wasm32"), feature = "web", feature = "kit"))]
-pub mod held;
 mod hidden;
 #[cfg(any(server, feature = "kit", all(feature = "web", target_arch = "wasm32")))]
 mod mux;
