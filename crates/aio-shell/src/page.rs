@@ -270,15 +270,15 @@ mod tests {
             ("hide", "w.hide()"),
             ("fullscreen' || l === 'windowed", "w.setFullScreen(l === 'fullscreen')"),
         ] {
-            assert!(js.contains(&format!("if (l === '{line}') {does}")), "{line}");
+            assert!(js.contains(&format!("if (l === '{line}') return {does}")), "{line}");
         }
-        assert!(js.contains("if (l === 'focus' || l === 'show') forward()"));
-        assert!(js.contains("if (l === 'center') setBounds({ center: true })"));
-        assert!(js.contains("if (m.t === 'bounds') setBounds(m)") && js.contains("if (l === 'quit') leave()"));
-        assert!(js.contains("if (l === 'cover' || l === 'uncover') cover(l === 'cover')"));
-        assert!(js.contains("app.on('activate', forward)"));
+        assert!(js.contains("if (l === 'focus' || l === 'show') return forward(W)"));
+        assert!(js.contains("if (l === 'center') return setBounds(W, { center: true })"));
+        assert!(js.contains("if (m.t === 'bounds') return setBounds(W, m)") && js.contains("if (l === 'quit') return leave()"));
+        assert!(js.contains("if (l === 'cover' || l === 'uncover') return cover(l === 'cover')"));
+        assert!(js.contains("app.on('activate', () => forward(main))"));
         assert!(js.contains(
-            "ipcMain.on('aio:close', (e) => { if (w && !w.isDestroyed() && e.sender === w.webContents) w.close() })"
+            "ipcMain.on('aio:close', (e) => {\n    const W = winOf(e)\n    if (W && W.w && !W.w.isDestroyed()) W.w.close()\n  })"
         ));
         let pre = include_str!("preload.js");
         assert!(
@@ -349,7 +349,7 @@ mod tests {
         let js = include_str!("main.js");
         assert!(js.contains("showSaveDialog") && js.contains("'showOverwriteConfirmation'"));
         // Asked before the window is open: the app's own dialog, never an error.
-        assert!(js.contains("showSaveDialog(...owner(), o)") && js.contains("showOpenDialog(...owner(), o)"));
+        assert!(js.contains("showSaveDialog(...owner(W), o)") && js.contains("showOpenDialog(...owner(W), o)"));
     }
 
     #[test]

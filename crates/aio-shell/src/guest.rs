@@ -512,7 +512,7 @@ mod tests {
         let body = &js[at..at + 900];
         assert!(body.contains("ses === session.defaultSession") && body.contains("is the app's own session"), "{body}");
         assert!(body.contains("clearStorageData(), ses.clearCache(), ses.clearAuthCache()"));
-        assert!(js.contains("if (m.t === 'clear-partition') clearPartition(m)"));
+        assert!(js.contains("if (m.t === 'clear-partition') return clearPartition(m)"));
     }
 
     #[test]

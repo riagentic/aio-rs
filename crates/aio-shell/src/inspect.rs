@@ -341,10 +341,13 @@ mod tests {
         assert_eq!(r.leave(b).as_deref(), Some(r#"{"t":"cdp-end"}"#));
         // Electron's side: run by its own debugger, let go at the end.
         let js = include_str!("main.js");
-        assert!(js.contains("if (m.t === 'cdp') devtools(m)") && js.contains("if (m.t === 'cdp-end') undevtools()"));
+        assert!(
+            js.contains("if (m.t === 'cdp') return devtools(m, W)")
+                && js.contains("if (m.t === 'cdp-end') return undevtools(W)")
+        );
         assert!(
             js.contains("dbg.sendCommand(m.method, m.params)")
-                && js.contains("tell({ t: 'cdp-event', method, params })")
+                && js.contains("tell({ t: 'cdp-event', win: W.id, method, params })")
         );
     }
 

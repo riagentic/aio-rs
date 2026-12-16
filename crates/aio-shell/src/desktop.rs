@@ -541,7 +541,7 @@ mod tests {
         // One the app set before the tray was made is the tray's first.
         let js = include_str!("main.js");
         assert!(
-            js.contains("if (m.t === 'tooltip') tooltip(m.text)")
+            js.contains("if (m.t === 'tooltip') return tooltip(m.text)")
                 && js.contains("tray.setToolTip(tip ?? TRAY.tooltip)")
         );
         assert_eq!(tray_json(None, "P"), "null");
