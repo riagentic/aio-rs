@@ -15,6 +15,16 @@ const OPENED: &str = "open http://127.0.0.1:7420/ in a browser (not opened (AIOR
 /// The app this binary is, run again ([`TEST`] with `LINKS_ROLE` set):
 /// each link it hears goes on a line of `LINKS_OUT`.
 fn app(role: &str) {
+    // The test binary's pre-main scrub removes ambient AIORT_* vars, including
+    // the AIORT_DATA launch passes to this self-re-executed child. Read the
+    // data dir through LINKS_DATA, which is not scrubbed, and set it for start.
+    if let Some(data) = std::env::var_os("LINKS_DATA") {
+        // SAFETY: the child runs one test on this thread before start.
+        unsafe {
+            std::env::set_var("AIORT_DATA", data);
+            std::env::set_var("AIORT_NO_OPEN", "1");
+        }
+    }
     let (mode, ui) = if role == "server" { ("server", "window") } else { ("client-server", "browser") };
     let toml = format!(
         "[app]\nid = \"{ID}\"\nmode = \"{mode}\"\nui = \"{ui}\"\nschemes = [\"lnk\"]\n[server]\nlisten = \"127.0.0.1:0\"\n"
@@ -47,6 +57,7 @@ fn launch(dir: &Path, role: &str, args: &[&str]) -> Command {
         .args(args)
         .env("LINKS_ROLE", role)
         .env("LINKS_OUT", dir.join("links.txt"))
+        .env("LINKS_DATA", dir.join("app"))
         .env("AIORT_DATA", dir.join("app"))
         // A contained run: its browser page opens nowhere, and says so.
         .env("AIORT_NO_OPEN", "1")
