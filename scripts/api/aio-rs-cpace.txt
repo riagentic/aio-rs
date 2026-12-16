@@ -31,6 +31,10 @@ aio_cpace::pairing::Refused::PakeOnly
 aio_cpace::pairing::Refused::TooMany
 aio_cpace::pairing::Refused::Unknown
 aio_cpace::pairing::pairing: fn pairing() -> std::sync::Arc<Pairing>
+aio_cpace::pin_proof::answer_pin_proof: fn answer_pin_proof(body: &[u8], key: &str, cert: &str) -> Result<serde_json::Value, (u16, String)>
+aio_cpace::pin_proof::pin_proof_for: fn pin_proof_for(key: &str, nonce: &str, cert: &str) -> String
+aio_cpace::pin_proof::pin_proof_tag: fn pin_proof_tag(key: &str, nonce: &str) -> String
+aio_cpace::pin_proof::served_cert: fn served_cert(leaf_der: &[u8], root_pem: &str) -> String
 aio_cpace::prepend_len: fn prepend_len(data: &[u8]) -> Vec<u8>
 aio_cpace::random: fn random<const N: usize>() -> [u8; N]
 aio_cpace::respond: fn respond(pin: &str, fp: &[u8], sid: &[u8], ya: &[u8; 32], y: [u8; 32]) -> Option<Offer>
@@ -52,6 +56,7 @@ impl PartialEq for Refused
 impl StructuralPartialEq for Refused
 mod aio_cpace
 mod aio_cpace::pairing
+mod aio_cpace::pin_proof
 struct aio_cpace::Keys
 struct aio_cpace::Offer
 struct aio_cpace::Start

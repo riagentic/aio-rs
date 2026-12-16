@@ -1663,19 +1663,15 @@ aio::pairing::Profile.tls: bool
 aio::pairing::Serving.host: Option<String>
 aio::pairing::Serving.port: u16
 aio::pairing::Serving.tls: bool
-aio::pairing::answer_pin_proof: fn answer_pin_proof(body: &[u8], key: &str, cert: &str) -> Result<serde_json::Value, (u16, String)>
 aio::pairing::import: fn import(data: &std::path::Path, app: &str, text: &str) -> std::io::Result<String>
 aio::pairing::local_profile: fn local_profile(data: &std::path::Path, name: &str) -> std::io::Result<(serde_json::Value, bool)>
 aio::pairing::mint: async fn mint(data: &std::path::Path, plain: bool) -> std::io::Result<String>
 aio::pairing::pair: async fn pair(addr: &str, pin: &str) -> std::io::Result<Profile>
 aio::pairing::pin_holds: async fn pin_holds(link: &crate::sync::Link) -> std::io::Result<bool>
-aio::pairing::pin_proof_for: fn pin_proof_for(key: &str, nonce: &str, cert: &str) -> String
-aio::pairing::pin_proof_tag: fn pin_proof_tag(key: &str, nonce: &str) -> String
 aio::pairing::reached_at: fn reached_at(host: Option<&str>, lan: &[std::net::IpAddr]) -> String
 aio::pairing::reprove: async fn reprove(addr: &str, key: &str) -> std::io::Result<String>
 aio::pairing::save: fn save(data: &std::path::Path, addr: &str, p: &Profile) -> std::io::Result<()>
 aio::pairing::saved: fn saved(data: &std::path::Path) -> Option<crate::sync::Link>
-aio::pairing::served_cert: fn served_cert(leaf_der: &[u8], root_pem: &str) -> String
 aio::paths::AppDirs.cache: std::path::PathBuf
 aio::paths::AppDirs.data: std::path::PathBuf
 aio::paths::AppDirs.from: &'static str
@@ -4645,7 +4641,11 @@ use aio::pairing::PIN_TTL = aio_cpace::pairing::PIN_TTL
 use aio::pairing::Pairing = aio_cpace::pairing::Pairing
 use aio::pairing::Refused = aio_cpace::pairing::Refused
 use aio::pairing::TOTAL = aio_cpace::pairing::TOTAL
+use aio::pairing::answer_pin_proof = aio_cpace::pin_proof::answer_pin_proof
 use aio::pairing::pairing = aio_cpace::pairing::pairing
+use aio::pairing::pin_proof_for = aio_cpace::pin_proof::pin_proof_for
+use aio::pairing::pin_proof_tag = aio_cpace::pin_proof::pin_proof_tag
+use aio::pairing::served_cert = aio_cpace::pin_proof::served_cert
 use aio::patch::APPEND_MIN = aio_json::patch::APPEND_MIN
 use aio::patch::Op = aio_json::patch::Op
 use aio::patch::Step = aio_json::patch::Step

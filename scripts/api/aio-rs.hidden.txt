@@ -1239,6 +1239,7 @@ use aio::__theme_lit = aio_config_macro::theme
 use aio::__theme_parts = aio_config_macro::theme_parts
 use aio::__tokio = tokio
 use aio::kit::ucd::* = aio_schema::ucd::*
+use aio::pairing::proven_root = aio_cpace::pin_proof::proven_root
 use aio::serde = serde
 use aio::serde_json = serde_json
 use aio::testing::usb::* = aio_hw::usb::*

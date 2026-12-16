@@ -26,6 +26,7 @@
 use ring::{aead, digest, hkdf, hmac};
 
 pub mod pairing;
+pub mod pin_proof;
 
 pub const SUITE: &str = "CPACE-X25519-SHA512";
 

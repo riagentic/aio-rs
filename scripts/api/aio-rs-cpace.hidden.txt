@@ -1,0 +1,1 @@
+aio_cpace::pin_proof::proven_root: fn proven_root(key: &str, nonce: &str, proof: &str, cert: &str, leaf: &[u8]) -> Option<String>
