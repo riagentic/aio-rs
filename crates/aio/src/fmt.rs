@@ -26,11 +26,12 @@ pub fn dur(d: std::time::Duration) -> String {
         return format!("{ms}ms");
     }
     let s = d.as_secs_f64();
-    if s < 10.0 {
+    if s < 9.95 {
         return format!("{s:.1}s");
     }
     if s < 60.0 {
-        return format!("{}s", s.round());
+        let r = s.round();
+        return if r < 60.0 { format!("{r}s") } else { "1m 00s".into() };
     }
     let (s, m) = (d.as_secs() % 60, d.as_secs() / 60);
     if m < 60 {
@@ -130,6 +131,10 @@ mod tests {
         let ms = Duration::from_millis;
         let all = [840, 8400, 45_000, 123_000, 48_780_000, 360_000_000].map(|m| dur(ms(m)));
         assert_eq!(all, ["840ms", "8.4s", "45s", "2m 03s", "13h 33m", "4d 4h"]);
+        assert_eq!(dur(ms(9_949)), "9.9s");
+        assert_eq!(dur(ms(9_960)), "10s", "round before choosing the format");
+        assert_eq!(dur(ms(59_499)), "59s");
+        assert_eq!(dur(ms(59_600)), "1m 00s", "a rounded minute carries");
         assert_eq!((count(1, "app", None), count(4, "app", None)), ("1 app".into(), "4 apps".into()));
         assert_eq!(count(2, "entry", Some("entries")), "2 entries");
         assert_eq!(count(0, "app", None), "0 apps");
