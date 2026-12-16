@@ -297,7 +297,7 @@ async fn pump(
 /// act, and hit the screen from before it.
 fn quiet() {
     let end = Instant::now() + PATIENCE;
-    while aio_ui::ui::telling() && Instant::now() < end {
+    while (aio_core::__testing::commits_telling() || aio_ui::ui::telling()) && Instant::now() < end {
         std::thread::yield_now();
     }
 }
@@ -785,7 +785,7 @@ impl TestUi {
         // A commit made off the UI thread waits up to `ui::BACKGROUND` to be
         // shown: the screen catches up before the test goes on.
         let end = Instant::now() + 2 * aio_ui::ui::background();
-        while aio_ui::ui::telling() && Instant::now() < end {
+        while (aio_core::__testing::commits_telling() || aio_ui::ui::telling()) && Instant::now() < end {
             self.pause(Duration::from_millis(5));
             self.settle_now();
         }

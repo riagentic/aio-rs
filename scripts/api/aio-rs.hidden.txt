@@ -84,6 +84,7 @@ aio::__testing::ask_by: fn ask_by<T: Cell>(h: &crate::Handle<T>, who: &crate::Ca
 aio::__testing::call_by: fn call_by<T: Cell>(h: &crate::Handle<T>, who: &crate::Caller, method: &str, args: serde_json::Value) -> crate::Result<serde_json::Value>
 aio::__testing::cell_shape: fn cell_shape<T: Cell>() -> (String, serde_json::Value)
 aio::__testing::cli_held_empty: fn cli_held_empty() -> bool
+aio::__testing::commits_telling: fn commits_telling() -> bool
 aio::__testing::drop_held: fn drop_held<T: Cell>(h: &crate::Handle<T>)
 aio::__testing::electron_pinned: fn electron_pinned() -> std::path::PathBuf
 aio::__testing::fire_due: fn fire_due<T: Cell>(h: &crate::Handle<T>, now: i64)

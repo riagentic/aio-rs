@@ -209,6 +209,12 @@ pub fn perf_watched(stop: bool) -> Vec<String> {
     crate::perf::watched(stop)
 }
 
+/// Has a commit shown its state to readers while its listeners are not all
+/// told yet? `TestUi` waits for these before it acts on the screen.
+pub fn commits_telling() -> bool {
+    crate::handle::TELLING.load(std::sync::atomic::Ordering::SeqCst) > 0
+}
+
 #[cfg(feature = "kit")]
 pub fn electron_pinned() -> PathBuf {
     crate::paths::electron_pinned()

@@ -76,6 +76,10 @@ version may break things.
 
 ### Fixed
 
+- `TestUi` again waits for commits between showing their state and telling
+  their listeners before it acts on the screen, so a click after an
+  off-thread change meets the screen that change made instead of the one
+  before it.
 - The Canvas painter caches bitmap images by their dimensions and bytes, so
   two `Pixels` with the same bytes at different sizes no longer share one
   bitmap and draw in the wrong dimensions.
