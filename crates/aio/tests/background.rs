@@ -28,3 +28,6 @@ fn an_app_sets_how_long_background_commits_wait_for_the_views() {
     aio::ui::set_background(Duration::ZERO);
     assert_eq!(parts.wait(), Duration::ZERO, "every commit as it lands");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

@@ -404,3 +404,6 @@ async fn an_aio_page_calls_them_with_sfn_frames() {
     assert_eq!(holds.first(), Some(&true), "{holds:?}");
     assert_eq!(answer, json!({ "cid": "6", "ok": true, "value": "/home/me/video.mp4" }));
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

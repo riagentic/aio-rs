@@ -156,3 +156,6 @@ fn an_added_cell_and_server_functions_build_and_pass_their_tests() {
         assert!(said.contains(t), "{t}:\n{said}");
     }
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

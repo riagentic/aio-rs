@@ -132,3 +132,6 @@ fn a_link_reaches_the_app_whether_it_started_it_or_it_was_running() {
         }
     }
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

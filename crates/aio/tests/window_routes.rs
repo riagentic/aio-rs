@@ -105,3 +105,6 @@ async fn routes_reach_the_window_over_its_socket_and_no_other_process() {
     assert_eq!((hi.as_str(), n.as_str()), ("", ""), "window gone: no answer");
     _ = std::fs::remove_dir_all(aio::paths::sockets(&id, &dirs.data).unwrap());
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

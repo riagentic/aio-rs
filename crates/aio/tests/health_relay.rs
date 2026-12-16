@@ -46,3 +46,6 @@ async fn what_is_degraded_on_a_copy_shows_in_its_servers_health() {
     until("gone with the link", || said().is_none()).await;
     aio::health::ok("copy:disk");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

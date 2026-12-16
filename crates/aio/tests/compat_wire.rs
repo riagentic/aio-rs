@@ -468,3 +468,6 @@ async fn a_sync_reqs_queued_ops_are_paced_as_calls() {
     assert!(t0.elapsed() >= Duration::from_millis(1500), "40 calls in {:?}", t0.elapsed());
     assert_eq!(h.state().purse.coins, 40);
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

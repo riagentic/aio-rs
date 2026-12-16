@@ -2155,3 +2155,7 @@ mod tests {
         assert!(out.contains("METHODS : & 'static [& 'static str] = & [\"m\"]"), "{out}");
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/common/mod.rs"]
+mod test_env;

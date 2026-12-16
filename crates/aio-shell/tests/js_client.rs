@@ -457,3 +457,6 @@ async fn every_library_shows_and_calls_the_page_s_own_cells_in_a_browser() {
     .await
     .expect("the test took over 90 s");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

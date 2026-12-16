@@ -1575,3 +1575,6 @@ fn a_dev_tripwire_finds_a_control_whose_handler_stored_nothing_and_a_light_page_
     let said = read(&mut ui);
     assert!(said.iter().any(|s| s.starts_with("dark OS, light page")), "light ink on a page nothing paints: {said:?}");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

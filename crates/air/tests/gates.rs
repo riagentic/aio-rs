@@ -290,3 +290,6 @@ fn gate_2_two_rows_with_one_key_fail_a_test_saying_where_and_draw_on() {
     p.click("turn");
     assert_eq!(p.text("list"), "211");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

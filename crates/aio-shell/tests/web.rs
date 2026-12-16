@@ -474,3 +474,6 @@ async fn a_wire_that_answers_at_once_carries_prevent_default_to_the_page() {
     })
     .await
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

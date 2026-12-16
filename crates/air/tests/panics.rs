@@ -288,3 +288,6 @@ fn a_lists_row_that_panicked_with_no_boundary_leaves_the_list_whole() {
     p.click("less");
     assert_eq!(p.texts("rows"), ["row 0", "row 1"]);
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

@@ -141,3 +141,6 @@ fn the_app_may_rewrite_a_call_and_the_log_keeps_what_ran() {
     drop(h);
     assert_eq!(Handle::<Clamp>::open(&db).unwrap().state().n, 13, "replay never asks again");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

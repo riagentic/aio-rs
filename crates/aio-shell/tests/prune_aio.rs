@@ -85,3 +85,6 @@ fn ax_prune_and_aios_prune_keep_what_the_others_records_name() {
     assert_eq!(ours, aios, "one plan, whichever tool makes it");
     assert_eq!(ours.iter().filter(|d| d.0.starts_with("apps/")).count(), 2, "each gone app's record goes: {ours:?}");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

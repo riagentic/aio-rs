@@ -29,3 +29,6 @@ fn time_travel_is_refused_when_the_app_turns_it_off() {
     assert_eq!(s.travel(None).unwrap().head, 2, "where it stands is still said");
     _ = std::fs::remove_dir_all(aio::paths::sockets(&id, &dirs.data).unwrap());
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

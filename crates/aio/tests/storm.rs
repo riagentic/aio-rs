@@ -34,3 +34,6 @@ fn a_call_storm_is_said_and_the_breaker_refuses_it() {
     assert!(seen.iter().any(|l| l.starts_with("storm: watcher.changed called ")), "{seen:?}");
     assert_eq!(aio::report::Problem::of("storm"), aio::report::Problem::Storm);
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

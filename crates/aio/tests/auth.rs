@@ -994,3 +994,6 @@ fn an_async_resolver_on_a_current_thread_server_never_blocks_it() {
     let got = aio::rt().block_on(async { tokio::time::timeout(Duration::from_secs(5), ask).await });
     assert_eq!(got.expect("answered: the server's thread was free").2, json!({ "user": "ann" }));
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

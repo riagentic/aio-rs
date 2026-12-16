@@ -301,3 +301,6 @@ async fn what_a_viewer_is_shown_follows_their_role_now() {
     let p = h.state().project(&Caller { by: By::User("x".into()), role: Some("admin".into()) });
     assert_eq!(p["salaries"], json!([100, 90]));
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

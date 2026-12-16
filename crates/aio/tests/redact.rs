@@ -280,3 +280,6 @@ fn an_older_logs_whole_state_redacted_events_still_replay() {
         assert_eq!(serde_json::to_value(s.state_at(*seq).unwrap()).unwrap(), *state, "at {seq}");
     }
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

@@ -201,3 +201,6 @@ fn what_a_view_provides_reaches_the_views_below_after_a_hot_reload() {
     page.flush();
     assert_eq!(page.text("read"), "8", "the same value, given again");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

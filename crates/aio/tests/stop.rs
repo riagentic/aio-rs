@@ -91,3 +91,6 @@ fn a_paused_cell_and_a_panic_refuse_with_aios_codes() {
     assert_eq!(e.code, Some(aio::Code::DispatchClosed), "{e}");
     assert!(aio::error_summary(&e).starts_with("DISPATCH_CLOSED: "), "{}", aio::error_summary(&e));
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

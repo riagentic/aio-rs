@@ -34,3 +34,6 @@ fn a_notification_in_a_users_call_is_said_to_reach_every_user_once() {
     assert_eq!(said.len(), 1, "once: {said:?}");
     assert!(said[0].contains("shown to every connected user, not only ana"), "{said:?}");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

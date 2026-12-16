@@ -650,3 +650,6 @@ async fn a_tool_has_the_app_file_a_report() {
     let e = net.ask(json!({ "t": "report" })).await.unwrap_err();
     assert!(e.to_string().contains("only on the app's local door"), "{e}");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

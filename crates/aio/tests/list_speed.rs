@@ -287,3 +287,6 @@ fn a_held_key_over_a_long_list_costs_a_few_renders_and_no_write_per_step() {
         "saved"
     );
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

@@ -149,3 +149,6 @@ async fn a_screen_that_lags_is_sent_fewer_folded_patches() {
         per_event(&silent)
     );
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

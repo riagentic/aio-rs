@@ -298,3 +298,7 @@ mod sort_tests {
         assert_eq!(one, ["x"]);
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/common/mod.rs"]
+mod test_env;

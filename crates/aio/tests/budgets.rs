@@ -58,3 +58,6 @@ async fn a_declared_budget_reaches_health_and_degrades_it() {
     let why = aio::health::judge(&r, r["updatedAt"].as_i64().unwrap(), true).unwrap_err();
     assert!(why.contains("cell feed over [budgets] state:") && why.contains("> 2.0 KB"), "{why}");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

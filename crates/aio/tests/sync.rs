@@ -3707,3 +3707,6 @@ fn sockets() -> impl Iterator<Item = std::mem::ManuallyDrop<std::net::TcpStream>
         std::mem::ManuallyDrop::new(unsafe { std::net::TcpStream::from_raw_fd(fd) })
     })
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

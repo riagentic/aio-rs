@@ -3338,3 +3338,7 @@ mod tests {
         assert!(cli("wait no-such-app-0a1b --idle").1.unwrap_err().contains("is not running"));
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/common/mod.rs"]
+mod test_env;

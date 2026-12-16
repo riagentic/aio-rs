@@ -1252,3 +1252,6 @@ async fn a_strangers_page_log_needs_the_key() {
     assert_eq!(post(far(Some(("Cookie", format!("aio_key_{}={}", Shop::ID, s.token))))).await, 204, "a page's cookie");
     assert_eq!(post(vec![]).await, 204, "this machine");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

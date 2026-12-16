@@ -493,3 +493,6 @@ fn sign_in_offers_single_sign_on_and_the_browser_brings_the_session_back() {
     let id = aio::auth::oidc::account_id(&w.iss, "Ida");
     ui.until("signed in", || WHO.with_borrow(|w| w.as_ref().map(|s| s.user.as_str()) == Some(id.as_str())));
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

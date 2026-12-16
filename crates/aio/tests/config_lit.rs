@@ -54,3 +54,6 @@ fn the_one_aio_toml_is_the_nearest_from_the_crate_up() {
     std::fs::write(d.path().join("notes/app/aio.toml"), "[app]\nid = \"inner\"").unwrap();
     assert_eq!(find(&d.path().join("notes/app")), Some(d.path().join("notes/app/aio.toml")), "the nearest wins");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

@@ -61,3 +61,6 @@ fn the_stub_runs_the_packed_exe_as_the_download_unpacked_once() {
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out.stderr).contains("could not be opened"));
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

@@ -915,3 +915,6 @@ fn a_live_value_is_followed_from_any_thread_and_let_go_with_its_view() {
     assert!(ui.absent("level"));
     assert_eq!(LEVEL.get(), 3);
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

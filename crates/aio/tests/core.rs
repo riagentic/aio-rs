@@ -2213,3 +2213,6 @@ mod skip_travel {
         assert_eq!(h.store(|s| s.events().unwrap()).len(), 5, "the ticks are still in the log");
     }
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

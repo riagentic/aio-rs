@@ -138,3 +138,6 @@ async fn fetch_gets_text_held_to_the_list() {
     h.done("pull").await;
     assert_eq!(h.state().body, "hello", "a refusal changes nothing");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

@@ -1138,3 +1138,6 @@ async fn a_branchy_awaited_let_that_ends_its_block_runs() {
     let events = h.store(|s| s.events().unwrap());
     assert!(events.iter().any(|e| e.method == "tail.1"), "{:?}", events.iter().map(|e| &e.method).collect::<Vec<_>>());
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

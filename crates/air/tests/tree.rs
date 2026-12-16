@@ -203,3 +203,6 @@ fn a_followed_read_runs_the_body_again_with_its_hooks_kept() {
     drop(p);
     assert_eq!(air::live(), before, "nothing left behind");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

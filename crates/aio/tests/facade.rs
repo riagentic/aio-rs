@@ -306,3 +306,6 @@ fn the_views_run_here_only_inside_the_app_and_a_key_from_elsewhere_reads_as_one(
     let e = key_event(Key::ArrowDown, Modifiers::SHIFT, true);
     assert_eq!((e.key(), e.modifiers(), e.is_auto_repeating()), (Key::ArrowDown, Modifiers::SHIFT, true));
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

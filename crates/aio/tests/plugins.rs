@@ -205,3 +205,6 @@ fn a_collision_refuses_the_boot_naming_both() {
     assert!(e.contains("\"twice\" is listed twice"), "{e}");
     assert_eq!(names(vec![]), "ok", "nothing declared, nothing changes");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

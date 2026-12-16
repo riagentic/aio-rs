@@ -80,3 +80,6 @@ fn main() {
         println!("ok: a panic and a crash are refusals");
     });
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

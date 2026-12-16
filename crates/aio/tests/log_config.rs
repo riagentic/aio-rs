@@ -67,3 +67,6 @@ fn log_config_sets_level_files_heartbeat_and_suppressed_calls() {
     assert!(read("error.log").ends_with("ERROR [db] gone\n"));
     assert_eq!(read("warning.log").lines().count(), 1);
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

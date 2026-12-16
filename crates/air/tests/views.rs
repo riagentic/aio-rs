@@ -657,3 +657,6 @@ fn a_handler_may_return_an_option() {
     p.click("add");
     assert_eq!(p.text("n"), "1");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

@@ -53,3 +53,6 @@ fn a_test_runs_in_a_world_of_its_own_and_real_data_is_refused() {
         assert!(!doors().starts_with(run), "{}", doors().display());
     }
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

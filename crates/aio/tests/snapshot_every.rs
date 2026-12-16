@@ -42,3 +42,6 @@ fn a_damaged_store_comes_back_from_the_frequent_snapshot() {
     assert_eq!(h.state().items, ["before", "since boot"], "what came after boot is in it");
     _ = std::fs::remove_dir_all(aio::paths::sockets(&id, &dirs.data).unwrap());
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

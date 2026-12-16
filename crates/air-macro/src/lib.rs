@@ -35,3 +35,7 @@ pub fn component(_: TokenStream, item: TokenStream) -> TokenStream {
 pub fn props(item: TokenStream) -> TokenStream {
     air_rsx::props(item.into()).into()
 }
+
+#[cfg(test)]
+#[path = "../tests/common/mod.rs"]
+mod test_env;

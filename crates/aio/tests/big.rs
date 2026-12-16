@@ -204,3 +204,6 @@ fn a_dev_build_names_a_field_slow_to_compare_once() {
     assert!(hints[0].contains("field `rows` of cell `slow`"), "{}", hints[0]);
     assert!(!said.iter().any(|l| l.contains("`cursor`")), "a fast field is not named");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

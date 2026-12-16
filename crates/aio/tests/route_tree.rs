@@ -147,3 +147,6 @@ fn a_link_follows_its_to_and_class_and_styles_the_current_place() {
     assert_eq!(ui.attr("link", "class").as_deref(), Some("b active"));
     assert_eq!(ui.attr("link", "style").as_deref(), Some("font-weight: 700"));
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

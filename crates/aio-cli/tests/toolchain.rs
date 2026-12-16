@@ -35,3 +35,6 @@ fn a_members_own_toolchain_file_is_not_the_builds() {
     assert!(out.status.success(), "{said}");
     assert!(!said.contains("nightly-2099"), "{said}");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

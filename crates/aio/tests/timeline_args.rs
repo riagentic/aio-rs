@@ -37,3 +37,6 @@ fn with_feedback_args_the_timeline_carries_each_calls_arguments_but_redacted_one
     assert_eq!(t[2]["args"], r#"["see token=…"]"#, "a key masked");
     assert_eq!(t[3]["args"].as_str().unwrap().chars().count(), 1024, "cut");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

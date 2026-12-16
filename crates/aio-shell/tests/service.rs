@@ -132,3 +132,6 @@ impl Drop for Installed {
         sc(&["delete", &self.0]);
     }
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

@@ -84,3 +84,6 @@ fn a_wrong_machine_opens_no_store() {
     let Err(panicked) = std::panic::catch_unwind(Handle::<Bad>::memory) else { panic!("a wrong machine ran") };
     assert!(panicked.downcast_ref::<String>().unwrap().contains("C is unreachable from A"));
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

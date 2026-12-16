@@ -364,3 +364,6 @@ fn a_chart_tells_the_nearest_point_on_hover_and_thins_a_long_line_to_its_pixels(
     let d = ui.eval("document.querySelector('[data-t=chart] path').getAttribute('d').length").as_u64().unwrap();
     assert!(d < 60_000, "10 000 points thinned to the plot's pixels: {d} bytes of path");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

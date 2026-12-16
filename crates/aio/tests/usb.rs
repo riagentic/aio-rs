@@ -213,3 +213,6 @@ fn a_test_world_never_reaches_the_machine_s_devices() {
     let _sandbox = aio::paths::sandbox().unwrap();
     assert!(run(hw::list()).unwrap().is_empty(), "no fake plugged: none, whatever the machine has");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

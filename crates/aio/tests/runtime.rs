@@ -629,3 +629,6 @@ async fn a_cell_whose_calls_pause_is_snapshotted_so_a_boot_replays_nothing() {
     until("snapshotted again", || snaps().1 == h.store(|s| s.seq()) as i64).await;
     assert_eq!(snaps().0, 1);
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

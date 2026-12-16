@@ -482,3 +482,6 @@ async fn the_updates_cell_reaches_clients_without_its_paths_and_installs_only_fo
     assert!(root.call("apply", json!([])).await.is_ok(), "an admin installs");
     until("restarting", || u.state().phase == aio::update::Phase::Restarting).await;
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

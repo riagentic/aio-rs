@@ -4426,3 +4426,6 @@ fn the_root_and_a_dialog_leave_the_focus_of_a_field_inside() {
     ui.settle();
     assert_eq!(ui.eval(at), "name");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

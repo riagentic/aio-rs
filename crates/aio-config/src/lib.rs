@@ -328,3 +328,7 @@ pub mod report {
     /// Reports kept on disk, newest first.
     pub const KEEP: usize = 50;
 }
+
+#[cfg(test)]
+#[path = "../tests/common/mod.rs"]
+mod test_env;

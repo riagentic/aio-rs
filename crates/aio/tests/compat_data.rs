@@ -2405,3 +2405,6 @@ fn a_row_removed_from_an_untyped_key_column_is_gone_from_the_table() {
     drop(s);
     assert_eq!(Store::<Loose>::open_aio(&p, "app").unwrap().state().contacts.len(), 1);
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

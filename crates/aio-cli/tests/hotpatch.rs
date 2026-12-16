@@ -645,3 +645,6 @@ fn an_off_process_job_runs_its_hot_patched_fn_as_patched() {
     drop(stdin);
     assert!(app.wait().unwrap().success());
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

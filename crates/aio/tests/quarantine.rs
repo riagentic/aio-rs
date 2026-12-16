@@ -55,3 +55,6 @@ fn a_cell_whose_log_no_longer_replays_is_quarantined_not_reset() {
     assert_eq!(rows(), before, "its log kept as it is, for a fixed build");
     assert_eq!(Handle::<Tally>::open(&p).unwrap().state().n, 1, "and still quarantined at the next start");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

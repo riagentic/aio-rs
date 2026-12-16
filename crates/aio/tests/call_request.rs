@@ -47,3 +47,6 @@ async fn the_gate_reads_the_state_and_where_a_network_call_came_from() {
     let net = "Some(\"Some(127.0.0.1) [true, false, false]\")";
     assert_eq!(seen[1..], [format!("1 {net}"), format!("2 {net}")]);
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

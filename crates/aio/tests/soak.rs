@@ -140,3 +140,6 @@ async fn a_served_app_under_load_holds_its_memory_and_its_disk() {
         assert!(mem <= MB_PER_MIN, "memory grows {mem:.3} MB/min (limit {MB_PER_MIN})");
     }
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

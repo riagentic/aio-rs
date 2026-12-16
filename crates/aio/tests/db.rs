@@ -474,3 +474,6 @@ async fn a_where_selects_by_parameters_and_refuses_what_could_inject() {
     assert_eq!(db.query("SELECT count(*) FROM orders", vec![]).await.unwrap().rows[0][0], Sql::Integer(4), "all there");
     db.close().await;
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

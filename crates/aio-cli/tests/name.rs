@@ -45,3 +45,6 @@ fn the_binary_is_ax_and_its_help_names_only_ax() {
     assert_eq!(old_command("run aio dev, then aio build"), ["aio dev", "aio build"]);
     assert!(old_command("aio-rs 0.1.0, aio.toml, use aio::prelude").is_empty());
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

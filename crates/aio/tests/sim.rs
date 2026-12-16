@@ -75,3 +75,6 @@ async fn a_failure_names_its_seed_and_script() {
     let mut sim = Sim::start(Handle::<Tally>::memory(), 2, 5).await.unwrap();
     sim.run(200, &calls, |t| t.ids.len() < 4).await;
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

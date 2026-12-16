@@ -90,3 +90,6 @@ async fn a_door_refuses_a_wire_it_does_not_speak() {
     assert_eq!((kind, u16::from_be_bytes([b[0], b[1]])), (3, 1002));
     assert!(String::from_utf8_lossy(&b[2..]).contains("speaks v1"), "{}", String::from_utf8_lossy(&b));
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

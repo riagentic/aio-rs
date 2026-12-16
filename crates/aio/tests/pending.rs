@@ -116,3 +116,6 @@ fn a_watcher_may_read_count_and_call_its_cell() {
     // Its start may be told once it already ended: then it calls again.
     assert!(n >= 1 && seen.last().is_some_and(|&(p, m)| p == 0 && m >= 1), "it saw the end and called its cell");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

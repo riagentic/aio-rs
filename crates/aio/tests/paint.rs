@@ -221,3 +221,6 @@ async fn streamed(addr: &str, path: &str) -> (String, Vec<String>) {
         parts.push(String::from_utf8(b[..n].to_vec()).unwrap());
     }
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

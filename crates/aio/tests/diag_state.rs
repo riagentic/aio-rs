@@ -138,3 +138,6 @@ fn aios_effect_and_hook_codes_keep_their_wire_names() {
         assert_eq!(aio::Code::of(&json!(n)), Some(c));
     }
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

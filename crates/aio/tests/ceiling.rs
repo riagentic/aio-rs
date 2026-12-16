@@ -274,3 +274,6 @@ async fn off_process_in_a_binary_that_takes_no_jobs_is_refused_saying_why() {
     let why = aio::effect::off_process("square", square, 3).await.unwrap_err().to_string();
     assert!(why.contains("its main must start with aio_shell::start"), "{why}");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

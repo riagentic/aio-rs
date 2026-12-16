@@ -412,3 +412,6 @@ fn a_cell_with_persist_false_is_never_saved_even_on_a_file() {
     assert_eq!(Handle::<Draft>::open(&p).unwrap().state().text, "", "the next launch starts empty");
     assert!(!p.exists(), "nothing written for it");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

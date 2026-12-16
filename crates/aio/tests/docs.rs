@@ -59,3 +59,6 @@ fn every_aio_toml_in_the_guide_parses() {
     }
     assert!(checked >= 2, "the guide's aio.toml examples went missing ({checked})");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

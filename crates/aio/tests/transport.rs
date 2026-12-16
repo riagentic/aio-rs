@@ -163,3 +163,6 @@ async fn a_polled_socket_takes_a_resend_once_and_gives_a_lost_answer_again() {
     assert_eq!(http(&addr, "GET", &format!("/__aio/poll?id={id}&ack=999"), "").await.0, 400);
     assert_eq!(http(&addr, "GET", "/__aio/poll?id=nope&ack=0", "").await.0, 404);
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

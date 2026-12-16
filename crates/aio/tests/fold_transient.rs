@@ -85,3 +85,6 @@ fn log_changes_folds_whatever_the_live_fields_hold_and_replays_after_a_crash() {
     let s = aio::Store::<Facts>::open(&path).unwrap();
     assert_eq!((s.state().kept.clone(), s.state().live.as_str()), (kept, ""));
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

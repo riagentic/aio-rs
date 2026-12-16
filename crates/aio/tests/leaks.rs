@@ -148,3 +148,6 @@ fn a_test_that_ends_what_it_starts_or_fails_on_its_own_is_told_nothing() {
     #[cfg(target_os = "linux")]
     assert_eq!(run("fails_with_a_process_left", ""), (false, String::new()));
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

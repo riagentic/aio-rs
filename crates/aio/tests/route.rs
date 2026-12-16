@@ -127,3 +127,6 @@ fn links_navigate_in_the_app_and_back_retraces_them() {
     ui.run(back);
     assert_eq!(ui.text("page"), "home");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

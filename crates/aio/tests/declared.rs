@@ -185,3 +185,6 @@ fn a_schedule_a_call_set_skips_its_ticks_while_its_method_runs() {
     let said = heard.lock().unwrap().clone();
     assert!(said.iter().any(|m| m.contains("schedule `sync` skipped 10 ticks in a row")), "{said:?}");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

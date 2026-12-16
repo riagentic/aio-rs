@@ -64,3 +64,6 @@ async fn a_server_fn_manages_the_accounts_its_server_serves() {
     }
     panic!("the stopped server's accounts are still served");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

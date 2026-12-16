@@ -60,3 +60,6 @@ fn a_target_rustflags_setting_cannot_turn_the_remap_off() {
     assert!(!names_its_folder(&dir, &d.path().join("wrapped"), Some((ax, &theirs))), "remapped through ax");
     assert!(ran.exists(), "through the person's wrapper");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

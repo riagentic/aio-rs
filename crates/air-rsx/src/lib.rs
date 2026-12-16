@@ -2882,3 +2882,7 @@ mod tests {
         assert!(!is_closure(&"a || b".parse().unwrap()));
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/common/mod.rs"]
+mod test_env;

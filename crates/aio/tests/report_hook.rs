@@ -27,3 +27,6 @@ fn the_hook_sees_every_problem_and_its_own_panic_is_only_reported() {
     let kinds: Vec<_> = aio::report::list(&dir).iter().map(|(_, v)| v["kind"].as_str().unwrap().to_string()).collect();
     assert_eq!(kinds, ["degraded:sync", "update:failed", "panic", "window:crashed"]);
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

@@ -67,3 +67,6 @@ async fn a_checkpoint_keeps_the_calls_before_it_as_they_ran_through_a_crash() {
     std::mem::forget(h);
     assert_eq!(Handle::<after::Counter>::open(&db).unwrap().state().count, CALLS, "after the crash");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

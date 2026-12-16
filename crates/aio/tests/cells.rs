@@ -517,3 +517,6 @@ fn a_fields_default_is_its_start_and_fills_saved_data_without_it() {
     let old: Starts = serde_json::from_str(r#"{"items":["a"],"filter":"done"}"#).unwrap();
     assert_eq!((old.next_id, old.filter.as_str()), (1, "done"), "a field the data lacks starts as declared");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

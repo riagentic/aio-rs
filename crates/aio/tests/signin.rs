@@ -239,3 +239,6 @@ fn a_sign_up_that_needs_verification_says_so_instead_of_signing_in() {
     ui.click("signinSubmit");
     ui.until("signed in once verified", || signed().as_deref() == Some("cy"));
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

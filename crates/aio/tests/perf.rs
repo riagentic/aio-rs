@@ -110,3 +110,6 @@ async fn slow_methods_and_effect_steps_reach_perf_log_and_the_hook() {
     assert!(crunch.contains(" > 5ms (clone=") && crunch.contains(" commit="), "{crunch}");
     assert!(log.contains("PERF  [perf] effect slow.fetch "), "{log}");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

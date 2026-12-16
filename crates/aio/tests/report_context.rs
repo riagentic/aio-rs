@@ -77,3 +77,6 @@ fn a_report_shows_the_cells_and_the_calls_that_led_to_it() {
     assert_eq!(user["contact"], "ana@example.org");
     assert!(user["diagnostics"].as_array().unwrap().iter().any(|d| d["kind"] == "panic"), "{}", user["diagnostics"]);
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

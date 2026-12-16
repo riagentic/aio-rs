@@ -46,3 +46,6 @@ fn gate_3_an_unbound_hole_fails_the_test() {
 fn gate_3_a_lost_row_fails_the_test() {
     assert!(fails(Fault::LostRow).contains("every row is shown"));
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

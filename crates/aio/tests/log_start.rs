@@ -125,3 +125,6 @@ fn a_program_left_running_holds_nothing_of_the_apps_stderr() {
     }
     assert!(took < std::time::Duration::from_secs(10), "the app's stderr was held open {took:?}: {stdout}");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

@@ -355,3 +355,6 @@ fn coalesce_sets_the_window_and_zero_logs_each_call() {
     assert!(!s.holds());
     assert_eq!(s.events().unwrap().len(), before + 2);
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

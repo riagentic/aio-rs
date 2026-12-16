@@ -292,3 +292,6 @@ async fn a_blob_from_a_server_that_never_answers_fails_in_time() {
     assert!(e.to_string().contains("timeout"), "{e}");
     held.abort();
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

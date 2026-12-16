@@ -2,3 +2,6 @@
 __pycache__/
 /dist
 /crates/aio/client/node_modules
+/feedback/
+/todo.md
+/untracked/

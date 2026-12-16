@@ -373,3 +373,6 @@ fn a_handler_held_across_an_await_calls_the_latest_one_its_component_was_given()
     p.flush();
     assert_eq!(said(), ["save 0 by 3", "late 0 by 3"], "the handler's own value, the parent's latest closure");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

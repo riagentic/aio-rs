@@ -52,3 +52,6 @@ async fn a_cli_calls_a_running_server_through_its_door_with_a_typed_copy() {
     let heard = std::iter::from_fn(|| changes.recv_timeout(Duration::from_secs(5)).ok()).any(|n| n == 1);
     assert!(heard, "a watcher hears the change");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

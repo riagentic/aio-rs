@@ -39,3 +39,6 @@ async fn a_panic_report_names_the_call_or_effect_it_happened_in() {
     assert!(all.iter().any(|t| t.starts_with("method bug at ") && t.contains(" in boom.blow (thread ")), "{all:?}");
     assert!(all.iter().any(|t| t.starts_with("effect bug at ") && t.contains(" in effect boom.fetch")), "{all:?}");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

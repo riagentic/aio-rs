@@ -271,3 +271,6 @@ fn a_cell_lays_out_its_fields_and_says_which_changed() {
     assert_eq!(moved.changed_fields(&p), 0b10);
     assert_eq!(p.changed_fields(&p.clone()), 0);
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

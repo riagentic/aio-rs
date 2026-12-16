@@ -1202,3 +1202,6 @@ async fn a_bearer_keyed_post_sends_raw_bytes_and_a_cookied_one_json() {
         "the key is still checked"
     );
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

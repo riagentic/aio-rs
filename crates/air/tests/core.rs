@@ -1082,3 +1082,6 @@ fn a_for_with_no_key_is_keyed_by_place_and_a_dev_build_says_so() {
         assert!(m.contains("no `key:`") && m.contains("reordered, removed or edited"), "{m}");
     }
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

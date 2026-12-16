@@ -144,3 +144,6 @@ fn an_element_hears_every_handler_it_was_given_for_an_event() {
     p.click("go");
     assert_eq!(p.text("n"), "11");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

@@ -95,3 +95,6 @@ fn a_slow_link_shows_the_call_at_once_and_waits_for_the_server() {
     ui.until_text("waiting", "0");
     assert_eq!(server.state().stock, 1);
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

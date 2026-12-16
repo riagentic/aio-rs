@@ -120,3 +120,6 @@ fn a_window_client_with_no_server_waits_on_its_connect_page() {
     assert!(aio::rt().block_on(aio::connect::pair(&dirs.data, id, "0.0.0.0:9", "12345678")).is_err());
     assert!(aio::capabilities::check("sync", "0.0.0.0:9").is_err(), "not granted");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

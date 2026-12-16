@@ -407,3 +407,6 @@ async fn in_an_aio_file_a_running_transaction_aborted_frees_the_turn_and_aio_rea
     drop(c);
     assert_eq!(Handle::<Purse>::open_aio(&p, "app").unwrap().state().n, 1);
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

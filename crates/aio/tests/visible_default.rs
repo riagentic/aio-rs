@@ -64,3 +64,6 @@ async fn every_cell_without_its_own_visible_is_filtered_by_the_apps_default() {
     let cy = s.client("cy").await.unwrap();
     assert_eq!((cy.state().title.as_str(), cy.state().draft.as_str()), ("", ""));
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

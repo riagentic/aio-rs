@@ -117,3 +117,6 @@ async fn a_user_report_is_saved_then_delivered_budgeted_and_kept_to_keep() {
     assert!(aio::report::file("by hand", "").is_ok());
     drop(release);
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

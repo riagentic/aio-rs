@@ -24,3 +24,6 @@ async fn a_stubbed_update_offer_reaches_the_cell_a_ui_reads() {
     s.done("check").await;
     assert_eq!((s.state().phase, s.state().dismissed.as_deref()), (Phase::Idle, Some("1.2.0")));
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

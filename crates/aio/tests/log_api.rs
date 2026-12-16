@@ -40,3 +40,6 @@ fn macros_write_gated_tagged_lines_into_the_log() {
 fn never() -> u8 {
     panic!("a field below the level was evaluated")
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

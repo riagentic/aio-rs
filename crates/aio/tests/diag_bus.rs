@@ -47,3 +47,6 @@ fn diagnostics_carry_severity_a_tip_and_a_code_and_recoveries_are_said() {
     assert_eq!((panic.severity, panic.tip, panic.problem()), (Severity::Error, Problem::Panic.tip(), Problem::Panic));
     assert!(panic.tip.unwrap().contains("aio::reject!"));
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

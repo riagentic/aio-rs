@@ -258,3 +258,6 @@ async fn a_view_and_a_cell_method_edit_are_patched_into_the_page_with_its_state(
     t.until(&text("tag"), json!("v2")).await;
     assert_eq!(t.eval("window.kept ?? null").await, Value::Null, "a full build reloads the page");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

@@ -39,3 +39,6 @@ async fn a_client_with_no_window_says_what_it_was_told() {
     }
     assert!(said(), "{:?}", lines.lock().unwrap());
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

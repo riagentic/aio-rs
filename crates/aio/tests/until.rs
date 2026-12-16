@@ -55,3 +55,6 @@ async fn a_race_with_a_timeout_takes_the_first_to_finish() {
     let slow = aio::time::timeout(Duration::from_secs(1), aio::time::sleep(Duration::from_secs(2))).await;
     assert!(fast.is_ok() && slow.is_err());
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

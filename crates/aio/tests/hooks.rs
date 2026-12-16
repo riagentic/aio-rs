@@ -126,3 +126,6 @@ fn a_test_cell_starts_live() {
     assert_eq!(db.state().opened, 1);
     assert_eq!(said(), ["db start"]);
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

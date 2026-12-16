@@ -306,3 +306,6 @@ fn a_handle_dropped_as_its_thread_ends_saves_its_held_call() {
     assert!(out.status.success() && said.contains("joined"), "{said}");
     assert_eq!(Handle::<Orders>::open(&f).unwrap().state().at, 7, "its held call is on disk");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

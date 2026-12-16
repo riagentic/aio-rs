@@ -411,3 +411,6 @@ fn a_list_with_a_repeated_key_renders_every_row() {
         "<!----><ul><li>1</li><li>1</li><li>2</li><!----></ul><!---->"
     );
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

@@ -113,3 +113,6 @@ fn am_lists_reads_and_calls_an_aio_rs_app() {
         By::User(std::env::var("USER").or_else(|_| std::env::var("USERNAME")).unwrap_or_else(|_| "am".into()))
     );
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

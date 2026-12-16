@@ -377,3 +377,6 @@ impl Drop for Stop {
         }
     }
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

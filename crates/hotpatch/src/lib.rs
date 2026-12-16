@@ -381,3 +381,7 @@ mod tests {
         assert!(unsafe { get_jump_table() }.is_none());
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/common/mod.rs"]
+mod test_env;

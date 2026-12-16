@@ -46,3 +46,6 @@ fn only_persist_cells_are_saved_when_the_app_asks() {
     assert_eq!(s.state().n, 1);
     _ = std::fs::remove_dir_all(aio::paths::sockets(&id, &dirs.data).unwrap());
 }
+
+#[path = "common/mod.rs"]
+mod test_env;

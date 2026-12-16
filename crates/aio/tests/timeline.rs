@@ -54,3 +54,6 @@ fn the_live_timeline_times_each_call_and_leaves_out_quiet_cells() {
     assert!(t.iter().all(|e| e.get("args").is_none()), "no arguments unless `[feedback] args`");
     assert_eq!(clock.state().ticks, 2, "its state and events are kept as ever");
 }
+
+#[path = "common/mod.rs"]
+mod test_env;
