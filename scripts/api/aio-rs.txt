@@ -299,8 +299,6 @@ aio::Ver(_)
 aio::Ver::of: fn of(state: &Arc<T>) -> Self
 aio::Watching(_)
 aio::apply_event: fn apply_event<T: Cell>(st: &T, ev: &Event) -> crate::Result<T, String>
-aio::auth::client::AuthError.code: String
-aio::auth::client::AuthError.status: u16
 aio::auth::client::Client.addr: String
 aio::auth::client::Client.root: Option<String>
 aio::auth::client::Client::link: fn link(&self, s: &Signed) -> crate::sync::Link
@@ -323,20 +321,6 @@ aio::auth::client::Client::verify: async fn verify(&self, token: &str) -> Result
 aio::auth::client::Client::verify_request: async fn verify_request(&self, token: &str) -> Result<(), AuthError>
 aio::auth::client::Client::verify_resend: async fn verify_resend(&self, id: &str) -> Result<(), AuthError>
 aio::auth::client::Client::via: fn via(via: Via) -> Self
-aio::auth::client::Login::Signed(Signed)
-aio::auth::client::Login::Totp { pending: String }
-aio::auth::client::Me.mail: bool
-aio::auth::client::Me.oidc: bool
-aio::auth::client::Me.signup: bool
-aio::auth::client::Me.totp: bool
-aio::auth::client::Me.user: Option<(String, String)>
-aio::auth::client::Signed.role: String
-aio::auth::client::Signed.token: String
-aio::auth::client::Signed.user: String
-aio::auth::client::Signup::Signed(Signed)
-aio::auth::client::Signup::Verify { sent: bool }
-aio::auth::client::Sso.url: String
-aio::auth::client::text: fn text(code: &str, status: u16) -> String
 aio::backup::app_of: fn app_of(file: &std::path::Path) -> io::Result<String>
 aio::backup::backup: fn backup(id: &str, store: &std::path::Path, to: &std::path::Path) -> io::Result<()>
 aio::backup::backup_all: fn backup_all(id: &str, store: &std::path::Path, to: &std::path::Path) -> io::Result<()>
@@ -2776,8 +2760,6 @@ const aio::RETRY_AFTER_MS: u64
 const aio::TIMELINE_STEPS: usize
 const aio::TX: &str
 const aio::VERSION: &str
-const aio::auth::client::SESSION_HEADER: &str
-const aio::auth::client::SSO_WAIT: std::time::Duration
 const aio::big::SLOW_COMPARE: std::time::Duration
 const aio::blobs::URL_PREFIX: &str
 const aio::budgets::STATE_ERROR: u64
@@ -2860,8 +2842,6 @@ enum aio::Plan
 enum aio::Source<T: Cell>
 enum aio::TimeAsk
 enum aio::Travel
-enum aio::auth::client::Login
-enum aio::auth::client::Signup
 enum aio::cassette::Mode
 enum aio::cli::Kind
 enum aio::cli::Stop
@@ -2930,7 +2910,6 @@ impl Clone for Args
 impl Clone for Ask
 impl Clone for Asked
 impl Clone for AskedFor
-impl Clone for AuthError
 impl Clone for AvatarProps
 impl Clone for Axis
 impl Clone for Backoff
@@ -3018,12 +2997,10 @@ impl Clone for Link
 impl Clone for Listen
 impl Clone for Load
 impl Clone for Loc
-impl Clone for Login
 impl Clone for Loop
 impl Clone for Manifest
 impl Clone for Mark
 impl Clone for MarkdownProps
-impl Clone for Me
 impl Clone for Memory
 impl Clone for MemoryReport
 impl Clone for MenuItem
@@ -3098,8 +3075,6 @@ impl Clone for SelectProps
 impl Clone for Series
 impl Clone for Server
 impl Clone for Severity
-impl Clone for Signed
-impl Clone for Signup
 impl Clone for Size
 impl Clone for SkeletonProps
 impl Clone for Slice
@@ -3203,7 +3178,6 @@ impl Debug for Args
 impl Debug for Ask
 impl Debug for Asked
 impl Debug for AskedFor
-impl Debug for AuthError
 impl Debug for Axis
 impl Debug for Backoff
 impl Debug for Blob
@@ -3269,11 +3243,9 @@ impl Debug for Layout
 impl Debug for Link
 impl Debug for Listen
 impl Debug for Loc
-impl Debug for Login
 impl Debug for Loop
 impl Debug for Manifest
 impl Debug for Mark
-impl Debug for Me
 impl Debug for Memory
 impl Debug for MemoryReport
 impl Debug for MenuItem
@@ -3340,14 +3312,11 @@ impl Debug for Series
 impl Debug for Server
 impl Debug for Serving
 impl Debug for Severity
-impl Debug for Signed
-impl Debug for Signup
 impl Debug for Size
 impl Debug for Slice
 impl Debug for Snapshot
 impl Debug for Spec
 impl Debug for Spring
-impl Debug for Sso
 impl Debug for StartAt
 impl Debug for Status
 impl Debug for Step
@@ -3409,7 +3378,6 @@ impl Default for Inputs
 impl Default for IslandPort
 impl Default for Loc
 impl Default for Mark
-impl Default for Me
 impl Default for Merged
 impl Default for Metrics
 impl Default for Mode
@@ -3453,7 +3421,6 @@ impl Default for Updates
 impl Default for Variant
 impl Default for Viewer
 impl Default for ZoomView
-impl Display for AuthError
 impl Display for Error
 impl Display for EvalError
 impl Display for Loc
@@ -3473,7 +3440,6 @@ impl Eq for Align
 impl Eq for Answered
 impl Eq for Ask
 impl Eq for Asked
-impl Eq for AuthError
 impl Eq for Blob
 impl Eq for Blocked
 impl Eq for By
@@ -3506,10 +3472,8 @@ impl Eq for Kind
 impl Eq for Link
 impl Eq for Listen
 impl Eq for Loc
-impl Eq for Login
 impl Eq for Manifest
 impl Eq for Mark
-impl Eq for Me
 impl Eq for Memory
 impl Eq for Mode
 impl Eq for MountedComponent
@@ -3547,8 +3511,6 @@ impl Eq for Saved
 impl Eq for Scale
 impl Eq for Server
 impl Eq for Severity
-impl Eq for Signed
-impl Eq for Signup
 impl Eq for Size
 impl Eq for Status
 impl Eq for Step
@@ -3567,7 +3529,6 @@ impl Eq for Unit
 impl Eq for Variant
 impl Eq for Viewer
 impl Eq for Weather
-impl Error for AuthError
 impl Error for Error
 impl Error for EvalError
 impl Error for Rejected
@@ -3588,7 +3549,6 @@ impl PartialEq for Args
 impl PartialEq for Ask
 impl PartialEq for Asked
 impl PartialEq for AskedFor
-impl PartialEq for AuthError
 impl PartialEq for Axis
 impl PartialEq for Backoff
 impl PartialEq for Bind
@@ -3650,11 +3610,9 @@ impl PartialEq for Link
 impl PartialEq for Listen
 impl PartialEq for Load
 impl PartialEq for Loc
-impl PartialEq for Login
 impl PartialEq for Loop
 impl PartialEq for Manifest
 impl PartialEq for Mark
-impl PartialEq for Me
 impl PartialEq for Memory
 impl PartialEq for MemoryReport
 impl PartialEq for MenuItem
@@ -3716,8 +3674,6 @@ impl PartialEq for Series
 impl PartialEq for Server
 impl PartialEq for Serving
 impl PartialEq for Severity
-impl PartialEq for Signed
-impl PartialEq for Signup
 impl PartialEq for Size
 impl PartialEq for Snapshot
 impl PartialEq for Spring
@@ -3822,7 +3778,6 @@ impl StructuralPartialEq for Args
 impl StructuralPartialEq for Ask
 impl StructuralPartialEq for Asked
 impl StructuralPartialEq for AskedFor
-impl StructuralPartialEq for AuthError
 impl StructuralPartialEq for Axis
 impl StructuralPartialEq for Backoff
 impl StructuralPartialEq for Blob
@@ -3880,11 +3835,9 @@ impl StructuralPartialEq for Layer
 impl StructuralPartialEq for Link
 impl StructuralPartialEq for Listen
 impl StructuralPartialEq for Loc
-impl StructuralPartialEq for Login
 impl StructuralPartialEq for Loop
 impl StructuralPartialEq for Manifest
 impl StructuralPartialEq for Mark
-impl StructuralPartialEq for Me
 impl StructuralPartialEq for Memory
 impl StructuralPartialEq for MemoryReport
 impl StructuralPartialEq for MenuItem
@@ -3945,8 +3898,6 @@ impl StructuralPartialEq for Series
 impl StructuralPartialEq for Server
 impl StructuralPartialEq for Serving
 impl StructuralPartialEq for Severity
-impl StructuralPartialEq for Signed
-impl StructuralPartialEq for Signup
 impl StructuralPartialEq for Size
 impl StructuralPartialEq for Snapshot
 impl StructuralPartialEq for Spring
@@ -4227,11 +4178,7 @@ struct aio::Timeline
 struct aio::Transaction
 struct aio::Ver<T>
 struct aio::Watching
-struct aio::auth::client::AuthError
 struct aio::auth::client::Client
-struct aio::auth::client::Me
-struct aio::auth::client::Signed
-struct aio::auth::client::Sso
 struct aio::big::Big<T>
 struct aio::blobs::Blob
 struct aio::blobs::Blobs
@@ -4476,7 +4423,6 @@ trait aio::update::UpdatesCalls
 trait aio::web::storage::Kv
 type aio::Result<T, E> = std::result::Result<T, E>
 type aio::Steps = [(u64, Option<u64>)]
-type aio::auth::client::Via = std::sync::Arc<dyn Fn(String, Option<String>, Option<serde_json::Value>) -> std::pin::Pin<Box<dyn Future<Output = std::io::Result<(u16, serde_json::Value)>> + Send>> + Send + Sync>
 type aio::compat::data::Bound = (&'static str, &'static str, Option<&'static str>, Option<crate::columns::Columns>)
 type aio::db::Tables = std::collections::BTreeSet<String>
 type aio::fns::Rule = std::sync::Arc<dyn Fn(&Req, &serde_json::Value) -> bool + Send + Sync>
@@ -4515,6 +4461,16 @@ use aio::auth::USERS_WAIT = aio_auth::auth::USERS_WAIT
 use aio::auth::User = aio_auth::auth::User
 use aio::auth::Users = aio_auth::auth::Users
 use aio::auth::VERIFY_MS = aio_auth::auth::VERIFY_MS
+use aio::auth::client::AuthError = aio_auth::client::AuthError
+use aio::auth::client::Login = aio_auth::client::Login
+use aio::auth::client::Me = aio_auth::client::Me
+use aio::auth::client::SESSION_HEADER = aio_auth::client::SESSION_HEADER
+use aio::auth::client::SSO_WAIT = aio_auth::client::SSO_WAIT
+use aio::auth::client::Signed = aio_auth::client::Signed
+use aio::auth::client::Signup = aio_auth::client::Signup
+use aio::auth::client::Sso = aio_auth::client::Sso
+use aio::auth::client::Via = aio_auth::client::Via
+use aio::auth::client::text = aio_auth::client::text
 use aio::auth::generated_password = aio_auth::auth::generated_password
 use aio::auth::normalize = aio_auth::auth::normalize
 use aio::auth::oidc::Oidc = aio_auth::oidc::Oidc

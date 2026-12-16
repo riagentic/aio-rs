@@ -77,6 +77,43 @@ aio_auth::budget::Meter::refund: fn refund(&mut self, key: &str)
 aio_auth::budget::Meter::spent: fn spent(&mut self, key: &str, budget: (usize, i64), now: i64) -> bool
 aio_auth::budget::block_ms: fn block_ms(n: u32) -> i64
 aio_auth::budget::bucket: fn bucket(ip: std::net::IpAddr) -> String
+aio_auth::client::AuthError.code: String
+aio_auth::client::AuthError.status: u16
+aio_auth::client::Client.addr: String
+aio_auth::client::Client.root: Option<String>
+aio_auth::client::Client::login: async fn login(&self, id: &str, password: &str) -> Result<Login, AuthError>
+aio_auth::client::Client::logout: async fn logout(&self, token: &str) -> Result<(), AuthError>
+aio_auth::client::Client::me: async fn me(&self, token: Option<&str>) -> Result<Me, AuthError>
+aio_auth::client::Client::new: fn new(addr: impl Into<String>, root: Option<String>) -> Self
+aio_auth::client::Client::password: async fn password(&self, token: &str, old: &str, new: &str) -> Result<Signed, AuthError>
+aio_auth::client::Client::request_reset: async fn request_reset(&self, id: &str) -> Result<(), AuthError>
+aio_auth::client::Client::reset: async fn reset(&self, token: &str, password: &str) -> Result<(), AuthError>
+aio_auth::client::Client::signup: async fn signup(&self, id: &str, password: &str, email: Option<&str>) -> Result<Signup, AuthError>
+aio_auth::client::Client::sso: fn sso(&self) -> std::io::Result<Sso>
+aio_auth::client::Client::sso_done: async fn sso_done(&self, s: Sso) -> Result<Signed, AuthError>
+aio_auth::client::Client::totp: async fn totp(&self, pending: &str, code: &str) -> Result<Signed, AuthError>
+aio_auth::client::Client::totp_disable: async fn totp_disable(&self, token: &str, password: &str) -> Result<(), AuthError>
+aio_auth::client::Client::totp_enable: async fn totp_enable(&self, token: &str, code: &str, password: &str) -> Result<Vec<String>, AuthError>
+aio_auth::client::Client::totp_recovery: async fn totp_recovery(&self, token: &str, password: &str) -> Result<Vec<String>, AuthError>
+aio_auth::client::Client::totp_setup: async fn totp_setup(&self, token: &str) -> Result<(String, String), AuthError>
+aio_auth::client::Client::verify: async fn verify(&self, token: &str) -> Result<(), AuthError>
+aio_auth::client::Client::verify_request: async fn verify_request(&self, token: &str) -> Result<(), AuthError>
+aio_auth::client::Client::verify_resend: async fn verify_resend(&self, id: &str) -> Result<(), AuthError>
+aio_auth::client::Client::via: fn via(via: Via) -> Self
+aio_auth::client::Login::Signed(Signed)
+aio_auth::client::Login::Totp { pending: String }
+aio_auth::client::Me.mail: bool
+aio_auth::client::Me.oidc: bool
+aio_auth::client::Me.signup: bool
+aio_auth::client::Me.totp: bool
+aio_auth::client::Me.user: Option<(String, String)>
+aio_auth::client::Signed.role: String
+aio_auth::client::Signed.token: String
+aio_auth::client::Signed.user: String
+aio_auth::client::Signup::Signed(Signed)
+aio_auth::client::Signup::Verify { sent: bool }
+aio_auth::client::Sso.url: String
+aio_auth::client::text: fn text(code: &str, status: u16) -> String
 aio_auth::oidc::Oidc.client_id: String
 aio_auth::oidc::Oidc.client_secret: Option<String>
 aio_auth::oidc::Oidc.issuer: String
@@ -111,53 +148,86 @@ const aio_auth::budget::GUESSES: (usize, i64)
 const aio_auth::budget::MAILS: (usize, i64)
 const aio_auth::budget::SIGNUPS: (usize, i64)
 const aio_auth::budget::WORK: (usize, i64)
+const aio_auth::client::SESSION_HEADER: &str
+const aio_auth::client::SSO_WAIT: std::time::Duration
 const aio_auth::password::ITERATIONS: u32
 const aio_auth::totp::STEP_MS: i64
 enum aio_auth::auth::Login
 enum aio_auth::auth::Refusal
+enum aio_auth::client::Login
+enum aio_auth::client::Signup
+impl Clone for AuthError
+impl Clone for Client
 impl Clone for Known
 impl Clone for Login
 impl Clone for Mail
+impl Clone for Me
 impl Clone for Oidc
 impl Clone for Refusal
 impl Clone for Session
+impl Clone for Signed
+impl Clone for Signup
 impl Clone for User
 impl Clone for Users
+impl Debug for AuthError
+impl Debug for Client
 impl Debug for Known
 impl Debug for Login
 impl Debug for Mail
+impl Debug for Me
 impl Debug for Refusal
 impl Debug for Session
+impl Debug for Signed
+impl Debug for Signup
+impl Debug for Sso
 impl Debug for User
 impl Default for Budgets
 impl Default for Guesses
 impl Default for Known
+impl Default for Me
 impl Default for Meter
+impl Display for AuthError
 impl Display for Refusal
+impl Eq for AuthError
+impl Eq for Client
 impl Eq for Known
 impl Eq for Login
 impl Eq for Mail
+impl Eq for Me
 impl Eq for Refusal
 impl Eq for Session
+impl Eq for Signed
+impl Eq for Signup
 impl Eq for User
+impl Error for AuthError
 impl Error for Refusal
+impl PartialEq for AuthError
+impl PartialEq for Client
 impl PartialEq for Known
 impl PartialEq for Login
 impl PartialEq for Mail
+impl PartialEq for Me
 impl PartialEq for Refusal
 impl PartialEq for Session
+impl PartialEq for Signed
+impl PartialEq for Signup
 impl PartialEq for User
 impl Serialize for Session
 impl Serialize for User
+impl StructuralPartialEq for AuthError
 impl StructuralPartialEq for Known
 impl StructuralPartialEq for Login
 impl StructuralPartialEq for Mail
+impl StructuralPartialEq for Me
 impl StructuralPartialEq for Refusal
 impl StructuralPartialEq for Session
+impl StructuralPartialEq for Signed
+impl StructuralPartialEq for Signup
 impl StructuralPartialEq for User
 mod aio_auth
 mod aio_auth::auth
 mod aio_auth::budget
+mod aio_auth::client
 mod aio_auth::oidc
 mod aio_auth::password
 mod aio_auth::totp
@@ -170,5 +240,11 @@ struct aio_auth::auth::Users
 struct aio_auth::budget::Budgets
 struct aio_auth::budget::Guesses
 struct aio_auth::budget::Meter
+struct aio_auth::client::AuthError
+struct aio_auth::client::Client
+struct aio_auth::client::Me
+struct aio_auth::client::Signed
+struct aio_auth::client::Sso
 struct aio_auth::oidc::Oidc
 type aio_auth::auth::Result<T, E> = std::result::Result<T, E>
+type aio_auth::client::Via = std::sync::Arc<dyn Fn(String, Option<String>, Option<serde_json::Value>) -> std::pin::Pin<Box<dyn Future<Output = std::io::Result<(u16, serde_json::Value)>> + Send>> + Send + Sync>

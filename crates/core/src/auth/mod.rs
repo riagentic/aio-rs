@@ -1,12 +1,10 @@
 //! Accounts and login doors. The account store, password hashes, TOTP, login
-//! budgets, login routes and OIDC sign-in live in the aio-rs-auth battery
-//! crate; the client stays here with the server glue.
+//! budgets, login routes, OIDC sign-in and the login client live in the
+//! aio-rs-auth battery crate; the client wrapper here keeps the sync-link glue.
 #[cfg(server)]
-pub(crate) use aio_auth::auth::{hashed, serve};
+pub(crate) use aio_auth::auth::serve;
 #[cfg(server)]
 pub(crate) use aio_auth::budget;
-#[cfg(server)]
-pub(crate) use aio_auth::{hex, random};
 pub use aio_auth::auth::{
     Auth, EXTERNAL_PREFIX, Known, LOCK_AFTER, LOCK_MS, Login, Mail, RECOVERY_CODES, RESET_MS, Refusal, Result,
     Session, TOTP_PENDING_MS, USERS_RECHECK, USERS_WAIT, User, Users, VERIFY_MS, generated_password, normalize,

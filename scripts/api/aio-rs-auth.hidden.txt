@@ -11,6 +11,7 @@ aio_auth::auth::Users::changes: fn changes(&self) -> Option<tokio::sync::watch::
 aio_auth::auth::hashed: fn hashed(token: &str) -> String
 aio_auth::auth::serve: fn serve(auth: &std::sync::Arc<Auth>)
 aio_auth::auth::set_runtime: fn set_runtime(rt: fn() -> &'static tokio::runtime::Runtime)
+aio_auth::client::Client::tab: fn tab(&self) -> bool
 aio_auth::hex: fn hex(b: &[u8]) -> String
 aio_auth::oidc::Oidc::redirect_uri_configured: fn redirect_uri_configured(&self) -> Option<&str>
 aio_auth::oidc::Oidc::role_of: fn role_of(&self, claims: &Value) -> Result<String, String>

@@ -573,7 +573,7 @@ pub fn router(doors: Arc<Doors>) -> axum::Router {
             // A page that keeps its session in the cookie only gets no token to hold.
             let mut v = v;
             if jar
-                && headers.get(crate::SESSION_HEADER).is_some_and(|h| h == "cookie")
+                && headers.get(crate::client::SESSION_HEADER).is_some_and(|h| h == "cookie")
                 && let Some(o) = v.as_object_mut()
             {
                 o.remove("token");

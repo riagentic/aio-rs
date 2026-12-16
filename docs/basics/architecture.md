@@ -135,7 +135,7 @@ When lost:
 | `aio-rs-testing` (`aio_testing`) | `aio-rs-core`, `aio-rs-kit`, `aio-rs-ui` | the test harnesses (`aio::testing`) |
 | `aio-rs-i18n` | none of the runtime | translations, plurals, numbers and dates |
 | `aio-rs-cpace` | none of the runtime | CPace, Elligator2, the PIN/PAKE pairing state machine and PIN proof |
-| `aio-rs-auth` | `aio-rs-config`, `aio-rs-net` (server) | accounts, password, TOTP, login budgets, login routes and the OIDC sign-in flow |
+| `aio-rs-auth` | `aio-rs-config`, `aio-rs-net` (server, client) | accounts, password, TOTP, login budgets, login routes, the login client and the OIDC sign-in flow |
 | `aio-rs-schema` | none of the runtime | the JSON Schema pattern engine and Unicode tables |
 | `aio-rs-json` | none of the runtime | JSON state helpers: filters, patches, merges, hashes |
 | `aio-rs-hw` | none of the runtime | USB device access |
