@@ -6,6 +6,11 @@
 mod paint;
 #[cfg(feature = "kit")]
 pub use air::View;
+
+/// Where a server's first paint of the app starts (a root context): the
+/// address its page was asked at.
+#[derive(Clone, Debug)]
+pub struct StartAt(pub String);
 #[cfg(all(feature = "kit", server, not(target_arch = "wasm32")))]
 pub(crate) use paint::paint_streaming;
 #[cfg(all(feature = "kit", server, not(target_arch = "wasm32")))]

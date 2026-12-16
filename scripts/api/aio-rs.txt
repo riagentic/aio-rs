@@ -2380,6 +2380,7 @@ aio::ui::Part::with: fn with<O>(&self, g: impl FnOnce(&R) -> O) -> O
 aio::ui::Part::with_untracked: fn with_untracked<O>(&self, g: impl FnOnce(&R) -> O) -> O
 aio::ui::Seed::cell: fn cell<T: crate::Cell>(self, h: &crate::Handle<T>) -> Self
 aio::ui::Seed::new: fn new(viewer: &Viewer) -> Self
+aio::ui::StartAt(String)
 aio::ui::auto_name: fn auto_name(tag: &str, role: &str, name: &str) -> Option<String>
 aio::ui::back_pressed: fn back_pressed() -> impl std::future::Future<Output = bool>
 aio::ui::back_presses: fn back_presses() -> tokio::sync::mpsc::UnboundedReceiver<BackAsk>
@@ -4216,6 +4217,7 @@ struct aio::ui::Current<T, D>
 struct aio::ui::LiveValue<T>
 struct aio::ui::Part<T: 'static, R: ?Sized, F>
 struct aio::ui::Seed
+struct aio::ui::StartAt
 struct aio::ui::window::Host
 struct aio::ui::window::NewWindow
 struct aio::ui::window::Pick

@@ -286,7 +286,7 @@ impl Route {
             };
             p.split('/').map(|s| match s.starts_with(':') {
                 true => ":",
-                false => crate::route::star(s).map_or(s, |_| "*"),
+                false => star_seg(s).map_or(s, |_| "*"),
             })
         }
         let methods = self.methods.is_empty()
@@ -294,6 +294,17 @@ impl Route {
             || self.methods.iter().any(|m| o.allows(m))
             || o.methods.iter().any(|m| self.allows(m));
         shape(&self.pattern).eq(shape(&o.pattern)) && methods
+    }
+}
+
+/// The name a `*` segment captures under, if `seg` is one (a whole segment:
+/// `*`, `*name`).
+fn star_seg(seg: &str) -> Option<&str> {
+    let name = seg.strip_prefix('*')?;
+    match name {
+        "" => Some("*"),
+        n if n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') => Some(n),
+        _ => None,
     }
 }
 

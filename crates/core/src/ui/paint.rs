@@ -126,7 +126,7 @@ fn prepared(
     let (tab, at, h) = (seed.tab, viewer.path.clone(), heads.clone());
     let app = move || {
         air::provide_root(tab.clone());
-        air::provide_root(crate::route::StartAt(at.clone()));
+        air::provide_root(crate::ui::StartAt(at.clone()));
         air::provide_root(h.clone());
         app()
     };

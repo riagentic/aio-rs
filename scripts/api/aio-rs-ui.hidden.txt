@@ -81,6 +81,7 @@ aio_ui::__core::ui::BrowserTab::source: fn source<T: crate::Cell>(&self) -> Opti
 aio_ui::__core::ui::BrowserTab::with: fn with<T: crate::Cell>(self, s: crate::Source<T>) -> Self
 aio_ui::__core::ui::Seed::cell: fn cell<T: crate::Cell>(self, h: &crate::Handle<T>) -> Self
 aio_ui::__core::ui::Seed::new: fn new(viewer: &Viewer) -> Self
+aio_ui::__core::ui::StartAt(String)
 aio_ui::__core::ui::look_none: fn look_none() -> bool
 aio_ui::__core::ui::paint: fn paint(app: fn() -> super::View, viewer: &crate::http::Viewer, seed: Seed) -> Result<crate::http::Paint, String>
 aio_ui::__core::ui::scheme: fn scheme() -> Scheme
@@ -194,6 +195,7 @@ struct aio_ui::__core::head::Heads
 struct aio_ui::__core::head::Merged
 struct aio_ui::__core::ui::BrowserTab
 struct aio_ui::__core::ui::Seed
+struct aio_ui::__core::ui::StartAt
 struct aio_ui::route::HostBack
 struct aio_ui::ui::Nudge
 struct aio_ui::ui::Parts<T>

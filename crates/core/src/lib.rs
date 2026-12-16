@@ -125,7 +125,6 @@ mod log_macros;
 pub mod machine;
 pub mod merge;
 pub mod patch;
-pub mod route;
 #[cfg(feature = "secrets")]
 pub mod secrets;
 pub mod sha256;

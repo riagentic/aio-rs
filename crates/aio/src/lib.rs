@@ -10,8 +10,6 @@ pub mod ui {
 }
 pub mod route {
     #[allow(unused_imports)]
-    pub use aio_core::route::*;
-    #[allow(unused_imports)]
     pub use aio_ui::route::*;
 }
 pub mod prelude {
