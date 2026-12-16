@@ -129,6 +129,35 @@ process `sleep 600` (pid 4242). End what a test starts (…)
   process must have ended as the test's last `TestCells` or `TestUi` goes,
   so declare its guard after the harness, or before it starts it.
 
+## Test harness safety
+
+The 2026-12-16 freeze came from a test helper, not from the library: a
+pre-`main` constructor scrubbed every `AIO_*` env var, stripping the
+`AIO_GTK_CHILD` guard that tells a re-executed GTK test it is the child. The
+child took the parent branch again and spawned Xvfb plus another child
+forever. Keep helpers that touch shared state or re-exec bounded:
+
+- **Scrub by allow-list.** `crates/*/tests/common/mod.rs` clears ambient
+  caller state before `main`; it removes only the app-runtime namespace
+  `AIORT_*`. Never scrub `AIO_*` or any prefix used as a test-child protocol
+  (`AIO_GTK_CHILD`, `AIO_TEST_*`, `AIO_LEAKS_CHILD`, …). Keep all copies of
+  `common/mod.rs` identical; `scripts/test-hygiene` checks both.
+- **Pass child mode explicitly and fail closed.** A test that re-execs
+  `current_exe()` must tell the child it is the child (prefer an argument or
+  a dedicated non-ambient flag), bound recursion depth, and panic when the
+  child guard is missing instead of falling back into the parent branch.
+- **Bound the child.** Give it a timeout, kill its process group on failure,
+  reap it, and leave no Xvfb/child behind.
+- **Test the global mutator.** A constructor (`#[unsafe(link_section =
+  ".init_array")]`), `env_clear`, or prefix-based `remove_var` gets a pure
+  predicate and a unit test of what is removed and what stays.
+- **Run with a guard.** Locally and in CI keep test runs bounded:
+  `timeout --kill-after=10 180 cargo test …`; where systemd user scopes exist,
+  `systemd-run --user --scope -p TasksMax=1024 -p MemoryMax=32G -- <command>`
+  stops a runaway fork bomb from taking the desktop down. `./ci.sh test`
+  runs the GTK self-reexec tests first under `timeout`; `./ci.sh lint` runs
+  `scripts/test-hygiene`.
+
 ## Cells
 
 ```rust

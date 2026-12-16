@@ -29,6 +29,9 @@ msrv=$(sed -n 's/^channel = "\([0-9]*\.[0-9]*\).*/\1/p' rust-toolchain.toml)
 grep -q "^rust-version = \"$msrv\"" Cargo.toml || { echo "ci: Cargo.toml's rust-version is not rust-toolchain.toml's $msrv" >&2; exit 1; }
 # Every crate listed with its reason, no unlisted duplicate, no set above its ceiling (deps.toml).
 scripts/deps-check
+# Test-harness hygiene: shared env scrub is allow-listed (AIORT_* only) and
+# its copies are identical; test-child protocol flags (AIO_*) are never scrubbed.
+scripts/test-hygiene
 # The release table embedded in ax matches every release tag's manifests.
 scripts/release-table --check
 scripts/slim-metrics --check
@@ -118,6 +121,13 @@ if [ -n "$ndk" ]; then
 fi
 fi
 if on test; then
+# Self-reexec GTK tests first and bounded: a broken child guard/scrub fails in
+# seconds instead of running away through the rest of the suite (2026-12-16).
+if command -v timeout >/dev/null 2>&1; then
+  timeout --kill-after=10 120 cargo test -p aio-rs-shell --lib --all-features --locked gtk_draws
+else
+  cargo test -p aio-rs-shell --lib --all-features --locked gtk_draws
+fi
 # Without `compat` a socket that doesn't say wire 2 is refused (the rest runs with every feature, below).
 cargo test -p aio-rs --no-default-features --features net --test sync --test http --test compat_data --locked
 # A command line's typed peer copy with no server stack built (feature `peer` alone).

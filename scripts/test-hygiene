@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""The test-harness hygiene gate (./ci.sh): shared test state stays safe.
+
+- Every crates/*/tests/common/mod.rs copy is identical (one helper, not
+  eleven drifting copies).
+- The pre-main env scrub is an allow-list of ambient app-runtime prefixes.
+  Only AIORT_* may be scrubbed; test child-protocol flags (AIO_GTK_CHILD,
+  AIO_TEST_*, AIO_LEAKS_CHILD, ...) must never share a scrubbed prefix:
+  stripping the child guard makes a re-exec test re-enter the parent branch
+  and spawn forever (the 2026-12-16 fork bomb).
+
+Prints each problem and exits 1 if there is one.
+"""
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+ALLOWED_PREFIXES = {"AIORT_"}
+
+
+def main() -> int:
+    copies = sorted(ROOT.glob("crates/*/tests/common/mod.rs"))
+    if not copies:
+        print("test-hygiene: no crates/*/tests/common/mod.rs found")
+        return 1
+    base_path = copies[0]
+    base = base_path.read_text()
+    problems = []
+    for p in copies[1:]:
+        if p.read_text() != base:
+            rel = p.relative_to(ROOT)
+            problems.append(f"{rel}: differs from {base_path.relative_to(ROOT)} (keep test helpers identical)")
+    prefixes = set(re.findall(r'starts_with\("([^"]*)"\)', base))
+    if "AIORT_" not in prefixes:
+        problems.append(
+            f"{base_path.relative_to(ROOT)}: no starts_with(\"AIORT_\") scrub allow-list found"
+        )
+    for pref in sorted(prefixes - ALLOWED_PREFIXES):
+        problems.append(
+            f'{base_path.relative_to(ROOT)}: scrubs prefix "{pref}" — allowed: '
+            + ", ".join(sorted(ALLOWED_PREFIXES))
+            + " (test child flags must never be scrubbed; update this gate deliberately if adding an ambient prefix)"
+        )
+    if problems:
+        for msg in problems:
+            print(f"test-hygiene: {msg}", file=sys.stderr)
+        return 1
+    print(
+        f"test-hygiene: {len(copies)} helper copies identical; scrub allow-list "
+        + ", ".join(sorted(prefixes))
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

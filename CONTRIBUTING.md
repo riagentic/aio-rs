@@ -38,6 +38,9 @@ The gates, in order:
 - `scripts/deps-check`: every crate in the graph is listed in `deps.toml`
   with its reason; no unlisted duplicate. A new dependency needs an entry
   and a reason.
+- `scripts/test-hygiene`: the test-harness env scrub stays allow-listed
+  (`AIORT_*` only, never test-child flags like `AIO_GTK_CHILD`), and all
+  `crates/*/tests/common/mod.rs` copies are identical.
 - `scripts/slim-metrics --check`: each feature set's crate count stays
   under its ceiling (`deps.toml [ceilings]`).
 - `cargo publish --dry-run` of every crate: each builds from its package
@@ -116,6 +119,25 @@ main's runs always finish.
 
 Plain, factual messages: what changed and why, in the imperative. One
 topic per commit; `./ci.sh` green on each.
+
+## Shared state and self-spawning tests
+
+Test helpers may re-exec a test binary or scrub the caller's environment;
+both are global effects that can break every test at once. Keep them scoped:
+
+- Scrub ambient env vars by explicit allow-list, never by broad prefix;
+  child-mode flags (`AIO_GTK_CHILD`, `AIO_TEST_*`, …) live outside the
+  scrubbed namespace.
+- A self-re-exec test passes child mode explicitly, bounds recursion depth
+  and time, kills its process group on failure, and fails closed when the
+  guard is missing instead of re-entering the parent branch.
+- Test any constructor or prefix filter directly (pure predicate + unit
+  test); keep the copies of `tests/common/mod.rs` identical.
+- Details and the bounded test-run command:
+  [Test harness safety](docs/testing/README.md#test-harness-safety).
+
+`./ci.sh lint` enforces the mechanical parts with `scripts/test-hygiene`, and
+`./ci.sh test` runs the GTK self-reexec tests first under a timeout.
 
 ## Releasing aio-rs
 
