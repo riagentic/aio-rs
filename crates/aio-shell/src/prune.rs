@@ -209,13 +209,20 @@ fn ago(t: Option<SystemTime>, now: SystemTime) -> String {
     }
 }
 
+/// The version and `<os>-<arch>` slug of a runtime's store name
+/// (`44.9.3-linux-x64`, or a prerelease `45.0.0-beta.1-linux-x64`; pure).
+pub(crate) fn runtime_parts(name: &str) -> Option<(&str, &str)> {
+    let word = |w: &str| !w.is_empty() && w.bytes().all(|b| b.is_ascii_alphanumeric());
+    let (rest, arch) = name.rsplit_once('-')?;
+    let (version, os) = rest.rsplit_once('-')?;
+    (word(os) && word(arch) && aio::update::parse_version(version).is_some())
+        .then(|| (version, &name[version.len() + 1..]))
+}
+
 /// Whether `name` is a runtime's in the store, `<version>-<os>-<arch>`
 /// (`44.9.3-linux-x64`; pure).
 pub(crate) fn runtime_name(name: &str) -> bool {
-    let word = |w: &str| !w.is_empty() && w.bytes().all(|b| b.is_ascii_alphanumeric());
-    let Some((version, slug)) = name.split_once('-') else { return false };
-    aio::update::parse_version(version).is_some()
-        && slug.split_once('-').is_some_and(|(os, arch)| word(os) && word(arch))
+    runtime_parts(name).is_some()
 }
 
 /// A use's runtime, as the store names it.
@@ -494,6 +501,16 @@ mod tests {
 
     fn name_of(exe: &Path, v: &str) -> String {
         format!("apps/{}-{v}.json", key(&exe.to_string_lossy()))
+    }
+
+    #[test]
+    fn runtime_names_take_a_prerelease_version() {
+        assert_eq!(runtime_parts("44.9.3-linux-x64"), Some(("44.9.3", "linux-x64")));
+        assert_eq!(runtime_parts("45.0.0-beta.1-linux-x64"), Some(("45.0.0-beta.1", "linux-x64")));
+        assert_eq!(runtime_parts("45.0.0-rc.2-darwin-arm64"), Some(("45.0.0-rc.2", "darwin-arm64")));
+        for bad in ["44.9.3-linux", "x-linux-x64", "44.9.3-/x-x64", "44.9.3-linux-x_64"] {
+            assert_eq!(runtime_parts(bad), None, "{bad}");
+        }
     }
 
     // What aio's code writes (`recordSharedUse`, `sharedUseKey`, run with Deno):

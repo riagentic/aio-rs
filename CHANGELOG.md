@@ -38,6 +38,10 @@ version may break things.
 
 ### Fixed
 
+- The shared Electron runtime's directory name is parsed from the right
+  (`<version>-<os>-<arch>`), so a prerelease version such as
+  `45.0.0-beta.1-linux-x64` is recognized by `ax prune`, app records and
+  migration instead of being treated as an unknown folder.
 - `aio::http::painted` finds a page's closing `</title>` after its opening
   `<title>`, so a `</title>` in an earlier comment no longer panics the
   first paint as it slices past the opening tag.

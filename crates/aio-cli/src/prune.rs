@@ -17,11 +17,13 @@ type Out = Result<String, String>;
 pub const DAYS: u64 = 30;
 const DAY: u64 = 86_400;
 
-/// The version of a runtime dir's name (`44.9.3-linux-x64`), if it is one.
+/// The version of a runtime dir's name (`44.9.3-linux-x64`, or a prerelease
+/// `45.0.0-beta.1-linux-x64`), if it is one.
 fn version(name: &str) -> Option<&str> {
-    let (v, slug) = name.split_once('-')?;
-    let ok = v.split('.').count() == 3 && v.split('.').all(|p| p.parse::<u32>().is_ok()) && slug.contains('-');
-    ok.then_some(v)
+    let word = |w: &str| !w.is_empty() && w.bytes().all(|b| b.is_ascii_alphanumeric());
+    let (rest, arch) = name.rsplit_once('-')?;
+    let (v, os) = rest.rsplit_once('-')?;
+    (word(os) && word(arch) && aio::update::parse_version(v).is_some()).then_some(v)
 }
 
 /// `d` under the command's own rules (pure): a runtime the store's plan
@@ -148,6 +150,14 @@ mod tests {
 
     fn days(n: u64) -> Duration {
         Duration::from_secs(n * DAY)
+    }
+
+    #[test]
+    fn a_version_may_hold_a_prerelease_hyphen() {
+        assert_eq!(version("44.9.3-linux-x64"), Some("44.9.3"));
+        assert_eq!(version("45.0.0-beta.1-linux-x64"), Some("45.0.0-beta.1"));
+        assert_eq!(version("45.0.0-linux"), None);
+        assert_eq!(version("notes"), None);
     }
 
     fn at() -> SystemTime {

@@ -922,7 +922,7 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
             let name = rt.file_name().unwrap_or_default().to_string_lossy().into_owned();
             // The installed program: an AppImage's file, not its mount.
             let me = update::appimage().or_else(|| std::env::current_exe().ok()).unwrap_or_default();
-            let (version, slug) = name.split_once('-').unwrap_or((&name, ""));
+            let (version, slug) = crate::prune::runtime_parts(&name).unwrap_or((&name, ""));
             let window = exe.starts_with(runtime::window_home(&dirs.id)).then(|| runtime::window_home(&dirs.id));
             let used = prune::Use {
                 exe: me.to_string_lossy().into(),

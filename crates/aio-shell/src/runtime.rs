@@ -1133,7 +1133,7 @@ pub fn migrate_from(old: &Path, root: &Path, busy: &dyn Fn(&Path) -> bool) {
     for e in std::fs::read_dir(old).into_iter().flatten().flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
         let path = e.path();
-        let Some((version, slug)) = name.split_once('-').filter(|_| crate::prune::runtime_name(&name)) else {
+        let Some((version, slug)) = crate::prune::runtime_parts(&name) else {
             // A download 0.1.0 left: gone once an hour old.
             let stale = || e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
             if name.starts_with('.')
@@ -1200,7 +1200,7 @@ pub fn migrate_from(old: &Path, root: &Path, busy: &dyn Fn(&Path) -> bool) {
         let name = e.file_name().to_string_lossy().into_owned();
         let exe = std::fs::read_to_string(e.path()).unwrap_or_default();
         let exe = exe.trim_end_matches(['\n', '\r']);
-        let rt = name.rsplit_once('@').map(|(_, rt)| rt).and_then(|rt| rt.split_once('-'));
+        let rt = name.rsplit_once('@').and_then(|(_, rt)| crate::prune::runtime_parts(rt));
         let r = match rt {
             Some((version, slug)) if !exe.is_empty() && Path::new(exe).exists() => {
                 let at = e.metadata().and_then(|m| m.modified()).unwrap_or_else(|_| std::time::SystemTime::now());
