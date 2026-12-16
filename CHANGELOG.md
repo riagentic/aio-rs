@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- `aio::ui::css` keeps whitespace inside strings and comments when it
+  keys a rule, so `content: "a  b"` and `content: "a b"` get different
+  scoped classes instead of sharing the first rule's CSS.
 - `If-None-Match` parsing ignores commas inside a quoted ETag, so a tag
   such as `"a,b"` matches instead of being split into two fragments.
 - `Pagination` uses saturating arithmetic for its next page and page

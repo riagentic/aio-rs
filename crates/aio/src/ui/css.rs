@@ -53,10 +53,48 @@ fn hash(s: &str) -> String {
     out.iter().rev().collect()
 }
 
-/// What a rule is the same as: its whitespace runs as one space (a space
-/// before `:` stays: `& :first-child` is not `&:first-child`).
+/// What a rule is the same as: its whitespace runs as one space outside
+/// strings and comments (a space before `:` stays: `& :first-child` is not
+/// `&:first-child`; spaces inside a string value are data).
 fn key(body: &str) -> String {
-    body.split_whitespace().collect::<Vec<_>>().join(" ")
+    let b = body.as_bytes();
+    let (mut out, mut i, mut space) = (String::with_capacity(body.len()), 0, false);
+    while i < b.len() {
+        match b[i] {
+            b'"' | b'\'' => {
+                let end = skip_string(b, i);
+                if space {
+                    out.push(' ');
+                    space = false;
+                }
+                out.push_str(&body[i..end]);
+                i = end;
+            }
+            b'/' if b.get(i + 1) == Some(&b'*') => {
+                let end = skip_comment(b, i);
+                if space {
+                    out.push(' ');
+                    space = false;
+                }
+                out.push_str(&body[i..end]);
+                i = end;
+            }
+            _ => {
+                let c = body[i..].chars().next().unwrap_or('\0');
+                if c.is_whitespace() {
+                    space = !out.is_empty();
+                } else {
+                    if space {
+                        out.push(' ');
+                        space = false;
+                    }
+                    out.push(c);
+                }
+                i += c.len_utf8();
+            }
+        }
+    }
+    out
 }
 
 /// `.cls{body}`, with each top-level at-rule that holds no selectors
@@ -174,6 +212,8 @@ mod tests {
     fn a_rule_is_scoped_to_its_hash_and_at_rules_with_no_selectors_are_lifted() {
         assert_eq!((hash(""), hash("color: red")), ("ztntfp".into(), "1sk1uap".into()), "aio's FNV-1a in base 36");
         assert_eq!(key("a  :b\n {c}"), "a :b {c}");
+        assert_ne!(hash(&key("content: \"a  b\"")), hash(&key("content: \"a b\"")), "string spaces are data");
+        assert_eq!(key(" /* x  y */  content:  \"a  b\"  ; "), "/* x  y */ content: \"a  b\" ;");
         assert_ne!(hash(&key("& :first-child{}")), hash(&key("&:first-child{}")), "a descendant stays one");
         assert_eq!(
             expand("aio-x", " color: red; &:hover { color: blue } "),
