@@ -21,6 +21,8 @@ gate = ["dep:axum", "dep:libc", "dep:serde_json", "dep:futures-util", "dep:tokio
 br = ["dep:brotli"]
 # TLS (rcgen, rustls, time), LAN discovery and their runtime support.
 tls = ["dep:rustls", "dep:rcgen", "dep:time", "dep:tokio", "dep:socket2", "dep:serde_json", "dep:uuid", "dep:libc"]
+# The capability-checked HTTPS agent and fetch helper.
+outbound = ["dep:ureq", "dep:tokio"]
 
 [dependencies]
 aio-config = { workspace = true }
@@ -42,6 +44,7 @@ flate2 = { version = "1", default-features = false, features = ["zlib-rs"], opti
 httpdate = { version = "1", optional = true }
 percent-encoding = { version = "2", optional = true }
 brotli = { version = "8", optional = true }
+ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = { version = "0.2", optional = true }

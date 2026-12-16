@@ -60,7 +60,7 @@ default = []
 # in a minor release until it graduates into the core.
 unstable = []
 # aio's HTTPS client, held to `[capabilities] network` (`aio::capabilities::agent`).
-outbound = ["unstable", "dep:ureq"]
+outbound = ["unstable", "aio-net/outbound", "dep:ureq"]
 # Sync and its server (`aio::sync`, `aio::http`, server fns, accounts'
 # doors), plain HTTP and WebSocket.
 # A typed copy of another app's cell on this machine, over its local door

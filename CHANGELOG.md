@@ -37,7 +37,7 @@ version may break things.
   `aio-rs-secrets` hold translations, CPace, the PIN/PAKE pairing state machine and PIN proof, accounts/password/TOTP/OIDC
   verification/login budgets, login routes and the OIDC authorization-code flow, JSON Schema patterns and Unicode tables, JSON state helpers, USB
   device access, the network primitives (HTTP gate and security headers,
-  binary side channels, route matching and queries, reply encoding, static files, streamed body readers, local TLS, LAN discovery),
+  binary side channels, route matching and queries, reply encoding, static files, streamed body readers, local TLS, LAN discovery, capability-checked outbound),
   OS/web secret stores and the test harnesses,
   all re-exported through `aio` unchanged.
 - `scripts/release-table` derives the `ax` build contract from release

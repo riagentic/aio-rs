@@ -337,13 +337,6 @@ aio::budgets::Breach.worst: f64
 aio::budgets::declare: fn declare(b: Budgets)
 aio::budgets::guard: fn guard(cell: &str, n: u64) -> Option<(crate::log::Level, String)>
 aio::budgets::report: fn report() -> serde_json::Value
-aio::capabilities::check: fn check(what: &str, target: &str) -> std::io::Result<()>
-aio::capabilities::grant: fn grant(target: &str)
-aio::capabilities::held: fn held(network: Option<&[String]>, what: &str, target: &str) -> std::io::Result<()>
-aio::capabilities::imply: fn imply(uses: &[(&'static str, String)])
-aio::capabilities::network: fn network() -> Option<Vec<String>>
-aio::capabilities::refused: fn refused(what: &str, host: &str) -> String
-aio::capabilities::set: fn set(network: &[String])
 aio::capabilities::set_usb: fn set_usb(usb: &[String])
 aio::capabilities::usb: fn usb() -> Option<Vec<String>>
 aio::cassette::Cassette::call: async fn call<A, R, E, F>(&self, id: &str, args: &A, run: impl FnOnce() -> F) -> Result<R, String> where A: Serialize, R: Serialize + DeserializeOwned, E: std::fmt::Display, F: std::future::Future<Output = Result<R, E>>
@@ -3954,7 +3947,14 @@ use aio::budgets::parse_rate = aio_config::budgets::parse_rate
 use aio::budgets::parse_size = aio_config::budgets::parse_size
 use aio::capabilities::allows = aio_config::capabilities::allows
 use aio::capabilities::bad_entry = aio_config::capabilities::bad_entry
+use aio::capabilities::check = aio_net::capabilities::check
+use aio::capabilities::grant = aio_net::capabilities::grant
+use aio::capabilities::held = aio_net::capabilities::held
 use aio::capabilities::host_port = aio_config::capabilities::host_port
+use aio::capabilities::imply = aio_net::capabilities::imply
+use aio::capabilities::network = aio_net::capabilities::network
+use aio::capabilities::refused = aio_net::capabilities::refused
+use aio::capabilities::set = aio_net::capabilities::set
 use aio::cell = aio_macros::cell
 use aio::cli::Options = aio_macros::Options
 use aio::colors::hue = aio_config::icon::hue

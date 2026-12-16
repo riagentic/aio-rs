@@ -139,7 +139,7 @@ When lost:
 | `aio-rs-schema` | none of the runtime | the JSON Schema pattern engine and Unicode tables |
 | `aio-rs-json` | none of the runtime | JSON state helpers: filters, patches, merges, hashes |
 | `aio-rs-hw` | none of the runtime | USB device access |
-| `aio-rs-net` | `aio-rs-config` | HTTP gate, routes, replies, streamed bodies and static files, side channels, security headers, local TLS and discovery |
+| `aio-rs-net` | `aio-rs-config` | HTTP gate, routes, replies, streamed bodies and static files, side channels, security headers, capability-checked outbound, local TLS and discovery |
 | `aio-rs-secrets` | none of the runtime | OS and web secret stores |
 | `aio-rs-macros` | none of the others | `#[cell]`, `#[methods]`, `#[data]` |
 | `aio-rs-config`, `aio-rs-config-macro` | none of the others | `aio.toml`'s types and checks; `aio::config!()` |

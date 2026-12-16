@@ -297,6 +297,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite",
+ "ureq",
  "uuid",
 ]
 

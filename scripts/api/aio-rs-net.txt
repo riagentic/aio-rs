@@ -1,3 +1,12 @@
+aio_net::capabilities::agent: fn agent(what: &'static str, config: ureq::config::Config) -> ureq::Agent
+aio_net::capabilities::check: fn check(what: &str, target: &str) -> std::io::Result<()>
+aio_net::capabilities::fetch: fn fetch(url: impl Into<String>) -> impl Future<Output = Result<String, String>> + Send + 'static
+aio_net::capabilities::grant: fn grant(target: &str)
+aio_net::capabilities::held: fn held(network: Option<&[String]>, what: &str, target: &str) -> std::io::Result<()>
+aio_net::capabilities::imply: fn imply(uses: &[(&'static str, String)])
+aio_net::capabilities::network: fn network() -> Option<Vec<String>>
+aio_net::capabilities::refused: fn refused(what: &str, host: &str) -> String
+aio_net::capabilities::set: fn set(network: &[String])
 aio_net::discovery::Announce(_)
 aio_net::discovery::Found.host: Option<std::net::IpAddr>
 aio_net::discovery::Found.name: String
@@ -157,6 +166,7 @@ impl StructuralPartialEq for Reply
 impl StructuralPartialEq for SameSite
 impl StructuralPartialEq for Seen
 mod aio_net
+mod aio_net::capabilities
 mod aio_net::discovery
 mod aio_net::gate
 mod aio_net::http
@@ -176,6 +186,9 @@ struct aio_net::side::Frames
 struct aio_net::side::Seqs
 struct aio_net::tls::Tls
 type aio_net::http::Params = std::collections::HashMap<String, String>
+use aio_net::capabilities::allows = aio_config::capabilities::allows
+use aio_net::capabilities::bad_entry = aio_config::capabilities::bad_entry
+use aio_net::capabilities::host_port = aio_config::capabilities::host_port
 use aio_net::security::Directive = aio_config::security::Directive
 use aio_net::security::Hsts = aio_config::security::Hsts
 use aio_net::security::Security = aio_config::security::Security

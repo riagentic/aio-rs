@@ -1,3 +1,5 @@
+aio_net::capabilities::hold_for_tests: fn hold_for_tests(hosts: &[String])
+aio_net::capabilities::revoke: fn revoke(target: &str)
 aio_net::doorstep::manifest: fn manifest(title: &str) -> String
 aio_net::doorstep::navigated: fn navigated(headers: &axum::http::HeaderMap) -> bool
 aio_net::doorstep::page: fn page(title: &str) -> String
