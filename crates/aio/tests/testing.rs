@@ -1202,6 +1202,30 @@ async fn a_pages_console_reaches_the_servers_log_unless_turned_off() {
     assert_ne!(refused, 204, "off: nothing taken");
 }
 
+/// A wrong app-key cookie on the page log is a guess at the key: it spends
+/// the address's guess budget and locks it out, as on every other door.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_wrong_key_cookie_counts_as_a_guess_on_the_page_log() {
+    let on = aio::sync::Options { page_log: true, ..Default::default() };
+    let s = aio::testing::TestServer::start_with(Handle::<Shop>::memory(), on).await.unwrap();
+    let body = r#"[{"msg":"x"}]"#;
+    let relayed = ("X-Forwarded-For", "192.0.2.7");
+    let (wrong, good) = (format!("aio_key_{}=wrong", Shop::ID), format!("aio_key_{}={}", Shop::ID, s.token));
+    let mut statuses = vec![];
+    for _ in 0..11 {
+        let headers = [("Content-Type", "application/json"), (relayed.0, relayed.1), ("Cookie", wrong.as_str())];
+        statuses.push(s.fetch_with("POST", "/__aio/log", &headers, body).await.unwrap().status);
+    }
+    assert_eq!(statuses[..10], [401; 10], "ten wrong cookies are guesses");
+    assert_eq!(statuses[10], 429, "the next guess is locked out");
+    let headers = [("Content-Type", "application/json"), (relayed.0, relayed.1), ("Cookie", good.as_str())];
+    assert_eq!(
+        s.fetch_with("POST", "/__aio/log", &headers, body).await.unwrap().status,
+        204,
+        "a valid key is still served"
+    );
+}
+
 /// `/__aio/log` is a door like health: a stranger on the network (here, a
 /// request a proxy relayed) needs the key, as a bearer or the page's key
 /// cookie; this machine's own tools need none.

@@ -38,6 +38,10 @@ version may break things.
 
 ### Fixed
 
+- A wrong app-key cookie on `POST /__aio/log` counts as a guess (and can
+  lock the address out with 429) as on every other door: it was accepted as
+  a credential without spending the guess budget, so the key could be
+  guessed there without rate limiting.
 - Resetting a form (or one field) cancels its waiting rule instead of
   starting a new check for the value it was reset to, and a late answer for
   the old value no longer lands on the reset form.

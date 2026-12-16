@@ -1024,12 +1024,13 @@ async fn serve_raw(
                     async move {
                         let here = from.ip().is_loopback() && !crate::gate::relayed(&headers, trust.as_deref());
                         let cookie = crate::http::parse_cookies(&headers).remove(&format!("aio_key_{}", k.id));
+                        let has_cookie = cookie.is_some();
                         let keyed = cookie.is_some_and(|c| same(&c, &who.key));
                         if !keyed && !who.admits(here, &headers, &q, k.id).await {
                             return unauthorized(
                                 &guessed,
                                 from.ip(),
-                                shown_key(&headers, &q).is_some(),
+                                has_cookie || shown_key(&headers, &q).is_some(),
                                 "sign in first",
                             );
                         }
