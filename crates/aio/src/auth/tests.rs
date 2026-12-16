@@ -441,3 +441,19 @@ fn an_external_id_is_looked_up_exactly() {
     // A local id still can't be one.
     assert!(a.create(" oidc:id.example:x", PW, None).is_err());
 }
+
+
+#[test]
+fn a_bearer_header_accepts_any_case_and_spacing() {
+    let headers = |v: &str| -> axum::http::HeaderMap {
+        let mut h = axum::http::HeaderMap::new();
+        h.insert("authorization", v.parse().unwrap());
+        h
+    };
+    for ok in ["Bearer tok", "bearer tok", "BEARER tok", "Bearer\ttok", "  bearer  tok  "] {
+        assert_eq!(routes::bearer(&headers(ok)).as_deref(), Some("tok"), "{ok:?}");
+    }
+    for bad in ["Bearer", "Bearer ", "bearer\t", "Basic tok", "Bearerx tok", ""] {
+        assert_eq!(routes::bearer(&headers(bad)), None, "{bad:?}");
+    }
+}

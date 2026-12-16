@@ -70,11 +70,7 @@ pub(crate) fn unauthorized(g: &Guessed, ip: std::net::IpAddr, shown: bool, why: 
 
 /// The key a request shows: `Authorization: Bearer <key>` or `?token=`.
 pub(crate) fn shown_key(headers: &axum::http::HeaderMap, query: &HashMap<String, String>) -> Option<String> {
-    let bearer = headers
-        .get(axum::http::header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.get(..7).filter(|p| p.eq_ignore_ascii_case("bearer ")).map(|_| v[7..].trim().to_string()));
-    bearer.or_else(|| query.get("token").cloned())
+    crate::auth::routes::bearer(headers).or_else(|| query.get("token").cloned())
 }
 
 /// The token a `/ws` request shows in users mode (pure): its bearer, else

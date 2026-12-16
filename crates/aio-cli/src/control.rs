@@ -160,7 +160,14 @@ pub fn serve_one(s: &mut TcpStream, app: &str, key: &str, port: u16, run: &dyn F
         }
         if let Some((k, v)) = h.split_once(':') {
             match k.trim().to_ascii_lowercase().as_str() {
-                "authorization" => auth = v.trim().strip_prefix("Bearer ").map(String::from),
+                "authorization" => {
+                    auth = v.trim().split_once(char::is_whitespace).and_then(|(scheme, token)| {
+                        scheme
+                            .eq_ignore_ascii_case("bearer")
+                            .then(|| token.trim().to_string())
+                            .filter(|t| !t.is_empty())
+                    })
+                }
                 "host" => host = Some(v.trim().to_string()),
                 "origin" => origin = true,
                 _ => {}

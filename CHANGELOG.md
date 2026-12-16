@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- `Authorization: Bearer` is parsed with a case-insensitive scheme (and any
+  ASCII whitespace after it) in auth sessions, HTTP routes and `ax control`:
+  a client sending `bearer <token>` is signed in as RFC 7235 spells it.
 - A side channel's `Seqs::accept` keeps its expectation on an old or duplicate
   frame: a frame arriving out of order no longer rewinds the sequence, which
   made the next fresh frame look like a gap.

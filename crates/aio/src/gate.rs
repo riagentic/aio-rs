@@ -70,7 +70,11 @@ pub fn refusal(
 /// bytes (see the module's POST rule).
 pub(crate) fn bearer(headers: &HeaderMap) -> bool {
     let auth = headers.get(axum::http::header::AUTHORIZATION).and_then(|v| v.to_str().ok());
-    auth.is_some_and(|v| v.len() > 7 && v[..7].eq_ignore_ascii_case("bearer "))
+    auth.is_some_and(|v| {
+        v.trim()
+            .split_once(|c: char| c.is_ascii_whitespace())
+            .is_some_and(|(s, t)| s.eq_ignore_ascii_case("bearer") && !t.trim().is_empty())
+    })
 }
 
 /// A browser navigating to a page by a form POST: its fetch metadata says
@@ -245,6 +249,17 @@ mod tests {
         assert_eq!(post(Some("text/plain")), Some(415));
         assert_eq!(post(Some("application/x-www-form-urlencoded")), Some(415));
         assert_eq!(post(None), Some(415));
+    }
+
+    #[test]
+    fn a_bearer_scheme_is_case_insensitive() {
+        let h = |v: &str| headers(&[("authorization", v)]);
+        for ok in ["Bearer x", "bearer x", "BEARER x", "Bearer\tx", "  bearer   x  "] {
+            assert!(bearer(&h(ok)), "{ok:?}");
+        }
+        for bad in ["Bearer", "Bearer ", "Bearer\t", "Basic x", "xBearer y", "Bearerx"] {
+            assert!(!bearer(&h(bad)), "{bad:?}");
+        }
     }
 
     #[test]

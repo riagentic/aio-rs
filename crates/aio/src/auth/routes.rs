@@ -480,10 +480,15 @@ fn email_ok(e: &str) -> bool {
     })
 }
 
-/// `Authorization: Bearer <token>`.
+/// `Authorization: Bearer <token>` (the scheme is case-insensitive).
 pub(crate) fn bearer(headers: &axum::http::HeaderMap) -> Option<String> {
-    let v = headers.get(axum::http::header::AUTHORIZATION)?.to_str().ok()?;
-    v.strip_prefix("Bearer ").map(|t| t.trim().to_string()).filter(|t| !t.is_empty())
+    let v = headers.get(axum::http::header::AUTHORIZATION)?.to_str().ok()?.trim();
+    let (scheme, token) = v.split_once(|c: char| c.is_ascii_whitespace())?;
+    if !scheme.eq_ignore_ascii_case("bearer") {
+        return None;
+    }
+    let token = token.trim();
+    (!token.is_empty()).then(|| token.to_string())
 }
 
 /// The session cookie of app `id` (per app: cookies ignore the port).
