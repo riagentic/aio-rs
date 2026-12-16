@@ -2540,6 +2540,10 @@ fn the_connection_pill_says_reconnecting_then_connected() {
     assert_eq!(ui.text("connStatus"), "Connected");
     assert!(ui.attr("connStatus", "class").unwrap().contains("aio-conn--success"));
     assert!(CSS.contains(".aio-conn--success") && CSS.contains("aio-conn-out"));
+    ui.advance(Duration::from_secs(1));
+    assert_eq!(ui.text("connStatus"), "Connected", "still shown before two seconds");
+    ui.advance(Duration::from_secs(1));
+    assert_eq!(quiet(&ui), (String::new(), Some("status".into()), None), "gone after two seconds");
 }
 
 fn springy() -> View {

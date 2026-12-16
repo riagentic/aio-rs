@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- `ConnectionStatus` clears its "Connected" note two seconds after a
+  reconnect as documented: a sticky `lost` flag kept it shown for the rest
+  of the page's life. Reconnecting again cancels the pending clear.
 - `aio::ui::css` ignores block comments when balancing braces before an
   at-rule and inside one: a `{` in a comment no longer keeps the next
   `@keyframes`/`@font-face` from being lifted out of the scoped class, and

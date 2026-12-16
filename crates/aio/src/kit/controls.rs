@@ -451,12 +451,29 @@ pub fn ConnectionStatus(
     let lost = signal(|| false);
     let note = memo(move || {
         let s = status.get();
-        let was = lost.get_untracked() || matches!(s.conn, crate::Conn::Offline | crate::Conn::Blocked);
+        let was = lost.get() || matches!(s.conn, crate::Conn::Offline | crate::Conn::Blocked);
         conn_note(s, was).map(|(t, tone)| (t, tone, was))
     });
+    // On reconnect, keep "Connected" for two seconds (cancelled if it drops again).
+    let seen = once(|| Rc::new(std::cell::Cell::new(None::<bool>)));
+    let runs = signal(|| 0u64);
     effect(move || {
-        if note.with(|n| n.as_ref().is_some_and(|n| n.2)) {
+        let up = !matches!(status.get().conn, crate::Conn::Offline | crate::Conn::Blocked);
+        let was_up = seen.replace(Some(up));
+        if !up {
             lost.set(true);
+            if was_up != Some(false) {
+                runs.update(|n| *n += 1);
+            }
+        } else if was_up == Some(false) {
+            runs.update(|n| *n += 1);
+            let token = *runs.read_untracked();
+            spawn(async move {
+                super::sleep(std::time::Duration::from_secs(2)).await;
+                if *runs.read_untracked() == token {
+                    lost.set(false);
+                }
+            });
         }
     });
     // The live region stays, empty while there is no news: one that comes
