@@ -55,8 +55,10 @@ pub fn layout() -> Vec<String> {
 /// thrash one folder's fingerprints. Two builds at once share it safely:
 /// cargo locks the folder, and `claim` keeps two apps' binaries apart.
 pub fn shared_target() -> PathBuf {
-    let asked = std::env::var("RUSTUP_TOOLCHAIN").ok();
-    shared_target_with(&workspace_root(&std::env::current_dir().unwrap_or_default()), asked.as_deref())
+    let root = workspace_root(&std::env::current_dir().unwrap_or_default());
+    let asked = asked_toolchain();
+    let pinned = toolchain_at(&root, asked.as_deref(), &rustup_active);
+    shared_target_with(&root, pinned.as_deref())
 }
 
 /// The root of the workspace `dir` is in, as cargo finds it (pure but for
@@ -77,7 +79,15 @@ pub fn workspace_root(dir: &Path) -> PathBuf {
 /// picks the compiler there; a folder ax is told to use instead
 /// (`AIORT_TARGET_DIR`, `CARGO_TARGET_DIR`) is one run's, not the app's.
 pub fn cargo_store(root: &Path) -> PathBuf {
-    aio::paths::cache_home().join("target").join(toolchain_key(root, None))
+    let asked = asked_toolchain();
+    let pinned = toolchain_at(root, asked.as_deref(), &rustup_active);
+    store_for(root, pinned.as_deref())
+}
+
+/// The shared store for `root` under toolchain `asked`, without the
+/// person's own override (a plain cargo in the app uses the same folder).
+fn store_for(root: &Path, asked: Option<&str>) -> PathBuf {
+    aio::paths::cache_home().join("target").join(target_folder(&toolchain_key(root, asked), root))
 }
 
 /// [`shared_target`] for the app in `dir`, built with toolchain `asked`
@@ -85,8 +95,34 @@ pub fn cargo_store(root: &Path) -> PathBuf {
 pub fn shared_target_with(dir: &Path, asked: Option<&str>) -> PathBuf {
     match std::env::var_os(TARGET_DIR).filter(|v| !v.is_empty()) {
         Some(d) => PathBuf::from(d),
-        None => aio::paths::cache_home().join("target").join(toolchain_key(dir, asked)),
+        None => store_for(dir, asked),
     }
+}
+
+/// The folder name in the shared store: the toolchain, then the linked
+/// worktree's own suffix. Cargo hashes workspace crates by their path
+/// relative to the workspace root, so two git worktrees of one app would
+/// otherwise share one fingerprint and link each other's crate; a worktree
+/// gets its own folder (dependencies are built once there too).
+fn target_folder(toolchain: &str, root: &Path) -> String {
+    match worktree_hash(root) {
+        Some(h) => format!("{toolchain}-wt-{h}"),
+        None => toolchain.to_string(),
+    }
+}
+
+/// A hash of the worktree root when `dir` is inside a linked git worktree
+/// (its `.git` is a file, not the main checkout's folder); None in a main
+/// checkout or outside git.
+fn worktree_hash(dir: &Path) -> Option<String> {
+    let top = dir.ancestors().find(|d| d.join(".git").exists())?;
+    if top.join(".git").is_dir() {
+        return None;
+    }
+    let abs =
+        std::fs::canonicalize(top).unwrap_or_else(|_| std::path::absolute(top).unwrap_or_else(|_| top.to_path_buf()));
+    let hex = aio::sha256::hex(&aio::sha256::Sha256::digest(abs.to_string_lossy().as_bytes()));
+    Some(hex[..12].to_string())
 }
 
 /// The person's own build folder for ax. A `CARGO_TARGET_DIR` ax is
@@ -146,7 +182,7 @@ pub unsafe fn set_shared_target() {
     let asked = asked_toolchain();
     let pinned = toolchain_at(&root, asked.as_deref(), &rustup_active);
     let t = shared_target_with(&root, pinned.as_deref());
-    point_cargo(&root, &cargo_store(&root));
+    point_cargo(&root, &store_for(&root, pinned.as_deref()));
     // SAFETY: the caller's.
     unsafe {
         // Every cargo ax runs (in whatever folder: rustup picks by it) builds
@@ -290,6 +326,9 @@ pub struct Pkg {
     /// Where its debug build puts the binary ([`build`] says where it did).
     pub bin: PathBuf,
     pub version: String,
+    /// The app's version as `ax build` stamps it (`aio::app_version!()`),
+    /// from `[app] version` and the tree, else its package's.
+    pub app_version: String,
     /// `<its aio-shell dependency>/dev`: the feature that takes hot-patches
     /// in (`aio-shell/dev`); `None`: it has no window shell, nothing to patch.
     pub dev_feature: Option<String>,
@@ -445,9 +484,11 @@ fn pkg_with(meta: &serde_json::Value, name: &str, kind: &str) -> Option<Pkg> {
     let cfg = aio_config::config::find(&dirs[0])
         .and_then(|f| std::fs::read_to_string(f).ok())
         .and_then(|t| aio::config::Config::parse(&t).ok());
-    let features = cfg.map(|c| crate::build::features_of(shell.as_ref(), &c, false)).unwrap_or_default();
+    let features = cfg.as_ref().map(|c| crate::build::features_of(shell.as_ref(), c, false)).unwrap_or_default();
+    let app_version = crate::version::of(cfg.as_ref().and_then(|c| c.app.version.as_deref()), &version, &dirs)
+        .unwrap_or_else(|_| version.clone());
     let bin = dev_bin(Path::new(target), name);
-    Some(Pkg { name: pkg_name, dirs, bin, version, dev_feature, door_feature, features, shell })
+    Some(Pkg { name: pkg_name, dirs, bin, version, app_version, dev_feature, door_feature, features, shell })
 }
 
 /// Binary `name` of a debug build into `target` ([`layout`]).
@@ -546,6 +587,7 @@ fn build_or_stale(pkg: &Pkg, logs: Option<&Path>, dev: bool, stop: &Stop) -> Bui
     let mut cmd = Command::new("cargo");
     cmd.args(["build", "-p", name, "--message-format=json-render-diagnostics"])
         .env("AIORT_ASSETS", stamp)
+        .env("AIORT_APP_VERSION", &pkg.app_version)
         .args(layout())
         .args(build_features(pkg, dev));
     // Each line as cargo says it (its progress bar on a terminal).
@@ -2883,6 +2925,7 @@ mod tests {
             dirs: vec!["/w/app".into(), "/w".into()],
             bin: "/b".into(),
             version: "1".into(),
+            app_version: "1".into(),
             dev_feature: None,
             door_feature: None,
             features: vec![],
@@ -3288,6 +3331,44 @@ mod tests {
         std::fs::create_dir_all(lone.join("src")).unwrap();
         std::fs::write(lone.join("Cargo.toml"), "[package]\nname = \"lone\"\n").unwrap();
         assert_eq!(workspace_root(&lone.join("src")), lone, "a package alone is its own root");
+    }
+
+    #[test]
+    fn a_linked_worktree_builds_in_its_own_folder_and_the_main_checkout_keeps_the_shared_one() {
+        let d = tempfile::tempdir().unwrap();
+        let repo = d.path().join("repo");
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        assert_eq!(target_folder("1.98.0", &repo), "1.98.0", "the main checkout stays in the shared folder");
+        let tree = d.path().join("tree");
+        let other = d.path().join("other");
+        for t in [&tree, &other] {
+            std::fs::create_dir_all(t).unwrap();
+            std::fs::write(t.join(".git"), format!("gitdir: {}\n", repo.join(".git/worktrees").display())).unwrap();
+        }
+        let (a, b) = (target_folder("1.98.0", &tree), target_folder("1.98.0", &other));
+        assert!(a.starts_with("1.98.0-wt-") && b.starts_with("1.98.0-wt-") && a != b, "{a} {b}");
+        assert_eq!(a, target_folder("1.98.0", &tree.join("app/src")), "a folder inside the worktree: the same");
+        // A nested package in the worktree still finds the worktree's `.git` above it.
+        assert_eq!(worktree_hash(&repo.join("app")), None, "the main checkout: no suffix");
+    }
+
+    #[test]
+    fn a_dev_build_carries_the_apps_own_version_as_a_release_does() {
+        let d = tempfile::tempdir().unwrap();
+        let app = d.path().join("app");
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::write(app.join("aio.toml"), "[app]\nid = \"notes\"\nversion = \"2.4.7\"\n").unwrap();
+        let meta = serde_json::json!({
+            "target_directory": d.path().join("target"),
+            "packages": [{
+                "name": "notes", "version": "0.1.0", "manifest_path": app.join("Cargo.toml"),
+                "targets": [{ "name": "notes", "kind": ["bin"] }],
+                "dependencies": []
+            }]
+        });
+        let pkg = locate(&meta, "notes").unwrap();
+        assert_eq!(pkg.version, "0.1.0", "the package's stays as cargo metadata said");
+        assert_eq!(pkg.app_version, "2.4.7", "the dev/start/test build stamps the app's version");
     }
 
     #[test]

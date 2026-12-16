@@ -679,6 +679,7 @@ mod tests {
             dirs: vec![t.path().into()],
             bin: t.path().join("notes"),
             version: "0.1.0".into(),
+            app_version: "0.1.0".into(),
             dev_feature: None,
             door_feature: None,
             features: vec![],

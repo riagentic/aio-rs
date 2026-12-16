@@ -363,7 +363,12 @@ pub fn build(
         eprintln!("{said}");
     }
     let mut cargo = Command::new("cargo");
-    cargo.args(args(&all, &aio, None, video)).arg("--no-run").args(crate::dev::layout()).envs(envs.iter().cloned());
+    cargo
+        .args(args(&all, &aio, None, video))
+        .arg("--no-run")
+        .env("AIORT_APP_VERSION", &pkg.app_version)
+        .args(crate::dev::layout())
+        .envs(envs.iter().cloned());
     // cargo's words as they come, then aio's fix for an error it knows.
     let built = crate::hotpatch::cargo_out::run(&mut cargo, false, &Default::default())
         .map_err(|e| format!("can't run cargo: {e}"))?;
