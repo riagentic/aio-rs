@@ -104,6 +104,8 @@ def path(p):
         pth = "crate::held::" + pth[len("aio_ui::held::"):]
     elif pth.startswith("aio_ui::shrink::"):
         pth = "crate::shrink::" + pth[len("aio_ui::shrink::"):]
+    elif pth.startswith("aio_ui::__kit_redux::"):
+        pth = "crate::__kit_redux::" + pth[len("aio_ui::__kit_redux::"):]
     return pth + args(p.get("args"))
 
 
@@ -437,7 +439,7 @@ class Api:
             parts = list(s["path"])
             if parts and parts[0] == "aio_ui":
                 rest = parts[1:]
-                if rest and rest[0] in ("ui", "route", "web", "held", "shrink"):
+                if rest and rest[0] in ("ui", "route", "web", "held", "shrink", "__kit_redux"):
                     parts = ["aio"] + rest
                 else:
                     parts = ["aio", "ui"] + rest
@@ -447,7 +449,7 @@ class Api:
         src = v["source"]
         first, sep, rest = src.partition("::")
         if first == "aio_ui":
-            tail = rest if rest.split("::", 1)[0] in ("ui", "route", "web", "held", "shrink") else "ui::" + rest
+            tail = rest if rest.split("::", 1)[0] in ("ui", "route", "web", "held", "shrink", "__kit_redux") else "ui::" + rest
             return "aio" + sep + tail
         return CANON.get(first, first) + sep + rest
 

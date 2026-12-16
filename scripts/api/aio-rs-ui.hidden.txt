@@ -87,6 +87,17 @@ aio_ui::__core::ui::paint: fn paint(app: fn() -> super::View, viewer: &crate::ht
 aio_ui::__core::ui::scheme: fn scheme() -> Scheme
 aio_ui::__core::ui::set_look: fn set_look(look: crate::config::Look)
 aio_ui::__core::ui::set_scheme: fn set_scheme(s: Scheme)
+aio_ui::__kit_redux::Bridged.cell: &'static str
+aio_ui::__kit_redux::Bridged.dispatch: fn(&str, serde_json::Value) -> Result<(), String>
+aio_ui::__kit_redux::Bridged.jump: fn(Option<u64>, &serde_json::Value, bool) -> Result<(), String>
+aio_ui::__kit_redux::Bridged.state: fn() -> serde_json::Value
+aio_ui::__kit_redux::Bridged.steps: fn() -> Steps
+aio_ui::__kit_redux::ReduxDevTools: fn ReduxDevTools() -> air::View
+aio_ui::__kit_redux::called: fn called(cell: &'static str, method: &str, args: serde_json::Value)
+aio_ui::__kit_redux::jump: fn jump<T: crate::Cell>(s: &crate::Source<T>, seq: Option<u64>, state: &serde_json::Value, newest: bool) -> Result<(), String>
+aio_ui::__kit_redux::redux_devtools: fn redux_devtools(on: bool)
+aio_ui::__kit_redux::register: fn register(b: Bridged)
+aio_ui::__kit_redux::steps: fn steps<T: crate::Cell>(s: &crate::Source<T>) -> Steps
 aio_ui::route::fields_are_params: const fn fields_are_params(pattern: &str, fields: &[&str]) -> bool
 aio_ui::shrink::css: const fn css(src: &[u8], out: &mut [u8]) -> usize
 aio_ui::shrink::js: const fn js(src: &[u8], out: &mut [u8]) -> Option<usize>
@@ -151,6 +162,7 @@ const aio_ui::ui::LIVE_SHEETS: bool
 const aio_ui::ui::audit::TRIPWIRES: &str
 enum aio_ui::ui::chord::Hit
 enum aio_ui::ui::window::Told
+impl Clone for Bridged
 impl Clone for BrowserTab
 impl Clone for Chord
 impl Clone for Head
@@ -159,6 +171,7 @@ impl Clone for Hit
 impl Clone for HostBack
 impl Clone for Merged
 impl Clone for Told
+impl Copy for Bridged
 impl Copy for Hit
 impl Debug for Chord
 impl Debug for Head
@@ -185,12 +198,14 @@ impl StructuralPartialEq for Head
 impl StructuralPartialEq for Hit
 impl StructuralPartialEq for Merged
 impl StructuralPartialEq for Told
+impl TrivialClone for Bridged
 impl TrivialClone for Hit
 macro aio_ui::__core::call!
 macro aio_ui::shrunk!
 mod aio_ui::__core
 mod aio_ui::__core::head
 mod aio_ui::__core::ui
+mod aio_ui::__kit_redux
 mod aio_ui::shrink
 mod aio_ui::ui::audit
 mod aio_ui::ui::chord
@@ -200,6 +215,7 @@ struct aio_ui::__core::head::Merged
 struct aio_ui::__core::ui::BrowserTab
 struct aio_ui::__core::ui::Seed
 struct aio_ui::__core::ui::StartAt
+struct aio_ui::__kit_redux::Bridged
 struct aio_ui::route::HostBack
 struct aio_ui::ui::Nudge
 struct aio_ui::ui::Parts<T>
@@ -212,6 +228,7 @@ trait aio_ui::__core::head::HeadOf: 'static
 trait aio_ui::ui::Client
 type aio_ui::__core::Result<T, E> = std::result::Result<T, E>
 type aio_ui::__core::head::Tag = Vec<(String, String)>
+type aio_ui::__kit_redux::Steps = Option<(u64, Vec<(u64, String)>)>
 use aio_ui::__core::Answer = aio::answer::Answer
 use aio_ui::__core::Handle = aio::handle::Handle
 use aio_ui::__core::Source = aio::source::Source

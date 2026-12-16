@@ -2,6 +2,9 @@
 //! re-exported here unchanged so an app depends on `aio` alone.
 
 pub use aio_core::*;
+#[cfg(feature = "kit")]
+#[doc(hidden)]
+pub use aio_ui::__kit_redux;
 #[cfg(any(not(target_arch = "wasm32"), feature = "web", feature = "kit"))]
 pub use aio_ui::held;
 #[doc(hidden)]

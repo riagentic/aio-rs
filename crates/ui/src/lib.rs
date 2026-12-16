@@ -11,6 +11,9 @@ pub mod __core {
     pub use aio_core::{TimeAsk, Timeline};
 }
 
+#[cfg(feature = "kit")]
+#[doc(hidden)]
+pub mod __kit_redux;
 #[cfg(any(not(target_arch = "wasm32"), feature = "web", feature = "kit"))]
 pub mod held;
 pub mod route;

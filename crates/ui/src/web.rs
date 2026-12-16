@@ -191,7 +191,7 @@ mod on_air {
         #[cfg(feature = "dev")]
         root.beside(|| {
             use crate::ui::prelude::*;
-            rsx! { aio_core::__kit_redux::ReduxDevTools {} }
+            rsx! { crate::__kit_redux::ReduxDevTools {} }
         });
         #[cfg(feature = "dev")]
         root.within(crate::ui::audit::watch_page);

@@ -8,7 +8,7 @@
 //! dispatcher calls a method (`{"type": "add", "args": [1]}`), its pause
 //! stops the sending, its commit, revert and reset work. Where the page has
 //! no extension nothing is sent. A release build carries none of it.
-use crate::eval::EvalExt;
+use crate::ui::EvalExt;
 use air::{Global, View, component, effect, eval, on_cleanup, rsx, signal, spawn, untrack};
 use serde_json::{Value, json};
 use std::cell::RefCell;
@@ -65,7 +65,7 @@ pub fn called(cell: &'static str, method: &str, args: Value) {
 
 /// A store cell's where-and-steps, for [`Bridged::steps`].
 #[doc(hidden)]
-pub fn steps<T: crate::Cell>(s: &crate::Source<T>) -> Steps {
+pub fn steps<T: aio_core::Cell>(s: &aio_core::Source<T>) -> Steps {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let t = s.travel(None).ok()?;
@@ -81,21 +81,26 @@ pub fn steps<T: crate::Cell>(s: &crate::Source<T>) -> Steps {
 /// A jump, for [`Bridged::jump`]: a store's cell travels to `seq`, resumed
 /// at the newest; a page's own cell takes `state`.
 #[doc(hidden)]
-pub fn jump<T: crate::Cell>(s: &crate::Source<T>, seq: Option<u64>, state: &Value, newest: bool) -> Result<(), String> {
+pub fn jump<T: aio_core::Cell>(
+    s: &aio_core::Source<T>,
+    seq: Option<u64>,
+    state: &Value,
+    newest: bool,
+) -> Result<(), String> {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let _ = state;
         let seq = seq.ok_or_else(|| format!("{}: no event of the store to go to", T::ID))?;
-        s.travel(Some(crate::TimeAsk::Goto(seq))).map_err(|e| e.why)?;
+        s.travel(Some(aio_core::TimeAsk::Goto(seq))).map_err(|e| e.why)?;
         if newest {
-            s.travel(Some(crate::TimeAsk::Resume)).map_err(|e| e.why)?;
+            s.travel(Some(aio_core::TimeAsk::Resume)).map_err(|e| e.why)?;
         }
         Ok(())
     }
     #[cfg(target_arch = "wasm32")]
     {
         let _ = (seq, newest);
-        s.put(state)
+        aio_core::__kit::source_put(s, state)
     }
 }
 
@@ -356,7 +361,7 @@ fn Instance(at: usize) -> View {
                     _ = page.send(again);
                 }
                 Ok(false) => {}
-                Err(e) => crate::warn!(cat: "ui", "Redux DevTools on {}: {e}", b.cell),
+                Err(e) => aio_core::warn!(cat: "ui", "Redux DevTools on {}: {e}", b.cell),
             }
         }
     });
@@ -366,7 +371,7 @@ fn Instance(at: usize) -> View {
 /// The views' clock wait (`ui::clock::sleep`): tokio natively, the page's timer in wasm.
 async fn sleep(d: std::time::Duration) {
     #[cfg(target_arch = "wasm32")]
-    crate::web::sleep(u32::try_from(d.as_millis()).unwrap_or(u32::MAX)).await;
+    aio_core::web::sleep(u32::try_from(d.as_millis()).unwrap_or(u32::MAX)).await;
     #[cfg(not(target_arch = "wasm32"))]
     tokio::time::sleep(d).await;
 }

@@ -40,7 +40,7 @@ mod portal;
 mod qr;
 #[doc(hidden)]
 pub mod redux {
-    pub use aio_core::__kit_redux::*;
+    pub use aio_ui::__kit_redux::*;
 }
 mod schema;
 #[cfg(any(server, target_arch = "wasm32"))]

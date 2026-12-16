@@ -107,9 +107,6 @@ pub use hidden::Hidden;
 #[cfg(all(not(target_arch = "wasm32"), feature = "kit"))]
 #[doc(hidden)]
 pub mod __kit_js;
-#[cfg(feature = "kit")]
-#[doc(hidden)]
-pub mod __kit_redux;
 pub mod cron;
 mod cx;
 mod derived;
@@ -139,6 +136,11 @@ pub mod ui;
 pub mod __kit {
     pub fn sort_by<T>(v: &mut Vec<T>, cmp: impl Fn(&T, &T) -> std::cmp::Ordering) {
         crate::sort_by(v, cmp)
+    }
+    /// The page's own copy of a cell replaced with `state` (Redux DevTools).
+    #[cfg(target_arch = "wasm32")]
+    pub fn source_put<T: crate::Cell>(s: &crate::Source<T>, state: &serde_json::Value) -> Result<(), String> {
+        s.put(state)
     }
     #[cfg(all(target_arch = "wasm32", feature = "web"))]
     pub async fn lazy_load(slot: u32) -> Result<(), String> {
