@@ -36,6 +36,9 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization"] }
+
 [dev-dependencies]
 # The crate's doc examples use the facade path apps use. By path alone: a
 # version would ask crates.io for the release depending on this crate.

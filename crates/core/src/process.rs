@@ -1052,9 +1052,7 @@ mod tests {
             let (_r, w) = std::io::pipe().unwrap();
             let fd = w.as_raw_fd();
             // SAFETY: this pipe's live descriptor; only its close-on-exec flag changes.
-            unsafe {
-                libc::fcntl(fd, libc::F_SETFD, 0)
-            };
+            unsafe { libc::fcntl(fd, libc::F_SETFD, 0) };
             let mut cmd = std::process::Command::new("sh");
             cmd.args(["-c", &format!("test ! -e /dev/fd/{fd}")]);
             let mut child = spawn_detached(&mut cmd, Some(&log), Some(&log)).unwrap();
@@ -1067,7 +1065,7 @@ mod tests {
             // SAFETY: this pipe's live handle; only its inherit flag changes.
             unsafe {
                 use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
-                SetHandleInformation(std::os::windows::io::AsRawHandle::as_raw_handle(&w), HANDLE_FLAG_INHERIT, 1)
+                _ = SetHandleInformation(std::os::windows::io::AsRawHandle::as_raw_handle(&w), HANDLE_FLAG_INHERIT, 1);
             }
             let mut cmd = std::process::Command::new("ping");
             cmd.args(["-n", "30", "127.0.0.1"]);

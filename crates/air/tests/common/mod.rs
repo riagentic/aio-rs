@@ -24,7 +24,12 @@ extern "C" fn scrub() {
 #[unsafe(link_section = ".CRT$XCU")]
 static INIT: extern "C" fn() = scrub;
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_vendor = "apple")]
+#[used]
+#[unsafe(link_section = "__DATA,__mod_init_func")]
+static INIT: extern "C" fn() = scrub;
+
+#[cfg(not(any(target_os = "windows", target_vendor = "apple")))]
 #[used]
 #[unsafe(link_section = ".init_array")]
 static INIT: extern "C" fn() = scrub;

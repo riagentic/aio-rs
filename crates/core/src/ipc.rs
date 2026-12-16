@@ -357,13 +357,13 @@ pub(crate) mod win {
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
     /// This user's SID, as text (`S-1-5-21-…`).
-    pub(crate) fn user_sid() -> io::Result<String> {
+    pub fn user_sid() -> io::Result<String> {
         token_sid(TokenUser)
     }
 
     /// Who owns what this process makes (its token's default owner: this
     /// user, or the Administrators group for an elevated one), as text.
-    pub(crate) fn owner_sid() -> io::Result<String> {
+    pub fn owner_sid() -> io::Result<String> {
         token_sid(TokenOwner)
     }
 
@@ -392,7 +392,7 @@ pub(crate) mod win {
     ///
     /// # Safety
     /// `sid` is a valid SID.
-    pub(crate) unsafe fn sid_text(sid: PSID) -> io::Result<String> {
+    pub unsafe fn sid_text(sid: PSID) -> io::Result<String> {
         // SAFETY: a valid SID (the caller's word); the text is freed once.
         unsafe {
             let mut s: *mut u16 = std::ptr::null_mut();
@@ -418,7 +418,7 @@ pub(crate) mod win {
     /// well-known account in short (the built-in Administrator, GitHub's
     /// runners' user, is `LA`): what a DACL read as text is compared to.
     #[cfg(any(test, all(feature = "testing", feature = "kit")))]
-    pub(crate) fn private_text(inherit: &str) -> io::Result<String> {
+    pub fn private_text(inherit: &str) -> io::Result<String> {
         // SAFETY: the descriptor of a `Private` alive for the call.
         unsafe { dacl_text(Private::with(inherit)?.descriptor()) }
     }
@@ -427,7 +427,7 @@ pub(crate) mod win {
     ///
     /// # Safety
     /// `sd` is a valid security descriptor.
-    pub(crate) unsafe fn dacl_text(sd: PSECURITY_DESCRIPTOR) -> io::Result<String> {
+    pub unsafe fn dacl_text(sd: PSECURITY_DESCRIPTOR) -> io::Result<String> {
         use windows_sys::Win32::Security::Authorization::ConvertSecurityDescriptorToStringSecurityDescriptorW;
         use windows_sys::Win32::Security::DACL_SECURITY_INFORMATION;
         // SAFETY: a valid descriptor (the caller's word); the text is freed once.
@@ -452,7 +452,7 @@ pub(crate) mod win {
     }
 
     /// A security descriptor of what is this user's ([`private_sddl`]).
-    pub(crate) struct Private(PSECURITY_DESCRIPTOR);
+    pub struct Private(PSECURITY_DESCRIPTOR);
 
     // SAFETY: the descriptor is never written after it is made, only read
     // by the calls it is given to, and freed once, on drop.
@@ -461,7 +461,7 @@ pub(crate) mod win {
     unsafe impl Sync for Private {}
 
     impl Private {
-        pub(crate) fn new() -> io::Result<Self> {
+        pub fn new() -> io::Result<Self> {
             Self::with("")
         }
 
@@ -488,7 +488,7 @@ pub(crate) mod win {
             Ok(Self(sd))
         }
 
-        pub(crate) fn descriptor(&self) -> PSECURITY_DESCRIPTOR {
+        pub fn descriptor(&self) -> PSECURITY_DESCRIPTOR {
             self.0
         }
 

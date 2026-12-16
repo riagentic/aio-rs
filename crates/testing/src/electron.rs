@@ -731,13 +731,13 @@ mod warm {
     /// The pipe's name: global, so the user's SID (hashed) in it.
     #[cfg(windows)]
     fn addr(_: &Path, k: &str) -> Result<String, String> {
-        let me = aio_core::ipc::win::user_sid().map_err(|e| e.to_string())?;
+        let me = aio_core::__testing::win::user_sid().map_err(|e| e.to_string())?;
         let who = &aio_core::sha256::hex(&aio_core::sha256::Sha256::digest(me.as_bytes()))[..12];
         Ok(format!(r"\\.\pipe\aio-test-browser-{who}-{k}"))
     }
 
     /// A connection to the pipe `at`, once it is known to be this user's
-    /// alone: its owner this user, its DACL [`aio_core::ipc::win::private_sddl`]
+    /// alone: its owner this user, its DACL `aio_core::__testing::win::private_sddl`
     /// (set on a pipe the browser just made). Overlapped, on a thread of
     /// its own: a read waiting never holds up a write.
     #[cfg(windows)]
@@ -790,7 +790,7 @@ mod warm {
 
     #[cfg(windows)]
     mod pipe {
-        use aio_core::ipc::win::{Private, dacl_text, owner_sid, private_text, sid_text, user_sid};
+        use aio_core::__testing::win::{Private, dacl_text, owner_sid, private_text, sid_text, user_sid};
         use std::ptr::null_mut;
         use windows_sys::Win32::Foundation::{HANDLE, LocalFree};
         use windows_sys::Win32::Security::Authorization::{GetSecurityInfo, SE_KERNEL_OBJECT, SetSecurityInfo};

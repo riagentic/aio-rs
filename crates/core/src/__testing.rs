@@ -6,6 +6,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// The Windows named-pipe helpers the test browser needs to reach its own
+/// per-user pipe safely.
+#[cfg(windows)]
+pub mod win {
+    pub use crate::ipc::win::{Private, dacl_text, owner_sid, private_text, sid_text, user_sid};
+}
+
 /// An effect a call asked for, not started yet (aio's `t.getEffects()`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HeldEffect {
