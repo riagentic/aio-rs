@@ -38,6 +38,10 @@ version may break things.
 
 ### Fixed
 
+- `ax dev` finds cargo's final app binary beside its dep-info under Cargo
+  1.100's `build/<package>/<unit>/out` layout too: resuming a build no
+  longer missed a changed `include_str!` file outside the crate (running
+  the stale page), and `bust`/`set_aside` reach cargo's real binary path.
 - `aio::update::compare` compares prerelease identifiers dot by dot and
   numeric runs past `u64` by their digits, so `1.0.0-alpha.1` is below
   `1.0.0-alpha-beta` and two long numeric identifiers no longer compare

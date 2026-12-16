@@ -113,6 +113,27 @@ impl Rustc {
         self.flag("--out-dir").map(|d| self.cwd.join(d))
     }
 
+    /// Cargo's final path for binary `bin`: `<profile>/<bin>`, beside the
+    /// dep-info cargo writes there, whichever build layout cargo uses
+    /// (`<profile>/deps`, or Cargo 1.100+ `<profile>/build/<pkg>/<unit>/out`).
+    fn cargo_exe(&self, bin: &str) -> Option<PathBuf> {
+        let name = exe_name(bin);
+        if let Some(inc) = self.codegen("incremental").filter(|p| !p.is_empty()).map(PathBuf::from) {
+            let inc = if inc.is_absolute() { inc } else { self.cwd.join(inc) };
+            if let Some(profile) = inc.parent() {
+                return Some(profile.join(name));
+            }
+        }
+        let out = self.out_dir()?;
+        let newer = out.file_name().is_some_and(|n| n == "out")
+            && out.ancestors().nth(3).and_then(Path::file_name).is_some_and(|n| n == "build");
+        let profile = match newer {
+            true => out.ancestors().nth(4)?,
+            false => out.parent()?,
+        };
+        Some(profile.join(name))
+    }
+
     fn rlib(&self) -> Option<PathBuf> {
         Some(self.out_dir()?.join(format!("{}.rlib", self.lib_stem())))
     }
@@ -694,7 +715,7 @@ pub fn last(target: &Path, req: &Request) -> Option<(Fat, BTreeMap<PathBuf, Stri
     }
     let msvc = COFF && target_triple(req).ok()?.ends_with("-msvc");
     let linker = if msvc { rust_lld(app).ok()? } else { linker(app, &req.ax) };
-    let exe = app.out_dir()?.with_file_name(exe_name(&req.bin));
+    let exe = app.cargo_exe(&req.bin)?;
     remove_patches(&scope, &tip);
     put_back(&kept_exe, &exe).ok()?;
     let app_objects = std::fs::read_to_string(scope.join("app-objects")).ok().map(|t| objects_from(&t));
@@ -778,12 +799,12 @@ fn cargo_fat(req: &Request, session: bool) -> Result<(Cargoed, std::fs::File), R
     // A library not recorded yet is rebuilt (and so recorded), and the app
     // crate with it: its link args are the fat link's.
     let previous = std::fs::read_to_string(rustc_dir.join(format!("{tip}.bin.json"))).ok();
-    let out_dir = previous.as_deref().and_then(Rustc::from_json).and_then(|r| r.out_dir());
-    if let (Some(dir), false) = (&out_dir, unrecorded.is_empty()) {
-        bust(&dir.with_file_name(exe_name(&req.bin)), &unrecorded);
+    let exe = previous.as_deref().and_then(Rustc::from_json).and_then(|r| r.cargo_exe(&req.bin));
+    if let (Some(exe), false) = (&exe, unrecorded.is_empty()) {
+        bust(exe, &unrecorded);
     }
-    if let Some(dir) = &out_dir {
-        set_aside(&dir.with_file_name(exe_name(&req.bin)));
+    if let Some(exe) = &exe {
+        set_aside(exe);
     }
     // Nothing changed since the last fat link: cargo runs no linker (and
     // puts its own placeholder back where the binary goes), so the fat
@@ -3347,6 +3368,22 @@ mod tests {
             envs: vec![("K".into(), "V".into())],
             cwd: "/w".into(),
         }
+    }
+
+    #[test]
+    fn a_recorded_app_call_names_cargos_final_binary_in_both_build_layouts() {
+        let name = exe_name("notes");
+        // Cargo before 1.100: `<profile>/deps`; Cargo 1.100+: `<profile>/build/<pkg>/<unit>/out`.
+        let old = call(&["rustc", "--out-dir", "/t/debug/deps", "-C", "incremental=/t/debug/incremental"]);
+        let new =
+            call(&["rustc", "--out-dir", "/t/debug/build/notes/abc/out", "-C", "incremental=/t/debug/incremental"]);
+        let new_no_inc = call(&["rustc", "--out-dir", "/t/debug/build/notes/abc/out"]);
+        let old_no_inc = call(&["rustc", "--out-dir", "/t/debug/deps"]);
+        let want = PathBuf::from("/t/debug").join(&name);
+        assert_eq!(old.cargo_exe("notes"), Some(want.clone()));
+        assert_eq!(new.cargo_exe("notes"), Some(want.clone()));
+        assert_eq!(new_no_inc.cargo_exe("notes"), Some(want.clone()));
+        assert_eq!(old_no_inc.cargo_exe("notes"), Some(want));
     }
 
     #[test]
