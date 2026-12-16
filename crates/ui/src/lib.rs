@@ -14,6 +14,8 @@ pub mod __core {
 #[cfg(feature = "kit")]
 #[doc(hidden)]
 pub mod __kit_redux;
+#[cfg(feature = "kit")]
+pub mod head;
 #[cfg(any(not(target_arch = "wasm32"), feature = "web", feature = "kit"))]
 pub mod held;
 pub mod route;

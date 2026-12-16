@@ -1,3 +1,4 @@
+aio_ui::head::use_head: fn use_head(head: impl HeadOf)
 aio_ui::held::Held(_)
 aio_ui::held::Held::hold: fn hold(&self, key: K, after: Option<Settled>) -> Hold<K, T>
 aio_ui::held::Held::is_empty: fn is_empty(&self) -> bool
@@ -228,6 +229,7 @@ macro aio_ui::ui::prelude::act!
 macro aio_ui::ui::prelude::use_css!
 macro aio_ui::use_css!
 mod aio_ui
+mod aio_ui::head
 mod aio_ui::held
 mod aio_ui::route
 mod aio_ui::ui

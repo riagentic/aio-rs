@@ -130,7 +130,7 @@ When lost:
 |---|---|---|
 | `aio-rs` (`aio`) | the core and battery crates | the facade: everything an app calls, re-exported unchanged |
 | `aio-rs-core` (`aio_core`) | the macros, the config, the batteries below | cells, the store, the log, effects, schedules, doors and the server/runtime glue |
-| `aio-rs-ui` (`aio_ui`) | `aio-rs-core` | the view API, routing, held resources, page scripts and page-text shrinking |
+| `aio-rs-ui` (`aio_ui`) | `aio-rs-core` | the view API, routing, held resources, page scripts, page-text shrinking, the Redux DevTools bridge and the `<head>` hook |
 | `aio-rs-kit` (`aio_kit`) | `aio-rs-core`, `aio-rs-ui`, air | the view kit and page shell |
 | `aio-rs-testing` (`aio_testing`) | `aio-rs-core`, `aio-rs-kit`, `aio-rs-ui` | the test harnesses (`aio::testing`) |
 | `aio-rs-i18n` | none of the runtime | translations, plurals, numbers, human-readable sizes/durations, calendar dates and locale-aware dates |

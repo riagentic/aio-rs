@@ -12,6 +12,11 @@ pub use aio_ui::shrink;
 #[doc(hidden)]
 pub use aio_ui::shrunk;
 pub use aio_ui::{act, client, router, routes, use_css};
+pub mod head {
+    pub use aio_core::head::*;
+    #[cfg(feature = "kit")]
+    pub use aio_ui::head::use_head;
+}
 #[cfg(feature = "kit")]
 pub mod ui {
     pub use aio_core::ui::*;

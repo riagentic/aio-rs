@@ -1228,6 +1228,7 @@ trait aio::kit::markdown::__Markdown_needs_prop_source
 trait aio::kit::travel::__TimeTravelPanel_needs_prop_onask
 trait aio::ui::Client
 type aio::__kit_redux::Steps = Option<(u64, Vec<(u64, String)>)>
+type aio::head::Shared = std::rc::Rc<std::cell::RefCell<Heads>>
 type aio::kit::redux::Steps = Option<(u64, Vec<(u64, String)>)>
 use aio::__config_lit = aio_config_macro::config
 use aio::__plain_version = aio_config_macro::plain_version

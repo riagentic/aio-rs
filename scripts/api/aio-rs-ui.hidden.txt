@@ -74,7 +74,6 @@ aio_ui::__core::head::Merged.tags: Vec<(&'static str, Tag)>
 aio_ui::__core::head::Merged.title: Option<String>
 aio_ui::__core::head::attr_name: fn attr_name(k: &str) -> bool
 aio_ui::__core::head::html: fn html(m: &Merged) -> String
-aio_ui::__core::head::use_head: fn use_head(head: impl HeadOf)
 aio_ui::__core::ui::BrowserTab.user: Option<String>
 aio_ui::__core::ui::BrowserTab::new: fn new(user: Option<String>) -> Self
 aio_ui::__core::ui::BrowserTab::source: fn source<T: crate::Cell>(&self) -> Option<crate::Source<T>>
@@ -227,6 +226,7 @@ trait aio_ui::__core::Typed: Cell
 trait aio_ui::__core::head::HeadOf: 'static
 trait aio_ui::ui::Client
 type aio_ui::__core::Result<T, E> = std::result::Result<T, E>
+type aio_ui::__core::head::Shared = std::rc::Rc<std::cell::RefCell<Heads>>
 type aio_ui::__core::head::Tag = Vec<(String, String)>
 type aio_ui::__kit_redux::Steps = Option<(u64, Vec<(u64, String)>)>
 use aio_ui::__core::Answer = aio::answer::Answer
