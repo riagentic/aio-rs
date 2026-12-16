@@ -540,16 +540,6 @@ aio::cron::Cron::next: fn next(&self, after: i64) -> Option<i64>
 aio::cron::Cron::parse: fn parse(expr: &str) -> Result<Self, String>
 aio::cron::local: fn local() -> bool
 aio::cron::set_local: fn set_local(local: bool)
-aio::date::date: fn date(days: i64) -> (i64, u32, u32)
-aio::date::days: fn days(y: i64, m: u32, d: u32) -> i64
-aio::date::local: fn local(ms: i64) -> (i64, u32, u32)
-aio::date::local_day: fn local_day(ms: i64) -> i64
-aio::date::month_len: fn month_len(y: i64, m: u32) -> u32
-aio::date::next_day: fn next_day(ms: i64) -> i64
-aio::date::offset_s: fn offset_s(ms: i64) -> Option<i64>
-aio::date::parse_rfc3339: fn parse_rfc3339(s: &str) -> Option<i64>
-aio::date::rfc3339: fn rfc3339(ms: i64) -> String
-aio::date::weekday: fn weekday(days: i64) -> u32
 aio::db::Db::batch: async fn batch(&self, stmts: Vec<(String, Vec<Sql>)>) -> Result<Vec<Done>, Error>
 aio::db::Db::check: async fn check(&self) -> Result<Vec<String>, Error>
 aio::db::Db::close: async fn close(self)
@@ -3810,6 +3800,7 @@ use aio::compat::js = aio_json::js
 use aio::config::* = aio_config::config::*
 use aio::credits = aio_macros::credits
 use aio::data = aio_macros::data
+use aio::date::* = aio_i18n::civil::*
 use aio::db::Sql = rusqlite::types::value::Value
 use aio::db::pragma_name = aio_config::db::pragma_name
 use aio::door::Limits = aio_config::config::Limits

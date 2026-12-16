@@ -8,6 +8,16 @@ aio_i18n::Plural::Many
 aio_i18n::Plural::One
 aio_i18n::Plural::Other
 aio_i18n::Plural::key: fn key(self) -> &'static str
+aio_i18n::civil::date: fn date(days: i64) -> (i64, u32, u32)
+aio_i18n::civil::days: fn days(y: i64, m: u32, d: u32) -> i64
+aio_i18n::civil::local: fn local(ms: i64) -> (i64, u32, u32)
+aio_i18n::civil::local_day: fn local_day(ms: i64) -> i64
+aio_i18n::civil::month_len: fn month_len(y: i64, m: u32) -> u32
+aio_i18n::civil::next_day: fn next_day(ms: i64) -> i64
+aio_i18n::civil::offset_s: fn offset_s(ms: i64) -> Option<i64>
+aio_i18n::civil::parse_rfc3339: fn parse_rfc3339(s: &str) -> Option<i64>
+aio_i18n::civil::rfc3339: fn rfc3339(ms: i64) -> String
+aio_i18n::civil::weekday: fn weekday(days: i64) -> u32
 aio_i18n::date: fn date(lang: &str, (y, m, d): (i64, u32, u32)) -> String
 aio_i18n::number: fn number(lang: &str, v: f64, decimals: usize) -> String
 aio_i18n::plural: fn plural(lang: &str, n: u64) -> Plural
@@ -20,5 +30,6 @@ impl PartialEq for Catalog
 impl PartialEq for Plural
 impl StructuralPartialEq for Plural
 mod aio_i18n
+mod aio_i18n::civil
 struct aio_i18n::Catalog
 type aio_i18n::Messages = &'static [(&'static str, &'static str)]

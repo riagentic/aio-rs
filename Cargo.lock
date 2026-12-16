@@ -248,6 +248,12 @@ dependencies = [
 [[package]]
 name = "aio-rs-i18n"
 version = "0.7.2"
+dependencies = [
+ "jiff",
+ "js-sys",
+ "libc",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "aio-rs-json"

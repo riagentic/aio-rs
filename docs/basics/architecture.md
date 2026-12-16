@@ -133,7 +133,7 @@ When lost:
 | `aio-rs-ui` (`aio_ui`) | `aio-rs-core` | the view API, routing and page scripts |
 | `aio-rs-kit` (`aio_kit`) | `aio-rs-core`, `aio-rs-ui`, air | the view kit and page shell |
 | `aio-rs-testing` (`aio_testing`) | `aio-rs-core`, `aio-rs-kit`, `aio-rs-ui` | the test harnesses (`aio::testing`) |
-| `aio-rs-i18n` | none of the runtime | translations, plurals, numbers and dates |
+| `aio-rs-i18n` | none of the runtime | translations, plurals, numbers, calendar dates and locale-aware dates |
 | `aio-rs-cpace` | `aio-rs-config`, `aio-rs-net` (client) | CPace, Elligator2, the PIN/PAKE pairing state machine, PIN proof and pairing client |
 | `aio-rs-auth` | `aio-rs-config`, `aio-rs-net` (server, client) | accounts, password, TOTP, login budgets, login routes, the login client and the OIDC sign-in flow |
 | `aio-rs-schema` | none of the runtime | the JSON Schema pattern engine and Unicode tables |

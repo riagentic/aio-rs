@@ -20,7 +20,7 @@ its feature in the docs ("Available on crate feature `server` only").
 | `aio-rs` | `aio` | the facade: everything an app's code calls |
 | `aio-rs-core` | through `aio` | cells, store, log, doors and the server/runtime glue |
 | `aio-rs-ui`, `aio-rs-kit`, `aio-rs-testing` | through `aio` | views/routing, the view kit/page shell, test harnesses |
-| `aio-rs-net`, `aio-rs-auth`, `aio-rs-update`, `aio-rs-cpace`, `aio-rs-secrets`, `aio-rs-hw`, `aio-rs-i18n`, `aio-rs-schema`, `aio-rs-json` | through `aio` | network/HTTP/server primitives (routes, replies, streamed bodies, static files), accounts/OIDC/login routes+client, signed update manifests/patches/versions, CPace+pinning+proof+pairing client, secret stores, USB, translations, schema patterns, JSON helpers |
+| `aio-rs-net`, `aio-rs-auth`, `aio-rs-update`, `aio-rs-cpace`, `aio-rs-secrets`, `aio-rs-hw`, `aio-rs-i18n`, `aio-rs-schema`, `aio-rs-json` | through `aio` | network/HTTP/server primitives (routes, replies, streamed bodies, static files), accounts/OIDC/login routes+client, signed update manifests/patches/versions, CPace+pinning+proof+pairing client, secret stores, USB, translations/date helpers, schema patterns, JSON helpers |
 | `aio-rs-shell` | `aio_shell` | the process around the app: start, the window, serving, updates, Android |
 | `aio-rs-macros` | through `aio` | `#[cell]`, `#[methods]`, `#[data]` |
 | `aio-rs-config`, `aio-rs-config-macro` | through `aio` | `aio.toml`'s types (`aio::config`), `aio::config!()` |

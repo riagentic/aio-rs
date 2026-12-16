@@ -93,7 +93,6 @@ pub mod auth {
 }
 mod answer;
 pub mod big;
-#[path = "civil.rs"]
 pub mod date;
 pub(crate) use date as civil;
 pub mod i18n;

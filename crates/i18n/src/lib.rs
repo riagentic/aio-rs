@@ -34,6 +34,8 @@ pub type Messages = &'static [(&'static str, &'static str)];
 
 /// The messages of each language, the first the base one: what a language
 /// lacks is said in it.
+pub mod civil;
+
 pub struct Catalog {
     langs: &'static [(&'static str, Messages)],
     index: OnceLock<Vec<HashMap<&'static str, &'static str>>>,
