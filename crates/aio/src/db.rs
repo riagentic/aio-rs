@@ -559,7 +559,9 @@ impl Db {
                     Ok(ok) if ok == "ok" => {}
                     found => return Err(fail(format!("the copy failed its check ({found:?})"))),
                 }
-                crate::paths::sync_file(&tmp).and_then(|()| std::fs::rename(&tmp, &to)).map_err(|e| fail(e.to_string()))
+                crate::paths::sync_file(&tmp)
+                    .and_then(|()| crate::paths::rename_over(&tmp, &to))
+                    .map_err(|e| fail(e.to_string()))
             })();
             // A half copy never stays taking the disk.
             if let Err(e) = made {

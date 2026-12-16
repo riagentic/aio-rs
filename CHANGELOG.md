@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- `Db::snapshot` replaces its previous file through the Windows-safe rename
+  retry, so a rolling snapshot no longer fails immediately when another
+  program holds the target.
 - Markdown link and image targets with a protocol-relative or backslash
   authority (`//host`, `\\host`, `/\host`) are dropped instead of being
   rendered as relative links that leave the app's origin.
