@@ -605,7 +605,7 @@ row is missing; what aio still has is [above](#what-aio-has-that-aio-rs-doesnt).
 | Transitions | `TransitionFn` (given the element), shared `options` | CSS keyframes or `Motion::of` (the element's box as `--aio-w`, `--aio-h`), no box; `options: Timing` over both motions, a `const` shared by many | ✅ |
 | Runtime a11y and contrast checks | dev mode, warned on the console | the running dev page's (desktop and web), said once each in the log and shown in the page's overlay while they hold; `TestUi::a11y()`, `contrast()` | ➕ |
 | Window chrome | `ui.chrome`: `standard`, `themed`, `none` | `Window { chrome }`: `Chrome::Standard`, `Themed`, `None` | ✅ |
-| App menus | macOS's standard ones only | the same | ✅ |
+| App menus | macOS's standard ones only | native app menu bar through `aio_shell::Window { menu }`, with `WindowEvent::Menu`; macOS's standard ones when empty | ➕ |
 | Redux DevTools | actions and state; a jump only points to the Ctrl+. panel | a dev build's `client!` cells, one instance each: actions with their arguments, state, jumps that travel, dispatch, pause, commit, reset; where the page has the extension (a browser), not a desktop window's `aio://` page | ➕ |
 | Worker bundling | `new Worker(new URL("./w.ts", import.meta.url))` scripts bundled | `aio::effect::off_thread`: the app's own module in Web Workers (a pool), the same call on every target, stopped at once when cancelled; a script with its own message protocol is the app's to ship as a file | ✅ |
 
@@ -673,6 +673,7 @@ row is missing; what aio still has is [above](#what-aio-has-that-aio-rs-doesnt).
 | Changed server certificate | pin-proof, re-pinned; else opened without the key; `strictPin` refuses | pin-proof (never for a weak key), re-pinned; else refused, the key never sent; `[client] strict_pin` refuses | ✅ |
 | Run's client | `--client=electron\|browser\|cli\|server-only` | `--client=window\|browser\|server-only` (`electron` is `window`; a CLI is its own binary) | ✅ |
 | Child windows | `openWindow`: sandboxed, `sandbox: false` with `unsandboxedChildWindows`; its own origin keeps every permission | the same opt-in (`Web { unsandboxed_windows }`, `Child { unsandboxed }`, in a session apart from the sandboxed ones); its own origin holds only what `Child { permissions }` names | ➕ |
+| More app windows | `openWindow` with the app's own page | `aio::ui::window::new_window`, each window its own views tree and route (the cells are shared) | ➕ |
 | A guest's address | any `src`: `file:`, `chrome:`, `javascript:`, `data:` | http(s) and `about:blank`; another scheme only one the app lists (`Web { schemes }`), its first page, every load and its own navigations asked, each refusal said | ➕ |
 | Guest refusals | `aio:guest-preload-refused`; each refusal kind capped at 32, a denial naming its fix | the same, and `GuestEvent::PreloadRefused` | ✅ |
 | DevTools in a release | F12 and `--cdp` always | only where the app says `Window { devtools: true }`; never from the environment | ➕ |

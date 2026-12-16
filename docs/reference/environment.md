@@ -90,7 +90,7 @@ Read by `ax` (the `aio-rs-cli` binary) and the install scripts.
 | `AIO_ANDROID_KEYSTORE_PASSWORD` | `ax build --android` | The keystore's password; needed with a keystore |
 | `AIO_ANDROID_KEY_ALIAS` | `ax build --android` | The key's alias (wins over `[build.android] key_alias`); needed with a keystore |
 | `AIO_ANDROID_KEY_PASSWORD` | `ax build --android` | The key's own password, when it has one |
-| `AIO_WINDOWS_CERT`, `AIO_WINDOWS_CERT_PASSWORD` | `ax release --aio` | A `.pfx` and its password: aio-rs's own `ax.exe` is Authenticode-signed (osslsigncode). Unset: unsigned, and said. An app's bundles are not OS-signed yet |
+| `AIO_WINDOWS_CERT`, `AIO_WINDOWS_CERT_PASSWORD` | `ax release --aio` | A `.pfx` and its password: aio-rs's own `ax.exe` is Authenticode-signed (osslsigncode). Unset: unsigned, and said. An app's own bundles sign from `[build.windows] sign_pfx` (password `AIO_WINDOWS_PFX_PASSWORD`) |
 | `AIO_WINDOWS_TIMESTAMP_URL` | `ax release --aio` | The timestamp server for that signature (`http://timestamp.digicert.com`) |
 | `AIO_MACOS_SIGN_IDENTITY`, `AIO_MACOS_NOTARY_PROFILE` | `ax release --aio` | The `codesign` identity and the `notarytool` keychain profile: aio-rs's own macOS `ax` is signed (hardened runtime) and notarized |
 | `AIO_RELEASE_KEY` | `ax release --aio` | The key file that signs aio-rs's own `SHA256SUMS`, else `aio.release.key` in the keys folder (`ax keygen --aio`) |

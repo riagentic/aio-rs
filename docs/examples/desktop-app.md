@@ -538,15 +538,16 @@ ax release notes --channel stable --notes "Search in bodies"
 
 ## Limits
 
-- No app menu bar of the app's own: the window has none on Linux and
-  Windows, and on macOS the system's standard menus (app, Edit, Window).
-  Menus are in the page (`aio::kit::Menu`) and the tray.
-- The app has one window of its own views; `aio_shell::open_window`
-  opens child windows for other sites only (`Window { web }`).
+- Native menus are declared statically in `aio_shell::Window { menu }`;
+  in-page menus (`aio::kit::Menu`) and the tray are still there.
+- `aio_shell::open_window` opens child windows for other sites
+  (`Window { web }`); `aio::ui::window::new_window` opens more windows of
+  the app's own views at a route.
 - A dialog asked for with no window to own it (before the window is up)
   is the desktop's own tool: `zenity` or `kdialog` on Linux.
-- Windows and macOS bundles are not OS-signed yet: SmartScreen and
-  Gatekeeper warn on first open ([release](../build/release.md)).
+- OS code signing and notarization run when configured in `[build.macos]`
+  and `[build.windows]`; unset, SmartScreen and Gatekeeper warn on first
+  open ([release](../build/release.md)).
 
 ## Common mistakes
 

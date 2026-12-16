@@ -234,9 +234,10 @@ for the window.
 - **Memory, counting shared pages** (PSS): both are a little lower when idle.
 - **Maturity.** Tauri 2's API is stable and on crates.io; aio-rs is alpha
   and taken from git.
-- **Desktop reach.** Several windows of one app and native app menus:
-  aio-rs has one app window per process and no app menu. Signed and
-  notarized bundles are a setting there; here they are done
-  [by hand](build/release.md).
+- **Desktop reach.** aio-rs opens secondary app windows
+  (`aio::ui::window::new_window`) and native menus (`Window { menu }`),
+  and signs/notarizes bundles from `[build.macos]` and `[build.windows]`
+  ([release](build/release.md)); a context-menu API and a multi-window
+  taskbar model are still simpler than Tauri's.
 - **iOS apps.** aio-rs runs on Android; on iOS it is a browser's client.
 

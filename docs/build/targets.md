@@ -439,7 +439,8 @@ Support/aio/electron/`, `%LOCALAPPDATA%\aio\electron\`).
   the one-click exe is the app's exe with the runtime appended (zipped
   already: not compressed again), and puts it beside the installed exe.
 - Cross-built from Linux (`--windows`, or `windows` in `platforms`) with
-  MinGW, or built on Windows. The bundles are not OS-signed yet:
+  MinGW, or built on Windows. Set `[build.windows] sign_pfx` (and
+  `timestamp`) to Authenticode-sign the app and one-click `.exe`; unset,
   SmartScreen warns on the first open ([release](release.md#signing-for-the-os)).
 
 ### macOS
@@ -1061,7 +1062,7 @@ The same `aio.toml` is built into every target; what a target can't use
 - Away from a Mac, a macOS app links only libSystem, CoreFoundation's
   time zone calls and libiconv (what aio-rs uses); one whose libraries
   need more is built on a Mac.
-- macOS and Windows bundles are not OS-signed or notarized yet.
+- macOS and Windows bundles are OS-signed and notarized when `[build.macos]`/`[build.windows]` names the identity/profile/certificate; unset, they are unsigned.
 - No Flatpak, Snap, RPM, MSI or Microsoft Store package.
 - A server's page as the app's wasm build is a folder shipped beside
   its binary (`Http::shell`); built into the one binary, the page is

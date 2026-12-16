@@ -690,12 +690,13 @@ app.whenReady().then(() => {
     }
     return new Response('', { status: 404 })
   })
-  // The app's control line. Rust → here: "focus", "print", "quit", where to
-  // open ({"t":"place"}), an open or save dialog ({"t":"pick"}, {"t":"save"}), a notification
-  // ({"t":"notify"}) or the tray's tooltip; here → Rust: the screens, the
-  // window's bounds as they change (Rust places and saves: aio-shell's
-  // place.rs), what was picked ({"t":"picked"}) and clicks on a
-  // notification or a tray item ({"t":"clicked"}, {"t":"tray"}).
+  // The app's control line. Rust → here: verbs ("focus", "print", "quit"),
+  // where to open the main window ({"t":"place"}), another app window
+  // ({"t":"new-window"}), dialogs ({"t":"pick"}, {"t":"save"}), a
+  // notification ({"t":"notify"}), an icon or the tray's tooltip; here →
+  // Rust: the screens, the windows' bounds, what was picked, clicks and
+  // opened-window answers. A line from a secondary window's views carries
+  // its "win".
   const ctl = net.connect(arg('ctl'))
   const tell = (v) => { if (!ctl.destroyed) ctl.write(JSON.stringify(v) + '\n') }
   ctl.on('connect', () => tell({
@@ -703,150 +704,143 @@ app.whenReady().then(() => {
     screens: screen.getAllDisplays().map((d) => d.workArea),
     primary: screen.getPrimaryDisplay().workArea,
   }))
-  let w = null
   let icon
-  let held = false
-  let zoom = 100
-  let setZoom = () => {}
-  let windowKey = () => false
-  // Text whole: a character the socket splits in two waits for its rest.
-  ctl.setEncoding('utf8')
-  ctl.on('data', lines(line))
-  // One line from the app (the print key says one too).
-  function line(l) {
-    if (l.startsWith('{')) {
-      const m = JSON.parse(l)
-      if (m.t === 'place' && !w) open(m)
-      if (m.t === 'pick') pick(m)
-      if (m.t === 'save') save(m)
-      if (m.t === 'notify') notify(m)
-      if (m.t === 'tooltip') tooltip(m.text)
-      if (m.t === 'icon') setIcon(m)
-      if (m.t === 'cdp') devtools(m)
-      if (m.t === 'cdp-end') undevtools()
-      if (m.t === 'child') child(m)
-      if (m.t === 'clear-partition') clearPartition(m)
-      if (m.t === 'shortcut') shortcut(m)
-      if (m.t === 'bounds') setBounds(m)
-      // The page's zoom from the app (aio::ui::window::set_zoom), as the keys set it.
-      if (m.t === 'zoom' && w && !w.isDestroyed() && m.pct >= 25 && m.pct <= 500) setZoom(Math.round(m.pct))
+  // App windows by the id their views know them by: 1 the main window, each
+  // aio::ui::window::new_window after it the next. Each has its own BrowserWindow,
+  // wire to the app's views, page numbering and keys.
+  const wins = new Map()
+  const byWc = new Map()
+  let main = null
+  let winSeq = 0
+
+  function makeWindow(id, opts) {
+    const W = {
+      id,
+      route: opts.route || '',
+      title: opts.title || arg('title'),
+      isMain: !!opts.main,
+      w: null,
+      wire: null,
+      served: false,
+      loaded: false,
+      early: [],
+      sent: 0,
+      recent: unapplied(),
+      first: true,
+      keys: null,
+      answers: null,
+      held: false,
+      zoom: 100,
+      setZoom: () => {},
+      windowKey: () => false,
+      dbg: null,
+      reload: () => {},
     }
-    if (l === 'focus' || l === 'show') forward()
-    // The window's verbs (aio_shell::page): close is the title bar's own,
-    // so close-to-tray hides and the bounds are saved, whoever asked.
-    if (w && !w.isDestroyed()) {
-      if (l === 'minimize') w.minimize()
-      if (l === 'maximize') w.isMaximized() ? w.unmaximize() : w.maximize()
-      if (l === 'close') w.close()
-      if (l === 'hide') w.hide()
-      if (l === 'fullscreen' || l === 'windowed') w.setFullScreen(l === 'fullscreen')
-      if (l === 'center') setBounds({ center: true })
+    W.huge = hugeFrames((m) => console.error(`WARN  [vitals] ${m}`))
+    W.toApp = (bytes) => {
+      if (!W.wire || W.wire.destroyed) return
+      const b = Buffer.from(bytes)
+      const head = Buffer.alloc(4)
+      head.writeUInt32BE(b.length)
+      W.wire.write(Buffer.concat([head, b]))
     }
-    // The window's close asks the app first (aio::ui::window::hold_close).
-    if (l === 'hold-close' || l === 'free-close') held = l === 'hold-close'
-    if (l === 'cover' || l === 'uncover') cover(l === 'cover')
-    // CSS backgrounds and colours printed too (aio's printBackground).
-    if (l === 'print' && w && !w.isDestroyed()) {
-      w.webContents.print({ silent: false, printBackground: true }, (ok, why) => { if (!ok && why !== 'Print job canceled') console.error(`WARN  [aio-shell] print: ${why}`) })
-    }
-    // The app is shutting down (a signal): close like the user did, past
-    // the page's veto.
-    if (l === 'quit') leave()
-  }
-  ctl.on('error', (e) => console.error(`WARN  [aio-shell] control: ${e.message}`))
-  // No answer (an old app, a broken line): open at the declared size anyway.
-  setTimeout(() => { if (!w) open({}) }, 2000)
-  const toApp = (bytes) => {
-    const b = Buffer.from(bytes)
-    const head = Buffer.alloc(4)
-    head.writeUInt32BE(b.length)
-    wire.write(Buffer.concat([head, b]))
-  }
-  ipcMain.on('aio:wire', (e, bytes) => {
-    if (w && e.sender === w.webContents) toApp(bytes)
-  })
-  // The keys the page waits on (`asks`).
-  const keys = asks(toApp, (m) => console.error(`WARN  [vitals] ${m}`), () => performance.now())
-  // `next`: the first frame the page has not applied; the ones from it on
-  // go first in the answer (`unapplied`), so a stream of frames (an
-  // animation), or a page held past them (a busy script), can't hold it back.
-  // A large frame of the answer is pulled in pieces (`pulled`).
-  const answers = pulled(PART)
-  ipcMain.on('aio:ask', (e, bytes, next) => {
-    if (!w || e.sender !== w.webContents) return void (e.returnValue = [])
-    keys.ask({ set returnValue(frames) { e.returnValue = answers.slim(frames) } }, bytes, recent.from(next, performance.now()))
-  })
-  ipcMain.on('aio:part', (e, n, at) => {
-    e.returnValue = w && e.sender === w.webContents ? answers.part(n, at) : new Uint8Array(0)
-  })
-  // One connection to the app per page load: the app renders a fresh view
-  // tree for each (its state is in its cells). Frames wait until the page
-  // has loaded. The app closing the current one ends the runtime. Each
-  // frame to a page is numbered: an answer overtakes the frames still on
-  // their way, and the preload applies them in order.
-  let loaded = false
-  let early = []
-  let sent = 0
-  const recent = unapplied()
-  const huge = hugeFrames((m) => console.error(`WARN  [vitals] ${m}`))
-  let first = true
-  const toPage = (f) => {
-    sent++
-    huge(f, first)
-    first = false
-    if (keys.held([sent, f])) return
+    W.keys = asks(W.toApp, (m) => console.error(`WARN  [vitals] ${m}`), () => performance.now())
+    W.answers = pulled(PART)
     // A large frame in pieces (`pieces`), which the preload joins.
-    if (f.length <= PART) w.webContents.send('aio:wire', f, sent)
-    else for (const [at, part] of pieces(f, PART)) w.webContents.send('aio:part', sent, f.length, at, part)
-    recent.sent(sent, f, performance.now())
-  }
-  const connect = () => {
-    first = true
-    const s = net.connect(arg('sock'))
-    s.on('data', frames((f) => {
-      if (s !== wire) return
-      if (f[0] === 0 && f.length <= 2) return keys.answered(f[1] === 1)
-      if (loaded && w && !w.isDestroyed() && !w.webContents.isCrashed()) toPage(f)
-      else early.push(f)
-    }))
-    s.on('error', (e) => console.error(`ERROR [aio-shell] app socket: ${e.message}`))
-    s.on('close', () => { if (s === wire) leave() })
-    return s
-  }
-  let wire = connect()
-  // Each page on a connection of its own: one that starts (preload.js
-  // `aio:page`, before any of its own messages) after the connection served
-  // another gets a new one, so the app renders it anew, however it came (a
-  // crash, a reload key, DevTools' Page.reload). Its frames are numbered on
-  // from the last one sent: one of the old page's still on its way to the
-  // new page is older than its first, and dropped.
-  let served = false
-  ipcMain.on('aio:page', (e) => {
-    if (!w || e.sender !== w.webContents) return void (e.returnValue = 0)
-    if (served) {
-      keys.reset()
-      loaded = false
-      early = []
-      recent.reset()
-      const old = wire
-      wire = connect()
-      old.destroy()
+    W.toPage = (f) => {
+      W.sent++
+      W.huge(f, W.first)
+      W.first = false
+      if (W.keys.held([W.sent, f])) return
+      if (f.length <= PART) W.w.webContents.send('aio:wire', f, W.sent)
+      else for (const [at, part] of pieces(f, PART)) W.w.webContents.send('aio:part', W.sent, f.length, at, part)
+      W.recent.sent(W.sent, f, performance.now())
     }
-    served = true
-    e.returnValue = sent
-  })
-  function reload(clean) {
-    if (clean) w.webContents.reloadIgnoringCache()
-    else w.webContents.reload()
+    // One connection to the app per window's page load: it starts with this
+    // window's hello (views.rs's handshake), naming the window and its route.
+    W.connect = () => {
+      W.first = true
+      const s = net.connect(arg('sock'))
+      const hello = Buffer.from(`\0aio-window:${JSON.stringify({ id: W.id, route: W.route })}`, 'utf8')
+      const head = Buffer.alloc(4)
+      head.writeUInt32BE(hello.length)
+      s.write(Buffer.concat([head, hello]))
+      s.on('data', frames((f) => {
+        if (s !== W.wire) return
+        if (f[0] === 0 && f.length <= 2) return W.keys.answered(f[1] === 1)
+        if (W.loaded && W.w && !W.w.isDestroyed() && !W.w.webContents.isCrashed()) W.toPage(f)
+        else W.early.push(f)
+      }))
+      s.on('error', (e) => console.error(`ERROR [aio-shell] app socket: ${e.message}`))
+      s.on('close', () => { if (s === W.wire && W.isMain) leave() })
+      return s
+    }
+    return W
   }
 
-  // A <Browser>'s host keys (guest.js hostKeys), declared by the app's page
-  // for a guest of its own, read once: each pressed in the guest, in any of
-  // its frames, goes back to the page (keyDown only, and the guest still
-  // gets it); an undeclared key never leaves this process.
+  const winOf = (e) => byWc.get(e.sender.id)
+  ipcMain.on('aio:wire', (e, bytes) => {
+    const W = winOf(e)
+    if (W) W.toApp(bytes)
+  })
+  // The keys the window's page waits on (`asks`).
+  ipcMain.on('aio:ask', (e, bytes, next) => {
+    const W = winOf(e)
+    if (!W) return void (e.returnValue = [])
+    W.keys.ask({ set returnValue(frames) { e.returnValue = W.answers.slim(frames) } }, bytes, W.recent.from(next, performance.now()))
+  })
+  ipcMain.on('aio:part', (e, n, at) => {
+    const W = winOf(e)
+    e.returnValue = W ? W.answers.part(n, at) : new Uint8Array(0)
+  })
+  // Each page on a connection of its own (`aio:page`, before any of its own
+  // messages): one that starts after the connection served another gets a
+  // new one, so the app renders it anew, however it came (a crash, a reload
+  // key, DevTools' Page.reload). Its frames are numbered on from the last
+  // one sent: one of the old page's still on its way to the new page is
+  // older than its first, and dropped.
+  ipcMain.on('aio:page', (e) => {
+    const W = winOf(e)
+    if (!W) return void (e.returnValue = 0)
+    if (W.served) {
+      W.keys.reset()
+      W.loaded = false
+      W.early = []
+      W.recent.reset()
+      const old = W.wire
+      W.wire = W.connect()
+      old.destroy()
+    }
+    W.served = true
+    e.returnValue = W.sent
+  })
+  // The page's own window.close() (preload.js): the close path above.
+  ipcMain.on('aio:close', (e) => {
+    const W = winOf(e)
+    if (W && W.w && !W.w.isDestroyed()) W.w.close()
+  })
+  // Files dropped onto a window's page from the desktop (preload.js), by
+  // their paths, and the window they fell on.
+  ipcMain.on('aio:drop', (e, paths, x, y) => {
+    const W = winOf(e)
+    if (W && W.w && Array.isArray(paths)) tell({ t: 'drop', win: W.id, paths: paths.filter((p) => typeof p === 'string' && p).slice(0, 4096), x: Number(x) || 0, y: Number(y) || 0 })
+  })
+  // A frameless window's buttons (Window { chrome }): the window's verbs.
+  ipcMain.on('aio:win', (e, verb) => {
+    const W = winOf(e)
+    if (!W || !W.w || W.w.isDestroyed()) return
+    if (verb === 'minimize') W.w.minimize()
+    if (verb === 'maximize') W.w.isMaximized() ? W.w.unmaximize() : W.w.maximize()
+  })
+  // A <Browser>'s host keys (guest.js hostKeys), declared by the window's
+  // page for a guest of its own, read once: each pressed in the guest, in
+  // any of its frames, goes back to that page (keyDown only, and the guest
+  // still gets it); an undeclared key never leaves this process.
   const keyed = new WeakSet()
   ipcMain.on('aio:keys', (e, id, keys) => {
-    if (!w || e.sender !== w.webContents) return
+    const W = winOf(e)
+    if (!W || !W.w || W.w.isDestroyed()) return
+    const w = W.w
     const g = webContents.fromId(id)
     if (!g || g.getType() !== 'webview' || g.hostWebContents !== w.webContents || keyed.has(g)) return
     const set = G.hostKeys(keys)
@@ -858,7 +852,7 @@ app.whenReady().then(() => {
     })
   })
 
-  // Pop-ups from the app's page, a guest or a child window (guest.js
+  // Pop-ups from an app window's page, a guest or a child window (guest.js
   // popup): an http(s) link after real input, to the system browser; never
   // a window. A script (an island's library) can't open one by itself.
   function popups(wc, app) {
@@ -957,11 +951,11 @@ app.whenReady().then(() => {
   // The window's DevTools protocol for `aio surface`, `trigger`, `shot`
   // and `eval` (inspect.rs): run in this process, no port opened. Attached
   // on the first call, let go when the last asker leaves ({"t":"cdp-end"}).
-  let dbg = null
-  function devtools(m) {
+  function devtools(m, W) {
     const answer = (r) => tell({ t: 'cdp', id: m.id, ...r })
-    if (!w || w.isDestroyed()) return answer({ error: 'the window is not open' })
-    dbg = w.webContents.debugger
+    if (!W || !W.w || W.w.isDestroyed()) return answer({ error: 'the window is not open' })
+    const dbg = W.w.webContents.debugger
+    W.dbg = dbg
     // Detached also by a crashed renderer: attached again.
     if (!dbg.isAttached()) {
       try {
@@ -970,22 +964,24 @@ app.whenReady().then(() => {
         return answer({ error: `DevTools protocol: ${e.message}` })
       }
       dbg.removeAllListeners('message')
-      dbg.on('message', (_e, method, params) => tell({ t: 'cdp-event', method, params }))
+      dbg.on('message', (_e, method, params) => tell({ t: 'cdp-event', win: W.id, method, params }))
     }
     // A key sent this way (`ax trigger`) comes past 'before-input-event':
     // the window's own keys take it here, as they take a keyboard's.
-    if (m.method === 'Input.dispatchKeyEvent' && windowKey(G.keyInput(m.params))) return answer({ result: {} })
+    if (m.method === 'Input.dispatchKeyEvent' && W.windowKey(G.keyInput(m.params))) return answer({ result: {} })
     dbg.sendCommand(m.method, m.params).then((result) => answer({ result }), (e) => answer({ error: e.message }))
   }
-  function undevtools() {
-    const d = dbg
-    dbg = null
+  function undevtools(W) {
+    if (!W) return
+    const d = W.dbg
+    W.dbg = null
     if (d && d.isAttached()) d.detach()
   }
 
   // The window to the front: restored, shown (also from the tray), focused.
-  function forward() {
-    if (!w || w.isDestroyed()) return
+  function forward(W = main) {
+    if (!W || !W.w || W.w.isDestroyed()) return
+    const w = W.w
     if (w.isMinimized()) w.restore()
     w.show()
     w.focus()
@@ -993,24 +989,25 @@ app.whenReady().then(() => {
   // The window's size or place from the app (aio::ui::window::set_size,
   // set_position, center): out of maximized or fullscreen first, then the
   // rect guest.js `bounds` gives, kept on its screen.
-  function setBounds(m) {
-    if (!w || w.isDestroyed()) return
+  function setBounds(W, m) {
+    if (!W || !W.w || W.w.isDestroyed()) return
+    const w = W.w
     if (w.isFullScreen()) w.setFullScreen(false)
     if (w.isMaximized()) w.unmaximize()
     const now = w.getBounds()
     w.setBounds(G.bounds(m, now, screen.getDisplayMatching(now).workArea, w.getMinimumSize()))
   }
-  // The other screens covered (page::cover): on every display but the
-  // window's, a blank window, fullscreen and above all, that takes no
-  // focus and can't be closed, until uncovered; a screen plugged in or
-  // taken away meanwhile is covered anew. Told back as {"t":"covered","n"}.
+  // The other screens covered (page::cover): on every display but the main
+  // window's, a blank window, fullscreen and above all, that takes no focus
+  // and can't be closed, until uncovered; a screen plugged in or taken away
+  // meanwhile is covered anew. Told back as {"t":"covered","n"}.
   let covers = null
   function cover(on) {
     for (const c of covers || []) if (!c.isDestroyed()) c.destroy()
     covers = on ? [] : null
     if (on) {
       const [light, dark] = (arg('bg') || '#f3f5f9|#0d1016').split('|')
-      const mine = w && !w.isDestroyed() ? screen.getDisplayMatching(w.getBounds()).id : screen.getPrimaryDisplay().id
+      const mine = main && main.w && !main.w.isDestroyed() ? screen.getDisplayMatching(main.w.getBounds()).id : screen.getPrimaryDisplay().id
       for (const d of screen.getAllDisplays().filter((d) => d.id !== mine)) {
         const c = new BrowserWindow({
           ...d.bounds, show: false, frame: false, closable: false, minimizable: false, movable: false,
@@ -1029,19 +1026,7 @@ app.whenReady().then(() => {
   for (const ev of ['display-added', 'display-removed']) screen.on(ev, () => { if (covers) cover(true) })
   // macOS: opening the running app again (its Dock icon, Finder, `open`)
   // only activates it; a window hidden to the tray or minimized comes back.
-  app.on('activate', forward)
-  // The page's own window.close() (preload.js): the close path above.
-  ipcMain.on('aio:close', (e) => { if (w && !w.isDestroyed() && e.sender === w.webContents) w.close() })
-  // Files dropped onto the page from the desktop (preload.js), by their paths.
-  ipcMain.on('aio:drop', (e, paths, x, y) => {
-    if (w && e.sender === w.webContents && Array.isArray(paths)) tell({ t: 'drop', paths: paths.filter((p) => typeof p === 'string' && p).slice(0, 4096), x: Number(x) || 0, y: Number(y) || 0 })
-  })
-  // A frameless window's buttons (Window { chrome }): the window's verbs.
-  ipcMain.on('aio:win', (e, verb) => {
-    if (!w || w.isDestroyed() || e.sender !== w.webContents) return
-    if (verb === 'minimize') w.minimize()
-    if (verb === 'maximize') w.isMaximized() ? w.unmaximize() : w.maximize()
-  })
+  app.on('activate', () => forward(main))
 
   // Notifications from the main process: no permission to ask, the app's
   // icon, and a click that works while the window is hidden. Each is held
@@ -1063,7 +1048,7 @@ app.whenReady().then(() => {
     const done = () => { if (notes.get(key) === n) notes.delete(key) }
     n.on('click', () => {
       done()
-      forward()
+      forward(main)
       tell({ t: 'clicked', route: m.route })
     })
     n.on('close', done)
@@ -1076,8 +1061,8 @@ app.whenReady().then(() => {
   }
 
   // The tray (aio ui.tray): the app's items, then Show, Hide and Quit; a
-  // click on the icon shows or hides the window. An item runs in the app
-  // ({"t":"tray","i":n}); one with a route brings the window forward first.
+  // click on the icon shows or hides the main window. An item runs in the
+  // app ({"t":"tray","i":n}); one with a route brings the window forward first.
   let tray = null
   // Linux: a tray needs a host (a StatusNotifierWatcher on the session bus);
   // without one the icon never shows, so close-to-tray and --hidden minimize
@@ -1109,13 +1094,13 @@ app.whenReady().then(() => {
     } catch (e) {
       return console.error(`WARN  [aio-shell] tray: no system tray on this desktop: ${e.message}`)
     }
-    if (TRAY.closeToTray) {
+    if (TRAY.closeToTray && main && main.w) {
       let said = false
-      w.on('close', (e) => {
+      main.w.on('close', (e) => {
         if (quitting || leaving) return
         e.preventDefault()
-        if (host !== false) return w.hide()
-        w.minimize()
+        if (host !== false) return main.w.hide()
+        main.w.minimize()
         if (!said) console.error('WARN  [aio-shell] tray: this desktop has no tray (no org.kde.StatusNotifierWatcher), so the window was minimized, not hidden')
         said = true
       })
@@ -1124,19 +1109,23 @@ app.whenReady().then(() => {
     const items = TRAY.menu.map((it) => it === '-' ? { type: 'separator' } : {
       label: it.label,
       click: () => {
-        if (it.show) forward()
+        if (it.show) forward(main)
         tell({ t: 'tray', i: it.i })
       },
     })
     if (items.length) items.push({ type: 'separator' })
-    items.push({ label: 'Show', click: forward })
-    items.push({ label: 'Hide', click: () => { if (!w.isDestroyed()) w.hide() } })
+    items.push({ label: 'Show', click: () => forward(main) })
+    items.push({ label: 'Hide', click: () => { if (main && main.w && !main.w.isDestroyed()) main.w.hide() } })
     items.push({ label: 'Quit', click: () => app.quit() })
     tray.setContextMenu(Menu.buildFromTemplate(items))
-    tray.on('click', () => { if (w.isDestroyed()) return; if (w.isVisible()) w.hide(); else forward() })
+    tray.on('click', () => {
+      if (!main || !main.w || main.w.isDestroyed()) return
+      if (main.w.isVisible()) main.w.hide()
+      else forward(main)
+    })
   }
 
-  // appIcon: the window's or the tray's icon, one image or frames looped
+  // appIcon: the app windows' or the tray's icon, one image or frames looped
   // here (a frame costs no message); none: the app's own again. Kept until
   // there is a window or a tray to show it.
   const looks = {}
@@ -1147,9 +1136,10 @@ app.whenReady().then(() => {
   }
   function showIcon(target) {
     const m = looks[target]
-    const put = target === 'tray' ? (i) => tray && tray.setImage(i) : (i) => w && !w.isDestroyed() && w.setIcon(i)
+    const put = target === 'tray' ? (i) => tray && tray.setImage(i)
+      : (i) => { for (const W of wins.values()) if (W.w && !W.w.isDestroyed()) W.w.setIcon(i) }
     clearInterval(timers[target])
-    if (!m || (target === 'tray' ? !tray : !w)) return
+    if (!m || (target === 'tray' ? !tray : !main)) return
     const frames = m.frames.map((u) => {
       const i = nativeImage.createFromDataURL(u)
       return i.getSize().width > 256 ? i.resize({ width: 256, quality: 'best' }) : i
@@ -1163,14 +1153,14 @@ app.whenReady().then(() => {
   // O3: the dialog belongs to the window, or to the app while no window is
   // open (yet); every outcome is answered. A failure is told as one, never
   // as a cancel (no paths).
-  const owner = () => (w && !w.isDestroyed() ? [w] : [])
-  function pick(m) {
+  const owner = (W = main) => (W && W.w && !W.w.isDestroyed() ? [W.w] : main && main.w && !main.w.isDestroyed() ? [main.w] : [])
+  function pick(m, W = main) {
     const answer = (r) => tell({ t: 'picked', id: m.id, ...r })
     const properties = [m.folder ? 'openDirectory' : 'openFile']
     if (m.many) properties.push('multiSelections')
     const o = { title: m.title, properties, filters: m.filters }
     if (m.start) o.defaultPath = m.start
-    dialog.showOpenDialog(...owner(), o).then(
+    dialog.showOpenDialog(...owner(W), o).then(
       (r) => answer({ paths: r.canceled ? [] : r.filePaths }),
       (e) => answer({ error: e.message }),
     )
@@ -1178,17 +1168,107 @@ app.whenReady().then(() => {
 
   // pickSave: replacing a file is asked on every OS (Linux only when told),
   // so a path that comes back is one the user agreed to write.
-  function save(m) {
+  function save(m, W = main) {
     const answer = (r) => tell({ t: 'picked', id: m.id, ...r })
     const o = { title: m.title, properties: ['showOverwriteConfirmation', 'createDirectory'], filters: m.filters }
     if (m.path) o.defaultPath = m.path
-    dialog.showSaveDialog(...owner(), o).then(
+    dialog.showSaveDialog(...owner(W), o).then(
       (r) => answer({ paths: r.canceled || !r.filePath ? [] : [r.filePath] }),
       (e) => answer({ error: e.message }),
     )
   }
 
-  function open(p) {
+  // One window's verbs from the app (aio::ui::window): the title bar's
+  // close goes through close-to-tray and a held close, whoever asked.
+  function applyVerb(W, l) {
+    if (l === 'quit') return leave()
+    if (!W || !W.w || W.w.isDestroyed()) return
+    const w = W.w
+    if (l === 'focus' || l === 'show') return forward(W)
+    if (l === 'minimize') return w.minimize()
+    if (l === 'maximize') return w.isMaximized() ? w.unmaximize() : w.maximize()
+    if (l === 'close') return w.close()
+    if (l === 'hide') return w.hide()
+    if (l === 'fullscreen' || l === 'windowed') return w.setFullScreen(l === 'fullscreen')
+    if (l === 'center') return setBounds(W, { center: true })
+    // The window's close asks the app first (aio::ui::window::hold_close).
+    if (l === 'hold-close' || l === 'free-close') { W.held = l === 'hold-close'; return }
+    // CSS backgrounds and colours printed too (aio's printBackground).
+    if (l === 'print') {
+      w.webContents.print({ silent: false, printBackground: true }, (ok, why) => { if (!ok && why !== 'Print job canceled') console.error(`WARN  [aio-shell] print: ${why}`) })
+    }
+  }
+
+  // Another app window (aio::ui::window::new_window): its own BrowserWindow
+  // and views connection to the app socket, at its route; answered
+  // {"t":"opened-window","id":n,"win":id}, with the reason it was not.
+  function newWindow(m) {
+    const answer = (r) => tell({ t: 'opened-window', id: m.id, ...r })
+    try {
+      const id = ++winSeq
+      const W = makeWindow(id, {
+        route: typeof m.route === 'string' ? m.route : '',
+        title: typeof m.title === 'string' && m.title ? m.title : arg('title'),
+      })
+      wins.set(id, W)
+      W.wire = W.connect()
+      const dw = Number(m.width) > 0 ? Number(m.width) : 900
+      const dh = Number(m.height) > 0 ? Number(m.height) : 700
+      const near = main && main.w && !main.w.isDestroyed() ? main.w.getBounds() : null
+      const d = near ? screen.getDisplayMatching(near).workArea : screen.getPrimaryDisplay().workArea
+      const fit = (v, lo, span, n) => Math.max(lo, Math.min(v, lo + Math.max(0, span - n)))
+      const x = fit(Math.round((near ? near.x + near.width / 2 : d.x + d.width / 2) - dw / 2), d.x, d.width, dw)
+      const y = fit(Math.round((near ? near.y + near.height / 2 : d.y + d.height / 2) - dh / 2), d.y, d.height, dh)
+      createWindow(W, { x, y, width: dw, height: dh, zoom: 100 })
+      answer({ win: id })
+    } catch (e) {
+      answer({ error: e.message })
+    }
+  }
+
+  function line(l) {
+    if (l.startsWith('{')) {
+      const m = JSON.parse(l)
+      const W = m.win ? (wins.get(m.win) || null) : main
+      if (m.t === 'place' && !main) return openMain(m)
+      if (m.t === 'new-window') return newWindow(m)
+      if (m.t === 'win-cmd') return applyVerb(W, m.cmd)
+      if (m.t === 'pick') return pick(m, W)
+      if (m.t === 'save') return save(m, W)
+      if (m.t === 'notify') return notify(m)
+      if (m.t === 'tooltip') return tooltip(m.text)
+      if (m.t === 'icon') return setIcon(m)
+      if (m.t === 'cdp') return devtools(m, W)
+      if (m.t === 'cdp-end') return undevtools(W)
+      if (m.t === 'child') return child(m)
+      if (m.t === 'clear-partition') return clearPartition(m)
+      if (m.t === 'shortcut') return shortcut(m)
+      if (m.t === 'bounds') return setBounds(W, m)
+      // The page's zoom from the app (aio::ui::window::set_zoom), as the keys set it.
+      if (m.t === 'zoom' && W && W.w && !W.w.isDestroyed() && m.pct >= 25 && m.pct <= 500) W.setZoom(Math.round(m.pct))
+      return
+    }
+    if (l === 'cover' || l === 'uncover') return cover(l === 'cover')
+    if (main) return applyVerb(main, l)
+    if (l === 'quit') return leave()
+  }
+  ctl.setEncoding('utf8')
+  ctl.on('data', lines(line))
+  ctl.on('error', (e) => console.error(`WARN  [aio-shell] control: ${e.message}`))
+  // No answer (an old app, a broken line): open at the declared size anyway.
+  setTimeout(() => { if (!main) openMain({}) }, 2000)
+
+  function openMain(p) {
+    if (main) return
+    const W = makeWindow(1, { main: true })
+    winSeq = 1
+    wins.set(W.id, W)
+    main = W
+    W.wire = W.connect()
+    createWindow(W, p)
+  }
+
+  function createWindow(W, p) {
     // the OS theme's background until the page paints (no white flash).
     const [light, dark] = (arg('bg') || '#f3f5f9|#0d1016').split('|')
     // the icon at most 256 px a side (Rust decides the size).
@@ -1197,11 +1277,11 @@ app.whenReady().then(() => {
       icon = nativeImage.createFromPath(arg('icon'))
       if (iw && icon.getSize().width !== iw) icon = icon.resize({ width: iw, height: ih, quality: 'best' })
     }
-    w = new BrowserWindow({
+    const w = new BrowserWindow({
       x: p.x, y: p.y,
       width: p.width || Number(arg('width')) || 1180,
       height: p.height || Number(arg('height')) || 800,
-      title: arg('title'),
+      title: W.title,
       icon,
       backgroundColor: nativeTheme.shouldUseDarkColors ? dark : light,
       show: false,
@@ -1211,62 +1291,74 @@ app.whenReady().then(() => {
       minHeight: SHELL.minHeight || undefined,
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(dir, 'preload.js'), webviewTag: SHELL.browser, backgroundThrottling: SHELL.throttle },
     })
-    if (TRAY) openTray()
+    W.w = w
+    byWc.set(w.webContents.id, W)
+    if (TRAY && W.isMain) openTray()
     // A close the app holds (hold_close) that would really close (not one
     // close-to-tray hid, not the app's own exit): nothing closes, the
     // app is asked ({"t":"close"}), and a quit under way is called off.
     w.on('close', (e) => {
-      if (e.defaultPrevented || !held || leaving) return
+      if (e.defaultPrevented || !W.held || leaving) return
       e.preventDefault()
       quitting = false
-      tell({ t: 'close' })
+      tell({ t: 'close', win: W.id })
     })
     // In the person's sight or out of it (WindowEvent::Shown, Hidden).
     for (const [ev, state] of [['show', 'seen'], ['restore', 'seen'], ['hide', 'unseen'], ['minimize', 'unseen']]) {
-      w.on(ev, () => tell({ t: 'window', state }))
+      w.on(ev, () => tell({ t: 'window', win: W.id, state }))
     }
     for (const t of Object.keys(looks)) showIcon(t)
     // The normal rect (also while maximized or fullscreen) and the flags.
     let timer = null
     const report = () => {
       clearTimeout(timer)
-      if (!w.isDestroyed()) tell({ t: 'bounds', normal: w.getNormalBounds(), maximized: w.isMaximized(), fullscreen: w.isFullScreen(), zoom })
+      if (!w.isDestroyed()) tell({ t: 'bounds', win: W.id, normal: w.getNormalBounds(), maximized: w.isMaximized(), fullscreen: w.isFullScreen(), zoom: W.zoom })
     }
     // The page's zoom in percent (Ctrl with +, -, 0 or the wheel), saved
-    // with the window's place and put back on every load.
-    zoom = SHELL.zoom && p.zoom >= 25 && p.zoom <= 500 ? p.zoom : 100
-    setZoom = (pct) => {
-      zoom = pct
+    // with the main window's place and put back on every load.
+    W.zoom = SHELL.zoom && p.zoom >= 25 && p.zoom <= 500 ? p.zoom : 100
+    W.setZoom = (pct) => {
+      W.zoom = pct
       w.webContents.setZoomFactor(pct / 100)
       report()
     }
     const later = () => { clearTimeout(timer); timer = setTimeout(report, 400) }
     for (const ev of ['resize', 'move', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) w.on(ev, later)
     w.on('close', report)
-    // Closed, not hidden to the tray: the app's run ends, a child window
-    // open or not (it would hold the runtime up with no window of the app's).
-    w.on('closed', () => { if (!leaving) leave() })
+    W.reload = (clean) => {
+      if (clean) w.webContents.reloadIgnoringCache()
+      else w.webContents.reload()
+    }
+    // Closed: a secondary window leaves the others running; the main
+    // window's close ends the app's run, a child window open or not.
+    w.on('closed', () => {
+      byWc.delete(w.webContents.id)
+      wins.delete(W.id)
+      if (W.wire && !W.wire.destroyed) W.wire.destroy()
+      if (W.isMain && !leaving) leave()
+    })
     // shown once painted, at most SHELL.showCapMs later (Window { show_cap_ms }); 0: at once.
     // Rust learns it is on screen: the OS's splash (presplash.rs) goes after its minimum.
     // Maximized here, not at creation: maximize() shows a hidden window,
     // and a window shown early would never tell Rust (the splash stayed up).
     let told = false
-    const show = () => endSplash(() => {
+    const showNow = () => {
       if (w.isDestroyed() || told) return
       told = true
       // Fullscreen as maximized: once shown (Window { fullscreen }).
       // A start at login (--hidden): in the tray, no window until asked
       // for; with no tray to bring it back from, minimized.
-      if (arg('hidden') === '1') {
+      if (W.isMain && arg('hidden') === '1') {
         if (!tray || host === false) w.minimize()
-        tell({ t: 'window', state: 'unseen' })
+        tell({ t: 'window', win: W.id, state: 'unseen' })
       } else {
-        if (SHELL.fullscreen) w.setFullScreen(true)
-        else if (p.maximized) w.maximize()
+        if (W.isMain && SHELL.fullscreen) w.setFullScreen(true)
+        else if (W.isMain && p.maximized) w.maximize()
         w.show()
       }
-      tell({ t: 'window', state: 'shown', normal: w.getNormalBounds() })
-    })
+      tell({ t: 'window', win: W.id, state: 'shown', normal: w.getNormalBounds() })
+    }
+    const show = () => W.isMain ? endSplash(showNow) : showNow()
     let painted = false
     w.once('ready-to-show', () => { painted = true; show() })
     if (!SHELL.showCapMs) show()
@@ -1275,16 +1367,16 @@ app.whenReady().then(() => {
       show()
     }, SHELL.showCapMs)
     w.webContents.on('did-finish-load', () => {
-      loaded = true
-      if (zoom !== 100) w.webContents.setZoomFactor(zoom / 100)
-      for (const f of early.splice(0)) toPage(f)
-      tell({ t: 'window', state: 'loaded' })
+      W.loaded = true
+      if (W.zoom !== 100) w.webContents.setZoomFactor(W.zoom / 100)
+      for (const f of W.early.splice(0)) W.toPage(f)
+      tell({ t: 'window', win: W.id, state: 'loaded' })
       // What draws the page, said once it is up (never in the start's way).
       if (!gpuSaid) {
         gpuSaid = true
         setTimeout(() => app.getGPUInfo('complete').then((i) => console.error(`INFO  [gpu] ${G.gpuDraws(i)}`), () => {}), 2000)
       }
-      if (arg('smoke') === '1' && !smoked) {
+      if (W.isMain && arg('smoke') === '1' && !smoked) {
         smoked = true
         setTimeout(() => smoke(w).catch((e) => console.error(`ERROR [aio-shell] smoke: check REFUSED: ${e && e.stack || e}`.replace(/\n/g, '\\n'))), 1000)
       }
@@ -1292,7 +1384,7 @@ app.whenReady().then(() => {
     // a hang is told; a crashed renderer is told and reloaded on a new
     // connection, at most 3 times a minute (a crash loop closes the app).
     // A mouse's back key (Windows, Linux) is Back, as Android's button.
-    w.on('app-command', (_e, cmd) => { if (cmd === 'browser-backward') tell({ t: 'back' }) })
+    w.on('app-command', (_e, cmd) => { if (cmd === 'browser-backward') tell({ t: 'back', win: W.id }) })
     // Not responding (Chromium says so once an input went unanswered for
     // 15 s): the person is asked (Wait, Reload, Quit) instead of facing a
     // dead window; Wait asks again HUNG_MS later, and a window that answers
@@ -1305,7 +1397,7 @@ app.whenReady().then(() => {
       hung = null
       if (asking || !frozen || w.isDestroyed() || arg('no-open')) return
       asking = new AbortController()
-      const name = arg('title') || 'The app'
+      const name = W.title || 'The app'
       dialog.showMessageBox(w, {
         type: 'warning', buttons: ['Wait', 'Reload', 'Quit'], defaultId: 0, cancelId: 0, title: name,
         message: `${name} is not responding.`,
@@ -1328,14 +1420,14 @@ app.whenReady().then(() => {
     w.on('unresponsive', () => {
       frozen = true
       if (!hung) askHung()
-      tell({ t: 'window', state: 'unresponsive' })
+      tell({ t: 'window', win: W.id, state: 'unresponsive' })
     })
     w.on('responsive', () => {
       frozen = false
       clearTimeout(hung)
       hung = null
       if (asking) asking.abort()
-      tell({ t: 'window', state: 'responsive' })
+      tell({ t: 'window', win: W.id, state: 'responsive' })
     })
     const crashes = []
     w.webContents.on('render-process-gone', (_e, d) => {
@@ -1344,28 +1436,29 @@ app.whenReady().then(() => {
       while (crashes.length && now - crashes[0] > 60000) crashes.shift()
       crashes.push(now)
       const again = crashes.length <= 3
-      tell({ t: 'window', state: 'gone', reason: d.reason, reloading: again })
+      tell({ t: 'window', win: W.id, state: 'gone', reason: d.reason, reloading: again })
       if (!again) {
-        dialog.showErrorBox(arg('title'), 'The window keeps crashing (4 times in a minute), so the app closes. A problem report was saved.')
+        if (!W.isMain) return w.destroy()
+        dialog.showErrorBox(W.title, 'The window keeps crashing (4 times in a minute), so the app closes. A problem report was saved.')
         return app.exit(1)
       }
-      reload(false)
+      W.reload(false)
     })
     // The window's own keys (guest.js shortcut).
     const dev = arg('dev') === '1'
-    windowKey = (i) => {
+    W.windowKey = (i) => {
       const k = G.shortcut(i, SHELL.keys, dev, SHELL.devtools || arg('devtools') === '1', SHELL.zoom)
       if (!k) return false
-      if (k.startsWith('zoom-')) setZoom(G.zoom(zoom, k === 'zoom-in' ? 1 : k === 'zoom-out' ? -1 : 0))
-      if (k === 'reload') reload(true)
-      if (k === 'print') line('print')
+      if (k.startsWith('zoom-')) W.setZoom(G.zoom(W.zoom, k === 'zoom-in' ? 1 : k === 'zoom-out' ? -1 : 0))
+      if (k === 'reload') W.reload(true)
+      if (k === 'print') applyVerb(W, 'print')
       if (k === 'devtools') w.webContents.toggleDevTools()
-      if (k === 'clear') w.webContents.session.clearCache().then(() => w.webContents.session.clearStorageData()).then(() => reload(true))
+      if (k === 'clear') w.webContents.session.clearCache().then(() => w.webContents.session.clearStorageData()).then(() => W.reload(true))
       return true
     }
-    w.webContents.on('before-input-event', (e, i) => { if (windowKey(i)) e.preventDefault() })
+    w.webContents.on('before-input-event', (e, i) => { if (W.windowKey(i)) e.preventDefault() })
     // Ctrl with the wheel zooms too (Chromium asks; the shell decides).
-    w.webContents.on('zoom-changed', (_e, dir) => { if (SHELL.zoom) setZoom(G.zoom(zoom, dir === 'in' ? 1 : -1)) })
+    w.webContents.on('zoom-changed', (_e, dir) => { if (SHELL.zoom) W.setZoom(G.zoom(W.zoom, dir === 'in' ? 1 : -1)) })
     // The default right-click menu (guest.js contextMenu), unless the app
     // has none (Window { no_context_menu }) or the page took the click
     // (its own contextmenu handler, data-aio-prevent="contextmenu").

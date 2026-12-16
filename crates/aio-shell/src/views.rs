@@ -15,6 +15,13 @@ impl Views {
 
     /// `app`'s views for the page on `s`, until it goes.
     pub async fn launch(&self, s: aio::ipc::Stream, app: fn() -> View) -> Result<(), String> {
+        self.launch_window(s, app, false).await
+    }
+
+    /// `app`'s views for a window on `s`: with `handshake`, the first frame
+    /// is Electron's window hello (`{"id", "route"}`), naming the window and
+    /// the place it opened at.
+    pub async fn launch_window(&self, s: aio::ipc::Stream, app: fn() -> View, handshake: bool) -> Result<(), String> {
         let (done, ended) = tokio::sync::oneshot::channel();
         std::thread::Builder::new()
             .name("aio-window".into())
@@ -25,7 +32,7 @@ impl Views {
                         .enable_all()
                         .build()
                         .map_err(|e| e.to_string())
-                        .and_then(|rt| tokio::task::LocalSet::new().block_on(&rt, on_air::pump(s, app)))
+                        .and_then(|rt| tokio::task::LocalSet::new().block_on(&rt, on_air::pump(s, app, handshake)))
                 };
                 // Said on this thread, which kept its last panic.
                 let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).unwrap_or_else(|_| {
@@ -218,8 +225,23 @@ pub(crate) mod on_air {
     /// one frame; a view's error no boundary caught is said. Told to (a hot
     /// reload), its views are built again in place, their state kept. A dev
     /// build's page shows the app's problems and warnings in its overlay.
-    pub async fn pump(s: aio::ipc::Stream, app: fn() -> View) -> Result<(), String> {
+    pub async fn pump(s: aio::ipc::Stream, app: fn() -> View, handshake: bool) -> Result<(), String> {
         let (mut to_page, mut from_page) = crate::wire(s).split();
+        let mut pending = None;
+        if handshake {
+            if let Ok(Some(Ok(f))) = tokio::time::timeout(std::time::Duration::from_secs(1), from_page.next()).await {
+                if let Some(rest) = f.strip_prefix(b"\0aio-window:")
+                    && let Ok(v) = aio::serde_json::from_slice::<Value>(rest)
+                {
+                    let id = v["id"].as_u64().unwrap_or(1);
+                    let route = v["route"].as_str().unwrap_or("").to_string();
+                    crate::set_view_window(id);
+                    aio::ui::window::enter(id, route);
+                } else {
+                    pending = Some(f);
+                }
+            }
+        }
         let woke = std::sync::Arc::new(tokio::sync::Notify::new());
         let w = woke.clone();
         air::on_wake(move || w.notify_one());
@@ -285,30 +307,41 @@ pub(crate) mod on_air {
             }
             // Each said by air as it failed: taken, so they don't pile up.
             drop(root.uncaught());
-            tokio::select! {
-                f = from_page.next() => match f {
-                    Some(Ok(f)) => {
-                        asked = f.first() == Some(&air::ASKED);
-                        #[cfg(feature = "dev")]
-                        if let Some(key) = air::Raw::decode(&f).filter(|r| r.name == "keydown").map(|r| r.key) {
-                            let before = root.within(air::renders).1;
-                            let t0 = std::time::Instant::now();
-                            let ((), calls) = aio::perf::calls_during(|| _ = root.event(&f));
-                            flushed = std::time::Instant::now();
-                            let event = (flushed - t0).as_secs_f64() * 1e3;
-                            let (mut ran, total) = root.within(air::renders);
-                            ran.drain(..ran.len().saturating_sub((total - before) as usize));
-                            let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-                            span = Some((key, at.map_or(0, |d| d.as_millis() as u64), event, calls, ran));
-                            continue;
-                        }
-                        _ = root.event(&f);
+            let f = if let Some(f) = pending.take() {
+                Some(Ok(f))
+            } else {
+                tokio::select! {
+                    f = from_page.next() => f,
+                    _ = woke.notified() => continue,
+                    Some(()) = hot.recv() => {
+                        root.hot();
+                        continue;
                     }
-                    _ => return Ok(()),
-                },
-                _ = woke.notified() => {}
-                Some(()) = hot.recv() => root.hot(),
-                Some(js) = diags.recv() => root.within(|| air::exec(&js)),
+                    Some(js) = diags.recv() => {
+                        root.within(|| air::exec(&js));
+                        continue;
+                    }
+                }
+            };
+            match f {
+                Some(Ok(f)) => {
+                    asked = f.first() == Some(&air::ASKED);
+                    #[cfg(feature = "dev")]
+                    if let Some(key) = air::Raw::decode(&f).filter(|r| r.name == "keydown").map(|r| r.key) {
+                        let before = root.within(air::renders).1;
+                        let t0 = std::time::Instant::now();
+                        let ((), calls) = aio::perf::calls_during(|| _ = root.event(&f));
+                        flushed = std::time::Instant::now();
+                        let event = (flushed - t0).as_secs_f64() * 1e3;
+                        let (mut ran, total) = root.within(air::renders);
+                        ran.drain(..ran.len().saturating_sub((total - before) as usize));
+                        let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+                        span = Some((key, at.map_or(0, |d| d.as_millis() as u64), event, calls, ran));
+                        continue;
+                    }
+                    _ = root.event(&f);
+                }
+                _ => return Ok(()),
             }
         }
     }
@@ -477,6 +510,32 @@ mod tests {
         assert!(last["ms"].as_f64().is_some_and(|ms| ms >= 0.0) && last["flush"].is_f64(), "{last}");
         drop(page);
         window.await.unwrap().unwrap();
+    }
+
+    /// Electron's window hello names the window and its opening route; the
+    /// views thread sees both before its first render, and a secondary
+    /// window's verbs name that window to the runtime.
+    #[tokio::test]
+    async fn the_wire_hello_tells_views_their_window_and_route() {
+        use aio::ui::prelude::*;
+        use futures_util::SinkExt;
+        let _turn = crate::WINDOW_TURN.lock().await;
+        let (ours, page) = tokio::io::duplex(1 << 20);
+        let app = || {
+            let (id, route) = (aio::ui::window::id(), aio::ui::window::route());
+            let verb = crate::with_window("minimize".into());
+            rsx! { p { "window {id} at {route} {verb}" } }
+        };
+        let window = tokio::spawn(async move { Views::new().launch_window(Box::new(ours), app, true).await });
+        let codec = tokio_util::codec::LengthDelimitedCodec::builder().max_frame_length(256 << 20).new_codec();
+        let mut page = tokio_util::codec::Framed::new(page, codec);
+        page.send(bytes::Bytes::from_static(b"\0aio-window:{\"id\":2,\"route\":\"/settings\"}")).await.unwrap();
+        let first = next(&mut page).await;
+        let text = String::from_utf8_lossy(&first);
+        assert!(text.contains("window 2 at /settings"), "{text}");
+        assert!(text.contains(r#""win":2"#) && text.contains("minimize"), "the secondary window's verb names it: {text}");
+        drop(page);
+        assert_eq!(window.await.unwrap(), Ok(()));
     }
 
     #[tokio::test]

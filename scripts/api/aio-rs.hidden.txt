@@ -926,8 +926,10 @@ aio::ui::window::Told::Dropped { paths: Vec<String>, x: f64, y: f64 }
 aio::ui::window::Told::Hidden
 aio::ui::window::Told::Menu(String)
 aio::ui::window::Told::Shown
+aio::ui::window::enter: fn enter(win: u64, route: String)
 aio::ui::window::hear: fn hear() -> tokio::sync::mpsc::UnboundedReceiver<Told>
 aio::ui::window::told: fn told(t: Told)
+aio::ui::window::told_to: fn told_to(win: u64, t: Told)
 aio::visible: fn visible<S, M>(f: impl Visible<S, M>, s: &S, who: &Caller) -> S
 aio::web::chunk_file: fn chunk_file(hash: &str, slot: Option<u32>) -> String
 const aio::ISLAND_SANDBOX: &str

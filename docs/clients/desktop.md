@@ -461,6 +461,28 @@ view (a Quit item, a game's Exit), past close-to-tray.
 place the window from code. A new size is kept on the window's screen and
 never under its minimum.
 
+### A second window
+
+An app opens another window of its own views with `aio::ui::window::new_window`
+(`aio_shell::page::new_window`): the new window gets its own view tree and
+its own connection to the app's cells (the state is shared), at the route it
+was opened with. Each window knows its runtime id (`id()`; 1 is the main
+window) and its opening place (`route()`); a `router!` starts there.
+
+```rust
+# async fn open() -> std::io::Result<()> {
+use aio::ui::window::{NewWindow, new_window};
+
+new_window(&NewWindow::route("/settings").title("Settings").width(900).height(600)).await?;
+// In the new window's views: id() is 2 (and so on), route() is "/settings".
+# Ok(())
+# }
+```
+
+The window's verbs, bounds, `WindowEvent`s (close, drop, menu) and dialogs
+belong to the window that asked; closing a secondary window leaves the app
+and its other windows running, while closing the main window ends the app.
+
 ### A close the app answers
 
 An app with unsaved work holds its window's close. While held, the title
@@ -520,7 +542,7 @@ Someone else's page shows in a view with `aio::kit::Browser` (needs
 with `aio_shell::open_window(&Child { url, preload, partition, origins,
 size, permissions, unsandboxed })` (needs `windows: true`). Both run
 sandboxed (a child window may ask not to, if `Web { unsandboxed_windows }`
-allows it), in a session that is never the app's. Closing the app's window
+allows it), in a session that is never the app's. Closing the app's main window
 closes its child windows too: the app ends with it. `aio_shell::clear_partition("persist:name").await`
 (aio's `clearPartition`) wipes what one of those sessions stored, its
 cache and its HTTP sign-ins: an app that locks drops its guests' data. The
@@ -831,8 +853,8 @@ listens).
 ## Gaps
 
 aio has no app menus beyond macOS's standard ones or a context-menu API;
-aio-rs adds native app menus through `Window { menu }`. Both open one app
-window per process.
+aio-rs adds native app menus through `Window { menu }` and secondary app
+windows through `aio::ui::window::new_window`.
 
 ## Common mistakes
 
@@ -853,7 +875,7 @@ window per process.
 
 `cargo doc -p aio-rs-shell --no-deps --open`: `Window`, `start`, `run`,
 `launches`, `desktop` (`Tray`, `Item`, `Notice`, `notify`, `icon`, `icon_state`,
-`global_shortcut`, `use_asks`), `page` (the dialogs, `print`, the window's verbs), `guest`
+`global_shortcut`, `use_asks`), `page` (the dialogs, `print`, the window's verbs and `new_window`), `guest`
 (`Web`, `Keys`, `Child`, `open_window`, `clear_partition`,
 `PERMISSIONS`), `runtime`, `switches`. `cargo doc -p aio-rs --no-deps
 --all-features --open`: `aio::tell`, `aio::effect`, `aio::process`,

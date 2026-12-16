@@ -873,7 +873,7 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
             while let Ok(s) = listener.accept_only(&wire_only).await {
                 let views = views.clone();
                 tokio::spawn(aio::task(async move {
-                    if let Err(e) = views.launch(s, app).await {
+                    if let Err(e) = views.launch_window(s, app, true).await {
                         eprintln!("ERROR [aio-shell] window: {e}");
                     }
                 }));
@@ -1355,10 +1355,39 @@ pub(crate) fn ctl() -> Ctl {
 /// Lines [`tell_runtime`] queued, in the order they were told.
 static TOLD: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
+thread_local! {
+    /// The views thread's window id: lines it tells the runtime name it when
+    /// it is a secondary window (the main window's lines keep the old form).
+    static VIEW_WINDOW: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Tell the shell which window this views thread draws (`aio-shell`'s views
+/// pump, from Electron's wire handshake).
+pub(crate) fn set_view_window(id: u64) {
+    VIEW_WINDOW.with(|w| w.set(id));
+}
+
+/// A control line from views in a secondary window names that window, so
+/// the shell routes it there; the main window's and the runtime's own lines
+/// keep their old form.
+fn with_window(line: String) -> String {
+    let id = VIEW_WINDOW.with(|w| w.get());
+    if id <= 1 {
+        return line;
+    }
+    if line.starts_with('{')
+        && let Ok(mut v) = aio::serde_json::from_str::<aio::serde_json::Value>(&line)
+    {
+        v["win"] = aio::serde_json::json!(id);
+        return v.to_string();
+    }
+    aio::serde_json::json!({ "t": "win-cmd", "win": id, "cmd": line }).to_string()
+}
+
 /// Send the runtime one control line, after the lines told before it:
 /// false without a window (tests).
 pub(crate) async fn send_runtime(line: String) -> bool {
-    flush_runtime(Some(line)).await
+    flush_runtime(Some(with_window(line))).await
 }
 
 /// The told lines, then `line`, written under the control line's lock, so
@@ -1383,7 +1412,7 @@ async fn flush_runtime(line: Option<String>) -> bool {
 /// another (hide, then show) never overtakes it.
 pub(crate) fn tell_runtime(line: String) {
     if let Ok(rt) = tokio::runtime::Handle::try_current() {
-        TOLD.lock().unwrap_or_else(|e| e.into_inner()).push(line);
+        TOLD.lock().unwrap_or_else(|e| e.into_inner()).push(with_window(line));
         rt.spawn(aio::task(flush_runtime(None)));
     }
 }
@@ -1413,6 +1442,12 @@ fn titled(asked: Option<String>, app: &'static str) -> &'static str {
     asked.filter(|t| !t.trim().is_empty()).map_or(app, |t| t.leak())
 }
 
+/// Which app window a runtime control line is about: 1 (the main window)
+/// when it doesn't say (an old runtime, the one window there was).
+fn win_of(m: &aio::serde_json::Value) -> u64 {
+    m["win"].as_u64().filter(|w| *w > 0).unwrap_or(1)
+}
+
 /// What the runtime says on its control line: its screens (answered with
 /// where to open), the window's bounds as they change (saved),
 /// the answers to open dialogs (`page::pick`), clicks on a notice or the
@@ -1431,32 +1466,39 @@ async fn control(r: tokio::io::ReadHalf<aio::ipc::Stream>, ctl: Ctl, state: Opti
                 }
             }
             Some("bounds") => {
-                if let Some(r) = splash::rect_of(&m["normal"]) {
-                    presplash::moved(r);
-                }
-                if let Some(s) = &state
-                    && let Err(e) = place::save(s, &m, win.width, win.height)
-                {
-                    eprintln!("WARN  [aio] window state not saved: {e}");
+                if win_of(&m) <= 1 {
+                    if let Some(r) = splash::rect_of(&m["normal"]) {
+                        presplash::moved(r);
+                    }
+                    if let Some(s) = &state
+                        && let Err(e) = place::save(s, &m, win.width, win.height)
+                    {
+                        eprintln!("WARN  [aio] window state not saved: {e}");
+                    }
                 }
             }
             Some("picked") => page::picked(&m),
-            Some("opened" | "done") => guest::opened(&m),
+            Some("opened") => guest::opened(&m),
+            Some("opened-window") => page::window_opened(&m),
             Some("clicked" | "tray" | "shortcut") => {
                 desktop::asks(&m, win.tray.as_ref()).into_iter().for_each(desktop::deliver)
             }
             Some("window") => window_event(&m),
             // A native menu item the app declared (Window { menu }).
             Some("menu") => {
-                aio::ui::window::told(aio::ui::window::Told::Menu(m["id"].as_str().unwrap_or("").to_string()))
+                let id = m["id"].as_str().unwrap_or("").to_string();
+                aio::ui::window::told_to(win_of(&m), aio::ui::window::Told::Menu(id));
             }
             // The person's close of a window whose app holds it, and files
             // dropped on it: the views' `WindowEvent`s.
-            Some("close") => aio::ui::window::told(aio::ui::window::Told::CloseRequested),
+            Some("close") => aio::ui::window::told_to(win_of(&m), aio::ui::window::Told::CloseRequested),
             Some("drop") => {
                 let paths = m["paths"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(String::from));
                 let (x, y) = (m["x"].as_f64().unwrap_or(0.0), m["y"].as_f64().unwrap_or(0.0));
-                aio::ui::window::told(aio::ui::window::Told::Dropped { paths: paths.collect(), x, y })
+                aio::ui::window::told_to(
+                    win_of(&m),
+                    aio::ui::window::Told::Dropped { paths: paths.collect(), x, y },
+                );
             }
             Some("cdp" | "cdp-event") => inspect::hub().heard(&m),
             // A mouse's back key: the views' Back handlers; untaken, nothing
@@ -1578,6 +1620,33 @@ mod tests {
     }
 
     use super::*;
+
+    /// Secondary windows name themselves on the control line; the main
+    /// window and the runtime's own lines keep their old form.
+    #[test]
+    fn secondary_windows_name_themselves_on_the_control_line() {
+        assert_eq!(super::with_window("minimize".into()), "minimize");
+        super::set_view_window(2);
+        assert_eq!(
+            super::with_window("minimize".into()),
+            r#"{"cmd":"minimize","t":"win-cmd","win":2}"#
+        );
+        assert_eq!(
+            super::with_window(r#"{"t":"bounds","width":10}"#.into()),
+            r#"{"t":"bounds","width":10,"win":2}"#
+        );
+        super::set_view_window(1);
+        assert_eq!(super::with_window("minimize".into()), "minimize");
+        super::set_view_window(0);
+    }
+
+    #[test]
+    fn secondary_windows_get_their_own_wire_hello_and_route() {
+        let js = include_str!("main.js");
+        assert!(js.contains(r#"`\0aio-window:${JSON.stringify({ id: W.id, route: W.route })}`"#), "the wire hello names the window and its route");
+        assert!(js.contains("const W = winOf(e)") && js.contains("function newWindow(m)"), "each window's IPC goes to its own state");
+        assert!(js.contains("if (W.isMain && !leaving) leave()"), "closing a secondary window leaves the app running");
+    }
 
     /// Lines told one after another (hide, then show) reach the runtime in
     /// that order, also mixed with lines sent from async code.
@@ -1771,7 +1840,7 @@ mod tests {
     #[tokio::test]
     async fn a_mouses_back_key_asks_the_views_back_handlers() {
         use tokio::io::AsyncWriteExt;
-        assert!(include_str!("main.js").contains("if (cmd === 'browser-backward') tell({ t: 'back' })"));
+        assert!(include_str!("main.js").contains("if (cmd === 'browser-backward') tell({ t: 'back', win: W.id })"));
         let d = tempfile::tempdir().unwrap();
         let mut views = aio::ui::back_presses();
         let (ours, mut electron) = pair();
@@ -1789,17 +1858,19 @@ mod tests {
     async fn what_the_runtime_had_still_to_answer_fails_when_it_goes() {
         use tokio::io::AsyncBufReadExt;
         let _turn = WINDOW_TURN.lock().await;
+        page::host(None);
         let (ours, electron) = pair();
         let (r, w) = tokio::io::split(ours);
         let ctl = ctl();
         *ctl.lock().await = Some(w);
         tokio::spawn(control(r, ctl, None, Window::default()));
         let (child, pick) = (Child { url: "https://x.example".into(), ..Default::default() }, page::Pick::default());
-        // The runtime reads both asks, then goes without answering.
+        let second = page::NewWindow::route("/settings");
+        // The runtime reads every ask, then goes without answering.
         let runtime = async {
             let mut asked = tokio::io::BufReader::new(electron).lines();
             let mut kinds = vec![];
-            for _ in 0..2 {
+            for _ in 0..3 {
                 let l = asked.next_line().await.unwrap().unwrap();
                 kinds.push(
                     aio::serde_json::from_str::<aio::serde_json::Value>(&l).unwrap()["t"].as_str().unwrap().to_string(),
@@ -1808,14 +1879,20 @@ mod tests {
             kinds.sort();
             kinds
         };
-        let all = async { tokio::join!(runtime, page::pick(&pick), open_window(&child)) };
-        let (kinds, pick, opened) =
+        let all = async { tokio::join!(runtime, page::pick(&pick), open_window(&child), page::new_window(&second)) };
+        let (kinds, pick, opened, second) =
             tokio::time::timeout(std::time::Duration::from_secs(5), all).await.expect("an ask still waits");
-        assert_eq!(kinds, ["child", "pick"]);
+        assert_eq!(kinds, ["child", "new-window", "pick"]);
         assert!(pick.unwrap_err().to_string().contains("the window closed"));
         assert!(opened.unwrap_err().to_string().contains("the window closed"));
+        assert!(second.unwrap_err().to_string().contains("the window closed before the new window opened"));
         let e = clear_partition("persist:x").await.unwrap_err();
         assert_eq!(e.kind(), std::io::ErrorKind::NotConnected);
+        let e = page::new_window(&second_window()).await.unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::NotConnected);
+        fn second_window() -> page::NewWindow {
+            page::NewWindow::route("/settings")
+        }
     }
 
     /// A control line whose character the socket splits in two (lines
@@ -2116,7 +2193,7 @@ mod tests {
             (json!([2]), json!([2]), json!(1024)),
             "{v}"
         );
-        assert!(js.contains(", bytes, recent.from(next, performance.now()))"));
+        assert!(js.contains("bytes, W.recent.from(next, performance.now()))"));
     }
 
     /// A window that stops responding asks the person (Wait, Reload, Quit),

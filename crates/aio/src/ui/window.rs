@@ -11,6 +11,7 @@
 //! the verbs do nothing and a dialog answers an error, never a cancel.
 use crate::serde_json::json;
 use crate::ui::prelude::{Eval, EvalError, EvalExt, TextSelection, eval};
+use std::cell::RefCell;
 use std::future::Future;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -33,6 +34,8 @@ pub struct Host {
     pub open: fn(PathBuf, bool) -> Later<()>,
     /// The folder of the app's logs.
     pub logs: fn() -> Option<PathBuf>,
+    /// Another window of the app's own views, at [`NewWindow::route`].
+    pub open_window: fn(NewWindow) -> Later<()>,
 }
 
 static HOST: OnceLock<Host> = OnceLock::new();
@@ -265,21 +268,114 @@ pub enum Told {
     Menu(String),
 }
 
-/// The views listening ([`hear`]).
-static HEARD: std::sync::Mutex<Vec<tokio::sync::mpsc::UnboundedSender<Told>>> = std::sync::Mutex::new(Vec::new());
+/// The views listening ([`hear`]): each with the window it belongs to.
+static HEARD: std::sync::Mutex<Vec<(u64, tokio::sync::mpsc::UnboundedSender<Told>)>> = std::sync::Mutex::new(Vec::new());
 
-/// The shell's news of the window, to every view listening.
+/// The shell's news of the window, to every view listening (a test's or a
+/// host that has one window).
 #[doc(hidden)]
 pub fn told(t: Told) {
-    HEARD.lock().unwrap_or_else(|e| e.into_inner()).retain(|v| v.send(t.clone()).is_ok());
+    told_to(0, t);
+}
+
+/// The shell's news of window `win` (`0`: every window) to its views.
+#[doc(hidden)]
+pub fn told_to(win: u64, t: Told) {
+    HEARD.lock().unwrap_or_else(|e| e.into_inner()).retain(|(w, v)| {
+        if win != 0 && *w != win {
+            return true;
+        }
+        v.send(t.clone()).is_ok()
+    });
 }
 
 /// What the shell tells from now on ([`told`]), for a view's root.
 #[doc(hidden)]
 pub fn hear() -> tokio::sync::mpsc::UnboundedReceiver<Told> {
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-    HEARD.lock().unwrap_or_else(|e| e.into_inner()).push(tx);
+    HEARD.lock().unwrap_or_else(|e| e.into_inner()).push((id(), tx));
     rx
+}
+
+thread_local! {
+    /// This views thread's window: its runtime id and the route it opened at.
+    static CURRENT: RefCell<Option<(u64, String)>> = const { RefCell::new(None) };
+}
+
+/// The shell's handshake for a window's views thread (aio-shell's views pump):
+/// its window id and the place the window opened at.
+#[doc(hidden)]
+pub fn enter(win: u64, route: String) {
+    CURRENT.with(|c| *c.borrow_mut() = Some((win, route)));
+}
+
+/// This window's id in the shell runtime: 1 is the app's main window, a
+/// secondary window gets the next; 0 in a browser tab, a test, or Android
+/// (one window).
+pub fn id() -> u64 {
+    CURRENT.with(|c| c.borrow().as_ref().map_or(0, |(win, _)| *win))
+}
+
+/// The place this window opened at (a secondary window's route, as
+/// [`NewWindow::route`] gave it); empty for the main window and outside the
+/// desktop runtime.
+pub fn route() -> String {
+    CURRENT.with(|c| c.borrow().as_ref().map_or_else(String::new, |(_, route)| route.clone()))
+}
+
+/// A second window of the app's own views: another window on the app's
+/// pages, with its own view tree, its own connection to the app's state
+/// (the cells are shared), at its own place.
+///
+/// ```ignore
+/// use aio::ui::window::{NewWindow, new_window};
+/// new_window(&NewWindow::route("/settings").title("Settings").width(900).height(600)).await?;
+/// ```
+///
+/// The new window's views render the same root; [`route`] tells it where
+/// it opened (a router starts there), and [`id`] names its window.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NewWindow {
+    /// The place it opens at (`/settings`, query and hash kept); empty: `/`.
+    pub route: String,
+    /// Inner size in px; 0: the shell's default.
+    pub width: u32,
+    /// Inner height in px; 0: the shell's default.
+    pub height: u32,
+    /// The title bar text; empty: the app's title.
+    pub title: String,
+}
+
+impl NewWindow {
+    /// A window at `route`.
+    pub fn route(route: impl Into<String>) -> Self {
+        Self { route: route.into(), ..Self::default() }
+    }
+    /// Set its width in px.
+    pub fn width(mut self, px: u32) -> Self {
+        self.width = px;
+        self
+    }
+    /// Set its height in px.
+    pub fn height(mut self, px: u32) -> Self {
+        self.height = px;
+        self
+    }
+    /// Set its title bar text.
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        self.title = title.into();
+        self
+    }
+}
+
+/// Open another window of the app's own views (the desktop shell; elsewhere
+/// an error: `Unsupported`, or `NotConnected` with no window showing the
+/// app). The new window's own views see [`id`] and [`route`].
+pub async fn new_window(o: &NewWindow) -> io::Result<()> {
+    match HOST.get() {
+        Some(h) => (h.open_window)(o.clone()).await,
+        None => no_host(),
+    }
 }
 
 /// An open dialog's question: files (of these types) or a folder.
@@ -375,15 +471,37 @@ mod tests {
     use super::*;
     use std::sync::Mutex;
 
+    static NEWS: Mutex<()> = Mutex::new(());
+
     #[test]
     fn the_shells_news_reaches_every_view_listening_and_no_view_that_left() {
+        let _news = NEWS.lock().unwrap_or_else(|e| e.into_inner());
         let (mut a, b) = (hear(), hear());
         drop(b);
         told(Told::CloseRequested);
         told(Told::Dropped { paths: vec!["/a.png".into()], x: 1.0, y: 2.0 });
         assert_eq!(a.try_recv(), Ok(Told::CloseRequested));
         assert_eq!(a.try_recv(), Ok(Told::Dropped { paths: vec!["/a.png".into()], x: 1.0, y: 2.0 }));
-        assert!(HEARD.lock().unwrap().iter().all(|v| !v.is_closed()), "a view that left is forgotten");
+        assert!(HEARD.lock().unwrap().iter().all(|v| !v.1.is_closed()), "a view that left is forgotten");
+    }
+
+    #[test]
+    fn window_news_goes_to_the_window_it_names() {
+        let _news = NEWS.lock().unwrap_or_else(|e| e.into_inner());
+        enter(1, String::new());
+        let mut a = hear();
+        enter(2, "/settings".into());
+        let mut c = hear();
+        assert_eq!((id(), route()), (2, "/settings".to_string()));
+        told_to(1, Told::Menu("main".into()));
+        assert_eq!(a.try_recv(), Ok(Told::Menu("main".into())));
+        assert!(c.try_recv().is_err(), "the secondary window did not hear the main window's news");
+        told_to(2, Told::CloseRequested);
+        assert_eq!(c.try_recv(), Ok(Told::CloseRequested));
+        told(Told::Shown);
+        assert_eq!(a.try_recv(), Ok(Told::Shown), "broadcast reaches every window");
+        assert_eq!(c.try_recv(), Ok(Told::Shown));
+        enter(0, String::new());
     }
 
     static TOLD: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -407,6 +525,12 @@ mod tests {
                 })
             },
             logs: || Some("/logs".into()),
+            open_window: |o| {
+                Box::pin(async move {
+                    TOLD.lock().unwrap().push(format!("window {} {:?} {}x{}", o.route, o.title, o.width, o.height));
+                    Ok(())
+                })
+            },
         });
         for verb in [print, minimize, maximize, close, quit, hide, show, center] {
             verb();
@@ -419,6 +543,7 @@ mod tests {
         set_size(900, 600);
         set_position(-10, 20);
         set_zoom(125);
+        new_window(&NewWindow::route("/settings").title("Settings").width(900).height(600)).await.unwrap();
         assert_eq!(
             pick(&Pick { title: "Open".into(), ..Default::default() }).await.unwrap(),
             Some("Open:false".into())
@@ -449,6 +574,7 @@ mod tests {
                 r#"{"height":600,"t":"bounds","width":900}"#,
                 r#"{"t":"bounds","x":-10,"y":20}"#,
                 r#"{"pct":125,"t":"zoom"}"#,
+                "window /settings \"Settings\" 900x600",
                 "open /a false",
                 "open /b true",
                 "open /logs false",

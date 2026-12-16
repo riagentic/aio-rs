@@ -103,7 +103,8 @@ assert_eq!(h.state().n, 2); // the refused call changed nothing
 | `aio_shell::run(app, Window, dirs)` | the window on the shared Electron runtime |
 | `aio_shell::serve(dirs)` | a headless server |
 | `aio_shell::Window` | the window's size and options (`Window::of(&cfg)`) |
-| `aio_shell::open_window`, `Child`, `Web` | a second window, a guest page |
+| `aio_shell::open_window`, `Child`, `Web` | a child window for another site, a guest page |
+| `aio::ui::window::new_window`, `NewWindow` | a second window of the app's own views at a route |
 | `aio_shell::desktop` | notifications and the tray menu |
 | `aio_shell::os` | open a link, a file or a folder in the OS's own app |
 | `aio_shell::page` | what only the window can do: scroll, caret, copy, print, file pickers |

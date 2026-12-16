@@ -170,7 +170,7 @@ More pitfalls, by symptom: [FAQ and pitfalls](../basics/faq.md#pitfalls).
 | `install.ps1` won't run | PowerShell's execution policy | `powershell -ExecutionPolicy Bypass -File install.ps1` |
 | `install.ps1` says there is no `.cargo\bin` | Rust isn't installed yet | `winget install Rustlang.Rustup`, then run it again |
 | builds fail with `link.exe` not found | no Visual Studio Build Tools (the C++ workload) | [setup](../basics/setup.md#1-rust-and-a-c-toolchain); `ax setup` checks with `vswhere` |
-| SmartScreen warns about the installer or the app | aio-rs 0.1.0's prebuilt archives and app bundles are not OS-signed yet | "More info" → "Run anyway"; build from source to avoid it |
+| SmartScreen warns about the installer or the app | the bundle has no `[build.windows] sign_pfx` (and prebuilt archives may be unsigned) | "More info" → "Run anyway", or set `[build.windows] sign_pfx` and rebuild |
 | Windows Firewall asks when a server starts | it listens beyond loopback (`--expose`, `--host 0.0.0.0`) | allow it on private networks; loopback needs no rule |
 | an app won't stop from a script | killing by name skips its final save | `ax stop notes` (any OS) |
 

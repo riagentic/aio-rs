@@ -7,9 +7,10 @@ use aio::serde_json::json;
 use std::io;
 
 pub use aio::ui::window::{
-    Pick, Save, caret, center, close, copy, cover, focus, fullscreen, hide, hold_close, insert_text, maximize,
-    minimize, next_frame, pick_file, print, quit, reveal, reveal_id, reveal_path, scroll_into_view, scroll_to,
-    selection, set_position, set_scroll, set_selection, set_size, set_zoom, show, show_logs,
+    NewWindow, Pick, Save, caret, center, close, copy, cover, focus, fullscreen, hide, hold_close, insert_text,
+    maximize, minimize, new_window, next_frame, pick_file, print, quit, reveal, reveal_id, reveal_path,
+    scroll_into_view, scroll_to, selection, set_position, set_scroll, set_selection, set_size, set_zoom, show,
+    show_logs,
 };
 
 /// The app's logs folder ([`show_logs`]).
@@ -29,6 +30,7 @@ pub(crate) fn host(logs: Option<&std::path::Path>) {
             Box::pin(async move { if reveal { crate::os::reveal(p).await } else { crate::os::open_path(p).await } })
         },
         logs: || LOGS.get().cloned(),
+        open_window: |o| Box::pin(async move { ask_window(&o).await }),
     });
 }
 
@@ -145,6 +147,50 @@ pub(crate) fn gone() {
     let open = std::mem::take(&mut *WAITING.lock().unwrap_or_else(|e| e.into_inner()));
     for (_, tx) in open {
         _ = tx.send(Err("the window closed before its dialog answered".into()));
+    }
+    let windows = std::mem::take(&mut *WINDOW_WAITING.lock().unwrap_or_else(|e| e.into_inner()));
+    for (_, tx) in windows {
+        _ = tx.send(Err("the window closed before the new window opened".into()));
+    }
+}
+
+/// A new app window's id, and where the shell's answer lands.
+type WindowWaiting = Vec<(u64, tokio::sync::oneshot::Sender<Result<u64, String>>)>;
+static WINDOW_WAITING: std::sync::Mutex<WindowWaiting> = std::sync::Mutex::new(Vec::new());
+
+async fn ask_window(o: &NewWindow) -> io::Result<()> {
+    let id = {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    };
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    WINDOW_WAITING.lock().unwrap_or_else(|e| e.into_inner()).push((id, tx));
+    let line = json!({
+        "t": "new-window", "id": id, "route": o.route, "width": o.width, "height": o.height, "title": o.title
+    })
+    .to_string();
+    if !crate::send_runtime(line).await {
+        take_window(id);
+        return Err(io::Error::new(io::ErrorKind::NotConnected, "no window opens another window of the app"));
+    }
+    rx.await.map_err(io::Error::other)?.map(|_| ()).map_err(io::Error::other)
+}
+
+fn take_window(id: u64) -> Option<tokio::sync::oneshot::Sender<Result<u64, String>>> {
+    let mut w = WINDOW_WAITING.lock().unwrap_or_else(|e| e.into_inner());
+    w.iter().position(|(k, _)| *k == id).map(|i| w.swap_remove(i).1)
+}
+
+/// The runtime's answer to [`aio::ui::window::new_window`]:
+/// `{"t":"opened-window","id":1,"win":2}` or `"error":"…"`.
+pub(crate) fn window_opened(m: &aio::serde_json::Value) {
+    if let Some(tx) = m["id"].as_u64().and_then(take_window) {
+        let r = match m["error"].as_str() {
+            Some(e) => Err(format!("the new window was refused: {e}")),
+            None => Ok(m["win"].as_u64().unwrap_or(0)),
+        };
+        _ = tx.send(r);
     }
 }
 

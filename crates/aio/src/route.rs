@@ -398,6 +398,13 @@ pub fn start_place() -> String {
     if let Some(StartAt(at)) = crate::ui::try_context::<StartAt>() {
         return at;
     }
+    #[cfg(feature = "kit")]
+    {
+        let at = crate::ui::window::route();
+        if !at.is_empty() {
+            return at;
+        }
+    }
     #[cfg(target_arch = "wasm32")]
     if let Some(l) = web_sys::window().map(|w| w.location()) {
         return unbased(&page_base(), &[l.pathname(), l.search(), l.hash()].map(Result::unwrap_or_default).concat());

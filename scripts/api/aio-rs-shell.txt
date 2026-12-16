@@ -306,6 +306,7 @@ struct aio_shell::intent::Intent
 use aio_shell::Dir = aio_config::config::Dir
 use aio_shell::SplashShow = aio_config::config::SplashShow
 use aio_shell::overlay = aio::page::overlay
+use aio_shell::page::NewWindow = aio::ui::window::NewWindow
 use aio_shell::page::Pick = aio::ui::window::Pick
 use aio_shell::page::Save = aio::ui::window::Save
 use aio_shell::page::caret = aio::ui::window::caret
@@ -320,6 +321,7 @@ use aio_shell::page::hold_close = aio::ui::window::hold_close
 use aio_shell::page::insert_text = aio::ui::window::insert_text
 use aio_shell::page::maximize = aio::ui::window::maximize
 use aio_shell::page::minimize = aio::ui::window::minimize
+use aio_shell::page::new_window = aio::ui::window::new_window
 use aio_shell::page::next_frame = aio::ui::window::next_frame
 use aio_shell::page::pick_file = aio::ui::window::pick_file
 use aio_shell::page::print = aio::ui::window::print

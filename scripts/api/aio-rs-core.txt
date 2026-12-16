@@ -2244,9 +2244,18 @@ aio::ui::unique_id: fn unique_id() -> String
 aio::ui::use_dark: fn use_dark() -> Memo<bool>
 aio::ui::window::Host.logs: fn() -> Option<std::path::PathBuf>
 aio::ui::window::Host.open: fn(std::path::PathBuf, bool) -> Later<()>
+aio::ui::window::Host.open_window: fn(NewWindow) -> Later<()>
 aio::ui::window::Host.pick: fn(Pick, bool) -> Later<Option<Vec<String>>>
 aio::ui::window::Host.save: fn(Save) -> Later<Option<String>>
 aio::ui::window::Host.tell: fn(String)
+aio::ui::window::NewWindow.height: u32
+aio::ui::window::NewWindow.route: String
+aio::ui::window::NewWindow.title: String
+aio::ui::window::NewWindow.width: u32
+aio::ui::window::NewWindow::height: fn height(self, px: u32) -> Self
+aio::ui::window::NewWindow::route: fn route(route: impl Into<String>) -> Self
+aio::ui::window::NewWindow::title: fn title(self, title: impl Into<String>) -> Self
+aio::ui::window::NewWindow::width: fn width(self, px: u32) -> Self
 aio::ui::window::Pick.filters: Vec<(String, Vec<String>)>
 aio::ui::window::Pick.folder: bool
 aio::ui::window::Pick.start_in: Option<String>
@@ -2264,9 +2273,11 @@ aio::ui::window::fullscreen: fn fullscreen(on: bool)
 aio::ui::window::hide: fn hide()
 aio::ui::window::hold_close: fn hold_close(hold: bool)
 aio::ui::window::host: fn host(h: Host)
+aio::ui::window::id: fn id() -> u64
 aio::ui::window::insert_text: async fn insert_text(selector: &str, text: &str) -> Result<(), crate::ui::prelude::EvalError>
 aio::ui::window::maximize: fn maximize()
 aio::ui::window::minimize: fn minimize()
+aio::ui::window::new_window: async fn new_window(o: &NewWindow) -> io::Result<()>
 aio::ui::window::next_frame: async fn next_frame()
 aio::ui::window::open_path: async fn open_path(path: impl AsRef<std::path::Path>) -> io::Result<()>
 aio::ui::window::pick: async fn pick(p: &Pick) -> io::Result<Option<String>>
@@ -2277,6 +2288,7 @@ aio::ui::window::quit: fn quit()
 aio::ui::window::reveal: fn reveal(selector: &str, center: bool)
 aio::ui::window::reveal_id: fn reveal_id(id: &str, center: bool)
 aio::ui::window::reveal_path: async fn reveal_path(path: impl AsRef<std::path::Path>) -> io::Result<()>
+aio::ui::window::route: fn route() -> String
 aio::ui::window::save: async fn save(s: &Save) -> io::Result<Option<String>>
 aio::ui::window::scroll_into_view: fn scroll_into_view(selector: &str)
 aio::ui::window::scroll_to: fn scroll_to(selector: &str, x: f64, y: f64)
@@ -2773,6 +2785,7 @@ impl Clone for NavItem
 impl Clone for NavListProps
 impl Clone for Near
 impl Clone for Nest
+impl Clone for NewWindow
 impl Clone for Offer
 impl Clone for Only
 impl Clone for Op
@@ -3006,6 +3019,7 @@ impl Debug for MountedComponent
 impl Debug for Move
 impl Debug for Near
 impl Debug for Nest
+impl Debug for NewWindow
 impl Debug for Offer
 impl Debug for Op
 impl Debug for Opt
@@ -3121,6 +3135,7 @@ impl Default for Metrics
 impl Default for Mode
 impl Default for Mount
 impl Default for Nest
+impl Default for NewWindow
 impl Default for Offer
 impl Default for Only
 impl Default for Opts
@@ -3213,6 +3228,7 @@ impl Eq for Mode
 impl Eq for MountedComponent
 impl Eq for Move
 impl Eq for Near
+impl Eq for NewWindow
 impl Eq for Offer
 impl Eq for Op
 impl Eq for Order
@@ -3357,6 +3373,7 @@ impl PartialEq for Move
 impl PartialEq for NavItem
 impl PartialEq for Near
 impl PartialEq for Nest
+impl PartialEq for NewWindow
 impl PartialEq for Offer
 impl PartialEq for Op
 impl PartialEq for Opt
@@ -3575,6 +3592,7 @@ impl StructuralPartialEq for Move
 impl StructuralPartialEq for NavItem
 impl StructuralPartialEq for Near
 impl StructuralPartialEq for Nest
+impl StructuralPartialEq for NewWindow
 impl StructuralPartialEq for Offer
 impl StructuralPartialEq for Op
 impl StructuralPartialEq for Opt
@@ -4050,6 +4068,7 @@ struct aio::ui::Current<T, D>
 struct aio::ui::LiveValue<T>
 struct aio::ui::Part<T: 'static, R: ?Sized, F>
 struct aio::ui::window::Host
+struct aio::ui::window::NewWindow
 struct aio::ui::window::Pick
 struct aio::ui::window::Save
 struct aio::update::Blocked
