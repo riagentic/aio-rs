@@ -388,6 +388,17 @@ pub fn use_asks(go: fn(&str) -> bool) {
 mod tests {
     use super::*;
 
+    /// Tests that set or read the process-wide icons and tooltip take turns
+    /// and start from a clean look, so one test's tooltip is not another's.
+    static LOOK_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn clean_look() -> std::sync::MutexGuard<'static, ()> {
+        let g = LOOK_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        lock(&ICONS).clear();
+        *lock(&STATE) = IconState::default();
+        g
+    }
+
     #[test]
     fn a_notice_is_one_line_and_a_blank_title_is_refused_where_it_is_written() {
         // aio tests/notify.test.ts: the effect's shape, "non-empty".
@@ -418,6 +429,7 @@ mod tests {
         notify_in(&n, true).await.unwrap();
         let blank = notify_in(&Notice { title: " ".into(), ..Default::default() }, true).await;
         assert_eq!(blank.unwrap_err().kind(), io::ErrorKind::InvalidInput, "still checked");
+        let _look = clean_look();
         tooltip("3 jobs");
         icon(Icon::Tray, &[], 1).unwrap();
         assert_eq!(icon_state().tooltip.as_deref(), Some("3 jobs"));
@@ -458,6 +470,7 @@ mod tests {
     #[test]
     fn an_icon_is_png_frames_within_the_caps_and_is_kept_for_a_later_window() {
         // aio tests/app-icon.test.ts: the caps, refused where passed; fps clamped.
+        let _look = clean_look();
         let png = |w: u32| {
             let mut p = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
             p.extend(w.to_be_bytes());
