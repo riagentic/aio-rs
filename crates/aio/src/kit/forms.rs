@@ -259,6 +259,7 @@ impl<T: Clone + PartialEq + 'static, O: 'static> Form<T, O> {
         s.touched.remove(f.name);
         s.edited.remove(f.name);
         s.late.remove(f.name);
+        s.checking.remove(f.name);
     }
 
     /// Was field `name` left (or a submit tried)?
@@ -339,6 +340,7 @@ pub fn use_async_rule<T, O, V, F>(
     let state = form.state;
     let rule = std::rc::Rc::new(rule);
     let value = memo(move || part(&state.read().values));
+    let initial = once(|| part(&state.read_untracked().initial));
     let runs = signal(|| 0u64);
     let started = once(|| std::rc::Rc::new(std::cell::Cell::new(false)));
     effect(move || {
@@ -349,7 +351,12 @@ pub fn use_async_rule<T, O, V, F>(
         }
         let run = *runs.read_untracked() + 1;
         runs.set(run);
-        if form.problems(&state.read_untracked().values).iter().any(|(f, _)| *f == field) {
+        // A reset puts a field back without asking its waiting rule again.
+        let reset = {
+            let s = state.read_untracked();
+            !s.edited.contains(field) && v == initial
+        };
+        if reset || form.problems(&state.read_untracked().values).iter().any(|(f, _)| *f == field) {
             state.write().checking.remove(field);
             return;
         }
@@ -357,11 +364,11 @@ pub fn use_async_rule<T, O, V, F>(
         let rule = rule.clone();
         spawn(async move {
             super::sleep(debounce).await;
-            if *runs.read_untracked() != run {
+            if *runs.read_untracked() != run || state.read_untracked().checking.get(field) != Some(&run) {
                 return;
             }
             let said = rule(v).await;
-            if *runs.read_untracked() != run {
+            if *runs.read_untracked() != run || state.read_untracked().checking.get(field) != Some(&run) {
                 return;
             }
             let mut s = state.write();

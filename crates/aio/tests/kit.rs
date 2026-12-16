@@ -2193,6 +2193,64 @@ fn a_waiting_rule_answers_the_latest_value_after_its_debounce_and_yields_to_the_
     );
 }
 
+#[derive(Clone, PartialEq)]
+struct ProfileName {
+    name: String,
+}
+
+fn profile_check(_: &ProfileName) -> Problems {
+    vec![]
+}
+
+fn name_form() -> View {
+    let f = use_form(|| ProfileName { name: "ada".into() }, profile_check);
+    use_async_rule(
+        f,
+        "name",
+        |s| s.name.clone(),
+        Duration::from_millis(100),
+        |name: String| async move {
+            while !ANSWERS.get() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            (name == "taken").then(|| "That name is taken".to_string())
+        },
+    );
+    rsx! {
+        Input { "data-t": "name", value: f.values().name, oninput: move |n| f.edit("name", |s| s.name = n) }
+        p { "data-t": "state", {format!("{} {} {}", f.valid(), f.dirty(), f.checking("name"))} }
+        p { "data-t": "error", {f.error("name").unwrap_or_default()} }
+        button { "data-t": "reset", onclick: move |_| f.reset(), "reset" }
+        button { "data-t": "reset-name", onclick: move |_| f.reset_field(aio::field!(name)), "reset name" }
+    }
+}
+
+/// Reset puts a field back without asking its waiting rule for the old or reset value;
+/// a check still running for the old value never lands.
+#[test]
+fn resetting_a_form_drops_a_waiting_check() {
+    let mut ui = TestUi::new(name_form);
+    ANSWERS.set(false);
+    ui.set_value("name", "taken");
+    pass(&mut ui, 180);
+    assert_eq!(ui.text("state"), "false true true", "the waiting rule holds the form");
+    ui.click("reset");
+    assert_eq!(ui.text("state"), "true false false", "reset is not an edit to check again");
+    ANSWERS.set(true);
+    pass(&mut ui, 300);
+    assert_eq!((ui.text("state"), ui.text("error")), ("true false false".into(), String::new()));
+    // The same for one field.
+    ANSWERS.set(false);
+    ui.set_value("name", "taken");
+    pass(&mut ui, 180);
+    assert_eq!(ui.text("state"), "false true true");
+    ui.click("reset-name");
+    assert_eq!(ui.text("state"), "true false false");
+    ANSWERS.set(true);
+    pass(&mut ui, 300);
+    assert_eq!((ui.text("state"), ui.text("error")), ("true false false".into(), String::new()));
+}
+
 fn shortcuts() -> View {
     let on = signal(|| true);
     rsx! {

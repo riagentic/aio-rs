@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- Resetting a form (or one field) cancels its waiting rule instead of
+  starting a new check for the value it was reset to, and a late answer for
+  the old value no longer lands on the reset form.
 - The `updates` cell ignores `dismiss` while an install is downloading or
   running: a client could call it mid-install, reset the phase to `Idle`, and
   let a second `apply` start while the first was still installing.
