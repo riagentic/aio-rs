@@ -899,7 +899,7 @@ pub fn main(args: &[String]) -> ExitCode {
     let ws = crate::pin::workspace_root(&dir);
     let from = match from {
         Some("") => match crate::pin::info(&ws, || Err(String::new())).ok().and_then(|i| match i.pinned() {
-            Some(crate::pin::Src::Tag(t)) => Some(t.clone()),
+            Some(crate::pin::Src::Tag(t) | crate::pin::Src::Registry(t)) => Some(t.clone()),
             _ => i.built().map(|b| b.version.clone()),
         }) {
             Some(v) => {

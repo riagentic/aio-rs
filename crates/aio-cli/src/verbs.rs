@@ -31,7 +31,7 @@ installs, its key held here) or server-app (a server with its own page,
 for browsers on any machine);
 --name: its package and binary (default: the folder's name, which then
 must be one); --id: its id (its data's home; default: the name, refused when an
-installed app has it); --aio-version: its aio-rs release from git (default:
+installed app has it); --aio-version: its aio-rs release from crates.io (default:
 this ax's; main, latest); --aio: an aio-rs checkout instead (a folder
 from here, else from the app's; Cargo.toml names it relative to the app); --target: its [build] targets (ax build --list); --css
 tailwind: Tailwind writes its stylesheet; a failure leaves nothing behind;
@@ -794,7 +794,7 @@ const MOVED: &[(&str, &str)] = &[
     ),
     (
         "fix",
-        "a clone builds as it is (aio-rs from git); ax pin <version> moves an app's aio-rs, ax pin <dir> to a checkout",
+        "a clone builds as it is (aio-rs from crates.io); ax pin <version> moves an app's aio-rs, ax pin <dir> to a checkout",
     ),
     ("prune versions", "ax has no version store to prune: an app pins aio-rs in its Cargo.lock"),
     ("theme", "ax theme adopt <app> [--force]: aio-rs's theme into the app, as its own file"),
@@ -830,7 +830,7 @@ const AIO_FLAGS: &[(&str, &str, &str)] = &[
     ("state", "--ui", "--as <user>: what that user's client is shown; ax surface <app>: the window's"),
     ("create", "--client", "--template app|cli|service, --target a,b"),
     ("create", "--mirror", "--aio <dir>: an aio-rs checkout"),
-    ("create", "--jsr", "none: aio-rs comes from git at a release (--aio-version v)"),
+    ("create", "--jsr", "none: aio-rs comes from crates.io at a release (--aio-version v)"),
     ("ui", "--client", "--browser or --window"),
     ("build", "--all-platforms", "--platforms all"),
     ("backup", "--force", "none: a backup is safe while the app runs"),

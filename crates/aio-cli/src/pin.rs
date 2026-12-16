@@ -236,7 +236,10 @@ impl Info {
     /// Releases between the pin and the newest one; None when the pin
     /// isn't a release, or the releases aren't known.
     pub fn behind(&self) -> Option<usize> {
-        let Some(Src::Tag(t)) = self.pinned() else { return None };
+        let t = match self.pinned() {
+            Some(Src::Tag(t) | Src::Registry(t)) => t,
+            _ => return None,
+        };
         let tags = self.releases.as_ref().ok()?;
         aio::update::parse_version(t)?;
         Some(tags.iter().filter(|r| aio::update::compare(r, t) == Some(std::cmp::Ordering::Greater)).count())
@@ -437,7 +440,7 @@ pub fn resolve(
     tags: &Result<Vec<String>, String>,
 ) -> Result<Aio, String> {
     let cur = match current {
-        Some(Src::Tag(t)) => major(t),
+        Some(Src::Tag(t) | Src::Registry(t)) => major(t),
         _ => None,
     };
     match target {
@@ -470,7 +473,7 @@ pub fn resolve(
 /// The note for a pin that moved back between two releases (aio's
 /// `pinnedBackNote`, pure).
 pub fn back_note(from: Option<&Src>, to: &Aio) -> Option<String> {
-    let (Some(Src::Tag(was)), Aio::Tag(now)) = (from, to) else { return None };
+    let (Some(Src::Tag(was) | Src::Registry(was)), Aio::Tag(now)) = (from, to) else { return None };
     (aio::update::compare(now, was) == Some(std::cmp::Ordering::Less)).then(|| {
         format!(
             "moved BACK: {was} → {now}. Code written for {was} — by its `ax create`, or by hand since — may use \
@@ -555,7 +558,7 @@ pub fn pin(
     // The releases the move crosses: what is mechanical rewritten, a TODO
     // line for the rest (aio's D10); a removed item a rewrite moves is no refusal.
     let from = match before {
-        Some(Src::Tag(t)) => Some(t.clone()),
+        Some(Src::Tag(t) | Src::Registry(t)) => Some(t.clone()),
         _ => lock_was.as_deref().and_then(|l| locked(l).into_iter().find(|l| l.name == "aio-rs")).map(|l| l.version),
     };
     let to_version = match to {
@@ -702,11 +705,11 @@ const STAMPED: [&str; 4] = ["AGENTS.md", "README.md", "aio.toml", "Cargo.toml"];
 
 /// `text` (one of [`STAMPED`]) with the aio-rs version text `ax create`
 /// wrote moved to `to` (pure): each link into aio-rs's guide at a release
-/// or `main` (`…/blob/v0.5.0/docs/…`), the brief's `Its aio-rs: …` and
-/// the README's `takes aio-rs from git (…)`, what the README and Cargo.toml
-/// say of an app on a checkout, and the 0.1 template's guide by a
-/// checkout's absolute path. None: nothing to move, or `to` is a
-/// checkout (this machine only: the text stays its release's).
+/// or `main` (`…/blob/v0.5.0/docs/…`), the brief's `Its aio-rs: …`, the
+/// README's sentence on where aio-rs comes from, the Cargo.toml comment on
+/// it, and the 0.1 template's guide by a checkout's absolute path. None:
+/// nothing to move, or `to` is a checkout (this machine only: the text
+/// stays its release's).
 pub fn restamp(text: &str, to: &Aio) -> Option<String> {
     if let Aio::Path(_) = to {
         return None;
@@ -728,23 +731,31 @@ pub fn restamp(text: &str, to: &Aio) -> Option<String> {
         }
     }
     out.push_str(rest);
-    for (open, close) in [("Its aio-rs: ", " (`ax pin`"), ("takes aio-rs from git (", "), Cargo.lock")] {
-        let Some(s) = out.find(open).map(|i| i + open.len()) else { continue };
+    // The brief's line: `Its aio-rs: <version> (`ax pin` ...)`.
+    if let Some(s) = out.find("Its aio-rs: ").map(|i| i + "Its aio-rs: ".len()) {
         let line = out[s..].find('\n').map_or(out.len(), |n| s + n);
-        if let Some(e) = out[s..line].find(close) {
+        if let Some(e) = out[s..line].find(" (`ax pin`") {
             out.replace_range(s..s + e, &to.to_string());
         }
     }
-    // An app made on a checkout: no clone needs that folder any more.
-    for (open, close, now) in [
-        ("Cargo.toml takes aio-rs from a checkout (", "checkout beside it.", create::readme_from(to)),
-        ("# aio-rs from a checkout beside the app", "moves it to a release.", create::manifest_from(to).into()),
-    ] {
-        let Some(s) = out.find(open) else { continue };
-        let end = out[s..].find("\n\n").map_or(out.len(), |n| s + n);
-        if let Some(e) = out[s..end].find(close) {
-            out.replace_range(s..s + e + close.len(), &now);
-        }
+    // The README's sentence (an app on a checkout says it needs that folder).
+    for close in ["checkout beside it.", "Cargo.lock\npins its commit.", "Cargo.lock\npins its exact release."] {
+        let start = if close == "checkout beside it." {
+            "Cargo.toml takes aio-rs from a checkout ("
+        } else {
+            "A fresh clone builds as it is: "
+        };
+        let Some(s) = out.find(start) else { continue };
+        let Some(e) = out[s..].find(close).map(|e| s + e + close.len()) else { continue };
+        out.replace_range(s..e, &create::readme_from(to));
+        break;
+    }
+    // The manifest's comment: what a clone needs (a release, a branch, a checkout).
+    if let Some(s) = out.find("# aio-rs from ")
+        && let Some(t) = out[s..].find("`ax pin <version>` moves it").map(|t| s + t)
+        && let Some(e) = out[t..].find('.').map(|e| t + e + 1)
+    {
+        out.replace_range(s..e, create::manifest_from(to));
     }
     // aio-rs 0.1: "`<checkout>/docs/README.md`", a folder of the machine it was made on.
     let guide = "/docs/README.md`";
@@ -1287,7 +1298,7 @@ pub fn run(
         return if now.drift() { Err(text) } else { Ok(text) };
     };
     let to = resolve(&root, target, now.pinned(), cross, &now.releases)?;
-    if let (Some(Src::Tag(was)), Aio::Tag(t)) = (now.pinned(), &to)
+    if let (Some(Src::Tag(was) | Src::Registry(was)), Aio::Tag(t)) = (now.pinned(), &to)
         && major(was) != major(t)
         && !json
     {
@@ -1340,19 +1351,19 @@ version = "0.1.0"
         assert_eq!(asked(r#"serde = { version = "1" }"#, 0), None);
         // Every spelling moves the same way, workspace deps included.
         let to = Aio::Tag("v0.2.0".into());
-        let git = r#"git = "https://github.com/riagentic/aio-rs", tag = "v0.2.0""#;
+        let reg = r#"version = "0.2.0""#;
         let ws = "[workspace.dependencies]\naio = { package = \"aio-rs\", version = \"0.1\", features = [\"kit\"] }\n";
         assert_eq!(
             create::repoint(ws, &to, 0).unwrap(),
-            format!("[workspace.dependencies]\naio = {{ package = \"aio-rs\", {git}, features = [\"kit\"] }}\n")
+            format!("[workspace.dependencies]\naio = {{ package = \"aio-rs\", {reg}, features = [\"kit\"] }}\n")
         );
         assert_eq!(
             create::repoint("aio-rs = { version = \"0.1\" }\n", &to, 0).unwrap(),
-            format!("aio-rs = {{ {git} }}\n")
+            format!("aio-rs = {{ {reg} }}\n")
         );
         assert_eq!(
             create::repoint("aio-rs-shell = { path = \"../x/aio-shell\", optional = true }", &to, 1).unwrap(),
-            format!("aio-rs-shell = {{ {git}, optional = true }}")
+            format!("aio-rs-shell = {{ {reg}, optional = true }}")
         );
         assert_eq!(create::repoint("aio = { workspace = true }\n", &to, 1), None);
     }
@@ -1447,6 +1458,12 @@ version = "0.1.0"
         );
         assert!(!path.drift() && path.render().contains("Local-dev pin"));
         assert!(path.render().contains("ax        0.1.0  differs from what the app builds"));
+        let reg = of(
+            &[("Cargo.toml", Src::Registry("0.1.0".into()))],
+            "[[package]]\nname = \"aio-rs\"\nversion = \"0.1.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
+            Ok(releases(TAGS)),
+        );
+        assert_eq!((reg.drift(), reg.behind(), reg.render().contains("0.1.0 (crates.io)")), (false, Some(3), true));
     }
 
     #[test]
@@ -1456,6 +1473,11 @@ version = "0.1.0"
         let v1 = Src::Tag("v0.1.0".into());
         let r = |t: &str, cur: Option<&Src>, cross: bool| resolve(d.path(), t, cur, cross, &tags);
         assert_eq!(r("latest", Some(&v1), false), Ok(Aio::Tag("v0.2.0".into())), "within its major");
+        assert_eq!(
+            r("latest", Some(&Src::Registry("0.1.0".into())), false),
+            Ok(Aio::Tag("v0.2.0".into())),
+            "a crates.io pin keeps its major"
+        );
         assert_eq!(r("latest", Some(&v1), true), Ok(Aio::Tag("v1.0.0".into())), "--major crosses");
         assert_eq!(r("latest", None, false), Ok(Aio::Tag("v1.0.0".into())));
         assert_eq!(r("main", None, false), Ok(Aio::Branch("main".into())));
@@ -1474,6 +1496,12 @@ version = "0.1.0"
             Some(true)
         );
         assert_eq!(back_note(Some(&v1), &Aio::Tag("v0.2.0".into())), None);
+        assert_eq!(
+            back_note(Some(&Src::Registry("0.2.0".into())), &Aio::Tag("v0.1.0".into()))
+                .map(|n| n.starts_with("moved BACK: 0.2.0 → v0.1.0")),
+            Some(true),
+            "a crates.io pin moved back"
+        );
     }
 
     fn no_api(_: &Path) -> Result<(Api, Api), String> {
@@ -1756,9 +1784,9 @@ version = "0.1.0"
         .unwrap();
         let root = create::app_root(&made.at.join("app/src")).unwrap();
         assert_eq!(root, made.at, "from inside it");
-        let tag = format!("v{}", env!("CARGO_PKG_VERSION"));
+        let version = env!("CARGO_PKG_VERSION").to_string();
         let now = info(&root, || Err("offline".into())).unwrap();
-        assert_eq!(now.pinned(), Some(&Src::Tag(tag.clone())));
+        assert_eq!(now.pinned(), Some(&Src::Registry(version.clone())));
         assert_eq!(now.asks.len(), 2, "the workspace pin's two lines: aio and aio-shell");
         let (manifest, seen) = (root.join("Cargo.toml"), d.path().join("seen"));
         std::fs::hard_link(&manifest, &seen).unwrap();
@@ -1770,12 +1798,9 @@ version = "0.1.0"
         let app = std::fs::read_to_string(root.join("Cargo.toml")).unwrap();
         // Replaced whole, never written in place: a kill midway leaves one or the other.
         assert_ne!(std::fs::read_to_string(&seen).unwrap(), app);
-        assert!(
-            app.contains(r#"package = "aio-rs-shell", git = "https://github.com/riagentic/aio-rs", tag = "v9.9.9", default-features = false }"#),
-            "{app}"
-        );
+        assert!(app.contains(r#"package = "aio-rs-shell", version = "9.9.9", default-features = false }"#), "{app}");
         assert_eq!(std::fs::read_to_string(root.join("app/Cargo.toml")).unwrap(), app_before, "the member inherits");
-        assert_eq!(info(&root, || Err("x".into())).unwrap().pinned(), Some(&Src::Tag("v9.9.9".into())));
+        assert_eq!(info(&root, || Err("x".into())).unwrap().pinned(), Some(&Src::Registry("9.9.9".into())));
         let j: Value = serde_json::from_str(
             &pin(&root, "main", &Aio::Branch("main".into()), None, no_lock, no_api, false, true).unwrap(),
         )
@@ -1828,7 +1853,11 @@ version = "0.1.0"
             assert!(t.contains("/blob/v9.9.9/docs/") && !t.contains(&old), "{f}: {t}");
         }
         assert!(read("AGENTS.md").contains("- Its aio-rs: aio-rs v9.9.9 (`ax pin` says which and moves it)."));
-        assert!(read("README.md").contains("takes aio-rs from git (aio-rs v9.9.9), Cargo.lock"));
+        assert!(read("README.md").contains("takes aio-rs from crates.io (aio-rs v9.9.9), Cargo.lock"));
+        assert!(
+            read("Cargo.toml")
+                .contains("# aio-rs from crates.io: a clone builds anywhere, Cargo.lock pins the exact release.")
+        );
         assert!(
             read("README.md").ends_with("Written on aio-rs v0.1.0, see docs/README.md.\n"),
             "the app's own words stay"
@@ -1843,6 +1872,13 @@ version = "0.1.0"
         );
         assert_eq!(restamp(&main, &to).unwrap(), read("AGENTS.md"));
         assert_eq!(restamp(&main, &Aio::Path("../aio-rs/crates".into())), None);
+        let main_readme = restamp(&read("README.md"), &Aio::Branch("main".into())).unwrap();
+        assert!(
+            main_readme.contains("takes aio-rs from git (aio-rs main (a branch)), Cargo.lock\npins the commit."),
+            "{main_readme}"
+        );
+        let main_manifest = restamp(&read("Cargo.toml"), &Aio::Branch("main".into())).unwrap();
+        assert!(main_manifest.contains("# aio-rs from git (a branch): "), "{main_manifest}");
         // Made on a checkout: the texts of an app on a release.
         let on = Aio::Path("../aio-rs/crates".into());
         assert_eq!(
@@ -1925,7 +1961,7 @@ version = "0.1.0"
         let to = Aio::Tag("v0.6.0".into());
         let said = pin(&root, "0.6.0", &to, now.pinned(), no_lock, no_api, false, false).unwrap();
         assert!(said.contains("recorded in Cargo.toml\n"), "{said}");
-        assert!(std::fs::read_to_string(ws.join("Cargo.toml")).unwrap().contains(&format!("{git}, tag = \"v0.6.0\"")));
+        assert!(std::fs::read_to_string(ws.join("Cargo.toml")).unwrap().contains("version = \"0.6.0\""));
         assert!(std::fs::read_to_string(ws.join("master/Cargo.toml")).unwrap().contains("aio = { workspace = true"));
         assert_eq!(workspace_root(&ws.join("master/src")), ws, "from inside a member too");
     }

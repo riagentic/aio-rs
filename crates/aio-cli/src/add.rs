@@ -1185,7 +1185,7 @@ mod tests {
         let said: serde_json::Value =
             serde_json::from_str(&run(d.path(), Kind::Server, "tools", true).unwrap()).unwrap();
         assert_eq!(said["created"], "src/tools.rs");
-        assert!(get("Cargo.toml").contains("git = \"https://github.com/riagentic/aio-rs\", tag = \"v"));
+        assert!(get("Cargo.toml").contains(&format!("version = \"{}\"", env!("CARGO_PKG_VERSION"))));
         assert!(
             get("Cargo.toml").contains(
                 "[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]\naio = { workspace = true, features = [\"server\"] }\n"

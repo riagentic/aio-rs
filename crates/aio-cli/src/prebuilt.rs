@@ -25,7 +25,7 @@
 //!   closed: an `https://` server only (or this machine's, `http://127.0.0.1`),
 //!   and only signed by that key (`AIORT_PREBUILT_KEY` names another);
 //! - the zip holds every unit of the build but the app's own packages
-//!   (path packages): aio-rs from git, C libraries a build script compiles
+//!   (path packages): aio-rs from crates.io, C libraries a build script compiles
 //!   (SQLite, zstd). No machine's paths: rustc remaps them (ax as rustc's
 //!   wrapper, unseen by cargo), rustc's `.d` lists and PDBs are left out,
 //!   the build folder and cargo's home in a build script's output are
@@ -244,12 +244,16 @@ impl Drop for Scratch {
 }
 
 /// The release of aio-rs `lock` builds from: its tag, when it is one from
-/// aio-rs's repository (pure).
+/// aio-rs's repository or crates.io (pure).
 pub fn release_of(lock: &str) -> Option<String> {
     let t = toml::from_str::<toml::Table>(lock).ok()?;
     let pkgs = t.get("package")?.as_array()?;
     let aio = pkgs.iter().find(|p| p.get("name").and_then(|n| n.as_str()) == Some("aio-rs"))?;
     let src = aio.get("source")?.as_str()?;
+    if src == "registry+https://github.com/rust-lang/crates.io-index" {
+        let version = aio.get("version")?.as_str()?;
+        return Some(format!("v{version}"));
+    }
     let tag = src.strip_prefix(&format!("git+{}?tag=", crate::create::REPO))?.split('#').next()?;
     Some(tag.to_string()).filter(|t| !t.is_empty())
 }
@@ -1003,6 +1007,8 @@ dependencies = ["syn 2.0.1"]
         assert_ne!(key("rustc 1.98.0", "dev", &l, "RUSTFLAGS=-Ctarget-cpu=native", LOCK), k, "flags");
         assert_eq!(release_of(LOCK).as_deref(), Some("v0.3.0"));
         assert_eq!(release_of(&LOCK.replace("riagentic/aio-rs?tag", "fork/aio-rs?tag")), None, "a fork's");
+        let registry = "[[package]]\nname = \"aio-rs\"\nversion = \"0.8.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n";
+        assert_eq!(release_of(registry).as_deref(), Some("v0.8.0"), "crates.io");
         assert_eq!(release_of("[[package]]\nname = \"aio-rs\"\nversion = \"0.3.0\"\n"), None, "a checkout");
     }
 

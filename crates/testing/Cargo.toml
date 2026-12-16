@@ -37,8 +37,9 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 libc = "0.2"
 
 [dev-dependencies]
-# The crate's doc examples use the facade path apps use.
-aio = { workspace = true, features = ["kit", "testing"] }
+# The crate's doc examples use the facade path apps use. By path alone: a
+# version would ask crates.io for the release depending on this crate.
+aio = { package = "aio-rs", path = "../aio", default-features = false, features = ["kit", "testing"] }
 tempfile = "3"
 
 [lints]

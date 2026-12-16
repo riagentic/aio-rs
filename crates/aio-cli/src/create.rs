@@ -3,7 +3,7 @@
 //! library (cell and window, or commands), the launcher `ax dev` and `aio
 //! build` run, `aio.toml`, a README, the agent brief's pointer, its own Cargo
 //! workspace and git repository. Nothing of the machine it was made on goes in
-//! it: aio-rs comes from git at a release tag (or a checkout named relative
+//! it: aio-rs comes from crates.io at a release (or a checkout named relative
 //! to the app), so a clone builds anywhere. The Rust it writes is compiled
 //! and its tests run as aio's own (below), so a template can't rot.
 use std::path::{Path, PathBuf};
@@ -188,14 +188,16 @@ pub fn name_ok(name: &str) -> Result<(), String> {
     }
 }
 
-/// aio-rs's repository: a new app's aio-rs comes from its release tags.
+/// aio-rs's repository: its release tags name the versions crates.io serves.
 pub const REPO: &str = "https://github.com/riagentic/aio-rs";
 
 /// Where an app's aio-rs comes from (aio's framework pin): in its
-/// Cargo.toml, so a clone builds on any machine; Cargo.lock holds the commit.
+/// Cargo.toml, so a clone builds on any machine; Cargo.lock holds the
+/// exact version built.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Aio {
-    /// A release, by its git tag (`v0.1.0`): the default, this ax's own.
+    /// A release, by its tag (`v0.1.0`): crates.io's `0.1.0`, the default,
+    /// this ax's own.
     Tag(String),
     /// A branch's tip (`main`), moving; Cargo.lock pins the commit built.
     Branch(String),
@@ -267,7 +269,7 @@ impl Aio {
     /// in a Cargo.toml `up` folders below the app's root (pure).
     fn source(&self, krate: &str, up: usize) -> String {
         match self {
-            Aio::Tag(t) => format!(r#"git = "{REPO}", tag = "{t}""#),
+            Aio::Tag(t) => format!(r#"version = "{}""#, t.trim_start_matches('v')),
             Aio::Branch(b) => format!(r#"git = "{REPO}", branch = "{b}""#),
             Aio::Path(p) => format!(r#"path = "{}{p}/{krate}""#, "../".repeat(up)),
         }
@@ -474,8 +476,11 @@ pub fn readme_from(aio: &Aio) -> String {
         Aio::Path(_) => format!(
             "Cargo.toml takes aio-rs from a checkout ({aio}): a clone builds only with that\ncheckout beside it."
         ),
-        _ => format!(
-            "A fresh clone builds as it is: Cargo.toml takes aio-rs from git ({aio}), Cargo.lock\npins its commit."
+        Aio::Branch(_) => format!(
+            "A fresh clone builds as it is: Cargo.toml takes aio-rs from git ({aio}), Cargo.lock\npins the commit."
+        ),
+        Aio::Tag(_) => format!(
+            "A fresh clone builds as it is: Cargo.toml takes aio-rs from crates.io ({aio}), Cargo.lock\npins its exact release."
         ),
     }
 }
@@ -487,8 +492,12 @@ pub fn manifest_from(aio: &Aio) -> &'static str {
             "# aio-rs from a checkout beside the app (co-developing it): a clone builds\n\
              # only with that checkout beside it. `ax pin <version>` moves it to a release."
         }
-        _ => {
-            "# aio-rs from git: a clone builds anywhere, Cargo.lock pins the commit.\n\
+        Aio::Branch(_) => {
+            "# aio-rs from git (a branch): a clone builds anywhere, Cargo.lock pins the commit.\n\
+             # `ax pin` says which; `ax pin <version>` moves it."
+        }
+        Aio::Tag(_) => {
+            "# aio-rs from crates.io: a clone builds anywhere, Cargo.lock pins the exact release.\n\
              # `ax pin` says which; `ax pin <version>` moves it."
         }
     }
@@ -1198,11 +1207,14 @@ mod tests {
                 );
             }
             assert!(get("aio.toml").contains("# maintainer = \"Name <email>\""), "where to set it");
-            let git = format!(r#"git = "https://github.com/riagentic/aio-rs", tag = "{tag}""#);
-            assert!(get("Cargo.toml").contains(&format!(r#"aio = {{ package = "aio-rs", {git}"#)), "a release");
+            let version = env!("CARGO_PKG_VERSION");
+            assert!(
+                get("Cargo.toml").contains(&format!(r#"aio = {{ package = "aio-rs", version = "{version}""#)),
+                "a release from crates.io"
+            );
             assert!(
                 get("Cargo.toml").contains(&format!(
-                    r#"aio-shell = {{ package = "aio-rs-shell", {git}, default-features = false }}"#
+                    r#"aio-shell = {{ package = "aio-rs-shell", version = "{version}", default-features = false }}"#
                 )),
                 "the launcher's shell shares the workspace pin"
             );
@@ -1347,12 +1359,16 @@ mod tests {
         assert!(APP_LIB.contains("#[wasm_bindgen::prelude::wasm_bindgen(start)]") && APP_LIB.contains("launch(App)"));
         assert!(!get(&of("x", "cli"), "Cargo.toml").contains("wasm32"), "a tool has no page");
         assert!(!get(&of("x", "cli"), "Cargo.toml").contains("kit"), "a tool has no views");
-        // A checkout's README says a clone needs it beside, never that it builds anywhere from git.
+        // A checkout's README says a clone needs it beside, never that it builds anywhere from crates.io.
         let readme = files(&New { aio: Aio::Path("../a".into()), ..New::of("x") }).unwrap();
         let readme = get(&readme, "README.md");
-        assert!(!readme.contains("from git") && !readme.contains("builds as it is"), "{readme}");
+        assert!(!readme.contains("from crates.io") && !readme.contains("builds as it is"), "{readme}");
         assert!(readme.contains("a clone builds only with that"), "{readme}");
-        assert!(get(&of("x", "app"), "README.md").contains("A fresh clone builds as it is"));
+        let release_readme = get(&of("x", "app"), "README.md").to_string();
+        assert!(release_readme.contains("A fresh clone builds as it is"), "{release_readme}");
+        assert!(release_readme.contains("takes aio-rs from crates.io (aio-rs v"), "{release_readme}");
+        let main_readme = files(&New { aio: Aio::Branch("main".into()), ..New::of("x") }).unwrap();
+        assert!(get(&main_readme, "README.md").contains("takes aio-rs from git (aio-rs main (a branch))"));
         let game = files(&New { template: "game", ..New::of("x") });
         assert!(game.unwrap_err().contains("one of app, cli, service, todo, canvas, relay, server-app"));
     }
@@ -1471,7 +1487,7 @@ mod tests {
         }
         let mine = "[dependencies]\naio = { path = \"../x/aio\", package = \"aio-rs\", features = [\"kit\"] }\nserde = \"1\"\n";
         let out = repoint(mine, &Aio::Tag("v0.2.0".into()), 0).unwrap();
-        let want = "aio = { package = \"aio-rs\", git = \"https://github.com/riagentic/aio-rs\", tag = \"v0.2.0\", features = [\"kit\"] }\n";
+        let want = "aio = { package = \"aio-rs\", version = \"0.2.0\", features = [\"kit\"] }\n";
         assert!(out.contains(want) && out.ends_with("serde = \"1\"\n"), "{out}");
         let rev = "x = { package = \"aio-rs-macros\", git = \"https://example.org/aio\", rev = \"abc\" }\n";
         assert_eq!(
@@ -1483,7 +1499,7 @@ mod tests {
                        [patch.\"https://github.com/riagentic/aio-rs\"]\naio-rs = { path = \"../aio-rs/crates/aio\" }\n";
         let out = repoint(patched, &Aio::Tag("v0.4.0".into()), 0).unwrap();
         assert!(
-            out.contains("tag = \"v0.4.0\"") && out.ends_with("aio-rs = { path = \"../aio-rs/crates/aio\" }\n"),
+            out.contains("version = \"0.4.0\"") && out.ends_with("aio-rs = { path = \"../aio-rs/crates/aio\" }\n"),
             "{out}"
         );
         assert_eq!(

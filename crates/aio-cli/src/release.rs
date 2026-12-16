@@ -810,34 +810,59 @@ pub(crate) fn sha256_hex(b: &[u8]) -> String {
     aio::sha256::hex(&aio::sha256::Sha256::digest(b))
 }
 
-/// Where a workflow gets the `ax` command: the git source (and locked
-/// commit) the app's `aio-rs` comes from, from its `cargo metadata` entry.
-fn aio_source(pkg: &aio::serde_json::Value) -> Option<(String, String)> {
-    let dep = pkg["dependencies"].as_array()?.iter().find(|d| d["name"] == "aio-rs")?;
-    let src = dep["source"].as_str()?.strip_prefix("git+")?;
-    let (url, commit) = src.split_once('#')?;
-    Some((url.split('?').next()?.to_string(), commit.to_string()))
+/// How an app's `aio-rs` comes from its `cargo metadata` entry.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum AioFrom {
+    /// Git, at a URL and commit.
+    Git(String, String),
+    /// crates.io, at this version.
+    Registry(String),
+    /// A checkout beside the app (`ax create --aio`).
+    Path,
+}
+
+/// Where a workflow gets the `ax` command: the source the app's `aio-rs`
+/// comes from, from its `cargo metadata` entry.
+fn aio_source(pkg: &aio::serde_json::Value) -> AioFrom {
+    let Some(dep) = pkg["dependencies"].as_array().and_then(|d| d.iter().find(|d| d["name"] == "aio-rs")) else {
+        return AioFrom::Path;
+    };
+    if let Some(src) = dep["source"].as_str().and_then(|s| s.strip_prefix("git+"))
+        && let Some((url, commit)) = src.split_once('#')
+        && let Some(url) = url.split('?').next()
+    {
+        return AioFrom::Git(url.to_string(), commit.to_string());
+    }
+    if dep["source"].as_str().is_some_and(|s| s.starts_with("registry+"))
+        && let Some(version) = pkg["version"].as_str()
+    {
+        return AioFrom::Registry(version.to_string());
+    }
+    AioFrom::Path
 }
 
 /// The release workflow for app `id` (binary `bin`) on `channel`: on a `v*`
 /// tag matching the app's version, each OS builds and signs its release
 /// (`ax release`, the key from the `AIO_SIGNING_KEY` secret); then one job
 /// puts every file on the GitHub release, files before manifests, as a draft
-/// until all are there. `aio`: the git source and commit the app's aio-rs
-/// comes from (`ax` is installed from it, as `ax create` writes); none, a path dependency (`ax
-/// create --aio`): aio-rs is checked out beside the app at this `ax`'s
-/// release tag (repository variables `AIO_REPO`, `AIO_REF` name another),
-/// the app's aio-rs paths pointed there, and `ax` installed from it.
-/// `pages` (aio's `ship github`): the channel's files also deployed to
-/// GitHub Pages, under `<channel>/`, for `[updates] url =
-/// "https://<owner>.github.io/<repo>"`; `web`: the app's web build at the
-/// site's root beside them.
-pub fn workflow(id: &str, bin: &str, channel: &str, aio: Option<(&str, &str)>, (pages, web): (bool, bool)) -> String {
+/// until all are there. `aio`: where the app's aio-rs comes from (`ax` is
+/// installed from it, as `ax create` writes): crates.io, git (its URL and
+/// locked commit), or a path dependency (`ax create --aio`), which checks
+/// out aio-rs beside the app at this `ax`'s release tag (repository
+/// variables `AIO_REPO`, `AIO_REF` name another), points the app's aio-rs
+/// paths there, and installs `ax` from it. `pages` (aio's `ship github`):
+/// the channel's files also deployed to GitHub Pages, under `<channel>/`,
+/// for `[updates] url = "https://<owner>.github.io/<repo>"`; `web`: the
+/// app's web build at the site's root beside them.
+fn workflow(id: &str, bin: &str, channel: &str, aio: &AioFrom, (pages, web): (bool, bool)) -> String {
     let get_aio = match aio {
-        Some((src, rev)) => format!(
+        AioFrom::Git(src, rev) => format!(
             "      - name: Install ax\n        run: cargo install --locked --git \"{src}\" --rev \"{rev}\" aio-rs-cli\n"
         ),
-        None => format!(
+        AioFrom::Registry(v) => {
+            format!("      - name: Install ax\n        run: cargo install --locked aio-rs-cli --version \"={v}\"\n")
+        }
+        AioFrom::Path => format!(
             r#"      # The app's aio-rs is a path dependency (`ax create --aio`): aio-rs beside
       # the app, its paths pointed there.
       - uses: actions/checkout@v4
@@ -1067,18 +1092,19 @@ pub fn write_workflow(name: &str, channel: Option<&str>, (pages, web): (bool, bo
     let (app, cfg) = crate::build::app_of(&pkg)?;
     let channel = channel.unwrap_or(&cfg.updates.channel);
     let pkgs = meta["packages"].as_array().ok_or("cargo metadata: no packages")?;
-    let source = pkgs.iter().find(|p| p["name"] == pkg.name).and_then(aio_source);
+    let source = pkgs.iter().find(|p| p["name"] == pkg.name).map(aio_source).unwrap_or(AioFrom::Path);
     let root = meta["workspace_root"].as_str().ok_or("cargo metadata: no workspace_root")?;
     let file = Path::new(root).join(".github/workflows").join(format!("release-{name}.yml"));
     if file.exists() {
         return Err(format!("{} exists: it is yours now (remove it to make it again)", file.display()));
     }
     std::fs::create_dir_all(file.parent().ok_or("bad path")?).map_err(|e| e.to_string())?;
-    let text = workflow(&app.id, name, channel, source.as_ref().map(|(g, r)| (g.as_str(), r.as_str())), (pages, web));
+    let text = workflow(&app.id, name, channel, &source, (pages, web));
     std::fs::write(&file, text).map_err(|e| e.to_string())?;
     let from = match &source {
-        Some((g, r)) => format!("ax is installed from {g} at {r}"),
-        None => format!(
+        AioFrom::Git(g, r) => format!("ax is installed from {g} at {r}"),
+        AioFrom::Registry(v) => format!("ax is installed from crates.io (aio-rs-cli {v})"),
+        AioFrom::Path => format!(
             "aio-rs is a path dependency (ax create --aio): the workflow checks out riagentic/aio-rs at v{} beside the app \
              (repository variables AIO_REPO and AIO_REF name another)",
             env!("CARGO_PKG_VERSION")
@@ -1911,7 +1937,13 @@ mod tests {
 
     #[test]
     fn the_workflow_releases_every_os_from_a_tag_and_publishes_files_before_manifests() {
-        let w = workflow("notes", "notes", "stable", Some(("https://example.org/me/aio", "abc123")), (false, false));
+        let w = workflow(
+            "notes",
+            "notes",
+            "stable",
+            &AioFrom::Git("https://example.org/me/aio".into(), "abc123".into()),
+            (false, false),
+        );
         for want in [
             "tags: [\"v*\"]",
             "cargo install --locked --git \"https://example.org/me/aio\" --rev \"abc123\" aio-rs-cli",
@@ -1929,7 +1961,7 @@ mod tests {
         // Files, then manifests.
         assert!(w.find("! -name '*.json'").unwrap() < w.find("out/*.json --clobber").unwrap());
         // Another channel: its own moving prerelease, never "latest".
-        let beta = workflow("notes", "notes", "beta", None, (false, false));
+        let beta = workflow("notes", "notes", "beta", &AioFrom::Path, (false, false));
         assert!(beta.contains("gh release create beta --draft --prerelease") && !beta.contains("--latest"));
         for w in [&w, &beta] {
             assert!(!w.contains("{{ os") && !w.contains("${{{{"), "no format braces left");
@@ -1937,8 +1969,8 @@ mod tests {
         }
         // aio's `ship github`: the channel on GitHub Pages too, the web build at its root.
         assert!(!w.contains("deploy-pages") && !w.contains("\n  web:"), "neither unasked");
-        let pages = workflow("notes", "notes", "beta", None, (true, false));
-        let site = workflow("notes", "notes", "beta", None, (true, true));
+        let pages = workflow("notes", "notes", "beta", &AioFrom::Path, (true, false));
+        let site = workflow("notes", "notes", "beta", &AioFrom::Path, (true, true));
         for want in [
             "mkdir -p site/beta && cp out/* site/beta/",
             "uses: actions/upload-pages-artifact@v3\n        with:\n          path: site",
@@ -1978,6 +2010,11 @@ mod tests {
             assert!(beta.contains(&want), "{want}\n{beta}");
         }
         assert!(!w.contains("path: aio-rs") && !w.contains("AIO_REF"), "a git dependency needs no checkout");
+        // A crates.io dependency: ax comes from crates.io, no aio-rs checkout.
+        let v = env!("CARGO_PKG_VERSION");
+        let reg = workflow("notes", "notes", "stable", &AioFrom::Registry(v.into()), (false, false));
+        assert!(reg.contains(&format!("cargo install --locked aio-rs-cli --version \"={v}\"")), "{reg}");
+        assert!(!reg.contains("path: aio-rs") && !reg.contains("AIO_REF"), "{reg}");
     }
 
     /// The workflow's edit, run on what `ax create --aio` writes: every aio-rs
@@ -2031,7 +2068,7 @@ mod tests {
             eprintln!("no perl, git or bash here: skipped");
             return;
         }
-        let w = workflow("notes", "notes", "beta", None, (false, false));
+        let w = workflow("notes", "notes", "beta", &AioFrom::Path, (false, false));
         let step = w.split("aio-rs paths at that checkout\n        run: |\n").nth(1).unwrap();
         let step = step.split("\n      - name:").next().unwrap();
         let d = tempfile::tempdir().unwrap();
@@ -2071,11 +2108,17 @@ mod tests {
 
     #[test]
     fn aio_comes_from_where_the_apps_aio_rt_comes_from() {
-        let pkg = |src: aio::serde_json::Value| aio::serde_json::json!({ "dependencies": [{ "name": "serde" }, { "name": "aio-rs", "source": src }] });
+        let pkg = |src: aio::serde_json::Value| {
+            aio::serde_json::json!({
+                "version": "0.8.0",
+                "dependencies": [{ "name": "serde" }, { "name": "aio-rs", "source": src }]
+            })
+        };
         let from = pkg("git+https://example.org/me/aio?rev=abc#abc1234def".into());
-        assert_eq!(aio_source(&from), Some(("https://example.org/me/aio".into(), "abc1234def".into())));
-        assert_eq!(aio_source(&pkg(aio::serde_json::Value::Null)), None, "a path dependency");
-        assert_eq!(aio_source(&pkg("registry+https://example.org/index".into())), None);
+        assert_eq!(aio_source(&from), AioFrom::Git("https://example.org/me/aio".into(), "abc1234def".into()));
+        assert_eq!(aio_source(&pkg(aio::serde_json::Value::Null)), AioFrom::Path, "a path dependency");
+        let reg = pkg("registry+https://github.com/rust-lang/crates.io-index".into());
+        assert_eq!(aio_source(&reg), AioFrom::Registry("0.8.0".into()));
     }
 
     #[test]
