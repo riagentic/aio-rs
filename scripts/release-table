@@ -3,7 +3,9 @@
 
 The table is what ax negotiates against when it builds an app pinned to an
 older aio-rs: each release's aio and aio-shell features, and the first
-release that had each. `--check` fails when the checked-in file is stale.
+release that had each. The workspace's current version is read from the tree
+until its tag is pushed, so main's check passes before the release. `--check`
+fails when the checked-in file is stale.
 
   scripts/release-table          rewrite the file
   scripts/release-table --check  verify it matches the tags
@@ -37,12 +39,21 @@ def version_key(tag):
     return (nums, pre == "", pre)
 
 
-def features(tag, crate):
-    text = run("git", "show", f"{tag}:crates/{crate}/Cargo.toml")
+def features(ref, crate):
+    if ref is None:
+        path = ROOT / "crates" / crate / "Cargo.toml"
+        text = path.read_text() if path.exists() else None
+    else:
+        text = run("git", "show", f"{ref}:crates/{crate}/Cargo.toml")
     if text is None:
         return []
     data = tomllib.loads(text)
     return sorted(data.get("features", {}).keys())
+
+
+def workspace_version():
+    data = tomllib.loads((ROOT / "Cargo.toml").read_text())
+    return data.get("workspace", {}).get("package", {}).get("version")
 
 
 def table(entries, key):
@@ -66,13 +77,18 @@ def main():
     tags.sort(key=version_key)
     if not tags:
         sys.exit("release-table: no v* tags found (fetch tags first)")
+    entries = [(tag, tag) for tag in tags]
+    version = workspace_version()
+    if version and f"v{version}" not in tags:
+        entries.append((f"v{version}", None))
+    entries.sort(key=lambda item: version_key(item[0]))
     releases = []
     shell_since = []
     aio_since = []
-    for tag in tags:
+    for tag, ref in entries:
         version = tag[1:]
-        aio = features(tag, "aio")
-        shell = features(tag, "aio-shell")
+        aio = features(ref, "aio")
+        shell = features(ref, "aio-shell")
         releases.append((version, aio, shell))
         aio_since.append((version, aio))
         shell_since.append((version, shell))
@@ -89,7 +105,7 @@ def main():
         "    pub shell: &'static [&'static str],",
         "}",
         "",
-        "/// Every release tag, oldest first.",
+        "/// Every release, oldest first.",
         "pub const RELEASES: &[Release] = &[",
     ]
     for version, aio, shell in releases:

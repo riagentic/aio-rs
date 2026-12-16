@@ -10,7 +10,7 @@ pub struct Release {
     pub shell: &'static [&'static str],
 }
 
-/// Every release tag, oldest first.
+/// Every release, oldest first.
 pub const RELEASES: &[Release] = &[
     Release {
         version: "0.1.0",
