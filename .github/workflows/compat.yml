@@ -35,6 +35,8 @@ jobs:
         with:
           fetch-depth: 0
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb ffmpeg gnome-keyring libsecret-1-0 dbus
+      # Electron's sandbox needs unprivileged user namespaces, as in ci.yml.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
