@@ -1040,34 +1040,47 @@ mod apart {
 mod tests {
     use super::*;
 
-    /// A pipe this process was given inheritable (cargo's stdout, in a
-    /// test) ends for its reader although a detached child still runs.
+    /// A descriptor this process was given inheritable (cargo's stdout, in a
+    /// test) is not in the detached child: checked by the child itself, as
+    /// another test's child inheriting the test's pipe would hold its reader.
     #[test]
     fn a_detached_child_holds_none_of_this_processs_handles() {
-        let (mut r, w) = std::io::pipe().unwrap();
-        #[cfg(unix)]
-        // SAFETY: this pipe's live descriptor; only its close-on-exec flag changes.
-        unsafe {
-            libc::fcntl(std::os::fd::AsRawFd::as_raw_fd(&w), libc::F_SETFD, 0)
-        };
-        #[cfg(windows)]
-        // SAFETY: this pipe's live handle; only its inherit flag changes.
-        unsafe {
-            use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
-            SetHandleInformation(std::os::windows::io::AsRawHandle::as_raw_handle(&w), HANDLE_FLAG_INHERIT, 1)
-        };
-        let mut cmd = std::process::Command::new(if cfg!(windows) { "ping" } else { "sleep" });
-        cmd.args(if cfg!(windows) { &["-n", "30", "127.0.0.1"][..] } else { &["30"][..] });
         let log = tempfile::tempfile().unwrap();
-        let mut child = spawn_detached(&mut cmd, Some(&log), Some(&log)).unwrap();
-        drop(w);
-        let (to, read) = std::sync::mpsc::channel();
-        std::thread::spawn(move || to.send(std::io::Read::read_to_end(&mut r, &mut vec![]).is_ok()));
-        let ended = read.recv_timeout(Duration::from_secs(10));
-        assert_eq!(child.try_wait().unwrap(), None, "it still runs");
-        child.kill().unwrap();
-        child.wait().unwrap();
-        assert_eq!(ended, Ok(true), "the reader saw the pipe end while the child ran");
+        #[cfg(unix)]
+        {
+            use std::os::fd::AsRawFd;
+            let (_r, w) = std::io::pipe().unwrap();
+            let fd = w.as_raw_fd();
+            // SAFETY: this pipe's live descriptor; only its close-on-exec flag changes.
+            unsafe {
+                libc::fcntl(fd, libc::F_SETFD, 0)
+            };
+            let mut cmd = std::process::Command::new("sh");
+            cmd.args(["-c", &format!("test ! -e /dev/fd/{fd}")]);
+            let mut child = spawn_detached(&mut cmd, Some(&log), Some(&log)).unwrap();
+            let status = child.wait().unwrap();
+            assert!(status.success(), "the detached child held this process's handle {fd}");
+        }
+        #[cfg(windows)]
+        {
+            let (mut r, w) = std::io::pipe().unwrap();
+            // SAFETY: this pipe's live handle; only its inherit flag changes.
+            unsafe {
+                use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
+                SetHandleInformation(std::os::windows::io::AsRawHandle::as_raw_handle(&w), HANDLE_FLAG_INHERIT, 1)
+            }
+            let mut cmd = std::process::Command::new("ping");
+            cmd.args(["-n", "30", "127.0.0.1"]);
+            let mut child = spawn_detached(&mut cmd, Some(&log), Some(&log)).unwrap();
+            drop(w);
+            let (to, read) = std::sync::mpsc::channel();
+            std::thread::spawn(move || to.send(std::io::Read::read_to_end(&mut r, &mut vec![]).is_ok()));
+            let ended = read.recv_timeout(Duration::from_secs(10));
+            assert_eq!(child.try_wait().unwrap(), None, "it still runs");
+            child.kill().unwrap();
+            child.wait().unwrap();
+            assert_eq!(ended, Ok(true), "the reader saw the pipe end while the child ran");
+        }
     }
 
     fn split(chunks: &[&[u8]]) -> Vec<String> {
