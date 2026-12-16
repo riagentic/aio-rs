@@ -517,7 +517,7 @@ fn across(f: &mut rust::Facts, report: &mut Report) {
                 .fix("test its methods with Handle::<Cell>::open on a temp store, or aio::testing"),
         );
     }
-    for c in f.cells.iter().filter(|c| c.live.0 >= 3 && c.live.0 * 2 > c.live.1) {
+    for c in f.cells.iter().filter(|c| c.persist && !c.log_changes && c.live.0 > 0) {
         f.issues.push(
             Issue::new(
                 Severity::Hint,
@@ -530,6 +530,23 @@ fn across(f: &mut rust::Facts, report: &mut Report) {
                 c.line,
             )
             .fix("#[cell(log_changes)], or the live fields in a cell of their own with `persist = false`, or an `aio::ui::LiveValue` (docs/state/live-data.md)"),
+        );
+    }
+    for c in f.cells.iter().filter(|c| c.persist && !c.live_types.is_empty()) {
+        f.issues.push(
+            Issue::new(
+                Severity::Hint,
+                "state",
+                format!(
+                    "cell `{}` is persisted but has live field{} {}: it is not serde-saved; mark it #[transient] (and consider #[cell(log_changes)]) or move it out",
+                    c.name,
+                    if c.live_types.len() == 1 { "" } else { "s" },
+                    c.live_types.join(", ")
+                ),
+                &c.file,
+                c.line,
+            )
+            .fix("#[transient] on the field, or `#[cell(persist = false)]` for a cell that keeps nothing (docs/state/live-data.md)"),
         );
     }
     if !f.tested.contains("saved_shape")

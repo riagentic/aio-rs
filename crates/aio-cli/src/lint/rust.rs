@@ -18,6 +18,10 @@ pub struct Cell {
     pub persist: bool,
     /// Saved with its calls' arguments: `#[transient]` fields, and all.
     pub live: (usize, usize),
+    /// `#[cell(log_changes)]`: changes are logged instead of arguments.
+    pub log_changes: bool,
+    /// Fields whose type looks like a live runtime value (not serde-saved).
+    pub live_types: Vec<String>,
     /// `#[cell(shared)]`: each client has a copy.
     pub shared: bool,
 }
@@ -632,11 +636,13 @@ impl<'ast> Visit<'ast> for Writes {
 impl<'ast> Visit<'ast> for Checks<'_> {
     fn visit_item_struct(&mut self, s: &'ast syn::ItemStruct) {
         let Some(attr) = s.attrs.iter().find(|a| last_is(a.path(), "cell")) else { return };
-        let (mut id, mut visible, mut persist, mut unlogged, mut shared) = (None, false, false, false, false);
+        let (mut id, mut visible, mut persist, mut unlogged, mut log_changes, mut shared) =
+            (None, false, false, false, false, false);
         if matches!(attr.meta, syn::Meta::List(_)) {
             _ = attr.parse_nested_meta(|m| {
                 let off = m.input.peek(syn::Token![=]);
                 persist |= m.path.is_ident("persist") && !off;
+                log_changes |= m.path.is_ident("log_changes");
                 unlogged |= m.path.is_ident("log_changes") || (m.path.is_ident("persist") && off);
                 shared |= m.path.is_ident("shared");
                 if m.path.is_ident("id") {
@@ -652,6 +658,20 @@ impl<'ast> Visit<'ast> for Checks<'_> {
         }
         let name = s.ident.to_string();
         let line = s.ident.span().start().line;
+        let live_types: Vec<String> = s
+            .fields
+            .iter()
+            .filter(|f| !has(&f.attrs, "transient"))
+            .filter_map(|f| {
+                let ty = f.ty.to_token_stream().to_string().replace(' ', "");
+                let last = ty.rsplit("::").next()?.split('<').next()?;
+                let known = [
+                    "Signal", "Memo", "Effect", "Global", "Handle", "Task", "Child", "Receiver", "Sender",
+                    "JoinHandle", "TcpStream", "UdpSocket", "File", "Connection",
+                ];
+                known.contains(&last).then(|| f.ident.as_ref().map(|i| format!("{i}: {last}")).unwrap_or_else(|| last.to_string()))
+            })
+            .collect();
         self.f.cells.push(Cell {
             id: id.unwrap_or_else(|| snake(&name)),
             name: name.clone(),
@@ -662,6 +682,8 @@ impl<'ast> Visit<'ast> for Checks<'_> {
                 true => (0, 0),
                 false => (s.fields.iter().filter(|f| has(&f.attrs, "transient")).count(), s.fields.len()),
             },
+            log_changes,
+            live_types,
             shared,
         });
         if visible {
