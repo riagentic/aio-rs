@@ -1205,7 +1205,7 @@ mod parts {
 /// one sent after it.
 #[test]
 fn the_apps_scripts_run_in_the_order_sent() {
-    let mut ui = TestUi::new(app);
+    let mut ui = TestUi::new(|| rsx! { p { "app" } });
     let order = ui.eval(
         "new Promise((done) => {
            window.__order = [];
