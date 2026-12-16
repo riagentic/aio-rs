@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- `aio::route::resolve` keeps the path of a relative target from an empty
+  base `Loc` (`Loc::default()`), resolving `"api"` to `/api` instead of
+  dropping it at `/`.
 - A JSON Schema `pattern` with a numeric backreference to a group that
   doesn't exist (`\1` with no group) is refused as ECMAScript does,
   instead of compiling to a reference that silently matches empty.

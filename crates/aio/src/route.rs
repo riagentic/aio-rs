@@ -89,7 +89,7 @@ pub fn resolve(to: &str, from: &Loc) -> Option<Loc> {
 
 /// `path` without `.` and `..` segments (RFC 3986 5.2.4); always absolute.
 fn dots(path: &str) -> String {
-    let segs: Vec<&str> = path.split('/').skip(1).collect();
+    let segs: Vec<&str> = path.strip_prefix('/').unwrap_or(path).split('/').collect();
     let mut out: Vec<&str> = vec![];
     for (i, s) in segs.iter().enumerate() {
         let last = i + 1 == segs.len();
@@ -1053,6 +1053,11 @@ mod tests {
         assert_eq!(r("?p=2").as_deref(), Some("/docs/x?p=2"));
         assert_eq!(r("#top").as_deref(), Some("/docs/x?q=1#top"));
         assert_eq!(r("/a/../../b").as_deref(), Some("/b"));
+        assert_eq!(
+            resolve("api", &Loc::default()).map(|l| l.to_string()).as_deref(),
+            Some("/api"),
+            "a relative link from an empty base stays at the root and keeps its path"
+        );
         // A `\` is a `/` in a path only: a query's or fragment's data keeps it.
         assert_eq!(r("/a\\b?p=C:\\dir").as_deref(), Some("/a/b?p=C:\\dir"));
         assert_eq!(r("?p=C:\\dir").as_deref(), Some("/docs/x?p=C:\\dir"));
