@@ -403,10 +403,13 @@ struct Compiler {
     progs: Vec<Vec<Op>>,
     regs: usize,
     names: Vec<(String, usize)>,
+    /// Compiler work left: bounds nested empty repeats that emit no instructions.
+    budget: usize,
 }
 
 impl Compiler {
     fn emit(&mut self, n: &Node, out: &mut Vec<Op>) -> Result<(), String> {
+        self.budget = self.budget.checked_sub(1).ok_or("too large (a large repeat count)")?;
         match n {
             Node::Char(c) => out.push(Op::Char(*c)),
             Node::Any => out.push(Op::Any),
@@ -518,7 +521,7 @@ impl Pattern {
             Some(Node::Rep(a, 0, None, _)) if matches!(**a, Node::Any) => Starts::Lines,
             _ => Starts::Any,
         };
-        let mut c = Compiler { progs: vec![vec![]], regs: 2 * (p.groups + 1), names: p.names };
+        let mut c = Compiler { progs: vec![vec![]], regs: 2 * (p.groups + 1), names: p.names, budget: OPS * 4 };
         let mut main = vec![];
         c.emit(&n, &mut main)?;
         main.push(Op::Match);
@@ -754,7 +757,9 @@ mod tests {
         // A repeat count past the instruction budget is refused before it is
         // expanded, even with an atom that emits no instruction.
         let at = std::time::Instant::now();
-        for huge in ["a{1000000000}", "a{0,1000000000}", "(?:){999999999}", "(?:a){999999999}"] {
+        for huge in
+            ["a{1000000000}", "a{0,1000000000}", "(?:){999999999}", "(?:a){999999999}", "((?:){100000}){100000}"]
+        {
             assert!(Pattern::new(huge, Unicode::NONE).is_err(), "{huge}");
         }
         assert!(at.elapsed().as_secs() < 1, "{:?}", at.elapsed());

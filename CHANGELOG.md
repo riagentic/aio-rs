@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- A JSON Schema `pattern`'s compiler has a work budget, so nested repeats
+  that emit no instructions (`((?:){100000}){100000}`) are refused quickly
+  instead of looping billions of times before the size check.
 - `Db::snapshot` replaces its previous file through the Windows-safe rename
   retry, so a rolling snapshot no longer fails immediately when another
   program holds the target.
