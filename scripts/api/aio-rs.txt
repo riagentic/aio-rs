@@ -696,30 +696,6 @@ aio::connect::pair: async fn pair(data: &std::path::Path, app: &str, addr: &str,
 aio::connect::pair_lan: async fn pair_lan(data: &std::path::Path, app: &str, code: &str, probe: &[std::net::SocketAddr]) -> std::io::Result<(String, bool)>
 aio::connect::recent: fn recent(data: &std::path::Path) -> Vec<Server>
 aio::connect::remember: fn remember(data: &std::path::Path, s: Server) -> std::io::Result<()>
-aio::cpace::Keys.isk: Vec<u8>
-aio::cpace::Keys.ta: Vec<u8>
-aio::cpace::Keys.tb: Vec<u8>
-aio::cpace::Offer.adb: Vec<u8>
-aio::cpace::Offer.keys: Keys
-aio::cpace::Offer.yb: [u8; 32]
-aio::cpace::Start.sid: [u8; 16]
-aio::cpace::Start.ya: [u8; 32]
-aio::cpace::b64: fn b64(b: &[u8]) -> String
-aio::cpace::calculate_generator: fn calculate_generator(prs: &[u8], ci: &[u8], sid: &[u8]) -> [u8; 32]
-aio::cpace::fingerprint: fn fingerprint(der: &[u8]) -> Vec<u8>
-aio::cpace::finish: fn finish(st: &Start, yb: &[u8; 32], adb: &[u8]) -> Option<Keys>
-aio::cpace::generator_string: fn generator_string(dsi: &[u8], prs: &[u8], ci: &[u8], sid: &[u8], s_in_bytes: usize) -> Vec<u8>
-aio::cpace::isk: fn isk(sid: &[u8], k: &[u8], ya: &[u8], ada: &[u8], yb: &[u8], adb: &[u8]) -> Vec<u8>
-aio::cpace::lv_cat: fn lv_cat(parts: &[&[u8]]) -> Vec<u8>
-aio::cpace::open: fn open(isk: &[u8], sid: &[u8], sealed: &[u8]) -> Option<String>
-aio::cpace::prepend_len: fn prepend_len(data: &[u8]) -> Vec<u8>
-aio::cpace::random: fn random<const N: usize>() -> [u8; N]
-aio::cpace::respond: fn respond(pin: &str, fp: &[u8], sid: &[u8], ya: &[u8; 32], y: [u8; 32]) -> Option<Offer>
-aio::cpace::scalar_mult_vfy: fn scalar_mult_vfy(y: &[u8; 32], u: &[u8; 32]) -> [u8; 32]
-aio::cpace::seal: fn seal(isk: &[u8], sid: &[u8], plain: &str, iv: [u8; 12]) -> Vec<u8>
-aio::cpace::start: fn start(pin: &str, fp: &[u8], y: [u8; 32], sid: [u8; 16]) -> Start
-aio::cpace::unb64: fn unb64<const N: usize>(s: &serde_json::Value) -> Option<[u8; N]>
-aio::cpace::unb64_vec: fn unb64_vec(s: &serde_json::Value) -> Option<Vec<u8>>
 aio::cron::Cron::next: fn next(&self, after: i64) -> Option<i64>
 aio::cron::Cron::parse: fn parse(expr: &str) -> Result<Self, String>
 aio::cron::local: fn local() -> bool
@@ -3119,7 +3095,6 @@ const aio::cli::ERROR: i32
 const aio::cli::OK: i32
 const aio::cli::TICK: std::time::Duration
 const aio::cli::USAGE: i32
-const aio::cpace::SUITE: &str
 const aio::db::MAX_PARAMS: usize
 const aio::db::PRAGMAS: [&str; 5]
 const aio::db::TIMEOUT: std::time::Duration
@@ -4786,9 +4761,6 @@ struct aio::compat::scatter::Move
 struct aio::config::Listen
 struct aio::connect::Near
 struct aio::connect::Server
-struct aio::cpace::Keys
-struct aio::cpace::Offer
-struct aio::cpace::Start
 struct aio::cron::Cron
 struct aio::db::Db
 struct aio::db::Done
@@ -5072,6 +5044,7 @@ use aio::cli::Options = aio_macros::Options
 use aio::colors::hue = aio_config::icon::hue
 use aio::colors::identity = aio_config::colors::identity
 use aio::config::* = aio_config::config::*
+use aio::cpace::* = aio_cpace::*
 use aio::credits = aio_macros::credits
 use aio::data = aio_macros::data
 use aio::db::Sql = rusqlite::types::value::Value

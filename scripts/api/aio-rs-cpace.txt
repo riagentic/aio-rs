@@ -1,0 +1,29 @@
+aio_cpace::Keys.isk: Vec<u8>
+aio_cpace::Keys.ta: Vec<u8>
+aio_cpace::Keys.tb: Vec<u8>
+aio_cpace::Offer.adb: Vec<u8>
+aio_cpace::Offer.keys: Keys
+aio_cpace::Offer.yb: [u8; 32]
+aio_cpace::Start.sid: [u8; 16]
+aio_cpace::Start.ya: [u8; 32]
+aio_cpace::b64: fn b64(b: &[u8]) -> String
+aio_cpace::calculate_generator: fn calculate_generator(prs: &[u8], ci: &[u8], sid: &[u8]) -> [u8; 32]
+aio_cpace::fingerprint: fn fingerprint(der: &[u8]) -> Vec<u8>
+aio_cpace::finish: fn finish(st: &Start, yb: &[u8; 32], adb: &[u8]) -> Option<Keys>
+aio_cpace::generator_string: fn generator_string(dsi: &[u8], prs: &[u8], ci: &[u8], sid: &[u8], s_in_bytes: usize) -> Vec<u8>
+aio_cpace::isk: fn isk(sid: &[u8], k: &[u8], ya: &[u8], ada: &[u8], yb: &[u8], adb: &[u8]) -> Vec<u8>
+aio_cpace::lv_cat: fn lv_cat(parts: &[&[u8]]) -> Vec<u8>
+aio_cpace::open: fn open(isk: &[u8], sid: &[u8], sealed: &[u8]) -> Option<String>
+aio_cpace::prepend_len: fn prepend_len(data: &[u8]) -> Vec<u8>
+aio_cpace::random: fn random<const N: usize>() -> [u8; N]
+aio_cpace::respond: fn respond(pin: &str, fp: &[u8], sid: &[u8], ya: &[u8; 32], y: [u8; 32]) -> Option<Offer>
+aio_cpace::scalar_mult_vfy: fn scalar_mult_vfy(y: &[u8; 32], u: &[u8; 32]) -> [u8; 32]
+aio_cpace::seal: fn seal(isk: &[u8], sid: &[u8], plain: &str, iv: [u8; 12]) -> Vec<u8>
+aio_cpace::start: fn start(pin: &str, fp: &[u8], y: [u8; 32], sid: [u8; 16]) -> Start
+aio_cpace::unb64: fn unb64<const N: usize>(s: &serde_json::Value) -> Option<[u8; N]>
+aio_cpace::unb64_vec: fn unb64_vec(s: &serde_json::Value) -> Option<Vec<u8>>
+const aio_cpace::SUITE: &str
+mod aio_cpace
+struct aio_cpace::Keys
+struct aio_cpace::Offer
+struct aio_cpace::Start

@@ -16,6 +16,7 @@ dependencies = [
  "aio-rs-air",
  "aio-rs-config",
  "aio-rs-config-macro",
+ "aio-rs-cpace",
  "aio-rs-hotpatch",
  "aio-rs-i18n",
  "aio-rs-macros",
@@ -133,6 +134,16 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "aio-rs-cpace"
+version = "0.7.2"
+dependencies = [
+ "base64 0.23.1",
+ "curve25519-dalek",
+ "ring",
+ "serde_json",
 ]
 
 [[package]]

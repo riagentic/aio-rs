@@ -16,6 +16,7 @@ name = "aio"
 [dependencies]
 aio-macros = { workspace = true }
 aio-i18n = { workspace = true }
+aio-cpace = { workspace = true, optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.157"
 # aio.toml's types and checks; never its parser (that runs in `aio::config!()`, on the build's host).
@@ -65,7 +66,7 @@ outbound = ["unstable", "dep:ureq"]
 peer = ["unstable"]
 server = ["unstable", "peer", "dep:axum", "dep:hyper", "dep:hyper-util", "dep:httpdate", "dep:tokio-tungstenite", "dep:percent-encoding", "dep:flate2", "aio-config/png"]
 # The server over TLS, pairing (PIN, CPace) and LAN discovery.
-tls = ["unstable", "server", "dep:rustls", "dep:tokio-rustls", "dep:time", "dep:curve25519-dalek", "dep:rcgen", "dep:socket2", "tokio-tungstenite?/__rustls-tls"]
+tls = ["unstable", "server", "dep:aio-cpace", "dep:rustls", "dep:tokio-rustls", "dep:time", "dep:curve25519-dalek", "dep:rcgen", "dep:socket2", "tokio-tungstenite?/__rustls-tls"]
 # Sign-in with an identity provider (`aio::auth::oidc`).
 oidc = ["unstable", "server", "outbound"]
 # Brotli answers beside gzip (`aio::http::encoding`): about 1 MB of encoder and
