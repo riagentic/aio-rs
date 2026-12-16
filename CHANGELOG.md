@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- `Chart`'s log axis gives a span of one decade to a range fixed to one value
+  (instead of a zero-width span that put `NaN` in every point's path), and
+  picks 2 and 5 ticks for a set range spanning one decade (`5..50`).
 - A persistence filter's lone `"*"` exclude reaches top-level keys (clearing
   them, or just the literal `"*"` key when the data has one) and `graft` puts
   them back: `persist(exclude = ["*"])` left the saved state unchanged.

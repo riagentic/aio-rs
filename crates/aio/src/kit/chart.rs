@@ -324,8 +324,11 @@ fn span(axis: &Axis, vals: impl Iterator<Item = f64>, room: f64, round: bool, ze
     let room = room.max(2.0);
     if log {
         let (a, b) = (lo.log10().floor(), hi.log10().ceil().max(lo.log10().floor() + 1.0));
-        let (a, b) = (if axis.min.is_some() { lo.log10() } else { a }, if axis.max.is_some() { hi.log10() } else { b });
-        let decades = (b.ceil() - a.floor()) as i32;
+        let a = if axis.min.is_some() { lo.log10() } else { a };
+        let b = if axis.max.is_some() { hi.log10() } else { b };
+        // A set range from and to one value still needs a span (one decade).
+        let b = if b > a { b } else { a + 1.0 };
+        let decades = (b - a).ceil() as i32;
         let each: &[f64] = if decades < 2 { &[1.0, 2.0, 5.0] } else { &[1.0] };
         // Powers of ten are short and evenly spaced: twice as many fit.
         let stride = ((decades as f64 / (room * 2.0)).ceil() as i32).max(1);
@@ -833,6 +836,15 @@ mod tests {
             "many: every few decades"
         );
         assert_eq!(ticks(&log, &[], 3.0, true), (1.0, 10.0, vec![1.0, 2.0, 5.0, 10.0]), "no data: one decade");
+        // A range fixed to one value still has a span: no point maps to NaN.
+        let fixed = log.clone().range(5.0, 5.0);
+        let (lo, hi, t) = ticks(&fixed, &[5.0], 4.0, true);
+        assert!((lo - 5.0).abs() < 1e-9 && (hi - 50.0).abs() < 1e-9 && t == [5.0, 10.0, 20.0, 50.0], "{lo} {hi} {t:?}");
+        // A span of one decade on a set range keeps its 2 and 5 ticks too.
+        assert_eq!(ticks(&log.clone().range(5.0, 50.0), &[5.0, 50.0], 4.0, true).2, [5.0, 10.0, 20.0, 50.0]);
+        let s = [Series::line("a", vec![(5.0, 5.0), (5.0, 5.0)])];
+        let p = plot(&s, &[], &fixed, &fixed, 300.0, 200.0);
+        assert!(!p.paths[0].0.contains("NaN"), "{}", p.paths[0].0);
     }
 
     #[test]
