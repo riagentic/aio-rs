@@ -38,6 +38,10 @@ version may break things.
 
 ### Fixed
 
+- `[server.security] nonce = true` stamps only real `<script>` start tags: a
+  literal `<script>` in a script's body, a style, an attribute value or an
+  HTML comment no longer has a nonce written into it, and a quoted attribute
+  value that looks like `nonce=` no longer hides a missing nonce.
 - `aio::shrink::js` reads a `/` after a keyword that expects an expression
   (`export default /a  b/`), a postfix `++`/`--`, a regex literal or an
   object literal as division, not the start of a regex: `shrunk!` no longer

@@ -60,26 +60,164 @@ pub fn nonce() -> String {
 }
 
 /// `html` with `nonce` on every `<script` that has none: one missed is a
-/// blank page under a nonce policy.
+/// blank page under a nonce policy. Only real start tags are stamped: text,
+/// comments, attribute values and raw text (`style`, `textarea`, a script's
+/// own body) are left as written, and an attribute's value is not taken for
+/// a `nonce` attribute.
 pub fn with_nonce(html: &str, nonce: &str) -> String {
     // HTML's tag and attribute names are any case: found in a lowercase
     // copy, whose byte offsets are the page's.
     let lower = html.to_ascii_lowercase();
+    let bytes = lower.as_bytes();
     let mut out = String::with_capacity(html.len() + 64);
-    let mut at = 0;
-    while let Some(i) = lower[at..].find("<script").map(|i| at + i + 7) {
-        out.push_str(&html[at..i]);
-        let after = &lower[i..];
-        let tag = &after[..after.find('>').unwrap_or(after.len())];
-        let has =
-            tag.split(|c: char| c.is_ascii_whitespace() || c == '/').any(|a| a.split('=').next() == Some("nonce"));
-        if after.starts_with(['>', ' ', '\t', '\n', '\r', '/']) && !has {
-            out.push_str(&format!(" nonce=\"{nonce}\""));
+    let mut i = 0;
+    while i < html.len() {
+        let next = lower[i..].find('<').map_or(html.len(), |r| i + r);
+        out.push_str(&html[i..next]);
+        i = next;
+        if i == html.len() {
+            break;
         }
-        at = i;
+        if lower[i..].starts_with("<!--") {
+            let end = lower[i + 4..].find("-->").map_or(html.len(), |r| i + 4 + r + 3);
+            out.push_str(&html[i..end]);
+            i = end;
+            continue;
+        }
+        if lower[i..].starts_with("<script")
+            && bytes.get(i + 7).is_some_and(|c| c.is_ascii_whitespace() || matches!(c, b'>' | b'/'))
+        {
+            let end = tag_end(&lower, i + 7);
+            let has = end > i + 7 && has_nonce(&lower[i + 7..end]);
+            out.push_str(&html[i..i + 7]);
+            if !has {
+                out.push_str(&format!(" nonce=\"{nonce}\""));
+            }
+            if end < html.len() {
+                out.push_str(&html[i + 7..=end]);
+                i = end + 1;
+            } else {
+                out.push_str(&html[i + 7..]);
+                i = html.len();
+            }
+            // A script's body is raw text: a `<script` in a string there is not a tag.
+            let close = closing_tag(&lower, i, "script").unwrap_or(html.len());
+            out.push_str(&html[i..close]);
+            i = close;
+            continue;
+        }
+        // Another tag: copy it whole (quoted `>` in an attribute is not its end).
+        let starts_tag = bytes.get(i + 1).is_some_and(|c| c.is_ascii_alphabetic() || *c == b'/' || *c == b'!' || *c == b'?');
+        if starts_tag {
+            let end = tag_end(&lower, i + 1);
+            if end == html.len() {
+                out.push_str(&html[i..]);
+                break;
+            }
+            let inner = &lower[i + 1..end];
+            let name_len = inner.bytes().take_while(|c| !c.is_ascii_whitespace() && !matches!(c, b'/' | b'>')).count();
+            let name = &inner[..name_len];
+            let raw = matches!(name, "style" | "textarea" | "title" | "iframe" | "noembed" | "noframes" | "xmp");
+            out.push_str(&html[i..=end]);
+            i = end + 1;
+            if raw {
+                let close = closing_tag(&lower, i, name).unwrap_or(html.len());
+                out.push_str(&html[i..close]);
+                i = close;
+            } else if name == "plaintext" {
+                out.push_str(&html[i..]);
+                i = html.len();
+            }
+            continue;
+        }
+        out.push('<');
+        i += 1;
     }
-    out.push_str(&html[at..]);
     out
+}
+
+/// The index of a start tag's closing `>`, or `html.len()` when it has none;
+/// quotes keep a `>` inside an attribute value out of it.
+fn tag_end(html: &str, from: usize) -> usize {
+    let b = html.as_bytes();
+    let (mut i, mut quote) = (from, 0u8);
+    while i < b.len() {
+        match (quote, b[i]) {
+            (0, b'"') | (0, b'\'') => {
+                quote = b[i];
+                i += 1;
+            }
+            (q, c) if q != 0 && c == q => {
+                quote = 0;
+                i += 1;
+            }
+            (0, b'>') => return i,
+            _ => i += 1,
+        }
+    }
+    b.len()
+}
+
+/// The end of `name`'s closing tag at or after `from` (after its `>`), or
+/// `None`: no such closing tag.
+fn closing_tag(html: &str, from: usize, name: &str) -> Option<usize> {
+    let needle = format!("</{name}");
+    let mut at = from;
+    while let Some(rel) = html[at..].find(&needle) {
+        let after = at + rel + needle.len();
+        if html.as_bytes().get(after).is_some_and(|c| c.is_ascii_whitespace() || matches!(c, b'>' | b'/')) {
+            return Some(html[after..].find('>').map_or(html.len(), |r| after + r + 1));
+        }
+        at = after;
+    }
+    None
+}
+
+/// Whether a start tag's attributes (after the element's name) include a
+/// `nonce`, never mistaking a quoted value for an attribute.
+fn has_nonce(tag: &str) -> bool {
+    let b = tag.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        while i < b.len() && (b[i].is_ascii_whitespace() || b[i] == b'/') {
+            i += 1;
+        }
+        if i == b.len() {
+            break;
+        }
+        let start = i;
+        while i < b.len() && !b[i].is_ascii_whitespace() && !matches!(b[i], b'=' | b'/' | b'>') {
+            i += 1;
+        }
+        let name = &tag[start..i];
+        while i < b.len() && b[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i < b.len() && b[i] == b'=' {
+            i += 1;
+            while i < b.len() && b[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            if i < b.len() && (b[i] == b'"' || b[i] == b'\'') {
+                let quote = b[i];
+                i += 1;
+                while i < b.len() && b[i] != quote {
+                    i += 1;
+                }
+                if i < b.len() {
+                    i += 1;
+                }
+            } else {
+                while i < b.len() && !b[i].is_ascii_whitespace() {
+                    i += 1;
+                }
+            }
+        }
+        if name == "nonce" {
+            return true;
+        }
+    }
+    false
 }
 
 #[cfg(test)]
@@ -269,6 +407,17 @@ mod tests {
         assert_eq!(
             with_nonce(cased, "N"),
             "<SCRIPT nonce=\"N\">a()</SCRIPT><Script nonce=\"N\"\tsrc=/a.js></Script><script\nnonce=\"x\">b</script><SCRIPT NONCE=\"y\">c</SCRIPT>"
+        );
+        // A literal `<script` in raw text, a comment, an attribute value or a
+        // script's own body is not a start tag; a quoted value is not an attribute.
+        let tricky = "<script>var s = '<script>';</script><style>.x{content:'<script>'}</style>\
+                      <div data-x=\"<script>\"><!-- <script>x</script> -->\
+                      <script data-x=\"a nonce=b\">a()</script></div>";
+        assert_eq!(
+            with_nonce(tricky, "N"),
+            "<script nonce=\"N\">var s = '<script>';</script><style>.x{content:'<script>'}</style>\
+             <div data-x=\"<script>\"><!-- <script>x</script> -->\
+             <script nonce=\"N\" data-x=\"a nonce=b\">a()</script></div>"
         );
         let (a, b) = (nonce(), nonce());
         assert!(a != b && a.len() == 22 && a.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_'));
