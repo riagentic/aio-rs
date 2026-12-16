@@ -58,6 +58,10 @@ version may break things.
 
 ### Changed
 
+- CPace's Elligator2 uses formally verified field arithmetic from
+  `fiat-crypto` (the implementation `curve25519-dalek` already uses) instead
+  of hand-written 51-bit limb arithmetic; the scalar multiplication stays
+  dalek's and every known-answer vector is unchanged.
 - `ax upgrade` builds `ax` from source, at the release's tag, when no newer
   release has files to install (or the version named has none), where it
   stopped. It says so first: a build takes minutes and no release signature

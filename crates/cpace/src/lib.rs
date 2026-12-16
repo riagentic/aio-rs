@@ -12,17 +12,23 @@
 //!   `lv_cat(Y, AD)`; box = iv ‖ AES-256-GCM(HKDF-SHA256(ISK, sid,
 //!   "aio-pair-v1 profile"), profile JSON)
 //!
-//! Elligator2 is the draft's Appendix A.5 on fixed 51-bit limbs, in constant
-//! time (aio uses big integers; the outputs are the same bits).
+//! Elligator2 is the draft's Appendix A.5, using formally verified field
+//! arithmetic from `fiat-crypto` (the same audited implementation
+//! `curve25519-dalek` uses) and dalek for scalar multiplication. The
+//! outputs match aio's big-integer implementation bit for bit.
 //!
 //! Review note (2026-12-16): the branchless `eps*v - (1-eps)*A/2` form needs
 //! eps in {1, -1}; with A = 486662 and Z = 2 on p = 2^255 - 19, `1 + 2 r^2`
 //! is never zero (2 is a non-square mod p, p = 5 mod 8), and
 //! `v^3 + A v^2 + v = v(v^2 + A v + 1)` cannot vanish either (A^2 - 4 is a
 //! non-square mod p, so the quadratic has no root and v = 0 has no input).
-//! All field operations carry fixed limbs with no value-dependent branches
-//! or indexing; the known-answer tests hash 10,064 inputs against aio's
-//! big-integer implementation and check five RFC 9380 vectors.
+//! Field operations are the formally verified generated code in
+//! `fiat_crypto::curve25519_64`; the known-answer tests hash 10,064 inputs
+//! against aio's big-integer implementation and check five RFC 9380 vectors.
+use fiat_crypto::curve25519_64::{
+    fiat_25519_add, fiat_25519_carry, fiat_25519_carry_mul, fiat_25519_from_bytes, fiat_25519_loose_field_element,
+    fiat_25519_relax, fiat_25519_sub, fiat_25519_tight_field_element, fiat_25519_to_bytes,
+};
 use ring::{aead, digest, hkdf, hmac};
 
 #[cfg(feature = "client")]
@@ -61,41 +67,43 @@ pub fn generator_string(dsi: &[u8], prs: &[u8], ci: &[u8], sid: &[u8], s_in_byte
     lv_cat(&[dsi, prs, &vec![0; zpad], ci, sid])
 }
 
-/// GF(2^255 − 19) in five 51-bit limbs. No branch or index depends on a
-/// value, so the PIN-derived input leaves no trace in the timing.
+/// GF(2^255 − 19), with its field operations from formally verified
+/// `fiat-crypto` (five 51-bit limbs, constant time).
 #[derive(Clone, Copy)]
-struct Fe([u64; 5]);
+struct Fe(fiat_25519_tight_field_element);
 
-const MASK: u64 = (1 << 51) - 1;
-/// 4p by limb: added before a subtraction so no limb goes below zero.
-const P4: [u64; 5] = [4 * (MASK - 18), 4 * MASK, 4 * MASK, 4 * MASK, 4 * MASK];
 /// p − 2 (an inverse) and (p − 1)/2 (the Legendre symbol), little-endian.
 const P_MINUS_2: [u64; 4] = [u64::MAX - 20, u64::MAX, u64::MAX, u64::MAX >> 1];
 const HALF_P: [u64; 4] = [u64::MAX - 9, u64::MAX, u64::MAX, u64::MAX >> 2];
 
+fn tight() -> fiat_25519_tight_field_element {
+    fiat_25519_tight_field_element([0; 5])
+}
+
+fn loose() -> fiat_25519_loose_field_element {
+    fiat_25519_loose_field_element([0; 5])
+}
+
 impl Fe {
     fn small(n: u64) -> Fe {
-        Fe([n, 0, 0, 0, 0])
+        let mut b = [0u8; 32];
+        b[..8].copy_from_slice(&n.to_le_bytes());
+        Fe::from_bytes(&b)
     }
 
-    /// The low 255 bits.
+    /// The low 255 bits, reduced modulo p.
     fn from_bytes(b: &[u8; 32]) -> Fe {
-        let w = |i: usize| u64::from_le_bytes(b[i..i + 8].try_into().expect("8 bytes"));
-        Fe([w(0) & MASK, (w(6) >> 3) & MASK, (w(12) >> 6) & MASK, (w(19) >> 1) & MASK, (w(24) >> 12) & MASK])
+        let mut b = *b;
+        b[31] &= 0x7f;
+        let mut out = tight();
+        fiat_25519_from_bytes(&mut out, &b);
+        Fe(out)
     }
 
-    /// Limbs carried down to 51 bits (52 for the second), 2^255 folded in as 19.
-    fn carry(c: [u128; 5]) -> Fe {
-        let (mut l, mut k) = ([0u64; 5], 0u128);
-        for i in 0..5 {
-            let t = c[i] + k;
-            l[i] = t as u64 & MASK;
-            k = t >> 51;
-        }
-        let t = u128::from(l[0]) + k * 19;
-        l[0] = t as u64 & MASK;
-        l[1] += (t >> 51) as u64;
-        Fe(l)
+    fn carry(loose: fiat_25519_loose_field_element) -> Fe {
+        let mut out = tight();
+        fiat_25519_carry(&mut out, &loose);
+        Fe(out)
     }
 
     /// self^e for a public exponent.
@@ -105,25 +113,8 @@ impl Fe {
 
     /// The canonical little-endian bytes (the value mod p).
     fn to_bytes(self) -> [u8; 32] {
-        let mut l = Fe::carry(self.0.map(u128::from)).0;
-        // q = 1 iff the value ≥ p; adding 19q and dropping bit 255 subtracts qp.
-        let q = l[1..].iter().fold((l[0] + 19) >> 51, |q, x| (x + q) >> 51);
-        l[0] += 19 * q;
-        for i in 0..4 {
-            l[i + 1] += l[i] >> 51;
-            l[i] &= MASK;
-        }
-        l[4] &= MASK;
-        let (mut out, mut acc, mut bits, mut k) = ([0u8; 32], 0u128, 0, 0);
-        for x in l {
-            acc |= u128::from(x) << bits;
-            bits += 51;
-            while bits >= 8 {
-                out[k] = acc as u8;
-                (acc, bits, k) = (acc >> 8, bits - 8, k + 1);
-            }
-        }
-        out[31] = acc as u8;
+        let mut out = [0u8; 32];
+        fiat_25519_to_bytes(&mut out, &self.0);
         out
     }
 }
@@ -131,28 +122,30 @@ impl Fe {
 impl std::ops::Add for Fe {
     type Output = Fe;
     fn add(self, b: Fe) -> Fe {
-        Fe::carry(std::array::from_fn(|i| u128::from(self.0[i] + b.0[i])))
+        let mut out = loose();
+        fiat_25519_add(&mut out, &self.0, &b.0);
+        Fe::carry(out)
     }
 }
 
 impl std::ops::Sub for Fe {
     type Output = Fe;
     fn sub(self, b: Fe) -> Fe {
-        Fe::carry(std::array::from_fn(|i| u128::from(self.0[i] + P4[i] - b.0[i])))
+        let mut out = loose();
+        fiat_25519_sub(&mut out, &self.0, &b.0);
+        Fe::carry(out)
     }
 }
 
 impl std::ops::Mul for Fe {
     type Output = Fe;
-    fn mul(self, b: Fe) -> Fe {
-        let mut c = [0u128; 5];
-        for i in 0..5 {
-            for j in 0..5 {
-                let bj = if i + j < 5 { b.0[j] } else { b.0[j] * 19 };
-                c[(i + j) % 5] += u128::from(self.0[i]) * u128::from(bj);
-            }
-        }
-        Fe::carry(c)
+    fn mul(self, other: Fe) -> Fe {
+        let (mut a, mut b) = (loose(), loose());
+        fiat_25519_relax(&mut a, &self.0);
+        fiat_25519_relax(&mut b, &other.0);
+        let mut out = tight();
+        fiat_25519_carry_mul(&mut out, &a, &b);
+        Fe(out)
     }
 }
 

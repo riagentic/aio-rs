@@ -48,7 +48,7 @@ allow = [
     { crate = "fallible-iterator", reason = "aio-rs/core via rusqlite" },
     { crate = "fallible-streaming-iterator", reason = "aio-rs/core via rusqlite" },
     { crate = "fastrand", reason = "aio-rs/dev via tempfile" },
-    { crate = "fiat-crypto", reason = "aio-rs/tls via curve25519-dalek" },
+    { crate = "fiat-crypto", reason = "aio-rs-cpace/tls: formally verified field arithmetic for CPace Elligator2 (also via curve25519-dalek)" },
     { crate = "find-msvc-tools", reason = "aio-rs/core via ring" },
     { crate = "flate2", reason = "aio-rs/server: gzip answers; aio-rs-config/png: PNG writing (the shell's monogram, ax); on zlib-rs, the backend zip already needs" },
     { crate = "foldhash", reason = "aio-rs-cli/core via object/write (hashbrown's default hasher)" },
