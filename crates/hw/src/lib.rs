@@ -39,13 +39,17 @@ use std::sync::OnceLock;
 /// The runtime aio's background tasks run on (`aio::rt`), when the app set
 /// one; spawned work takes it first, then the caller's runtime, then this
 /// crate's own.
+#[cfg(not(target_arch = "wasm32"))]
 #[doc(hidden)]
 pub fn set_runtime(handle: tokio::runtime::Handle) {
     let _ = RUNTIME.set(handle);
 }
+#[cfg(not(target_arch = "wasm32"))]
 static RUNTIME: OnceLock<tokio::runtime::Handle> = OnceLock::new();
+#[cfg(not(target_arch = "wasm32"))]
 static FALLBACK: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
 
+#[cfg(not(target_arch = "wasm32"))]
 fn spawn<T: Send + 'static>(f: impl std::future::Future<Output = T> + Send + 'static) -> tokio::task::JoinHandle<T> {
     if let Some(h) = RUNTIME.get() {
         return h.spawn(f);
@@ -76,10 +80,12 @@ pub fn set_test_world(in_sandbox: fn() -> bool, guard: fn() -> Box<dyn std::any:
     let _ = TEST_GUARD.set(guard);
 }
 
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 fn in_sandbox() -> bool {
     IN_SANDBOX.get().is_some_and(|f| f())
 }
 
+#[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
 fn new_test_guard() -> Box<dyn std::any::Any + Send + Sync> {
     TEST_GUARD.get().map_or_else(|| Box::new(()) as Box<dyn std::any::Any + Send + Sync>, |f| f())
 }
@@ -92,6 +98,7 @@ pub fn set_usb_policy(f: fn(u16, u16) -> bool) {
     let _ = USB_POLICY.set(f);
 }
 
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 fn usb_allowed(vendor: u16, product: u16) -> bool {
     USB_POLICY.get().is_none_or(|f| f(vendor, product))
 }
@@ -316,6 +323,7 @@ impl Drop for Watch {
 
 /// The events that turn `known` into `now` (by id), unplugs first; `known`
 /// becomes `now`. Pure.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 fn diff(known: &mut Vec<DeviceInfo>, now: Vec<DeviceInfo>) -> Vec<Event> {
     let gone = known.iter().filter(|k| !now.iter().any(|n| n.id == k.id)).cloned().map(Event::Unplugged);
     let came = now.iter().filter(|n| !known.iter().any(|k| k.id == n.id)).cloned().map(Event::Plugged);

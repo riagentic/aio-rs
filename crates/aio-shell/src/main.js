@@ -1292,7 +1292,8 @@ app.whenReady().then(() => {
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(dir, 'preload.js'), webviewTag: SHELL.browser, backgroundThrottling: SHELL.throttle },
     })
     W.w = w
-    byWc.set(w.webContents.id, W)
+    const wcId = w.webContents.id
+    byWc.set(wcId, W)
     if (TRAY && W.isMain) openTray()
     // A close the app holds (hold_close) that would really close (not one
     // close-to-tray hid, not the app's own exit): nothing closes, the
@@ -1332,7 +1333,7 @@ app.whenReady().then(() => {
     // Closed: a secondary window leaves the others running; the main
     // window's close ends the app's run, a child window open or not.
     w.on('closed', () => {
-      byWc.delete(w.webContents.id)
+      byWc.delete(wcId)
       wins.delete(W.id)
       if (W.wire && !W.wire.destroyed) W.wire.destroy()
       if (W.isMain && !leaving) leave()

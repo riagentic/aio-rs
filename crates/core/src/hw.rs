@@ -3,10 +3,12 @@ pub use aio_hw::*;
 
 /// Install the aio-hw hooks for the test world and USB policy (called by
 /// `paths::sandbox` and `capabilities::set_usb`).
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn install_test_world() {
     aio_hw::set_test_world(crate::paths::in_sandbox, || Box::new(crate::paths::sandbox().expect("a test sandbox")));
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn install_usb_policy() {
     aio_hw::set_usb_policy(crate::capabilities::usb_allows);
     #[cfg(target_os = "android")]

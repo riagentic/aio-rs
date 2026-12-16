@@ -1,17 +1,23 @@
 //! The host's filesystem and runtime hooks: `aio-rs` installs its own safe
 //! private-dir and atomic-write helpers and its background runtime; a
 //! standalone use of the crate falls back to simple equivalents.
-use std::io;
-use std::path::Path;
 use std::sync::OnceLock;
 
+#[cfg(feature = "tls")]
+use std::io;
+#[cfg(feature = "tls")]
+use std::path::Path;
+
+#[cfg(feature = "tls")]
 static PRIVATE_DIR: OnceLock<fn(&Path) -> io::Result<()>> = OnceLock::new();
+#[cfg(feature = "tls")]
 #[allow(clippy::type_complexity)]
 static WRITE_ATOMIC: OnceLock<fn(&Path, &[u8], bool) -> io::Result<()>> = OnceLock::new();
 static RUNTIME: OnceLock<tokio::runtime::Handle> = OnceLock::new();
 
 /// Install the host's private-folder and atomic-write helpers (aio-rs's
 /// `paths::private_dir` and `paths::write_atomic`).
+#[cfg(feature = "tls")]
 #[doc(hidden)]
 #[allow(clippy::type_complexity)]
 pub fn set_paths(private_dir: fn(&Path) -> io::Result<()>, write_atomic: fn(&Path, &[u8], bool) -> io::Result<()>) {
@@ -25,6 +31,7 @@ pub fn set_runtime(handle: tokio::runtime::Handle) {
     let _ = RUNTIME.set(handle);
 }
 
+#[cfg(feature = "tls")]
 pub(crate) fn private_dir(dir: &Path) -> io::Result<()> {
     if let Some(f) = PRIVATE_DIR.get() {
         return f(dir);
@@ -38,6 +45,7 @@ pub(crate) fn private_dir(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
+#[cfg(feature = "tls")]
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8], private: bool) -> io::Result<()> {
     if let Some(f) = WRITE_ATOMIC.get() {
         return f(path, bytes, private);

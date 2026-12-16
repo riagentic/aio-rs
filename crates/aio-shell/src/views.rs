@@ -14,6 +14,7 @@ impl Views {
     }
 
     /// `app`'s views for the page on `s`, until it goes.
+    #[cfg(any(test, target_os = "android", feature = "web"))]
     pub async fn launch(&self, s: aio::ipc::Stream, app: fn() -> View) -> Result<(), String> {
         self.launch_window(s, app, false).await
     }
