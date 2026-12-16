@@ -195,7 +195,7 @@ impl Blobs {
     /// A blob that isn't here is an error naming it.
     pub fn read(&self, id: &str, start: u64, end: u64) -> io::Result<Vec<u8>> {
         let mut out = Vec::new();
-        self.stream(id, Some(start..end.max(start)))?.read_to_end(&mut out)?;
+        self.stream(id, Some(start..end))?.read_to_end(&mut out)?;
         Ok(out)
     }
 
@@ -283,6 +283,7 @@ mod tests {
         assert_eq!(s.read(&b.id, 4, 9).unwrap(), b"quick", "end exclusive");
         assert_eq!(s.read(&b.id, 40, 99).unwrap(), b"dog", "past the end: clamped");
         assert_eq!(s.read(&b.id, 50, 60).unwrap(), b"");
+        assert!(s.read(&b.id, 9, 4).unwrap_err().to_string().contains("ends before it starts"));
         // Streamed: read as it goes, whole or a range, a backwards range refused.
         let streamed = |r| {
             let mut out = vec![];

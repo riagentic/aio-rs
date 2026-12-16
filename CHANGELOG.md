@@ -38,6 +38,8 @@ version may break things.
 
 ### Fixed
 
+- `Blobs::read` refuses a backwards range (`start > end`) as `Blobs::stream`
+  already does, instead of silently returning no bytes.
 - Long-poll takes, `ax dev --web` build waits and the USB test fake register
   their notification before checking state, so a frame, build change or unplug
   arriving between the two no longer waits out the timeout.
