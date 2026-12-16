@@ -14,7 +14,7 @@ const PACE_MS: u64 = 800;
 /// long each step shows, from `AIO_TEST_VIDEO_PACE` (pure).
 pub(crate) fn asked(video: Option<&str>, pace: Option<&str>, name: &str) -> Option<(PathBuf, Duration)> {
     let path = Path::new(video.filter(|v| !v.is_empty())?);
-    let out = match crate::video::format_of(path) {
+    let out = match aio_core::video::format_of(path) {
         Ok(_) => path.to_path_buf(),
         Err(_) => path.join(format!("{}.mp4", file_name(name))),
     };
@@ -62,7 +62,8 @@ impl Recorder {
         let name = std::thread::current().name().unwrap_or("test").to_string();
         let env = |k: &str| std::env::var(k).ok();
         let (out, pace) = asked(env("AIO_TEST_VIDEO").as_deref(), env("AIO_TEST_VIDEO_PACE").as_deref(), &name)?;
-        let dir = std::env::temp_dir().join(format!("aio-video-{}-{}", std::process::id(), crate::uuid_v4().simple()));
+        let dir =
+            std::env::temp_dir().join(format!("aio-video-{}-{}", std::process::id(), aio_core::uuid_v4().simple()));
         Some(Self { out, pace, dir, frames: vec![], last: vec![] })
     }
 
@@ -88,7 +89,7 @@ impl Drop for Recorder {
     fn drop(&mut self) {
         let end = self.pace * self.frames.len() as u32;
         let made = self.out.parent().map_or(Ok(()), std::fs::create_dir_all).map_err(|e| e.to_string());
-        match made.and_then(|_| crate::video::encode(&self.dir, &self.frames, end, &self.out)) {
+        match made.and_then(|_| aio_core::video::encode(&self.dir, &self.frames, end, &self.out)) {
             Ok(()) => eprintln!("aio: test video: {} ({} steps)", self.out.display(), self.frames.len()),
             Err(e) => eprintln!("aio: test video {}: {e}", self.out.display()),
         }
@@ -122,8 +123,8 @@ mod tests {
         assert_eq!(scheme(true, Some("v"), Some("sepia")), "dark", "a scheme no page has: the test's own");
     }
 
-    fn swatch() -> crate::ui::View {
-        use crate::ui::prelude::*;
+    fn swatch() -> aio_core::ui::View {
+        use aio_core::ui::prelude::*;
         let blue = signal(|| false);
         // Read in the attribute, not the body: a body runs once on air.
         rsx! {
@@ -134,7 +135,7 @@ mod tests {
 
     #[test]
     fn each_changed_step_is_captured_and_the_steps_encoded() {
-        let mut ui = crate::testing::Mount::default().size(320, 240).app(swatch);
+        let mut ui = crate::Mount::default().size(320, 240).app(swatch);
         let d = tempfile::tempdir().unwrap();
         let out = d.path().join("v.mp4");
         let frames = d.path().join("frames");

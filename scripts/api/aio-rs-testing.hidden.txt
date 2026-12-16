@@ -1,0 +1,6 @@
+aio_testing::free_cpus: fn free_cpus() -> usize
+aio_testing::headless_shell_at: fn headless_shell_at(tool_home: &std::path::Path, os: &str, arch: &str) -> Option<std::path::PathBuf>
+aio_testing::headless_shell_platform: fn headless_shell_platform(os: &str, arch: &str) -> Option<&'static str>
+aio_testing::patience_for_this_test: fn patience_for_this_test(d: std::time::Duration)
+const aio_testing::HEADLESS_SHELL: &str
+use aio_testing::usb::* = aio_hw::usb::*

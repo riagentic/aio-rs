@@ -1,3 +1,5 @@
+extern crate aio_core as aio;
+
 // Test harnesses. Cells (aio's `testCell`, `bootCells`): seed a state, call,
 // assert with the state printed on failure, see the effects a call asked for
 // before they run, move the schedule clock on, and boot as the app does (its
@@ -22,7 +24,7 @@ pub mod usb {
 
     /// Plug `device` in (in a test world of its own, as `aio_hw::usb::plug`).
     pub fn plug(device: Device) -> Plugged {
-        crate::hw::install_test_world();
+        aio_core::__testing::install_hw_test_world();
         aio_hw::usb::plug(device)
     }
 }
@@ -63,11 +65,9 @@ fn no_core_dumps(cmd: &mut std::process::Command) {
 #[cfg(server)]
 pub use sim::Sim;
 #[cfg(feature = "kit")]
-pub(crate) use ui::saved_source;
-#[cfg(feature = "kit")]
 pub use ui::{Info, Key, Modifiers, Mount, MountedComponent, MouseButton, Pointer, Surface, SurfaceElement, TestUi};
 
-use crate::{By, Cell, CellData, Cells, Door, Error, Handle, Store};
+use aio_core::{By, Cell, CellData, Cells, Door, Error, Handle, Store};
 use serde::Serialize;
 use serde_json::Value;
 use std::time::{Duration, Instant};
@@ -331,12 +331,8 @@ pub fn saved_shape(file: impl AsRef<std::path::Path>) -> SavedShape {
 impl SavedShape {
     /// With cell `T`: its version, the shape of its default state and its methods.
     pub fn cell<T: Cell>(mut self) -> Self {
-        let k = <T as crate::kind::KindOf>::KIND;
-        let state = serde_json::to_value(T::default()).unwrap_or_default();
-        self.now.insert(
-            k.id.into(),
-            serde_json::json!({ "version": k.version, "fields": crate::store::shape_of(&state), "methods": k.methods, "retired": k.retired_methods }),
-        );
+        let (id, shape) = aio_core::__testing::cell_shape::<T>();
+        self.now.insert(id, shape);
         self
     }
 
@@ -389,62 +385,13 @@ pub fn seeded<T: CellData>(seed: Value) -> T {
 /// The code an authenticator app shows for base32 `secret` at `at` (ms since
 /// the epoch), for a test to log in with (aio's `totpCode`).
 pub fn totp_code(secret: &str, at: i64) -> String {
-    let key = crate::auth::totp::unbase32(secret).expect("a base32 TOTP secret");
-    crate::auth::totp::code(&key, at.div_euclid(crate::auth::totp::STEP_MS))
+    let key = aio_core::auth::totp::unbase32(secret).expect("a base32 TOTP secret");
+    aio_core::auth::totp::code(&key, at.div_euclid(aio_core::auth::totp::STEP_MS))
 }
 
-/// A cell's name for people: its type's.
-pub(crate) fn name<T>() -> &'static str {
-    std::any::type_name::<T>().rsplit("::").next().unwrap_or("cell")
-}
+use aio_core::__testing::name;
 
-/// An effect a call asked for, not started yet (aio's `t.getEffects()`):
-/// its cell, its key (an async method's is the method, with `#[ttl]` its
-/// arguments too), how a second one with that key behaves, its timeout
-/// (an async method's await: the call ceiling, unless `#[long]`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct HeldEffect {
-    pub cell: &'static str,
-    pub key: String,
-    pub mode: crate::Mode,
-    pub timeout: Option<Duration>,
-}
-
-/// One thing a call asked for besides its state change, as a value (aio's
-/// effect objects from `t.getEffects()`, `isScheduleEffect`): an effect
-/// (held until `settle`), a schedule set or cancelled (already saved; it
-/// fires under `advance`), a notification or other tell, an abort.
-#[derive(Clone, Debug, PartialEq)]
-pub enum AskedFor {
-    Effect(HeldEffect),
-    Schedule(crate::Plan),
-    Tell(crate::tell::Tell),
-    Abort(String),
-}
-
-impl AskedFor {
-    pub(crate) fn effect(cell: &'static str, key: String, mode: crate::Mode, timeout: Option<Duration>) -> Self {
-        Self::Effect(HeldEffect { cell, key, mode, timeout })
-    }
-
-    pub fn is_effect(&self) -> bool {
-        matches!(self, Self::Effect(_))
-    }
-
-    /// aio's `isScheduleEffect`.
-    pub fn is_schedule(&self) -> bool {
-        matches!(self, Self::Schedule(_))
-    }
-
-    /// aio's `isNotifyEffect`, `isAppIconEffect`.
-    pub fn is_tell(&self) -> bool {
-        matches!(self, Self::Tell(_))
-    }
-
-    pub fn is_abort(&self) -> bool {
-        matches!(self, Self::Abort(_))
-    }
-}
+pub use aio_core::__testing::{AskedFor, HeldEffect};
 
 /// What `TestCells` needs of each cell, whatever its type.
 trait Booted {
@@ -459,38 +406,35 @@ trait Booted {
 
 impl<T: Cell> Booted for Handle<T> {
     fn held(&self) -> Vec<String> {
-        self.raw.held().into_iter().map(|k| format!("{}.{k}", name::<T>())).collect()
+        aio_core::__testing::held(self).into_iter().map(|k| format!("{}.{k}", name::<T>())).collect()
     }
 
     fn held_effects(&self) -> Vec<HeldEffect> {
         let cell = name::<T>();
-        self.raw
-            .held_effects()
+        aio_core::__testing::held_effects(self)
             .into_iter()
             .map(|(key, mode, timeout)| HeldEffect { cell, key, mode, timeout })
             .collect()
     }
 
     fn start_held(&self) -> usize {
-        self.raw.start_held()
+        aio_core::__testing::start_held(self)
     }
 
     fn running(&self) -> Vec<String> {
-        self.raw.running().into_iter().map(|k| format!("{}.{k}", name::<T>())).collect()
+        aio_core::__testing::running(self).into_iter().map(|k| format!("{}.{k}", name::<T>())).collect()
     }
 
     fn fire_due(&self, now: i64) {
-        self.store(|s| s.core.fire_due_but(now, |d| self.raw.skips(d)))
-            .unwrap_or_else(|e| panic!("{}: schedules: {e}", name::<T>()));
-        self.raw.fire_foreign();
+        aio_core::__testing::fire_due(self, now);
     }
 
     fn failed(&self) -> Vec<String> {
-        self.raw.take_failed().into_iter().map(|f| format!("{}.{f}", name::<T>())).collect()
+        aio_core::__testing::take_failed(self).into_iter().map(|f| format!("{}.{f}", name::<T>())).collect()
     }
 
     fn last(&self) -> (u64, Vec<AskedFor>) {
-        self.raw.last_held()
+        aio_core::__testing::last_held(self)
     }
 }
 
@@ -511,7 +455,7 @@ pub struct TestCells {
     rt: tokio::runtime::Runtime,
     cells: Vec<Box<dyn Booted>>,
     /// Its cells by id, for the schedules one sets on another.
-    dir: crate::handle::Dir,
+    dir: aio_core::__testing::Dir,
     /// The cells' clock: the wall clock at the start, then moved only by `advance`.
     clock: std::sync::Arc<std::sync::atomic::AtomicI64>,
     /// The tokio instant and the schedule clock at the start: tokio's virtual
@@ -522,7 +466,7 @@ pub struct TestCells {
     /// The tasks `start` made (the cells' schedulers), no leak of the test's.
     schedulers: usize,
     /// Its own world: no test reaches the user's data (`paths::sandbox`).
-    _sandbox: crate::paths::Sandbox,
+    _sandbox: aio_core::paths::Sandbox,
 }
 
 impl Default for TestCells {
@@ -550,7 +494,7 @@ impl TestCells {
         let rt =
             tokio::runtime::Builder::new_current_thread().enable_all().start_paused(!real).build().expect("runtime");
         let start = rt.block_on(async { tokio::time::Instant::now() });
-        let clock = std::sync::Arc::new(std::sync::atomic::AtomicI64::new(crate::store::now_ms()));
+        let clock = std::sync::Arc::new(std::sync::atomic::AtomicI64::new(aio_core::__testing::now_ms()));
         let at = clock.load(std::sync::atomic::Ordering::Relaxed);
         Self {
             rt,
@@ -560,7 +504,7 @@ impl TestCells {
             epoch: (start, at),
             real,
             schedulers: 0,
-            _sandbox: crate::paths::sandbox().expect("a test sandbox"),
+            _sandbox: aio_core::paths::sandbox().expect("a test sandbox"),
         }
     }
 
@@ -581,7 +525,7 @@ impl TestCells {
     /// field no longer declared is kept aside; the rest is migrated, its
     /// `#[transient]` fields reset and its `restore` run.
     pub fn saved<T: Cell>(&mut self, v: u32, data: Value) -> Result<Handle<T>, Error> {
-        Store::from_saved(&data.to_string(), v).map(|s| self.boot(s))
+        aio_core::__testing::from_saved::<T>(&data.to_string(), v).map(|s| self.boot(s))
     }
 
     /// Start the app's list of cells (booted here) as the app does: a
@@ -600,7 +544,7 @@ impl TestCells {
     /// (`Cell.method: why (effect `key`)`), so the test's end doesn't fail on them.
     pub fn failures(&mut self) -> Vec<String> {
         let mut f: Vec<String> = self.cells.iter().flat_map(|c| c.failed()).collect();
-        f.extend(crate::perf::watched(false));
+        f.extend(aio_core::__testing::perf_watched(false));
         f
     }
 
@@ -615,7 +559,7 @@ impl TestCells {
             name::<T>(),
             T::METHODS.join(", ")
         );
-        crate::perf::watch(format!("{}.{method}", T::ID), most);
+        aio_core::__testing::perf_watch(format!("{}.{method}", T::ID), most);
     }
 
     /// The effects the last commit asked for (aio's `expect.effects`): the
@@ -643,20 +587,17 @@ impl TestCells {
     #[track_caller]
     pub fn reset<T: Cell>(&mut self, h: &Handle<T>, seed: Value) {
         let st = serde_json::to_value(seeded::<T>(seed)).expect("the state serializes");
-        _ = h.raw.live(false);
-        h.raw.drop_held();
-        if let Err(e) = h.store(|s| s.load(&By::Test, st)) {
+        if let Err(e) = aio_core::__testing::reset(h, st) {
             panic!("reset {}: {e}", name::<T>());
         }
-        _ = h.raw.live(true);
     }
 
     fn boot<T: Cell>(&mut self, mut store: Store<T>) -> Handle<T> {
-        store.core.set_clock(self.clock.clone());
+        aio_core::__testing::store_clock(&mut store, self.clock.clone());
         let h = Handle::new(store).by(By::Test);
-        h.raw.hold();
-        _ = h.raw.live(true);
-        h.raw.join(&self.dir);
+        aio_core::__testing::hold(&h);
+        _ = aio_core::__testing::live(&h, true);
+        aio_core::__testing::join(&h, &self.dir);
         self.cells.push(Box::new(h.clone()));
         h
     }
@@ -858,9 +799,7 @@ impl TestCells {
 /// no longer replays is quarantined (it runs at its last snapshot and
 /// refuses calls), or its boot refused. Its own test binary: the setting is
 /// the process's.
-pub fn quarantine(on: bool) {
-    crate::store::QUARANTINE.store(on, std::sync::atomic::Ordering::Relaxed);
-}
+pub use aio_core::__testing::quarantine;
 
 /// A cell as a network client `who` reaches it (aio's `t.as(user, …)`): every
 /// call is asked of its `#[client]` rule first, on the state it then runs
@@ -869,17 +808,17 @@ pub fn quarantine(on: bool) {
 #[cfg(server)]
 pub struct AsClient<T: Cell> {
     h: Handle<T>,
-    who: crate::Caller,
+    who: aio_core::Caller,
 }
 
 #[cfg(server)]
 impl<T: Cell> Door<T> for AsClient<T> {
-    fn call(&self, method: &str, args: Value) -> crate::Result<Value> {
-        self.h.raw.call_by(&self.who, None, method, args, None).map(Option::unwrap_or_default)
+    fn call(&self, method: &str, args: Value) -> aio_core::Result<Value> {
+        aio_core::__testing::call_by(&self.h, &self.who, method, args)
     }
 
-    fn ask(&self, method: &str, args: Value) -> crate::Result<crate::Answer> {
-        self.h.raw.ask_by(Some(&self.who), None, method, args, None, None).map(|(_, a)| a)
+    fn ask(&self, method: &str, args: Value) -> aio_core::Result<aio_core::Answer> {
+        aio_core::__testing::ask_by(&self.h, &self.who, method, args)
     }
 
     fn read<R>(&self, f: impl FnOnce(&T) -> R) -> R {
@@ -895,7 +834,7 @@ impl<T: Cell> Door<T> for AsClient<T> {
 impl TestCells {
     /// `h` called from the network by `who` (`Caller { by: By::User("ana"),
     /// role: Some("admin") }`); `Caller::default()` is someone with the key only.
-    pub fn as_client<T: Cell>(&self, h: &Handle<T>, who: crate::Caller) -> AsClient<T> {
+    pub fn as_client<T: Cell>(&self, h: &Handle<T>, who: aio_core::Caller) -> AsClient<T> {
         AsClient { h: h.by(who.by.clone()), who }
     }
 }
@@ -912,11 +851,11 @@ pub struct TestServer<T: Cell> {
     /// The key clients show.
     pub token: String,
     pub handle: Handle<T>,
-    beside: Vec<std::sync::Arc<dyn crate::link::Beside>>,
+    beside: aio_core::__testing::BesideList,
     task: tokio::task::JoinHandle<std::io::Result<()>>,
     /// The relays of its UI sources (`ui_source`), stopped with it.
     relays: std::sync::Mutex<Vec<tokio::task::AbortHandle>>,
-    _sandbox: crate::paths::Sandbox,
+    _sandbox: aio_core::paths::Sandbox,
 }
 
 /// An HTTP answer: its status, its headers (names lowercase) and body.
@@ -939,18 +878,18 @@ impl Fetched {
 #[cfg(server)]
 impl<T: Cell> TestServer<T> {
     /// Serve `h` with `http` (`Http::default()` for none). Needs a tokio runtime.
-    pub async fn start(h: Handle<T>, http: crate::http::Http) -> std::io::Result<Self> {
-        Self::start_with(h, crate::sync::Options { http, ..Default::default() }).await
+    pub async fn start(h: Handle<T>, http: aio_core::http::Http) -> std::io::Result<Self> {
+        Self::start_with(h, aio_core::sync::Options { http, ..Default::default() }).await
     }
 
     /// Serve `h` as `opts` say (accounts, limits, …), with a fresh key.
-    pub async fn start_with(h: Handle<T>, opts: crate::sync::Options) -> std::io::Result<Self> {
-        let sandbox = crate::paths::sandbox()?;
+    pub async fn start_with(h: Handle<T>, opts: aio_core::sync::Options) -> std::io::Result<Self> {
+        let sandbox = aio_core::paths::sandbox()?;
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
-        let (addr, token) = (l.local_addr()?.to_string(), crate::uuid_v4().simple().to_string());
-        let opts = crate::sync::Options { token: token.clone(), ..opts };
-        let beside = opts.http.beside.clone();
-        let task = tokio::spawn(crate::sync::serve_with(h.clone(), l, opts));
+        let (addr, token) = (l.local_addr()?.to_string(), aio_core::uuid_v4().simple().to_string());
+        let opts = aio_core::sync::Options { token: token.clone(), ..opts };
+        let beside = aio_core::__testing::BesideList::of(&opts.http);
+        let task = tokio::spawn(aio_core::sync::serve_with(h.clone(), l, opts));
         Ok(Self { addr, token, handle: h, beside, task, relays: Default::default(), _sandbox: sandbox })
     }
 
@@ -958,21 +897,23 @@ impl<T: Cell> TestServer<T> {
     /// serves beside it; panics naming the served cells.
     #[track_caller]
     pub fn cell<U: Cell>(&self) -> Handle<U> {
-        let own: &(dyn std::any::Any + Send + Sync) = &self.handle;
         let found = match U::ID == T::ID {
-            true => own.downcast_ref::<Handle<U>>(),
-            false => self.beside.iter().find(|c| c.id() == U::ID).and_then(|c| c.any().downcast_ref::<Handle<U>>()),
+            true => {
+                let own: &(dyn std::any::Any + Send + Sync) = &self.handle;
+                own.downcast_ref::<Handle<U>>().cloned()
+            }
+            false => self.beside.cell::<U>(),
         };
-        found.cloned().unwrap_or_else(|| {
-            let served: Vec<&str> = std::iter::once(T::ID).chain(self.beside.iter().map(|c| c.id())).collect();
+        found.unwrap_or_else(|| {
+            let served: Vec<&str> = std::iter::once(T::ID).chain(self.beside.ids()).collect();
             panic!("TestServer: {} isn't served here (it serves {})", name::<U>(), served.join(", "))
         })
     }
 
     /// A real synced client of served cell `U`, as `user`: its link shares
     /// the one socket with this test's other clients of the server.
-    pub async fn client_of<U: Cell>(&self, user: &str) -> std::io::Result<crate::sync::Remote<U>> {
-        crate::sync::Remote::connect(&self.addr, &self.token, user).await
+    pub async fn client_of<U: Cell>(&self, user: &str) -> std::io::Result<aio_core::sync::Remote<U>> {
+        aio_core::sync::Remote::connect(&self.addr, &self.token, user).await
     }
 
     /// A browser page of this server (aio's `testPageFetch`): its requests
@@ -987,7 +928,7 @@ impl<T: Cell> TestServer<T> {
     /// encoding, the server decides who may make them (`#[client]`, roles,
     /// rules), and its refusals are the test's (`TestUi::failures`). Put it
     /// in the app's `HANDLE` with `Mount::before`.
-    pub async fn ui_source(&self, user: &str, latency: Duration) -> std::io::Result<crate::Source<T>> {
+    pub async fn ui_source(&self, user: &str, latency: Duration) -> std::io::Result<aio_core::Source<T>> {
         let addr = match latency.is_zero() {
             true => self.addr.clone(),
             false => {
@@ -996,12 +937,12 @@ impl<T: Cell> TestServer<T> {
                 addr
             }
         };
-        let r = crate::sync::Remote::connect(&addr, &self.token, user).await?;
+        let r = aio_core::sync::Remote::connect(&addr, &self.token, user).await?;
         let said = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
         let to = said.clone();
         r.on_refused(move |m, e| to.lock().unwrap_or_else(|e| e.into_inner()).push(format!("{m}: {e}")));
         WIRED.with_borrow_mut(|w| w.push(said));
-        Ok(crate::Source::Remote(r))
+        Ok(aio_core::Source::Remote(r))
     }
 
     /// `ws://127.0.0.1:<port>`, for a sync client.
@@ -1015,14 +956,14 @@ impl<T: Cell> TestServer<T> {
     }
 
     /// A real synced client of this server, as `user` (aio multi-client).
-    pub async fn client(&self, user: &str) -> std::io::Result<crate::sync::Remote<T>> {
-        crate::sync::Remote::connect(&self.addr, &self.token, user).await
+    pub async fn client(&self, user: &str) -> std::io::Result<aio_core::sync::Remote<T>> {
+        aio_core::sync::Remote::connect(&self.addr, &self.token, user).await
     }
 
     /// Wait until every client (of any one served cell) is online, has no
     /// call waiting and shows the server's state; after 5 s, panics naming
     /// the ones that lag.
-    pub async fn converged<U: Cell>(&self, clients: &[&crate::sync::Remote<U>]) {
+    pub async fn converged<U: Cell>(&self, clients: &[&aio_core::sync::Remote<U>]) {
         let end = Instant::now() + patience();
         let served = self.cell::<U>();
         loop {
@@ -1127,7 +1068,7 @@ impl Patches {
 /// a test can see that a field was left out of a delta, or that the whole
 /// state was sent again.
 #[cfg(server)]
-pub fn patches<T: Cell>(client: &crate::sync::Remote<T>) -> Patches {
+pub fn patches<T: Cell>(client: &aio_core::sync::Remote<T>) -> Patches {
     let p = Patches::default();
     let to = p.0.clone();
     client.on_patch(move |m| to.lock().unwrap_or_else(|e| e.into_inner()).push(m.clone()));
@@ -1138,7 +1079,11 @@ pub fn patches<T: Cell>(client: &crate::sync::Remote<T>) -> Patches {
 /// nobody can reason about from outside. Each predicted at once and sent;
 /// the answers, in client order. Wait with [`TestServer::converged`].
 #[cfg(server)]
-pub fn call_all<T: Cell>(clients: &[&crate::sync::Remote<T>], method: &str, args: Value) -> Vec<crate::Result<Value>> {
+pub fn call_all<T: Cell>(
+    clients: &[&aio_core::sync::Remote<T>],
+    method: &str,
+    args: Value,
+) -> Vec<aio_core::Result<Value>> {
     clients.iter().map(|c| Door::call(*c, method, args.clone())).collect()
 }
 
@@ -1148,8 +1093,8 @@ pub fn call_all<T: Cell>(clients: &[&crate::sync::Remote<T>], method: &str, args
 /// the last booted first.
 #[cfg(server)]
 pub struct TestApps {
-    apps: Vec<(String, Box<dyn std::any::Any + Send>, crate::paths::AppDirs)>,
-    world: crate::paths::Sandbox,
+    apps: Vec<(String, Box<dyn std::any::Any + Send>, aio_core::paths::AppDirs)>,
+    world: aio_core::paths::Sandbox,
 }
 
 #[cfg(server)]
@@ -1162,7 +1107,7 @@ impl Default for TestApps {
 #[cfg(server)]
 impl TestApps {
     pub fn new() -> Self {
-        Self { apps: vec![], world: crate::paths::sandbox().expect("a test sandbox") }
+        Self { apps: vec![], world: aio_core::paths::sandbox().expect("a test sandbox") }
     }
 
     /// Boot app `name`: cell `T` opened from its own store and served
@@ -1171,9 +1116,9 @@ impl TestApps {
         if self.apps.iter().any(|(n, ..)| n == name) {
             return Err(std::io::Error::other(format!("TestApps: \"{name}\" is booted already")));
         }
-        let dirs = crate::paths::AppDirs::at(&self.world.root().join(name), name)?;
+        let dirs = aio_core::paths::AppDirs::at(&self.world.root().join(name), name)?;
         let h = Handle::<T>::open(&dirs.store).map_err(|e| std::io::Error::other(e.to_string()))?;
-        let server = TestServer::start(h, crate::http::Http::default()).await?;
+        let server = TestServer::start(h, aio_core::http::Http::default()).await?;
         self.apps.push((name.into(), Box::new(server), dirs));
         Ok(self.get(name))
     }
@@ -1188,18 +1133,18 @@ impl TestApps {
 
     /// App `name`'s dirs: its `logs`, `data`, `store`.
     #[track_caller]
-    pub fn dirs(&self, name: &str) -> &crate::paths::AppDirs {
+    pub fn dirs(&self, name: &str) -> &aio_core::paths::AppDirs {
         &self.app(name).2
     }
 
     /// A client of app `name`, as `user`, as another app's client is.
-    pub async fn connect<T: Cell>(&self, name: &str, user: &str) -> std::io::Result<crate::sync::Remote<T>> {
+    pub async fn connect<T: Cell>(&self, name: &str, user: &str) -> std::io::Result<aio_core::sync::Remote<T>> {
         self.get::<T>(name).client(user).await
     }
 
     #[track_caller]
     #[allow(clippy::type_complexity)]
-    fn app(&self, name: &str) -> &(String, Box<dyn std::any::Any + Send>, crate::paths::AppDirs) {
+    fn app(&self, name: &str) -> &(String, Box<dyn std::any::Any + Send>, aio_core::paths::AppDirs) {
         self.apps.iter().find(|(n, ..)| n == name).unwrap_or_else(|| {
             let booted: Vec<&str> = self.apps.iter().map(|(n, ..)| n.as_str()).collect();
             panic!("TestApps: no app \"{name}\"; booted: {}", booted.join(", "))
@@ -1351,8 +1296,8 @@ impl<T: Cell> Drop for TestServer<T> {
 /// assert!(io.stderr().ends_with("2/2 100%\n"));
 /// ```
 pub struct TestIo {
-    pub prompt: crate::cli::Prompt<std::io::Cursor<Vec<u8>>, Captured>,
-    pub style: crate::cli::Style,
+    pub prompt: aio_core::cli::Prompt<std::io::Cursor<Vec<u8>>, Captured>,
+    pub style: aio_core::cli::Style,
     err: Captured,
 }
 
@@ -1382,8 +1327,8 @@ impl TestIo {
     /// A terminal without colour, `input` its stdin.
     pub fn new(input: &str) -> Self {
         let prompt =
-            crate::cli::Prompt { input: std::io::Cursor::new(input.into()), out: Captured::default(), tty: true };
-        Self { prompt, style: crate::cli::Style { color: false }, err: Captured::default() }
+            aio_core::cli::Prompt { input: std::io::Cursor::new(input.into()), out: Captured::default(), tty: true };
+        Self { prompt, style: aio_core::cli::Style { color: false }, err: Captured::default() }
     }
 
     /// Stdin a terminal or not (a pipe: the prompts refuse).
@@ -1398,7 +1343,7 @@ impl TestIo {
         self
     }
 
-    /// Stderr, for [`crate::cli::Progress::to`] and [`crate::cli::Spinner::to`].
+    /// Stderr, for [`aio_core::cli::Progress::to`] and [`aio_core::cli::Spinner::to`].
     pub fn err(&self) -> Box<dyn std::io::Write + Send> {
         Box::new(self.err.clone())
     }
@@ -1418,19 +1363,10 @@ impl TestIo {
     /// `args`'s `--help` or refusal and `fail` end the run with their code
     /// instead of the process, what they print kept in `stdout`/`stderr`.
     pub fn run(&mut self, argv: &[&str], main: impl FnOnce(&mut Self)) -> i32 {
-        use crate::cli::{Exit, HELD, Held};
         let argv = argv.iter().map(|a| a.to_string()).collect();
-        let held = Held { argv, out: Box::new(self.prompt.out.clone()), err: Box::new(self.err.clone()) };
-        HELD.set(Some(held));
-        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| main(self)));
-        HELD.set(None);
-        match ran {
-            Ok(()) => 0,
-            Err(p) => match p.downcast::<Exit>() {
-                Ok(e) => e.0,
-                Err(p) => std::panic::resume_unwind(p),
-            },
-        }
+        let out = Box::new(self.prompt.out.clone());
+        let err = Box::new(self.err.clone());
+        aio_core::__testing::held_cli_run(argv, out, err, || main(self))
     }
 }
 
@@ -1537,7 +1473,7 @@ fn arbitrary(ty: &str, rng: &mut Rng) -> Value {
         ("char", None) => pick(&[json!("a"), json!("é"), json!(" ")]),
         ("Uuid", None) => {
             let (a, b) = (rng.number(), rng.number());
-            json!(uuid::Uuid::from_u64_pair(a, b).to_string())
+            json!(aio_core::Uuid::from_u64_pair(a, b).to_string())
         }
         _ => Value::Null,
     }
@@ -1569,7 +1505,7 @@ impl Rng {
 impl Drop for TestCells {
     fn drop(&mut self) {
         let mut failed = self.failures();
-        failed.extend(crate::perf::watched(true));
+        failed.extend(aio_core::__testing::perf_watched(true));
         if std::thread::panicking() {
             return leaks::leave(vec![]);
         }
@@ -1582,14 +1518,6 @@ impl Drop for TestCells {
             panic!("failed and never looked at (take them with `failures`): {}", failed.join("; "));
         }
     }
-}
-
-// A view's refusals (`act!`, `call!`) seen on this thread while a
-// `TestUi` lives on it: one nobody took fails the test.
-thread_local!(static UNSEEN: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) });
-
-pub(crate) fn unseen(what: String) {
-    UNSEEN.with_borrow_mut(|u| u.as_mut().map(|u| u.push(what)));
 }
 
 #[cfg(any(feature = "kit", server))]
@@ -1615,8 +1543,8 @@ const TRACES: usize = 20;
 /// (`seeded`), for a `client!` app's `HANDLE`: seeded before the first
 /// render with `Mount::before(|| *HANDLE.write() = seeded_source(json!({…})))`.
 #[track_caller]
-pub fn seeded_source<T: Cell>(seed: Value) -> crate::Source<T> {
-    crate::Source::Local(Handle::new(Store::with(seeded(seed))))
+pub fn seeded_source<T: Cell>(seed: Value) -> aio_core::Source<T> {
+    aio_core::Source::Local(Handle::new(Store::with(seeded(seed))))
 }
 
 /// The keys of a US keyboard besides letters, digits and F1–F24, as the
@@ -1835,10 +1763,10 @@ mod tests {
     #[cfg(server)]
     #[test]
     fn a_fetch_of_a_route_that_never_ends_times_out() {
-        use crate::http::{Http, Reply, Route};
-        #[crate::cell]
+        use aio_core::http::{Http, Reply, Route};
+        #[aio_core::cell]
         struct Idle {}
-        #[crate::methods]
+        #[aio_core::methods]
         impl Idle {}
         patience_for_this_test(Duration::from_millis(300));
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
@@ -1857,11 +1785,11 @@ mod tests {
     #[cfg(server)]
     #[test]
     fn a_dropped_server_leaves_no_relay_or_line_running() {
-        #[crate::cell(shared)]
+        #[aio_core::cell(shared)]
         struct Tick {
             n: u32,
         }
-        #[crate::methods]
+        #[aio_core::methods]
         impl Tick {
             #[client]
             pub fn add(&mut self) {
@@ -1944,7 +1872,7 @@ mod tests {
                 .all(|v| v.as_array().is_some_and(|a| a.iter().all(|n| n.as_u64().is_some_and(|n| n < 256))))
         );
         assert!(of("(u8, bool)").iter().all(|v| v[0].is_u64() && v[1].is_boolean()));
-        assert!(of("aio::Uuid").iter().all(|v| v.as_str().is_some_and(|s| s.parse::<uuid::Uuid>().is_ok())));
+        assert!(of("aio::Uuid").iter().all(|v| v.as_str().is_some_and(|s| s.parse::<aio_core::Uuid>().is_ok())));
         assert!(of("Order").iter().all(Value::is_null), "a type it doesn't know: null");
         assert_eq!(arbitrary("u32", &mut Rng(9)), arbitrary("u32", &mut Rng(9)), "the same seed, the same value");
     }
@@ -2048,7 +1976,7 @@ mod tests {
 
     #[test]
     fn a_run_is_captured_to_its_exit() {
-        use crate::cli::{Flag, Spec, args, fail};
+        use aio_core::cli::{Flag, Spec, args, fail};
         let spec = || Spec::new("hi").about("Says hi.").flag(Flag::switch("loud"));
         let main = |io: &mut TestIo| {
             let a = args(&spec());
@@ -2064,14 +1992,14 @@ mod tests {
         assert_eq!(io.run(&[], main), 3);
         assert!(io.stderr().contains("too quiet"), "{}", io.stderr());
         let mut io = TestIo::new("");
-        assert_eq!(io.run(&["--help"], main), crate::cli::OK);
+        assert_eq!(io.run(&["--help"], main), aio_core::cli::OK);
         assert!(io.stdout().contains("Says hi."), "{}", io.stdout());
         let mut io = TestIo::new("");
-        assert_eq!(io.run(&["--nope"], main), crate::cli::USAGE);
+        assert_eq!(io.run(&["--nope"], main), aio_core::cli::USAGE);
         assert!(!io.stderr().is_empty());
         let other =
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| TestIo::new("").run(&[], |_| panic!("own"))));
         assert_eq!(other.unwrap_err().downcast_ref::<&str>(), Some(&"own"), "another panic goes on");
-        assert!(crate::cli::HELD.with_borrow(Option::is_none), "the hold ends with the run");
+        assert!(aio_core::__testing::cli_held_empty(), "the hold ends with the run");
     }
 }

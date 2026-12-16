@@ -6,6 +6,10 @@ pub use aio_core::*;
 pub use aio_kit::kit;
 #[cfg(feature = "kit")]
 pub use aio_kit::{field, lazy};
+#[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
+pub mod testing {
+    pub use aio_testing::*;
+}
 
 #[cfg(doctest)]
 mod guide;

@@ -62,6 +62,59 @@ aio::__kit_redux::jump: fn jump<T: crate::Cell>(s: &crate::Source<T>, seq: Optio
 aio::__kit_redux::redux_devtools: fn redux_devtools(on: bool)
 aio::__kit_redux::register: fn register(b: Bridged)
 aio::__kit_redux::steps: fn steps<T: crate::Cell>(s: &crate::Source<T>) -> Steps
+aio::__testing::AskedFor::Abort(String)
+aio::__testing::AskedFor::Effect(HeldEffect)
+aio::__testing::AskedFor::Schedule(crate::Plan)
+aio::__testing::AskedFor::Tell(crate::tell::Tell)
+aio::__testing::AskedFor::is_abort: fn is_abort(&self) -> bool
+aio::__testing::AskedFor::is_effect: fn is_effect(&self) -> bool
+aio::__testing::AskedFor::is_schedule: fn is_schedule(&self) -> bool
+aio::__testing::AskedFor::is_tell: fn is_tell(&self) -> bool
+aio::__testing::BesideList(_)
+aio::__testing::BesideList::cell: fn cell<U: Cell>(&self) -> Option<Handle<U>>
+aio::__testing::BesideList::ids: fn ids(&self) -> Vec<&'static str>
+aio::__testing::BesideList::of: fn of(http: &crate::http::Http) -> Self
+aio::__testing::Dir(_)
+aio::__testing::HeldEffect.cell: &'static str
+aio::__testing::HeldEffect.key: String
+aio::__testing::HeldEffect.mode: crate::Mode
+aio::__testing::HeldEffect.timeout: Option<std::time::Duration>
+aio::__testing::ask_by: fn ask_by<T: Cell>(h: &crate::Handle<T>, who: &crate::Caller, method: &str, args: serde_json::Value) -> crate::Result<crate::Answer>
+aio::__testing::call_by: fn call_by<T: Cell>(h: &crate::Handle<T>, who: &crate::Caller, method: &str, args: serde_json::Value) -> crate::Result<serde_json::Value>
+aio::__testing::cell_shape: fn cell_shape<T: Cell>() -> (String, serde_json::Value)
+aio::__testing::cli_held_empty: fn cli_held_empty() -> bool
+aio::__testing::contrast: fn contrast(all: &serde_json::Value) -> Vec<String>
+aio::__testing::drop_held: fn drop_held<T: Cell>(h: &crate::Handle<T>)
+aio::__testing::electron_pinned: fn electron_pinned() -> std::path::PathBuf
+aio::__testing::fire_due: fn fire_due<T: Cell>(h: &crate::Handle<T>, now: i64)
+aio::__testing::from_saved: fn from_saved<T: Cell>(text: &str, v: u32) -> std::result::Result<crate::Store<T>, crate::Error>
+aio::__testing::held: fn held<T: Cell>(h: &crate::Handle<T>) -> Vec<String>
+aio::__testing::held_cli_run: fn held_cli_run(argv: Vec<String>, out: Box<dyn std::io::Write>, err: Box<dyn std::io::Write>, f: impl FnOnce()) -> i32
+aio::__testing::held_effects: fn held_effects<T: Cell>(h: &crate::Handle<T>) -> Vec<(String, crate::Mode, Option<std::time::Duration>)>
+aio::__testing::hold: fn hold<T: Cell>(h: &crate::Handle<T>)
+aio::__testing::hold_for_tests: fn hold_for_tests(hosts: &[String])
+aio::__testing::install_hw_test_world: fn install_hw_test_world()
+aio::__testing::join: fn join<T: Cell>(h: &crate::Handle<T>, dir: &Dir)
+aio::__testing::last_held: fn last_held<T: Cell>(h: &crate::Handle<T>) -> (u64, Vec<AskedFor>)
+aio::__testing::live: fn live<T: Cell>(h: &crate::Handle<T>, on: bool) -> crate::Result
+aio::__testing::name: fn name<T>() -> &'static str
+aio::__testing::now_ms: fn now_ms() -> i64
+aio::__testing::perf_watch: fn perf_watch(label: String, budget: std::time::Duration)
+aio::__testing::perf_watched: fn perf_watched(stop: bool) -> Vec<String>
+aio::__testing::quarantine: fn quarantine(on: bool)
+aio::__testing::reset: fn reset<T: Cell>(h: &crate::Handle<T>, st: serde_json::Value) -> crate::Result
+aio::__testing::running: fn running<T: Cell>(h: &crate::Handle<T>) -> Vec<String>
+aio::__testing::saved_begin: fn saved_begin(path: Option<std::path::PathBuf>)
+aio::__testing::saved_shutdown: async fn saved_shutdown(budget: std::time::Duration) -> Vec<String>
+aio::__testing::saved_source: fn saved_source<T: Cell>() -> Option<crate::Source<T>>
+aio::__testing::start_held: fn start_held<T: Cell>(h: &crate::Handle<T>) -> usize
+aio::__testing::store_clock: fn store_clock<T: Cell>(store: &mut crate::Store<T>, clock: std::sync::Arc<std::sync::atomic::AtomicI64>)
+aio::__testing::take_failed: fn take_failed<T: Cell>(h: &crate::Handle<T>) -> Vec<String>
+aio::__testing::ui_telling: fn ui_telling() -> bool
+aio::__testing::unseen: fn unseen(what: String)
+aio::__testing::unseen_start: fn unseen_start()
+aio::__testing::unseen_take_all: fn unseen_take_all() -> Vec<String>
+aio::__testing::unseen_take_some: fn unseen_take_some() -> Vec<String>
 aio::allowed: fn allowed(method: &str, rule: &str, f: impl FnOnce() -> bool) -> Result
 aio::args: fn args<A: DeserializeOwned>(v: serde_json::Value) -> Result<A>
 aio::args_named: fn args_named<A: DeserializeOwned>(v: serde_json::Value, method: &str, names: &[&str]) -> Result<A>
@@ -954,11 +1007,13 @@ const aio::ui::DEV: bool
 const aio::ui::LIVE_SHEETS: bool
 const aio::ui::audit::TRIPWIRES: &str
 enum aio::Step<S, R>
+enum aio::__testing::AskedFor
 enum aio::kit::Hit
 enum aio::ui::chord::Hit
 enum aio::ui::window::Told
 impl Clone for Bridged
 impl Clone for Chord
+impl Clone for Dir
 impl Clone for Hit
 impl Clone for HostBack
 impl Clone for Meter
@@ -971,6 +1026,7 @@ impl Debug for Hit
 impl Debug for Meter
 impl Debug for Told
 impl Default for Chord
+impl Default for Dir
 impl Default for Meter
 impl Default for Nudge
 impl Drop for Reply
@@ -1084,6 +1140,7 @@ macro aio::shrunk!
 mod aio::__kit
 mod aio::__kit_js
 mod aio::__kit_redux
+mod aio::__testing
 mod aio::cost
 mod aio::gpu
 mod aio::kit::redux
@@ -1097,6 +1154,9 @@ struct aio::Confirming<'a, D>
 struct aio::Reply
 struct aio::__kit_js::JsCell
 struct aio::__kit_redux::Bridged
+struct aio::__testing::BesideList
+struct aio::__testing::Dir
+struct aio::__testing::HeldEffect
 struct aio::cost::Meter
 struct aio::feedback::FeedbackTyped<P>
 struct aio::kit::AlertPropsBuilder

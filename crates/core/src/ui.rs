@@ -1125,7 +1125,7 @@ pub(crate) fn telling() -> bool {
 #[cfg(feature = "kit")]
 pub fn test_source<T: crate::Cell>() -> Option<crate::Source<T>> {
     #[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
-    return crate::testing::saved_source::<T>();
+    return crate::__testing::saved_source::<T>();
     #[cfg(not(all(feature = "testing", not(target_arch = "wasm32"))))]
     None
 }

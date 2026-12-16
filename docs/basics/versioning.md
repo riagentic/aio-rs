@@ -6,7 +6,7 @@ each promises and how each is made.
 
 ## aio-rs's version
 
-aio-rs is `0.x`. The crates (`aio-rs`, `aio-rs-core`, `aio-rs-kit`, `aio-rs-shell`, `aio-rs-macros`,
+aio-rs is `0.x`. The crates (`aio-rs`, `aio-rs-core`, `aio-rs-kit`, `aio-rs-testing`, `aio-rs-shell`, `aio-rs-macros`,
 `aio-rs-config`, `aio-rs-config-macro`, `aio-rs-air`, `aio-rs-air-macro`, `aio-rs-air-rsx`,
 `aio-rs-hotpatch`, `aio-rs-i18n`, `aio-rs-cpace`, `aio-rs-schema`, `aio-rs-json`, `aio-rs-hw`, `aio-rs-auth`, `aio-rs-net`, `aio-rs-secrets`, `aio-rs-cli`) share one version,
 the workspace's, and are released together; `ax version` and

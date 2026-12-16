@@ -19,6 +19,7 @@ dependencies = [
  "aio-rs-core",
  "aio-rs-kit",
  "aio-rs-net",
+ "aio-rs-testing",
  "axum",
  "base64 0.23.1",
  "bytes",
@@ -332,6 +333,22 @@ dependencies = [
  "windows-sys 0.61.2",
  "zip",
  "zstd",
+]
+
+[[package]]
+name = "aio-rs-testing"
+version = "0.7.2"
+dependencies = [
+ "aio-rs-air",
+ "aio-rs-core",
+ "aio-rs-hw",
+ "base64 0.23.1",
+ "futures-util",
+ "libc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]

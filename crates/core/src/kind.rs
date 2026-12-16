@@ -253,7 +253,7 @@ impl<T: Cell> KindOf for T {
         async_mode: T::async_mode,
         redacts: T::redacts,
         #[cfg(feature = "testing")]
-        name: crate::testing::name::<T>,
+        name: crate::__testing::name::<T>,
         type_name: std::any::type_name::<T>,
     };
 }

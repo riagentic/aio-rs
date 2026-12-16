@@ -7,10 +7,10 @@
 // mouse, typed into with the keyboard; what the page does then (focus,
 // submit, scroll, observers) is the browser's own.
 use super::electron::{Answered, Asked, Page};
-use super::{PATIENCE, TRACES, UNSEEN, dump, failing_on_purpose, patience, wire_refusals};
-pub use crate::ui::prelude::{Key, Modifiers, MouseButton};
-use crate::ui::{Component, View};
-use crate::{Cell, Door};
+use super::{PATIENCE, TRACES, dump, failing_on_purpose, patience, wire_refusals};
+pub use aio_core::ui::prelude::{Key, Modifiers, MouseButton};
+use aio_core::ui::{Component, View};
+use aio_core::{Cell, Door};
 use base64::Engine;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
@@ -117,7 +117,7 @@ impl Mount {
     /// `testUI`): the page's requests elsewhere are cancelled and fail the
     /// test (take them with `failures`), and aio's own outbound requests in
     /// this test binary are held to this machine and the hosts its mounts
-    /// allowed ([`crate::capabilities`]).
+    /// allowed ([`aio_core::capabilities`]).
     pub fn network(mut self, hosts: &[&str]) -> Self {
         self.network.extend(hosts.iter().map(|h| h.to_string()));
         self
@@ -156,18 +156,18 @@ impl Mount {
     /// that carries the page's frames to it and its edits back.
     #[track_caller]
     fn mount(mut self, app: std::rc::Rc<dyn Fn() -> View>) -> TestUi {
-        let sandbox = crate::paths::sandbox().expect("a test sandbox");
+        let sandbox = aio_core::paths::sandbox().expect("a test sandbox");
         super::leaks::enter();
         if let Some(p) = self.saved.as_mut().filter(|p| p.as_os_str().is_empty()) {
-            let dir = sandbox.root().join(format!("ui-{}", crate::uuid_v4().simple()));
+            let dir = sandbox.root().join(format!("ui-{}", aio_core::uuid_v4().simple()));
             std::fs::create_dir_all(&dir).expect("the test's store folder");
             *p = dir.join("state.db");
         }
-        SAVED.set(self.saved.clone().map(|p| (p, vec![])));
-        UNSEEN.with_borrow_mut(|u| _ = u.get_or_insert_default());
+        aio_core::__testing::saved_begin(self.saved.clone());
+        aio_core::__testing::unseen_start();
         MOUNTED.set(MOUNTED.get() + 1);
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("runtime");
-        crate::capabilities::hold_for_tests(&self.network);
+        aio_core::__testing::hold_for_tests(&self.network);
         let page = self.page();
         let (to_view, from_page) = tokio::sync::mpsc::unbounded_channel();
         let (to_page, from_view) = tokio::sync::mpsc::unbounded_channel();
@@ -297,7 +297,7 @@ async fn pump(
 /// act, and hit the screen from before it.
 fn quiet() {
     let end = Instant::now() + PATIENCE;
-    while crate::handle::TELLING.load(std::sync::atomic::Ordering::SeqCst) > 0 && Instant::now() < end {
+    while aio_core::__testing::ui_telling() && Instant::now() < end {
         std::thread::yield_now();
     }
 }
@@ -483,7 +483,7 @@ pub struct TestUi {
     held: u8,
     /// How to start it again ([`restart`](TestUi::restart)): its cells saved.
     again: Option<Again>,
-    _sandbox: crate::paths::Sandbox,
+    _sandbox: aio_core::paths::Sandbox,
 }
 
 /// A mount to make again: its settings, its store, its app.
@@ -497,26 +497,6 @@ thread_local! {
     static PUMPS: std::sync::Arc<std::sync::Mutex<Vec<std::sync::Weak<tokio::sync::Notify>>>> = Default::default();
     /// How many `TestUi`s this thread has mounted now.
     static MOUNTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    /// The store of the `TestUi` mounted [`Mount::saved`] on this thread,
-    /// and the cells its app opened there.
-    static SAVED: std::cell::RefCell<Option<(std::path::PathBuf, Vec<crate::handle::Raw>)>> =
-        const { std::cell::RefCell::new(None) };
-}
-
-/// Cell `T` on the saved store of the `TestUi` on this thread, its
-/// schedules running; none mounted so: `None` (memory).
-pub(crate) fn saved_source<T: Cell>() -> Option<crate::Source<T>> {
-    SAVED.with_borrow_mut(|s| {
-        let (path, open) = s.as_mut()?;
-        let h =
-            crate::Handle::<T>::open(&*path).unwrap_or_else(|e| panic!("[TestUi] its store {}: {e}", path.display()));
-        drop({
-            let _in = crate::rt().enter();
-            h.start()
-        });
-        open.push(h.raw.clone());
-        Some(crate::Source::Local(h))
-    })
 }
 
 impl Drop for TestUi {
@@ -531,8 +511,8 @@ impl Drop for TestUi {
         // another takes what there is so far.
         MOUNTED.set(MOUNTED.get().saturating_sub(1));
         let mine = match MOUNTED.get() {
-            0 => UNSEEN.take().unwrap_or_default(),
-            _ => UNSEEN.with_borrow_mut(|u| u.as_mut().map(std::mem::take).unwrap_or_default()),
+            0 => aio_core::__testing::unseen_take_all(),
+            _ => aio_core::__testing::unseen_take_some(),
         };
         let unseen = [mine, wire_refusals(), self.offline(), self.thrown()].concat();
         super::leaks::leave(super::leaks::tasks(&self.rt, 0).into_iter().collect());
@@ -701,17 +681,11 @@ impl TestUi {
         // One test still: what it left is told at its end, not here.
         super::leaks::enter();
         // The world (its store) outlives the app between the two.
-        let world = crate::paths::sandbox().expect("a test sandbox");
-        let open = SAVED.take().map(|(_, open)| open).unwrap_or_default();
+        let world = aio_core::paths::sandbox().expect("a test sandbox");
         drop(self);
         let budget = patience();
-        let cut: Vec<String> = crate::rt()
-            .block_on(futures_util::future::join_all(open.iter().map(|h| h.shutdown(budget))))
-            .into_iter()
-            .flat_map(|d| d.aborted)
-            .collect();
+        let cut: Vec<String> = aio_core::rt().block_on(aio_core::__testing::saved_shutdown(budget));
         assert!(cut.is_empty(), "restart: the quit cut work short: {}", cut.join("; "));
-        drop(open);
         let ui = mount.mount(app);
         drop(world);
         super::leaks::leave(vec![]);
@@ -723,7 +697,7 @@ impl TestUi {
     /// (`page threw: …`), so the test's end doesn't fail on them.
     #[track_caller]
     pub fn failures(&mut self) -> Vec<String> {
-        let mine = UNSEEN.with_borrow_mut(|u| u.as_mut().map(std::mem::take).unwrap_or_default());
+        let mine = aio_core::__testing::unseen_take_some();
         [mine, wire_refusals(), self.offline(), self.thrown()].concat()
     }
 
@@ -810,8 +784,8 @@ impl TestUi {
         self.settle_now();
         // A commit made off the UI thread waits up to `ui::BACKGROUND` to be
         // shown: the screen catches up before the test goes on.
-        let end = Instant::now() + 2 * crate::ui::background();
-        while crate::ui::telling() && Instant::now() < end {
+        let end = Instant::now() + 2 * aio_core::ui::background();
+        while aio_core::__testing::ui_telling() && Instant::now() < end {
             self.pause(Duration::from_millis(5));
             self.settle_now();
         }
@@ -924,7 +898,7 @@ impl TestUi {
 
     /// Global `g`'s value, read in the app's root scope (`ui.read(&DIALOG)`).
     #[track_caller]
-    pub fn read<T: Clone + 'static>(&self, g: &'static crate::ui::Global<T>) -> T {
+    pub fn read<T: Clone + 'static>(&self, g: &'static aio_core::ui::Global<T>) -> T {
         self.in_root(|| g.get_untracked())
     }
 
@@ -1411,7 +1385,7 @@ impl TestUi {
     /// `data-aio-audit="off"` (no audit reads it).
     #[track_caller]
     pub fn contrast(&self) -> Vec<String> {
-        crate::ui::audit::contrast(&self.must("contrast", json!({})))
+        aio_core::__testing::contrast(&self.must("contrast", json!({})))
     }
 
     /// The page's HTML, without air's anchor comments: what the app mounted, then
@@ -1647,7 +1621,7 @@ impl TestUi {
         if spec.chars().count() < 2 || !spec.contains('+') {
             return (spec.into(), Modifiers::empty());
         }
-        let c = match crate::ui::chord::Chord::parse(spec) {
+        let c = match aio_core::ui::chord::Chord::parse(spec) {
             Ok(c) => c,
             Err(e) => panic!("{e}"),
         };
@@ -1908,6 +1882,4 @@ mod tests {
         assert_eq!(bits(Modifiers::CONTROL | Modifiers::SHIFT), 10);
         assert_eq!(bits(Modifiers::ALT | Modifiers::META), 5);
     }
-
-
 }

@@ -5,5 +5,5 @@ set -eu
 cd "$(dirname "$0")/.."
 electron=$(sed -n '/^macro_rules! electron_version/{n;n;p;q;}' crates/core/src/paths.rs | tr -dc '0-9.')
 bindgen=$(sed -n 's/^pub const WASM_BINDGEN: &str = "\(.*\)";$/\1/p' crates/aio-cli/src/setup.rs)
-shell=$(sed -n 's/^pub const HEADLESS_SHELL: &str = "\(.*\)";$/\1/p' crates/core/src/testing/browser.rs)
+shell=$(sed -n 's/^pub const HEADLESS_SHELL: &str = "\(.*\)";$/\1/p' crates/testing/src/browser.rs)
 echo "electron-$electron-wasm-bindgen-$bindgen-shell-$shell"

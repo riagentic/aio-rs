@@ -41,7 +41,7 @@ impl TestBrowser {
         let file = |p: &Path| p.is_file();
         let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
         // A test's sandbox hides the person's tools: the real home's is looked for too.
-        let own: Vec<PathBuf> = [crate::paths::tool_home(), crate::paths::real_tool_home()]
+        let own: Vec<PathBuf> = [aio_core::paths::tool_home(), aio_core::paths::real_tool_home()]
             .iter()
             .filter_map(|h| headless_shell_at(h, os, arch))
             .collect();
@@ -52,8 +52,8 @@ impl TestBrowser {
     pub fn launch(bin: &str, args: &[&str]) -> Result<Self, String> {
         // Chromium binds its singleton socket in `TMPDIR`: the profile, in a
         // short temp dir, so a long `TMPDIR` can't fail it and it goes too.
-        let id = crate::uuid_v4().simple().to_string();
-        let profile = crate::paths::short_temp().join(format!("aio-test-browser-{}", &id[..12]));
+        let id = aio_core::uuid_v4().simple().to_string();
+        let profile = aio_core::paths::short_temp().join(format!("aio-test-browser-{}", &id[..12]));
         std::fs::create_dir_all(&profile).map_err(|e| format!("{}: {e}", profile.display()))?;
         let mut cmd = std::process::Command::new(bin);
         cmd.args(flags(&profile, std::env::consts::OS)).args(args);

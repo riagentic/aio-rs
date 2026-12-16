@@ -5,8 +5,8 @@
 //! timing, and a failure names the seed and the script. Nothing is faked:
 //! the copies, the wire and the server are the app's own.
 use super::{RandomCall, Rng, TestServer, dump};
-use crate::sync::Remote;
-use crate::{Cell, Door, Handle};
+use aio_core::sync::Remote;
+use aio_core::{Cell, Door, Handle};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::watch;
@@ -88,7 +88,7 @@ impl<T: Cell> Sim<T> {
     /// Serve `h` and link `clients` copies to it (as `c0`, `c1`…), each
     /// over its own line. Needs a multi-threaded tokio runtime.
     pub async fn start(h: Handle<T>, clients: usize, seed: u64) -> std::io::Result<Self> {
-        let server = TestServer::start(h, crate::http::Http::default()).await?;
+        let server = TestServer::start(h, aio_core::http::Http::default()).await?;
         let (mut lines, mut copies) = (vec![], vec![]);
         for i in 0..clients {
             let l = line(server.addr.clone(), seed.rotate_left(17) ^ i as u64).await?;

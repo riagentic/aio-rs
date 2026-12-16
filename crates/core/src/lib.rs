@@ -78,7 +78,8 @@ native! {
     #[cfg(feature = "tls")]
     pub mod tls;
     #[cfg(feature = "testing")]
-    pub mod testing;
+    #[doc(hidden)]
+    pub mod __testing;
     pub mod update;
     pub mod video;
     pub mod vitals;
@@ -1215,7 +1216,7 @@ pub fn refused(method: &str, e: &Rejected) {
     #[cfg(not(all(target_arch = "wasm32", feature = "web")))]
     eprintln!("WARN  [aio] {method} refused: {e}");
     #[cfg(all(feature = "testing", not(target_arch = "wasm32")))]
-    testing::unseen(format!("{method}: {e}"));
+    __testing::unseen(format!("{method}: {e}"));
 }
 
 /// The process's background engine: schedules, sync serving and synced

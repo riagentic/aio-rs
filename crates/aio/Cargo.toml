@@ -23,22 +23,22 @@ default = []
 unstable = ["aio-core/unstable"]
 outbound = ["aio-core/outbound"]
 peer = ["aio-core/peer"]
-server = ["aio-core/server", "aio-kit?/server"]
+server = ["aio-core/server", "aio-kit?/server", "aio-testing?/server"]
 tls = ["aio-core/tls", "server"]
 oidc = ["aio-core/oidc", "server"]
 br = ["aio-core/br", "server"]
 net = ["aio-core/net", "tls", "oidc"]
-kit = ["aio-core/kit", "dep:aio-kit"]
+kit = ["aio-core/kit", "dep:aio-kit", "aio-testing?/kit"]
 air = ["aio-core/air", "kit"]
 draw = ["aio-core/draw", "kit", "aio-kit/draw"]
 web = ["aio-core/web", "aio-kit?/web"]
 compat = ["aio-core/compat"]
 dev = ["aio-core/dev", "aio-kit?/dev"]
 secrets = ["aio-core/secrets"]
-usb = ["aio-core/usb"]
+usb = ["aio-core/usb", "aio-testing?/usb"]
 imbl = ["aio-core/imbl"]
 updates = ["aio-core/updates"]
-testing = ["aio-core/testing"]
+testing = ["aio-core/testing", "dep:aio-testing"]
 video = ["aio-core/video", "testing"]
 
 [dev-dependencies]
@@ -173,6 +173,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "net", "signal", "proces
 ring = "0.17"
 aio-auth = { workspace = true }
 aio-net = { workspace = true }
+aio-testing = { workspace = true, optional = true }
 # aio's HTTPS (`aio::fetch`, `aio::auth::oidc`, peers): blocking, rustls, the
 # public roots. Native only: a page fetches through the browser, so
 # `outbound` in an app's one feature set adds nothing to its web build.

@@ -127,7 +127,7 @@ impl Turn {
                 // A name left by one that is gone: an older aio-rs's test holds it, which says none.
                 let there = |b: &String| {
                     let pid = b.rsplit_once("(pid ").and_then(|(_, p)| p.trim_end_matches(')').parse().ok());
-                    pid.is_some_and(|p| crate::lifecycle::started(p).is_some())
+                    pid.is_some_and(|p| aio_core::lifecycle::started(p).is_some())
                 };
                 let by = (0..allowed).map(|i| std::fs::read_to_string(dir.join(i.to_string())).unwrap_or_default());
                 let by = by.map(|b| if there(&b) { b } else { "other tests".into() }).collect();
@@ -259,9 +259,9 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 fn runtime() -> PathBuf {
     let dir = match std::env::var_os("AIORT_RUNTIME") {
         Some(p) if !p.is_empty() => PathBuf::from(p),
-        _ => crate::paths::electron_pinned(),
+        _ => aio_core::__testing::electron_pinned(),
     };
-    crate::paths::electron_exe_for(std::env::consts::OS, &dir)
+    aio_core::paths::electron_exe_for(std::env::consts::OS, &dir)
 }
 
 /// The flags the browser starts with (pure): no sandbox (it shows only
@@ -324,11 +324,11 @@ fn living(one: &mut Option<Started>, start: impl FnOnce() -> Started) -> Started
 fn page() -> String {
     let page = format!(
         r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>test</title></head><body>{}</body></html>"#,
-        crate::page::body(&format!("{}\nwindow.__aioTest = {};", super::ui::BRIDGE, crate::ui::SURFACE_JS))
+        aio_core::page::body(&format!("{}\nwindow.__aioTest = {};", super::ui::BRIDGE, aio_core::ui::SURFACE_JS))
     );
     // Any image source: the test's own gate holds the page's requests
     // (`Mount::network`, `Mount::fetch`) and says each one it refuses.
-    crate::page::sealed(&page, "'self'", &crate::page::media(None))
+    aio_core::page::sealed(&page, "'self'", &aio_core::page::media(None))
 }
 
 /// The start of each browser's folder name; the test process's pid follows.
@@ -345,7 +345,7 @@ fn stale(name: &str, alive: &dyn Fn(u32) -> bool) -> bool {
 /// can't remove its own (its runtime still holds files in it as it exits).
 /// One that outlived its test (stuck: its closed stdin quits it) is ended.
 fn sweep(tmp: &std::path::Path) {
-    let alive = |pid| crate::lifecycle::started(pid).is_some();
+    let alive = |pid| aio_core::lifecycle::started(pid).is_some();
     for e in std::fs::read_dir(tmp).into_iter().flatten().flatten() {
         if e.file_name().to_str().is_some_and(|n| stale(n, &alive)) {
             end(&e.path());
@@ -359,7 +359,7 @@ const PID: &str = "pid";
 /// Say in folder `dir` that browser `pid` runs from it: its pid and when
 /// it started, so a number handed out again is never taken for it.
 fn record(dir: &std::path::Path, pid: u32) {
-    _ = std::fs::write(dir.join(PID), format!("{pid} {}", crate::lifecycle::started(pid).unwrap_or_default()));
+    _ = std::fs::write(dir.join(PID), format!("{pid} {}", aio_core::lifecycle::started(pid).unwrap_or_default()));
 }
 
 /// The browser running from folder `dir`: its pid; `None`: gone.
@@ -367,7 +367,7 @@ fn running(dir: &std::path::Path) -> Option<u32> {
     let said = std::fs::read_to_string(dir.join(PID)).ok()?;
     let (pid, at) = said.split_once(' ')?;
     let pid = pid.parse().ok()?;
-    crate::lifecycle::started(pid).filter(|s| s == at).map(|_| pid)
+    aio_core::lifecycle::started(pid).filter(|s| s == at).map(|_| pid)
 }
 
 /// End the browser running from folder `dir`, if one is, and take the folder away.
@@ -395,7 +395,7 @@ fn start(page: String) -> Result<Browser, String> {
         return Err(format!(
             "[TestUi] UI tests draw in the Electron {} runtime the app's window runs, and there is none at {}: \
              `ax setup` fetches it once (as the app's first run does), or set AIORT_RUNTIME to a runtime folder",
-            crate::paths::ELECTRON,
+            aio_core::paths::ELECTRON,
             exe.display()
         ));
     }
@@ -403,7 +403,7 @@ fn start(page: String) -> Result<Browser, String> {
         Ok(g) if g.trim() == "hardware" => "hardware",
         _ => "software",
     };
-    let args = flags(std::env::consts::OS, crate::gpu::switches(Some(gpu), crate::gpu::usable));
+    let args = flags(std::env::consts::OS, aio_core::gpu::switches(Some(gpu), aio_core::gpu::usable));
     if std::env::var("AIO_TEST_WARM").map_or(true, |v| v.trim() != "0") {
         match warm::connect(&warm::home(), &exe, &args, &page, warm::GREET) {
             Ok(b) => return Ok(b),
@@ -412,7 +412,7 @@ fn start(page: String) -> Result<Browser, String> {
     }
     let tmp = std::env::temp_dir();
     sweep(&tmp);
-    let dir = tmp.join(format!("{LEFT}{}-{}", std::process::id(), crate::uuid_v4().simple()));
+    let dir = tmp.join(format!("{LEFT}{}-{}", std::process::id(), aio_core::uuid_v4().simple()));
     let home = folder(&dir, &page)?;
     let mut cmd = std::process::Command::new(&exe);
     cmd.arg(&dir)
@@ -596,7 +596,7 @@ mod warm {
             vars.join(" "),
             include_str!("electron.js")
         );
-        crate::sha256::hex(&crate::sha256::Sha256::digest(text.as_bytes()))[..16].to_string()
+        aio_core::sha256::hex(&aio_core::sha256::Sha256::digest(text.as_bytes()))[..16].to_string()
     }
 
     /// The folder the warm browsers share.
@@ -617,7 +617,7 @@ mod warm {
         page: &str,
         greet: Duration,
     ) -> Result<Browser, String> {
-        crate::paths::private_dir(dir).map_err(|e| e.to_string())?;
+        aio_core::paths::private_dir(dir).map_err(|e| e.to_string())?;
         sweep(dir);
         let k = key(exe, args, page, &|k| std::env::var(k).ok());
         let at = addr(dir, &k)?;
@@ -655,7 +655,7 @@ mod warm {
             _ = std::fs::remove_file(&at);
         }
         // A folder of its own: one that still quits takes only its own away.
-        let folder = dir.join(format!("{k}-{}", crate::uuid_v4().simple()));
+        let folder = dir.join(format!("{k}-{}", aio_core::uuid_v4().simple()));
         let home = super::folder(&folder, page)?;
         let mut cmd = std::process::Command::new(exe);
         cmd.arg(&folder)
@@ -664,10 +664,10 @@ mod warm {
             .env("AIO_TEST_SERVE", &at)
             .env("AIO_TEST_IDLE", IDLE.to_string())
             .env_remove("ELECTRON_RUN_AS_NODE");
-        crate::testing::no_core_dumps(&mut cmd);
+        crate::no_core_dumps(&mut cmd);
         // Apart from the test: a Ctrl-C at its terminal is the test's, and
         // no pipe the test was given (cargo's) waits for the browser to quit.
-        let spawned = crate::process::spawn_detached(&mut cmd, None, None);
+        let spawned = aio_core::process::spawn_detached(&mut cmd, None, None);
         let mut child = spawned.map_err(|e| format!("{} did not start: {e}", exe.display()))?;
         record(&folder, child.id());
         super::super::leaks::ours(child.id());
@@ -731,13 +731,13 @@ mod warm {
     /// The pipe's name: global, so the user's SID (hashed) in it.
     #[cfg(windows)]
     fn addr(_: &Path, k: &str) -> Result<String, String> {
-        let me = crate::ipc::win::user_sid().map_err(|e| e.to_string())?;
-        let who = &crate::sha256::hex(&crate::sha256::Sha256::digest(me.as_bytes()))[..12];
+        let me = aio_core::ipc::win::user_sid().map_err(|e| e.to_string())?;
+        let who = &aio_core::sha256::hex(&aio_core::sha256::Sha256::digest(me.as_bytes()))[..12];
         Ok(format!(r"\\.\pipe\aio-test-browser-{who}-{k}"))
     }
 
     /// A connection to the pipe `at`, once it is known to be this user's
-    /// alone: its owner this user, its DACL [`crate::ipc::win::private_sddl`]
+    /// alone: its owner this user, its DACL [`aio_core::ipc::win::private_sddl`]
     /// (set on a pipe the browser just made). Overlapped, on a thread of
     /// its own: a read waiting never holds up a write.
     #[cfg(windows)]
@@ -790,7 +790,7 @@ mod warm {
 
     #[cfg(windows)]
     mod pipe {
-        use crate::ipc::win::{Private, dacl_text, owner_sid, private_text, sid_text, user_sid};
+        use aio_core::ipc::win::{Private, dacl_text, owner_sid, private_text, sid_text, user_sid};
         use std::ptr::null_mut;
         use windows_sys::Win32::Foundation::{HANDLE, LocalFree};
         use windows_sys::Win32::Security::Authorization::{GetSecurityInfo, SE_KERNEL_OBJECT, SetSecurityInfo};
@@ -1199,7 +1199,7 @@ mod tests {
     fn a_stuck_warm_browser_is_replaced_but_never_under_a_test_that_uses_it() {
         let dir = tempfile::tempdir().unwrap();
         let (exe, page) = (runtime(), page());
-        let args = flags(std::env::consts::OS, crate::gpu::switches(Some("software"), || false));
+        let args = flags(std::env::consts::OS, aio_core::gpu::switches(Some("software"), || false));
         let greet = Duration::from_millis(500);
         let connect = || warm::connect(dir.path(), &exe, &args, &page, greet);
         let folders = || warm::folders(dir.path(), &warm::key(&exe, &args, &page, &|k| std::env::var(k).ok()));
@@ -1297,7 +1297,7 @@ mod tests {
 
     #[test]
     fn linux_runs_with_no_display_and_none_in_a_sandbox() {
-        let soft = crate::gpu::switches(Some("software"), || false);
+        let soft = aio_core::gpu::switches(Some("software"), || false);
         let flags = |os| flags(os, soft);
         assert_eq!(flags("linux").last(), Some(&"--ozone-platform=headless"));
         assert!(!flags("macos").contains(&"--ozone-platform=headless"));

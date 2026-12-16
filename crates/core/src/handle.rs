@@ -214,7 +214,7 @@ struct Inner {
     /// Held, what its last commit asked for, stamped in commit order
     /// across cells (`TestCells::last_asked`).
     #[cfg(feature = "testing")]
-    last_held: Mutex<(u64, Vec<crate::testing::AskedFor>)>,
+    last_held: Mutex<(u64, Vec<crate::__testing::AskedFor>)>,
     /// A test's ledger: its schedules' and effects' failures, until it takes them.
     failed: Mutex<Vec<String>>,
     /// Disabled (`Cells::disable`): calls refused, schedules paused.
@@ -816,7 +816,7 @@ impl Raw {
                     Ok(e) => match lock(&self.inner.held).as_mut() {
                         #[cfg(feature = "testing")]
                         Some(held) => {
-                            note(crate::testing::AskedFor::effect((k.name)(), e.key.clone(), e.mode, e.timeout));
+                            note(crate::__testing::AskedFor::effect((k.name)(), e.key.clone(), e.mode, e.timeout));
                             held.push(*e)
                         }
                         #[cfg(not(feature = "testing"))]
@@ -827,19 +827,19 @@ impl Raw {
                         Ok(a) => {
                             self.abort(&a.0);
                             #[cfg(feature = "testing")]
-                            note(crate::testing::AskedFor::Abort(a.0));
+                            note(crate::__testing::AskedFor::Abort(a.0));
                         }
                         Err(e) => match e.downcast::<crate::tell::Tell>() {
                             Ok(t) => {
                                 #[cfg(feature = "testing")]
-                                note(crate::testing::AskedFor::Tell((*t).clone()));
+                                note(crate::__testing::AskedFor::Tell((*t).clone()));
                                 self.say(*t)
                             }
                             Err(e) => match e.downcast::<crate::answer::Answered>() {
                                 Ok(a) => answered.extend(self.answer(*a)),
                                 #[cfg(feature = "testing")]
                                 Err(e) if e.is::<crate::Plan>() => {
-                                    note(crate::testing::AskedFor::Schedule(*e.downcast().expect("a plan")))
+                                    note(crate::__testing::AskedFor::Schedule(*e.downcast().expect("a plan")))
                                 }
                                 Err(_) => eprintln!("WARN  [aio] {}: an effect for another cell was dropped", k.id),
                             },
@@ -1290,7 +1290,7 @@ impl Raw {
 
     #[cfg(feature = "testing")]
     /// What its last commit asked for while held, with the commit's stamp.
-    pub(crate) fn last_held(&self) -> (u64, Vec<crate::testing::AskedFor>) {
+    pub(crate) fn last_held(&self) -> (u64, Vec<crate::__testing::AskedFor>) {
         lock(&self.inner.last_held).clone()
     }
 

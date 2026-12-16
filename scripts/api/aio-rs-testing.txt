@@ -1,0 +1,319 @@
+aio_testing::Answered.body: Vec<u8>
+aio_testing::Answered.kind: String
+aio_testing::Answered.status: u16
+aio_testing::Answered::new: fn new(status: u16, kind: &str, body: impl Into<Vec<u8>>) -> Self
+aio_testing::Asked.body: String
+aio_testing::Asked.method: String
+aio_testing::Asked.url: String
+aio_testing::AskedFor::Abort(String)
+aio_testing::AskedFor::Effect(HeldEffect)
+aio_testing::AskedFor::Schedule(crate::Plan)
+aio_testing::AskedFor::Tell(crate::tell::Tell)
+aio_testing::AskedFor::is_abort: fn is_abort(&self) -> bool
+aio_testing::AskedFor::is_effect: fn is_effect(&self) -> bool
+aio_testing::AskedFor::is_schedule: fn is_schedule(&self) -> bool
+aio_testing::AskedFor::is_tell: fn is_tell(&self) -> bool
+aio_testing::Captured(_)
+aio_testing::Captured::text: fn text(&self) -> String
+aio_testing::Fetched.body: String
+aio_testing::Fetched.headers: Vec<(String, String)>
+aio_testing::Fetched.status: u16
+aio_testing::Fetched::header: fn header(&self, name: &str) -> Option<&str>
+aio_testing::HeldEffect.cell: &'static str
+aio_testing::HeldEffect.key: String
+aio_testing::HeldEffect.mode: crate::Mode
+aio_testing::HeldEffect.timeout: Option<std::time::Duration>
+aio_testing::Info.name: String
+aio_testing::Info.role: String
+aio_testing::Info.tag: String
+aio_testing::Mount::app: fn app(self, app: fn() -> View) -> TestUi
+aio_testing::Mount::before: fn before(self, f: impl FnOnce() + 'static) -> Self
+aio_testing::Mount::component: fn component<P: Clone + 'static, M: 'static>(self, c: impl Component<P, M>, props: P) -> TestUi
+aio_testing::Mount::dark: fn dark(self) -> Self
+aio_testing::Mount::fetch: fn fetch(self, host: &str, answer: impl Fn(&Asked) -> Answered + Send + Sync + 'static) -> Self
+aio_testing::Mount::network: fn network(self, hosts: &[&str]) -> Self
+aio_testing::Mount::no_scrollbars: fn no_scrollbars(self) -> Self
+aio_testing::Mount::saved: fn saved(self) -> Self
+aio_testing::Mount::size: fn size(self, width: u32, height: u32) -> Self
+aio_testing::MountedComponent.children: Vec<MountedComponent>
+aio_testing::MountedComponent.key: Option<String>
+aio_testing::MountedComponent.name: &'static str
+aio_testing::MountedComponent.renders: u32
+aio_testing::MountedComponent.updates: u32
+aio_testing::Patches(_)
+aio_testing::Patches::all: fn all(&self) -> Vec<Value>
+aio_testing::Patches::until: async fn until(&self, pred: impl Fn(&Value) -> bool) -> Value
+aio_testing::Pointer::at: fn at(self, x: f64, y: f64) -> Self
+aio_testing::Pointer::button: fn button(self, b: MouseButton) -> Self
+aio_testing::Pointer::click: fn click(&mut self) -> &mut Self
+aio_testing::Pointer::down: fn down(&mut self) -> &mut Self
+aio_testing::Pointer::move_to: fn move_to(&mut self, x: f64, y: f64) -> &mut Self
+aio_testing::Pointer::up: fn up(&mut self) -> &mut Self
+aio_testing::Pointer::wheel: fn wheel(&mut self, dx: f64, dy: f64) -> &mut Self
+aio_testing::Pointer::with: fn with(self, mods: Modifiers) -> Self
+aio_testing::Rng(u64)
+aio_testing::Rng::below: fn below(&mut self, n: u64) -> u64
+aio_testing::Rng::number: fn number(&mut self) -> u64
+aio_testing::SavedShape::cell: fn cell<T: Cell>(self) -> Self
+aio_testing::SavedShape::check: fn check(self)
+aio_testing::Sim.server: super::TestServer<T>
+aio_testing::Sim::clients: fn clients(&self) -> &[Remote<T>]
+aio_testing::Sim::run: async fn run(&mut self, steps: usize, calls: &[RandomCall<'_>], holds: impl Fn(&T) -> bool) -> Vec<String>
+aio_testing::Sim::start: async fn start(h: Handle<T>, clients: usize, seed: u64) -> std::io::Result<Self>
+aio_testing::Surface.children: Vec<Surface>
+aio_testing::Surface.component: String
+aio_testing::Surface.elements: Vec<SurfaceElement>
+aio_testing::Surface.key: Option<String>
+aio_testing::Surface.path: String
+aio_testing::Surface.text: String
+aio_testing::SurfaceElement.checked: Option<bool>
+aio_testing::SurfaceElement.disabled: bool
+aio_testing::SurfaceElement.handle: Option<String>
+aio_testing::SurfaceElement.label: String
+aio_testing::SurfaceElement.name: String
+aio_testing::SurfaceElement.role: String
+aio_testing::SurfaceElement.tag: String
+aio_testing::SurfaceElement.text: String
+aio_testing::SurfaceElement.value: Option<String>
+aio_testing::TestApps::boot: async fn boot<T: Cell>(&mut self, name: &str) -> std::io::Result<&TestServer<T>>
+aio_testing::TestApps::connect: async fn connect<T: Cell>(&self, name: &str, user: &str) -> std::io::Result<crate::sync::Remote<T>>
+aio_testing::TestApps::dirs: fn dirs(&self, name: &str) -> &crate::paths::AppDirs
+aio_testing::TestApps::get: fn get<T: Cell>(&self, app: &str) -> &TestServer<T>
+aio_testing::TestApps::new: fn new() -> Self
+aio_testing::TestBrowser::find: fn find() -> Result<String, String>
+aio_testing::TestBrowser::launch: fn launch(bin: &str, args: &[&str]) -> Result<Self, String>
+aio_testing::TestBrowser::open: fn open(url: &str) -> Result<Self, String>
+aio_testing::TestBrowser::port: fn port(&self) -> u16
+aio_testing::TestBrowser::profile: fn profile(&self) -> &Path
+aio_testing::TestCells::advance: fn advance(&mut self, by: Duration)
+aio_testing::TestCells::as_client: fn as_client<T: Cell>(&self, h: &Handle<T>, who: crate::Caller) -> AsClient<T>
+aio_testing::TestCells::budget: fn budget<T: Cell>(&mut self, method: &str, most: Duration)
+aio_testing::TestCells::cell: fn cell<T: Cell>(&mut self) -> Handle<T>
+aio_testing::TestCells::effects: fn effects(&self) -> Vec<String>
+aio_testing::TestCells::failures: fn failures(&mut self) -> Vec<String>
+aio_testing::TestCells::fuzz: fn fuzz<T: Cell>(&mut self, h: &Handle<T>, seed: u64, n: usize, calls: &[RandomCall<'_>], holds: impl Fn(&T) -> bool) -> Vec<String>
+aio_testing::TestCells::fuzz_methods: fn fuzz_methods<T: Cell>(&mut self, h: &Handle<T>, seed: u64, n: usize, skip: &[&str], holds: impl Fn(&T) -> bool) -> Vec<String>
+aio_testing::TestCells::held_effects: fn held_effects(&self) -> Vec<HeldEffect>
+aio_testing::TestCells::last_asked: fn last_asked(&self) -> Vec<AskedFor>
+aio_testing::TestCells::last_effects: fn last_effects(&self) -> Vec<String>
+aio_testing::TestCells::new: fn new() -> Self
+aio_testing::TestCells::random_calls: fn random_calls<T: Cell>(&mut self, h: &Handle<T>, n: usize) -> (u64, Vec<String>)
+aio_testing::TestCells::real_time: fn real_time() -> Self
+aio_testing::TestCells::reset: fn reset<T: Cell>(&mut self, h: &Handle<T>, seed: Value)
+aio_testing::TestCells::rewind: fn rewind(&mut self, by: Duration)
+aio_testing::TestCells::saved: fn saved<T: Cell>(&mut self, v: u32, data: Value) -> Result<Handle<T>, Error>
+aio_testing::TestCells::seeded: fn seeded<T: Cell>(&mut self, seed: Value) -> Handle<T>
+aio_testing::TestCells::settle: fn settle(&mut self)
+aio_testing::TestCells::settle_for: fn settle_for(&mut self, d: Duration)
+aio_testing::TestCells::start: fn start(&mut self, cells: Cells) -> Result<Cells, Error>
+aio_testing::TestIo.prompt: crate::cli::Prompt<std::io::Cursor<Vec<u8>>, Captured>
+aio_testing::TestIo.style: crate::cli::Style
+aio_testing::TestIo::color: fn color(self, on: bool) -> Self
+aio_testing::TestIo::err: fn err(&self) -> Box<dyn std::io::Write + Send>
+aio_testing::TestIo::new: fn new(input: &str) -> Self
+aio_testing::TestIo::run: fn run(&mut self, argv: &[&str], main: impl FnOnce(&mut Self)) -> i32
+aio_testing::TestIo::stderr: fn stderr(&self) -> String
+aio_testing::TestIo::stdout: fn stdout(&self) -> String
+aio_testing::TestIo::tty: fn tty(self, on: bool) -> Self
+aio_testing::TestPage.cookies: std::collections::BTreeMap<String, String>
+aio_testing::TestPage::fetch: async fn fetch(&mut self, method: &str, path: &str, body: &str) -> std::io::Result<Fetched>
+aio_testing::TestPage::fetch_with: async fn fetch_with(&mut self, method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> std::io::Result<Fetched>
+aio_testing::TestServer.addr: String
+aio_testing::TestServer.handle: crate::Handle<T>
+aio_testing::TestServer.token: String
+aio_testing::TestServer::cell: fn cell<U: Cell>(&self) -> Handle<U>
+aio_testing::TestServer::client: async fn client(&self, user: &str) -> std::io::Result<crate::sync::Remote<T>>
+aio_testing::TestServer::client_of: async fn client_of<U: Cell>(&self, user: &str) -> std::io::Result<crate::sync::Remote<U>>
+aio_testing::TestServer::converged: async fn converged<U: Cell>(&self, clients: &[&crate::sync::Remote<U>])
+aio_testing::TestServer::fetch: async fn fetch(&self, method: &str, path: &str, body: &str) -> std::io::Result<Fetched>
+aio_testing::TestServer::fetch_with: async fn fetch_with(&self, method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> std::io::Result<Fetched>
+aio_testing::TestServer::page: fn page(&self) -> TestPage<'_, T>
+aio_testing::TestServer::start: async fn start(h: Handle<T>, http: crate::http::Http) -> std::io::Result<Self>
+aio_testing::TestServer::start_with: async fn start_with(h: Handle<T>, opts: crate::sync::Options) -> std::io::Result<Self>
+aio_testing::TestServer::state: fn state(&self) -> std::sync::Arc<T>
+aio_testing::TestServer::ui_source: async fn ui_source(&self, user: &str, latency: Duration) -> std::io::Result<crate::Source<T>>
+aio_testing::TestServer::url: fn url(&self) -> String
+aio_testing::TestUi::a11y: fn a11y(&self) -> Vec<String>
+aio_testing::TestUi::absent: fn absent(&self, t: &str) -> bool
+aio_testing::TestUi::advance: fn advance(&mut self, d: Duration)
+aio_testing::TestUi::advance_until: fn advance_until(&mut self, step: Duration, limit: Duration, what: &str, f: impl Fn(&Self) -> bool)
+aio_testing::TestUi::attr: fn attr(&self, t: &str, name: &str) -> Option<String>
+aio_testing::TestUi::blur: fn blur(&mut self, t: &str)
+aio_testing::TestUi::burst: fn burst(&mut self, chords: &[&str])
+aio_testing::TestUi::check: fn check(&mut self, t: &str)
+aio_testing::TestUi::checked: fn checked(&self, t: &str) -> bool
+aio_testing::TestUi::chord: fn chord(spec: &str) -> (String, Modifiers)
+aio_testing::TestUi::clear: fn clear(&mut self, t: &str)
+aio_testing::TestUi::click: fn click(&mut self, t: &str)
+aio_testing::TestUi::click_at: fn click_at(&mut self, t: &str, fx: f32, fy: f32)
+aio_testing::TestUi::click_with: fn click_with(&mut self, t: &str, mods: Modifiers)
+aio_testing::TestUi::components: fn components(&self) -> Vec<MountedComponent>
+aio_testing::TestUi::contrast: fn contrast(&self) -> Vec<String>
+aio_testing::TestUi::count: fn count(&self, selector: &str) -> usize
+aio_testing::TestUi::dblclick: fn dblclick(&mut self, t: &str)
+aio_testing::TestUi::disabled: fn disabled(&self, t: &str) -> bool
+aio_testing::TestUi::drag_along: fn drag_along(&mut self, t: &str, path: &[(f32, f32)])
+aio_testing::TestUi::drag_by: fn drag_by(&mut self, t: &str, dx: f32, dy: f32)
+aio_testing::TestUi::drag_to: fn drag_to(&mut self, t: &str, onto: &str)
+aio_testing::TestUi::emit: fn emit(&mut self, t: &str, event: &impl serde::Serialize)
+aio_testing::TestUi::eval: fn eval(&mut self, js: &str) -> Value
+aio_testing::TestUi::expanded: fn expanded(&self, t: &str) -> bool
+aio_testing::TestUi::expect_cell: fn expect_cell<T: Cell>(&mut self, door: &impl Door<T>, what: &str, f: impl Fn(&T) -> bool)
+aio_testing::TestUi::failures: fn failures(&mut self) -> Vec<String>
+aio_testing::TestUi::find: fn find(&self, name: &str, key: Option<&str>) -> String
+aio_testing::TestUi::focus: fn focus(&mut self, t: &str)
+aio_testing::TestUi::focused: fn focused(&self) -> Option<String>
+aio_testing::TestUi::handles: fn handles(&self) -> Vec<String>
+aio_testing::TestUi::has_handle: fn has_handle(&self, t: &str) -> bool
+aio_testing::TestUi::hover: fn hover(&mut self, t: &str)
+aio_testing::TestUi::html: fn html(&self) -> String
+aio_testing::TestUi::info: fn info(&self, t: &str) -> Info
+aio_testing::TestUi::island_call: fn island_call(&mut self, t: &str, method: &str, args: &[Value]) -> Value
+aio_testing::TestUi::island_state: fn island_state(&self, t: &str) -> Value
+aio_testing::TestUi::key_down: fn key_down(&mut self, t: &str, key: &str, mods: Modifiers)
+aio_testing::TestUi::key_up: fn key_up(&mut self, t: &str, key: &str, mods: Modifiers)
+aio_testing::TestUi::names: fn names(&self) -> Vec<String>
+aio_testing::TestUi::new: fn new(app: fn() -> View) -> Self
+aio_testing::TestUi::paste: fn paste(&mut self, t: &str, text: &str)
+aio_testing::TestUi::pick_files: fn pick_files(&mut self, t: &str, files: &[(&str, &str, &[u8])])
+aio_testing::TestUi::pointer: fn pointer(&mut self, t: &str) -> Pointer<'_>
+aio_testing::TestUi::present: fn present(&self, t: &str) -> bool
+aio_testing::TestUi::press: fn press(&mut self, t: &str, key: &str)
+aio_testing::TestUi::press_key: fn press_key(&mut self, key: Key, mods: Modifiers)
+aio_testing::TestUi::press_with: fn press_with(&mut self, t: &str, key: &str, mods: Modifiers)
+aio_testing::TestUi::pressed: fn pressed(&self, t: &str) -> bool
+aio_testing::TestUi::prop: fn prop(&self, t: &str, name: &str) -> Value
+aio_testing::TestUi::read: fn read<T: Clone + 'static>(&self, g: &'static crate::ui::Global<T>) -> T
+aio_testing::TestUi::readonly: fn readonly(&self, t: &str) -> bool
+aio_testing::TestUi::rect: fn rect(&self, t: &str) -> Rect
+aio_testing::TestUi::required: fn required(&self, t: &str) -> bool
+aio_testing::TestUi::resize: fn resize(&mut self, width: u32, height: u32)
+aio_testing::TestUi::restart: fn restart(self) -> TestUi
+aio_testing::TestUi::run: fn run<R>(&mut self, f: impl FnOnce() -> R) -> R
+aio_testing::TestUi::scroll: fn scroll(&mut self, t: &str, top: f64, left: f64)
+aio_testing::TestUi::select: fn select(&mut self, t: &str, value: &str)
+aio_testing::TestUi::set_os_dark: fn set_os_dark(&mut self, dark: bool)
+aio_testing::TestUi::set_value: fn set_value(&mut self, t: &str, text: &str)
+aio_testing::TestUi::settle: fn settle(&mut self)
+aio_testing::TestUi::shot: fn shot(&self) -> Vec<u8>
+aio_testing::TestUi::style: fn style(&self, t: &str, property: &str) -> String
+aio_testing::TestUi::surface: fn surface(&self) -> String
+aio_testing::TestUi::surface_tree: fn surface_tree(&self) -> Surface
+aio_testing::TestUi::text: fn text(&self, t: &str) -> String
+aio_testing::TestUi::type_text: fn type_text(&mut self, t: &str, text: &str)
+aio_testing::TestUi::uncheck: fn uncheck(&mut self, t: &str)
+aio_testing::TestUi::until: fn until(&mut self, what: &str, f: impl Fn() -> bool)
+aio_testing::TestUi::until_contains: fn until_contains(&mut self, t: &str, part: &str)
+aio_testing::TestUi::until_text: fn until_text(&mut self, t: &str, want: &str)
+aio_testing::TestUi::until_within: fn until_within(&mut self, patience: Duration, what: &str, f: impl Fn() -> bool)
+aio_testing::TestUi::value: fn value(&self, t: &str) -> String
+aio_testing::TestUi::wait: fn wait(&mut self, d: Duration)
+aio_testing::TestUi::wheel: fn wheel(&mut self, t: &str, dx: f64, dy: f64)
+aio_testing::TestUi::wire_bytes: fn wire_bytes(&self) -> usize
+aio_testing::TestUi::with: fn with<P: Clone + 'static, M: 'static>(c: impl Component<P, M>, props: P) -> Self
+aio_testing::TestUi::within: fn within<R>(&mut self, t: &str, f: impl FnOnce(&mut Self) -> R) -> R
+aio_testing::call_all: fn call_all<T: Cell>(clients: &[&crate::sync::Remote<T>], method: &str, args: serde_json::Value) -> Vec<crate::Result<serde_json::Value>>
+aio_testing::cdp_key: fn cdp_key(name: &str, bits: u32) -> Option<serde_json::Value>
+aio_testing::dump: fn dump(state: &impl Serialize, max: usize) -> String
+aio_testing::exclusive: fn exclusive() -> std::sync::MutexGuard<'static, ()>
+aio_testing::expect: fn expect<T: Cell>(door: &impl Door<T>, what: &str, f: impl FnOnce(&T) -> bool)
+aio_testing::fails: fn fails(f: impl FnOnce()) -> String
+aio_testing::patches: fn patches<T: Cell>(client: &crate::sync::Remote<T>) -> Patches
+aio_testing::quarantine: fn quarantine(on: bool)
+aio_testing::saved_shape: fn saved_shape(file: impl AsRef<std::path::Path>) -> SavedShape
+aio_testing::seeded: fn seeded<T: CellData>(seed: serde_json::Value) -> T
+aio_testing::seeded_source: fn seeded_source<T: Cell>(seed: serde_json::Value) -> crate::Source<T>
+aio_testing::shape_drift: fn shape_drift(id: &str, old: &serde_json::Value, now: &serde_json::Value) -> Vec<String>
+aio_testing::smoke: fn smoke(bundle: &std::path::Path) -> String
+aio_testing::totp_code: fn totp_code(secret: &str, at: i64) -> String
+aio_testing::usb::plug: fn plug(device: Device) -> Plugged
+enum aio_testing::AskedFor
+impl Clone for Answered
+impl Clone for Asked
+impl Clone for AskedFor
+impl Clone for Captured
+impl Clone for Fetched
+impl Clone for HeldEffect
+impl Clone for Info
+impl Clone for MountedComponent
+impl Clone for Patches
+impl Clone for Rng
+impl Clone for Surface
+impl Clone for SurfaceElement
+impl Debug for Answered
+impl Debug for Asked
+impl Debug for AskedFor
+impl Debug for Fetched
+impl Debug for HeldEffect
+impl Debug for Info
+impl Debug for MountedComponent
+impl Debug for Rng
+impl Debug for Surface
+impl Debug for SurfaceElement
+impl Default for Captured
+impl Default for Mount
+impl Default for Patches
+impl Default for TestApps
+impl Default for TestCells
+impl Drop for TestApps
+impl Drop for TestBrowser
+impl Drop for TestCells
+impl Drop for TestUi
+impl Eq for Answered
+impl Eq for Asked
+impl Eq for Fetched
+impl Eq for HeldEffect
+impl Eq for Info
+impl Eq for MountedComponent
+impl PartialEq for Answered
+impl PartialEq for Asked
+impl PartialEq for AskedFor
+impl PartialEq for Fetched
+impl PartialEq for HeldEffect
+impl PartialEq for Info
+impl PartialEq for MountedComponent
+impl PartialEq for Surface
+impl PartialEq for SurfaceElement
+impl StructuralPartialEq for Answered
+impl StructuralPartialEq for Asked
+impl StructuralPartialEq for AskedFor
+impl StructuralPartialEq for Fetched
+impl StructuralPartialEq for HeldEffect
+impl StructuralPartialEq for Info
+impl StructuralPartialEq for MountedComponent
+impl StructuralPartialEq for Surface
+impl StructuralPartialEq for SurfaceElement
+impl Write for Captured
+impl<'de> Deserialize<'de> for Surface
+impl<'de> Deserialize<'de> for SurfaceElement
+impl<T: Cell> Door<T> for AsClient<T>
+impl<T: Cell> Drop for TestServer<T>
+mod aio_testing
+mod aio_testing::usb
+struct aio_testing::Answered
+struct aio_testing::AsClient<T: Cell>
+struct aio_testing::Asked
+struct aio_testing::Captured
+struct aio_testing::Fetched
+struct aio_testing::HeldEffect
+struct aio_testing::Info
+struct aio_testing::Mount
+struct aio_testing::MountedComponent
+struct aio_testing::Patches
+struct aio_testing::Pointer<'a>
+struct aio_testing::Rng
+struct aio_testing::SavedShape
+struct aio_testing::Sim<T: Cell>
+struct aio_testing::Surface
+struct aio_testing::SurfaceElement
+struct aio_testing::TestApps
+struct aio_testing::TestBrowser
+struct aio_testing::TestCells
+struct aio_testing::TestIo
+struct aio_testing::TestPage<'a, T: Cell>
+struct aio_testing::TestServer<T: Cell>
+struct aio_testing::TestUi
+type aio_testing::RandomCall<'a> = (&'a str, &'a dyn Fn(&mut Rng) -> serde_json::Value)
+use aio_testing::Key = keyboard_types::key::Key
+use aio_testing::Modifiers = keyboard_types::modifiers::Modifiers
+use aio_testing::MouseButton = air::event::MouseButton
