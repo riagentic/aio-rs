@@ -9,6 +9,37 @@ version may break things.
 
 ### Added
 
+- `aio::ui::window::new_window(&NewWindow)` opens secondary windows of the
+  app's own views at a route (their own views tree and wire connection,
+  shared cells; `id()` and `route()` name each window and `router!` starts
+  there), with window-scoped verbs, bounds, events and dialogs.
+- Native app menus through `aio_shell::Window { menu: &[Menu] }`
+  (`MenuEntry` items, roles and accelerators; choices arrive as
+  `WindowEvent::Menu(id)`).
+- `[build.macos] sign_identity`/`notary_profile` sign with a Developer ID
+  and notarize/staple the app; `[build.windows] sign_pfx`/`timestamp` sign
+  app bundles and the one-click `.exe` with `signtool` (password in
+  `AIO_WINDOWS_PFX_PASSWORD`).
+- `ax build <app> --ios --standalone` bundles a standalone app's web build
+  and serves it on loopback to its iOS WKWebView, with no server elsewhere.
+- Plugins declare capability scopes with `Plugin::network` and
+  `Plugin::usb`; `aio::plugin::compose` refuses scopes the app's
+  `[capabilities]` does not cover.
+- The frozen 1.0 core features (`default`, `kit`, `web`, `testing`) are
+  separate from experimental batteries, which enable `unstable`; a
+  core-only API snapshot holds the boundary and `docs/basics/versioning.md`
+  states the policy.
+- `aio-rs-i18n`, `aio-rs-cpace`, `aio-rs-schema`, `aio-rs-json` and
+  `aio-rs-hw` battery crates hold translations, CPace, JSON Schema patterns
+  and Unicode tables, JSON state helpers and USB device access, all
+  re-exported through `aio` unchanged.
+- `scripts/release-table` derives the `ax` build contract from release
+  manifests; the compatibility CI matrix runs current `ax` against every
+  released minor.
+- `ax help --long` prints the detailed help, `docs/basics/mental-model.md`
+  gives the one-page model, and a rustdoc Pages workflow builds the API
+  site.
+
 - `aio::ui::window::scroll_into_view(selector)`,
   `aio::ui::window::scroll_to(selector, x, y)` and
   `aio::ui::window::next_frame().await` (re-exported by `aio_shell::page`),
