@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- HTTP compression updates a `content-length` header a route set when it
+  re-encodes the body, and drops it when a file is gzipped as it streams:
+  the header no longer names the uncompressed length.
 - `[server.security] nonce = true` stamps only real `<script>` start tags: a
   literal `<script>` in a script's body, a style, an attribute value or an
   HTML comment no longer has a nonce written into it, and a quoted attribute

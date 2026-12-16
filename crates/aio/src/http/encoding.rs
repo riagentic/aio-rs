@@ -204,7 +204,10 @@ pub fn encode(method: &str, req: &axum::http::HeaderMap, reply: Reply, compress_
             return if squeeze { reply.header("vary", &vary) } else { reply };
         }
         let window = Some(super::file::Window { gzip: true, ..w.clone() });
-        return Reply { window, ..reply }.header("vary", &vary).header("content-encoding", "gzip");
+        let mut r = Reply { window, ..reply }.header("vary", &vary).header("content-encoding", "gzip");
+        // The uncompressed length no longer describes the body.
+        r.headers.retain(|(k, _)| !k.eq_ignore_ascii_case("content-length"));
+        return r;
     }
     let no_store = cache.contains("no-store");
     let etag = handler_tag.clone().unwrap_or_else(|| etag_of(&reply.body));
@@ -233,7 +236,12 @@ pub fn encode(method: &str, req: &axum::http::HeaderMap, reply: Reply, compress_
     if out.len() >= r.body.len() {
         return r;
     }
-    Reply { body: out, ..r }.header("content-encoding", e.name())
+    let len = out.len().to_string();
+    let mut r = Reply { body: out, ..r }.header("content-encoding", e.name());
+    if r.headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("content-length")) {
+        r = r.header("content-length", &len);
+    }
+    r
 }
 
 #[cfg(test)]
@@ -345,6 +353,17 @@ mod tests {
         ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut noise).unwrap();
         let out = encode("GET", &h, Reply::of("application/json", noise.clone()), true);
         assert_eq!((get(&out, "content-encoding"), &out.body), (None, &noise));
+    }
+
+    #[test]
+    fn compressing_a_body_updates_a_length_the_handler_set() {
+        let h = req(&[("accept-encoding", "gzip")]);
+        let body = big();
+        let out = encode("GET", &h, js(&body).header("content-length", &body.len().to_string()), true);
+        assert_eq!(get(&out, "content-encoding"), Some("gzip"));
+        let want = out.body.len().to_string();
+        assert_eq!(get(&out, "content-length"), Some(want.as_str()));
+        assert_eq!(decode("gzip", &out.body), body);
     }
 
     #[test]
