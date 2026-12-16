@@ -35,6 +35,7 @@ pub type Messages = &'static [(&'static str, &'static str)];
 /// The messages of each language, the first the base one: what a language
 /// lacks is said in it.
 pub mod civil;
+pub mod fmt;
 
 pub struct Catalog {
     langs: &'static [(&'static str, Messages)],

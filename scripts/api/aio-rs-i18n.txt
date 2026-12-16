@@ -19,6 +19,14 @@ aio_i18n::civil::parse_rfc3339: fn parse_rfc3339(s: &str) -> Option<i64>
 aio_i18n::civil::rfc3339: fn rfc3339(ms: i64) -> String
 aio_i18n::civil::weekday: fn weekday(days: i64) -> u32
 aio_i18n::date: fn date(lang: &str, (y, m, d): (i64, u32, u32)) -> String
+aio_i18n::fmt::bytes: fn bytes(n: u64) -> String
+aio_i18n::fmt::count: fn count(n: u64, one: &str, many: Option<&str>) -> String
+aio_i18n::fmt::dur: fn dur(d: std::time::Duration) -> String
+aio_i18n::fmt::fold: fn fold<S: AsRef<str>>(items: &[S], max: usize) -> String
+aio_i18n::fmt::or_dash: fn or_dash<T: std::fmt::Display>(v: Option<T>) -> String
+aio_i18n::fmt::short: fn short(v: f64) -> String
+aio_i18n::fmt::stack: fn stack(blocks: &[&str]) -> String
+aio_i18n::fmt::tally: fn tally(parts: &[(u64, &str)]) -> String
 aio_i18n::number: fn number(lang: &str, v: f64, decimals: usize) -> String
 aio_i18n::plural: fn plural(lang: &str, n: u64) -> Plural
 enum aio_i18n::Plural
@@ -31,5 +39,6 @@ impl PartialEq for Plural
 impl StructuralPartialEq for Plural
 mod aio_i18n
 mod aio_i18n::civil
+mod aio_i18n::fmt
 struct aio_i18n::Catalog
 type aio_i18n::Messages = &'static [(&'static str, &'static str)]

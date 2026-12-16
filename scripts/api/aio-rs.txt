@@ -701,14 +701,6 @@ aio::feedback::Status::Idle
 aio::feedback::Status::Saved
 aio::feedback::cell: fn cell() -> Option<Handle<Feedback>>
 aio::feedback::open: fn open() -> Option<Handle<Feedback>>
-aio::fmt::bytes: fn bytes(n: u64) -> String
-aio::fmt::count: fn count(n: u64, one: &str, many: Option<&str>) -> String
-aio::fmt::dur: fn dur(d: std::time::Duration) -> String
-aio::fmt::fold: fn fold<S: AsRef<str>>(items: &[S], max: usize) -> String
-aio::fmt::or_dash: fn or_dash<T: std::fmt::Display>(v: Option<T>) -> String
-aio::fmt::short: fn short(v: f64) -> String
-aio::fmt::stack: fn stack(blocks: &[&str]) -> String
-aio::fmt::tally: fn tally(parts: &[(u64, &str)]) -> String
 aio::fns::Access::Check(Rule)
 aio::fns::Access::Open
 aio::fns::Access::Role(&'static str)
@@ -4359,6 +4351,14 @@ use aio::filter::Filter = aio_json::filter::Filter
 use aio::filter::graft = aio_json::filter::graft
 use aio::filter::reattach = aio_json::filter::reattach
 use aio::filter::strip = aio_json::filter::strip
+use aio::fmt::bytes = aio_i18n::fmt::bytes
+use aio::fmt::count = aio_i18n::fmt::count
+use aio::fmt::dur = aio_i18n::fmt::dur
+use aio::fmt::fold = aio_i18n::fmt::fold
+use aio::fmt::or_dash = aio_i18n::fmt::or_dash
+use aio::fmt::short = aio_i18n::fmt::short
+use aio::fmt::stack = aio_i18n::fmt::stack
+use aio::fmt::tally = aio_i18n::fmt::tally
 use aio::gate::client = aio_net::gate::client
 use aio::gate::machine_name = aio_net::gate::machine_name
 use aio::gate::navigation = aio_net::gate::navigation
