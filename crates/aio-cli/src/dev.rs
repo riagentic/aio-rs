@@ -99,6 +99,20 @@ pub fn shared_target_with(dir: &Path, asked: Option<&str>) -> PathBuf {
     }
 }
 
+/// [`shared_target_with`] for a scratch app outside any checkout
+/// (`ax setup --warm`): no worktree suffix from the caller's folder.
+pub(crate) fn shared_target_plain(dir: &Path, asked: Option<&str>) -> PathBuf {
+    match std::env::var_os(TARGET_DIR).filter(|v| !v.is_empty()) {
+        Some(d) => PathBuf::from(d),
+        None => store_for_plain(dir, asked),
+    }
+}
+
+/// The shared store for `root` without a worktree suffix.
+fn store_for_plain(root: &Path, asked: Option<&str>) -> PathBuf {
+    aio::paths::cache_home().join("target").join(toolchain_key(root, asked))
+}
+
 /// The folder name in the shared store: the toolchain, then the linked
 /// worktree's own suffix. Cargo hashes workspace crates by their path
 /// relative to the workspace root, so two git worktrees of one app would
@@ -3348,6 +3362,11 @@ mod tests {
         let (a, b) = (target_folder("1.98.0", &tree), target_folder("1.98.0", &other));
         assert!(a.starts_with("1.98.0-wt-") && b.starts_with("1.98.0-wt-") && a != b, "{a} {b}");
         assert_eq!(a, target_folder("1.98.0", &tree.join("app/src")), "a folder inside the worktree: the same");
+        assert_eq!(
+            store_for_plain(&tree, Some("1.98.0")).file_name().unwrap(),
+            "1.98.0",
+            "a scratch app outside a checkout warms the plain folder"
+        );
         // A nested package in the worktree still finds the worktree's `.git` above it.
         assert_eq!(worktree_hash(&repo.join("app")), None, "the main checkout: no suffix");
     }

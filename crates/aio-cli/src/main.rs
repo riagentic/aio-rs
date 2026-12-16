@@ -655,10 +655,11 @@ fn setup_warms(check: bool, terminal: bool, env: Option<&str>) -> bool {
 }
 
 /// The build folder `ax setup --warm` builds into from `here`: the scratch
-/// app's toolchain is the template's pin.
+/// app's toolchain is the template's pin, and the scratch app lives outside
+/// any checkout, so the caller's linked worktree adds no suffix.
 fn warm_target(here: &Path) -> PathBuf {
     let rustup = dev::asked_toolchain();
-    dev::shared_target_with(here, rustup.as_deref().or(Some(crate::setup::toolchain())))
+    dev::shared_target_plain(here, rustup.as_deref().or(Some(crate::setup::toolchain())))
 }
 
 /// `ax setup --warm`: a scratch app from the template, on this ax's aio-rs
