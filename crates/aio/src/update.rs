@@ -332,8 +332,9 @@ pub fn parse_version(v: &str) -> Option<(Vec<u64>, Option<String>)> {
     Some((nums, pre))
 }
 
-/// `a` against `b`: numbers first; a release above its prereleases; digit
-/// runs in a prerelease compare as numbers (`alpha9 < alpha62`).
+/// `a` against `b`: numbers first; a release above its prereleases;
+/// dot-separated prerelease identifiers in order, with digit runs inside one
+/// compared as numbers (`alpha9 < alpha62`, `alpha.1 < alpha.beta`).
 pub fn compare(a: &str, b: &str) -> Option<std::cmp::Ordering> {
     use std::cmp::Ordering::*;
     let ((an, ap), (bn, bp)) = (parse_version(a)?, parse_version(b)?);
@@ -341,11 +342,42 @@ pub fn compare(a: &str, b: &str) -> Option<std::cmp::Ordering> {
         (None, None) => Equal,
         (None, Some(_)) => Greater,
         (Some(_), None) => Less,
-        (Some(x), Some(y)) => runs(&x).cmp(&runs(&y)),
+        (Some(x), Some(y)) => pre(&x).cmp(&pre(&y)),
     }))
 }
 
-fn runs(s: &str) -> Vec<(u8, u64, String)> {
+fn pre(s: &str) -> Vec<Vec<Run>> {
+    s.split('.').map(runs).collect()
+}
+
+#[derive(PartialEq, Eq)]
+enum Run {
+    Num(String),
+    Text(String),
+}
+
+impl Ord for Run {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        use std::cmp::Ordering::*;
+        match (self, other) {
+            (Run::Num(a), Run::Num(b)) => {
+                let (a, b) = (a.trim_start_matches('0'), b.trim_start_matches('0'));
+                a.len().cmp(&b.len()).then_with(|| a.cmp(b))
+            }
+            (Run::Num(_), Run::Text(_)) => Less,
+            (Run::Text(_), Run::Num(_)) => Greater,
+            (Run::Text(a), Run::Text(b)) => a.cmp(b),
+        }
+    }
+}
+
+impl PartialOrd for Run {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+fn runs(s: &str) -> Vec<Run> {
     let mut out = vec![];
     let mut chars = s.chars().peekable();
     while let Some(&c) = chars.peek() {
@@ -358,7 +390,7 @@ fn runs(s: &str) -> Vec<(u8, u64, String)> {
             run.push(d);
             chars.next();
         }
-        out.push(if digit { (0, run.parse().unwrap_or(u64::MAX), String::new()) } else { (1, 0, run) });
+        out.push(if digit { Run::Num(run) } else { Run::Text(run) });
     }
     out
 }
@@ -641,6 +673,13 @@ mod tests {
         assert_eq!(compare("v1.2", "1.2.0+build7"), Some(Equal));
         assert_eq!(compare("2.0.0", "2.0.0-rc.1"), Some(Greater));
         assert_eq!(compare("2.0.0-alpha9", "2.0.0-alpha62"), Some(Less));
+        assert_eq!(compare("1.0.0-alpha.1", "1.0.0-alpha-beta"), Some(Less), "dot identifiers compare in order");
+        assert_eq!(compare("1.0.0-alpha", "1.0.0-alpha.1"), Some(Less));
+        assert_eq!(
+            compare("1.0.0-18446744073709551616", "1.0.0-18446744073709551617"),
+            Some(Less),
+            "numbers past u64 still compare"
+        );
         assert_eq!(compare("1.x", "1.0"), None, "not a version: never 0.0.0");
         let offered = |r, c, said, ch| newer(r, c, follows_prereleases(said, c, ch));
         assert!(offered("1.1.0", "1.0.0", None, "stable"));

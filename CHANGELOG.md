@@ -38,6 +38,10 @@ version may break things.
 
 ### Fixed
 
+- `aio::update::compare` compares prerelease identifiers dot by dot and
+  numeric runs past `u64` by their digits, so `1.0.0-alpha.1` is below
+  `1.0.0-alpha-beta` and two long numeric identifiers no longer compare
+  equal.
 - `aio::date::next_day` returns the instant the local date next changes when
   a clock change skips midnight (for example `America/Sao_Paulo` on
   2018-11-04): it returned an hour away instead of the transition.
