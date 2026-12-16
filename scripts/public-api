@@ -28,6 +28,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "scripts" / "api"
@@ -47,6 +48,7 @@ CRATES = [
     ("aio-rs-auth", "aio_auth"),
     ("aio-rs-net", "aio_net"),
     ("aio-rs-secrets", "aio_secrets"),
+    ("aio-rs-kit", "aio_kit"),
     ("aio-rs-config-macro", "aio_config_macro"),
     ("aio-rs-air-macro", "air_macro"),
     ("aio-rs-air-rsx", "air_rsx"),
@@ -58,16 +60,18 @@ GONE = ("dioxus", "generational_box", "subsecond")
 CORE_FEATURES = ["kit", "web", "testing"]
 # Facade crates that re-export a workspace crate: their API is shown under
 # the facade's own paths, as the app sees it.
-INLINE = {"aio_core": ("aio-rs-core", "aio_core")}
+INLINE = {"aio_core": ("aio-rs-core", "aio_core"), "aio_kit": ("aio-rs-kit", "aio_kit")}
 # Workspace crates the facade re-exports: canonical paths in other crates'
 # APIs name the facade (`aio::...`) as apps write them.
-CANON = {"aio_core": "aio"}
+CANON = {"aio_core": "aio", "aio_kit": "aio"}
 
 
 def doc_json(package, lib, hidden=False, features=None):
     target = pathlib.Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
     env = dict(os.environ, RUSTC_BOOTSTRAP="1")
-    selected = ["--all-features"] if features is None else ["--no-default-features", "--features", ",".join(features)]
+    selected = ["--all-features"] if features is None else ["--no-default-features"]
+    if features is not None and features:
+        selected += ["--features", ",".join(features)]
     subprocess.run(
         ["cargo", "rustdoc", "-q", "--locked", "-p", package, "--lib", *selected, "--",
          "-Z", "unstable-options", "--output-format", "json"]
@@ -79,7 +83,10 @@ def doc_json(package, lib, hidden=False, features=None):
 
 
 def path(p):
-    return p["path"] + args(p.get("args"))
+    pth = p["path"]
+    if pth.startswith("aio_core::"):
+        pth = "crate::" + pth[len("aio_core::"):]
+    return pth + args(p.get("args"))
 
 
 def args(a):
@@ -222,8 +229,9 @@ def selfish(n, t):
 
 
 class Api:
-    def __init__(self, d, load=None):
+    def __init__(self, d, load=None, expand_hidden=False):
         self.load = load
+        self.expand_hidden = expand_hidden
         self.docs, self.idxs, self.paths = {}, {}, {}
         self.add(None, d)
         self.lines, self.seen = [], set()
@@ -316,14 +324,31 @@ class Api:
         return first if first in INLINE else None
 
     def target_id(self, key, src):
-        d = self.docs[key]
+        base = key.partition("#")[0]
         parts = src.split("::")
-        if parts[0] != key:
+        if parts[0] != base:
             return None
         for i, p in self.paths[key].items():
-            if p.get("crate_id") == 0 and p.get("path") == parts:
+            if p.get("path") == parts:
                 return int(i)
         return None
+
+    def walk_glob(self, key, src, at):
+        base = key.partition("#")[0]
+        if src == base:
+            root = self.docs[key]["index"][str(self.docs[key]["root"])]
+            items = root["inner"]["module"]["items"]
+        else:
+            tid = self.target_id(key, src)
+            if tid is None:
+                return False
+            it = self.item(tid, key)
+            if it is None or "module" not in it.get("inner", {}):
+                return False
+            items = it["inner"]["module"]["items"]
+        for c in items:
+            self.walk(c, at, key)
+        return True
 
     def use(self, v, at, doc=None):
         name = v["name"]
@@ -332,17 +357,24 @@ class Api:
         if inline is not None:
             key = self.doc_for(inline)
             if v["is_glob"]:
-                root = self.docs[key]["index"][str(self.docs[key]["root"])]
-                for c in root["inner"]["module"]["items"]:
-                    self.walk(c, at, key)
+                if self.walk_glob(key, src, at):
+                    return
+                hkey = self.doc_for(key + "#hidden")
+                if self.walk_glob(hkey, src, at):
+                    return
                 return
             tid = self.target_id(key, src)
-            target = self.item(tid, key) if tid is not None else None
+            use_key = key
+            if tid is None:
+                hkey = self.doc_for(key + "#hidden")
+                tid = self.target_id(hkey, src)
+                use_key = hkey
+            target = self.item(tid, use_key) if tid is not None else None
             if target is not None:
                 saved = target["name"]
                 target_vis = target["visibility"]
                 target["name"], target["visibility"] = name, "public"
-                self.walk(tid, at, key)
+                self.walk(tid, at, use_key)
                 target["name"], target["visibility"] = saved, target_vis
                 return
         target = self.item(v["id"], doc) if v.get("id") is not None else None
@@ -363,6 +395,22 @@ class Api:
             self.walk(v["id"], at, doc)
             target["name"], target["visibility"] = saved, target_vis
             return
+        if self.expand_hidden and v.get("id") is not None:
+            pe = self.paths[doc].get(str(v["id"]))
+            if pe:
+                src_path = "::".join(pe["path"])
+                inline = self.inline_target(src_path)
+                if inline is not None:
+                    key = self.doc_for(inline)
+                    tid = self.target_id(key, src_path)
+                    target = self.item(tid, key) if tid is not None else None
+                    if target is not None:
+                        saved = target["name"]
+                        target_vis = target["visibility"]
+                        target["name"], target["visibility"] = name, "public"
+                        self.walk(tid, at, key)
+                        target["name"], target["visibility"] = saved, target_vis
+                        return
         self.emit(f"use {at}::{name} = {self.external(v, doc)}")
 
     def external(self, v, doc=None):
@@ -415,10 +463,16 @@ def api(package, lib, hidden=False, features=None):
     cache = {}
     def load(crate):
         if crate not in cache:
-            pkg, clib = INLINE[crate]
-            cache[crate] = doc_json(pkg, clib, hidden, features)
+            base, _, hid = crate.partition("#")
+            pkg, clib = INLINE[base]
+            feats = features
+            if feats is not None:
+                manifest = tomllib.loads((ROOT / "crates" / pkg.removeprefix("aio-rs-") / "Cargo.toml").read_text())
+                have = set(manifest.get("features", {}))
+                feats = [f for f in feats if f in have]
+            cache[crate] = doc_json(pkg, clib, hidden or hid == "hidden", feats)
         return cache[crate]
-    a = Api(d, load)
+    a = Api(d, load, expand_hidden=hidden and package == "aio-rs")
     root = a.item(d["root"])
     a.walk(d["root"], "")
     # The crate's name, as an app writes it.

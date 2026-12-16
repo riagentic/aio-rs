@@ -194,7 +194,7 @@ pub fn cx(parts: &[(&str, bool)]) -> String {
 }
 
 /// A kit button: `aio-btn aio-btn--{variant} aio-btn--md`, styled by the kit's
-/// theme ([`crate::kit::theme_css`], first in [`use_css!`](crate::use_css)).
+/// theme (`aio::kit::theme_css`, first in [`use_css!`](crate::use_css)).
 pub fn btn(variant: &str) -> String {
     format!("aio-btn aio-btn--{variant} aio-btn--md")
 }
@@ -482,10 +482,10 @@ macro_rules! use_css {
         let texts = $crate::ui::sheet_texts(SHEETS);
         let (head, look, auto): (&str, &str, bool) = {
             #[allow(unused_imports)]
-            use $crate as aio;
+            use ::aio as aio;
             $crate::__theme_parts!()
         };
-        let theme = $crate::kit::theme::before(head, look, auto, &texts);
+        let theme = ::aio::kit::theme::before(head, look, auto, &texts);
         let sheets = ::std::iter::once(theme.as_str()).chain(texts.iter().map(String::as_str));
         $crate::ui::page_css(&sheets.collect::<Vec<&str>>(), $crate::ui::scheme())
     }};
@@ -1348,14 +1348,14 @@ macro_rules! client {
         pub fn use_live() {
             // A dev build's panel steps this cell too (`kit::DevTimeTravel`).
             #[cfg(not(target_arch = "wasm32"))]
-            $crate::kit::travel::register($crate::kit::travel::Travel {
+            ::aio::kit::travel::register(::aio::kit::travel::Travel {
                 cell: <$cell as $crate::CellData>::ID,
                 timeline: use_time_travel,
                 ask: time_travel,
             });
             // And a dev build's Redux DevTools shows it (`kit::ReduxDevTools`).
             if $crate::ui::DEV {
-                $crate::kit::redux::register($crate::kit::redux::Bridged {
+                ::aio::kit::redux::register(::aio::kit::redux::Bridged {
                     cell: <$cell as $crate::CellData>::ID,
                     // As `$read()` reads (an effect follows each commit),
                     // but no hint: the tools' read, not the app's.
@@ -1363,9 +1363,9 @@ macro_rules! client {
                         let _ = (VERSION.get(), PARTS.read_untracked());
                         $crate::serde_json::to_value(&*HANDLE.read_untracked().state()).unwrap_or_default()
                     },
-                    steps: || $crate::kit::redux::steps(&HANDLE.read_untracked()),
+                    steps: || ::aio::kit::redux::steps(&HANDLE.read_untracked()),
                     jump: |seq, state, newest| {
-                        let r = $crate::kit::redux::jump(&HANDLE.read_untracked(), seq, state, newest);
+                        let r = ::aio::kit::redux::jump(&HANDLE.read_untracked(), seq, state, newest);
                         tell(true);
                         r
                     },
@@ -1424,7 +1424,7 @@ macro_rules! client {
                 let shown = $crate::ui::DEV.then(|| args.clone());
                 let r = $crate::Door::call(&h, method, args);
                 if let (Some(a), Ok(_)) = (shown, &r) {
-                    $crate::kit::redux::called(<$cell as $crate::CellData>::ID, method, a);
+                    ::aio::kit::redux::called(<$cell as $crate::CellData>::ID, method, a);
                 }
                 // At once, with what came off the UI thread meanwhile (aio
                 // `flushAllUrgent`); a call that changed nothing (Down on the
@@ -1439,7 +1439,7 @@ macro_rules! client {
                 let shown = $crate::ui::DEV.then(|| args.clone());
                 let r = $crate::Door::ask(&h, method, args);
                 if let (Some(a), Ok(_)) = (shown, &r) {
-                    $crate::kit::redux::called(<$cell as $crate::CellData>::ID, method, a);
+                    ::aio::kit::redux::called(<$cell as $crate::CellData>::ID, method, a);
                 }
                 tell(true);
                 r
@@ -1455,7 +1455,7 @@ macro_rules! client {
                 let shown = $crate::ui::DEV.then(|| args.clone());
                 let r = $crate::Door::__confirmed(&h, method, args);
                 if let (Some(a), Ok(_)) = (shown, &r) {
-                    $crate::kit::redux::called(<$cell as $crate::CellData>::ID, method, a);
+                    ::aio::kit::redux::called(<$cell as $crate::CellData>::ID, method, a);
                 }
                 tell(true);
                 r

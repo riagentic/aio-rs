@@ -1,0 +1,38 @@
+[package]
+name = "aio-rs-kit"
+description = "aio-rs kit: the view components built on air and aio-rs core"
+edition.workspace = true
+rust-version.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lib]
+name = "aio_kit"
+
+[features]
+default = []
+draw = []
+dev = ["aio-core/dev", "air/dev"]
+web = ["aio-core/web"]
+server = ["aio-core/server"]
+
+[dependencies]
+aio-core = { workspace = true, features = ["kit"] }
+air = { workspace = true }
+aio-config = { workspace = true }
+aio-schema = { workspace = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.157"
+base64 = "0.23"
+tokio = { version = "1", features = ["rt"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+web-sys = { version = "0.3", features = ["Location", "Window"] }
+
+[lints]
+workspace = true

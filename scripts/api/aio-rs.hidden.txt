@@ -49,9 +49,23 @@ aio::Step::Wait
 aio::Typed::Calls: type
 aio::Typed::calls: fn calls<P: Door<Self>>(door: P) -> <Self as >::Calls
 aio::Visible::show: fn show(&self, s: &S, who: &Caller) -> S
+aio::__kit::sort_by: fn sort_by<T>(v: &mut Vec<T>, cmp: impl Fn(&T, &T) -> std::cmp::Ordering)
+aio::__kit_js::use_js_client: fn use_js_client(cells: impl IntoIterator<Item = JsCell>)
+aio::__kit_redux::Bridged.cell: &'static str
+aio::__kit_redux::Bridged.dispatch: fn(&str, serde_json::Value) -> Result<(), String>
+aio::__kit_redux::Bridged.jump: fn(Option<u64>, &serde_json::Value, bool) -> Result<(), String>
+aio::__kit_redux::Bridged.state: fn() -> serde_json::Value
+aio::__kit_redux::Bridged.steps: fn() -> Steps
+aio::__kit_redux::ReduxDevTools: fn ReduxDevTools() -> View
+aio::__kit_redux::called: fn called(cell: &'static str, method: &str, args: serde_json::Value)
+aio::__kit_redux::jump: fn jump<T: crate::Cell>(s: &crate::Source<T>, seq: Option<u64>, state: &serde_json::Value, newest: bool) -> Result<(), String>
+aio::__kit_redux::redux_devtools: fn redux_devtools(on: bool)
+aio::__kit_redux::register: fn register(b: Bridged)
+aio::__kit_redux::steps: fn steps<T: crate::Cell>(s: &crate::Source<T>) -> Steps
 aio::allowed: fn allowed(method: &str, rule: &str, f: impl FnOnce() -> bool) -> Result
 aio::args: fn args<A: DeserializeOwned>(v: serde_json::Value) -> Result<A>
 aio::args_named: fn args_named<A: DeserializeOwned>(v: serde_json::Value, method: &str, names: &[&str]) -> Result<A>
+aio::auth::client::Client::tab: fn tab(&self) -> bool
 aio::big::differs: fn differs(cell: &'static str, field: &'static str, differs: impl FnOnce() -> bool) -> bool
 aio::call_key: fn call_key(cx: &crate::Cx, method: &str, args: &serde_json::Value) -> crate::Result<String>
 aio::cell_field: fn cell_field<T: CellField>()
@@ -962,7 +976,6 @@ impl Default for Nudge
 impl Drop for Reply
 impl Eq for Chord
 impl Eq for Hit
-impl From<Chord> for ChordSpec
 impl GlobalAttributes for AlertPropsBuilder
 impl GlobalAttributes for ButtonPropsBuilder
 impl GlobalAttributes for CardPropsBuilder
@@ -1068,6 +1081,9 @@ impl<__R0> GlobalAttributes for TooltipPropsBuilder<__R0>
 macro aio::__span_ms!
 macro aio::electron_version!
 macro aio::shrunk!
+mod aio::__kit
+mod aio::__kit_js
+mod aio::__kit_redux
 mod aio::cost
 mod aio::gpu
 mod aio::kit::redux
@@ -1079,6 +1095,8 @@ mod aio::ui::chord
 static aio::sync::LINKING: std::sync::Mutex<Option<fn(&str)>>
 struct aio::Confirming<'a, D>
 struct aio::Reply
+struct aio::__kit_js::JsCell
+struct aio::__kit_redux::Bridged
 struct aio::cost::Meter
 struct aio::feedback::FeedbackTyped<P>
 struct aio::kit::AlertPropsBuilder
@@ -1152,6 +1170,7 @@ trait aio::kit::__UiStyles_needs_prop_hue
 trait aio::kit::markdown::__Markdown_needs_prop_source
 trait aio::kit::travel::__TimeTravelPanel_needs_prop_onask
 trait aio::ui::Client
+type aio::__kit_redux::Steps = Option<(u64, Vec<(u64, String)>)>
 type aio::kit::redux::Steps = Option<(u64, Vec<(u64, String)>)>
 use aio::__config_lit = aio_config_macro::config
 use aio::__plain_version = aio_config_macro::plain_version

@@ -54,7 +54,7 @@ pub fn enabled(level: Level) -> bool {
 
 /// An untagged line from the framework says `aio`, any other `app`.
 pub fn tag(module: &str) -> &'static str {
-    if module == "aio" || module.starts_with("aio::") { "aio" } else { "app" }
+    if module == "aio" || module.starts_with("aio::") || module == "aio_core" || module.starts_with("aio_core::") || module == "aio_kit" || module.starts_with("aio_kit::") { "aio" } else { "app" }
 }
 
 /// One entry as exactly one line (pure): `INFO  [cat] msg k=v k=v`. Every

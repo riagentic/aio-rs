@@ -1,0 +1,1284 @@
+aio_kit::kit::AlertPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::AlertPropsBuilder::__fn_children: fn __fn_children<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::AlertPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::AlertPropsBuilder::__fn_ondismiss: fn __fn_ondismiss(self, f: impl ::core::ops::FnMut(<Option<EventHandler<()>> as air::__rt::CallbackOf>::A) -> <Option<EventHandler<()>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio_kit::kit::AlertPropsBuilder::__fn_title: fn __fn_title<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::AlertPropsBuilder::__fn_tone: fn __fn_tone<__X: air::__rt::IntoValue<Tone, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::AlertPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::AlertPropsBuilder::__val_children: fn __val_children<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::AlertPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::AlertPropsBuilder::__val_ondismiss: fn __val_ondismiss<__V: air::__rt::OptVal<EventHandler<()>>>(self, v: __V) -> Self
+aio_kit::kit::AlertPropsBuilder::__val_title: fn __val_title<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::AlertPropsBuilder::__val_tone: fn __val_tone(self, v: Tone) -> Self
+aio_kit::kit::AlertPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::AlertPropsBuilder::build: fn build(self) -> AlertProps
+aio_kit::kit::AlertPropsBuilder::children: fn children<__F: air::__rt::IntoView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::AlertPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::AlertPropsBuilder::ondismiss: fn ondismiss<__X: air::__rt::IntoOpt<EventHandler<()>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::AlertPropsBuilder::title: fn title<__F: air::__rt::IntoOptView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::AlertPropsBuilder::tone: fn tone<__X: air::__rt::IntoValue<Tone, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::AvatarPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::AvatarPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::AvatarPropsBuilder::__fn_color: fn __fn_color<__X: air::__rt::IntoOpt<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::AvatarPropsBuilder::__fn_name: fn __fn_name<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> AvatarPropsBuilder<air::__rt::Set>
+aio_kit::kit::AvatarPropsBuilder::__fn_size: fn __fn_size<__X: air::__rt::IntoValue<u32, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::AvatarPropsBuilder::__fn_src: fn __fn_src<__X: air::__rt::IntoOpt<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::AvatarPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::AvatarPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::AvatarPropsBuilder::__val_color: fn __val_color<__V: air::__rt::OptVal<String>>(self, v: __V) -> Self
+aio_kit::kit::AvatarPropsBuilder::__val_name: fn __val_name(self, v: String) -> AvatarPropsBuilder<air::__rt::Set>
+aio_kit::kit::AvatarPropsBuilder::__val_size: fn __val_size(self, v: u32) -> Self
+aio_kit::kit::AvatarPropsBuilder::__val_src: fn __val_src<__V: air::__rt::OptVal<String>>(self, v: __V) -> Self
+aio_kit::kit::AvatarPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::AvatarPropsBuilder::build: fn build(self) -> AvatarProps
+aio_kit::kit::AvatarPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::AvatarPropsBuilder::color: fn color<__X: air::__rt::IntoOpt<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::AvatarPropsBuilder::name: fn name<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> AvatarPropsBuilder<air::__rt::Set>
+aio_kit::kit::AvatarPropsBuilder::size: fn size<__X: air::__rt::IntoValue<u32, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::AvatarPropsBuilder::src: fn src<__X: air::__rt::IntoOpt<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::BreadcrumbPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::BreadcrumbPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::BreadcrumbPropsBuilder::__fn_items: fn __fn_items<__X: air::__rt::IntoValue<Vec<Crumb>, __M>, __M>(self, v: __X) -> BreadcrumbPropsBuilder<air::__rt::Set>
+aio_kit::kit::BreadcrumbPropsBuilder::__fn_label: fn __fn_label<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::BreadcrumbPropsBuilder::__fn_separator: fn __fn_separator<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::BreadcrumbPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::BreadcrumbPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::BreadcrumbPropsBuilder::__val_items: fn __val_items(self, v: Vec<Crumb>) -> BreadcrumbPropsBuilder<air::__rt::Set>
+aio_kit::kit::BreadcrumbPropsBuilder::__val_label: fn __val_label(self, v: String) -> Self
+aio_kit::kit::BreadcrumbPropsBuilder::__val_separator: fn __val_separator<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::BreadcrumbPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::BreadcrumbPropsBuilder::build: fn build(self) -> BreadcrumbProps
+aio_kit::kit::BreadcrumbPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::BreadcrumbPropsBuilder::items: fn items<__X: air::__rt::IntoValue<Vec<Crumb>, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> BreadcrumbPropsBuilder<air::__rt::Set>
+aio_kit::kit::BreadcrumbPropsBuilder::label: fn label<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::BreadcrumbPropsBuilder::separator: fn separator<__F: air::__rt::IntoOptView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::ButtonPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::ButtonPropsBuilder::__fn_children: fn __fn_children<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ButtonPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ButtonPropsBuilder::__fn_disabled: fn __fn_disabled<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ButtonPropsBuilder::__fn_onclick: fn __fn_onclick(self, f: impl ::core::ops::FnMut(<Option<EventHandler<MouseEvent>> as air::__rt::CallbackOf>::A) -> <Option<EventHandler<MouseEvent>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio_kit::kit::ButtonPropsBuilder::__fn_onmounted: fn __fn_onmounted(self, f: impl ::core::ops::FnMut(<Option<EventHandler<MountedEvent>> as air::__rt::CallbackOf>::A) -> <Option<EventHandler<MountedEvent>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio_kit::kit::ButtonPropsBuilder::__fn_size: fn __fn_size<__X: air::__rt::IntoValue<Size, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ButtonPropsBuilder::__fn_type: fn __fn_type<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ButtonPropsBuilder::__fn_variant: fn __fn_variant<__X: air::__rt::IntoValue<Variant, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ButtonPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::ButtonPropsBuilder::__val_children: fn __val_children<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ButtonPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::ButtonPropsBuilder::__val_disabled: fn __val_disabled(self, v: bool) -> Self
+aio_kit::kit::ButtonPropsBuilder::__val_onclick: fn __val_onclick<__V: air::__rt::OptVal<EventHandler<MouseEvent>>>(self, v: __V) -> Self
+aio_kit::kit::ButtonPropsBuilder::__val_onmounted: fn __val_onmounted<__V: air::__rt::OptVal<EventHandler<MountedEvent>>>(self, v: __V) -> Self
+aio_kit::kit::ButtonPropsBuilder::__val_size: fn __val_size(self, v: Size) -> Self
+aio_kit::kit::ButtonPropsBuilder::__val_type: fn __val_type(self, v: String) -> Self
+aio_kit::kit::ButtonPropsBuilder::__val_variant: fn __val_variant(self, v: Variant) -> Self
+aio_kit::kit::ButtonPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::ButtonPropsBuilder::build: fn build(self) -> ButtonProps
+aio_kit::kit::ButtonPropsBuilder::children: fn children<__F: air::__rt::IntoView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::ButtonPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::ButtonPropsBuilder::disabled: fn disabled<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::ButtonPropsBuilder::onclick: fn onclick<__X: air::__rt::IntoOpt<EventHandler<MouseEvent>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::ButtonPropsBuilder::onmounted: fn onmounted<__X: air::__rt::IntoOpt<EventHandler<MountedEvent>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::ButtonPropsBuilder::size: fn size<__X: air::__rt::IntoValue<Size, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::ButtonPropsBuilder::type: fn type<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::ButtonPropsBuilder::variant: fn variant<__X: air::__rt::IntoValue<Variant, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::CardPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::CardPropsBuilder::__fn_children: fn __fn_children<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::CardPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::CardPropsBuilder::__fn_footer: fn __fn_footer<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::CardPropsBuilder::__fn_title: fn __fn_title<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::CardPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::CardPropsBuilder::__val_children: fn __val_children<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::CardPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::CardPropsBuilder::__val_footer: fn __val_footer<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::CardPropsBuilder::__val_title: fn __val_title<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::CardPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::CardPropsBuilder::build: fn build(self) -> CardProps
+aio_kit::kit::CardPropsBuilder::children: fn children<__F: air::__rt::IntoView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::CardPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::CardPropsBuilder::footer: fn footer<__F: air::__rt::IntoOptView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::CardPropsBuilder::title: fn title<__F: air::__rt::IntoOptView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::CheckboxPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::CheckboxPropsBuilder::__fn_bind: fn __fn_bind<__X: air::__rt::IntoOpt<super::Bind, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::CheckboxPropsBuilder::__fn_checked: fn __fn_checked<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::CheckboxPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::CheckboxPropsBuilder::__fn_disabled: fn __fn_disabled<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::CheckboxPropsBuilder::__fn_label: fn __fn_label<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::CheckboxPropsBuilder::__fn_onchange: fn __fn_onchange(self, f: impl ::core::ops::FnMut(<Option<EventHandler<bool>> as air::__rt::CallbackOf>::A) -> <Option<EventHandler<bool>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio_kit::kit::CheckboxPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::CheckboxPropsBuilder::__val_bind: fn __val_bind<__V: air::__rt::OptVal<super::Bind>>(self, v: __V) -> Self
+aio_kit::kit::CheckboxPropsBuilder::__val_checked: fn __val_checked(self, v: bool) -> Self
+aio_kit::kit::CheckboxPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::CheckboxPropsBuilder::__val_disabled: fn __val_disabled(self, v: bool) -> Self
+aio_kit::kit::CheckboxPropsBuilder::__val_label: fn __val_label<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::CheckboxPropsBuilder::__val_onchange: fn __val_onchange<__V: air::__rt::OptVal<EventHandler<bool>>>(self, v: __V) -> Self
+aio_kit::kit::CheckboxPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::CheckboxPropsBuilder::bind: fn bind<__X: air::__rt::IntoOpt<super::Bind, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::CheckboxPropsBuilder::build: fn build(self) -> CheckboxProps
+aio_kit::kit::CheckboxPropsBuilder::checked: fn checked<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::CheckboxPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::CheckboxPropsBuilder::disabled: fn disabled<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::CheckboxPropsBuilder::label: fn label<__F: air::__rt::IntoOptView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::CheckboxPropsBuilder::onchange: fn onchange<__X: air::__rt::IntoOpt<EventHandler<bool>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::__fn_cancel_label: fn __fn_cancel_label<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::__fn_children: fn __fn_children<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::__fn_confirm: fn __fn_confirm<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::__fn_confirm_label: fn __fn_confirm_label<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::__fn_confirm_title: fn __fn_confirm_title<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::__fn_disabled: fn __fn_disabled<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::__fn_onconfirm: fn __fn_onconfirm(self, f: impl ::core::ops::FnMut(<EventHandler<()> as air::__rt::CallbackOf>::A) -> <EventHandler<()> as air::__rt::CallbackOf>::R + 'static) -> ConfirmButtonPropsBuilder<air::__rt::Set>
+aio_kit::kit::ConfirmButtonPropsBuilder::__fn_size: fn __fn_size<__X: air::__rt::IntoValue<Size, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::__fn_variant: fn __fn_variant<__X: air::__rt::IntoValue<Variant, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::__val_cancel_label: fn __val_cancel_label<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::__val_children: fn __val_children<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::__val_confirm: fn __val_confirm<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::__val_confirm_label: fn __val_confirm_label<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::__val_confirm_title: fn __val_confirm_title<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::__val_disabled: fn __val_disabled(self, v: bool) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::__val_onconfirm: fn __val_onconfirm(self, v: EventHandler<()>) -> ConfirmButtonPropsBuilder<air::__rt::Set>
+aio_kit::kit::ConfirmButtonPropsBuilder::__val_size: fn __val_size(self, v: Size) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::__val_variant: fn __val_variant(self, v: Variant) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::build: fn build(self) -> ConfirmButtonProps
+aio_kit::kit::ConfirmButtonPropsBuilder::cancel_label: fn cancel_label<__F: air::__rt::IntoView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::children: fn children<__F: air::__rt::IntoView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::confirm: fn confirm<__F: air::__rt::IntoView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::confirm_label: fn confirm_label<__F: air::__rt::IntoView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::confirm_title: fn confirm_title<__F: air::__rt::IntoOptView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::disabled: fn disabled<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::onconfirm: fn onconfirm<__X: ::core::convert::Into<EventHandler<()>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> ConfirmButtonPropsBuilder<air::__rt::Set>
+aio_kit::kit::ConfirmButtonPropsBuilder::size: fn size<__X: air::__rt::IntoValue<Size, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::ConfirmButtonPropsBuilder::variant: fn variant<__X: air::__rt::IntoValue<Variant, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::ConfirmPropsBuilder::__fn_cancel_label: fn __fn_cancel_label<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmPropsBuilder::__fn_confirm_label: fn __fn_confirm_label<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmPropsBuilder::__fn_danger: fn __fn_danger<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmPropsBuilder::__fn_message: fn __fn_message<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmPropsBuilder::__fn_oncancel: fn __fn_oncancel(self, f: impl ::core::ops::FnMut(<EventHandler<()> as air::__rt::CallbackOf>::A) -> <EventHandler<()> as air::__rt::CallbackOf>::R + 'static) -> ConfirmPropsBuilder<__R0, __R1, air::__rt::Set>
+aio_kit::kit::ConfirmPropsBuilder::__fn_onconfirm: fn __fn_onconfirm(self, f: impl ::core::ops::FnMut(<EventHandler<()> as air::__rt::CallbackOf>::A) -> <EventHandler<()> as air::__rt::CallbackOf>::R + 'static) -> ConfirmPropsBuilder<__R0, air::__rt::Set, __R2>
+aio_kit::kit::ConfirmPropsBuilder::__fn_open: fn __fn_open<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> ConfirmPropsBuilder<air::__rt::Set, __R1, __R2>
+aio_kit::kit::ConfirmPropsBuilder::__fn_title: fn __fn_title<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmPropsBuilder::__val_cancel_label: fn __val_cancel_label<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::ConfirmPropsBuilder::__val_confirm_label: fn __val_confirm_label<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmPropsBuilder::__val_danger: fn __val_danger(self, v: bool) -> Self
+aio_kit::kit::ConfirmPropsBuilder::__val_message: fn __val_message<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmPropsBuilder::__val_oncancel: fn __val_oncancel(self, v: EventHandler<()>) -> ConfirmPropsBuilder<__R0, __R1, air::__rt::Set>
+aio_kit::kit::ConfirmPropsBuilder::__val_onconfirm: fn __val_onconfirm(self, v: EventHandler<()>) -> ConfirmPropsBuilder<__R0, air::__rt::Set, __R2>
+aio_kit::kit::ConfirmPropsBuilder::__val_open: fn __val_open(self, v: bool) -> ConfirmPropsBuilder<air::__rt::Set, __R1, __R2>
+aio_kit::kit::ConfirmPropsBuilder::__val_title: fn __val_title<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConfirmPropsBuilder::build: fn build(self) -> ConfirmProps
+aio_kit::kit::ConfirmPropsBuilder::cancel_label: fn cancel_label<__F: air::__rt::IntoView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::ConfirmPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::ConfirmPropsBuilder::confirm_label: fn confirm_label<__F: air::__rt::IntoView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::ConfirmPropsBuilder::danger: fn danger<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::ConfirmPropsBuilder::message: fn message<__F: air::__rt::IntoOptView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::ConfirmPropsBuilder::oncancel: fn oncancel<__X: ::core::convert::Into<EventHandler<()>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> ConfirmPropsBuilder<__R0, __R1, air::__rt::Set>
+aio_kit::kit::ConfirmPropsBuilder::onconfirm: fn onconfirm<__X: ::core::convert::Into<EventHandler<()>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> ConfirmPropsBuilder<__R0, air::__rt::Set, __R2>
+aio_kit::kit::ConfirmPropsBuilder::open: fn open<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> ConfirmPropsBuilder<air::__rt::Set, __R1, __R2>
+aio_kit::kit::ConfirmPropsBuilder::title: fn title<__F: air::__rt::IntoOptView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::ConnectionStatusPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::ConnectionStatusPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ConnectionStatusPropsBuilder::__fn_status: fn __fn_status<__X: air::__rt::IntoValue<crate::Status, __M>, __M>(self, v: __X) -> ConnectionStatusPropsBuilder<air::__rt::Set>
+aio_kit::kit::ConnectionStatusPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::ConnectionStatusPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::ConnectionStatusPropsBuilder::__val_status: fn __val_status(self, v: crate::Status) -> ConnectionStatusPropsBuilder<air::__rt::Set>
+aio_kit::kit::ConnectionStatusPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::ConnectionStatusPropsBuilder::build: fn build(self) -> ConnectionStatusProps
+aio_kit::kit::ConnectionStatusPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::ConnectionStatusPropsBuilder::status: fn status<__X: air::__rt::IntoValue<crate::Status, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> ConnectionStatusPropsBuilder<air::__rt::Set>
+aio_kit::kit::DevTimeTravel: fn DevTimeTravel() -> View
+aio_kit::kit::DirectionPropsBuilder::__fn_children: fn __fn_children<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::DirectionPropsBuilder::__fn_rtl: fn __fn_rtl<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> DirectionPropsBuilder<air::__rt::Set>
+aio_kit::kit::DirectionPropsBuilder::__val_children: fn __val_children<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::DirectionPropsBuilder::__val_rtl: fn __val_rtl(self, v: bool) -> DirectionPropsBuilder<air::__rt::Set>
+aio_kit::kit::DirectionPropsBuilder::build: fn build(self) -> DirectionProps
+aio_kit::kit::DirectionPropsBuilder::children: fn children<__F: air::__rt::IntoView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::DirectionPropsBuilder::rtl: fn rtl<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> DirectionPropsBuilder<air::__rt::Set>
+aio_kit::kit::EmptyStatePropsBuilder::__fn_action: fn __fn_action<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::EmptyStatePropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::EmptyStatePropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::EmptyStatePropsBuilder::__fn_description: fn __fn_description<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::EmptyStatePropsBuilder::__fn_icon: fn __fn_icon<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::EmptyStatePropsBuilder::__fn_title: fn __fn_title<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::EmptyStatePropsBuilder::__val_action: fn __val_action<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::EmptyStatePropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::EmptyStatePropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::EmptyStatePropsBuilder::__val_description: fn __val_description<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::EmptyStatePropsBuilder::__val_icon: fn __val_icon<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::EmptyStatePropsBuilder::__val_title: fn __val_title<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::EmptyStatePropsBuilder::action: fn action<__F: air::__rt::IntoOptView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::EmptyStatePropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::EmptyStatePropsBuilder::build: fn build(self) -> EmptyStateProps
+aio_kit::kit::EmptyStatePropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::EmptyStatePropsBuilder::description: fn description<__F: air::__rt::IntoOptView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::EmptyStatePropsBuilder::icon: fn icon<__F: air::__rt::IntoOptView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::EmptyStatePropsBuilder::title: fn title<__F: air::__rt::IntoView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::FieldPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::FieldPropsBuilder::__fn_children: fn __fn_children<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::FieldPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::FieldPropsBuilder::__fn_error: fn __fn_error<__X: air::__rt::IntoOpt<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::FieldPropsBuilder::__fn_hint: fn __fn_hint<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::FieldPropsBuilder::__fn_label: fn __fn_label<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::FieldPropsBuilder::__fn_required: fn __fn_required<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::FieldPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::FieldPropsBuilder::__val_children: fn __val_children<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::FieldPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::FieldPropsBuilder::__val_error: fn __val_error<__V: air::__rt::OptVal<String>>(self, v: __V) -> Self
+aio_kit::kit::FieldPropsBuilder::__val_hint: fn __val_hint<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::FieldPropsBuilder::__val_label: fn __val_label<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::FieldPropsBuilder::__val_required: fn __val_required(self, v: bool) -> Self
+aio_kit::kit::FieldPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::FieldPropsBuilder::build: fn build(self) -> FieldProps
+aio_kit::kit::FieldPropsBuilder::children: fn children<__F: air::__rt::IntoView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::FieldPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::FieldPropsBuilder::error: fn error<__X: air::__rt::IntoOpt<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::FieldPropsBuilder::hint: fn hint<__F: air::__rt::IntoOptView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::FieldPropsBuilder::label: fn label<__F: air::__rt::IntoOptView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::FieldPropsBuilder::required: fn required<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::InputPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::InputPropsBuilder::__fn_bind: fn __fn_bind<__X: air::__rt::IntoOpt<super::Bind, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::InputPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::InputPropsBuilder::__fn_disabled: fn __fn_disabled<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::InputPropsBuilder::__fn_invalid: fn __fn_invalid<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::InputPropsBuilder::__fn_onchange: fn __fn_onchange(self, f: impl ::core::ops::FnMut(<Option<EventHandler<String>> as air::__rt::CallbackOf>::A) -> <Option<EventHandler<String>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio_kit::kit::InputPropsBuilder::__fn_oninput: fn __fn_oninput(self, f: impl ::core::ops::FnMut(<Option<EventHandler<String>> as air::__rt::CallbackOf>::A) -> <Option<EventHandler<String>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio_kit::kit::InputPropsBuilder::__fn_onkeydown: fn __fn_onkeydown(self, f: impl ::core::ops::FnMut(<Option<EventHandler<KeyboardEvent>> as air::__rt::CallbackOf>::A) -> <Option<EventHandler<KeyboardEvent>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio_kit::kit::InputPropsBuilder::__fn_placeholder: fn __fn_placeholder<__X: air::__rt::IntoOpt<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::InputPropsBuilder::__fn_type: fn __fn_type<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::InputPropsBuilder::__fn_value: fn __fn_value<__X: air::__rt::IntoOpt<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::InputPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::InputPropsBuilder::__val_bind: fn __val_bind<__V: air::__rt::OptVal<super::Bind>>(self, v: __V) -> Self
+aio_kit::kit::InputPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::InputPropsBuilder::__val_disabled: fn __val_disabled(self, v: bool) -> Self
+aio_kit::kit::InputPropsBuilder::__val_invalid: fn __val_invalid(self, v: bool) -> Self
+aio_kit::kit::InputPropsBuilder::__val_onchange: fn __val_onchange<__V: air::__rt::OptVal<EventHandler<String>>>(self, v: __V) -> Self
+aio_kit::kit::InputPropsBuilder::__val_oninput: fn __val_oninput<__V: air::__rt::OptVal<EventHandler<String>>>(self, v: __V) -> Self
+aio_kit::kit::InputPropsBuilder::__val_onkeydown: fn __val_onkeydown<__V: air::__rt::OptVal<EventHandler<KeyboardEvent>>>(self, v: __V) -> Self
+aio_kit::kit::InputPropsBuilder::__val_placeholder: fn __val_placeholder<__V: air::__rt::OptVal<String>>(self, v: __V) -> Self
+aio_kit::kit::InputPropsBuilder::__val_type: fn __val_type(self, v: String) -> Self
+aio_kit::kit::InputPropsBuilder::__val_value: fn __val_value<__V: air::__rt::OptVal<String>>(self, v: __V) -> Self
+aio_kit::kit::InputPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::InputPropsBuilder::bind: fn bind<__X: air::__rt::IntoOpt<super::Bind, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::InputPropsBuilder::build: fn build(self) -> InputProps
+aio_kit::kit::InputPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::InputPropsBuilder::disabled: fn disabled<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::InputPropsBuilder::invalid: fn invalid<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::InputPropsBuilder::onchange: fn onchange<__X: air::__rt::IntoOpt<EventHandler<String>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::InputPropsBuilder::oninput: fn oninput<__X: air::__rt::IntoOpt<EventHandler<String>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::InputPropsBuilder::onkeydown: fn onkeydown<__X: air::__rt::IntoOpt<EventHandler<KeyboardEvent>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::InputPropsBuilder::placeholder: fn placeholder<__X: air::__rt::IntoOpt<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::InputPropsBuilder::type: fn type<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::InputPropsBuilder::value: fn value<__X: air::__rt::IntoOpt<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::MenuPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::MenuPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::MenuPropsBuilder::__fn_items: fn __fn_items<__X: air::__rt::IntoValue<Vec<MenuItem>, __M>, __M>(self, v: __X) -> MenuPropsBuilder<air::__rt::Set>
+aio_kit::kit::MenuPropsBuilder::__fn_label: fn __fn_label<__X: air::__rt::IntoOpt<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::MenuPropsBuilder::__fn_onselect: fn __fn_onselect(self, f: impl ::core::ops::FnMut(<Option<EventHandler<String>> as air::__rt::CallbackOf>::A) -> <Option<EventHandler<String>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio_kit::kit::MenuPropsBuilder::__fn_trigger: fn __fn_trigger<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::MenuPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::MenuPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::MenuPropsBuilder::__val_items: fn __val_items(self, v: Vec<MenuItem>) -> MenuPropsBuilder<air::__rt::Set>
+aio_kit::kit::MenuPropsBuilder::__val_label: fn __val_label<__V: air::__rt::OptVal<String>>(self, v: __V) -> Self
+aio_kit::kit::MenuPropsBuilder::__val_onselect: fn __val_onselect<__V: air::__rt::OptVal<EventHandler<String>>>(self, v: __V) -> Self
+aio_kit::kit::MenuPropsBuilder::__val_trigger: fn __val_trigger<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::MenuPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::MenuPropsBuilder::build: fn build(self) -> MenuProps
+aio_kit::kit::MenuPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::MenuPropsBuilder::items: fn items<__X: air::__rt::IntoValue<Vec<MenuItem>, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> MenuPropsBuilder<air::__rt::Set>
+aio_kit::kit::MenuPropsBuilder::label: fn label<__X: air::__rt::IntoOpt<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::MenuPropsBuilder::onselect: fn onselect<__X: air::__rt::IntoOpt<EventHandler<String>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::MenuPropsBuilder::trigger: fn trigger<__F: air::__rt::IntoView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::ModalPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::ModalPropsBuilder::__fn_children: fn __fn_children<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ModalPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ModalPropsBuilder::__fn_dismissable: fn __fn_dismissable<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ModalPropsBuilder::__fn_footer: fn __fn_footer<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ModalPropsBuilder::__fn_onclose: fn __fn_onclose(self, f: impl ::core::ops::FnMut(<Option<EventHandler<()>> as air::__rt::CallbackOf>::A) -> <Option<EventHandler<()>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio_kit::kit::ModalPropsBuilder::__fn_open: fn __fn_open<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> ModalPropsBuilder<air::__rt::Set>
+aio_kit::kit::ModalPropsBuilder::__fn_title: fn __fn_title<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ModalPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::ModalPropsBuilder::__val_children: fn __val_children<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ModalPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::ModalPropsBuilder::__val_dismissable: fn __val_dismissable(self, v: bool) -> Self
+aio_kit::kit::ModalPropsBuilder::__val_footer: fn __val_footer<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ModalPropsBuilder::__val_onclose: fn __val_onclose<__V: air::__rt::OptVal<EventHandler<()>>>(self, v: __V) -> Self
+aio_kit::kit::ModalPropsBuilder::__val_open: fn __val_open(self, v: bool) -> ModalPropsBuilder<air::__rt::Set>
+aio_kit::kit::ModalPropsBuilder::__val_title: fn __val_title<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ModalPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::ModalPropsBuilder::build: fn build(self) -> ModalProps
+aio_kit::kit::ModalPropsBuilder::children: fn children<__F: air::__rt::IntoView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::ModalPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::ModalPropsBuilder::dismissable: fn dismissable<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::ModalPropsBuilder::footer: fn footer<__F: air::__rt::IntoOptView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::ModalPropsBuilder::onclose: fn onclose<__X: air::__rt::IntoOpt<EventHandler<()>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::ModalPropsBuilder::open: fn open<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> ModalPropsBuilder<air::__rt::Set>
+aio_kit::kit::ModalPropsBuilder::title: fn title<__F: air::__rt::IntoOptView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::NavListPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::NavListPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::NavListPropsBuilder::__fn_items: fn __fn_items<__X: air::__rt::IntoValue<Vec<NavItem>, __M>, __M>(self, v: __X) -> NavListPropsBuilder<air::__rt::Set>
+aio_kit::kit::NavListPropsBuilder::__fn_label: fn __fn_label<__X: air::__rt::IntoOpt<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::NavListPropsBuilder::__fn_onchange: fn __fn_onchange(self, f: impl ::core::ops::FnMut(<Option<EventHandler<String>> as air::__rt::CallbackOf>::A) -> <Option<EventHandler<String>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio_kit::kit::NavListPropsBuilder::__fn_value: fn __fn_value<__X: air::__rt::IntoOpt<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::NavListPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::NavListPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::NavListPropsBuilder::__val_items: fn __val_items(self, v: Vec<NavItem>) -> NavListPropsBuilder<air::__rt::Set>
+aio_kit::kit::NavListPropsBuilder::__val_label: fn __val_label<__V: air::__rt::OptVal<String>>(self, v: __V) -> Self
+aio_kit::kit::NavListPropsBuilder::__val_onchange: fn __val_onchange<__V: air::__rt::OptVal<EventHandler<String>>>(self, v: __V) -> Self
+aio_kit::kit::NavListPropsBuilder::__val_value: fn __val_value<__V: air::__rt::OptVal<String>>(self, v: __V) -> Self
+aio_kit::kit::NavListPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::NavListPropsBuilder::build: fn build(self) -> NavListProps
+aio_kit::kit::NavListPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::NavListPropsBuilder::items: fn items<__X: air::__rt::IntoValue<Vec<NavItem>, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> NavListPropsBuilder<air::__rt::Set>
+aio_kit::kit::NavListPropsBuilder::label: fn label<__X: air::__rt::IntoOpt<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::NavListPropsBuilder::onchange: fn onchange<__X: air::__rt::IntoOpt<EventHandler<String>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::NavListPropsBuilder::value: fn value<__X: air::__rt::IntoOpt<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::PaginationPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::PaginationPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::PaginationPropsBuilder::__fn_label: fn __fn_label<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::PaginationPropsBuilder::__fn_onpage: fn __fn_onpage(self, f: impl ::core::ops::FnMut(<EventHandler<u32> as air::__rt::CallbackOf>::A) -> <EventHandler<u32> as air::__rt::CallbackOf>::R + 'static) -> PaginationPropsBuilder<__R0, __R1, air::__rt::Set>
+aio_kit::kit::PaginationPropsBuilder::__fn_page: fn __fn_page<__X: air::__rt::IntoValue<u32, __M>, __M>(self, v: __X) -> PaginationPropsBuilder<air::__rt::Set, __R1, __R2>
+aio_kit::kit::PaginationPropsBuilder::__fn_pages: fn __fn_pages<__X: air::__rt::IntoValue<u32, __M>, __M>(self, v: __X) -> PaginationPropsBuilder<__R0, air::__rt::Set, __R2>
+aio_kit::kit::PaginationPropsBuilder::__fn_window: fn __fn_window<__X: air::__rt::IntoValue<u32, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::PaginationPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::PaginationPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::PaginationPropsBuilder::__val_label: fn __val_label(self, v: String) -> Self
+aio_kit::kit::PaginationPropsBuilder::__val_onpage: fn __val_onpage(self, v: EventHandler<u32>) -> PaginationPropsBuilder<__R0, __R1, air::__rt::Set>
+aio_kit::kit::PaginationPropsBuilder::__val_page: fn __val_page(self, v: u32) -> PaginationPropsBuilder<air::__rt::Set, __R1, __R2>
+aio_kit::kit::PaginationPropsBuilder::__val_pages: fn __val_pages(self, v: u32) -> PaginationPropsBuilder<__R0, air::__rt::Set, __R2>
+aio_kit::kit::PaginationPropsBuilder::__val_window: fn __val_window(self, v: u32) -> Self
+aio_kit::kit::PaginationPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::PaginationPropsBuilder::build: fn build(self) -> PaginationProps
+aio_kit::kit::PaginationPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::PaginationPropsBuilder::label: fn label<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::PaginationPropsBuilder::onpage: fn onpage<__X: ::core::convert::Into<EventHandler<u32>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> PaginationPropsBuilder<__R0, __R1, air::__rt::Set>
+aio_kit::kit::PaginationPropsBuilder::page: fn page<__X: air::__rt::IntoValue<u32, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> PaginationPropsBuilder<air::__rt::Set, __R1, __R2>
+aio_kit::kit::PaginationPropsBuilder::pages: fn pages<__X: air::__rt::IntoValue<u32, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> PaginationPropsBuilder<__R0, air::__rt::Set, __R2>
+aio_kit::kit::PaginationPropsBuilder::window: fn window<__X: air::__rt::IntoValue<u32, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::ProgressPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::ProgressPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ProgressPropsBuilder::__fn_label: fn __fn_label<__X: air::__rt::IntoOpt<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ProgressPropsBuilder::__fn_max: fn __fn_max<__X: air::__rt::IntoValue<f64, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ProgressPropsBuilder::__fn_show_value: fn __fn_show_value<__X: ::core::convert::Into<bool>>(self, v: __X) -> Self
+aio_kit::kit::ProgressPropsBuilder::__fn_value: fn __fn_value<__X: air::__rt::IntoOpt<f64, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ProgressPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::ProgressPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::ProgressPropsBuilder::__val_label: fn __val_label<__V: air::__rt::OptVal<String>>(self, v: __V) -> Self
+aio_kit::kit::ProgressPropsBuilder::__val_max: fn __val_max(self, v: f64) -> Self
+aio_kit::kit::ProgressPropsBuilder::__val_show_value: fn __val_show_value(self, v: bool) -> Self
+aio_kit::kit::ProgressPropsBuilder::__val_value: fn __val_value<__V: air::__rt::OptVal<f64>>(self, v: __V) -> Self
+aio_kit::kit::ProgressPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::ProgressPropsBuilder::build: fn build(self) -> ProgressProps
+aio_kit::kit::ProgressPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::ProgressPropsBuilder::label: fn label<__X: air::__rt::IntoOpt<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::ProgressPropsBuilder::max: fn max<__X: air::__rt::IntoValue<f64, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::ProgressPropsBuilder::show_value: fn show_value<__X: ::core::convert::Into<bool>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::ProgressPropsBuilder::value: fn value<__X: air::__rt::IntoOpt<f64, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::__fn_bind: fn __fn_bind<__X: air::__rt::IntoOpt<super::Bind, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::__fn_disabled: fn __fn_disabled<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::__fn_label: fn __fn_label<__X: air::__rt::IntoOpt<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::__fn_name: fn __fn_name<__X: air::__rt::IntoOpt<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::__fn_onchange: fn __fn_onchange(self, f: impl ::core::ops::FnMut(<Option<EventHandler<String>> as air::__rt::CallbackOf>::A) -> <Option<EventHandler<String>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::__fn_options: fn __fn_options<__X: air::__rt::IntoValue<Vec<Opt>, __M>, __M>(self, v: __X) -> RadioGroupPropsBuilder<air::__rt::Set>
+aio_kit::kit::RadioGroupPropsBuilder::__fn_value: fn __fn_value<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::__val_bind: fn __val_bind<__V: air::__rt::OptVal<super::Bind>>(self, v: __V) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::__val_disabled: fn __val_disabled(self, v: bool) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::__val_label: fn __val_label<__V: air::__rt::OptVal<String>>(self, v: __V) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::__val_name: fn __val_name<__V: air::__rt::OptVal<String>>(self, v: __V) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::__val_onchange: fn __val_onchange<__V: air::__rt::OptVal<EventHandler<String>>>(self, v: __V) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::__val_options: fn __val_options(self, v: Vec<Opt>) -> RadioGroupPropsBuilder<air::__rt::Set>
+aio_kit::kit::RadioGroupPropsBuilder::__val_value: fn __val_value(self, v: String) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::bind: fn bind<__X: air::__rt::IntoOpt<super::Bind, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::build: fn build(self) -> RadioGroupProps
+aio_kit::kit::RadioGroupPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::disabled: fn disabled<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::label: fn label<__X: air::__rt::IntoOpt<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::name: fn name<__X: air::__rt::IntoOpt<String, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::onchange: fn onchange<__X: air::__rt::IntoOpt<EventHandler<String>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::RadioGroupPropsBuilder::options: fn options<__X: air::__rt::IntoValue<Vec<Opt>, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> RadioGroupPropsBuilder<air::__rt::Set>
+aio_kit::kit::RadioGroupPropsBuilder::value: fn value<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::RowPropsBuilder::__fn_align: fn __fn_align<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::RowPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::RowPropsBuilder::__fn_children: fn __fn_children<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::RowPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::RowPropsBuilder::__fn_gap: fn __fn_gap<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::RowPropsBuilder::__val_align: fn __val_align(self, v: String) -> Self
+aio_kit::kit::RowPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::RowPropsBuilder::__val_children: fn __val_children<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::RowPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::RowPropsBuilder::__val_gap: fn __val_gap(self, v: String) -> Self
+aio_kit::kit::RowPropsBuilder::align: fn align<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::RowPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::RowPropsBuilder::build: fn build(self) -> RowProps
+aio_kit::kit::RowPropsBuilder::children: fn children<__F: air::__rt::IntoView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::RowPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::RowPropsBuilder::gap: fn gap<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::SelectPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::SelectPropsBuilder::__fn_bind: fn __fn_bind<__X: air::__rt::IntoOpt<super::Bind, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SelectPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SelectPropsBuilder::__fn_disabled: fn __fn_disabled<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SelectPropsBuilder::__fn_invalid: fn __fn_invalid<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SelectPropsBuilder::__fn_onchange: fn __fn_onchange(self, f: impl ::core::ops::FnMut(<Option<EventHandler<String>> as air::__rt::CallbackOf>::A) -> <Option<EventHandler<String>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio_kit::kit::SelectPropsBuilder::__fn_options: fn __fn_options<__X: air::__rt::IntoValue<Vec<Opt>, __M>, __M>(self, v: __X) -> SelectPropsBuilder<air::__rt::Set>
+aio_kit::kit::SelectPropsBuilder::__fn_value: fn __fn_value<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SelectPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::SelectPropsBuilder::__val_bind: fn __val_bind<__V: air::__rt::OptVal<super::Bind>>(self, v: __V) -> Self
+aio_kit::kit::SelectPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::SelectPropsBuilder::__val_disabled: fn __val_disabled(self, v: bool) -> Self
+aio_kit::kit::SelectPropsBuilder::__val_invalid: fn __val_invalid(self, v: bool) -> Self
+aio_kit::kit::SelectPropsBuilder::__val_onchange: fn __val_onchange<__V: air::__rt::OptVal<EventHandler<String>>>(self, v: __V) -> Self
+aio_kit::kit::SelectPropsBuilder::__val_options: fn __val_options(self, v: Vec<Opt>) -> SelectPropsBuilder<air::__rt::Set>
+aio_kit::kit::SelectPropsBuilder::__val_value: fn __val_value(self, v: String) -> Self
+aio_kit::kit::SelectPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::SelectPropsBuilder::bind: fn bind<__X: air::__rt::IntoOpt<super::Bind, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::SelectPropsBuilder::build: fn build(self) -> SelectProps
+aio_kit::kit::SelectPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::SelectPropsBuilder::disabled: fn disabled<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::SelectPropsBuilder::invalid: fn invalid<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::SelectPropsBuilder::onchange: fn onchange<__X: air::__rt::IntoOpt<EventHandler<String>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::SelectPropsBuilder::options: fn options<__X: air::__rt::IntoValue<Vec<Opt>, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> SelectPropsBuilder<air::__rt::Set>
+aio_kit::kit::SelectPropsBuilder::value: fn value<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::SkeletonPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::SkeletonPropsBuilder::__fn_circle: fn __fn_circle<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SkeletonPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SkeletonPropsBuilder::__fn_height: fn __fn_height<__X: air::__rt::IntoOpt<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SkeletonPropsBuilder::__fn_lines: fn __fn_lines<__X: air::__rt::IntoValue<u32, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SkeletonPropsBuilder::__fn_width: fn __fn_width<__X: air::__rt::IntoOpt<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SkeletonPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::SkeletonPropsBuilder::__val_circle: fn __val_circle(self, v: bool) -> Self
+aio_kit::kit::SkeletonPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::SkeletonPropsBuilder::__val_height: fn __val_height<__V: air::__rt::OptVal<String>>(self, v: __V) -> Self
+aio_kit::kit::SkeletonPropsBuilder::__val_lines: fn __val_lines(self, v: u32) -> Self
+aio_kit::kit::SkeletonPropsBuilder::__val_width: fn __val_width<__V: air::__rt::OptVal<String>>(self, v: __V) -> Self
+aio_kit::kit::SkeletonPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::SkeletonPropsBuilder::build: fn build(self) -> SkeletonProps
+aio_kit::kit::SkeletonPropsBuilder::circle: fn circle<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::SkeletonPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::SkeletonPropsBuilder::height: fn height<__X: air::__rt::IntoOpt<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::SkeletonPropsBuilder::lines: fn lines<__X: air::__rt::IntoValue<u32, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::SkeletonPropsBuilder::width: fn width<__X: air::__rt::IntoOpt<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::SliderPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::SliderPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SliderPropsBuilder::__fn_disabled: fn __fn_disabled<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SliderPropsBuilder::__fn_max: fn __fn_max<__X: air::__rt::IntoValue<f64, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SliderPropsBuilder::__fn_min: fn __fn_min<__X: air::__rt::IntoValue<f64, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SliderPropsBuilder::__fn_onchange: fn __fn_onchange(self, f: impl ::core::ops::FnMut(<Option<EventHandler<f64>> as air::__rt::CallbackOf>::A) -> <Option<EventHandler<f64>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio_kit::kit::SliderPropsBuilder::__fn_oninput: fn __fn_oninput(self, f: impl ::core::ops::FnMut(<Option<EventHandler<f64>> as air::__rt::CallbackOf>::A) -> <Option<EventHandler<f64>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio_kit::kit::SliderPropsBuilder::__fn_step: fn __fn_step<__X: air::__rt::IntoValue<f64, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SliderPropsBuilder::__fn_value: fn __fn_value<__X: air::__rt::IntoValue<f64, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SliderPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::SliderPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::SliderPropsBuilder::__val_disabled: fn __val_disabled(self, v: bool) -> Self
+aio_kit::kit::SliderPropsBuilder::__val_max: fn __val_max(self, v: f64) -> Self
+aio_kit::kit::SliderPropsBuilder::__val_min: fn __val_min(self, v: f64) -> Self
+aio_kit::kit::SliderPropsBuilder::__val_onchange: fn __val_onchange<__V: air::__rt::OptVal<EventHandler<f64>>>(self, v: __V) -> Self
+aio_kit::kit::SliderPropsBuilder::__val_oninput: fn __val_oninput<__V: air::__rt::OptVal<EventHandler<f64>>>(self, v: __V) -> Self
+aio_kit::kit::SliderPropsBuilder::__val_step: fn __val_step(self, v: f64) -> Self
+aio_kit::kit::SliderPropsBuilder::__val_value: fn __val_value(self, v: f64) -> Self
+aio_kit::kit::SliderPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::SliderPropsBuilder::build: fn build(self) -> SliderProps
+aio_kit::kit::SliderPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::SliderPropsBuilder::disabled: fn disabled<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::SliderPropsBuilder::max: fn max<__X: air::__rt::IntoValue<f64, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::SliderPropsBuilder::min: fn min<__X: air::__rt::IntoValue<f64, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::SliderPropsBuilder::onchange: fn onchange<__X: air::__rt::IntoOpt<EventHandler<f64>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::SliderPropsBuilder::oninput: fn oninput<__X: air::__rt::IntoOpt<EventHandler<f64>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::SliderPropsBuilder::step: fn step<__X: air::__rt::IntoValue<f64, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::SliderPropsBuilder::value: fn value<__X: air::__rt::IntoValue<f64, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::SpinnerPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::SpinnerPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SpinnerPropsBuilder::__fn_label: fn __fn_label<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SpinnerPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::SpinnerPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::SpinnerPropsBuilder::__val_label: fn __val_label(self, v: String) -> Self
+aio_kit::kit::SpinnerPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::SpinnerPropsBuilder::build: fn build(self) -> SpinnerProps
+aio_kit::kit::SpinnerPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::SpinnerPropsBuilder::label: fn label<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::StackPropsBuilder::__fn_align: fn __fn_align<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::StackPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::StackPropsBuilder::__fn_children: fn __fn_children<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::StackPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::StackPropsBuilder::__fn_gap: fn __fn_gap<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::StackPropsBuilder::__val_align: fn __val_align(self, v: String) -> Self
+aio_kit::kit::StackPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::StackPropsBuilder::__val_children: fn __val_children<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::StackPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::StackPropsBuilder::__val_gap: fn __val_gap(self, v: String) -> Self
+aio_kit::kit::StackPropsBuilder::align: fn align<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::StackPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::StackPropsBuilder::build: fn build(self) -> StackProps
+aio_kit::kit::StackPropsBuilder::children: fn children<__F: air::__rt::IntoView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::StackPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::StackPropsBuilder::gap: fn gap<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::SwitchPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::SwitchPropsBuilder::__fn_bind: fn __fn_bind<__X: air::__rt::IntoOpt<super::Bind, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SwitchPropsBuilder::__fn_checked: fn __fn_checked<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SwitchPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SwitchPropsBuilder::__fn_disabled: fn __fn_disabled<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SwitchPropsBuilder::__fn_label: fn __fn_label<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SwitchPropsBuilder::__fn_onchange: fn __fn_onchange(self, f: impl ::core::ops::FnMut(<Option<EventHandler<bool>> as air::__rt::CallbackOf>::A) -> <Option<EventHandler<bool>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio_kit::kit::SwitchPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::SwitchPropsBuilder::__val_bind: fn __val_bind<__V: air::__rt::OptVal<super::Bind>>(self, v: __V) -> Self
+aio_kit::kit::SwitchPropsBuilder::__val_checked: fn __val_checked(self, v: bool) -> Self
+aio_kit::kit::SwitchPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::SwitchPropsBuilder::__val_disabled: fn __val_disabled(self, v: bool) -> Self
+aio_kit::kit::SwitchPropsBuilder::__val_label: fn __val_label<__X: air::__rt::IntoOptViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::SwitchPropsBuilder::__val_onchange: fn __val_onchange<__V: air::__rt::OptVal<EventHandler<bool>>>(self, v: __V) -> Self
+aio_kit::kit::SwitchPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::SwitchPropsBuilder::bind: fn bind<__X: air::__rt::IntoOpt<super::Bind, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::SwitchPropsBuilder::build: fn build(self) -> SwitchProps
+aio_kit::kit::SwitchPropsBuilder::checked: fn checked<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::SwitchPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::SwitchPropsBuilder::disabled: fn disabled<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::SwitchPropsBuilder::label: fn label<__F: air::__rt::IntoOptView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::SwitchPropsBuilder::onchange: fn onchange<__X: air::__rt::IntoOpt<EventHandler<bool>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::TablePropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::TablePropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::TablePropsBuilder::__fn_columns: fn __fn_columns(self, v: Vec<Column<R>>) -> TablePropsBuilder<R, air::__rt::Set, __R1>
+aio_kit::kit::TablePropsBuilder::__fn_empty: fn __fn_empty<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::TablePropsBuilder::__fn_key_of: fn __fn_key_of(self, f: impl ::core::ops::FnMut(<Option<Callback<R, String>> as air::__rt::CallbackOf>::A) -> <Option<Callback<R, String>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio_kit::kit::TablePropsBuilder::__fn_onrow: fn __fn_onrow(self, f: impl ::core::ops::FnMut(<Option<EventHandler<(R, usize)>> as air::__rt::CallbackOf>::A) -> <Option<EventHandler<(R, usize)>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio_kit::kit::TablePropsBuilder::__fn_rows: fn __fn_rows(self, v: Vec<R>) -> TablePropsBuilder<R, __R0, air::__rt::Set>
+aio_kit::kit::TablePropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::TablePropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::TablePropsBuilder::__val_columns: fn __val_columns(self, v: Vec<Column<R>>) -> TablePropsBuilder<R, air::__rt::Set, __R1>
+aio_kit::kit::TablePropsBuilder::__val_empty: fn __val_empty<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::TablePropsBuilder::__val_key_of: fn __val_key_of<__V: air::__rt::OptVal<Callback<R, String>>>(self, v: __V) -> Self
+aio_kit::kit::TablePropsBuilder::__val_onrow: fn __val_onrow<__V: air::__rt::OptVal<EventHandler<(R, usize)>>>(self, v: __V) -> Self
+aio_kit::kit::TablePropsBuilder::__val_rows: fn __val_rows(self, v: Vec<R>) -> TablePropsBuilder<R, __R0, air::__rt::Set>
+aio_kit::kit::TablePropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::TablePropsBuilder::build: fn build(self) -> TableProps<R>
+aio_kit::kit::TablePropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::TablePropsBuilder::columns: fn columns(self, f: impl ::core::ops::FnOnce() -> Vec<Column<R>>) -> TablePropsBuilder<R, air::__rt::Set, __R1>
+aio_kit::kit::TablePropsBuilder::empty: fn empty<__F: air::__rt::IntoView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::TablePropsBuilder::key_of: fn key_of(self, f: impl ::core::ops::FnOnce() -> Option<Callback<R, String>>) -> Self
+aio_kit::kit::TablePropsBuilder::onrow: fn onrow(self, f: impl ::core::ops::FnOnce() -> Option<EventHandler<(R, usize)>>) -> Self
+aio_kit::kit::TablePropsBuilder::rows: fn rows(self, f: impl ::core::ops::Fn() -> Vec<R> + 'static) -> TablePropsBuilder<R, __R0, air::__rt::Set>
+aio_kit::kit::TabsPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::TabsPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::TabsPropsBuilder::__fn_label: fn __fn_label<__X: air::__rt::IntoOpt<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::TabsPropsBuilder::__fn_onchange: fn __fn_onchange(self, f: impl ::core::ops::FnMut(<Option<EventHandler<String>> as air::__rt::CallbackOf>::A) -> <Option<EventHandler<String>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio_kit::kit::TabsPropsBuilder::__fn_rtl: fn __fn_rtl<__X: air::__rt::IntoOpt<bool, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::TabsPropsBuilder::__fn_scroll: fn __fn_scroll<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::TabsPropsBuilder::__fn_tabs: fn __fn_tabs<__X: air::__rt::IntoValue<Vec<Tab>, __M>, __M>(self, v: __X) -> TabsPropsBuilder<air::__rt::Set>
+aio_kit::kit::TabsPropsBuilder::__fn_value: fn __fn_value<__X: air::__rt::IntoOpt<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::TabsPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::TabsPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::TabsPropsBuilder::__val_label: fn __val_label<__V: air::__rt::OptVal<String>>(self, v: __V) -> Self
+aio_kit::kit::TabsPropsBuilder::__val_onchange: fn __val_onchange<__V: air::__rt::OptVal<EventHandler<String>>>(self, v: __V) -> Self
+aio_kit::kit::TabsPropsBuilder::__val_rtl: fn __val_rtl<__V: air::__rt::OptVal<bool>>(self, v: __V) -> Self
+aio_kit::kit::TabsPropsBuilder::__val_scroll: fn __val_scroll(self, v: bool) -> Self
+aio_kit::kit::TabsPropsBuilder::__val_tabs: fn __val_tabs(self, v: Vec<Tab>) -> TabsPropsBuilder<air::__rt::Set>
+aio_kit::kit::TabsPropsBuilder::__val_value: fn __val_value<__V: air::__rt::OptVal<String>>(self, v: __V) -> Self
+aio_kit::kit::TabsPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::TabsPropsBuilder::build: fn build(self) -> TabsProps
+aio_kit::kit::TabsPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::TabsPropsBuilder::label: fn label<__X: air::__rt::IntoOpt<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::TabsPropsBuilder::onchange: fn onchange<__X: air::__rt::IntoOpt<EventHandler<String>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::TabsPropsBuilder::rtl: fn rtl<__X: air::__rt::IntoOpt<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::TabsPropsBuilder::scroll: fn scroll<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::TabsPropsBuilder::tabs: fn tabs<__X: air::__rt::IntoValue<Vec<Tab>, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> TabsPropsBuilder<air::__rt::Set>
+aio_kit::kit::TabsPropsBuilder::value: fn value<__X: air::__rt::IntoOpt<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::TextareaPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::TextareaPropsBuilder::__fn_bind: fn __fn_bind<__X: air::__rt::IntoOpt<super::Bind, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::TextareaPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::TextareaPropsBuilder::__fn_disabled: fn __fn_disabled<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::TextareaPropsBuilder::__fn_invalid: fn __fn_invalid<__X: air::__rt::IntoValue<bool, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::TextareaPropsBuilder::__fn_oninput: fn __fn_oninput(self, f: impl ::core::ops::FnMut(<Option<EventHandler<String>> as air::__rt::CallbackOf>::A) -> <Option<EventHandler<String>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio_kit::kit::TextareaPropsBuilder::__fn_onkeydown: fn __fn_onkeydown(self, f: impl ::core::ops::FnMut(<Option<EventHandler<KeyboardEvent>> as air::__rt::CallbackOf>::A) -> <Option<EventHandler<KeyboardEvent>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio_kit::kit::TextareaPropsBuilder::__fn_placeholder: fn __fn_placeholder<__X: air::__rt::IntoOpt<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::TextareaPropsBuilder::__fn_rows: fn __fn_rows<__X: air::__rt::IntoValue<u32, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::TextareaPropsBuilder::__fn_value: fn __fn_value<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::TextareaPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::TextareaPropsBuilder::__val_bind: fn __val_bind<__V: air::__rt::OptVal<super::Bind>>(self, v: __V) -> Self
+aio_kit::kit::TextareaPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::TextareaPropsBuilder::__val_disabled: fn __val_disabled(self, v: bool) -> Self
+aio_kit::kit::TextareaPropsBuilder::__val_invalid: fn __val_invalid(self, v: bool) -> Self
+aio_kit::kit::TextareaPropsBuilder::__val_oninput: fn __val_oninput<__V: air::__rt::OptVal<EventHandler<String>>>(self, v: __V) -> Self
+aio_kit::kit::TextareaPropsBuilder::__val_onkeydown: fn __val_onkeydown<__V: air::__rt::OptVal<EventHandler<KeyboardEvent>>>(self, v: __V) -> Self
+aio_kit::kit::TextareaPropsBuilder::__val_placeholder: fn __val_placeholder<__V: air::__rt::OptVal<String>>(self, v: __V) -> Self
+aio_kit::kit::TextareaPropsBuilder::__val_rows: fn __val_rows(self, v: u32) -> Self
+aio_kit::kit::TextareaPropsBuilder::__val_value: fn __val_value(self, v: String) -> Self
+aio_kit::kit::TextareaPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::TextareaPropsBuilder::bind: fn bind<__X: air::__rt::IntoOpt<super::Bind, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::TextareaPropsBuilder::build: fn build(self) -> TextareaProps
+aio_kit::kit::TextareaPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::TextareaPropsBuilder::disabled: fn disabled<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::TextareaPropsBuilder::invalid: fn invalid<__X: air::__rt::IntoValue<bool, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::TextareaPropsBuilder::oninput: fn oninput<__X: air::__rt::IntoOpt<EventHandler<String>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::TextareaPropsBuilder::onkeydown: fn onkeydown<__X: air::__rt::IntoOpt<EventHandler<KeyboardEvent>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::TextareaPropsBuilder::placeholder: fn placeholder<__X: air::__rt::IntoOpt<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::TextareaPropsBuilder::rows: fn rows<__X: air::__rt::IntoValue<u32, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::TextareaPropsBuilder::value: fn value<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::TimeTravelPanel: fn TimeTravelPanel(_: TimeTravelPanelProps) -> View
+aio_kit::kit::ToastHostPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::ToastHostPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::ToastHostPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::ToastHostPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::ToastHostPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::ToastHostPropsBuilder::build: fn build(self) -> ToastHostProps
+aio_kit::kit::ToastHostPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::TooltipPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::TooltipPropsBuilder::__fn_bubble_id: fn __fn_bubble_id<__X: air::__rt::IntoOpt<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::TooltipPropsBuilder::__fn_children: fn __fn_children<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::TooltipPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::TooltipPropsBuilder::__fn_placement: fn __fn_placement<__X: air::__rt::IntoValue<Placement, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::TooltipPropsBuilder::__fn_text: fn __fn_text<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> TooltipPropsBuilder<air::__rt::Set>
+aio_kit::kit::TooltipPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::TooltipPropsBuilder::__val_bubble_id: fn __val_bubble_id<__V: air::__rt::OptVal<String>>(self, v: __V) -> Self
+aio_kit::kit::TooltipPropsBuilder::__val_children: fn __val_children<__X: air::__rt::IntoViewValue<__M>, __M>(self, v: __X) -> Self
+aio_kit::kit::TooltipPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::TooltipPropsBuilder::__val_placement: fn __val_placement(self, v: Placement) -> Self
+aio_kit::kit::TooltipPropsBuilder::__val_text: fn __val_text(self, v: String) -> TooltipPropsBuilder<air::__rt::Set>
+aio_kit::kit::TooltipPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::TooltipPropsBuilder::bubble_id: fn bubble_id<__X: air::__rt::IntoOpt<String, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::TooltipPropsBuilder::build: fn build(self) -> TooltipProps
+aio_kit::kit::TooltipPropsBuilder::children: fn children<__F: air::__rt::IntoView<__M>, __M>(self, f: __F) -> Self
+aio_kit::kit::TooltipPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::TooltipPropsBuilder::placement: fn placement<__X: air::__rt::IntoValue<Placement, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::TooltipPropsBuilder::text: fn text<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> TooltipPropsBuilder<air::__rt::Set>
+aio_kit::kit::UiStylesPropsBuilder::__fn_hue: fn __fn_hue<__X: ::core::convert::Into<u16>>(self, v: __X) -> UiStylesPropsBuilder<air::__rt::Set>
+aio_kit::kit::UiStylesPropsBuilder::__fn_scheme: fn __fn_scheme<__X: air::__rt::IntoOpt<crate::ui::Scheme, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::UiStylesPropsBuilder::__val_hue: fn __val_hue(self, v: u16) -> UiStylesPropsBuilder<air::__rt::Set>
+aio_kit::kit::UiStylesPropsBuilder::__val_scheme: fn __val_scheme<__V: air::__rt::OptVal<crate::ui::Scheme>>(self, v: __V) -> Self
+aio_kit::kit::UiStylesPropsBuilder::build: fn build(self) -> UiStylesProps
+aio_kit::kit::UiStylesPropsBuilder::hue: fn hue<__X: ::core::convert::Into<u16>>(self, f: impl ::core::ops::FnOnce() -> __X) -> UiStylesPropsBuilder<air::__rt::Set>
+aio_kit::kit::UiStylesPropsBuilder::scheme: fn scheme<__X: air::__rt::IntoOpt<crate::ui::Scheme, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::lazy_view: fn lazy_view(entry: fn() -> View) -> Load
+aio_kit::kit::markdown::MarkdownPropsBuilder::__fn_attributes: fn __fn_attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, v: __X) -> Self
+aio_kit::kit::markdown::MarkdownPropsBuilder::__fn_class: fn __fn_class<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::markdown::MarkdownPropsBuilder::__fn_highlight: fn __fn_highlight(self, f: impl ::core::ops::FnMut(<Option<Callback<(String, String), View>> as air::__rt::CallbackOf>::A) -> <Option<Callback<(String, String), View>> as air::__rt::CallbackOf>::R + 'static) -> Self
+aio_kit::kit::markdown::MarkdownPropsBuilder::__fn_source: fn __fn_source<__X: air::__rt::IntoValue<String, __M>, __M>(self, v: __X) -> MarkdownPropsBuilder<air::__rt::Set>
+aio_kit::kit::markdown::MarkdownPropsBuilder::__val_attributes: fn __val_attributes(self, v: Vec<Attribute>) -> Self
+aio_kit::kit::markdown::MarkdownPropsBuilder::__val_class: fn __val_class(self, v: String) -> Self
+aio_kit::kit::markdown::MarkdownPropsBuilder::__val_highlight: fn __val_highlight<__V: air::__rt::OptVal<Callback<(String, String), View>>>(self, v: __V) -> Self
+aio_kit::kit::markdown::MarkdownPropsBuilder::__val_source: fn __val_source(self, v: String) -> MarkdownPropsBuilder<air::__rt::Set>
+aio_kit::kit::markdown::MarkdownPropsBuilder::attributes: fn attributes<__X: ::core::convert::Into<Vec<Attribute>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::markdown::MarkdownPropsBuilder::build: fn build(self) -> MarkdownProps
+aio_kit::kit::markdown::MarkdownPropsBuilder::class: fn class<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::markdown::MarkdownPropsBuilder::highlight: fn highlight<__X: air::__rt::IntoOpt<Callback<(String, String), View>, __M>, __M>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::markdown::MarkdownPropsBuilder::source: fn source<__X: air::__rt::IntoValue<String, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> MarkdownPropsBuilder<air::__rt::Set>
+aio_kit::kit::redux::Bridged.cell: &'static str
+aio_kit::kit::redux::Bridged.dispatch: fn(&str, serde_json::Value) -> Result<(), String>
+aio_kit::kit::redux::Bridged.jump: fn(Option<u64>, &serde_json::Value, bool) -> Result<(), String>
+aio_kit::kit::redux::Bridged.state: fn() -> serde_json::Value
+aio_kit::kit::redux::Bridged.steps: fn() -> Steps
+aio_kit::kit::redux::ReduxDevTools: fn ReduxDevTools() -> View
+aio_kit::kit::redux::called: fn called(cell: &'static str, method: &str, args: serde_json::Value)
+aio_kit::kit::redux::jump: fn jump<T: crate::Cell>(s: &crate::Source<T>, seq: Option<u64>, state: &serde_json::Value, newest: bool) -> Result<(), String>
+aio_kit::kit::redux::redux_devtools: fn redux_devtools(on: bool)
+aio_kit::kit::redux::register: fn register(b: Bridged)
+aio_kit::kit::redux::steps: fn steps<T: crate::Cell>(s: &crate::Source<T>) -> Steps
+aio_kit::kit::theme::before: fn before(head: &str, look: &str, auto: bool, sheets: &[String]) -> String
+aio_kit::kit::theme::made: fn made(head: &str, look: &str) -> String
+aio_kit::kit::travel::DevTimeTravel: fn DevTimeTravel() -> View
+aio_kit::kit::travel::TimeTravelPanel: fn TimeTravelPanel(_: TimeTravelPanelProps) -> View
+aio_kit::kit::travel::TimeTravelPanelProps.onask: EventHandler<crate::TimeAsk>
+aio_kit::kit::travel::TimeTravelPanelProps.open: bool
+aio_kit::kit::travel::TimeTravelPanelProps.timeline: Prop<Option<crate::Timeline>>
+aio_kit::kit::travel::TimeTravelPanelPropsBuilder::__fn_onask: fn __fn_onask(self, f: impl ::core::ops::FnMut(<EventHandler<TimeAsk> as air::__rt::CallbackOf>::A) -> <EventHandler<TimeAsk> as air::__rt::CallbackOf>::R + 'static) -> TimeTravelPanelPropsBuilder<air::__rt::Set>
+aio_kit::kit::travel::TimeTravelPanelPropsBuilder::__fn_open: fn __fn_open<__X: ::core::convert::Into<bool>>(self, v: __X) -> Self
+aio_kit::kit::travel::TimeTravelPanelPropsBuilder::__fn_timeline: fn __fn_timeline<__X: air::__rt::IntoOpt<Timeline, __M>, __M>(self, v: __X) -> Self
+aio_kit::kit::travel::TimeTravelPanelPropsBuilder::__val_onask: fn __val_onask(self, v: EventHandler<TimeAsk>) -> TimeTravelPanelPropsBuilder<air::__rt::Set>
+aio_kit::kit::travel::TimeTravelPanelPropsBuilder::__val_open: fn __val_open(self, v: bool) -> Self
+aio_kit::kit::travel::TimeTravelPanelPropsBuilder::__val_timeline: fn __val_timeline<__V: air::__rt::OptVal<Timeline>>(self, v: __V) -> Self
+aio_kit::kit::travel::TimeTravelPanelPropsBuilder::build: fn build(self) -> TimeTravelPanelProps
+aio_kit::kit::travel::TimeTravelPanelPropsBuilder::onask: fn onask<__X: ::core::convert::Into<EventHandler<TimeAsk>>>(self, f: impl ::core::ops::FnOnce() -> __X) -> TimeTravelPanelPropsBuilder<air::__rt::Set>
+aio_kit::kit::travel::TimeTravelPanelPropsBuilder::open: fn open<__X: ::core::convert::Into<bool>>(self, f: impl ::core::ops::FnOnce() -> __X) -> Self
+aio_kit::kit::travel::TimeTravelPanelPropsBuilder::timeline: fn timeline<__X: air::__rt::IntoOpt<Timeline, __M> + 'static, __M>(self, f: impl ::core::ops::Fn() -> __X + 'static) -> Self
+aio_kit::kit::travel::Travel.ask: fn(crate::TimeAsk) -> crate::Result<crate::Timeline>
+aio_kit::kit::travel::Travel.cell: &'static str
+aio_kit::kit::travel::Travel.timeline: fn() -> Memo<Option<crate::Timeline>>
+aio_kit::kit::travel::register: fn register(t: Travel)
+aio_kit::kit::travel::toggle: fn toggle()
+aio_kit::ui::BrowserTab.user: Option<String>
+aio_kit::ui::BrowserTab::new: fn new(user: Option<String>) -> Self
+aio_kit::ui::BrowserTab::source: fn source<T: crate::Cell>(&self) -> Option<crate::Source<T>>
+aio_kit::ui::BrowserTab::with: fn with<T: crate::Cell>(self, s: crate::Source<T>) -> Self
+aio_kit::ui::Client::Cell: type: crate::Typed
+aio_kit::ui::Current::new: fn new(state: std::sync::Arc<T>, door: D) -> Self
+aio_kit::ui::EvalError::Finished(String)
+aio_kit::ui::EvalError::Serialization(String)
+aio_kit::ui::EvalExt::join: fn join<T: DeserializeOwned>(self) -> impl Future<Output = Result<T, EvalError>>
+aio_kit::ui::EvalExt::recv: fn recv<T: DeserializeOwned>(&mut self) -> impl Future<Output = Result<T, EvalError>>
+aio_kit::ui::EvalExt::recv_bytes: fn recv_bytes(&mut self) -> impl Future<Output = Result<Vec<u8>, EvalError>>
+aio_kit::ui::EvalExt::send: fn send(&self, v: impl Serialize) -> Result<(), EvalError>
+aio_kit::ui::LiveValue::follow: fn follow(&self) -> air::Signal<T> where T: Clone + PartialEq
+aio_kit::ui::LiveValue::get: fn get(&self) -> T where T: Clone
+aio_kit::ui::LiveValue::new: const fn new(value: T) -> Self
+aio_kit::ui::LiveValue::set: fn set(&self, value: T)
+aio_kit::ui::LiveValue::update: fn update<R>(&self, f: impl FnOnce(&mut T) -> R) -> R
+aio_kit::ui::Nudge::send: fn send(&self)
+aio_kit::ui::Nudge::take: fn take(&self) -> bool
+aio_kit::ui::Nudge::wait: fn wait(&self) -> impl std::future::Future<Output = ()> + '_
+aio_kit::ui::Part::get: fn get(&self) -> <R as >::Owned where R: ToOwned
+aio_kit::ui::Part::get_untracked: fn get_untracked(&self) -> <R as >::Owned where R: ToOwned
+aio_kit::ui::Part::new: fn new(f: F, parts: &'static Global<Parts<T>>, whole: &'static Global<u64>, cell: &'static str, at: &'static std::panic::Location<'static>) -> Self
+aio_kit::ui::Part::ver: fn ver(&self) -> u64
+aio_kit::ui::Part::with: fn with<O>(&self, g: impl FnOnce(&R) -> O) -> O
+aio_kit::ui::Part::with_untracked: fn with_untracked<O>(&self, g: impl FnOnce(&R) -> O) -> O
+aio_kit::ui::Parts::behind: fn behind(&self, now: &std::sync::Arc<T>) -> bool
+aio_kit::ui::Parts::find: fn find<R: ?Sized>(&self, at: &R) -> (std::sync::Arc<T>, Option<Signal<u64>>)
+aio_kit::ui::Parts::live: fn live(&mut self)
+aio_kit::ui::Parts::new: fn new(shown: std::sync::Arc<T>) -> Self
+aio_kit::ui::Parts::read: fn read(&self, cell: &'static str)
+aio_kit::ui::Parts::shown: fn shown(&self) -> std::sync::Arc<T>
+aio_kit::ui::Parts::tell: fn tell(&mut self, now: std::sync::Arc<T>, urgent: bool) -> (Vec<Signal<u64>>, bool)
+aio_kit::ui::Parts::wait: fn wait(&self) -> std::time::Duration
+aio_kit::ui::Seed::cell: fn cell<T: crate::Cell>(self, h: &crate::Handle<T>) -> Self
+aio_kit::ui::Seed::new: fn new(viewer: &Viewer) -> Self
+aio_kit::ui::audit::tripwires: fn tripwires(v: &serde_json::Value) -> Vec<String>
+aio_kit::ui::audit::watch_page: fn watch_page()
+aio_kit::ui::auto_name: fn auto_name(tag: &str, role: &str, name: &str) -> Option<String>
+aio_kit::ui::back_pressed: fn back_pressed() -> impl std::future::Future<Output = bool>
+aio_kit::ui::back_presses: fn back_presses() -> tokio::sync::mpsc::UnboundedReceiver<BackAsk>
+aio_kit::ui::back_taken: fn back_taken(handlers: &[&dyn Fn() -> bool]) -> bool
+aio_kit::ui::background: fn background() -> std::time::Duration
+aio_kit::ui::btn: fn btn(variant: &str) -> String
+aio_kit::ui::bump: fn bump(told: (Vec<Signal<u64>>, bool), version: &Global<u64>, tick: &Global<u64>)
+aio_kit::ui::chord::Chord.alt: bool
+aio_kit::ui::chord::Chord.cmd: bool
+aio_kit::ui::chord::Chord.ctrl: bool
+aio_kit::ui::chord::Chord.exact: bool
+aio_kit::ui::chord::Chord.in_fields: bool
+aio_kit::ui::chord::Chord.key: String
+aio_kit::ui::chord::Chord.meta: bool
+aio_kit::ui::chord::Chord.repeats: bool
+aio_kit::ui::chord::Chord.shift: bool
+aio_kit::ui::chord::Chord.tapped: bool
+aio_kit::ui::chord::Chord::hit: fn hit(&self, key: &str, code: &str, mods: Modifiers) -> Option<Hit>
+aio_kit::ui::chord::Chord::in_fields: fn in_fields(self) -> Self
+aio_kit::ui::chord::Chord::loose: fn loose(self) -> Self
+aio_kit::ui::chord::Chord::parse: fn parse(spec: &str) -> Result<Self, String>
+aio_kit::ui::chord::Chord::repeating: fn repeating(self, repeats: bool) -> Self
+aio_kit::ui::chord::Chord::tapped: fn tapped(self) -> Self
+aio_kit::ui::chord::Hit::Free
+aio_kit::ui::chord::Hit::Set
+aio_kit::ui::chord::keycap_match: fn keycap_match(bind: &str, key: &str, code: &str, shift: bool, alt: bool) -> bool
+aio_kit::ui::chord::normalize_key: fn normalize_key(key: &str) -> String
+aio_kit::ui::clock::sleep: async fn sleep(d: std::time::Duration)
+aio_kit::ui::collect_css: fn collect_css() -> String
+aio_kit::ui::css: fn css(body: &str) -> String
+aio_kit::ui::cx: fn cx(parts: &[(&str, bool)]) -> String
+aio_kit::ui::data_url: fn data_url(mime: &str, bytes: &[u8]) -> String
+aio_kit::ui::follow: fn follow<T: Clone + PartialEq + 'static>(f: impl Fn() -> T + 'static) -> T
+aio_kit::ui::follow_commits: fn follow_commits(nudge: std::sync::Arc<Nudge>, behind: fn() -> Option<std::time::Duration>, tell: fn())
+aio_kit::ui::follow_sheets: fn follow_sheets(sheets: &'static [Sheet])
+aio_kit::ui::hot_markup: fn hot_markup(params: &serde_json::Value) -> Result<(Vec<String>, Vec<air::hot::Markup>), String>
+aio_kit::ui::implied_role: fn implied_role(tag: &str, ty: &str, href: bool) -> &'static str
+aio_kit::ui::input_cls: fn input_cls(extra: &str, invalid: bool) -> String
+aio_kit::ui::light_dark: fn light_dark(css: &str, dark: bool) -> String
+aio_kit::ui::links: fn links() -> tokio::sync::mpsc::UnboundedReceiver<String>
+aio_kit::ui::local_file_url: fn local_file_url(abs: &str) -> String
+aio_kit::ui::new_id: fn new_id() -> String
+aio_kit::ui::numbered: fn numbered(bases: Vec<String>) -> Vec<String>
+aio_kit::ui::on_change: fn on_change<T: Clone + PartialEq + 'static>(read: impl FnMut() -> T + 'static, f: impl FnMut(&T, &T) + 'static)
+aio_kit::ui::open_link: fn open_link(url: &str)
+aio_kit::ui::page_css: fn page_css(sheets: &[&str], scheme: impl Into<Scheme>) -> String
+aio_kit::ui::page_sheet: fn page_sheet() -> String
+aio_kit::ui::paint: fn paint(app: fn() -> super::View, viewer: &crate::http::Viewer, seed: Seed) -> Result<crate::http::Paint, String>
+aio_kit::ui::prelude::EvalError::Finished(String)
+aio_kit::ui::prelude::EvalError::Serialization(String)
+aio_kit::ui::prelude::EvalExt::join: fn join<T: DeserializeOwned>(self) -> impl Future<Output = Result<T, EvalError>>
+aio_kit::ui::prelude::EvalExt::recv: fn recv<T: DeserializeOwned>(&mut self) -> impl Future<Output = Result<T, EvalError>>
+aio_kit::ui::prelude::EvalExt::recv_bytes: fn recv_bytes(&mut self) -> impl Future<Output = Result<Vec<u8>, EvalError>>
+aio_kit::ui::prelude::EvalExt::send: fn send(&self, v: impl Serialize) -> Result<(), EvalError>
+aio_kit::ui::prelude::on_change: fn on_change<T: Clone + PartialEq + 'static>(read: impl FnMut() -> T + 'static, f: impl FnMut(&T, &T) + 'static)
+aio_kit::ui::prelude::seeded_resource: fn seeded_resource<T, F>(f: impl FnMut() -> F + 'static) -> Resource<T> where T: Serialize + DeserializeOwned + 'static, F: std::future::Future<Output = T> + 'static
+aio_kit::ui::save_file: fn save_file(name: &str, mime: &str, bytes: &[u8])
+aio_kit::ui::scheme: fn scheme() -> Scheme
+aio_kit::ui::seeded_resource: fn seeded_resource<T, F>(f: impl FnMut() -> F + 'static) -> Resource<T> where T: Serialize + DeserializeOwned + 'static, F: std::future::Future<Output = T> + 'static
+aio_kit::ui::set_background: fn set_background(every: std::time::Duration)
+aio_kit::ui::set_look: fn set_look(look: crate::config::Look)
+aio_kit::ui::set_scheme: fn set_scheme(s: Scheme)
+aio_kit::ui::sheet_texts: fn sheet_texts(sheets: &[Sheet]) -> Vec<String>
+aio_kit::ui::sheets_changed: async fn sheets_changed(sheets: &[Sheet])
+aio_kit::ui::sleep: async fn sleep(d: std::time::Duration)
+aio_kit::ui::sym: fn sym(s: &str) -> Sym
+aio_kit::ui::test_source: fn test_source<T: crate::Cell>() -> Option<crate::Source<T>>
+aio_kit::ui::unique_id: fn unique_id() -> String
+aio_kit::ui::use_dark: fn use_dark() -> Memo<bool>
+aio_kit::ui::whole_read: fn whole_read(cell: &str, at: &'static std::panic::Location<'static>, heap: bool)
+aio_kit::ui::window::Host.logs: fn() -> Option<std::path::PathBuf>
+aio_kit::ui::window::Host.open: fn(std::path::PathBuf, bool) -> Later<()>
+aio_kit::ui::window::Host.open_window: fn(NewWindow) -> Later<()>
+aio_kit::ui::window::Host.pick: fn(Pick, bool) -> Later<Option<Vec<String>>>
+aio_kit::ui::window::Host.save: fn(Save) -> Later<Option<String>>
+aio_kit::ui::window::Host.tell: fn(String)
+aio_kit::ui::window::NewWindow.height: u32
+aio_kit::ui::window::NewWindow.route: String
+aio_kit::ui::window::NewWindow.title: String
+aio_kit::ui::window::NewWindow.width: u32
+aio_kit::ui::window::NewWindow::height: fn height(self, px: u32) -> Self
+aio_kit::ui::window::NewWindow::route: fn route(route: impl Into<String>) -> Self
+aio_kit::ui::window::NewWindow::title: fn title(self, title: impl Into<String>) -> Self
+aio_kit::ui::window::NewWindow::width: fn width(self, px: u32) -> Self
+aio_kit::ui::window::Pick.filters: Vec<(String, Vec<String>)>
+aio_kit::ui::window::Pick.folder: bool
+aio_kit::ui::window::Pick.start_in: Option<String>
+aio_kit::ui::window::Pick.title: String
+aio_kit::ui::window::Save.filters: Vec<(String, Vec<String>)>
+aio_kit::ui::window::Save.suggest: Option<String>
+aio_kit::ui::window::Save.title: String
+aio_kit::ui::window::Told::CloseRequested
+aio_kit::ui::window::Told::Dropped { paths: Vec<String>, x: f64, y: f64 }
+aio_kit::ui::window::Told::Hidden
+aio_kit::ui::window::Told::Menu(String)
+aio_kit::ui::window::Told::Shown
+aio_kit::ui::window::caret: async fn caret(selector: &str) -> Option<usize>
+aio_kit::ui::window::center: fn center()
+aio_kit::ui::window::close: fn close()
+aio_kit::ui::window::copy: async fn copy(text: &str) -> bool
+aio_kit::ui::window::cover: fn cover(on: bool)
+aio_kit::ui::window::enter: fn enter(win: u64, route: String)
+aio_kit::ui::window::focus: fn focus(selector: &str)
+aio_kit::ui::window::fullscreen: fn fullscreen(on: bool)
+aio_kit::ui::window::hear: fn hear() -> tokio::sync::mpsc::UnboundedReceiver<Told>
+aio_kit::ui::window::hide: fn hide()
+aio_kit::ui::window::hold_close: fn hold_close(hold: bool)
+aio_kit::ui::window::host: fn host(h: Host)
+aio_kit::ui::window::id: fn id() -> u64
+aio_kit::ui::window::insert_text: async fn insert_text(selector: &str, text: &str) -> Result<(), crate::ui::prelude::EvalError>
+aio_kit::ui::window::maximize: fn maximize()
+aio_kit::ui::window::minimize: fn minimize()
+aio_kit::ui::window::new_window: async fn new_window(o: &NewWindow) -> io::Result<()>
+aio_kit::ui::window::next_frame: async fn next_frame()
+aio_kit::ui::window::open_path: async fn open_path(path: impl AsRef<std::path::Path>) -> io::Result<()>
+aio_kit::ui::window::pick: async fn pick(p: &Pick) -> io::Result<Option<String>>
+aio_kit::ui::window::pick_file: async fn pick_file() -> io::Result<Option<String>>
+aio_kit::ui::window::pick_many: async fn pick_many(p: &Pick) -> io::Result<Option<Vec<String>>>
+aio_kit::ui::window::print: fn print()
+aio_kit::ui::window::quit: fn quit()
+aio_kit::ui::window::reveal: fn reveal(selector: &str, center: bool)
+aio_kit::ui::window::reveal_id: fn reveal_id(id: &str, center: bool)
+aio_kit::ui::window::reveal_path: async fn reveal_path(path: impl AsRef<std::path::Path>) -> io::Result<()>
+aio_kit::ui::window::route: fn route() -> String
+aio_kit::ui::window::save: async fn save(s: &Save) -> io::Result<Option<String>>
+aio_kit::ui::window::scroll_into_view: fn scroll_into_view(selector: &str)
+aio_kit::ui::window::scroll_to: fn scroll_to(selector: &str, x: f64, y: f64)
+aio_kit::ui::window::selection: async fn selection(selector: &str) -> Result<crate::ui::prelude::TextSelection, crate::ui::prelude::EvalError>
+aio_kit::ui::window::set_position: fn set_position(x: i32, y: i32)
+aio_kit::ui::window::set_scroll: fn set_scroll(selector: &str, y: f64)
+aio_kit::ui::window::set_selection: async fn set_selection(selector: &str, s: crate::ui::prelude::TextSelection) -> Result<(), crate::ui::prelude::EvalError>
+aio_kit::ui::window::set_size: fn set_size(width: u32, height: u32)
+aio_kit::ui::window::set_zoom: fn set_zoom(percent: u32)
+aio_kit::ui::window::show: fn show()
+aio_kit::ui::window::show_logs: async fn show_logs() -> io::Result<()>
+aio_kit::ui::window::told: fn told(t: Told)
+aio_kit::ui::window::told_to: fn told_to(win: u64, t: Told)
+const aio_kit::kit::theme::LOOK_BARE: &str
+const aio_kit::ui::BACKGROUND: std::time::Duration
+const aio_kit::ui::DEV: bool
+const aio_kit::ui::LIVE_SHEETS: bool
+const aio_kit::ui::SEED_ID: &str
+const aio_kit::ui::SURFACE_JS: &str
+const aio_kit::ui::audit::TRIPWIRES: &str
+enum aio_kit::ui::EvalError
+enum aio_kit::ui::chord::Hit
+enum aio_kit::ui::prelude::EvalError
+enum aio_kit::ui::window::Told
+impl Clone for Bridged
+impl Clone for BrowserTab
+impl Clone for Chord
+impl Clone for EvalError
+impl Clone for Hit
+impl Clone for NewWindow
+impl Clone for Pick
+impl Clone for Save
+impl Clone for TimeTravelPanelProps
+impl Clone for Told
+impl Clone for Travel
+impl Copy for Bridged
+impl Copy for Hit
+impl Copy for Travel
+impl Debug for Chord
+impl Debug for EvalError
+impl Debug for Hit
+impl Debug for NewWindow
+impl Debug for Pick
+impl Debug for Save
+impl Debug for Told
+impl Default for BrowserTab
+impl Default for Chord
+impl Default for NewWindow
+impl Default for Nudge
+impl Default for Pick
+impl Default for Save
+impl Display for EvalError
+impl Eq for Chord
+impl Eq for Hit
+impl Eq for NewWindow
+impl Error for EvalError
+impl GlobalAttributes for AlertPropsBuilder
+impl GlobalAttributes for ButtonPropsBuilder
+impl GlobalAttributes for CardPropsBuilder
+impl GlobalAttributes for CheckboxPropsBuilder
+impl GlobalAttributes for EmptyStatePropsBuilder
+impl GlobalAttributes for FieldPropsBuilder
+impl GlobalAttributes for InputPropsBuilder
+impl GlobalAttributes for ProgressPropsBuilder
+impl GlobalAttributes for RowPropsBuilder
+impl GlobalAttributes for SkeletonPropsBuilder
+impl GlobalAttributes for SliderPropsBuilder
+impl GlobalAttributes for SpinnerPropsBuilder
+impl GlobalAttributes for StackPropsBuilder
+impl GlobalAttributes for SwitchPropsBuilder
+impl GlobalAttributes for TextareaPropsBuilder
+impl GlobalAttributes for ToastHostPropsBuilder
+impl PartialEq for Chord
+impl PartialEq for EvalError
+impl PartialEq for Hit
+impl PartialEq for NewWindow
+impl PartialEq for Pick
+impl PartialEq for Save
+impl PartialEq for Told
+impl Props for TimeTravelPanelProps
+impl StructuralPartialEq for Chord
+impl StructuralPartialEq for EvalError
+impl StructuralPartialEq for Hit
+impl StructuralPartialEq for NewWindow
+impl StructuralPartialEq for Pick
+impl StructuralPartialEq for Save
+impl StructuralPartialEq for Told
+impl TrivialClone for Align
+impl TrivialClone for Bridged
+impl TrivialClone for CanvasPointer
+impl TrivialClone for Hit
+impl TrivialClone for Island
+impl TrivialClone for Mark
+impl TrivialClone for Motion
+impl TrivialClone for Placement
+impl TrivialClone for PointerKind
+impl TrivialClone for Scale
+impl TrivialClone for Size
+impl TrivialClone for Spring
+impl TrivialClone for SpringValue
+impl TrivialClone for Timing
+impl TrivialClone for Toast
+impl TrivialClone for Tone
+impl TrivialClone for Travel
+impl TrivialClone for Trigger
+impl TrivialClone for Variant
+impl TrivialClone for ZoomView
+impl<R: Clone + PartialEq + 'static, __R0, __R1> GlobalAttributes for TablePropsBuilder<R, __R0, __R1>
+impl<T, D: Clone> Clone for Current<T, D>
+impl<T, D> Deref for Current<T, D>
+impl<T, R: ?Sized, F: Clone> Clone for Part<T, R, F>
+impl<T, R: ?Sized, F: Copy> Copy for Part<T, R, F>
+impl<T: crate::Cell, D: crate::Door<T>> Door<T> for Current<T, D>
+impl<T: crate::CellData, R: ?Sized + std::fmt::Debug, F: Fn(&T) -> &R> Debug for Part<T, R, F>
+impl<T: crate::CellData, R: ?Sized + std::fmt::Display, F: Fn(&T) -> &R> Display for Part<T, R, F>
+impl<__R0, __R1, __R2> GlobalAttributes for PaginationPropsBuilder<__R0, __R1, __R2>
+impl<__R0> GlobalAttributes for AvatarPropsBuilder<__R0>
+impl<__R0> GlobalAttributes for BreadcrumbPropsBuilder<__R0>
+impl<__R0> GlobalAttributes for ConfirmButtonPropsBuilder<__R0>
+impl<__R0> GlobalAttributes for ConnectionStatusPropsBuilder<__R0>
+impl<__R0> GlobalAttributes for MarkdownPropsBuilder<__R0>
+impl<__R0> GlobalAttributes for MenuPropsBuilder<__R0>
+impl<__R0> GlobalAttributes for ModalPropsBuilder<__R0>
+impl<__R0> GlobalAttributes for NavListPropsBuilder<__R0>
+impl<__R0> GlobalAttributes for RadioGroupPropsBuilder<__R0>
+impl<__R0> GlobalAttributes for SelectPropsBuilder<__R0>
+impl<__R0> GlobalAttributes for TabsPropsBuilder<__R0>
+impl<__R0> GlobalAttributes for TooltipPropsBuilder<__R0>
+macro aio_kit::ui::prelude::act!
+macro aio_kit::ui::prelude::use_css!
+mod aio_kit::kit::redux
+mod aio_kit::kit::travel
+mod aio_kit::kit::ucd
+mod aio_kit::ui
+mod aio_kit::ui::audit
+mod aio_kit::ui::chord
+mod aio_kit::ui::clock
+mod aio_kit::ui::events
+mod aio_kit::ui::prelude
+mod aio_kit::ui::window
+struct aio_kit::kit::AlertPropsBuilder
+struct aio_kit::kit::AvatarPropsBuilder<__R0>
+struct aio_kit::kit::BreadcrumbPropsBuilder<__R0>
+struct aio_kit::kit::ButtonPropsBuilder
+struct aio_kit::kit::CardPropsBuilder
+struct aio_kit::kit::CheckboxPropsBuilder
+struct aio_kit::kit::ConfirmButtonPropsBuilder<__R0>
+struct aio_kit::kit::ConfirmPropsBuilder<__R0, __R1, __R2>
+struct aio_kit::kit::ConnectionStatusPropsBuilder<__R0>
+struct aio_kit::kit::DirectionPropsBuilder<__R0>
+struct aio_kit::kit::EmptyStatePropsBuilder
+struct aio_kit::kit::FieldPropsBuilder
+struct aio_kit::kit::InputPropsBuilder
+struct aio_kit::kit::MenuPropsBuilder<__R0>
+struct aio_kit::kit::ModalPropsBuilder<__R0>
+struct aio_kit::kit::NavListPropsBuilder<__R0>
+struct aio_kit::kit::PaginationPropsBuilder<__R0, __R1, __R2>
+struct aio_kit::kit::ProgressPropsBuilder
+struct aio_kit::kit::RadioGroupPropsBuilder<__R0>
+struct aio_kit::kit::RowPropsBuilder
+struct aio_kit::kit::SelectPropsBuilder<__R0>
+struct aio_kit::kit::SkeletonPropsBuilder
+struct aio_kit::kit::SliderPropsBuilder
+struct aio_kit::kit::SpinnerPropsBuilder
+struct aio_kit::kit::StackPropsBuilder
+struct aio_kit::kit::SwitchPropsBuilder
+struct aio_kit::kit::TablePropsBuilder<R: Clone + PartialEq + 'static, __R0, __R1>
+struct aio_kit::kit::TabsPropsBuilder<__R0>
+struct aio_kit::kit::TextareaPropsBuilder
+struct aio_kit::kit::ToastHostPropsBuilder
+struct aio_kit::kit::TooltipPropsBuilder<__R0>
+struct aio_kit::kit::UiStylesPropsBuilder<__R0>
+struct aio_kit::kit::markdown::MarkdownPropsBuilder<__R0>
+struct aio_kit::kit::redux::Bridged
+struct aio_kit::kit::travel::TimeTravelPanelProps
+struct aio_kit::kit::travel::TimeTravelPanelPropsBuilder<__R0>
+struct aio_kit::kit::travel::Travel
+struct aio_kit::ui::BrowserTab
+struct aio_kit::ui::Current<T, D>
+struct aio_kit::ui::LiveValue<T>
+struct aio_kit::ui::Nudge
+struct aio_kit::ui::Part<T: 'static, R: ?Sized, F>
+struct aio_kit::ui::Parts<T>
+struct aio_kit::ui::Seed
+struct aio_kit::ui::chord::Chord
+struct aio_kit::ui::window::Host
+struct aio_kit::ui::window::NewWindow
+struct aio_kit::ui::window::Pick
+struct aio_kit::ui::window::Save
+trait aio_kit::kit::__Avatar_needs_prop_name
+trait aio_kit::kit::__Breadcrumb_needs_prop_items
+trait aio_kit::kit::__ConfirmButton_needs_prop_onconfirm
+trait aio_kit::kit::__Confirm_needs_prop_oncancel
+trait aio_kit::kit::__Confirm_needs_prop_onconfirm
+trait aio_kit::kit::__Confirm_needs_prop_open
+trait aio_kit::kit::__ConnectionStatus_needs_prop_status
+trait aio_kit::kit::__Direction_needs_prop_rtl
+trait aio_kit::kit::__Menu_needs_prop_items
+trait aio_kit::kit::__Modal_needs_prop_open
+trait aio_kit::kit::__NavList_needs_prop_items
+trait aio_kit::kit::__Pagination_needs_prop_onpage
+trait aio_kit::kit::__Pagination_needs_prop_page
+trait aio_kit::kit::__Pagination_needs_prop_pages
+trait aio_kit::kit::__RadioGroup_needs_prop_options
+trait aio_kit::kit::__Select_needs_prop_options
+trait aio_kit::kit::__Table_needs_prop_columns
+trait aio_kit::kit::__Table_needs_prop_rows
+trait aio_kit::kit::__Tabs_needs_prop_tabs
+trait aio_kit::kit::__Tooltip_needs_prop_text
+trait aio_kit::kit::__UiStyles_needs_prop_hue
+trait aio_kit::kit::markdown::__Markdown_needs_prop_source
+trait aio_kit::kit::travel::__TimeTravelPanel_needs_prop_onask
+trait aio_kit::ui::Client
+trait aio_kit::ui::EvalExt
+trait aio_kit::ui::prelude::EvalExt
+type aio_kit::kit::redux::Steps = Option<(u64, Vec<(u64, String)>)>
+type aio_kit::ui::BackAsk = tokio::sync::oneshot::Sender<bool>
+type aio_kit::ui::Sheet = (&'static str, &'static str)
+type aio_kit::ui::Sym = &'static str
+type aio_kit::ui::window::Later<T> = std::pin::Pin<Box<dyn Future<Output = io::Result<T>>>>
+use aio_kit::kit::ucd::* = aio_schema::ucd::*
+use aio_kit::ui::Attribute = air::props::Attribute
+use aio_kit::ui::Callback = air::reactive::Callback
+use aio_kit::ui::Component = air::Component
+use aio_kit::ui::Effect = air::reactive::Effect
+use aio_kit::ui::ErrorBoundary = air::dom::ErrorBoundary
+use aio_kit::ui::ErrorBoundaryProps = air::dom::ErrorBoundaryProps
+use aio_kit::ui::Eval = air::dom::Eval
+use aio_kit::ui::EventHandler = air::reactive::EventHandler
+use aio_kit::ui::Fragment = air::dom::Fragment
+use aio_kit::ui::FragmentProps = air::dom::FragmentProps
+use aio_kit::ui::Global = air::global::Global
+use aio_kit::ui::GlobalMemo = air::global::GlobalMemo
+use aio_kit::ui::H = air::h::H
+use aio_kit::ui::Key = keyboard_types::key::Key
+use aio_kit::ui::KeyCode = keyboard_types::code::Code
+use aio_kit::ui::Location = keyboard_types::location::Location
+use aio_kit::ui::Memo = air::reactive::Memo
+use aio_kit::ui::Modifiers = keyboard_types::modifiers::Modifiers
+use aio_kit::ui::MouseButton = air::event::MouseButton
+use aio_kit::ui::Optimistic = air::reactive::Optimistic
+use aio_kit::ui::Prop = air::props::Prop
+use aio_kit::ui::Props = air::props::Props
+use aio_kit::ui::Props = air_macro::Props
+use aio_kit::ui::ReadGuard = air::reactive::ReadGuard
+use aio_kit::ui::Resource = air::task::Resource
+use aio_kit::ui::Retry = air::dom::Retry
+use aio_kit::ui::Scheme = aio_config::config::Scheme
+use aio_kit::ui::Signal = air::reactive::Signal
+use aio_kit::ui::Suspense = air::dom::Suspense
+use aio_kit::ui::SuspenseProps = air::dom::SuspenseProps
+use aio_kit::ui::Task = air::task::Task
+use aio_kit::ui::TrackedMemo = air::global::TrackedMemo
+use aio_kit::ui::View = air::dom::View
+use aio_kit::ui::ViewError = air::dom::ViewError
+use aio_kit::ui::WriteGuard = air::reactive::WriteGuard
+use aio_kit::ui::callback = air::reactive::callback
+use aio_kit::ui::clock::Instant = tokio::time::instant::Instant
+use aio_kit::ui::comp = air::h::comp
+use aio_kit::ui::component = air_macro::component
+use aio_kit::ui::context = air::reactive::context
+use aio_kit::ui::effect = air::reactive::effect
+use aio_kit::ui::effect_quiet = air::reactive::effect_quiet
+use aio_kit::ui::eval = air::dom::eval
+use aio_kit::ui::events::AnimationEvent = air::event::AnimationEvent
+use aio_kit::ui::events::ClipboardEvent = air::event::ClipboardEvent
+use aio_kit::ui::events::CompositionEvent = air::event::CompositionEvent
+use aio_kit::ui::events::DataTransfer = air::event::DataTransfer
+use aio_kit::ui::events::DragData = air::event::DragData
+use aio_kit::ui::events::DragEvent = air::event::DragEvent
+use aio_kit::ui::events::Event = air::event::Event
+use aio_kit::ui::events::FileData = air::event::FileData
+use aio_kit::ui::events::FocusData = air::event::FocusData
+use aio_kit::ui::events::FocusEvent = air::event::FocusEvent
+use aio_kit::ui::events::FormData = air::event::FormData
+use aio_kit::ui::events::FormEvent = air::event::FormEvent
+use aio_kit::ui::events::ImageEvent = air::event::ImageEvent
+use aio_kit::ui::events::KeyboardData = air::event::KeyboardData
+use aio_kit::ui::events::KeyboardEvent = air::event::KeyboardEvent
+use aio_kit::ui::events::MediaEvent = air::event::MediaEvent
+use aio_kit::ui::events::MountedData = air::dom::MountedData
+use aio_kit::ui::events::MountedEvent = air::event::MountedEvent
+use aio_kit::ui::events::MouseData = air::event::MouseData
+use aio_kit::ui::events::MouseEvent = air::event::MouseEvent
+use aio_kit::ui::events::PlainData = air::event::PlainData
+use aio_kit::ui::events::PointerData = air::event::PointerData
+use aio_kit::ui::events::PointerEvent = air::event::PointerEvent
+use aio_kit::ui::events::ResizeData = air::event::ResizeData
+use aio_kit::ui::events::ResizeEvent = air::event::ResizeEvent
+use aio_kit::ui::events::ScrollBehavior = air::event::ScrollBehavior
+use aio_kit::ui::events::ScrollData = air::event::ScrollData
+use aio_kit::ui::events::ScrollEvent = air::event::ScrollEvent
+use aio_kit::ui::events::SelectionEvent = air::event::SelectionEvent
+use aio_kit::ui::events::TextSelection = air::dom::TextSelection
+use aio_kit::ui::events::ToggleEvent = air::event::ToggleEvent
+use aio_kit::ui::events::TouchEvent = air::event::TouchEvent
+use aio_kit::ui::events::TransitionEvent = air::event::TransitionEvent
+use aio_kit::ui::events::VisibleData = air::event::VisibleData
+use aio_kit::ui::events::VisibleEvent = air::event::VisibleEvent
+use aio_kit::ui::events::WheelData = air::event::WheelData
+use aio_kit::ui::events::WheelEvent = air::event::WheelEvent
+use aio_kit::ui::geometry = air::event::geometry
+use aio_kit::ui::h = air::h::h
+use aio_kit::ui::in_views = air::reactive::in_views
+use aio_kit::ui::is_empty = air::dom::is_empty
+use aio_kit::ui::key_event = air::event::key_event
+use aio_kit::ui::memo = air::reactive::memo
+use aio_kit::ui::on_cleanup = air::reactive::on_cleanup
+use aio_kit::ui::once = air::reactive::once
+use aio_kit::ui::parent_context = air::reactive::parent_context
+use aio_kit::ui::prelude::AnimationEvent = air::event::AnimationEvent
+use aio_kit::ui::prelude::Attribute = air::props::Attribute
+use aio_kit::ui::prelude::Callback = air::reactive::Callback
+use aio_kit::ui::prelude::ClipboardEvent = air::event::ClipboardEvent
+use aio_kit::ui::prelude::Component = air::Component
+use aio_kit::ui::prelude::CompositionEvent = air::event::CompositionEvent
+use aio_kit::ui::prelude::DataTransfer = air::event::DataTransfer
+use aio_kit::ui::prelude::DragData = air::event::DragData
+use aio_kit::ui::prelude::DragEvent = air::event::DragEvent
+use aio_kit::ui::prelude::ErrorBoundary = air::dom::ErrorBoundary
+use aio_kit::ui::prelude::ErrorBoundaryProps = air::dom::ErrorBoundaryProps
+use aio_kit::ui::prelude::Eval = air::dom::Eval
+use aio_kit::ui::prelude::Event = air::event::Event
+use aio_kit::ui::prelude::EventHandler = air::reactive::EventHandler
+use aio_kit::ui::prelude::FileData = air::event::FileData
+use aio_kit::ui::prelude::FocusData = air::event::FocusData
+use aio_kit::ui::prelude::FocusEvent = air::event::FocusEvent
+use aio_kit::ui::prelude::FormData = air::event::FormData
+use aio_kit::ui::prelude::FormEvent = air::event::FormEvent
+use aio_kit::ui::prelude::Fragment = air::dom::Fragment
+use aio_kit::ui::prelude::FragmentProps = air::dom::FragmentProps
+use aio_kit::ui::prelude::Global = air::global::Global
+use aio_kit::ui::prelude::GlobalMemo = air::global::GlobalMemo
+use aio_kit::ui::prelude::H = air::h::H
+use aio_kit::ui::prelude::ImageEvent = air::event::ImageEvent
+use aio_kit::ui::prelude::Key = keyboard_types::key::Key
+use aio_kit::ui::prelude::KeyCode = keyboard_types::code::Code
+use aio_kit::ui::prelude::KeyboardData = air::event::KeyboardData
+use aio_kit::ui::prelude::KeyboardEvent = air::event::KeyboardEvent
+use aio_kit::ui::prelude::Location = keyboard_types::location::Location
+use aio_kit::ui::prelude::MediaEvent = air::event::MediaEvent
+use aio_kit::ui::prelude::Memo = air::reactive::Memo
+use aio_kit::ui::prelude::Modifiers = keyboard_types::modifiers::Modifiers
+use aio_kit::ui::prelude::MountedData = air::dom::MountedData
+use aio_kit::ui::prelude::MountedEvent = air::event::MountedEvent
+use aio_kit::ui::prelude::MouseButton = air::event::MouseButton
+use aio_kit::ui::prelude::MouseData = air::event::MouseData
+use aio_kit::ui::prelude::MouseEvent = air::event::MouseEvent
+use aio_kit::ui::prelude::Optimistic = air::reactive::Optimistic
+use aio_kit::ui::prelude::PlainData = air::event::PlainData
+use aio_kit::ui::prelude::PointerData = air::event::PointerData
+use aio_kit::ui::prelude::PointerEvent = air::event::PointerEvent
+use aio_kit::ui::prelude::Prop = air::props::Prop
+use aio_kit::ui::prelude::Props = air::props::Props
+use aio_kit::ui::prelude::Props = air_macro::Props
+use aio_kit::ui::prelude::ResizeData = air::event::ResizeData
+use aio_kit::ui::prelude::ResizeEvent = air::event::ResizeEvent
+use aio_kit::ui::prelude::Resource = air::task::Resource
+use aio_kit::ui::prelude::Retry = air::dom::Retry
+use aio_kit::ui::prelude::ScrollBehavior = air::event::ScrollBehavior
+use aio_kit::ui::prelude::ScrollData = air::event::ScrollData
+use aio_kit::ui::prelude::ScrollEvent = air::event::ScrollEvent
+use aio_kit::ui::prelude::SelectionEvent = air::event::SelectionEvent
+use aio_kit::ui::prelude::Signal = air::reactive::Signal
+use aio_kit::ui::prelude::Suspense = air::dom::Suspense
+use aio_kit::ui::prelude::SuspenseProps = air::dom::SuspenseProps
+use aio_kit::ui::prelude::Task = air::task::Task
+use aio_kit::ui::prelude::TextSelection = air::dom::TextSelection
+use aio_kit::ui::prelude::ToggleEvent = air::event::ToggleEvent
+use aio_kit::ui::prelude::TouchEvent = air::event::TouchEvent
+use aio_kit::ui::prelude::TrackedMemo = air::global::TrackedMemo
+use aio_kit::ui::prelude::TransitionEvent = air::event::TransitionEvent
+use aio_kit::ui::prelude::View = air::dom::View
+use aio_kit::ui::prelude::ViewError = air::dom::ViewError
+use aio_kit::ui::prelude::VisibleData = air::event::VisibleData
+use aio_kit::ui::prelude::VisibleEvent = air::event::VisibleEvent
+use aio_kit::ui::prelude::WheelData = air::event::WheelData
+use aio_kit::ui::prelude::WheelEvent = air::event::WheelEvent
+use aio_kit::ui::prelude::air = air
+use aio_kit::ui::prelude::callback = air::reactive::callback
+use aio_kit::ui::prelude::comp = air::h::comp
+use aio_kit::ui::prelude::component = air_macro::component
+use aio_kit::ui::prelude::context = air::reactive::context
+use aio_kit::ui::prelude::effect = air::reactive::effect
+use aio_kit::ui::prelude::effect_quiet = air::reactive::effect_quiet
+use aio_kit::ui::prelude::eval = air::dom::eval
+use aio_kit::ui::prelude::geometry = air::event::geometry
+use aio_kit::ui::prelude::h = air::h::h
+use aio_kit::ui::prelude::in_views = air::reactive::in_views
+use aio_kit::ui::prelude::key_event = air::event::key_event
+use aio_kit::ui::prelude::memo = air::reactive::memo
+use aio_kit::ui::prelude::on_cleanup = air::reactive::on_cleanup
+use aio_kit::ui::prelude::once = air::reactive::once
+use aio_kit::ui::prelude::provide = air::reactive::provide
+use aio_kit::ui::prelude::provide_root = air::reactive::provide_root
+use aio_kit::ui::prelude::resource = air::task::resource
+use aio_kit::ui::prelude::retry = air::dom::retry
+use aio_kit::ui::prelude::rsx = air_macro::rsx
+use aio_kit::ui::prelude::signal = air::reactive::signal
+use aio_kit::ui::prelude::spawn = air::task::spawn
+use aio_kit::ui::prelude::spawn_forever = air::task::spawn_forever
+use aio_kit::ui::prelude::task = air::task::task
+use aio_kit::ui::prelude::try_context = air::reactive::try_context
+use aio_kit::ui::prelude::untrack = air::reactive::untrack
+use aio_kit::ui::prelude::use_optimistic = air::reactive::use_optimistic
+use aio_kit::ui::prelude::watch = air::reactive::watch
+use aio_kit::ui::provide = air::reactive::provide
+use aio_kit::ui::provide_now = air::reactive::provide_now
+use aio_kit::ui::provide_root = air::reactive::provide_root
+use aio_kit::ui::resource = air::task::resource
+use aio_kit::ui::retry = air::dom::retry
+use aio_kit::ui::rsx = air_macro::rsx
+use aio_kit::ui::signal = air::reactive::signal
+use aio_kit::ui::spawn = air::task::spawn
+use aio_kit::ui::spawn_forever = air::task::spawn_forever
+use aio_kit::ui::task = air::task::task
+use aio_kit::ui::try_context = air::reactive::try_context
+use aio_kit::ui::untrack = air::reactive::untrack
+use aio_kit::ui::use_optimistic = air::reactive::use_optimistic
+use aio_kit::ui::watch = air::reactive::watch

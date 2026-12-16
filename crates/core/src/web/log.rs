@@ -27,7 +27,19 @@ pub fn enabled(level: Level) -> bool {
 
 /// One entry on the console, at its level: `[cat] msg k=v`.
 pub fn emit(level: Level, module: &str, cat: Option<&str>, msg: std::fmt::Arguments, data: &[(&str, &dyn Display)]) {
-    let cat = cat.unwrap_or(if module == "aio" || module.starts_with("aio::") { "aio" } else { "app" });
+    let cat = cat.unwrap_or(
+        if module == "aio"
+            || module.starts_with("aio::")
+            || module == "aio_core"
+            || module.starts_with("aio_core::")
+            || module == "aio_kit"
+            || module.starts_with("aio_kit::")
+        {
+            "aio"
+        } else {
+            "app"
+        },
+    );
     let line = data.iter().fold(format!("[{cat}] {msg}"), |l, (k, v)| format!("{l} {k}={v}")).into();
     match level {
         Level::Trace | Level::Debug => web_sys::console::debug_1(&line),

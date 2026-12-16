@@ -480,19 +480,6 @@ mod tests {
         assert_eq!(css_of(".a{b:c} /*/"), ".a{b:c}");
     }
 
-    #[cfg(feature = "kit")]
-    #[test]
-    fn the_kit_sheet_and_airs_interpreter_shrink_as_the_app_builds() {
-        let min = shrunk!(css, crate::kit::CSS);
-        let look = shrunk!(css, crate::kit::theme::LOOK);
-        let (was, now) = (crate::kit::CSS.len() + crate::kit::theme::LOOK.len(), min.len() + look.len());
-        assert!(now * 4 < was * 3, "{now} of {was}; kit {} of {}", min.len(), crate::kit::CSS.len());
-        assert_eq!(min.matches('{').count(), min.matches('}').count(), "every block closed");
-        assert!(min.contains(".aio-btn{") && !min.contains("/*") && !min.contains('\n'));
-        let air = shrunk!(js, air::PAGE_JS);
-        assert!(air.len() < air::PAGE_JS.len() * 9 / 10, "{} of {}", air.len(), air::PAGE_JS.len());
-    }
-
     #[test]
     fn js_loses_comments_and_spaces_never_lines_or_meaning() {
         let src = "// head\nfunction f(a, b) {\n    // inside\n    return a + b // kept? no\n    + `a  b`\n}\n\n\n";

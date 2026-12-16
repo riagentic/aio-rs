@@ -1640,7 +1640,7 @@ impl TestUi {
     }
 
     /// A chord as `use_global_key` takes it ("ctrl+n", "mod+shift+k", see
-    /// [`ChordSpec`](crate::kit::ChordSpec)): its key and modifiers (`mod`:
+    /// `ChordSpec`): its key and modifiers (`mod`:
     /// ⌘ on macOS, else Ctrl). A lone key ("+" too) is itself (pure).
     #[track_caller]
     pub fn chord(spec: &str) -> (String, Modifiers) {
@@ -1909,42 +1909,5 @@ mod tests {
         assert_eq!(bits(Modifiers::ALT | Modifiers::META), 5);
     }
 
-    #[test]
-    fn a_claim_matches_by_key_place_as_the_app_does() {
-        use crate::kit::{GlobalKeys, use_key_claim};
-        use crate::ui::prelude::*;
-        use std::sync::Mutex;
-        static HEARD: Mutex<Vec<String>> = Mutex::new(Vec::new());
-        #[component]
-        fn Claims() -> View {
-            use_key_claim("ctrl+a", |_| HEARD.lock().unwrap().push("a".into()));
-            use_key_claim("ctrl+1", |_| HEARD.lock().unwrap().push("1".into()));
-            rsx! {}
-        }
-        #[component]
-        fn ClaimApp() -> View {
-            rsx! {
-                GlobalKeys {
-                    Claims {}
-                    button { "data-t": "coach", "coach" }
-                }
-            }
-        }
-        HEARD.lock().unwrap().clear();
-        let mut ui = TestUi::new(ClaimApp);
-        ui.focus("coach");
-        // A non-Latin letter (its US place KeyA) and AZERTY's digit row
-        // (Digit1 types &): Chrome's capture-phase claim must match both.
-        for (key, code) in [("ф", "KeyA"), ("&", "Digit1")] {
-            let down = json!({
-                "type": "rawKeyDown", "key": key, "code": code, "modifiers": bits(Modifiers::CONTROL)
-            });
-            ui.page.cmd("Input.dispatchKeyEvent", down.clone());
-            let mut up = down;
-            up["type"] = "keyUp".into();
-            ui.page.cmd("Input.dispatchKeyEvent", up);
-            ui.settle();
-        }
-        assert_eq!(*HEARD.lock().unwrap(), ["a", "1"]);
-    }
+
 }

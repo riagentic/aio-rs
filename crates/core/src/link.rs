@@ -34,7 +34,7 @@ pub(crate) enum Msg {
 pub(crate) enum Sock {
     Door(crate::door::Frames),
     /// A link carried in the process: a window page's JS client
-    /// ([`crate::kit::use_js_client`]), its frames by channel.
+    /// (`aio::kit::use_js_client`), its frames by channel.
     #[cfg_attr(not(feature = "kit"), allow(dead_code))]
     Pipe(tokio::sync::mpsc::UnboundedReceiver<Msg>, tokio::sync::mpsc::UnboundedSender<Msg>),
     #[cfg(server)]

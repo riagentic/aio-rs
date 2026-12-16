@@ -1,0 +1,1055 @@
+aio_kit::kit::Alert: fn Alert(_: AlertProps) -> View
+aio_kit::kit::AlertProps.attributes: Vec<Attribute>
+aio_kit::kit::AlertProps.children: View
+aio_kit::kit::AlertProps.class: Prop<String>
+aio_kit::kit::AlertProps.ondismiss: Option<EventHandler<()>>
+aio_kit::kit::AlertProps.title: Option<View>
+aio_kit::kit::AlertProps.tone: Prop<Tone>
+aio_kit::kit::Align::Center
+aio_kit::kit::Align::End
+aio_kit::kit::Align::Start
+aio_kit::kit::Avatar: fn Avatar(_: AvatarProps) -> View
+aio_kit::kit::AvatarProps.attributes: Vec<Attribute>
+aio_kit::kit::AvatarProps.class: Prop<String>
+aio_kit::kit::AvatarProps.color: Prop<Option<String>>
+aio_kit::kit::AvatarProps.name: Prop<String>
+aio_kit::kit::AvatarProps.size: Prop<u32>
+aio_kit::kit::AvatarProps.src: Prop<Option<String>>
+aio_kit::kit::Axis.label: String
+aio_kit::kit::Axis.max: Option<f64>
+aio_kit::kit::Axis.min: Option<f64>
+aio_kit::kit::Axis.names: Vec<String>
+aio_kit::kit::Axis.scale: Scale
+aio_kit::kit::Axis::linear: fn linear(label: impl Into<String>) -> Self
+aio_kit::kit::Axis::log: fn log(label: impl Into<String>) -> Self
+aio_kit::kit::Axis::names: fn names(label: impl Into<String>, names: impl IntoIterator<Item = impl Into<String>>) -> Self
+aio_kit::kit::Axis::range: fn range(self, min: f64, max: f64) -> Self
+aio_kit::kit::Axis::time: fn time(label: impl Into<String>) -> Self
+aio_kit::kit::Bind.field: &'static str
+aio_kit::kit::Bind::blur: fn blur(&self)
+aio_kit::kit::Bind::input: fn input(&self, v: String)
+aio_kit::kit::Bind::invalid: fn invalid(&self) -> bool
+aio_kit::kit::Bind::value: fn value(&self) -> String
+aio_kit::kit::Breadcrumb: fn Breadcrumb(_: BreadcrumbProps) -> View
+aio_kit::kit::BreadcrumbProps.attributes: Vec<Attribute>
+aio_kit::kit::BreadcrumbProps.class: Prop<String>
+aio_kit::kit::BreadcrumbProps.items: Prop<Vec<Crumb>>
+aio_kit::kit::BreadcrumbProps.label: Prop<String>
+aio_kit::kit::BreadcrumbProps.separator: Option<View>
+aio_kit::kit::Browser: fn Browser(_: BrowserProps) -> View
+aio_kit::kit::Button: fn Button(_: ButtonProps) -> View
+aio_kit::kit::ButtonProps.attributes: Vec<Attribute>
+aio_kit::kit::ButtonProps.children: View
+aio_kit::kit::ButtonProps.class: Prop<String>
+aio_kit::kit::ButtonProps.disabled: Prop<bool>
+aio_kit::kit::ButtonProps.onclick: Option<EventHandler<MouseEvent>>
+aio_kit::kit::ButtonProps.onmounted: Option<EventHandler<MountedEvent>>
+aio_kit::kit::ButtonProps.size: Prop<Size>
+aio_kit::kit::ButtonProps.type: Prop<String>
+aio_kit::kit::ButtonProps.variant: Prop<Variant>
+aio_kit::kit::Canvas: fn Canvas(_: CanvasProps) -> View
+aio_kit::kit::CanvasPointer.buttons: u16
+aio_kit::kit::CanvasPointer.kind: PointerKind
+aio_kit::kit::CanvasPointer.x: f64
+aio_kit::kit::CanvasPointer.y: f64
+aio_kit::kit::Card: fn Card(_: CardProps) -> View
+aio_kit::kit::CardProps.attributes: Vec<Attribute>
+aio_kit::kit::CardProps.children: View
+aio_kit::kit::CardProps.class: Prop<String>
+aio_kit::kit::CardProps.footer: Option<View>
+aio_kit::kit::CardProps.title: Option<View>
+aio_kit::kit::Chart: fn Chart(_: ChartProps) -> View
+aio_kit::kit::ChartHover.name: String
+aio_kit::kit::ChartHover.series: usize
+aio_kit::kit::ChartHover.x: f64
+aio_kit::kit::ChartHover.y: f64
+aio_kit::kit::Checkbox: fn Checkbox(_: CheckboxProps) -> View
+aio_kit::kit::CheckboxProps.attributes: Vec<Attribute>
+aio_kit::kit::CheckboxProps.bind: Option<super::Bind>
+aio_kit::kit::CheckboxProps.checked: Prop<bool>
+aio_kit::kit::CheckboxProps.class: Prop<String>
+aio_kit::kit::CheckboxProps.disabled: Prop<bool>
+aio_kit::kit::CheckboxProps.label: Option<View>
+aio_kit::kit::CheckboxProps.onchange: Option<EventHandler<bool>>
+aio_kit::kit::ChordSpec(_)
+aio_kit::kit::CodeArea: fn CodeArea(_: CodeAreaProps) -> View
+aio_kit::kit::CodeAreaProps.attributes: Vec<Attribute>
+aio_kit::kit::CodeAreaProps.class: Prop<String>
+aio_kit::kit::CodeAreaProps.marks: Prop<Vec<(usize, String)>>
+aio_kit::kit::CodeAreaProps.oninput: Option<EventHandler<String>>
+aio_kit::kit::CodeAreaProps.onkeydown: Option<EventHandler<KeyboardEvent>>
+aio_kit::kit::CodeAreaProps.onmounted: Option<EventHandler<MountedEvent>>
+aio_kit::kit::CodeAreaProps.spans: Prop<Vec<Vec<(String, String)>>>
+aio_kit::kit::CodeAreaProps.tab_size: Prop<u32>
+aio_kit::kit::CodeAreaProps.value: Prop<String>
+aio_kit::kit::CodeAreaProps.wrap: Prop<bool>
+aio_kit::kit::Column.align: Align
+aio_kit::kit::Column.cell: Callback<(R, usize), View>
+aio_kit::kit::Column.header: View
+aio_kit::kit::Column.width: Option<String>
+aio_kit::kit::Column::align: fn align(self, align: Align) -> Self
+aio_kit::kit::Column::text: fn text<M>(header: impl ::air::IntoViewValue<M>, f: impl Fn(&R) -> String + 'static) -> Self
+aio_kit::kit::Column::view: fn view<M>(header: impl ::air::IntoViewValue<M>, f: impl Fn(&R, usize) -> View + 'static) -> Self
+aio_kit::kit::Column::width: fn width(self, width: impl Into<String>) -> Self
+aio_kit::kit::Confirm: fn Confirm(_: ConfirmProps) -> View
+aio_kit::kit::ConfirmButton: fn ConfirmButton(_: ConfirmButtonProps) -> View
+aio_kit::kit::ConfirmButtonProps.attributes: Vec<Attribute>
+aio_kit::kit::ConfirmButtonProps.cancel_label: View
+aio_kit::kit::ConfirmButtonProps.children: View
+aio_kit::kit::ConfirmButtonProps.class: Prop<String>
+aio_kit::kit::ConfirmButtonProps.confirm: View
+aio_kit::kit::ConfirmButtonProps.confirm_label: View
+aio_kit::kit::ConfirmButtonProps.confirm_title: Option<View>
+aio_kit::kit::ConfirmButtonProps.disabled: Prop<bool>
+aio_kit::kit::ConfirmButtonProps.onconfirm: EventHandler<()>
+aio_kit::kit::ConfirmButtonProps.size: Prop<super::form::Size>
+aio_kit::kit::ConfirmButtonProps.variant: Prop<super::form::Variant>
+aio_kit::kit::ConfirmProps.cancel_label: View
+aio_kit::kit::ConfirmProps.class: Prop<String>
+aio_kit::kit::ConfirmProps.confirm_label: View
+aio_kit::kit::ConfirmProps.danger: Prop<bool>
+aio_kit::kit::ConfirmProps.message: Option<View>
+aio_kit::kit::ConfirmProps.oncancel: EventHandler<()>
+aio_kit::kit::ConfirmProps.onconfirm: EventHandler<()>
+aio_kit::kit::ConfirmProps.open: Prop<bool>
+aio_kit::kit::ConfirmProps.title: Option<View>
+aio_kit::kit::ConnectPage: fn ConnectPage(_: ConnectPageProps) -> View
+aio_kit::kit::ConnectionStatus: fn ConnectionStatus(_: ConnectionStatusProps) -> View
+aio_kit::kit::ConnectionStatusProps.attributes: Vec<Attribute>
+aio_kit::kit::ConnectionStatusProps.class: Prop<String>
+aio_kit::kit::ConnectionStatusProps.status: Prop<crate::Status>
+aio_kit::kit::Crumb.href: Option<String>
+aio_kit::kit::Crumb.label: View
+aio_kit::kit::Crumb.onclick: Option<EventHandler<()>>
+aio_kit::kit::Crumb::href: fn href(self, href: impl Into<String>) -> Self
+aio_kit::kit::Crumb::new: fn new<M>(label: impl ::air::IntoViewValue<M>) -> Self
+aio_kit::kit::Crumb::onclick: fn onclick(self, f: EventHandler<()>) -> Self
+aio_kit::kit::Defer: fn Defer(_: DeferProps) -> View
+aio_kit::kit::Direction: fn Direction(_: DirectionProps) -> View
+aio_kit::kit::DirectionProps.children: View
+aio_kit::kit::DirectionProps.rtl: Prop<bool>
+aio_kit::kit::Draw(_)
+aio_kit::kit::Draw::align: fn align(&mut self, a: Align) -> &mut Self
+aio_kit::kit::Draw::alpha: fn alpha(&mut self, a: f64) -> &mut Self
+aio_kit::kit::Draw::arc: fn arc(&mut self, cx: f64, cy: f64, r: f64, a0: f64, a1: f64) -> &mut Self
+aio_kit::kit::Draw::close: fn close(&mut self) -> &mut Self
+aio_kit::kit::Draw::curve_to: fn curve_to(&mut self, c1x: f64, c1y: f64, c2x: f64, c2y: f64, x: f64, y: f64) -> &mut Self
+aio_kit::kit::Draw::dash: fn dash(&mut self, pattern: &[f64]) -> &mut Self
+aio_kit::kit::Draw::fill: fn fill(&mut self, color: &str) -> &mut Self
+aio_kit::kit::Draw::fill_path: fn fill_path(&mut self) -> &mut Self
+aio_kit::kit::Draw::font: fn font(&mut self, css: &str) -> &mut Self
+aio_kit::kit::Draw::image: fn image(&mut self, src: &str, x: f64, y: f64, w: f64, h: f64) -> &mut Self
+aio_kit::kit::Draw::is_empty: fn is_empty(&self) -> bool
+aio_kit::kit::Draw::line: fn line(&mut self, x1: f64, y1: f64, x2: f64, y2: f64) -> &mut Self
+aio_kit::kit::Draw::line_to: fn line_to(&mut self, x: f64, y: f64) -> &mut Self
+aio_kit::kit::Draw::move_to: fn move_to(&mut self, x: f64, y: f64) -> &mut Self
+aio_kit::kit::Draw::new: fn new() -> Self
+aio_kit::kit::Draw::pixels: fn pixels(&mut self, px: &Pixels, x: f64, y: f64, w: f64, h: f64) -> &mut Self
+aio_kit::kit::Draw::polyline: fn polyline(&mut self, points: &[(f64, f64)]) -> &mut Self
+aio_kit::kit::Draw::rect: fn rect(&mut self, x: f64, y: f64, w: f64, h: f64) -> &mut Self
+aio_kit::kit::Draw::restore: fn restore(&mut self) -> &mut Self
+aio_kit::kit::Draw::rotate: fn rotate(&mut self, a: f64) -> &mut Self
+aio_kit::kit::Draw::save: fn save(&mut self) -> &mut Self
+aio_kit::kit::Draw::scale: fn scale(&mut self, x: f64, y: f64) -> &mut Self
+aio_kit::kit::Draw::smooth: fn smooth(&mut self, on: bool) -> &mut Self
+aio_kit::kit::Draw::stroke: fn stroke(&mut self, color: &str, width: f64) -> &mut Self
+aio_kit::kit::Draw::stroke_path: fn stroke_path(&mut self) -> &mut Self
+aio_kit::kit::Draw::stroke_rect: fn stroke_rect(&mut self, x: f64, y: f64, w: f64, h: f64) -> &mut Self
+aio_kit::kit::Draw::text: fn text(&mut self, x: f64, y: f64, text: &str) -> &mut Self
+aio_kit::kit::Draw::translate: fn translate(&mut self, x: f64, y: f64) -> &mut Self
+aio_kit::kit::EmptyState: fn EmptyState(_: EmptyStateProps) -> View
+aio_kit::kit::EmptyStateProps.action: Option<View>
+aio_kit::kit::EmptyStateProps.attributes: Vec<Attribute>
+aio_kit::kit::EmptyStateProps.class: Prop<String>
+aio_kit::kit::EmptyStateProps.description: Option<View>
+aio_kit::kit::EmptyStateProps.icon: Option<View>
+aio_kit::kit::EmptyStateProps.title: View
+aio_kit::kit::Field: fn Field(_: FieldProps) -> View
+aio_kit::kit::FieldArray::items: fn items(&self) -> Vec<V>
+aio_kit::kit::FieldArray::move_item: fn move_item(&self, from: usize, to: usize)
+aio_kit::kit::FieldArray::push: fn push(&self, v: V)
+aio_kit::kit::FieldArray::remove: fn remove(&self, i: usize)
+aio_kit::kit::FieldArray::reset: fn reset(&self)
+aio_kit::kit::FieldArray::set: fn set(&self, i: usize, v: V)
+aio_kit::kit::FieldOf.get: fn(&T) -> V
+aio_kit::kit::FieldOf.name: &'static str
+aio_kit::kit::FieldOf.set: fn(&mut T, V)
+aio_kit::kit::FieldProps.attributes: Vec<Attribute>
+aio_kit::kit::FieldProps.children: View
+aio_kit::kit::FieldProps.class: Prop<String>
+aio_kit::kit::FieldProps.error: Prop<Option<String>>
+aio_kit::kit::FieldProps.hint: Option<View>
+aio_kit::kit::FieldProps.label: Option<View>
+aio_kit::kit::FieldProps.required: Prop<bool>
+aio_kit::kit::Form::bind: fn bind(self, f: FieldOf<T, String>) -> Bind
+aio_kit::kit::Form::bind_check: fn bind_check(self, f: FieldOf<T, bool>) -> Bind
+aio_kit::kit::Form::bind_parsed: fn bind_parsed<V: std::str::FromStr + std::fmt::Display + 'static>(self, f: FieldOf<T, V>) -> Bind
+aio_kit::kit::Form::changed: fn changed<V: PartialEq>(&self, f: FieldOf<T, V>) -> bool
+aio_kit::kit::Form::checking: fn checking(&self, field: &'static str) -> bool
+aio_kit::kit::Form::dirty: fn dirty(&self) -> bool
+aio_kit::kit::Form::edit: fn edit(self, field: &'static str, f: impl FnOnce(&mut T))
+aio_kit::kit::Form::edited: fn edited(&self, field: &'static str) -> bool
+aio_kit::kit::Form::error: fn error(&self, field: &'static str) -> Option<String>
+aio_kit::kit::Form::form_error: fn form_error(&self) -> Option<String>
+aio_kit::kit::Form::parsed: fn parsed(&self) -> Option<O>
+aio_kit::kit::Form::reset: fn reset(self)
+aio_kit::kit::Form::reset_field: fn reset_field<V>(self, f: FieldOf<T, V>)
+aio_kit::kit::Form::set_field: fn set_field<V>(self, f: FieldOf<T, V>, v: V)
+aio_kit::kit::Form::submit: fn submit(self) -> Option<T>
+aio_kit::kit::Form::submit_parsed: fn submit_parsed(self) -> Option<O>
+aio_kit::kit::Form::touch: fn touch(self, field: &'static str)
+aio_kit::kit::Form::touched: fn touched(&self, name: &'static str) -> bool
+aio_kit::kit::Form::valid: fn valid(&self) -> bool
+aio_kit::kit::Form::values: fn values(&self) -> T
+aio_kit::kit::GlobalKeys: fn GlobalKeys(_: GlobalKeysProps) -> View
+aio_kit::kit::Go::Back
+aio_kit::kit::Go::Css(String)
+aio_kit::kit::Go::DevTools
+aio_kit::kit::Go::Forward
+aio_kit::kit::Go::Reload
+aio_kit::kit::Go::Send { channel: String, args: Vec<serde_json::Value> }
+aio_kit::kit::Go::Stop
+aio_kit::kit::Go::Zoom(f64)
+aio_kit::kit::Guest(_)
+aio_kit::kit::Guest::go_back: fn go_back(&self)
+aio_kit::kit::Guest::go_forward: fn go_forward(&self)
+aio_kit::kit::Guest::load_url: fn load_url(&self, url: &str)
+aio_kit::kit::Guest::new: fn new(id: impl Into<String>) -> Self
+aio_kit::kit::Guest::reload: fn reload(&self)
+aio_kit::kit::Guest::send_input: fn send_input(&self, input: &GuestInput)
+aio_kit::kit::Guest::stop: fn stop(&self)
+aio_kit::kit::Guest::url: async fn url(&self) -> Option<String>
+aio_kit::kit::GuestEvent::Focus
+aio_kit::kit::GuestEvent::Gone { reason: String }
+aio_kit::kit::GuestEvent::Key(HostKey)
+aio_kit::kit::GuestEvent::LoadFailed { url: String, code: i32, description: String }
+aio_kit::kit::GuestEvent::Message { channel: String, args: Vec<serde_json::Value> }
+aio_kit::kit::GuestEvent::Navigated { url: String, back: bool, forward: bool, in_page: bool }
+aio_kit::kit::GuestEvent::PreloadRefused { preload: String, reason: String }
+aio_kit::kit::GuestEvent::Responsive
+aio_kit::kit::GuestEvent::Title { title: String }
+aio_kit::kit::GuestEvent::Unresponsive
+aio_kit::kit::GuestInput::Click(f64, f64, Modifiers)
+aio_kit::kit::GuestInput::Key(Key, Modifiers)
+aio_kit::kit::Heatmap: fn Heatmap(_: HeatmapProps) -> View
+aio_kit::kit::HostKey.alt: bool
+aio_kit::kit::HostKey.code: String
+aio_kit::kit::HostKey.ctrl: bool
+aio_kit::kit::HostKey.key: String
+aio_kit::kit::HostKey.meta: bool
+aio_kit::kit::HostKey.repeat: bool
+aio_kit::kit::HostKey.shift: bool
+aio_kit::kit::Input: fn Input(_: InputProps) -> View
+aio_kit::kit::InputProps.attributes: Vec<Attribute>
+aio_kit::kit::InputProps.bind: Option<super::Bind>
+aio_kit::kit::InputProps.class: Prop<String>
+aio_kit::kit::InputProps.disabled: Prop<bool>
+aio_kit::kit::InputProps.invalid: Prop<bool>
+aio_kit::kit::InputProps.onchange: Option<EventHandler<String>>
+aio_kit::kit::InputProps.oninput: Option<EventHandler<String>>
+aio_kit::kit::InputProps.onkeydown: Option<EventHandler<KeyboardEvent>>
+aio_kit::kit::InputProps.placeholder: Prop<Option<String>>
+aio_kit::kit::InputProps.type: Prop<String>
+aio_kit::kit::InputProps.value: Prop<Option<String>>
+aio_kit::kit::Island::js: const fn js(src: &'static str) -> Self
+aio_kit::kit::Island::react: const fn react(src: &'static str) -> Self
+aio_kit::kit::Island::sandboxed: const fn sandboxed(self) -> Self
+aio_kit::kit::IslandPort(_)
+aio_kit::kit::IslandPort::send: fn send(&self, v: &impl Serialize)
+aio_kit::kit::IslandPort::send_bytes: fn send_bytes(&self, bytes: &[u8])
+aio_kit::kit::Load(_)
+aio_kit::kit::Mark::Area
+aio_kit::kit::Mark::Band
+aio_kit::kit::Mark::Bar
+aio_kit::kit::Mark::Line
+aio_kit::kit::Mark::Scatter
+aio_kit::kit::Markdown: fn Markdown(_: MarkdownProps) -> View
+aio_kit::kit::Menu: fn Menu(_: MenuProps) -> View
+aio_kit::kit::MenuItem.danger: bool
+aio_kit::kit::MenuItem.disabled: bool
+aio_kit::kit::MenuItem.id: String
+aio_kit::kit::MenuItem.label: View
+aio_kit::kit::MenuItem::danger: fn danger(self) -> Self
+aio_kit::kit::MenuItem::disabled: fn disabled(self) -> Self
+aio_kit::kit::MenuItem::new: fn new<M>(id: impl Into<String>, label: impl ::air::IntoViewValue<M>) -> Self
+aio_kit::kit::MenuProps.attributes: Vec<Attribute>
+aio_kit::kit::MenuProps.class: Prop<String>
+aio_kit::kit::MenuProps.items: Prop<Vec<MenuItem>>
+aio_kit::kit::MenuProps.label: Prop<Option<String>>
+aio_kit::kit::MenuProps.onselect: Option<EventHandler<String>>
+aio_kit::kit::MenuProps.trigger: View
+aio_kit::kit::Modal: fn Modal(_: ModalProps) -> View
+aio_kit::kit::ModalProps.attributes: Vec<Attribute>
+aio_kit::kit::ModalProps.children: View
+aio_kit::kit::ModalProps.class: Prop<String>
+aio_kit::kit::ModalProps.dismissable: Prop<bool>
+aio_kit::kit::ModalProps.footer: Option<View>
+aio_kit::kit::ModalProps.onclose: Option<EventHandler<()>>
+aio_kit::kit::ModalProps.open: Prop<bool>
+aio_kit::kit::ModalProps.title: Option<View>
+aio_kit::kit::Motion.css: Option<fn(f64) -> String>
+aio_kit::kit::Motion.delay_ms: u32
+aio_kit::kit::Motion.easing: &'static str
+aio_kit::kit::Motion.keyframes: &'static str
+aio_kit::kit::Motion.ms: u32
+aio_kit::kit::Motion.tick: Option<fn(f64, f64)>
+aio_kit::kit::Motion::FADE: const Self
+aio_kit::kit::Motion::SCALE: const Self
+aio_kit::kit::Motion::SLIDE: const Self
+aio_kit::kit::Motion::animation: fn animation(&self, out: bool) -> String
+aio_kit::kit::Motion::css: fn css(&self, out: bool) -> String
+aio_kit::kit::Motion::ms: const fn ms(self, ms: u32) -> Self
+aio_kit::kit::Motion::new: const fn new(keyframes: &'static str) -> Self
+aio_kit::kit::Motion::of: const fn of(name: &'static str, css: fn(f64) -> String) -> Self
+aio_kit::kit::Motion::rule: fn rule(&self) -> Option<String>
+aio_kit::kit::Motion::ticking: const fn ticking(self, tick: fn(f64, f64)) -> Self
+aio_kit::kit::Motion::timed: fn timed(self, t: Timing) -> Self
+aio_kit::kit::Motion::total: fn total(&self) -> Duration
+aio_kit::kit::NavItem.disabled: bool
+aio_kit::kit::NavItem.id: String
+aio_kit::kit::NavItem.label: View
+aio_kit::kit::NavItem::disabled: fn disabled(self) -> Self
+aio_kit::kit::NavItem::new: fn new<M>(id: impl Into<String>, label: impl ::air::IntoViewValue<M>) -> Self
+aio_kit::kit::NavList: fn NavList(_: NavListProps) -> View
+aio_kit::kit::NavListProps.attributes: Vec<Attribute>
+aio_kit::kit::NavListProps.class: Prop<String>
+aio_kit::kit::NavListProps.items: Prop<Vec<NavItem>>
+aio_kit::kit::NavListProps.label: Prop<Option<String>>
+aio_kit::kit::NavListProps.onchange: Option<EventHandler<String>>
+aio_kit::kit::NavListProps.value: Prop<Option<String>>
+aio_kit::kit::Opt.disabled: bool
+aio_kit::kit::Opt.label: String
+aio_kit::kit::Opt.value: String
+aio_kit::kit::Opt.view: Option<View>
+aio_kit::kit::Opt::view: fn view(self, v: View) -> Self
+aio_kit::kit::Pagination: fn Pagination(_: PaginationProps) -> View
+aio_kit::kit::PaginationProps.attributes: Vec<Attribute>
+aio_kit::kit::PaginationProps.class: Prop<String>
+aio_kit::kit::PaginationProps.label: Prop<String>
+aio_kit::kit::PaginationProps.onpage: EventHandler<u32>
+aio_kit::kit::PaginationProps.page: Prop<u32>
+aio_kit::kit::PaginationProps.pages: Prop<u32>
+aio_kit::kit::PaginationProps.window: Prop<u32>
+aio_kit::kit::Palette::Cividis
+aio_kit::kit::Palette::CoolWarm
+aio_kit::kit::Palette::Magma
+aio_kit::kit::Palette::Stops(Vec<[u8; 3]>)
+aio_kit::kit::Palette::Viridis
+aio_kit::kit::Palette::color: fn color(&self, t: f32) -> [u8; 3]
+aio_kit::kit::Palette::css_gradient: fn css_gradient(&self) -> String
+aio_kit::kit::Parse::field: fn field<V: 'static, O: 'static>(&mut self, f: FieldOf<T, V>, r: &Rule<V, O>) -> Option<O>
+aio_kit::kit::Parse::problem: fn problem(&mut self, field: &'static str, msg: impl Into<String>)
+aio_kit::kit::Parse::values: fn values(&self) -> &T
+aio_kit::kit::Pixels::indexed: fn indexed(w: u32, h: u32, index: &[u8], palette: &[[u8; 4]]) -> Self
+aio_kit::kit::Pixels::rgba: fn rgba(w: u32, h: u32, rgba: &[u8]) -> Self
+aio_kit::kit::Placement::Bottom
+aio_kit::kit::Placement::Left
+aio_kit::kit::Placement::Right
+aio_kit::kit::Placement::Top
+aio_kit::kit::PointerKind::Click
+aio_kit::kit::PointerKind::Down
+aio_kit::kit::PointerKind::Leave
+aio_kit::kit::PointerKind::Move
+aio_kit::kit::PointerKind::Up
+aio_kit::kit::Portal: fn Portal(_: PortalProps) -> View
+aio_kit::kit::PortalHost: fn PortalHost(_: PortalHostProps) -> View
+aio_kit::kit::Progress: fn Progress(_: ProgressProps) -> View
+aio_kit::kit::ProgressProps.attributes: Vec<Attribute>
+aio_kit::kit::ProgressProps.class: Prop<String>
+aio_kit::kit::ProgressProps.label: Prop<Option<String>>
+aio_kit::kit::ProgressProps.max: Prop<f64>
+aio_kit::kit::ProgressProps.show_value: bool
+aio_kit::kit::ProgressProps.value: Prop<Option<f64>>
+aio_kit::kit::QrScanner: fn QrScanner(_: QrScannerProps) -> View
+aio_kit::kit::QrState::Denied
+aio_kit::kit::QrState::Failed(String)
+aio_kit::kit::QrState::NoCamera
+aio_kit::kit::QrState::Scanning
+aio_kit::kit::QrState::Starting
+aio_kit::kit::RadioGroup: fn RadioGroup(_: RadioGroupProps) -> View
+aio_kit::kit::RadioGroupProps.attributes: Vec<Attribute>
+aio_kit::kit::RadioGroupProps.bind: Option<super::Bind>
+aio_kit::kit::RadioGroupProps.class: Prop<String>
+aio_kit::kit::RadioGroupProps.disabled: Prop<bool>
+aio_kit::kit::RadioGroupProps.label: Prop<Option<String>>
+aio_kit::kit::RadioGroupProps.name: Option<String>
+aio_kit::kit::RadioGroupProps.onchange: Option<EventHandler<String>>
+aio_kit::kit::RadioGroupProps.options: Prop<Vec<super::form::Opt>>
+aio_kit::kit::RadioGroupProps.value: Prop<String>
+aio_kit::kit::RefLine.at: f64
+aio_kit::kit::RefLine.color: Option<String>
+aio_kit::kit::RefLine.label: String
+aio_kit::kit::RefLine.vertical: bool
+aio_kit::kit::RefLine::color: fn color(self, css: impl Into<String>) -> Self
+aio_kit::kit::RefLine::x: fn x(at: f64, label: impl Into<String>) -> Self
+aio_kit::kit::RefLine::y: fn y(at: f64, label: impl Into<String>) -> Self
+aio_kit::kit::Row: fn Row(_: RowProps) -> View
+aio_kit::kit::RowProps.align: Prop<String>
+aio_kit::kit::RowProps.attributes: Vec<Attribute>
+aio_kit::kit::RowProps.children: View
+aio_kit::kit::RowProps.class: Prop<String>
+aio_kit::kit::RowProps.gap: Prop<String>
+aio_kit::kit::Rule(_)
+aio_kit::kit::Rule::check: fn check(self, ok: impl Fn(&O) -> bool + 'static, msg: impl Into<String>) -> Self
+aio_kit::kit::Rule::email: fn email(self, msg: impl Into<String>) -> Self
+aio_kit::kit::Rule::map: fn map<P: 'static>(self, f: impl Fn(O) -> P + 'static) -> Rule<I, P>
+aio_kit::kit::Rule::max_len: fn max_len(self, n: usize, msg: impl Into<String>) -> Self
+aio_kit::kit::Rule::min_len: fn min_len(self, n: usize, msg: impl Into<String>) -> Self
+aio_kit::kit::Rule::new: fn new(f: impl Fn(I) -> Result<O, String> + 'static) -> Self
+aio_kit::kit::Rule::parse: fn parse<N: FromStr + 'static>(self, msg: impl Into<String>) -> Rule<I, N>
+aio_kit::kit::Rule::pattern: fn pattern(self, pattern: &str, msg: impl Into<String>) -> Self
+aio_kit::kit::Rule::range: fn range(self, r: RangeInclusive<N>, msg: impl Into<String>) -> Self
+aio_kit::kit::Rule::required: fn required(self, msg: impl Into<String>) -> Self
+aio_kit::kit::Rule::run: fn run(&self, i: I) -> Result<O, String>
+aio_kit::kit::Rule::then: fn then<P: 'static>(self, f: impl Fn(O) -> Result<P, String> + 'static) -> Rule<I, P>
+aio_kit::kit::Rule::trim: fn trim(self) -> Self
+aio_kit::kit::Rule::url: fn url(self, msg: impl Into<String>) -> Self
+aio_kit::kit::Said.got: &'static str
+aio_kit::kit::Said.keyword: &'static str
+aio_kit::kit::Said.limit: String
+aio_kit::kit::Said.plain: String
+aio_kit::kit::Said::table: fn table(json: &str) -> Result<impl Fn(&Said) -> Option<String> + 'static, String>
+aio_kit::kit::Scale::Linear
+aio_kit::kit::Scale::Log
+aio_kit::kit::Scale::Time
+aio_kit::kit::Schema::after: fn after<V, A: DeserializeOwned + 'static, B: Serialize + 'static>(self, f: FieldOf<T, V>, r: Rule<A, B>) -> Self
+aio_kit::kit::Schema::before: fn before<V: DeserializeOwned + 'static, B: Serialize + 'static>(self, f: FieldOf<T, V>, r: Rule<V, B>) -> Self
+aio_kit::kit::Schema::check: fn check(self, field: &'static str, ok: impl Fn(&O) -> bool + 'static, msg: impl Into<String>) -> Self
+aio_kit::kit::Schema::json: fn json(text: &str) -> Result<Self, String>
+aio_kit::kit::Schema::json_with: fn json_with(text: &str, unicode: Unicode) -> Result<Self, String>
+aio_kit::kit::Schema::new: fn new(parse: impl Fn(&mut Parse<'_, T>) -> Option<O> + 'static) -> Self
+aio_kit::kit::Schema::parse: fn parse(&self, values: &T) -> Result<O, Problems>
+aio_kit::kit::Schema::says: fn says(self, says: impl Fn(&Said) -> Option<String> + 'static) -> Self
+aio_kit::kit::Schema::then: fn then(self, f: impl Fn(O) -> Result<O, Problems> + 'static) -> Self
+aio_kit::kit::Schema::wait: fn wait<V, F>(self, f: FieldOf<T, V>, debounce: Duration, check: impl Fn(V) -> F + 'static) -> Self where V: Clone + PartialEq + 'static, F: Future<Output = Option<String>> + 'static
+aio_kit::kit::Select: fn Select(_: SelectProps) -> View
+aio_kit::kit::SelectProps.attributes: Vec<Attribute>
+aio_kit::kit::SelectProps.bind: Option<super::Bind>
+aio_kit::kit::SelectProps.class: Prop<String>
+aio_kit::kit::SelectProps.disabled: Prop<bool>
+aio_kit::kit::SelectProps.invalid: Prop<bool>
+aio_kit::kit::SelectProps.onchange: Option<EventHandler<String>>
+aio_kit::kit::SelectProps.options: Prop<Vec<Opt>>
+aio_kit::kit::SelectProps.value: Prop<String>
+aio_kit::kit::Series.color: Option<String>
+aio_kit::kit::Series.mark: Mark
+aio_kit::kit::Series.name: String
+aio_kit::kit::Series.points: Vec<(f64, f64)>
+aio_kit::kit::Series::area: fn area(name: impl Into<String>, points: impl Into<Vec<(f64, f64)>>) -> Self
+aio_kit::kit::Series::band: fn band(name: impl Into<String>, ranges: impl IntoIterator<Item = (f64, f64, f64)>) -> Self
+aio_kit::kit::Series::bar: fn bar(name: impl Into<String>, points: impl Into<Vec<(f64, f64)>>) -> Self
+aio_kit::kit::Series::color: fn color(self, css: impl Into<String>) -> Self
+aio_kit::kit::Series::line: fn line(name: impl Into<String>, points: impl Into<Vec<(f64, f64)>>) -> Self
+aio_kit::kit::Series::scatter: fn scatter(name: impl Into<String>, points: impl Into<Vec<(f64, f64)>>) -> Self
+aio_kit::kit::SignIn: fn SignIn(_: SignInProps) -> View
+aio_kit::kit::Size::Lg
+aio_kit::kit::Size::Md
+aio_kit::kit::Size::Sm
+aio_kit::kit::Size::key: fn key(self) -> &'static str
+aio_kit::kit::Skeleton: fn Skeleton(_: SkeletonProps) -> View
+aio_kit::kit::SkeletonProps.attributes: Vec<Attribute>
+aio_kit::kit::SkeletonProps.circle: Prop<bool>
+aio_kit::kit::SkeletonProps.class: Prop<String>
+aio_kit::kit::SkeletonProps.height: Prop<Option<String>>
+aio_kit::kit::SkeletonProps.lines: Prop<u32>
+aio_kit::kit::SkeletonProps.width: Prop<Option<String>>
+aio_kit::kit::Slider: fn Slider(_: SliderProps) -> View
+aio_kit::kit::SliderProps.attributes: Vec<Attribute>
+aio_kit::kit::SliderProps.class: Prop<String>
+aio_kit::kit::SliderProps.disabled: Prop<bool>
+aio_kit::kit::SliderProps.max: Prop<f64>
+aio_kit::kit::SliderProps.min: Prop<f64>
+aio_kit::kit::SliderProps.onchange: Option<EventHandler<f64>>
+aio_kit::kit::SliderProps.oninput: Option<EventHandler<f64>>
+aio_kit::kit::SliderProps.step: Prop<f64>
+aio_kit::kit::SliderProps.value: Prop<f64>
+aio_kit::kit::Spinner: fn Spinner(_: SpinnerProps) -> View
+aio_kit::kit::SpinnerProps.attributes: Vec<Attribute>
+aio_kit::kit::SpinnerProps.class: Prop<String>
+aio_kit::kit::SpinnerProps.label: Prop<String>
+aio_kit::kit::Spring.damping: f64
+aio_kit::kit::Spring.mass: f64
+aio_kit::kit::Spring.precision: f64
+aio_kit::kit::Spring.stiffness: f64
+aio_kit::kit::SpringValue::animating: fn animating(&self) -> bool
+aio_kit::kit::SpringValue::set: fn set(self, value: f64)
+aio_kit::kit::SpringValue::to: fn to(self, target: f64)
+aio_kit::kit::SpringValue::value: fn value(&self) -> f64
+aio_kit::kit::Stack: fn Stack(_: StackProps) -> View
+aio_kit::kit::StackProps.align: Prop<String>
+aio_kit::kit::StackProps.attributes: Vec<Attribute>
+aio_kit::kit::StackProps.children: View
+aio_kit::kit::StackProps.class: Prop<String>
+aio_kit::kit::StackProps.gap: Prop<String>
+aio_kit::kit::Switch: fn Switch(_: SwitchProps) -> View
+aio_kit::kit::SwitchProps.attributes: Vec<Attribute>
+aio_kit::kit::SwitchProps.bind: Option<super::Bind>
+aio_kit::kit::SwitchProps.checked: Prop<bool>
+aio_kit::kit::SwitchProps.class: Prop<String>
+aio_kit::kit::SwitchProps.disabled: Prop<bool>
+aio_kit::kit::SwitchProps.label: Option<View>
+aio_kit::kit::SwitchProps.onchange: Option<EventHandler<bool>>
+aio_kit::kit::Tab.disabled: bool
+aio_kit::kit::Tab.id: String
+aio_kit::kit::Tab.label: View
+aio_kit::kit::Tab.panel: View
+aio_kit::kit::Tab::disabled: fn disabled(self) -> Self
+aio_kit::kit::Tab::new: fn new<M>(id: impl Into<String>, label: impl ::air::IntoViewValue<M>, panel: View) -> Self
+aio_kit::kit::Table: fn Table<R: Clone + PartialEq + 'static>(_: TableProps<R>) -> View
+aio_kit::kit::TableProps.attributes: Vec<Attribute>
+aio_kit::kit::TableProps.class: Prop<String>
+aio_kit::kit::TableProps.columns: Vec<Column<R>>
+aio_kit::kit::TableProps.empty: View
+aio_kit::kit::TableProps.key_of: Option<Callback<R, String>>
+aio_kit::kit::TableProps.onrow: Option<EventHandler<(R, usize)>>
+aio_kit::kit::TableProps.rows: Prop<Vec<R>>
+aio_kit::kit::Tabs: fn Tabs(_: TabsProps) -> View
+aio_kit::kit::TabsProps.attributes: Vec<Attribute>
+aio_kit::kit::TabsProps.class: Prop<String>
+aio_kit::kit::TabsProps.label: Prop<Option<String>>
+aio_kit::kit::TabsProps.onchange: Option<EventHandler<String>>
+aio_kit::kit::TabsProps.rtl: Prop<Option<bool>>
+aio_kit::kit::TabsProps.scroll: Prop<bool>
+aio_kit::kit::TabsProps.tabs: Prop<Vec<Tab>>
+aio_kit::kit::TabsProps.value: Prop<Option<String>>
+aio_kit::kit::Textarea: fn Textarea(_: TextareaProps) -> View
+aio_kit::kit::TextareaProps.attributes: Vec<Attribute>
+aio_kit::kit::TextareaProps.bind: Option<super::Bind>
+aio_kit::kit::TextareaProps.class: Prop<String>
+aio_kit::kit::TextareaProps.disabled: Prop<bool>
+aio_kit::kit::TextareaProps.invalid: Prop<bool>
+aio_kit::kit::TextareaProps.oninput: Option<EventHandler<String>>
+aio_kit::kit::TextareaProps.onkeydown: Option<EventHandler<KeyboardEvent>>
+aio_kit::kit::TextareaProps.placeholder: Prop<Option<String>>
+aio_kit::kit::TextareaProps.rows: Prop<u32>
+aio_kit::kit::TextareaProps.value: Prop<String>
+aio_kit::kit::Timing.delay_ms: Option<u32>
+aio_kit::kit::Timing.easing: Option<&'static str>
+aio_kit::kit::Timing.ms: Option<u32>
+aio_kit::kit::Toast(_)
+aio_kit::kit::Toast::dismiss: fn dismiss(self)
+aio_kit::kit::ToastHost: fn ToastHost(_: ToastHostProps) -> View
+aio_kit::kit::ToastHostProps.attributes: Vec<Attribute>
+aio_kit::kit::ToastHostProps.class: Prop<String>
+aio_kit::kit::Tone::Error
+aio_kit::kit::Tone::Info
+aio_kit::kit::Tone::Success
+aio_kit::kit::Tone::Warn
+aio_kit::kit::Tone::key: fn key(self) -> &'static str
+aio_kit::kit::Tooltip: fn Tooltip(_: TooltipProps) -> View
+aio_kit::kit::TooltipProps.attributes: Vec<Attribute>
+aio_kit::kit::TooltipProps.bubble_id: Option<String>
+aio_kit::kit::TooltipProps.children: View
+aio_kit::kit::TooltipProps.class: Prop<String>
+aio_kit::kit::TooltipProps.placement: Prop<Placement>
+aio_kit::kit::TooltipProps.text: Prop<String>
+aio_kit::kit::Transition: fn Transition(_: TransitionProps) -> View
+aio_kit::kit::TransitionGroup: fn TransitionGroup(_: TransitionGroupProps) -> View
+aio_kit::kit::Trigger::After(std::time::Duration)
+aio_kit::kit::Trigger::Hover
+aio_kit::kit::Trigger::Idle
+aio_kit::kit::Trigger::Interaction
+aio_kit::kit::Trigger::Now
+aio_kit::kit::Trigger::Viewport
+aio_kit::kit::UiStyles: fn UiStyles(_: UiStylesProps) -> crate::ui::prelude::View
+aio_kit::kit::UiStylesProps.hue: u16
+aio_kit::kit::UiStylesProps.scheme: Option<crate::ui::Scheme>
+aio_kit::kit::Variant::Danger
+aio_kit::kit::Variant::Ghost
+aio_kit::kit::Variant::Primary
+aio_kit::kit::Variant::Secondary
+aio_kit::kit::Variant::key: fn key(self) -> &'static str
+aio_kit::kit::VirtualList: fn VirtualList(_: VirtualListProps) -> View
+aio_kit::kit::WebIsland: fn WebIsland<P: Serialize + Clone + PartialEq + 'static, E: DeserializeOwned + 'static>(_: WebIslandProps<P, E>) -> View
+aio_kit::kit::WindowEvent::Click(MouseEvent)
+aio_kit::kit::WindowEvent::CloseRequested
+aio_kit::kit::WindowEvent::Dropped { paths: Vec<String>, x: f64, y: f64 }
+aio_kit::kit::WindowEvent::Hidden
+aio_kit::kit::WindowEvent::KeyDown(KeyboardEvent)
+aio_kit::kit::WindowEvent::KeyUp(KeyboardEvent)
+aio_kit::kit::WindowEvent::Menu(String)
+aio_kit::kit::WindowEvent::MouseDown(MouseEvent)
+aio_kit::kit::WindowEvent::MouseMove(MouseEvent)
+aio_kit::kit::WindowEvent::MouseUp(MouseEvent)
+aio_kit::kit::WindowEvent::Resize { width: f64, height: f64 }
+aio_kit::kit::WindowEvent::Shown
+aio_kit::kit::WindowEvent::Touch(TouchEvent)
+aio_kit::kit::WindowEvent::Wheel(WheelEvent)
+aio_kit::kit::ZoomPan: fn ZoomPan(_: ZoomPanProps) -> View
+aio_kit::kit::ZoomView.scale: f64
+aio_kit::kit::ZoomView.x: f64
+aio_kit::kit::ZoomView.y: f64
+aio_kit::kit::decode_qr: fn decode_qr(luma: &[u8], width: usize, height: usize) -> Option<String>
+aio_kit::kit::field_key: fn field_key(e: &KeyboardEvent)
+aio_kit::kit::fit_view: fn fit_view(content: (f64, f64), viewport: (f64, f64), pad: f64, (min, max): (f64, f64)) -> ZoomView
+aio_kit::kit::go: fn go(id: &str, what: Go)
+aio_kit::kit::load: fn load<F, Fut>(f: F) -> Load where F: Fn() -> Fut + 'static, Fut: Future<Output = Result<View, String>> + 'static
+aio_kit::kit::markdown::Align::Center
+aio_kit::kit::markdown::Align::Left
+aio_kit::kit::markdown::Align::Right
+aio_kit::kit::markdown::Align::Unset
+aio_kit::kit::markdown::Block::Fence { lang: String, text: String }
+aio_kit::kit::markdown::Block::Heading(u8, Vec<Inline>)
+aio_kit::kit::markdown::Block::List { ordered: bool, items: Vec<Vec<Inline>> }
+aio_kit::kit::markdown::Block::Paragraph(Vec<Inline>)
+aio_kit::kit::markdown::Block::Quote(Vec<Block>)
+aio_kit::kit::markdown::Block::Rule
+aio_kit::kit::markdown::Block::Table { align: Vec<Align>, head: Vec<Vec<Inline>>, rows: Vec<Vec<Vec<Inline>>> }
+aio_kit::kit::markdown::Inline::Break
+aio_kit::kit::markdown::Inline::Code(String)
+aio_kit::kit::markdown::Inline::Em(Vec<Inline>)
+aio_kit::kit::markdown::Inline::Image { src: String, alt: String }
+aio_kit::kit::markdown::Inline::Link { href: String, external: bool, label: Vec<Inline> }
+aio_kit::kit::markdown::Inline::Nested(Vec<Block>)
+aio_kit::kit::markdown::Inline::Strong(Vec<Inline>)
+aio_kit::kit::markdown::Inline::Task(bool)
+aio_kit::kit::markdown::Inline::Text(String)
+aio_kit::kit::markdown::Markdown: fn Markdown(_: MarkdownProps) -> View
+aio_kit::kit::markdown::MarkdownProps.attributes: Vec<Attribute>
+aio_kit::kit::markdown::MarkdownProps.class: Prop<String>
+aio_kit::kit::markdown::MarkdownProps.highlight: Option<Callback<(String, String), View>>
+aio_kit::kit::markdown::MarkdownProps.source: Prop<String>
+aio_kit::kit::markdown::parse: fn parse(src: &str) -> Vec<Block>
+aio_kit::kit::markdown::safe_href: fn safe_href(url: &str) -> Option<String>
+aio_kit::kit::merge_rows: fn merge_rows<K: PartialEq + Clone>(before: &[(K, bool)], next: &[K]) -> Vec<(K, bool)>
+aio_kit::kit::move_item: fn move_item<V>(rows: &mut Vec<V>, from: usize, to: usize)
+aio_kit::kit::moved: fn moved<K: Eq + std::hash::Hash + Clone>(before: &std::collections::HashMap<K, (f64, f64)>, now: &std::collections::HashMap<K, (f64, f64)>) -> std::collections::HashMap<K, (f64, f64)>
+aio_kit::kit::optional: fn optional<O: 'static>(r: Rule<String, O>) -> Rule<String, Option<O>>
+aio_kit::kit::rule: fn rule<T: 'static>() -> Rule<T, T>
+aio_kit::kit::run_js: async fn run_js(id: &str, js: &str) -> Option<serde_json::Value>
+aio_kit::kit::set_user: fn set_user(user: Option<(String, String)>)
+aio_kit::kit::spring_step: fn spring_step(s: Spring, (x, v): (f64, f64), target: f64, dt: f64) -> Option<(f64, f64)>
+aio_kit::kit::text: fn text() -> Rule<String, String>
+aio_kit::kit::theme::sheet: fn sheet(ui: &crate::config::Ui, id: &str, ships_css: bool) -> String
+aio_kit::kit::theme::tokens_css: fn tokens_css(hue: u16, soft: bool) -> String
+aio_kit::kit::theme_css: fn theme_css(hue: u16) -> String
+aio_kit::kit::toast: fn toast(message: impl Into<String>, tone: super::controls::Tone)
+aio_kit::kit::toast_for: fn toast_for(message: impl Into<String>, tone: super::controls::Tone, stay: Option<std::time::Duration>)
+aio_kit::kit::toast_handle: fn toast_handle(message: impl Into<String>, tone: super::controls::Tone, stay: Option<std::time::Duration>) -> Toast
+aio_kit::kit::toast_view: fn toast_view(message: View, tone: super::controls::Tone, stay: Option<std::time::Duration>) -> Toast
+aio_kit::kit::toasts: fn toasts() -> Vec<String>
+aio_kit::kit::unstyled: fn unstyled(page: &str, cls: &str) -> Option<String>
+aio_kit::kit::use_async_rule: fn use_async_rule<T, O, V, F>(form: Form<T, O>, field: &'static str, part: fn(&T) -> V, debounce: std::time::Duration, rule: impl Fn(V) -> F + 'static) where T: Clone + PartialEq + 'static, O: 'static, V: Clone + PartialEq + 'static, F: Future<Output = Option<String>> + 'static
+aio_kit::kit::use_back_button: fn use_back_button(f: impl FnMut() -> bool + 'static)
+aio_kit::kit::use_connect_page: fn use_connect_page() -> Signal<Option<String>>
+aio_kit::kit::use_context_select: fn use_context_select<T: Default + 'static, R: PartialEq + 'static>(f: impl Fn(&T) -> R + 'static) -> crate::ui::Memo<R>
+aio_kit::kit::use_field_array: fn use_field_array<V: Clone + PartialEq + 'static>(initial: impl FnOnce() -> Vec<V>) -> FieldArray<V>
+aio_kit::kit::use_form: fn use_form<T: Clone + PartialEq + 'static>(initial: impl FnOnce() -> T, check: fn(&T) -> Problems) -> Form<T>
+aio_kit::kit::use_form_schema: fn use_form_schema<T: Clone + PartialEq + 'static, O: 'static>(initial: impl FnOnce() -> T, schema: Schema<T, O>) -> super::forms::Form<T, O>
+aio_kit::kit::use_frame: fn use_frame(active: impl Into<Prop<bool>>, frame: impl FnMut(std::time::Duration, std::time::Duration) + 'static)
+aio_kit::kit::use_global_key: fn use_global_key(chord: impl Into<ChordSpec>, f: impl FnMut(KeyboardEvent) + 'static)
+aio_kit::kit::use_global_keys: fn use_global_keys<C: Into<ChordSpec>, F: FnMut(KeyboardEvent) + 'static>(list: impl IntoIterator<Item = (C, F)>)
+aio_kit::kit::use_held: fn use_held<K, T>(pool: &crate::held::Held<K, T>, key: impl Into<Prop<Option<K>>>) -> Signal<Option<crate::held::State<T>>> where K: Clone + Eq + Hash + Debug + Send + Sync + 'static, T: Send + Sync + 'static
+aio_kit::kit::use_id: fn use_id(prefix: &str) -> String
+aio_kit::kit::use_interval: fn use_interval(every: std::time::Duration, active: impl Into<Prop<bool>>, tick: impl FnMut() + 'static)
+aio_kit::kit::use_island_port: fn use_island_port() -> IslandPort
+aio_kit::kit::use_js_client: fn use_js_client(cells: impl IntoIterator<Item = JsCell>)
+aio_kit::kit::use_key_claim: fn use_key_claim(chord: impl Into<ChordSpec>, f: impl FnMut(KeyboardEvent) + 'static)
+aio_kit::kit::use_on_change: fn use_on_change<T, C>(selector: impl Fn() -> T + 'static, f: impl FnMut(&T, Option<&T>) -> C + 'static) where T: Clone + PartialEq + 'static, C: Cleanup
+aio_kit::kit::use_on_change_now: fn use_on_change_now<T, C>(selector: impl Fn() -> T + 'static, f: impl FnMut(&T, Option<&T>) -> C + 'static) where T: Clone + PartialEq + 'static, C: Cleanup
+aio_kit::kit::use_spring: fn use_spring(initial: f64, spring: Spring) -> SpringValue
+aio_kit::kit::use_user: fn use_user() -> crate::ui::Resource<Option<(String, String)>>
+aio_kit::kit::use_window_event: fn use_window_event(f: impl FnMut(WindowEvent) + 'static)
+aio_kit::kit::use_window_listener: fn use_window_listener(kind: &str, f: impl FnMut(serde_json::Value) + 'static)
+aio_kit::kit::webview: async fn webview(id: &str, method: &str, args: Vec<serde_json::Value>) -> Option<serde_json::Value>
+aio_kit::kit::window: fn window(len: usize, row: f64, height: f64, overscan: usize, top: f64) -> std::ops::Range<usize>
+aio_kit::kit::zoom_at: fn zoom_at(view: ZoomView, factor: f64, (px, py): (f64, f64), (min, max): (f64, f64)) -> ZoomView
+const aio_kit::kit::CSS: &str
+const aio_kit::kit::FRAME: std::time::Duration
+const aio_kit::kit::MOVE_MS: u32
+const aio_kit::kit::WEBVIEW_METHODS: &[&str]
+const aio_kit::kit::theme::LOOK: &str
+enum aio_kit::kit::Align
+enum aio_kit::kit::Go
+enum aio_kit::kit::GuestEvent
+enum aio_kit::kit::GuestInput
+enum aio_kit::kit::Mark
+enum aio_kit::kit::Palette
+enum aio_kit::kit::Placement
+enum aio_kit::kit::PointerKind
+enum aio_kit::kit::QrState
+enum aio_kit::kit::Scale
+enum aio_kit::kit::Size
+enum aio_kit::kit::Tone
+enum aio_kit::kit::Trigger
+enum aio_kit::kit::Variant
+enum aio_kit::kit::WindowEvent
+enum aio_kit::kit::markdown::Align
+enum aio_kit::kit::markdown::Block
+enum aio_kit::kit::markdown::Inline
+impl Clone for AlertProps
+impl Clone for Align
+impl Clone for AvatarProps
+impl Clone for Axis
+impl Clone for Bind
+impl Clone for Block
+impl Clone for BreadcrumbProps
+impl Clone for ButtonProps
+impl Clone for CanvasPointer
+impl Clone for CardProps
+impl Clone for ChartHover
+impl Clone for CheckboxProps
+impl Clone for CodeAreaProps
+impl Clone for ConfirmButtonProps
+impl Clone for ConfirmProps
+impl Clone for ConnectionStatusProps
+impl Clone for Crumb
+impl Clone for DirectionProps
+impl Clone for Draw
+impl Clone for EmptyStateProps
+impl Clone for FieldProps
+impl Clone for Go
+impl Clone for Guest
+impl Clone for GuestEvent
+impl Clone for GuestInput
+impl Clone for HostKey
+impl Clone for Inline
+impl Clone for InputProps
+impl Clone for Island
+impl Clone for IslandPort
+impl Clone for JsCell
+impl Clone for Load
+impl Clone for Mark
+impl Clone for MarkdownProps
+impl Clone for MenuItem
+impl Clone for MenuProps
+impl Clone for ModalProps
+impl Clone for Motion
+impl Clone for NavItem
+impl Clone for NavListProps
+impl Clone for Opt
+impl Clone for PaginationProps
+impl Clone for Palette
+impl Clone for Pixels
+impl Clone for Placement
+impl Clone for PointerKind
+impl Clone for ProgressProps
+impl Clone for QrState
+impl Clone for RadioGroupProps
+impl Clone for RefLine
+impl Clone for RowProps
+impl Clone for Said
+impl Clone for Scale
+impl Clone for SelectProps
+impl Clone for Series
+impl Clone for Size
+impl Clone for SkeletonProps
+impl Clone for SliderProps
+impl Clone for SpinnerProps
+impl Clone for Spring
+impl Clone for SpringValue
+impl Clone for StackProps
+impl Clone for SwitchProps
+impl Clone for Tab
+impl Clone for TabsProps
+impl Clone for TextareaProps
+impl Clone for Timing
+impl Clone for Toast
+impl Clone for ToastHostProps
+impl Clone for Tone
+impl Clone for TooltipProps
+impl Clone for Trigger
+impl Clone for UiStylesProps
+impl Clone for Variant
+impl Clone for WindowEvent
+impl Clone for ZoomView
+impl Copy for Align
+impl Copy for CanvasPointer
+impl Copy for Island
+impl Copy for Mark
+impl Copy for Motion
+impl Copy for Placement
+impl Copy for PointerKind
+impl Copy for Scale
+impl Copy for Size
+impl Copy for Spring
+impl Copy for SpringValue
+impl Copy for Timing
+impl Copy for Toast
+impl Copy for Tone
+impl Copy for Trigger
+impl Copy for Variant
+impl Copy for ZoomView
+impl Debug for Align
+impl Debug for Axis
+impl Debug for Block
+impl Debug for CanvasPointer
+impl Debug for ChartHover
+impl Debug for Draw
+impl Debug for Go
+impl Debug for Guest
+impl Debug for GuestEvent
+impl Debug for GuestInput
+impl Debug for HostKey
+impl Debug for Inline
+impl Debug for Island
+impl Debug for IslandPort
+impl Debug for Mark
+impl Debug for MenuItem
+impl Debug for Motion
+impl Debug for Opt
+impl Debug for Palette
+impl Debug for Pixels
+impl Debug for Placement
+impl Debug for PointerKind
+impl Debug for QrState
+impl Debug for RefLine
+impl Debug for Said
+impl Debug for Scale
+impl Debug for Series
+impl Debug for Size
+impl Debug for Spring
+impl Debug for Timing
+impl Debug for Toast
+impl Debug for Tone
+impl Debug for Trigger
+impl Debug for Variant
+impl Debug for WindowEvent
+impl Debug for ZoomView
+impl Default for Align
+impl Default for Axis
+impl Default for Draw
+impl Default for HostKey
+impl Default for IslandPort
+impl Default for Mark
+impl Default for Palette
+impl Default for Placement
+impl Default for Scale
+impl Default for Size
+impl Default for Spring
+impl Default for Timing
+impl Default for Tone
+impl Default for Variant
+impl Default for ZoomView
+impl Eq for Align
+impl Eq for Guest
+impl Eq for HostKey
+impl Eq for Island
+impl Eq for Mark
+impl Eq for Placement
+impl Eq for PointerKind
+impl Eq for QrState
+impl Eq for Scale
+impl Eq for Size
+impl Eq for Toast
+impl Eq for Tone
+impl Eq for Variant
+impl From<&str> for ChordSpec
+impl From<Chord> for ChordSpec
+impl From<String> for ChordSpec
+impl PartialEq for Align
+impl PartialEq for Axis
+impl PartialEq for Bind
+impl PartialEq for Block
+impl PartialEq for CanvasPointer
+impl PartialEq for ChartHover
+impl PartialEq for Crumb
+impl PartialEq for Draw
+impl PartialEq for Go
+impl PartialEq for Guest
+impl PartialEq for GuestEvent
+impl PartialEq for GuestInput
+impl PartialEq for HostKey
+impl PartialEq for Inline
+impl PartialEq for Island
+impl PartialEq for IslandPort
+impl PartialEq for Load
+impl PartialEq for Mark
+impl PartialEq for MenuItem
+impl PartialEq for Motion
+impl PartialEq for NavItem
+impl PartialEq for Opt
+impl PartialEq for Palette
+impl PartialEq for Pixels
+impl PartialEq for Placement
+impl PartialEq for PointerKind
+impl PartialEq for QrState
+impl PartialEq for RefLine
+impl PartialEq for Said
+impl PartialEq for Scale
+impl PartialEq for Series
+impl PartialEq for Size
+impl PartialEq for Spring
+impl PartialEq for SpringValue
+impl PartialEq for Tab
+impl PartialEq for Timing
+impl PartialEq for Toast
+impl PartialEq for Tone
+impl PartialEq for Trigger
+impl PartialEq for Variant
+impl PartialEq for ZoomView
+impl Props for AlertProps
+impl Props for AvatarProps
+impl Props for BreadcrumbProps
+impl Props for ButtonProps
+impl Props for CardProps
+impl Props for CheckboxProps
+impl Props for CodeAreaProps
+impl Props for ConfirmButtonProps
+impl Props for ConfirmProps
+impl Props for ConnectionStatusProps
+impl Props for DirectionProps
+impl Props for EmptyStateProps
+impl Props for FieldProps
+impl Props for InputProps
+impl Props for MarkdownProps
+impl Props for MenuProps
+impl Props for ModalProps
+impl Props for NavListProps
+impl Props for PaginationProps
+impl Props for ProgressProps
+impl Props for RadioGroupProps
+impl Props for RowProps
+impl Props for SelectProps
+impl Props for SkeletonProps
+impl Props for SliderProps
+impl Props for SpinnerProps
+impl Props for StackProps
+impl Props for SwitchProps
+impl Props for TabsProps
+impl Props for TextareaProps
+impl Props for ToastHostProps
+impl Props for TooltipProps
+impl Props for UiStylesProps
+impl Serialize for Draw
+impl Serialize for GuestEvent
+impl Serialize for HostKey
+impl StructuralPartialEq for Align
+impl StructuralPartialEq for Axis
+impl StructuralPartialEq for Block
+impl StructuralPartialEq for CanvasPointer
+impl StructuralPartialEq for ChartHover
+impl StructuralPartialEq for Crumb
+impl StructuralPartialEq for Draw
+impl StructuralPartialEq for Go
+impl StructuralPartialEq for Guest
+impl StructuralPartialEq for GuestEvent
+impl StructuralPartialEq for GuestInput
+impl StructuralPartialEq for HostKey
+impl StructuralPartialEq for Inline
+impl StructuralPartialEq for Island
+impl StructuralPartialEq for Mark
+impl StructuralPartialEq for MenuItem
+impl StructuralPartialEq for NavItem
+impl StructuralPartialEq for Opt
+impl StructuralPartialEq for Palette
+impl StructuralPartialEq for Pixels
+impl StructuralPartialEq for Placement
+impl StructuralPartialEq for PointerKind
+impl StructuralPartialEq for QrState
+impl StructuralPartialEq for RefLine
+impl StructuralPartialEq for Said
+impl StructuralPartialEq for Scale
+impl StructuralPartialEq for Series
+impl StructuralPartialEq for Size
+impl StructuralPartialEq for Spring
+impl StructuralPartialEq for SpringValue
+impl StructuralPartialEq for Tab
+impl StructuralPartialEq for Timing
+impl StructuralPartialEq for Toast
+impl StructuralPartialEq for Tone
+impl StructuralPartialEq for Trigger
+impl StructuralPartialEq for Variant
+impl StructuralPartialEq for ZoomView
+impl<'de> Deserialize<'de> for GuestEvent
+impl<'de> Deserialize<'de> for HostKey
+impl<'de> Deserialize<'de> for PointerKind
+impl<I, O> Clone for Rule<I, O>
+impl<R: $crate::clone::Clone + 'static> Clone for Column<R>
+impl<R: $crate::cmp::PartialEq + 'static> PartialEq for Column<R>
+impl<R: $crate::cmp::PartialEq + 'static> StructuralPartialEq for Column<R>
+impl<R: Clone + PartialEq + 'static> Clone for TableProps<R> where Vec<Column<R>>: ::core::clone::Clone, Prop<Vec<R>>: ::core::clone::Clone, Option<Callback<R, String>>: ::core::clone::Clone, Option<EventHandler<(R, usize)>>: ::core::clone::Clone
+impl<R: Clone + PartialEq + 'static> Props for TableProps<R>
+impl<S: Into<String>> From<S> for Opt
+impl<T, O> Clone for Form<T, O>
+impl<T, O> Copy for Form<T, O>
+impl<T, V> Clone for FieldOf<T, V>
+impl<T, V> Copy for FieldOf<T, V>
+impl<T: Cell> From<Handle<T>> for JsCell
+impl<T: Cell> From<Source<T>> for JsCell
+impl<V> Clone for FieldArray<V>
+macro aio_kit::field!
+macro aio_kit::lazy!
+mod aio_kit
+mod aio_kit::kit
+mod aio_kit::kit::markdown
+mod aio_kit::kit::theme
+struct aio_kit::kit::AlertProps
+struct aio_kit::kit::AvatarProps
+struct aio_kit::kit::Axis
+struct aio_kit::kit::Bind
+struct aio_kit::kit::BreadcrumbProps
+struct aio_kit::kit::ButtonProps
+struct aio_kit::kit::CanvasPointer
+struct aio_kit::kit::CardProps
+struct aio_kit::kit::ChartHover
+struct aio_kit::kit::CheckboxProps
+struct aio_kit::kit::ChordSpec
+struct aio_kit::kit::CodeAreaProps
+struct aio_kit::kit::Column<R: 'static>
+struct aio_kit::kit::ConfirmButtonProps
+struct aio_kit::kit::ConfirmProps
+struct aio_kit::kit::ConnectionStatusProps
+struct aio_kit::kit::Crumb
+struct aio_kit::kit::DirectionProps
+struct aio_kit::kit::Draw
+struct aio_kit::kit::EmptyStateProps
+struct aio_kit::kit::FieldArray<V: 'static>
+struct aio_kit::kit::FieldOf<T, V>
+struct aio_kit::kit::FieldProps
+struct aio_kit::kit::Form<T: 'static, O: 'static>
+struct aio_kit::kit::Guest
+struct aio_kit::kit::HostKey
+struct aio_kit::kit::InputProps
+struct aio_kit::kit::Island
+struct aio_kit::kit::IslandPort
+struct aio_kit::kit::JsCell
+struct aio_kit::kit::Load
+struct aio_kit::kit::MenuItem
+struct aio_kit::kit::MenuProps
+struct aio_kit::kit::ModalProps
+struct aio_kit::kit::Motion
+struct aio_kit::kit::NavItem
+struct aio_kit::kit::NavListProps
+struct aio_kit::kit::Opt
+struct aio_kit::kit::PaginationProps
+struct aio_kit::kit::Parse<'a, T>
+struct aio_kit::kit::Pixels
+struct aio_kit::kit::ProgressProps
+struct aio_kit::kit::RadioGroupProps
+struct aio_kit::kit::RefLine
+struct aio_kit::kit::RowProps
+struct aio_kit::kit::Rule<I, O>
+struct aio_kit::kit::Said
+struct aio_kit::kit::Schema<T: 'static, O: 'static>
+struct aio_kit::kit::SelectProps
+struct aio_kit::kit::Series
+struct aio_kit::kit::SkeletonProps
+struct aio_kit::kit::SliderProps
+struct aio_kit::kit::SpinnerProps
+struct aio_kit::kit::Spring
+struct aio_kit::kit::SpringValue
+struct aio_kit::kit::StackProps
+struct aio_kit::kit::SwitchProps
+struct aio_kit::kit::Tab
+struct aio_kit::kit::TableProps<R: Clone + PartialEq + 'static>
+struct aio_kit::kit::TabsProps
+struct aio_kit::kit::TextareaProps
+struct aio_kit::kit::Timing
+struct aio_kit::kit::Toast
+struct aio_kit::kit::ToastHostProps
+struct aio_kit::kit::TooltipProps
+struct aio_kit::kit::UiStylesProps
+struct aio_kit::kit::ZoomView
+struct aio_kit::kit::markdown::MarkdownProps
+type aio_kit::kit::Problems = Vec<(&'static str, String)>
+use aio_kit::kit::Chord = aio::ui::chord::Chord
+use aio_kit::kit::DevTimeTravel = travel::DevTimeTravel
+use aio_kit::kit::Hit = aio::ui::chord::Hit
+use aio_kit::kit::ReduxDevTools = aio::__kit_redux::ReduxDevTools
+use aio_kit::kit::TimeTravelPanel = travel::TimeTravelPanel
+use aio_kit::kit::Unicode = aio_schema::pattern::Unicode
+use aio_kit::kit::keycap_match = aio::ui::chord::keycap_match
+use aio_kit::kit::normalize_key = aio::ui::chord::normalize_key
+use aio_kit::kit::redux_devtools = aio::__kit_redux::redux_devtools
+use aio_kit::kit::theme::hue = aio_config::icon::hue

@@ -164,9 +164,13 @@ pub async fn sign_out() {
     restart();
 }
 
-/// Who this page is signed in as (aio's `useUser`): [`crate::kit::use_user`].
+/// Who this page is signed in as (aio's `useUser`), from the server that
+/// served the page; a window's views know their session instead
+/// (`aio::kit::use_user`).
 #[cfg(all(target_arch = "wasm32", feature = "kit"))]
-pub use crate::kit::use_user;
+pub fn use_user() -> crate::ui::Resource<Option<(String, String)>> {
+    crate::ui::resource(|| async { crate::web::client().me(None).await.ok().and_then(|m| m.user) })
+}
 
 /// The page's `localStorage` as a [`storage::Kv`]: none in a context that
 /// has it switched off (then copies live in memory only).
@@ -381,7 +385,7 @@ mod on_air {
         #[cfg(feature = "dev")]
         root.beside(|| {
             use crate::ui::prelude::*;
-            rsx! { crate::kit::ReduxDevTools {} }
+            rsx! { crate::__kit_redux::ReduxDevTools {} }
         });
         #[cfg(feature = "dev")]
         root.within(crate::ui::audit::watch_page);

@@ -17,6 +17,7 @@ dependencies = [
  "aio-rs-auth",
  "aio-rs-config",
  "aio-rs-core",
+ "aio-rs-kit",
  "aio-rs-net",
  "axum",
  "base64 0.23.1",
@@ -233,6 +234,22 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "aio-rs-kit"
+version = "0.7.2"
+dependencies = [
+ "aio-rs-air",
+ "aio-rs-config",
+ "aio-rs-core",
+ "aio-rs-schema",
+ "base64 0.23.1",
+ "js-sys",
+ "serde",
+ "serde_json",
+ "tokio",
+ "web-sys",
 ]
 
 [[package]]

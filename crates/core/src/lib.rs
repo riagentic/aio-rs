@@ -117,8 +117,6 @@ pub mod fmt;
 pub mod head;
 #[cfg(feature = "usb")]
 pub mod hw;
-#[cfg(feature = "kit")]
-pub mod kit;
 #[cfg(target_arch = "wasm32")]
 #[path = "web/log.rs"]
 pub mod log;
@@ -131,6 +129,12 @@ pub mod route;
 pub mod secrets;
 pub mod sha256;
 // Page text made smaller as the app builds (`shrunk!`): tooling, not API.
+#[cfg(all(not(target_arch = "wasm32"), feature = "kit"))]
+#[doc(hidden)]
+pub mod __kit_js;
+#[cfg(feature = "kit")]
+#[doc(hidden)]
+pub mod __kit_redux;
 #[cfg(feature = "kit")]
 mod live_value;
 #[doc(hidden)]
@@ -138,6 +142,17 @@ pub mod shrink;
 mod status;
 pub mod tell;
 pub mod ui;
+/// Hidden helpers for the aio-rs-kit battery crate.
+#[doc(hidden)]
+pub mod __kit {
+    pub fn sort_by<T>(v: &mut Vec<T>, cmp: impl Fn(&T, &T) -> std::cmp::Ordering) {
+        crate::sort_by(v, cmp)
+    }
+    #[cfg(all(target_arch = "wasm32", feature = "web"))]
+    pub async fn lazy_load(slot: u32) -> Result<(), String> {
+        crate::web::lazy::load(slot).await
+    }
+}
 pub mod web;
 pub use status::{Conn, Status};
 #[cfg(target_arch = "wasm32")]
@@ -182,14 +197,14 @@ pub use aio_config_macro::theme_parts as __theme_parts;
 
 /// The aio CSS a page takes before its own stylesheets, as `[ui]` in its
 /// `aio.toml` asks as it builds (`theme`, `hue`, `neutral`, `layout`; see
-/// [`kit::theme::sheet`]): the template's `aio::use_css!(scheme,
+/// `kit::theme::sheet`): the template's `aio::use_css!(scheme,
 /// &aio::theme!(); "assets/style.css")`. `aio::theme!("x.toml")` reads
 /// another file, from the crate's folder.
 #[cfg(feature = "kit")]
 #[macro_export]
 macro_rules! theme {
     ($($file:literal)?) => {{
-        use $crate as aio;
+        use ::aio as aio;
         $crate::__theme_lit!($($file)?)
     }};
 }

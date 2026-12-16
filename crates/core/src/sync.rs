@@ -889,7 +889,7 @@ async fn open_raw(link: &Link, hello: &Value) -> std::io::Result<(Wire, Value)> 
     Ok((w, crate::live::first_state(first)?))
 }
 
-/// One link of a window page's JS client ([`crate::kit::use_js_client`]) carried
+/// One link of a window page's JS client (`aio::kit::use_js_client`) carried
 /// to `link`'s server as it is: its `hello`, then its frames both ways (the
 /// server's pings answered by the page).
 #[cfg(feature = "kit")]

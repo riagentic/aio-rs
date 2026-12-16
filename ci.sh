@@ -78,7 +78,7 @@ if git grep -n -I -i dioxus -- . ':!CHANGELOG.md' ':!docs/migration' ':!docs/des
 fi
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 # The API docs agents read (`cargo doc -p aio-rs`): every link resolves.
-RUSTDOCFLAGS='-D warnings' cargo doc --no-deps -p aio-rs -p aio-rs-core -p aio-rs-shell -p aio-rs-i18n -p aio-rs-cpace -p aio-rs-schema -p aio-rs-json -p aio-rs-hw -p aio-rs-auth -p aio-rs-net -p aio-rs-secrets -p aio-rs-config -p aio-rs-macros -p aio-rs-config-macro -p aio-rs-air \
+RUSTDOCFLAGS='-D warnings' cargo doc --no-deps -p aio-rs -p aio-rs-core -p aio-rs-kit -p aio-rs-shell -p aio-rs-i18n -p aio-rs-cpace -p aio-rs-schema -p aio-rs-json -p aio-rs-hw -p aio-rs-auth -p aio-rs-net -p aio-rs-secrets -p aio-rs-config -p aio-rs-macros -p aio-rs-config-macro -p aio-rs-air \
   --all-features --locked
 # Each feature alone stays clean (none: the core a standalone app builds).
 if cargo hack --version >/dev/null 2>&1; then

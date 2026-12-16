@@ -248,7 +248,7 @@ pub fn set_zoom(percent: u32) {
 /// The window's close asks the app first (`true`), or closes as ever
 /// (`false`): while held, the title bar's button, Alt+F4, the tray's Quit
 /// and [`close`] close nothing and the views hear
-/// [`WindowEvent::CloseRequested`](crate::kit::WindowEvent) ("unsaved
+/// `WindowEvent::CloseRequested` ("unsaved
 /// changes: save, discard or stay?"). The app then ends its run with
 /// [`quit`], or lets go and closes (`hold_close(false)`, [`close`]). The
 /// app stopping on its own (a signal, `ax stop`) is never held.
@@ -257,7 +257,7 @@ pub fn hold_close(hold: bool) {
 }
 
 /// What the shell tells the views about their window; they hear it as a
-/// [`WindowEvent`](crate::kit::WindowEvent).
+/// `WindowEvent`.
 #[doc(hidden)]
 #[derive(Clone, Debug, PartialEq)]
 pub enum Told {

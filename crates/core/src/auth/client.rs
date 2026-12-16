@@ -197,7 +197,8 @@ impl Client {
     /// Its doors are a browser tab's own ([`Self::via`]): a provider
     /// sign-in is that tab's page, `/__aio/auth/oidc/start`.
     #[cfg(feature = "kit")]
-    pub(crate) fn tab(&self) -> bool {
+    #[doc(hidden)]
+    pub fn tab(&self) -> bool {
         self.via.is_some() || cfg!(target_arch = "wasm32")
     }
 
