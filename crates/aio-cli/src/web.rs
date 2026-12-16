@@ -1259,7 +1259,9 @@ impl Live {
     async fn after(&self, after: Option<u64>, wait: std::time::Duration) -> serde_json::Value {
         let until = tokio::time::Instant::now() + wait;
         loop {
-            let notified = self.changed.notified();
+            // Registered before looking: a change made between them wakes it.
+            let mut notified = std::pin::pin!(self.changed.notified());
+            notified.as_mut().enable();
             let now = self.now();
             if after.is_none_or(|a| now["v"].as_u64() != Some(a)) {
                 return now;

@@ -394,7 +394,8 @@ impl Claimed {
         let deadline = tokio::time::Instant::now() + timeout;
         loop {
             // Heard from before the state is read: no wake falls between.
-            let woken = self.0.fake.wake.notified();
+            let mut woken = std::pin::pin!(self.0.fake.wake.notified());
+            woken.as_mut().enable();
             {
                 let mut s = self.0.fake.state();
                 if !s.plugged {

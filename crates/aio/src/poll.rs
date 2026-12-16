@@ -143,8 +143,9 @@ pub(crate) fn route(doors: crate::sync::Doors) -> axum::routing::MethodRouter {
             let until = tokio::time::Instant::now() + WAIT;
             loop {
                 *lock(&s.heard) = tokio::time::Instant::now();
-                // Asked for before looking: a frame put between them wakes it.
-                let more = s.more.notified();
+                // Registered before looking: a frame put between them wakes it.
+                let mut more = std::pin::pin!(s.more.notified());
+                more.as_mut().enable();
                 let Some((from, frames)) = s.after(ack) else {
                     return (
                         StatusCode::BAD_REQUEST,

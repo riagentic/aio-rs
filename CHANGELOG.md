@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- Long-poll takes, `ax dev --web` build waits and the USB test fake register
+  their notification before checking state, so a frame, build change or unplug
+  arriving between the two no longer waits out the timeout.
 - Web links the shell opens escape characters in userinfo (`https://a b@h/`,
   `https://a@b@h/`, non-ASCII names) and strip ASCII tab and newline as URL
   parsers do, instead of emitting raw spaces, controls or an extra `@`.
