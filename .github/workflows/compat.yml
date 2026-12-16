@@ -1,7 +1,7 @@
 name: compat
-# Current ax against every released aio-rs minor: a template app pinned to
-# each release's latest patch must test and start. The release list comes
-# from the tags; a new minor joins the matrix on its own.
+# Current ax against every released aio-rs minor: an app made from each
+# release's own template must test and start under today's ax. The release
+# list comes from the tags; a new minor joins the matrix on its own.
 on:
   push:
     branches: [main]
@@ -32,6 +32,8 @@ jobs:
         aio: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb ffmpeg gnome-keyring libsecret-1-0 dbus
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -43,7 +45,11 @@ jobs:
       - name: template on aio-rs ${{ matrix.aio }}
         run: |
           set -eu
-          "$GITHUB_WORKSPACE/target/debug/ax" create compat-demo --template app --aio-version "${{ matrix.aio }}"
+          # The release's own ax writes the template of its day; today's ax
+          # then has to test and start that app on the release's source.
+          git worktree add --detach .aio-source "v${{ matrix.aio }}"
+          (cd .aio-source && cargo build --locked -p aio-rs-cli --bin ax)
+          .aio-source/target/debug/ax create compat-demo --template app --aio .aio-source
           cd compat-demo
           "$GITHUB_WORKSPACE/target/debug/ax" test compat-demo
           "$GITHUB_WORKSPACE/target/debug/ax" start compat-demo --wait 120
