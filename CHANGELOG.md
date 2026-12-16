@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- The `updates` cell ignores `dismiss` while an install is downloading or
+  running: a client could call it mid-install, reset the phase to `Idle`, and
+  let a second `apply` start while the first was still installing.
 - A JSON Schema `pattern` with a huge `{n}` repeat count (`a{1000000000}`,
   even on an empty group) is refused at compile time instead of expanding
   past the instruction budget and hanging the schema check.

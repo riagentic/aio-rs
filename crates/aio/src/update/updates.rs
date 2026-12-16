@@ -301,8 +301,12 @@ impl Updates {
     }
 
     /// Not this release (available or blocked): a newer one is still offered.
+    /// An install already running keeps its offer and phase.
     #[client]
     pub fn dismiss(&mut self) {
+        if matches!(self.phase, Phase::Downloading | Phase::Installing) {
+            return;
+        }
         let Some(v) = self.available.as_ref().map(|o| &o.version).or(self.blocked.as_ref().map(|b| &b.version)) else {
             return;
         };
@@ -511,6 +515,25 @@ mod tests {
         assert!(h.state().available.is_some());
         h.done("apply").await;
         assert_eq!(*rt.applies.lock().unwrap(), [("1.1.0".into(), Data::Gated)]);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_install_in_progress_cannot_be_dismissed_or_started_twice() {
+        let _turn = TURN.lock().await;
+        let rt = stub(offer("1.1.0"), None, 150);
+        let h = ready();
+        check(&h).await;
+        h.apply().unwrap();
+        h.dismiss().unwrap();
+        let s = h.state();
+        assert_eq!(
+            (s.phase, s.available.as_ref().map(|o| o.version.as_str()), s.dismissed.as_deref()),
+            (Phase::Downloading, Some("1.1.0"), None),
+            "a running install keeps its offer and phase"
+        );
+        assert!(h.apply().unwrap_err().why.contains("already being installed"), "no second apply");
+        h.done("apply").await;
+        assert_eq!(rt.applies.lock().unwrap().len(), 1);
     }
 
     #[tokio::test(flavor = "multi_thread")]
