@@ -8,7 +8,10 @@ extern "C" fn scrub() {
         // pass AIO_* flags (AIO_GTK_CHILD, AIO_TEST_*, AIO_LEAKS_CHILD, ...) to
         // the child test processes they re-exec themselves into, and clearing
         // those here makes a child re-enter the parent branch and fork forever.
-        .filter(|k| k.to_string_lossy().starts_with("AIORT_"))
+        .filter(|k| {
+            let k = k.to_string_lossy();
+            k.starts_with("AIORT_") && k != "AIORT_WATCH_FD"
+        })
         .collect();
     for k in keys {
         // SAFETY: constructor before main, single-threaded.

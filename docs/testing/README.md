@@ -139,7 +139,9 @@ forever. Keep helpers that touch shared state or re-exec bounded:
 
 - **Scrub by allow-list.** `crates/*/tests/common/mod.rs` clears ambient
   caller state before `main`; it removes only the app-runtime namespace
-  `AIORT_*`. Never scrub `AIO_*` or any prefix used as a test-child protocol
+  `AIORT_*`, except the watched-child protocol flag `AIORT_WATCH_FD` (the
+  parent passes it to a child it expects to outlive it until the watch
+  closes). Never scrub `AIO_*` or any prefix used as a test-child protocol
   (`AIO_GTK_CHILD`, `AIO_TEST_*`, `AIO_LEAKS_CHILD`, …). Keep all copies of
   `common/mod.rs` identical; `scripts/test-hygiene` checks both.
 - **Pass child mode explicitly and fail closed.** A test that re-execs

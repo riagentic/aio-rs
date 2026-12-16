@@ -42,6 +42,10 @@ def main() -> int:
             + ", ".join(sorted(ALLOWED_PREFIXES))
             + " (test child flags must never be scrubbed; update this gate deliberately if adding an ambient prefix)"
         )
+    if 'AIORT_WATCH_FD' not in base:
+        problems.append(
+            f'{base_path.relative_to(ROOT)}: must keep AIORT_WATCH_FD (the watched-child protocol flag)'
+        )
     if problems:
         for msg in problems:
             print(f"test-hygiene: {msg}", file=sys.stderr)

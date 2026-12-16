@@ -16,9 +16,10 @@ Read before editing: `CONTRIBUTING.md` (gates and release),
 2. **Shared/global state is allow-listed.** Never clear or rewrite env vars,
    cwd, signals or process-wide flags by broad wildcard or prefix. Remove
    only explicit known names. The pre-`main` test scrub in
-   `crates/*/tests/common/mod.rs` removes **only** ambient `AIORT_*`; test
-   child-protocol flags (`AIO_GTK_CHILD`, `AIO_TEST_*`, `AIO_LEAKS_CHILD`,
-   …) must never be scrubbed. Keep all copies of `tests/common/mod.rs`
+   `crates/*/tests/common/mod.rs` removes **only** ambient `AIORT_*` (keeping
+   the watched-child flag `AIORT_WATCH_FD`); test child-protocol flags
+   (`AIO_GTK_CHILD`, `AIO_TEST_*`, `AIO_LEAKS_CHILD`, …) must never be
+   scrubbed. Keep all copies of `tests/common/mod.rs`
    identical; `scripts/test-hygiene` checks this.
 3. **Self-re-exec tests are bounded.** A test that re-execs `current_exe()`
    must pass child mode explicitly, bound recursion depth and time, kill its
