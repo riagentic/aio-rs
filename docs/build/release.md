@@ -641,29 +641,25 @@ url = "https://<owner>.github.io/<repo>"   # the channel under it
   keystore it signs with a key made on first use in
   `~/.config/aio-rt/keys/<id>.android.p12`: keep it (Android updates an app
   only from the same key), but Play and other machines' builds won't match it.
-- **Windows and macOS**: aio-rs does not sign for the OS, so unsigned
-  bundles make SmartScreen and Gatekeeper warn on first open. The update
-  signature above is separate and always checked. Until `ax` signs, sign
-  by hand, between the build and the release: `ax build <app> --ship`,
-  sign the files in `dist/`, then `ax release <app> --no-build`, which
-  hashes the files as they will be downloaded. A file signed after the
-  release no longer matches its manifest.
-- **Windows (Authenticode)**: sign the one-click download with your own
-  tool: `signtool sign /fd SHA256 /tr <timestamp-url> /td SHA256
-  notes-1.4.7-windows-x64.exe`, or `osslsigncode` on Linux. A signed
-  download runs as an unsigned one: the signature goes after what the exe
-  carries (its compressed app, an offline build's runtime), and both are
-  still found. The signature covers the download whole; the installed
-  `notes.exe` it puts in place, and the exe inside the `.zip`, are not
-  signed one by one.
-- **macOS (Developer ID)**: unzip the bundle, sign the app
-  (`codesign --force --deep --options runtime --sign "Developer ID
-  Application: …" Notes.app`), have it notarized (`xcrun notarytool
-  submit … --wait`, then `xcrun stapler staple Notes.app`), and zip it
-  again with `ditto -c -k --keepParent Notes.app
-  notes-1.4.7-macos-arm64.zip`. An update checks the seal of the app it
-  installs (`codesign --verify --deep --strict`) before the swap: a
-  signed app changed afterwards is not installed.
+- **Windows and macOS**: the update signature above is separate and always
+  checked. OS code signing is configured per app and runs during
+  `ax build`/`ax release` before the manifest hashes the files.
+- **Windows (Authenticode)**: set `[build.windows] sign_pfx = "cert.pfx"`
+  (and optionally `timestamp = "https://<ts-url>"`); the password comes from
+  `AIO_WINDOWS_PFX_PASSWORD` (never in `aio.toml`). `ax` signs a staged app
+  binary before either download and the one-click `.exe` after packing with
+  `signtool sign /fd SHA256` (`AIO_SIGNTOOL` names another binary). Without
+  `sign_pfx` bundles stay unsigned and SmartScreen warns on first open.
+- **macOS (Developer ID)**: set `[build.macos] sign_identity = "Developer ID
+  Application: …"` to sign the `.app` with hardened runtime and a timestamp
+  (`codesign --force --deep --options runtime --timestamp`), and
+  `notary_profile = "aio-notary"` (a profile made with `xcrun notarytool
+  store-credentials aio-notary`) to submit the zip with `notarytool submit
+  --wait`, staple the `.app` (`stapler staple`) and zip the stapled bundle
+  again. An update checks the seal of the app it installs (`codesign
+  --verify --deep --strict`) before the swap: a signed app changed
+  afterwards is not installed. Both keys unset: ad hoc signature only, as
+  before.
 
 ## Developer paths
 
@@ -686,9 +682,9 @@ url = "https://<owner>.github.io/<repo>"   # the channel under it
 | a release older than the one installed | only newer versions are offered |
 | a release an old install can't step to in one go | `minFrom`, signed: it is blocked there, with the version to install first |
 
-What it doesn't do: OS code signing and notarization (Windows, macOS),
-revocation of a key without a release, or checks on a custom `Runtime`'s
-source.
+What it doesn't do: revocation of an aio-rs update key without a release, or
+checks on a custom `Runtime`'s source. (OS code signing and macOS
+notarization run when configured above.)
 
 ## Common mistakes
 
@@ -703,10 +699,6 @@ source.
   updates (`ax install <app>` installs one).
 - A tag that isn't the app's version: the workflow refuses it; locally,
   `[app] version` and the commit count make the number.
-
-## Not in aio-rs
-
-- OS code signing for desktop bundles (aio-rs 0.1.0).
 
 ## API
 

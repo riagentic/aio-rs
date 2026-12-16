@@ -261,7 +261,7 @@ A failed download closes it and asks Retry or Quit.
 | On top, fullscreen | `Window { always_on_top: true }` keeps it above the others; `fullscreen: true` opens it fullscreen, and `aio_shell::page::fullscreen(on)` puts it there or back at run time: the window's own fullscreen, which Escape never leaves (macOS's Ctrl+Cmd+F does; Windows and Linux have no such key, so an app that goes fullscreen gives the way out). The page's `requestFullscreen()` is the browser's, which Escape leaves at once; a game that keeps Escape there holds `Window { permissions: &["keyboardLock"] }` and calls `navigator.keyboard.lock(['Escape'])`: Escape then reaches the page, and only Escape held down leaves. All Electron's own. `aio_shell::page::cover(on)` covers every other screen: on each display but the window's, a blank window in the app's background, fullscreen and above all, that takes no focus and can't be closed, until `cover(false)`; a screen plugged in meanwhile is covered too (a break, a kiosk; with `fullscreen(true)` the window takes its own screen). |
 | Hidden, minimized, covered | Chromium slows a hidden page's timers to once a second and stops its frames (`requestAnimationFrame`), and the page reads `document.visibilityState === 'hidden'`. `Window { unthrottled: true }` (Electron's `backgroundThrottling: false`) keeps both at pace and the page `visible`: a window hidden to the tray that still listens (a voice detector) or draws (a meter). It costs what the page does while nobody sees it. |
 | First frame | the window shows once it has painted, at most `Window { show_cap_ms }` later (5000 unset; `Some(0)`: at once, aio's `showWhenPainted: false`; a page that never paints is said), on `Window { background: Some([light, dark]) }` until then; `[build.splash]` shows the app's image first ([theming](../ui/theming.md)): its `show` (`always`, `first-start`, `never`) or the app's say at run time, `Window { splash_show: Some(f) }` (aio's `splash.show`) |
-| Menu | none (Electron's default menu carries DevTools and reload), except on macOS: the app menu (Hide, Quit), Edit (so Cmd+C works in a field) and Window, all system roles. An app can't add menus yet. |
+| Menu | The app's own native menu bar via `aio_shell::Window { menu: &[Menu { title, items: &[MenuEntry::item("New", "new").key("CmdOrCtrl+N"), MenuEntry::role("copy"), MenuEntry::separator()] }] }`: an item's `id` arrives as `WindowEvent::Menu(id)` through `use_window_event`; roles use Electron's system roles. Empty: none, except macOS's standard app/Edit/Window menus. |
 | Keys | Ctrl+R / Ctrl+F5 reload and Ctrl+P print belong to the window (plain F5 is the page's) unless `Window { keys: Keys { reload, print } }` gives them to the page. An `ax dev` build adds DevTools (F12, Ctrl+Shift+I) and a clean reload; another build (a release, a plain `cargo build`) has DevTools only when its app says `Window { devtools: true }` ([below](#inspecting-a-running-window)). |
 | Links | the page never navigates; an `http(s)` link opened after a real click goes to the system browser. A pop-up a script opens by itself is blocked and said in the log. `AIORT_NO_OPEN=1` opens nothing (a contained run). |
 | Permissions | the page may copy text and go fullscreen, nothing else, unless `Window { permissions }` names more (`aio_shell::guest::PERMISSIONS`: `clipboard-read`, `geolocation`…; `camera` and `microphone` apart, `media` both: a page allowed the microphone gets `getUserMedia({ audio: true })`, and its `{ video: true }` is denied). Its own `Notification` is refused: notifications come from the app. A denial is said once per permission, naming the fix: `permission "midi" DENIED to the app's own page: Window { permissions: &["midi"] } grants it`. |
@@ -830,8 +830,9 @@ listens).
 
 ## Gaps
 
-aio has no app menus beyond macOS's standard ones or a context-menu API,
-and opens one app window per process, as aio-rs does.
+aio has no app menus beyond macOS's standard ones or a context-menu API;
+aio-rs adds native app menus through `Window { menu }`. Both open one app
+window per process.
 
 ## Common mistakes
 

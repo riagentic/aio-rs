@@ -566,7 +566,23 @@ app.whenReady().then(() => {
   // macOS: there the standard keys are menu items (no Edit menu, no Cmd+C
   // in a field). The smallest menu that makes them work, all system roles.
   Menu.setApplicationMenu(null)
-  if (process.platform === 'darwin') {
+  if (SHELL.menu && SHELL.menu.length) {
+    // The app's native menu bar (Window { menu }): a click on an id item
+    // tells the views WindowEvent::Menu(id).
+    const template = SHELL.menu.map((group) => ({
+      label: group.title,
+      submenu: group.items.map((it) => {
+        if (it.separator) return { type: 'separator' }
+        if (it.role) return { role: it.role, ...(it.accelerator ? { accelerator: it.accelerator } : {}) }
+        return {
+          label: it.label,
+          ...(it.accelerator ? { accelerator: it.accelerator } : {}),
+          click: () => tell({ t: 'menu', id: it.id }),
+        }
+      }),
+    }))
+    Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+  } else if (process.platform === 'darwin') {
     const name = arg('title') || app.name
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       { label: name, submenu: [

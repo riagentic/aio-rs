@@ -80,6 +80,7 @@ pub fn mac_app(
     binary: &Path,
     runtime: Option<&Path>,
     staging: &Path,
+    identity: Option<&str>,
 ) -> Result<PathBuf, String> {
     let bundle = staging.join(format!("{}.app", app.name.replace('/', "-")));
     let contents = bundle.join("Contents");
@@ -119,9 +120,55 @@ pub fn mac_app(
     // Ad hoc: Apple Silicon runs nothing unsigned. A Developer ID and
     // notarization replace it for downloads (Gatekeeper).
     if cfg!(target_os = "macos") {
-        run(Command::new("/usr/bin/codesign").args(["--force", "--sign", "-"]).arg(&bundle), "codesign")?;
+        let mut cmd = Command::new("/usr/bin/codesign");
+        match identity.filter(|id| !id.trim().is_empty()) {
+            Some(id) => cmd.args(["--force", "--deep", "--options", "runtime", "--timestamp", "--sign", id]),
+            None => cmd.args(["--force", "--sign", "-"]),
+        };
+        run(cmd.arg(&bundle), "codesign")?;
     }
     Ok(bundle)
+}
+
+/// `notarytool submit` arguments for zip `zip` under keychain profile `profile`.
+pub fn notary_submit_args(zip: &Path, profile: &str) -> Vec<std::ffi::OsString> {
+    vec![
+        "notarytool".into(),
+        "submit".into(),
+        zip.into(),
+        "--keychain-profile".into(),
+        profile.into(),
+        "--wait".into(),
+    ]
+}
+
+/// Notarize zip `zip` and staple the `.app` `app` inside it (a Mac only).
+pub fn mac_notarize(zip: &Path, app: &Path, profile: &str) -> Result<(), String> {
+    run(Command::new("/usr/bin/xcrun").args(notary_submit_args(zip, profile)), "notarytool")?;
+    run(Command::new("/usr/bin/xcrun").args(["stapler", "staple"]).arg(app), "stapler")
+}
+
+/// `signtool sign` arguments for `file` with certificate `pfx`, password from
+/// `password` and optional timestamp URL `timestamp`.
+pub fn windows_sign_args(file: &Path, pfx: &str, password: &str, timestamp: Option<&str>) -> Vec<std::ffi::OsString> {
+    let mut args: Vec<std::ffi::OsString> =
+        ["sign", "/fd", "SHA256", "/f", pfx, "/p", password].into_iter().map(Into::into).collect();
+    if let Some(ts) = timestamp.filter(|t| !t.trim().is_empty()) {
+        args.extend(["/tr".into(), ts.into(), "/td".into(), "SHA256".into()]);
+    }
+    args.push(file.into());
+    args
+}
+
+/// Sign `file` with `signtool` when `[build.windows] sign_pfx` is set (a
+/// Windows build; the password is read from `AIO_WINDOWS_PFX_PASSWORD`).
+pub fn windows_sign(file: &Path, win: &aio::config::WindowsBuild) -> Result<(), String> {
+    let Some(pfx) = win.sign_pfx.as_deref() else { return Ok(()) };
+    let password = std::env::var("AIO_WINDOWS_PFX_PASSWORD")
+        .map_err(|_| "aio.toml: [build.windows] sign_pfx needs AIO_WINDOWS_PFX_PASSWORD".to_string())?;
+    let tool = std::env::var("AIO_SIGNTOOL").unwrap_or_else(|_| "signtool".into());
+    let args = windows_sign_args(file, pfx, &password, win.timestamp.as_deref());
+    run(Command::new(tool).args(args), "signtool")
 }
 
 /// `bundle` (a `.app`) zipped into `out`, its links, modes and signature
@@ -403,7 +450,7 @@ mod tests {
         std::os::unix::fs::symlink("Versions/A/E", fw.join("E")).unwrap();
         let staging = d.path().join("stage");
         std::fs::create_dir_all(&staging).unwrap();
-        let made = mac_app(&app(false), "aio.rt.notes", &bin, Some(&d.path().join("rt")), &staging).unwrap();
+        let made = mac_app(&app(false), "aio.rt.notes", &bin, Some(&d.path().join("rt")), &staging, None).unwrap();
         assert_eq!(made, staging.join("Notes & Co.app"));
         let out = d.path().join("n.zip");
         mac_zip(&made, &out).unwrap();
@@ -418,6 +465,21 @@ mod tests {
         let mut to = String::new();
         std::io::Read::read_to_string(&mut f, &mut to).unwrap();
         assert_eq!(to, "Versions/A/E");
+    }
+
+    #[test]
+    fn mac_and_windows_signing_arguments_are_spelled_out() {
+        let zip = Path::new("/d/notes.zip");
+        assert_eq!(
+            notary_submit_args(zip, "aio-notary"),
+            ["notarytool", "submit", "/d/notes.zip", "--keychain-profile", "aio-notary", "--wait"]
+        );
+        let exe = Path::new("/d/notes.exe");
+        assert_eq!(
+            windows_sign_args(exe, "cert.pfx", "pw", Some("https://ts.example")),
+            ["sign", "/fd", "SHA256", "/f", "cert.pfx", "/p", "pw", "/tr", "https://ts.example", "/td", "SHA256", "/d/notes.exe"]
+        );
+        assert_eq!(windows_sign_args(exe, "cert.pfx", "pw", None).len(), 8);
     }
 
     #[test]

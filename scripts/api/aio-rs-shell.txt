@@ -11,6 +11,17 @@ aio_shell::Chrome::Themed
 aio_shell::Launch.args: Vec<String>
 aio_shell::Launch.cwd: std::path::PathBuf
 aio_shell::Launch::path: fn path(&self, arg: &str) -> String
+aio_shell::Menu.items: &'static [MenuEntry]
+aio_shell::Menu.title: &'static str
+aio_shell::MenuEntry.accelerator: &'static str
+aio_shell::MenuEntry.id: &'static str
+aio_shell::MenuEntry.label: &'static str
+aio_shell::MenuEntry.role: &'static str
+aio_shell::MenuEntry.separator: bool
+aio_shell::MenuEntry::item: const fn item(label: &'static str, id: &'static str) -> Self
+aio_shell::MenuEntry::key: const fn key(self, accelerator: &'static str) -> Self
+aio_shell::MenuEntry::role: const fn role(role: &'static str) -> Self
+aio_shell::MenuEntry::separator: const fn separator() -> Self
 aio_shell::Start::Done
 aio_shell::Start::HandedOver
 aio_shell::Start::Run(aio::paths::AppDirs)
@@ -34,6 +45,7 @@ aio_shell::Window.icon: Option<&'static [u8]>
 aio_shell::Window.keep_server: bool
 aio_shell::Window.keys: guest::Keys
 aio_shell::Window.lang: Option<&'static str>
+aio_shell::Window.menu: &'static [Menu]
 aio_shell::Window.min_height: u32
 aio_shell::Window.min_width: u32
 aio_shell::Window.no_context_menu: bool
@@ -183,6 +195,8 @@ impl Clone for Intent
 impl Clone for Item
 impl Clone for Keys
 impl Clone for Launch
+impl Clone for Menu
+impl Clone for MenuEntry
 impl Clone for Notice
 impl Clone for Showing
 impl Clone for Tray
@@ -192,6 +206,8 @@ impl Copy for Chrome
 impl Copy for Icon
 impl Copy for Item
 impl Copy for Keys
+impl Copy for Menu
+impl Copy for MenuEntry
 impl Copy for Showing
 impl Copy for Tray
 impl Copy for Web
@@ -207,6 +223,8 @@ impl Debug for Intent
 impl Debug for Item
 impl Debug for Keys
 impl Debug for Launch
+impl Debug for Menu
+impl Debug for MenuEntry
 impl Debug for Notice
 impl Debug for Showing
 impl Debug for Shown
@@ -231,6 +249,8 @@ impl Eq for Icon
 impl Eq for IconState
 impl Eq for Intent
 impl Eq for Launch
+impl Eq for Menu
+impl Eq for MenuEntry
 impl Eq for Showing
 impl PartialEq for ActivityResult
 impl PartialEq for Child
@@ -240,6 +260,8 @@ impl PartialEq for Icon
 impl PartialEq for IconState
 impl PartialEq for Intent
 impl PartialEq for Launch
+impl PartialEq for Menu
+impl PartialEq for MenuEntry
 impl PartialEq for Notice
 impl PartialEq for Showing
 impl PartialEq for Shown
@@ -251,6 +273,8 @@ impl StructuralPartialEq for Icon
 impl StructuralPartialEq for IconState
 impl StructuralPartialEq for Intent
 impl StructuralPartialEq for Launch
+impl StructuralPartialEq for Menu
+impl StructuralPartialEq for MenuEntry
 impl StructuralPartialEq for Notice
 impl StructuralPartialEq for Showing
 impl StructuralPartialEq for Shown
@@ -265,6 +289,8 @@ mod aio_shell::update
 mod aio_shell::web
 struct aio_shell::Child
 struct aio_shell::Launch
+struct aio_shell::Menu
+struct aio_shell::MenuEntry
 struct aio_shell::Web
 struct aio_shell::Window
 struct aio_shell::desktop::IconState

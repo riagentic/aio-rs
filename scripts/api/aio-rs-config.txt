@@ -186,6 +186,8 @@ aio_config::config::Look::None
 aio_config::config::Look::Tokens
 aio_config::config::MacBuild.bundle_id: Option<String>
 aio_config::config::MacBuild.host: Option<String>
+aio_config::config::MacBuild.notary_profile: Option<String>
+aio_config::config::MacBuild.sign_identity: Option<String>
 aio_config::config::Memory.clear: u8
 aio_config::config::Memory.critical: u8
 aio_config::config::Memory.every: std::time::Duration
@@ -304,6 +306,8 @@ aio_config::config::Window.width: Option<u32>
 aio_config::config::Window.zoom: bool
 aio_config::config::Window::check: fn check(&self) -> Result<(), String>
 aio_config::config::WindowsBuild.shortcut: bool
+aio_config::config::WindowsBuild.sign_pfx: Option<String>
+aio_config::config::WindowsBuild.timestamp: Option<String>
 aio_config::config::application_id_ok: fn application_id_ok(id: &str) -> bool
 aio_config::config::asset_files: fn asset_files(at: &std::path::Path, assets: &std::collections::BTreeMap<String, std::path::PathBuf>) -> Result<Vec<(String, std::path::PathBuf)>, String>
 aio_config::config::asset_path: fn asset_path(url: &str) -> std::path::PathBuf

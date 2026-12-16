@@ -664,12 +664,16 @@ aio.toml`, and its next build takes it.
 |---|---|---|---|
 | `bundle_id` | bundle id | `aio.rt.<id>` | The app's permanent macOS identity (`CFBundleIdentifier`): two or more dot-separated segments of letters, digits and `-` (`com.example.notes`). Used as written. |
 | `host` | string | none | The Mac a build away from one runs on, over SSH (`[ssh options] [user@]host`); it outranks `AIO_MACOS_SSH`. |
+| `sign_identity` | string | none | Developer ID signing identity for the `.app` (`codesign --options runtime --timestamp`); unset: ad hoc signature. |
+| `notary_profile` | string | none | A `notarytool` keychain profile (`xcrun notarytool store-credentials <name>`): zip submitted and `.app` stapled; needs `sign_identity`. |
 
 ### [build.windows]
 
 | Key | Type | Default | What it is |
 |---|---|---|---|
 | `shortcut` | bool | `true` | The one-click download adds a Start menu entry on its first install (aio's `build.windows.shortcut`); `false`: none. |
+| `sign_pfx` | path | none | Code-signing certificate (`.pfx`/`.p12`): the app binary and one-click `.exe` are signed with `signtool`; password from `AIO_WINDOWS_PFX_PASSWORD`. |
+| `timestamp` | URL | none | RFC 3161 timestamp URL for `signtool /tr`. |
 
 ### [build.download_window]
 

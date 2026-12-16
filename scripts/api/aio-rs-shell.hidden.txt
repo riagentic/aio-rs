@@ -317,6 +317,8 @@ impl TrivialClone for Icon
 impl TrivialClone for Item
 impl TrivialClone for Keys
 impl TrivialClone for Kind
+impl TrivialClone for Menu
+impl TrivialClone for MenuEntry
 impl TrivialClone for Outcome
 impl TrivialClone for Placed
 impl TrivialClone for Rect

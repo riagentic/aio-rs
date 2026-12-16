@@ -220,6 +220,7 @@ pub fn GlobalKeys(#[props(extends = GlobalAttributes)] attributes: Vec<Attribute
                 Told::Hidden => sight.call(false),
                 Told::CloseRequested => tell.call(W::CloseRequested),
                 Told::Dropped { paths, x, y } => tell.call(W::Dropped { paths, x, y }),
+                Told::Menu(id) => tell.call(W::Menu(id)),
             }
         }
     });

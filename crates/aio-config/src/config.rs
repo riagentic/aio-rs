@@ -1387,6 +1387,16 @@ pub struct MacBuild {
     /// [user@]host`, as `AIO_MACOS_SSH`, which it outranks).
     #[serde(default)]
     pub host: Option<String>,
+    /// The Developer ID signing identity (`Developer ID Application: …`):
+    /// the `.app` is signed with hardened runtime and a timestamp; unset:
+    /// ad hoc only.
+    #[serde(default)]
+    pub sign_identity: Option<String>,
+    /// A `notarytool` keychain profile (`xcrun notarytool store-credentials
+    /// <name>`): the zip is submitted and the `.app` stapled; unset: no
+    /// notarization.
+    #[serde(default)]
+    pub notary_profile: Option<String>,
 }
 
 /// `[build.download_window]` (aio's `electron.downloadWindow`): every key
@@ -1445,11 +1455,19 @@ pub struct WindowsBuild {
     /// `build.windows.shortcut`); `false`: none.
     #[serde(default = "yes")]
     pub shortcut: bool,
+    /// A code-signing certificate (`.pfx`/`.p12`): the app binary and the
+    /// one-click download are signed with `signtool`; its password comes
+    /// from `AIO_WINDOWS_PFX_PASSWORD`. Unset: unsigned.
+    #[serde(default)]
+    pub sign_pfx: Option<String>,
+    /// The RFC 3161 timestamp URL for `signtool /tr`; unset: no timestamp.
+    #[serde(default)]
+    pub timestamp: Option<String>,
 }
 
 impl Default for WindowsBuild {
     fn default() -> Self {
-        Self { shortcut: true }
+        Self { shortcut: true, sign_pfx: None, timestamp: None }
     }
 }
 
@@ -2309,6 +2327,15 @@ impl Config {
                  segments of letters, digits and - (com.example.notes). It is used as written: it is the \
                  app's permanent identity"
             ));
+        }
+        if c.build.macos.notary_profile.is_some() && c.build.macos.sign_identity.is_none() {
+            return Err(
+                "aio.toml: [build.macos] notary_profile needs sign_identity (notarization requires a Developer ID signature)"
+                    .into(),
+            );
+        }
+        if let Some(pfx) = c.build.windows.sign_pfx.as_deref().filter(|p| p.trim().is_empty()) {
+            return Err(format!("aio.toml: [build.windows] sign_pfx {pfx:?} names no certificate"));
         }
         if c.build.macos.host.as_deref().is_some_and(|h| h.trim().is_empty()) {
             return Err("aio.toml: [build.macos] host names no Mac: `[ssh options] [user@]host`".into());

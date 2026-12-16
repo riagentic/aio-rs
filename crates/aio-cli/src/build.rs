@@ -1081,25 +1081,51 @@ fn pack(b: &Built) -> Result<PathBuf, String> {
     let made = (|| {
         match p.os {
             "macos" => {
-                let made = crate::bundle::mac_app(app, &cfg.mac_bundle_id(), binary, b.runtime.as_deref(), &staging)?;
-                whole(&out, |part| crate::bundle::mac_zip(&made, part))?
+                let made = crate::bundle::mac_app(
+                    app,
+                    &cfg.mac_bundle_id(),
+                    binary,
+                    b.runtime.as_deref(),
+                    &staging,
+                    cfg.build.macos.sign_identity.as_deref(),
+                )?;
+                whole(&out, |part| crate::bundle::mac_zip(&made, part))?;
+                // Notarized after signing: submit the zip, staple the .app
+                // inside it, then zip the stapled bundle again.
+                if let Some(profile) = cfg.build.macos.notary_profile.as_deref() {
+                    crate::bundle::mac_notarize(&out, &made, profile)?;
+                    whole(&out, |part| crate::bundle::mac_zip(&made, part))?;
+                }
             }
             "windows" => {
-                whole(&out, |part| crate::bundle::windows_zip(app, binary, b.runtime.as_deref(), part))?;
+                // Sign a staged copy of the binary before it goes in either
+                // download; the one-click .exe itself is signed after packing.
+                let signed;
+                let bin = if cfg.build.windows.sign_pfx.is_some() {
+                    signed = staging.join(format!("{}.exe", app.id));
+                    std::fs::copy(binary, &signed).map_err(|e| e.to_string())?;
+                    crate::bundle::windows_sign(&signed, &cfg.build.windows)?;
+                    signed.as_path()
+                } else {
+                    binary
+                };
+                whole(&out, |part| crate::bundle::windows_zip(app, bin, b.runtime.as_deref(), part))?;
                 // The one-click download beside it (`aio_shell::oneclick`):
                 // compressed behind the stub `compile` built beside the
                 // binary, or carrying the runtime of an offline build (zipped
                 // already, and unpacked by the exe itself).
-                whole(&out.with_extension("exe"), |exe| {
+                let exe = out.with_extension("exe");
+                whole(&exe, |exe| {
                     let read = |p: &Path| std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()));
                     let stub = binary.with_file_name(format!("{STUB}.exe"));
                     let file = match &b.runtime {
-                        Some(rt) => aio_shell::oneclick::with_runtime(&read(binary)?, &crate::bundle::runtime_zip(rt)?),
-                        None if stub.is_file() => aio_config::oneclick::pack(&read(&stub)?, &b.app.id, &read(binary)?),
-                        None => read(binary)?,
+                        Some(rt) => aio_shell::oneclick::with_runtime(&read(bin)?, &crate::bundle::runtime_zip(rt)?),
+                        None if stub.is_file() => aio_config::oneclick::pack(&read(&stub)?, &b.app.id, &read(bin)?),
+                        None => read(bin)?,
                     };
                     std::fs::write(exe, file).map_err(|e| e.to_string())
                 })?;
+                crate::bundle::windows_sign(&exe, &cfg.build.windows)?;
             }
             _ => whole(&out, |part| tar_bundle(b, &bundle_name(app, p), &staging, part, true))?,
         };
@@ -1542,8 +1568,15 @@ fn dmg(b: &Built) -> Result<(String, Vec<PathBuf>), String> {
     _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
     let out = dist.join(format!("{}.dmg", bundle_name(&b.app, b.platform)));
-    let made = crate::bundle::mac_app(&b.app, &b.cfg.mac_bundle_id(), &b.binary, b.runtime.as_deref(), &staging)
-        .and_then(|app| crate::bundle::mac_dmg(&b.app, &app, &out));
+    let made = crate::bundle::mac_app(
+        &b.app,
+        &b.cfg.mac_bundle_id(),
+        &b.binary,
+        b.runtime.as_deref(),
+        &staging,
+        b.cfg.build.macos.sign_identity.as_deref(),
+    )
+    .and_then(|app| crate::bundle::mac_dmg(&b.app, &app, &out));
     _ = std::fs::remove_dir_all(&staging);
     made?;
     let how = crate::bundle::how_to_install(&b.app, "macos", &out);

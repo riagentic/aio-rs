@@ -1759,6 +1759,7 @@ aio::kit::WindowEvent::Dropped { paths: Vec<String>, x: f64, y: f64 }
 aio::kit::WindowEvent::Hidden
 aio::kit::WindowEvent::KeyDown(KeyboardEvent)
 aio::kit::WindowEvent::KeyUp(KeyboardEvent)
+aio::kit::WindowEvent::Menu(String)
 aio::kit::WindowEvent::MouseDown(MouseEvent)
 aio::kit::WindowEvent::MouseMove(MouseEvent)
 aio::kit::WindowEvent::MouseUp(MouseEvent)

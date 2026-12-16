@@ -162,6 +162,13 @@ pub(crate) fn shell_json(win: &Window) -> io::Result<String> {
         "contextMenu": !win.no_context_menu,
         "spellcheck": spell,
         "dictionaries": dictionaries,
+        "menu": win.menu.iter().map(|m| json!({
+            "title": m.title,
+            "items": m.items.iter().map(|it| json!({
+                "label": it.label, "id": it.id, "accelerator": it.accelerator,
+                "role": it.role, "separator": it.separator,
+            })).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>(),
     })
     .to_string())
 }
@@ -353,6 +360,7 @@ mod tests {
     #[test]
     fn the_runtime_is_told_only_what_the_app_allows_and_a_bad_declaration_is_an_error() {
         let v: Value = aio::serde_json::from_str(&shell_json(&Window::default()).unwrap()).unwrap();
+        assert_eq!(v["menu"], json!([]), "no menu declared");
         // Off by default: no tag, no windows, no preloads, nothing more for the page.
         assert_eq!(v["browser"], false);
         assert_eq!(v["windows"], false);

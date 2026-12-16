@@ -48,6 +48,9 @@ pub enum WindowEvent {
         x: f64,
         y: f64,
     },
+    /// A native menu item the app declared (`aio_shell::Window { menu }`)
+    /// was chosen: its `id`.
+    Menu(String),
 }
 
 /// A listener: its id, and the latest `f`.

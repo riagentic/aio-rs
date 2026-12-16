@@ -114,6 +114,52 @@ pub struct Window {
     /// throttling ones: `"ignore-gpu-blocklist"`, `"disable-gpu-vsync"`);
     /// another is refused and said at start.
     pub switches: &'static [&'static str],
+    /// The app's native menu bar (`Menu`: on macOS the system menu, on
+    /// Windows and Linux the window's menu bar); empty: the default (none,
+    /// except macOS's standard system menu). An item with an `id` tells the
+    /// views [`WindowEvent::Menu`](aio::kit::WindowEvent::Menu) when
+    /// chosen, on every window.
+    pub menu: &'static [Menu],
+}
+
+/// A top-level native menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Menu {
+    pub title: &'static str,
+    pub items: &'static [MenuEntry],
+}
+
+/// One item of a [`Menu`]: an app action (its `id` arrives as
+/// [`WindowEvent::Menu`](aio::kit::WindowEvent::Menu)), a system role
+/// (`role`: Electron's `"copy"`, `"paste"`, `"quit"`, `"close"`, …), or a
+/// separator.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MenuEntry {
+    pub label: &'static str,
+    pub id: &'static str,
+    pub accelerator: &'static str,
+    pub role: &'static str,
+    pub separator: bool,
+}
+
+impl MenuEntry {
+    /// An app action: choosing it tells the views its `id`.
+    pub const fn item(label: &'static str, id: &'static str) -> Self {
+        Self { label, id, accelerator: "", role: "", separator: false }
+    }
+    /// The item with a shortcut (`"CmdOrCtrl+N"`, `"CmdOrCtrl+Shift+P"`).
+    pub const fn key(mut self, accelerator: &'static str) -> Self {
+        self.accelerator = accelerator;
+        self
+    }
+    /// A system role (Electron's `"copy"`, `"paste"`, `"quit"`, `"close"`, …).
+    pub const fn role(role: &'static str) -> Self {
+        Self { label: "", id: "", accelerator: "", role, separator: false }
+    }
+    /// A separator line.
+    pub const fn separator() -> Self {
+        Self { label: "", id: "", accelerator: "", role: "", separator: true }
+    }
 }
 
 /// How much of the window the OS draws ([`Window::chrome`]).
@@ -1400,6 +1446,10 @@ async fn control(r: tokio::io::ReadHalf<aio::ipc::Stream>, ctl: Ctl, state: Opti
                 desktop::asks(&m, win.tray.as_ref()).into_iter().for_each(desktop::deliver)
             }
             Some("window") => window_event(&m),
+            // A native menu item the app declared (Window { menu }).
+            Some("menu") => {
+                aio::ui::window::told(aio::ui::window::Told::Menu(m["id"].as_str().unwrap_or("").to_string()))
+            }
             // The person's close of a window whose app holds it, and files
             // dropped on it: the views' `WindowEvent`s.
             Some("close") => aio::ui::window::told(aio::ui::window::Told::CloseRequested),

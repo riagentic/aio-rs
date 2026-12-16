@@ -927,6 +927,7 @@ aio::ui::whole_read: fn whole_read(cell: &str, at: &'static std::panic::Location
 aio::ui::window::Told::CloseRequested
 aio::ui::window::Told::Dropped { paths: Vec<String>, x: f64, y: f64 }
 aio::ui::window::Told::Hidden
+aio::ui::window::Told::Menu(String)
 aio::ui::window::Told::Shown
 aio::ui::window::hear: fn hear() -> tokio::sync::mpsc::UnboundedReceiver<Told>
 aio::ui::window::told: fn told(t: Told)

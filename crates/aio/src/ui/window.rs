@@ -262,6 +262,7 @@ pub enum Told {
     Shown,
     Hidden,
     Dropped { paths: Vec<String>, x: f64, y: f64 },
+    Menu(String),
 }
 
 /// The views listening ([`hear`]).
