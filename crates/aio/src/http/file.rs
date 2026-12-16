@@ -147,14 +147,18 @@ pub fn cannot_exist(path: &Path) -> bool {
     s.contains('\0') || (cfg!(not(windows)) && s.len() > 4096) || s.split(['/', '\\']).any(|seg| seg.len() > 255)
 }
 
-/// A Windows device name: opens, then fails its stat.
-fn device(path: &Path) -> bool {
-    let name = path.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
-    let name = name.trim_end_matches(['.', ' ']);
+/// A Windows device name (with or without an extension): opens, then fails its stat.
+fn reserved_device(name: &str) -> bool {
+    let name = name.trim_end_matches(['.', ' ']).to_ascii_lowercase();
+    // Windows reads `CON.txt` as CON: the base name before an extension is the device.
+    let base = name.split('.').next().unwrap_or("").trim_end_matches(['.', ' ']);
     let numbered =
-        |p: &str| name.strip_prefix(p).is_some_and(|n| n.chars().count() == 1 && "0123456789¹²³".contains(n));
-    cfg!(windows)
-        && (["con", "prn", "aux", "nul", "conin$", "conout$"].contains(&name) || numbered("com") || numbered("lpt"))
+        |p: &str| base.strip_prefix(p).is_some_and(|n| n.chars().count() == 1 && "0123456789¹²³".contains(n));
+    ["con", "prn", "aux", "nul", "conin$", "conout$"].contains(&base) || numbered("com") || numbered("lpt")
+}
+
+fn device(path: &Path) -> bool {
+    cfg!(windows) && path.file_name().is_some_and(|n| reserved_device(&n.to_string_lossy()))
 }
 
 /// An error that means "no such file": a 404, never a 500 naming the path.
@@ -297,6 +301,16 @@ pub async fn serve_file(req: &super::Req, path: impl AsRef<Path>, content_type: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_device_names_include_the_ones_with_an_extension() {
+        for yes in ["CON", "con.txt", "NUL.tar.gz", "COM1.log", "lpt9", "con .txt", "COM¹"] {
+            assert!(reserved_device(yes), "{yes}");
+        }
+        for no in ["console", "com10", "lpt10", "nul1", ".con", "notes.txt"] {
+            assert!(!reserved_device(no), "{no}");
+        }
+    }
 
     #[test]
     fn ranges_follow_rfc_9110_as_aio() {

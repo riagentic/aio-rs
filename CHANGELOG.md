@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- Windows reserved device names with an extension (`CON.txt`, `NUL.tar.gz`,
+  `COM1.log`) are treated as missing files (404) like bare ones, instead of
+  failing their stat and answering 500.
 - The CSP policy composes the per-answer nonce with an app's `script-src`
   directive even when that directive already names a literal `'nonce-…'`
   source, instead of dropping the runtime nonce and blocking the shell's
