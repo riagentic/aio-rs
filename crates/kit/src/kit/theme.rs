@@ -24,7 +24,7 @@ fn closed(head: &str) -> String {
 #[cfg(not(target_arch = "wasm32"))]
 const DANGER_INK: &str = DANGER_INK_CSS;
 #[cfg(target_arch = "wasm32")]
-const DANGER_INK: &str = aio_core::shrunk!(css, DANGER_INK_CSS);
+const DANGER_INK: &str = aio_ui::shrunk!(css, DANGER_INK_CSS);
 const DANGER_INK_CSS: &str = r#"/* The ink ON a danger fill, solved from the fill itself: white where the
    fill is darker than the WCAG white/black crossover (relative luminance
    1791 in ten-thousandths), black where it is lighter — the better of the two, never under
@@ -50,7 +50,7 @@ const DANGER_INK_CSS: &str = r#"/* The ink ON a danger fill, solved from the fil
 macro_rules! small {
     ($css:expr) => {{
         #[cfg(target_arch = "wasm32")]
-        let css = aio_core::shrunk!(css, $css);
+        let css = aio_ui::shrunk!(css, $css);
         #[cfg(not(target_arch = "wasm32"))]
         let css = $css;
         css
@@ -150,7 +150,7 @@ mod tests {
     /// The browser's tokens tail: the same rules, no comments.
     #[test]
     fn the_danger_ink_shrinks_to_the_same_rules() {
-        let min = aio_core::shrunk!(css, DANGER_INK_CSS);
+        let min = aio_ui::shrunk!(css, DANGER_INK_CSS);
         assert!(!min.contains("/*") && !min.contains('\n') && min.len() * 2 < DANGER_INK_CSS.len(), "{min}");
         assert!(min.contains("@supports (color:color(from red srgb-linear calc(r * 0.5) g b)){:root{--aio-on-danger:"));
         assert!(min.contains("calc(clamp(0,(1791 - (2126 * r + 7152 * g + 722 * b)) * 10,1))"), "{min}");

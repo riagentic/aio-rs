@@ -28,7 +28,7 @@ pub enum QrState {
 }
 
 /// The script, on the box (`el`), its comment lines left out.
-const SCRIPT: &str = aio_core::shrunk!(js, include_str!("qr.js"));
+const SCRIPT: &str = aio_ui::shrunk!(js, include_str!("qr.js"));
 
 /// The camera's picture (sized by `class` or `style`; it fills its box),
 /// and `onscan` with the text of each QR code it sees: a text once, again

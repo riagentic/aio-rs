@@ -13,13 +13,13 @@ pub use aio_ui::ui::View;
 mod tests {
     #[test]
     fn the_kit_sheet_and_airs_interpreter_shrink_as_the_app_builds() {
-        let min = aio_core::shrunk!(css, crate::kit::CSS);
-        let look = aio_core::shrunk!(css, crate::kit::theme::LOOK);
+        let min = aio_ui::shrunk!(css, crate::kit::CSS);
+        let look = aio_ui::shrunk!(css, crate::kit::theme::LOOK);
         let (was, now) = (crate::kit::CSS.len() + crate::kit::theme::LOOK.len(), min.len() + look.len());
         assert!(now * 4 < was * 3, "{now} of {was}; kit {} of {}", min.len(), crate::kit::CSS.len());
         assert_eq!(min.matches('{').count(), min.matches('}').count(), "every block closed");
         assert!(min.contains(".aio-btn{") && !min.contains("/*") && !min.contains('\n'));
-        let air = aio_core::shrunk!(js, air::PAGE_JS);
+        let air = aio_ui::shrunk!(js, air::PAGE_JS);
         assert!(air.len() < air::PAGE_JS.len() * 9 / 10, "{} of {}", air.len(), air::PAGE_JS.len());
     }
 }

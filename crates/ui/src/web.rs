@@ -121,7 +121,7 @@ pub fn launch(root: fn() -> crate::ui::View) {
         mounted();
     });
     // Fetched with the page: without its indentation and comment lines.
-    let parts = js_sys::Array::of1(&aio_core::shrunk!(js, air::PAGE_JS).into());
+    let parts = js_sys::Array::of1(&crate::shrunk!(js, air::PAGE_JS).into());
     let opts = web_sys::BlobPropertyBag::new();
     opts.set_type("text/javascript");
     let (Some(doc), Ok(blob)) = (w.document(), web_sys::Blob::new_with_str_sequence_and_options(&parts, &opts)) else {

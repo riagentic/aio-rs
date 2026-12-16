@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// The painter, its comment lines left out.
-const PAINTER: Island = Island::js(aio_core::shrunk!(js, include_str!("canvas.js")));
+const PAINTER: Island = Island::js(aio_ui::shrunk!(js, include_str!("canvas.js")));
 
 /// A drawing: the canvas's calls in order, from a clean state (the box's
 /// text colour as fill and stroke, its font, 1 px lines, text left-aligned

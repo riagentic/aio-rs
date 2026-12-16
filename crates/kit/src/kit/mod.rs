@@ -125,7 +125,7 @@ pub fn theme_css(hue: u16) -> String {
 /// [`CSS`] as the page takes it (shrunk in the browser).
 fn kit_css() -> &'static str {
     #[cfg(target_arch = "wasm32")]
-    return aio_core::shrunk!(css, CSS);
+    return aio_ui::shrunk!(css, CSS);
     #[cfg(not(target_arch = "wasm32"))]
     CSS
 }

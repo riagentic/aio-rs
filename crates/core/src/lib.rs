@@ -104,6 +104,12 @@ mod hidden;
 #[cfg(any(server, feature = "kit", all(feature = "web", target_arch = "wasm32")))]
 mod mux;
 pub use hidden::Hidden;
+#[cfg(all(not(target_arch = "wasm32"), feature = "kit"))]
+#[doc(hidden)]
+pub mod __kit_js;
+#[cfg(feature = "kit")]
+#[doc(hidden)]
+pub mod __kit_redux;
 pub mod cron;
 mod cx;
 mod derived;
@@ -125,15 +131,6 @@ pub mod patch;
 #[cfg(feature = "secrets")]
 pub mod secrets;
 pub mod sha256;
-// Page text made smaller as the app builds (`shrunk!`): tooling, not API.
-#[cfg(all(not(target_arch = "wasm32"), feature = "kit"))]
-#[doc(hidden)]
-pub mod __kit_js;
-#[cfg(feature = "kit")]
-#[doc(hidden)]
-pub mod __kit_redux;
-#[doc(hidden)]
-pub mod shrink;
 mod status;
 pub mod tell;
 pub mod ui;

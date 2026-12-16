@@ -8,9 +8,9 @@ use aio_ui::ui::prelude::*;
 use std::hash::{Hash, Hasher};
 
 /// The sheet, put in with the component (no rule in the kit's [`super::CSS`]).
-const CSS: &str = aio_core::shrunk!(css, include_str!("code.css"));
+const CSS: &str = aio_ui::shrunk!(css, include_str!("code.css"));
 /// The textarea's keys and IME, in the page (`el`).
-const SCRIPT: &str = aio_core::shrunk!(js, include_str!("code.js"));
+const SCRIPT: &str = aio_ui::shrunk!(js, include_str!("code.js"));
 
 /// One line as drawn: its key in the list, its marks' classes, its runs.
 #[derive(Clone, Debug, PartialEq)]

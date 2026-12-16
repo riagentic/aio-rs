@@ -4,6 +4,10 @@
 pub use aio_core::*;
 #[cfg(any(not(target_arch = "wasm32"), feature = "web", feature = "kit"))]
 pub use aio_ui::held;
+#[doc(hidden)]
+pub use aio_ui::shrink;
+#[doc(hidden)]
+pub use aio_ui::shrunk;
 pub use aio_ui::{act, client, router, routes, use_css};
 #[cfg(feature = "kit")]
 pub mod ui {

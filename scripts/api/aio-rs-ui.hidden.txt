@@ -88,6 +88,8 @@ aio_ui::__core::ui::scheme: fn scheme() -> Scheme
 aio_ui::__core::ui::set_look: fn set_look(look: crate::config::Look)
 aio_ui::__core::ui::set_scheme: fn set_scheme(s: Scheme)
 aio_ui::route::fields_are_params: const fn fields_are_params(pattern: &str, fields: &[&str]) -> bool
+aio_ui::shrink::css: const fn css(src: &[u8], out: &mut [u8]) -> usize
+aio_ui::shrink::js: const fn js(src: &[u8], out: &mut [u8]) -> Option<usize>
 aio_ui::ui::Client::Cell: type: crate::Typed
 aio_ui::ui::Current::new: fn new(state: std::sync::Arc<T>, door: D) -> Self
 aio_ui::ui::Nudge::send: fn send(&self)
@@ -185,9 +187,11 @@ impl StructuralPartialEq for Merged
 impl StructuralPartialEq for Told
 impl TrivialClone for Hit
 macro aio_ui::__core::call!
+macro aio_ui::shrunk!
 mod aio_ui::__core
 mod aio_ui::__core::head
 mod aio_ui::__core::ui
+mod aio_ui::shrink
 mod aio_ui::ui::audit
 mod aio_ui::ui::chord
 struct aio_ui::__core::head::Head
