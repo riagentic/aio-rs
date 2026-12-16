@@ -33,11 +33,17 @@ pub fn strip(v: &mut Value, f: Filter) {
         *v = keep(v, &paths).unwrap_or_else(|| Value::Object(Map::new()));
     }
     for p in f.exclude {
-        if let Some(m) = v.as_object_mut() {
-            m.remove(*p);
-        }
-        if p.contains('.') {
+        if *p == "*" {
+            // A lone wildcard: every top-level key (a literal `"*"` key is
+            // that key only, as `del` reads it).
             del(v, &segs(p));
+        } else {
+            if let Some(m) = v.as_object_mut() {
+                m.remove(*p);
+            }
+            if p.contains('.') {
+                del(v, &segs(p));
+            }
         }
     }
 }
@@ -54,11 +60,15 @@ pub fn graft(saved: &Value, from: &Value, f: Filter) -> Value {
         }
     };
     for p in f.exclude {
-        if let (Some(m), Some(x)) = (out.as_object_mut(), from.get(*p)) {
-            m.insert((*p).into(), x.clone());
-        }
-        if p.contains('.') {
+        if *p == "*" {
             put_back(&mut out, from, &segs(p));
+        } else {
+            if let (Some(m), Some(x)) = (out.as_object_mut(), from.get(*p)) {
+                m.insert((*p).into(), x.clone());
+            }
+            if p.contains('.') {
+                put_back(&mut out, from, &segs(p));
+            }
         }
     }
     out
@@ -356,6 +366,19 @@ mod tests {
         strip(&mut saved, EX);
         assert_eq!(saved, json!({ "feeds": { "*": { "k": 2 }, "z": { "busy": 3 } } }));
         assert_eq!(graft(&saved, &star, EX), star);
+        // A lone "*" excludes every top-level key, and graft puts them back;
+        // with a literal "*" key in the data, "*" is that key only.
+        let all = Filter { include: &[], exclude: &["*"] };
+        let st = json!({ "a": 1, "b": { "c": 2 } });
+        let mut saved = st.clone();
+        strip(&mut saved, all);
+        assert_eq!(saved, json!({}));
+        assert_eq!(graft(&saved, &st, all), st);
+        let st = json!({ "*": 1, "a": 2 });
+        let mut saved = st.clone();
+        strip(&mut saved, all);
+        assert_eq!(saved, json!({ "a": 2 }));
+        assert_eq!(graft(&saved, &st, all), st);
     }
 
     #[test]

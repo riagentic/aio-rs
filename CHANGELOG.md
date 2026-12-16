@@ -38,6 +38,9 @@ version may break things.
 
 ### Fixed
 
+- A persistence filter's lone `"*"` exclude reaches top-level keys (clearing
+  them, or just the literal `"*"` key when the data has one) and `graft` puts
+  them back: `persist(exclude = ["*"])` left the saved state unchanged.
 - `Authorization: Bearer` is parsed with a case-insensitive scheme (and any
   ASCII whitespace after it) in auth sessions, HTTP routes and `ax control`:
   a client sending `bearer <token>` is signed in as RFC 7235 spells it.
