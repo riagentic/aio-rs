@@ -166,10 +166,14 @@ impl Doors {
         })
     }
 
-    /// Charge every key's mail budget; false when any is spent.
+    /// Charge every key's mail budget; false when any is spent (then none
+    /// is charged: a spent address must not drain another key's budget).
     fn mails(&self, keys: &[String], now: i64) -> bool {
         let mut b = self.budgets();
-        keys.iter().filter(|k| !b.mails.charge(k, budget::MAILS, now)).count() == 0
+        if keys.iter().any(|k| b.mails.spent(k, budget::MAILS, now)) {
+            return false;
+        }
+        keys.iter().all(|k| b.mails.charge(k, budget::MAILS, now))
     }
 
     /// The `Set-Cookie` for `v`'s session (a sign-in), or that clears it (a
@@ -572,4 +576,45 @@ pub(crate) fn router(doors: Arc<Doors>) -> axum::Router {
     axum::Router::new()
         .route("/__aio/auth/{*op}", axum::routing::get(door.clone()).post(door))
         .layer(axum::extract::DefaultBodyLimit::max(MAX_BODY))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An address past its mail budget cannot keep draining an account's
+    /// own budget: none of the keys is charged once one is spent.
+    #[test]
+    fn a_spent_address_mail_budget_does_not_spend_an_accounts() {
+        let auth = Arc::new(Auth::memory(super::super::Policy::default()).unwrap());
+        auth.create("ann", "correct horse battery", None).unwrap();
+        auth.set_email("ann", "ann@example.com").unwrap();
+        let (tx, rx) = std::sync::mpsc::channel::<super::super::Mail>();
+        let mail: super::super::Mailer = Arc::new(move |m| {
+            _ = tx.send(m.clone());
+            Ok(())
+        });
+        let doors = Doors::new(auth, "board", false, None, Some(mail), None);
+        let now = 1_789_000_000_000;
+        let a: IpAddr = "198.51.100.1".parse().unwrap();
+        let b: IpAddr = "198.51.100.2".parse().unwrap();
+        // Spend A's address budget on miss accounts (no mail goes out).
+        for i in 0..budget::MAILS.0 {
+            let body = format!(r#"{{"id":"nobody{i}"}}"#);
+            let (s, _) = doors.answer(true, "reset/request", a, None, body.as_bytes(), now);
+            assert_eq!(s, 200);
+        }
+        assert!(rx.try_recv().is_err(), "a miss sends nothing");
+        // A's further asks for ann send nothing and must not charge ann's key.
+        for _ in 0..budget::MAILS.0 {
+            let (s, _) = doors.answer(true, "reset/request", a, None, br#"{"id":"ann"}"#, now);
+            assert_eq!(s, 200);
+        }
+        assert!(rx.try_recv().is_err(), "a spent address sends nothing");
+        // Another address still reaches ann: its per-account budget is whole.
+        let (s, _) = doors.answer(true, "reset/request", b, None, br#"{"id":"ann"}"#, now);
+        assert_eq!(s, 200);
+        let got = rx.recv_timeout(std::time::Duration::from_secs(2)).expect("another address still reaches ann");
+        assert_eq!(got.to, "ann@example.com");
+    }
 }

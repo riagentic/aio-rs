@@ -38,6 +38,10 @@ version may break things.
 
 ### Fixed
 
+- The login doors' mail budget check spends nothing when one of its keys
+  (the address or the account) is already spent: an address past its mail
+  limit no longer kept draining a target account's own budget, which could
+  stop password-reset or verification mail from another address.
 - A wrong app-key cookie on `POST /__aio/log` counts as a guess (and can
   lock the address out with 429) as on every other door: it was accepted as
   a credential without spending the guess budget, so the key could be
