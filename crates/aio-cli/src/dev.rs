@@ -386,15 +386,21 @@ impl Pkg {
 
 /// `cargo metadata` for the workspace here.
 pub fn metadata() -> Result<serde_json::Value, String> {
-    let Some(dir) = IN.with_borrow(Clone::clone) else { return cargo_metadata(None) };
+    let Some(dir) = IN.with_borrow(Clone::clone) else { return cargo_metadata(None, true) };
     let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
     known.retain(|(_, at, _)| at.elapsed() < KNOWN_FOR);
     if let Some((_, _, m)) = known.iter().find(|(d, ..)| *d == dir) {
         return m.clone();
     }
-    let m = cargo_metadata(Some(&dir));
+    let m = cargo_metadata(Some(&dir), true);
     known.push((dir, std::time::Instant::now(), m.clone()));
     m
+}
+
+/// `cargo metadata` with every dependency too: the path packages a build
+/// uses (`--no-deps` lists only the workspace's members).
+pub fn all_metadata() -> Result<serde_json::Value, String> {
+    cargo_metadata(IN.with_borrow(Clone::clone).as_deref(), false)
 }
 
 thread_local! {
@@ -418,15 +424,16 @@ pub fn in_dir<T>(dir: PathBuf, f: impl FnOnce() -> T) -> T {
     r
 }
 
-fn cargo_metadata(dir: Option<&Path>) -> Result<serde_json::Value, String> {
+fn cargo_metadata(dir: Option<&Path>, no_deps: bool) -> Result<serde_json::Value, String> {
     let mut cmd = Command::new("cargo");
     if let Some(d) = dir {
         cmd.current_dir(d);
     }
-    let out = cmd
-        .args(["metadata", "--format-version", "1", "--no-deps"])
-        .output()
-        .map_err(|e| format!("cargo: {e} (Rust is not on PATH: ax setup says how to get it)"))?;
+    cmd.args(["metadata", "--format-version", "1"]);
+    if no_deps {
+        cmd.arg("--no-deps");
+    }
+    let out = cmd.output().map_err(|e| format!("cargo: {e} (Rust is not on PATH: ax setup says how to get it)"))?;
     if !out.status.success() {
         let said = String::from_utf8_lossy(&out.stderr);
         return Err(match said.contains("could not find `Cargo.toml`") {
@@ -1431,7 +1438,8 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
         };
         // Packed from a build of its own (no other app's units, nothing of this machine's).
         if let Some(out) = pack {
-            return crate::prebuilt::pack(&pkg, name, &meta, &out);
+            let all = all_metadata()?;
+            return crate::prebuilt::pack(&pkg, name, &all, &out);
         }
         if let Some(said) = crate::prebuilt::fetch("dev", &meta) {
             eprintln!("{said}");
