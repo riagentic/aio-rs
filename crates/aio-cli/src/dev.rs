@@ -386,21 +386,22 @@ impl Pkg {
 
 /// `cargo metadata` for the workspace here.
 pub fn metadata() -> Result<serde_json::Value, String> {
-    let Some(dir) = IN.with_borrow(Clone::clone) else { return cargo_metadata(None, true) };
+    let Some(dir) = IN.with_borrow(Clone::clone) else { return cargo_metadata(None, true, None) };
     let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
     known.retain(|(_, at, _)| at.elapsed() < KNOWN_FOR);
     if let Some((_, _, m)) = known.iter().find(|(d, ..)| *d == dir) {
         return m.clone();
     }
-    let m = cargo_metadata(Some(&dir), true);
+    let m = cargo_metadata(Some(&dir), true, None);
     known.push((dir, std::time::Instant::now(), m.clone()));
     m
 }
 
 /// `cargo metadata` with every dependency too: the path packages a build
-/// uses (`--no-deps` lists only the workspace's members).
-pub fn all_metadata() -> Result<serde_json::Value, String> {
-    cargo_metadata(IN.with_borrow(Clone::clone).as_deref(), false)
+/// uses (`--no-deps` lists only the workspace's members). `features`: the
+/// features the build turns on, whose optional path packages are local too.
+pub fn all_metadata(features: Option<&str>) -> Result<serde_json::Value, String> {
+    cargo_metadata(IN.with_borrow(Clone::clone).as_deref(), false, features)
 }
 
 thread_local! {
@@ -424,7 +425,7 @@ pub fn in_dir<T>(dir: PathBuf, f: impl FnOnce() -> T) -> T {
     r
 }
 
-fn cargo_metadata(dir: Option<&Path>, no_deps: bool) -> Result<serde_json::Value, String> {
+fn cargo_metadata(dir: Option<&Path>, no_deps: bool, features: Option<&str>) -> Result<serde_json::Value, String> {
     let mut cmd = Command::new("cargo");
     if let Some(d) = dir {
         cmd.current_dir(d);
@@ -432,6 +433,8 @@ fn cargo_metadata(dir: Option<&Path>, no_deps: bool) -> Result<serde_json::Value
     cmd.args(["metadata", "--format-version", "1"]);
     if no_deps {
         cmd.arg("--no-deps");
+    } else if let Some(f) = features.filter(|f| !f.is_empty()) {
+        cmd.args(["--features", f]);
     }
     let out = cmd.output().map_err(|e| format!("cargo: {e} (Rust is not on PATH: ax setup says how to get it)"))?;
     if !out.status.success() {
@@ -1438,7 +1441,15 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
         };
         // Packed from a build of its own (no other app's units, nothing of this machine's).
         if let Some(out) = pack {
-            let all = all_metadata()?;
+            let mut features: Vec<String> = vec![];
+            for f in [pkg.features_with(true), pkg.features_with(false)].into_iter().flatten() {
+                for part in f.split(',').filter(|p| !p.is_empty()) {
+                    if !features.iter().any(|x| x == part) {
+                        features.push(part.to_string());
+                    }
+                }
+            }
+            let all = all_metadata((!features.is_empty()).then(|| features.join(",")).as_deref())?;
             return crate::prebuilt::pack(&pkg, name, &all, &out);
         }
         if let Some(said) = crate::prebuilt::fetch("dev", &meta) {
