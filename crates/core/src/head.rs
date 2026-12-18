@@ -148,7 +148,7 @@ impl<F: Fn() -> Head + 'static> HeadOf for F {
     }
 }
 
-/// A root's heads, its views' [`use_head`]s (a server's first paint
+/// A root's heads, its views' `use_head`s (a server's first paint
 /// provides its own and reads it back: aio's `collectHead`).
 #[cfg(feature = "kit")]
 #[doc(hidden)]
