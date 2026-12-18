@@ -280,3 +280,8 @@ skip = [
 # fails when one is off. "<crate>/<feature>" = why.
 [kept-features]
 "zstd-sys/thin" = "aio-rs-shell via zstd: zstd's small build (one Huffman decoder, no inlining), 60 KB (1%) off a desktop app; delta updates are a few MB, its speed unseen"
+
+# Growth accepted on purpose: a gated `scripts/dx-metrics` metric whose limit
+# starts again at the row of commit `from` (this machine's), with the reason.
+[accepted]
+debug_target_mb = { from = "4c20d25e", why = "0.8 crate split: one aio crate (326 MB built + incremental) became aio-core, aio-kit, aio-ui and nine batteries (390 MB); 54 of the 70 MB are per-crate incremental caches ax dev's rebuilds use" }

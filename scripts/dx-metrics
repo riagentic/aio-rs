@@ -84,7 +84,9 @@ checkout beside this one, its path as long, and each size and crate count
 is held to 5% (and its slack) over that; times and memory, measured once
 there, are said, not gated. Growth meant stays explicit: a row this change
 commits to scripts/dx-trend.csv, of this machine (a failing `--base` run
-prints it), raises that limit to its own. Builds are judged by
+prints it), raises that limit to its own. On this machine's own rows, growth
+meant is a `deps.toml [accepted]` entry: the metric, the commit whose row
+its limit starts again from, and why. Builds are judged by
 CPU seconds: other work beside them stretches wall time more (kept for the
 trend). A row names its machine only by a short hash (cpu model, cores,
 memory, and Xvfb when the smoke draws on one). The template builds as `ax dev` builds it (cargo's defaults,
@@ -141,7 +143,7 @@ GATED = {
     "clean_debug_cpu": (NOISY, 5, REBUILD),
     "rebuild_cpu": (NOISY, 0.5, REBUILD),
     "release_cpu": (NOISY, 10, "`cargo build --release --timings` in an `ax create` app"),
-    "debug_target_mb": (STEADY, 20, "du -sk <target>/desktop-dev/deps/* | sort -n | tail"),
+    "debug_target_mb": (STEADY, 20, "du -sk <target>/desktop-dev/{build,incremental}/* | sort -n | tail"),
     "binary_b": (STEADY, 50_000, SIZES),
     "targz_b": (STEADY, 50_000, SIZES + "; tar tvzf dist/<app>*.tar.gz"),
     "appimage_b": (STEADY, 50_000, SIZES + "; <app>.AppImage --appimage-extract"),
@@ -735,15 +737,25 @@ def num(v):
     return f"{v:.0f}" if v >= 1000 else f"{v:.{2 if v >= 0.1 else 3}f}".rstrip("0").rstrip(".")
 
 
-def limits(machine_key, rows, ceilings, base=None, added=()):
+def since_accepted(rows, col, accepted):
+    """`rows` from the row of the commit deps.toml `[accepted]` names for
+    `col` on (pure): growth meant, with its reason; all of them when it names
+    none or no row has that commit."""
+    at = (accepted or {}).get(col, {}).get("from")
+    i = next((i for i, r in enumerate(rows) if at and r.get("commit", "").removesuffix("-dirty") == at), 0)
+    return rows[i:]
+
+
+def limits(machine_key, rows, ceilings, base=None, added=(), accepted=None):
     """Each gated metric's limit for a new row of `machine_key` (pure):
     (limit, how it is set, the commit of the row it comes from). Only
-    `machine_key`'s rows count. With a `base` row (measured on this machine
+    `machine_key`'s rows count, from the row deps.toml `[accepted]` names for
+    the metric (`accepted`) on. With a `base` row (measured on this machine
     by `--base`), a size's limit is the base's, or a row this change commits
     (`added`) when that is higher: growth accepted on this machine."""
     out = {}
     for col, ((mark, margin), slack, _) in GATED.items():
-        past = [r for r in rows if r.get(col) and r["machine"] == machine_key][-WINDOW:]
+        past = [r for r in since_accepted(rows, col, accepted) if r.get(col) and r["machine"] == machine_key][-WINDOW:]
         if base is not None and mark is min:
             past = [r for r in [base, *added] if r.get(col) and r["machine"] == machine_key]
             mark = max
@@ -763,11 +775,11 @@ def limits(machine_key, rows, ceilings, base=None, added=()):
     return out
 
 
-def regressions(row, rows, ceilings=None, base=None, added=()):
+def regressions(row, rows, ceilings=None, base=None, added=(), accepted=None):
     """Each gated metric of `row` past its limit, said with its limit and
     where to look (pure)."""
     out = []
-    for col, (limit, how, src) in limits(row["machine"], rows, ceilings or {}, base, added).items():
+    for col, (limit, how, src) in limits(row["machine"], rows, ceilings or {}, base, added, accepted).items():
         if row.get(col) in ("", None) or float(row[col]) <= limit:
             continue
         c = (src or "").removesuffix("-dirty")
@@ -784,8 +796,8 @@ def trend(n):
     cols = ["date", "commit"] + list(SHORT)
     shown = lambda c, v: f"{int(float(v)) // 1000}K" if v and c.endswith("_b") else (v or "-")  # noqa: E731
     table = [["date", "commit"] + list(SHORT.values())] + [[shown(c, r.get(c)) for c in cols] for r in rows[-n:]]
-    caps = tomllib.loads((ROOT / "deps.toml").read_text())["ceilings"]
-    lim = limits(machine(), rows, caps)
+    deps = tomllib.loads((ROOT / "deps.toml").read_text())
+    lim = limits(machine(), rows, deps["ceilings"], accepted=deps.get("accepted"))
     table.append(["limit", ""] + [shown(c, num(lim[c][0])) if c in lim else ""
                                   for c in cols[2:]])
     width = [max(len(r[i]) for r in table) for i in range(len(cols))]
@@ -806,6 +818,16 @@ def self_test():
     rows.append({"machine": "m", "commit": "old", "crates": "141"})  # an older row, without the newer columns
     first = lambda over, caps=None: (regressions(base | over, rows, caps) or [""])[0]  # noqa: E731
     assert first({}) == "", "the same numbers pass"
+    grown = rows + [base | {"debug_target_mb": "960", "commit": "split-dirty"}]
+    accept = {"debug_target_mb": {"from": "split", "why": "a crate split"}}
+    assert (regressions(base | {"debug_target_mb": "960"}, grown) or [""])[0].startswith("debug_target_mb"), \
+        "+7% over the best fails"
+    assert regressions(base | {"debug_target_mb": "960"}, grown, accepted=accept) == [], \
+        "growth deps.toml accepts: the limit starts at that commit's row"
+    assert regressions(base | {"debug_target_mb": "1020"}, grown, accepted=accept)[0].startswith("debug_target_mb"), \
+        "+6% past the accepted row fails again"
+    assert since_accepted(grown, "debug_target_mb", {"debug_target_mb": {"from": "nowhere"}}) == grown, \
+        "a commit no row has: every row counts"
     assert first({"clean_debug_cpu": "140"}) == "", "build noise (+35% over the median) passes"
     said = first({"clean_debug_cpu": "170"})
     assert said.startswith("clean_debug_cpu 170 is over its limit 156 (median 104 of the last 3 rows +50%)"), said
@@ -965,12 +987,13 @@ def main():
         if col in row:
             print(f"{col:16} {row[col]}")
     save(row, rows)
-    caps = tomllib.loads((ROOT / "deps.toml").read_text())["ceilings"]
-    free = [c for c in GATED if row.get(c) not in ("", None) and c not in limits(here, rows, caps, base, new)]
+    deps = tomllib.loads((ROOT / "deps.toml").read_text())
+    caps, ok = deps["ceilings"], deps.get("accepted")
+    free = [c for c in GATED if row.get(c) not in ("", None) and c not in limits(here, rows, caps, base, new, ok)]
     if free:
         print(f"dx-metrics: not gated, no rows of this machine ({here}) or the base without them: {', '.join(free)}",
               file=sys.stderr)
-    bad = regressions(row, rows, caps, base, new)
+    bad = regressions(row, rows, caps, base, new, ok)
     if bad:
         print("dx-metrics: past the limit (scripts/dx-trend.csv has the row):\n  " + "\n  ".join(bad), file=sys.stderr)
         if base:
