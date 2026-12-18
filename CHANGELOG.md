@@ -5,7 +5,7 @@ All notable changes to aio-rs are written here. The format follows
 follow [Semantic Versioning](https://semver.org/): before 1.0.0 a minor
 version may break things.
 
-## [0.8.0] - 2026-12-16
+## [0.8.0] - 2026-12-18
 
 The first beta: the 1.0 core (cells, methods, `rsx!`/`aio::ui` basics,
 `aio.toml`, the store format and the wire) is frozen behind the default,
