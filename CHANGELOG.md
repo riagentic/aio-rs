@@ -5,6 +5,16 @@ All notable changes to aio-rs are written here. The format follows
 follow [Semantic Versioning](https://semver.org/): before 1.0.0 a minor
 version may break things.
 
+## [0.8.1] - 2026-12-18
+
+Still beta: an app on 0.8.0 has nothing to change, and its API is the same.
+
+### Changed
+
+- Release tooling: the size gate (`scripts/dx-metrics`) takes growth meant
+  through `deps.toml [accepted]` (the crate split's debug folder, the
+  APK's 0.7-0.8 features), each with its reason.
+
 ## [0.8.0] - 2026-12-18
 
 The first beta: the 1.0 core (cells, methods, `rsx!`/`aio::ui` basics,

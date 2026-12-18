@@ -4,7 +4,7 @@
 > inspectable and synced. One codebase runs as a desktop window, in a browser, on Android, as a server
 > or as a command-line tool. Its command is `ax`.
 
-This is aio-rs 0.8.0's guide. Every Rust example in it compiles. With `ax` installed, `ax agent` prints
+This is aio-rs 0.8.1's guide. Every Rust example in it compiles. With `ax` installed, `ax agent` prints
 the brief for coding agents and `ax docs <words>` finds a section of this guide offline.
 
 - [The guide, by question](docs/questions.md): what you want to do, and where it says how.
