@@ -194,6 +194,11 @@ trusted publisher (repository `riagentic/aio-rs`, workflow
 `.github/workflows/release.yml`), delete the secret and revoke the token.
 Without that secret, publish each new crate name once manually first and
 add its trusted publisher before tagging; later releases use OIDC only.
+The publish step (`scripts/crates-publish`) is resumable: crates already
+on crates.io at this version are left out, and crates.io's limit on new
+crate names (a 429 after a burst, then about one every ten minutes) is
+waited out, so a release with many new names takes a while, and a re-run
+goes on where a cut-short run stopped.
 
 `dist/` is git-ignored. The version is `[workspace.package] version` in
 `Cargo.toml` (every crate takes it) and the nine `[workspace.dependencies]`

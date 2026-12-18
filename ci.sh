@@ -39,6 +39,7 @@ scripts/slim-metrics --check
 # shows in review, and none names aio-rs 0.1's renderer.
 scripts/public-api --check
 scripts/dx-metrics --self-test
+scripts/crates-publish --self-test
 # A packaged app ships no other renderer: each of air-ship's checks red on a planted one.
 scripts/air-ship --self-test
 # The guide (docs/): links resolve, each page with Rust is a doctest (run by

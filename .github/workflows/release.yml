@@ -70,7 +70,9 @@ jobs:
         name: Publish the crates
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token || secrets.CRATES_IO_BOOTSTRAP_TOKEN }}
-        run: cargo publish --workspace --exclude air-bench --locked
+        # Resumable: crates already on crates.io are left out, and its limit
+        # on new crate names (a 429) is waited out (scripts/crates-publish).
+        run: scripts/crates-publish
   # macOS builds only on a Mac: one runner per CPU, each archive smoked there.
   macos:
     needs: ready
