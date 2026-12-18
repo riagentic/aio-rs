@@ -3,6 +3,8 @@
 all targets, dev and build included) is in deps.toml `[bans] allow`, every
 entry there is still used, and no crate is built in two versions unless all
 but one are in `[bans] skip`. Same file shape as cargo-deny's bans.
+A published crate has no implicit feature: an optional dependency that no
+`dep:` names becomes a public feature of its own, part of the frozen API.
 
   scripts/deps-check            check
   scripts/deps-check --suggest  print allow entries for crates not listed
@@ -61,6 +63,13 @@ def owners(meta):
     return found
 
 
+def implicit_features(pkg):
+    """The features Cargo made from optional dependencies `[features]` never
+    names with `dep:`: public by accident."""
+    declared = tomllib.loads(pathlib.Path(pkg["manifest_path"]).read_text()).get("features", {})
+    return sorted(set(pkg["features"]) - set(declared))
+
+
 def main():
     meta = metadata()
     bans = tomllib.loads((ROOT / "deps.toml").read_text())["bans"]
@@ -77,6 +86,12 @@ def main():
         return
     errors = [f"not allowed: {n} (scripts/deps-check --suggest)" for n in sorted(set(versions) - allow)]
     errors += [f"allowed but unused: {n}" for n in sorted(allow - set(versions))]
+    members = set(meta["workspace_members"])
+    errors += [
+        f"implicit feature: {p['name']}/{f} (an optional dependency no `dep:` names: gate it or drop it)"
+        for p in meta["packages"] if p["id"] in members and p.get("publish") != []
+        for f in implicit_features(p)
+    ]
     skip = collections.defaultdict(set)
     for s in bans.get("skip", []):
         name, _, version = s["crate"].partition("@")

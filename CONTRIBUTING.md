@@ -37,7 +37,8 @@ The gates, in order:
 - `cargo fmt --all --check` (`rustfmt.toml`).
 - `scripts/deps-check`: every crate in the graph is listed in `deps.toml`
   with its reason; no unlisted duplicate. A new dependency needs an entry
-  and a reason.
+  and a reason. A published crate has no implicit feature (an optional
+  dependency no `dep:` names).
 - `scripts/test-hygiene`: the test-harness env scrub stays allow-listed
   (`AIORT_*` only, never test-child flags like `AIO_GTK_CHILD`), and all
   `crates/*/tests/common/mod.rs` copies are identical.

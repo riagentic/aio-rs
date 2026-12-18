@@ -62,6 +62,8 @@ jiff = { workspace = true, features = ["tz-system", "tzdb-zoneinfo", "tzdb-bundl
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake"] }
+# The OIDC test's mock provider (`tests/oidc.rs`).
+axum = { version = "0.8", default-features = false, features = ["tokio", "http1"] }
 serde_json = "1"
 rusqlite = { version = "0.41", default-features = false }
 ureq = "3"
@@ -175,23 +177,11 @@ ring = "0.17"
 aio-auth = { workspace = true }
 aio-net = { workspace = true }
 aio-testing = { workspace = true, optional = true }
-# aio's HTTPS (`aio::fetch`, `aio::auth::oidc`, peers): blocking, rustls, the
-# public roots. Native only: a page fetches through the browser, so
-# `outbound` in an app's one feature set adds nothing to its web build.
-ureq = { version = "3", default-features = false, features = ["rustls"], optional = true }
 # The local door's frames (`door`).
 bytes = "1"
 tokio-util = { version = "0.7", default-features = false, features = ["codec"] }
 # Account ids are one key however they are typed (NFC).
 unicode-normalization = { version = "0.1", default-features = false }
-# The server (`server`): none in a browser build, which takes the feature as nothing.
-axum = { version = "0.8", default-features = false, features = ["ws", "tokio", "http1"], optional = true }
-# The server's connections, as axum's `serve` makes them but with a header timeout (axum's own crates).
-hyper = { version = "1", default-features = false, features = ["http1", "server"], optional = true }
-hyper-util = { version = "0.1", default-features = false, features = ["tokio", "service"], optional = true }
-tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "handshake"], optional = true }
-# A cookie's `Expires` (IMF-fixdate), as axum's hyper writes its `Date`.
-httpdate = { version = "1", optional = true }
 
 # The browser build: the page's clock, randomness, socket and storage.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
