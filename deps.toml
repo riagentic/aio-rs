@@ -285,3 +285,4 @@ skip = [
 # starts again at the row of commit `from` (this machine's), with the reason.
 [accepted]
 debug_target_mb = { from = "4c20d25e", why = "0.8 crate split: one aio crate (326 MB built + incremental) became aio-core, aio-kit, aio-ui and nine batteries (390 MB); 54 of the 70 MB are per-crate incremental caches ax dev's rebuilds use" }
+air_apk_b = { from = "6354919e", why = "0.7-0.8 features, 1688 -> 1852 KB (+9.7%) in steps of 8-35 KB (bisected: data restore on a new build, ax reset, history bounds, resent-call answers, stdin queue); no dependency added to the Android build" }
