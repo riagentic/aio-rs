@@ -17,8 +17,8 @@
 //!
 //! Blobs are content-addressed files, whole under their id or absent, so a
 //! peer reads and puts them in the other app's store directly. An app on
-//! another machine is a paired server ([`crate::sync::Link`]): a `Remote`
-//! calls it, and [`blob`] fetches its blob bytes over HTTP, with its key.
+//! another machine is a paired server (`crate::sync::Link`): a `Remote`
+//! calls it, and `blob` fetches its blob bytes over HTTP, with its key.
 use crate::Rejected;
 use crate::live::{Link, Live};
 #[cfg(peer)]

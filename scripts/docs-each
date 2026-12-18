@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Each published crate's API docs as docs.rs builds them: that crate alone,
+its default features, every link resolving (`-D warnings`). The workspace's
+`cargo doc --all-features` cannot see a link to an item behind a feature the
+crate's own docs leave off.
+
+  scripts/docs-each   check
+"""
+import json
+import os
+import pathlib
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def published(meta):
+    """The crates `cargo publish --workspace` sends, by name."""
+    return [p["name"] for p in meta["packages"] if p.get("publish") != []]
+
+
+def main():
+    out = subprocess.run(["cargo", "metadata", "--format-version", "1", "--no-deps"], cwd=ROOT, capture_output=True, text=True)
+    if out.returncode:
+        sys.exit(out.stderr)
+    env = dict(os.environ, RUSTDOCFLAGS="-D warnings")
+    failed = [
+        name for name in published(json.loads(out.stdout))
+        if subprocess.run(["cargo", "doc", "-p", name, "--no-deps", "--locked"], cwd=ROOT, env=env).returncode
+    ]
+    if failed:
+        sys.exit(f"docs-each: {', '.join(failed)} (each alone, default features, as docs.rs builds it)")
+    print("docs-each: every published crate's docs build alone")
+
+
+if __name__ == "__main__":
+    main()

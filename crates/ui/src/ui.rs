@@ -1,6 +1,6 @@
 //! UI helpers every app gets from aio-rs (aio: `aio/ui`, the page shell, the
 //! client), and with feature `kit` the view API apps are written against:
-//! [`prelude`] (`use aio::ui::prelude::*;`). Its names are renderer-neutral
+//! `prelude` (`use aio::ui::prelude::*;`). Its names are renderer-neutral
 //! (docs/design/air.md): an app names no renderer.
 
 pub use aio_core::ui::Scheme;
@@ -1132,7 +1132,7 @@ impl<T: aio_core::Cell, D: aio_core::Door<T>> aio_core::Door<T> for Current<T, D
 /// tests; `DB`, a store's path instead, is the older way), the
 /// global `HANDLE`, `part(|p| &p.field)` (a hole reads a field and runs
 /// again only when it changes: aio's signal per cell, the way to read in a
-/// view), a `todo()` reader (the whole state, a [`Current`]: a hole
+/// view), a `todo()` reader (the whole state, a `Current`: a hole
 /// reading it follows every commit; `todo().add(x)` calls through `Ui`), a `todo_at(|p| …)` hook (a value made of the
 /// state, compared after each commit), `use_status()` (online, syncing) and
 /// `use_pending(method)` hooks, `use_time_travel()` with `time_travel(ask)`

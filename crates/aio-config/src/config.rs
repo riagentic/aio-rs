@@ -954,7 +954,7 @@ pub fn asset_files(
     Ok(out)
 }
 
-/// An asset's URL path ([`asset_files`]) as a relative file path: its
+/// An asset's URL path (`asset_files`) as a relative file path: its
 /// segments, `%XX` decoded.
 pub fn asset_path(url: &str) -> std::path::PathBuf {
     let decode = |s: &str| {

@@ -1,6 +1,6 @@
 //! A person is deciding (aio's `pauseCallDeadlines`): a picker is open, and
 //! thirty seconds in a dialog is ordinary. What waits on a server fn call
-//! ([`crate::fns`]) must not give up meanwhile: each call in flight tells its
+//! (`crate::fns`) must not give up meanwhile: each call in flight tells its
 //! caller to hold its clock (`sfnh`), and to start a full window again after.
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};

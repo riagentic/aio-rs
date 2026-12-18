@@ -148,7 +148,7 @@ impl<T: Cell> Source<T> {
     }
 
     /// The views showed the state as it is now: a synced copy tells its
-    /// server how far its screen lags ([`Remote::rendered`]).
+    /// server how far its screen lags (`Remote::rendered`).
     pub fn rendered(&self) {
         #[cfg(server)]
         if let Self::Remote(r) = self {

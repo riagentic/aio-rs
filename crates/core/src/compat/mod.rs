@@ -6,10 +6,10 @@
 //! of an app's older layout into its home (`[home] moved`). Every build has
 //! [`js`]: numbers written as JavaScript writes them. Feature `compat`
 //! adds the rest: aio's protocol v3 on `/ws` for aio pages and tools, an
-//! aio-rs app calling an aio app ([`AioLink`]; on this machine as itself,
-//! proven: [`AioPeer`]), aio's lock record and local socket ([`local`]),
+//! aio-rs app calling an aio app (`AioLink`; on this machine as itself,
+//! proven: `AioPeer`), aio's lock record and local socket (`local`),
 //! aio apps calling this one with their `peer()`, proven (aio's local socket
-//! and `x-aio-peer` on `/ws`: [`local`]) and `#[on_aio]`. Without the feature a `/ws`
+//! and `x-aio-peer` on `/ws`: `local`) and `#[on_aio]`. Without the feature a `/ws`
 //! client must say `x-aio-wire: 2` (or `?wire=2`) and `#[on_aio]` is a
 //! build error.
 #[cfg(all(feature = "compat", server, not(target_arch = "wasm32")))]

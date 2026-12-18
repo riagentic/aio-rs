@@ -61,7 +61,9 @@ The gates, in order:
 - clippy with `-D warnings`: the workspace with every feature, each
   feature of `aio-rs` alone, the browser build (wasm32), Windows, and
   Android when an NDK is found.
-- `cargo doc` with `-D warnings`: every API doc link resolves.
+- `cargo doc` with `-D warnings`: every API doc link resolves, with all
+  features and (`scripts/docs-each`) each published crate alone, its default
+  features, as docs.rs builds it.
 - `cargo test --workspace --all-features`, plus `aio-rs` without `compat`.
   The web build's browser test needs the lock's `wasm-bindgen` (`ax setup`
   fetches it); without it the test is skipped and `./ci.sh` says so.

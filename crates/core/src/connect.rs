@@ -206,7 +206,7 @@ pub async fn pair(data: &Path, app: &str, addr: &str, code: &str) -> std::io::Re
 }
 
 /// App `app`'s servers on the LAN that answer within `wait` (on every
-/// network this machine is on, [`crate::discovery::probe_lan`]).
+/// network this machine is on, `crate::discovery::probe_lan`).
 pub async fn lan(app: &str, wait: std::time::Duration) -> std::io::Result<Vec<Near>> {
     #[cfg(feature = "tls")]
     let at = crate::discovery::targets(crate::discovery::port(), &crate::tls::interfaces());

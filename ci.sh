@@ -79,6 +79,8 @@ fi
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 # The API docs agents read (`cargo doc -p aio-rs`): every link resolves.
 RUSTDOCFLAGS='-D warnings' cargo doc --workspace --all-features --no-deps --locked
+# And each published crate alone, default features, as docs.rs builds it.
+scripts/docs-each
 # Each feature alone stays clean (none: the core a standalone app builds).
 if cargo hack --version >/dev/null 2>&1; then
   cargo hack clippy -p aio-rs --lib --each-feature --locked -- -D warnings

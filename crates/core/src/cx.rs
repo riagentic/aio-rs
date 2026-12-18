@@ -254,7 +254,7 @@ impl Cx {
 
     /// Send `piece` to this call's caller now, before its answer (aio's
     /// `emitChunk`: chat tokens, progress): `Ok(true)` when it streams the
-    /// call ([`crate::sync::Remote::stream`]) and keeps up; `Ok(false)` for
+    /// call (`crate::sync::Remote::stream`) and keeps up; `Ok(false)` for
     /// any other caller (a plain call, the app's own UI, a schedule, a
     /// `#[mode(first)]` join, a `#[ttl]` answer) or a piece dropped for a
     /// slow one. A piece over 1 MiB is refused, for every caller.
