@@ -1012,7 +1012,7 @@ mod tests {
         assert!(on.contains(native), "{on}");
         let dependencies = on.lines().skip_while(|l| *l != "[dependencies]").nth(1).unwrap();
         assert_eq!(dependencies, "aio.workspace = true", "the workspace pin stays shared: {dependencies}");
-        assert!(on.contains("features = [\"kit\", \"outbound\"] }"), "workspace pin unchanged: {on}");
+        assert!(on.contains("features = [\"kit\"] }"), "workspace pin unchanged: {on}");
         assert_eq!(with_server_feature(&on), Ok(None), "once");
         // A native table of its own already: the dependency goes in it.
         let native = "[target.'cfg(not(target_arch = \"wasm32\"))'.dependencies]";

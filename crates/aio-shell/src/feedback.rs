@@ -5,7 +5,7 @@ use std::time::Duration;
 
 /// POST `report` to `url`; `Err` unless it answers 2xx within `timeout`.
 pub(crate) fn post(url: &str, timeout: Duration, report: &aio::serde_json::Value) -> Result<(), String> {
-    let agent = aio::capabilities::agent(
+    let agent = aio_net::capabilities::agent(
         "feedback",
         ureq::Agent::config_builder().timeout_global(Some(timeout)).http_status_as_error(false).build(),
     );

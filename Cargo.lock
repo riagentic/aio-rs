@@ -347,6 +347,7 @@ dependencies = [
  "aio-rs-air",
  "aio-rs-config",
  "aio-rs-hotpatch",
+ "aio-rs-net",
  "base64 0.23.1",
  "bytes",
  "futures-util",

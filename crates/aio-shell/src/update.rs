@@ -1113,7 +1113,7 @@ fn fetch_to(url: &str, cap: u64, to: &Path, step: &dyn Fn(u8)) -> io::Result<Str
         io::copy(&mut std::fs::File::open(to)?, &mut h)?;
         return Ok(aio::sha256::hex(&h.finalize()));
     }
-    let agent = aio::capabilities::agent("updates", crate::runtime::config());
+    let agent = aio_net::capabilities::agent("updates", crate::runtime::config());
     let mut said = 0;
     crate::runtime::Fetch { failed, ..crate::runtime::Fetch::new(agent, cap) }.file(url, to, &mut |got, _| {
         let pct = (got * 100 / cap.max(1)).min(100) as u8;
@@ -1147,7 +1147,7 @@ fn get(
         step(100);
         return Ok(Some((out, None)));
     }
-    let mut req = aio::capabilities::agent("updates", crate::runtime::config()).get(url);
+    let mut req = aio_net::capabilities::agent("updates", crate::runtime::config()).get(url);
     if let Some(e) = etag {
         req = req.header("if-none-match", e);
     }

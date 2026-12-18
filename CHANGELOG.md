@@ -72,6 +72,13 @@ thin facade over `aio-rs-core` and separately versioned battery crates.
 
 ### Changed
 
+- `ax create`'s templates no longer turn on `outbound`: `app`, `todo`,
+  `canvas` (`kit`) and `cli` (none) stay in the frozen 1.0 core, and
+  `server-app` keeps only `kit` and `server`. An app that calls
+  `aio::fetch` or `aio::capabilities::agent` adds `outbound` itself.
+  `aio-rs-shell` takes its HTTPS client (feedback, updates) from
+  `aio-rs-net`, so a desktop app no longer gets `aio`'s experimental
+  `outbound` (and `unstable`) through its launcher.
 - CPace's Elligator2 uses formally verified field arithmetic from
   `fiat-crypto` (the implementation `curve25519-dalek` already uses) instead
   of hand-written 51-bit limb arithmetic; the scalar multiplication stays

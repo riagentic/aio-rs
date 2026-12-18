@@ -102,7 +102,7 @@ An app `ax create` makes takes aio-rs from crates.io, at this `ax`'s
 release, in both of its `Cargo.toml` files:
 
 ```toml
-aio = { package = "aio-rs", version = "0.8.0", features = ["kit", "outbound"] }
+aio = { package = "aio-rs", version = "0.8.0", features = ["kit"] }
 ```
 
 `Cargo.lock` pins the exact release. A clone builds on any machine, with

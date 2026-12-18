@@ -272,7 +272,7 @@ HTTP: let body: String = aio::fetch(&url).await?; in a pub async fn",
   cx.at(key, ms since the epoch, ..), cx.backoff(key, attempt, Backoff, ..)
   and cx.cancel(key) schedule calls, saved, surviving a restart.
 - HTTP (aio's fetch): let body: String = aio::fetch(&url).await?; in a pub
-  async fn (feature outbound: the templates', net's): a GET's text, the host
+  async fn (feature outbound, which apps add: net's has it): a GET's text, the host
   listed in aio.toml's [capabilities] network; JSON: aio::serde_json::from_str.
   POST, headers: aio::capabilities::agent (docs/examples/integrations.md).",
     },

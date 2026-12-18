@@ -14,7 +14,10 @@ categories.workspace = true
 name = "aio_shell"
 
 [dependencies]
-aio = { workspace = true, features = ["outbound", "web", "kit"] }
+aio = { workspace = true, features = ["web", "kit"] }
+# The capability-checked HTTPS client (feedback, updates): aio-net's own, so
+# the shell does not turn on aio's experimental `outbound` in every app.
+aio-net = { workspace = true, features = ["outbound"] }
 # The monogram of an app with no icon, drawn and written as a PNG.
 aio-config = { workspace = true, features = ["png", "oneclick"] }
 base64 = "0.23"
