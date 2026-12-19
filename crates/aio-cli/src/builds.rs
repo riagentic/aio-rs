@@ -62,17 +62,71 @@ fn part(store: &Path, p: PathBuf) -> Part {
 /// Every profile folder of `store`: a folder holding cargo's `.cargo-lock`,
 /// in a toolchain's folder or in one of its targets'.
 pub fn parts(store: &Path) -> Vec<Part> {
+    dirs(store).iter().flat_map(|tc| parts_of(store, tc)).collect()
+}
+
+/// [`parts`] of one toolchain's folder `tc`.
+fn parts_of(store: &Path, tc: &Path) -> Vec<Part> {
     let part = |p| part(store, p);
     let mut out = vec![];
-    for tc in dirs(store) {
-        for d in dirs(&tc) {
-            match d.join(".cargo-lock").is_file() {
-                true => out.push(part(d)),
-                false => out.extend(dirs(&d).into_iter().filter(|p| p.join(".cargo-lock").is_file()).map(part)),
-            }
+    for d in dirs(tc) {
+        match d.join(".cargo-lock").is_file() {
+            true => out.push(part(d)),
+            false => out.extend(dirs(&d).into_iter().filter(|p| p.join(".cargo-lock").is_file()).map(part)),
         }
     }
     out
+}
+
+/// The build folders of linked git worktrees that are gone: those whose
+/// [`crate::dev::WORKTREE_FILE`] names a folder with no `.git` any more.
+/// Agents make and remove worktrees all day, each folder a whole build
+/// (tens of GB): the cap spares today's, so these never waited for it.
+pub fn orphans(store: &Path) -> Vec<PathBuf> {
+    let gone = |tc: &PathBuf| {
+        std::fs::read_to_string(tc.join(crate::dev::WORKTREE_FILE))
+            .is_ok_and(|w| !Path::new(w.trim()).join(".git").exists())
+    };
+    dirs(store).into_iter().filter(gone).collect()
+}
+
+/// `plan` with every part in one of `orphans` going, used today or not
+/// (pure): no build runs in a worktree that is gone.
+pub fn with_orphans(plan: Vec<(Part, Option<String>)>, orphans: &[PathBuf]) -> Vec<(Part, Option<String>)> {
+    let why = "its worktree is gone".to_string();
+    plan.into_iter()
+        .map(|(p, w)| match orphans.iter().any(|o| p.path.starts_with(o)) {
+            true => (p, w.or_else(|| Some(why.clone()))),
+            false => (p, w),
+        })
+        .collect()
+}
+
+/// The folders of `orphans` with no build left in them (each part went
+/// through [`apply`]: never one a cargo builds in) removed whole.
+fn drop_orphans(store: &Path, orphans: &[PathBuf]) {
+    for o in orphans.iter().filter(|o| parts_of(store, o).is_empty()) {
+        _ = std::fs::remove_dir_all(o);
+    }
+}
+
+/// Before each build: the build folders of worktrees that are gone removed,
+/// and said.
+fn sweep_orphans(store: &Path) {
+    let gone = orphans(store);
+    if gone.is_empty() {
+        return;
+    }
+    let plan = with_orphans(gone.iter().flat_map(|o| parts_of(store, o)).map(|p| (p, None)).collect(), &gone);
+    let (done, failed) = apply(&plan);
+    let bytes: u64 = done.iter().map(|p| p.bytes).sum();
+    drop_orphans(store, &gone);
+    if !done.is_empty() {
+        eprintln!("ax: build folders of {} removed worktree(s) removed ({})", gone.len(), human(bytes));
+    }
+    for f in failed {
+        eprintln!("ax: not removed: {f}");
+    }
 }
 
 /// The incremental caches of `profiles` (`incremental/<crate>-<hash>`).
@@ -252,7 +306,9 @@ fn tidy(store: &Path, now: SystemTime) {
 /// `--yes` (`-y`) removes what it names.
 pub fn run(store: &Path, args: &[&str], cap: Option<u64>, now: SystemTime) -> Result<String, String> {
     let days = crate::prune::days(args)?;
+    let gone = orphans(store);
     let plan = tidy_plan(parts(store), |p| caches(store, p), days, days.min(CACHE_DAYS), cap, now);
+    let plan = with_orphans(plan, &gone);
     let said = show(store, &plan, now);
     let n = plan.iter().filter(|(_, w)| w.is_some()).count();
     if n == 0 {
@@ -266,6 +322,7 @@ pub fn run(store: &Path, args: &[&str], cap: Option<u64>, now: SystemTime) -> Re
         ));
     }
     let (done, failed) = apply(&plan);
+    drop_orphans(store, &gone);
     let done: Vec<String> = done.iter().map(|p| format!("{} ({})", p.name, human(p.bytes))).collect();
     let mut out = vec![said, format!("removed {}", done.join(", "))];
     out.extend(failed.into_iter().map(|f| format!("not removed: {f}")));
@@ -361,6 +418,7 @@ fn existing(p: &Path) -> &Path {
 /// runtime store.
 pub fn before(runtimes: &dyn Fn(u64) -> u64) -> Result<(), String> {
     let (store, now) = (store(), SystemTime::now());
+    sweep_orphans(&store);
     tidy(&store, now);
     let dir = crate::dev::shared_target();
     let free = aio_shell::update::free_bytes(existing(&dir));
@@ -494,6 +552,36 @@ mod tests {
         for bad in ["", "G", "-1G", "0", "1X", "nan", "inf"] {
             assert!(parse_size(bad).is_err(), "{bad}");
         }
+    }
+
+    /// A gone worktree's folder goes whole, used today or not; a live one's,
+    /// an unmarked one's and one a cargo builds in stay.
+    #[test]
+    fn the_folder_of_a_worktree_that_is_gone_goes_today() {
+        let t = tempfile::tempdir().unwrap();
+        let s = t.path().join("store");
+        let tree = |name: &str, live: bool| {
+            let w = t.path().join(name);
+            if live {
+                std::fs::create_dir_all(&w).unwrap();
+                std::fs::write(w.join(".git"), "gitdir: x").unwrap();
+            }
+            let d = s.join(format!("1.98.0-wt-{name}"));
+            std::fs::create_dir_all(d.join("desktop-dev/deps")).unwrap();
+            std::fs::write(d.join("desktop-dev/.cargo-lock"), "").unwrap();
+            std::fs::write(d.join(crate::dev::WORKTREE_FILE), w.to_string_lossy().as_bytes()).unwrap();
+            d
+        };
+        let (gone, live, busy) = (tree("gone", false), tree("live", true), tree("busy", false));
+        std::fs::create_dir_all(s.join("1.98.0/desktop-dev")).unwrap();
+        std::fs::write(s.join("1.98.0/desktop-dev/.cargo-lock"), "").unwrap();
+        assert_eq!(orphans(&s), [busy.clone(), gone.clone()]);
+        let held = std::fs::File::open(busy.join("desktop-dev/.cargo-lock")).unwrap();
+        held.lock().unwrap();
+        sweep_orphans(&s);
+        assert!(!gone.exists(), "a gone worktree's folder went, though used today");
+        assert!(live.exists() && busy.exists() && s.join("1.98.0").exists());
+        drop(held);
     }
 
     /// A fake store: profiles found at both depths, ax's own folder and

@@ -129,14 +129,33 @@ fn target_folder(toolchain: &str, root: &Path) -> String {
 /// (its `.git` is a file, not the main checkout's folder); None in a main
 /// checkout or outside git.
 fn worktree_hash(dir: &Path) -> Option<String> {
+    let abs = worktree_top(dir)?;
+    let hex = aio::sha256::hex(&aio::sha256::Sha256::digest(abs.to_string_lossy().as_bytes()));
+    Some(hex[..12].to_string())
+}
+
+/// The root of the linked git worktree `dir` is in, absolute; None in a
+/// main checkout or outside git.
+fn worktree_top(dir: &Path) -> Option<PathBuf> {
     let top = dir.ancestors().find(|d| d.join(".git").exists())?;
     if top.join(".git").is_dir() {
         return None;
     }
-    let abs =
-        std::fs::canonicalize(top).unwrap_or_else(|_| std::path::absolute(top).unwrap_or_else(|_| top.to_path_buf()));
-    let hex = aio::sha256::hex(&aio::sha256::Sha256::digest(abs.to_string_lossy().as_bytes()));
-    Some(hex[..12].to_string())
+    Some(std::fs::canonicalize(top).unwrap_or_else(|_| std::path::absolute(top).unwrap_or_else(|_| top.to_path_buf())))
+}
+
+/// The file in a linked worktree's build folder naming that worktree: once
+/// it is gone, so is the folder, used today or not (`builds::orphans`).
+pub const WORKTREE_FILE: &str = "worktree";
+
+/// Name the worktree `root` is in, in its build folder `store` (when it is
+/// one's and not named yet). Best effort.
+fn mark_worktree(root: &Path, store: &Path) {
+    let Some(top) = worktree_top(root) else { return };
+    let file = store.join(WORKTREE_FILE);
+    if !file.exists() {
+        _ = std::fs::create_dir_all(store).and_then(|()| std::fs::write(&file, top.to_string_lossy().as_bytes()));
+    }
 }
 
 /// The person's own build folder for ax. A `CARGO_TARGET_DIR` ax is
@@ -196,7 +215,9 @@ pub unsafe fn set_shared_target() {
     let asked = asked_toolchain();
     let pinned = toolchain_at(&root, asked.as_deref(), &rustup_active);
     let t = shared_target_with(&root, pinned.as_deref());
-    point_cargo(&root, &store_for(&root, pinned.as_deref()));
+    let store = store_for(&root, pinned.as_deref());
+    mark_worktree(&root, &store);
+    point_cargo(&root, &store);
     // SAFETY: the caller's.
     unsafe {
         // Every cargo ax runs (in whatever folder: rustup picks by it) builds
@@ -3405,6 +3426,12 @@ mod tests {
         );
         // A nested package in the worktree still finds the worktree's `.git` above it.
         assert_eq!(worktree_hash(&repo.join("app")), None, "the main checkout: no suffix");
+        let store = d.path().join("store/1.98.0-wt-x");
+        mark_worktree(&repo, &store);
+        assert!(!store.exists(), "the main checkout's folder is never marked");
+        mark_worktree(&tree.join("app"), &store);
+        let named = std::fs::read_to_string(store.join(WORKTREE_FILE)).unwrap();
+        assert_eq!(Path::new(&named), std::fs::canonicalize(&tree).unwrap(), "its worktree named");
     }
 
     #[test]

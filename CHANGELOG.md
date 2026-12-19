@@ -12,6 +12,12 @@ version may break things.
 - A killed `ax smoke` or test run no longer leaves its Xvfb display or
   headless Chromium running for good: both now end with the process (the
   thread, for a test's Chromium) that started them, even a killed one.
+- The build folder of a git worktree that is gone is removed before the
+  next build, used today or not: agents make and remove worktrees all
+  day, each folder a whole build (tens of GB), and the cap spares
+  today's builds, so they piled up (338 GB in seven hours on one machine).
+  `ax prune` lists them too. A folder starts being tracked the first time
+  ax runs in its worktree.
 
 ## [0.8.1] - 2026-12-18
 
