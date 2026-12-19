@@ -5,6 +5,14 @@ All notable changes to aio-rs are written here. The format follows
 follow [Semantic Versioning](https://semver.org/): before 1.0.0 a minor
 version may break things.
 
+## [Unreleased]
+
+### Fixed
+
+- A killed `ax smoke` or test run no longer leaves its Xvfb display or
+  headless Chromium running for good: both now end with the process (the
+  thread, for a test's Chromium) that started them, even a killed one.
+
 ## [0.8.1] - 2026-12-18
 
 Still beta: an app on 0.8.0 has nothing to change, and its API is the same.

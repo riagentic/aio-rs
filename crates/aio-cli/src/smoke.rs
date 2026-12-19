@@ -170,7 +170,9 @@ fn display(sb: &mut Sandbox, cmd: &mut Command) -> Result<(), String> {
         crate::display::on_bus(cmd, None);
         return Ok(());
     }
-    let nested = crate::display::start(false, false)?;
+    // Held: it ends with this process, even a killed one (else a smoke
+    // killed mid-run leaves its Xvfb running for good), on a private bus.
+    let nested = crate::display::start(false, true)?;
     // Software WebGL: the smoke measures the app (boot, memory), alike on every machine.
     nested.onto(cmd, std::env::var("AIORT_ELECTRON_ARGS").ok().as_deref(), false);
     sb.display = Some(nested);

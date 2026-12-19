@@ -66,6 +66,17 @@ impl TestBrowser {
         }
         cmd.envs(own_home(&profile, std::env::consts::OS, &|k| std::env::var(k).ok())?).env("TMPDIR", &profile);
         super::no_core_dumps(&mut cmd);
+        // Ends with the thread that started it, even a killed test run (else
+        // its Chromium keeps running, and burning CPU, for good).
+        #[cfg(target_os = "linux")]
+        // SAFETY: only prctl between fork and exec (async-signal-safe).
+        unsafe {
+            use std::os::unix::process::CommandExt;
+            cmd.pre_exec(|| match libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) {
+                0 => Ok(()),
+                _ => Err(std::io::Error::last_os_error()),
+            });
+        }
         // One cold start at a time: browsers started together slow each other
         // far past their sum (8 at once on an 8-core Windows took 22 s each,
         // one 0.5 s), so parallel tests queue here instead.
@@ -559,5 +570,26 @@ mod tests {
         assert!(profile.is_dir());
         drop(b);
         assert!(!profile.exists(), "its profile went with it");
+    }
+
+    /// Never dropped (a killed test run): it ends with the thread that
+    /// started it all the same.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_browser_never_dropped_ends_with_its_starter() {
+        let Ok(bin) = TestBrowser::find() else { return };
+        let b =
+            std::thread::spawn(move || TestBrowser::launch(&bin, &["about:blank"]).unwrap_or_else(|e| panic!("{e}")))
+                .join()
+                .unwrap();
+        let mut b = std::mem::ManuallyDrop::new(b);
+        let end = Instant::now() + Duration::from_secs(10);
+        while b.child.try_wait().ok().flatten().is_none() && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        let ended = b.child.try_wait().ok().flatten().is_some();
+        // SAFETY: dropped once, here; the test's own cleanup either way.
+        unsafe { std::mem::ManuallyDrop::drop(&mut b) };
+        assert!(ended, "its browser outlived the thread that started it");
     }
 }
