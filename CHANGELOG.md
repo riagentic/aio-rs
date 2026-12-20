@@ -13,6 +13,10 @@ version may break things.
   test binaries, with each one's size where built, and say how to make
   them one (`tests/it/main.rs` with a module per file): each binary links
   the whole app (90 of ~220 MB in one app, ~18 GB written per test build).
+- After a passing `ax test`, the older builds of each test binary it ran
+  (cargo's copies for other features or flags, never removed by cargo)
+  go once an hour old, unless running: three builds of each binary had
+  piled up to 53 GB in a day in one app. Both of cargo's folder layouts.
 
 ### Fixed
 

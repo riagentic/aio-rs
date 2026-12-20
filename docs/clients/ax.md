@@ -219,6 +219,15 @@ toolchain (`RUSTUP_TOOLCHAIN`, else its `rust-toolchain.toml` channel,
 else what rustup picks there) names it, and every cargo ax runs uses it. An app's libraries are built once
 for every app, and no build output lands in a repo.
 
+- A linked git worktree builds in a folder of its own beside it
+  (`<toolchain>-wt-<hash>`). Once the worktree is gone, its folder goes
+  before the next build ax runs; `ax prune` lists such folders.
+- cargo builds a test binary again, under a new hash, for other features
+  or flags (`ax test --video`, a plain `cargo test`), and never removes the
+  old one. After a passing `ax test`, the other builds of each binary it
+  ran go once they are an hour old, unless a process runs one; a run with
+  those settings builds them again.
+
 ## Make and run
 
 ### `ax setup`

@@ -399,6 +399,101 @@ pub fn build(
     Err(format!("{}: the tests don't build", pkg.name))
 }
 
+/// How long a build of a test binary stays after another build of it ran:
+/// a run of the other build started meanwhile still finds it.
+const SPARE: std::time::Duration = std::time::Duration::from_secs(3600);
+
+/// The other builds of the test binary at `ran` among the files `there`
+/// (name, last written) of its folder, last written before `now - SPARE`
+/// (pure): cargo's `<name>-<16 hex>` with another hash, each with its
+/// `.d` and `.dwp`. cargo builds a binary again under a new hash for other
+/// features or flags and never removes the old one (3ds: three builds of
+/// each of 287 binaries, 53 GB in a day).
+pub fn older(ran: &Path, there: &[(String, std::time::SystemTime)], now: std::time::SystemTime) -> Vec<String> {
+    let Some(name) = ran.file_name().map(|n| n.to_string_lossy().to_string()) else { return vec![] };
+    let Some((stem, hash)) = name.rsplit_once('-') else { return vec![] };
+    let hashed = |h: &str| h.len() == 16 && h.bytes().all(|b| b.is_ascii_hexdigit());
+    if !hashed(hash) {
+        return vec![];
+    }
+    let stale = |t: &std::time::SystemTime| now.duration_since(*t).is_ok_and(|age| age > SPARE);
+    let old: Vec<&str> = there
+        .iter()
+        .filter(|(f, t)| *f != name && stale(t))
+        .filter_map(|(f, _)| f.strip_prefix(stem)?.strip_prefix('-').filter(|h| hashed(h)).map(|_| f.as_str()))
+        .collect();
+    let with = |f: &str| [f.to_string(), format!("{f}.d"), format!("{f}.dwp")];
+    let names: std::collections::HashSet<&str> = there.iter().map(|(f, _)| f.as_str()).collect();
+    old.into_iter().flat_map(with).filter(|f| names.contains(f.as_str())).collect()
+}
+
+/// The files a process runs now (Linux: `/proc/<pid>/exe`); elsewhere none.
+fn running() -> std::collections::HashSet<std::path::PathBuf> {
+    let procs = std::fs::read_dir("/proc").into_iter().flatten().flatten();
+    procs.filter_map(|p| std::fs::read_link(p.path().join("exe")).ok()).collect()
+}
+
+/// [`builds_beside`]: the builds by name and when each was written, and the path each goes by.
+type Beside = (Vec<(String, std::time::SystemTime)>, Box<dyn Fn(&str) -> std::path::PathBuf>);
+
+/// The builds of the binary at `bin` beside it, by name with when each
+/// was written, and the path each name's build goes by: in `deps/` the
+/// file, in cargo's newer layout (`build/<package>/<hash>/out/<name>-<hash>`)
+/// the whole `<hash>` folder, its fingerprint with it.
+fn builds_beside(bin: &Path) -> Option<Beside> {
+    let dir = bin.parent()?;
+    let when = |p: &Path| std::fs::metadata(p).ok()?.modified().ok();
+    let ls = |d: &Path| std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).collect::<Vec<_>>();
+    let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().to_string());
+    if dir.file_name().is_some_and(|n| n == "out") {
+        let package = dir.parent()?.parent()?.to_path_buf();
+        let stem = name(bin)?.rsplit_once('-')?.0.to_string();
+        let there = ls(&package)
+            .into_iter()
+            .filter_map(|u| {
+                let f = format!("{stem}-{}", name(&u)?);
+                Some((f.clone(), when(&u.join("out").join(&f))?))
+            })
+            .collect();
+        let unit = move |f: &str| package.join(f.rsplit_once('-').map_or(f, |(_, h)| h));
+        return Some((there, Box::new(unit)));
+    }
+    let there = ls(dir).into_iter().filter_map(|f| Some((name(&f)?, when(&f)?))).collect();
+    let dir = dir.to_path_buf();
+    Some((there, Box::new(move |f: &str| dir.join(f))))
+}
+
+/// After a passing run: the other builds of each binary in `ran` removed
+/// ([`older`]), but one a process runs now. What went, said once.
+fn drop_older(ran: &[&Path]) {
+    let (now, busy) = (std::time::SystemTime::now(), running());
+    let mut gone: (usize, u64) = (0, 0);
+    for bin in ran {
+        let Some((there, path)) = builds_beside(bin) else { continue };
+        for f in older(bin, &there, now) {
+            let p = path(&f);
+            let (size, ok) = match p.is_dir() {
+                true if busy.iter().any(|b| b.starts_with(&p)) => continue,
+                true => (crate::places::size(&p), std::fs::remove_dir_all(&p).is_ok()),
+                false if busy.contains(&p) => continue,
+                false => (std::fs::metadata(&p).map_or(0, |m| m.len()), std::fs::remove_file(&p).is_ok()),
+            };
+            if ok {
+                gone = (gone.0 + usize::from(!f.contains('.')), gone.1 + size);
+            }
+        }
+    }
+    if gone.0 > 0 {
+        eprintln!(
+            "ax test: {} older build{} of test binaries removed ({}): other features or flags built them; \
+             a run with those builds them again",
+            gone.0,
+            if gone.0 == 1 { "" } else { "s" },
+            crate::places::human(gone.1)
+        );
+    }
+}
+
 /// Run app `name`'s tests, `pass` to each test binary, a video of each UI
 /// test into `video`, `jobs` binaries at once.
 pub fn run(
@@ -471,6 +566,11 @@ pub fn run(
         );
     }
     let (bad, out) = side_by_side(&runs, at_once, &env);
+    if bad.is_empty() {
+        let bins: Vec<&Path> =
+            runs.iter().filter_map(|r| r.argv.first()).map(Path::new).filter(|p| p.is_absolute()).collect();
+        drop_older(&bins);
+    }
     match (bad.is_empty(), ran(&out)) {
         (false, _) => Err(format!("{name}: tests failed: {}", bad.join(", "))),
         (true, 0) if pass.contains(&"--list") => Ok(format!("{name}: listed")),
@@ -486,6 +586,29 @@ pub fn run(
 mod tests {
     use super::*;
     use aio::serde_json::json;
+
+    #[test]
+    fn older_builds_of_the_binary_that_ran_go_once_spare_and_nothing_else() {
+        use std::time::{Duration, SystemTime};
+        let now = SystemTime::now();
+        let (old, fresh) = (now - SPARE - Duration::from_secs(1), now - SPARE + Duration::from_secs(60));
+        let there: Vec<(String, SystemTime)> = [
+            ("ui-0000000000000001", now),
+            ("ui-0000000000000001.d", now),
+            ("ui-00000000000000aa", old),
+            ("ui-00000000000000aa.d", old),
+            ("ui-00000000000000bb", fresh),
+            ("ui_more-00000000000000cc", old),
+            ("ui-notahash", old),
+            ("libui-00000000000000dd.rlib", old),
+        ]
+        .iter()
+        .map(|(f, t)| (f.to_string(), *t))
+        .collect();
+        let got = older(Path::new("/t/desktop-dev/deps/ui-0000000000000001"), &there, now);
+        assert_eq!(got, ["ui-00000000000000aa", "ui-00000000000000aa.d"], "the ran one, a fresh one, others' kept");
+        assert!(older(Path::new("/t/deps/ui"), &there, now).is_empty(), "no cargo hash: nothing");
+    }
 
     #[test]
     fn many_binaries_names_the_packages_past_the_bound() {
