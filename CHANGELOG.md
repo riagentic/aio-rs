@@ -17,6 +17,9 @@ version may break things.
   (cargo's copies for other features or flags, never removed by cargo)
   go once an hour old, unless running: three builds of each binary had
   piled up to 53 GB in a day in one app. Both of cargo's folder layouts.
+- `ax setup` lists sccache as an optional tool, found only when cargo
+  runs rustc through it (`RUSTC_WRAPPER`): each git worktree otherwise
+  builds every dependency again.
 
 ### Fixed
 
