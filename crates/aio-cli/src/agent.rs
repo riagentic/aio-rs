@@ -110,6 +110,8 @@ test example\", a doctest.)
   copy must settle on the server. A failure names its seed and script.
 - A test reads its fixtures with include_str!/include_bytes!, never from the
   source dir at run time.
+- Many test files: one binary, tests/it/main.rs with a mod per file in
+  tests/it/; each tests/<name>.rs alone links the whole app again.
 - A failure a test expects: aio::testing::fails(|| ..) returns its message
   and leaves no trace (#[should_panic] keeps one, as for any failure).
 - Hardware (USB/HID, serial): aio-rs has no device API; put the transport

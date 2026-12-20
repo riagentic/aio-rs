@@ -162,6 +162,7 @@ to it), and an `async` block, are the effect's, run after the commit.
 |---|---|
 | blocking std I/O in async code (an `async fn`, an `async` block or closure): `std::fs`, `File`, `OpenOptions`, `std::net` sockets, `thread::sleep`, `ureq`, `reqwest::blocking`, by full path or through a `use std::…` | warn: use the async one (`tokio::fs`, `tokio::time::sleep`), or `aio::effect::blocking(…)` |
 | a crate (a folder with a `Cargo.toml`) of more than 15 000 lines of Rust in its `src`, tests left out | warn, at its `Cargo.toml`'s `[package]`: `ax dev` recompiles all of it for an edit anywhere in it (~1 s per 15 000 lines); split its views by area into page crates: `ax add <app> page <name> --from src/ui/<module>.rs` moves a view module into one (the first moves the cells to `core/`), every path to it kept. One crate on purpose: `# aio-ok(perf): <why>` above `[package]` |
+| a crate with more than 4 integration test binaries (`tests/<name>.rs`, `tests/<name>/main.rs`, `[[test]]`) | warn, at its `[package]`, with each binary's size where built: each one links the whole app; make them one, `tests/it/main.rs` with a `mod <name>;` per file moved to `tests/it/`. `ax test` says it too |
 
 aio's sync-I/O hint: an effect that blocks holds the runtime thread, so
 every effect and call behind it waits. A plain closure's body is left

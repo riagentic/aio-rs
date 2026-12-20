@@ -7,6 +7,13 @@ version may break things.
 
 ## [Unreleased]
 
+### Added
+
+- `ax lint` and `ax test` warn when a crate has more than 4 integration
+  test binaries, with each one's size where built, and say how to make
+  them one (`tests/it/main.rs` with a module per file): each binary links
+  the whole app (90 of ~220 MB in one app, ~18 GB written per test build).
+
 ### Fixed
 
 - A killed `ax smoke` or test run no longer leaves its Xvfb display or

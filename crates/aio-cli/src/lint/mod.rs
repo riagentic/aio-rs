@@ -270,6 +270,8 @@ pub fn lint(dir: &Path) -> Report {
         facts.issues.extend(css::over_look(&styles));
     }
     facts.issues.extend(big_crates(&texts));
+    let bins = std::cell::OnceCell::new();
+    facts.issues.extend(test_binaries(&texts, &|name| size_of(bins.get_or_init(|| built(&ax)), name)));
     facts.issues.extend(builtin::check(&texts));
     rust::unchecked(&mut facts);
     across(&mut facts, &mut report);
@@ -350,6 +352,108 @@ fn big_crates(texts: &HashMap<String, String>) -> Vec<Issue> {
         )
     })
     .collect()
+}
+
+/// Integration test binaries in one crate past which one binary pays:
+/// each links the whole app (3ds: 90 binaries of ~220 MB, ~18 GB written
+/// per test build).
+pub const TEST_BINARIES: usize = 4;
+
+/// The integration test binaries cargo builds for the crate whose
+/// manifest is `manifest` at `root` (`""`, `"pages/p/"`), by name (pure):
+/// its `[[test]]`s, and unless `autotests = false` each `tests/<name>.rs`
+/// and `tests/<name>/main.rs` in `texts`.
+pub fn test_targets(root: &str, manifest: &str, texts: &HashMap<String, String>) -> Vec<String> {
+    let Ok(t) = manifest.parse::<toml::Table>() else { return vec![] };
+    let mut names: Vec<String> = t
+        .get("test")
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|x| x.get("name").and_then(|n| n.as_str()).map(String::from))
+        .collect();
+    let auto = t.get("package").and_then(|p| p.get("autotests")).and_then(|a| a.as_bool()) != Some(false);
+    let found = texts.keys().filter_map(|k| k.strip_prefix(root)?.strip_prefix("tests/")).filter_map(|rest| match rest
+        .split_once('/')
+    {
+        None => rest.strip_suffix(".rs"),
+        Some((dir, "main.rs")) => Some(dir),
+        Some(_) => None,
+    });
+    for n in found.filter(|_| auto) {
+        if !names.iter().any(|m| m == n) {
+            names.push(n.to_string());
+        }
+    }
+    names.sort();
+    names
+}
+
+/// The hint for `n` integration test binaries of `sizes` bytes each where
+/// built (pure): what they cost and how to make them one.
+pub fn many_tests(n: usize, sizes: &[u64]) -> (String, &'static str) {
+    let cost = match sizes.iter().sum::<u64>() {
+        0 => String::new(),
+        all => format!(
+            " (~{} each, {} written per test build)",
+            crate::places::human(all / sizes.len() as u64),
+            crate::places::human(all * n as u64 / sizes.len() as u64)
+        ),
+    };
+    let msg = format!("{n} integration test binaries: each one links the whole app{cost}");
+    let fix = "make them one binary: move tests/<name>.rs to tests/it/<name>.rs and add tests/it/main.rs \
+               with a `mod <name>;` for each (shared helpers as a module too); cargo then builds and links one";
+    (msg, fix)
+}
+
+/// Whether `file` is cargo's name for a build of binary `name`,
+/// `<name>-<16 hex>` with `-` in `name` as `_` (pure).
+pub fn build_of(file: &str, name: &str) -> bool {
+    file.strip_prefix(&name.replace('-', "_"))
+        .and_then(|r| r.strip_prefix('-'))
+        .is_some_and(|h| h.len() == 16 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+/// The files cargo builds binaries into in build folder `target`, with
+/// their sizes: each profile's `deps/`, and `build/<package>/<hash>/out/`
+/// (cargo's newer layout).
+pub fn built(target: &Path) -> Vec<(String, u64)> {
+    let ls = |d: PathBuf| std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path());
+    let profiles: Vec<PathBuf> = ls(target.to_path_buf()).filter(|p| p.is_dir()).collect();
+    let deps = profiles.iter().map(|p| p.join("deps"));
+    let outs = profiles.iter().flat_map(|p| ls(p.join("build"))).flat_map(ls).map(|u| u.join("out"));
+    deps.chain(outs)
+        .flat_map(ls)
+        .filter(|f| f.extension().is_none())
+        .filter_map(|f| Some((f.file_name()?.to_string_lossy().to_string(), f.metadata().ok()?.len())))
+        .collect()
+}
+
+/// The largest build of binary `name` among `built` (pure).
+pub fn size_of(built: &[(String, u64)], name: &str) -> Option<u64> {
+    built.iter().filter(|(f, _)| build_of(f, name)).map(|(_, n)| *n).max()
+}
+
+/// Each crate with more than [`TEST_BINARIES`] integration test binaries:
+/// a perf warning at its `[package]` with what they cost (`size`: a
+/// binary's bytes where built) and how to make them one.
+fn test_binaries(texts: &HashMap<String, String>, size: &dyn Fn(&str) -> Option<u64>) -> Vec<Issue> {
+    let mut out: Vec<Issue> = texts
+        .iter()
+        .filter_map(|(rel, text)| Some((rel.strip_suffix("Cargo.toml")?, rel, text)))
+        .filter(|(r, _, _)| r.is_empty() || r.ends_with('/'))
+        .filter_map(|(root, rel, text)| {
+            let names = test_targets(root, text, texts);
+            (names.len() > TEST_BINARIES).then(|| {
+                let sizes: Vec<u64> = names.iter().filter_map(|n| size(n)).collect();
+                let (msg, fix) = many_tests(names.len(), &sizes);
+                let at = text.lines().position(|l| l.trim() == "[package]").map_or(0, |i| i + 1);
+                Issue::new(Severity::Warn, "perf", msg, rel, at).fix(fix)
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| a.file.cmp(&b.file));
+    out
 }
 
 /// The aio checks of each saved `.rs` file alone (`ax dev`, after each

@@ -1984,3 +1984,70 @@ fn a_rule_for_a_class_of_the_kits_look_is_a_hint_only_where_the_look_is_taken() 
     let rust = "fn css() -> String {\n    aio::kit::theme_css(200) + aio::kit::theme::LOOK\n}\n";
     assert_eq!(hints(&[("src/ui.rs", rust), ("assets/style.css", sheet)]).len(), 1);
 }
+
+#[test]
+fn many_integration_test_binaries_are_a_perf_warning_saying_how_to_make_them_one() {
+    let t = "#[test]\nfn t() { assert!(true) }\n";
+    let mut files: Vec<(String, String)> = (0..=TEST_BINARIES).map(|i| (format!("tests/t{i}.rs"), t.into())).collect();
+    files.extend([
+        ("Cargo.toml".into(), "[package]\nname = \"a\"\n".into()),
+        ("src/lib.rs".into(), "pub fn f() {}\n".into()),
+        ("tests/common/mod.rs".into(), "pub fn h() {}\n".into()),
+        ("pages/p/Cargo.toml".into(), "[package]\nname = \"p\"\n".into()),
+        ("pages/p/tests/one.rs".into(), t.into()),
+    ]);
+    let refs: Vec<(&str, &str)> = files.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    let d = project(&refs);
+    let perf = |d: &Path| lint(d).issues.into_iter().filter(|i| i.area == "perf").collect::<Vec<_>>();
+    let p = perf(d.path());
+    assert_eq!(p.len(), 1, "the root crate alone: {p:?}");
+    assert_eq!((p[0].file.as_deref(), p[0].line, p[0].severity), (Some("Cargo.toml"), Some(1), Severity::Warn));
+    assert!(p[0].message.starts_with(&format!("{} integration test binaries", TEST_BINARIES + 1)), "{}", p[0].message);
+    assert!(p[0].fix.as_deref().unwrap().contains("tests/it/main.rs"));
+    // One binary (tests/it/main.rs with modules): no warning.
+    for i in 0..=TEST_BINARIES {
+        let (from, to) = (d.path().join(format!("tests/t{i}.rs")), d.path().join(format!("tests/it/t{i}.rs")));
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::rename(from, to).unwrap();
+    }
+    std::fs::write(d.path().join("tests/it/main.rs"), "mod t0;\n").unwrap();
+    assert!(perf(d.path()).is_empty(), "{:?}", perf(d.path()));
+}
+
+#[test]
+fn test_targets_follow_cargos_rules() {
+    let texts: HashMap<String, String> =
+        ["tests/a.rs", "tests/b/main.rs", "tests/b/helper.rs", "tests/common/mod.rs", "x/tests/c.rs"]
+            .iter()
+            .map(|k| (k.to_string(), String::new()))
+            .collect();
+    assert_eq!(test_targets("", "[package]\nname = \"a\"\n", &texts), ["a", "b"]);
+    let explicit = "[package]\nname = \"a\"\nautotests = false\n[[test]]\nname = \"all\"\npath = \"tests/all.rs\"\n";
+    assert_eq!(test_targets("", explicit, &texts), ["all"], "autotests = false: the [[test]]s alone");
+    assert_eq!(test_targets("x/", "[package]\nname = \"x\"\n", &texts), ["c"]);
+}
+
+#[test]
+fn many_tests_says_the_cost_where_built() {
+    assert_eq!(many_tests(90, &[]).0, "90 integration test binaries: each one links the whole app");
+    let (m, _) = many_tests(90, &[200 << 20, 240 << 20]);
+    assert!(m.contains("each") && m.contains("written per test build"), "{m}");
+}
+
+#[test]
+fn built_finds_cargos_test_binaries_in_both_layouts_and_nothing_like_them() {
+    let d = tempfile::tempdir().unwrap();
+    let put = |rel: &str, n: usize| {
+        let p = d.path().join(rel);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, vec![0u8; n]).unwrap();
+    };
+    put("desktop-dev/deps/ui_flow-0123456789abcdef", 10);
+    put("desktop-dev/deps/ui_flow-0123456789abcdef.d", 99);
+    put("desktop-dev/deps/ui_flow_more-0123456789abcdef", 99);
+    put("desktop-dev/build/app/fedcba9876543210/out/ui_flow-fedcba9876543210", 30);
+    let b = built(d.path());
+    assert_eq!(size_of(&b, "ui-flow"), Some(30), "the largest, either layout");
+    assert_eq!(size_of(&b, "other"), None);
+    assert!(build_of("ui_flow-0123456789abcdef", "ui-flow") && !build_of("ui_flow-0123", "ui-flow"));
+}

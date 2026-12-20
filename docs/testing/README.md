@@ -106,6 +106,13 @@ cargo test -p notes --lib          # plain cargo works too
 - Where tests go: a cell's tests in a `#[cfg(test)] mod tests` beside it
   (the template's shape), cross-cell and server tests in `tests/*.rs`.
   `cargo test --lib` is the fast loop; the whole run is the gate.
+- One integration test binary per crate once there are more than a few.
+  Each `tests/<name>.rs` is its own binary that links the whole app: 90
+  of them in a CAD app were ~220 MB each, ~18 GB written to disk per test
+  build. Put the files in `tests/it/` with a `tests/it/main.rs` of
+  `mod <name>;` lines: cargo builds and links one, and `cargo test <name>::`
+  still runs one file's tests. Small apps can keep Rust's default; past 4
+  binaries `ax lint` and `ax test` say so, with the size each costs.
 
 ## What a test leaves running
 

@@ -96,6 +96,24 @@ pub fn targets(meta: &serde_json::Value, pkgs: &[String], docs: &dyn Fn(&Path) -
     out
 }
 
+/// Each of the packages with more than [`crate::lint::TEST_BINARIES`]
+/// integration test binaries, with their names (pure).
+pub fn many_binaries(meta: &serde_json::Value, pkgs: &[String]) -> Vec<(String, Vec<String>)> {
+    let ours =
+        meta["packages"].as_array().into_iter().flatten().filter(|p| pkgs.iter().any(|n| p["name"] == n.as_str()));
+    ours.filter_map(|p| {
+        let tests: Vec<String> = p["targets"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|t| t["kind"].as_array().is_some_and(|k| k.iter().any(|k| k == "test")))
+            .filter_map(|t| t["name"].as_str().map(String::from))
+            .collect();
+        (tests.len() > crate::lint::TEST_BINARIES).then(|| (p["name"].as_str().unwrap_or_default().to_string(), tests))
+    })
+    .collect()
+}
+
 /// Whether Rust source `text` may hold a doc test (pure): a code fence, or
 /// a `doc = …` attribute (an included README, a macro's docs). Without
 /// one, rustdoc's pass over the crate finds none: 0.1 s of every warm `ax
@@ -422,6 +440,16 @@ pub fn run(
         dir: std::env::current_dir().unwrap_or_default(),
         env: vec![],
     };
+    let target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(crate::dev::shared_target, std::path::PathBuf::from);
+    let bins = std::cell::OnceCell::new();
+    for (p, tests) in many_binaries(&meta, &all) {
+        let sizes: Vec<u64> = tests
+            .iter()
+            .filter_map(|t| crate::lint::size_of(bins.get_or_init(|| crate::lint::built(&target)), t))
+            .collect();
+        let (msg, fix) = crate::lint::many_tests(tests.len(), &sizes);
+        eprintln!("ax test: {p}: {msg}\n  fix: {fix}");
+    }
     let (docs, bins): (Vec<_>, Vec<_>) =
         targets(&meta, &all, &has_docs).into_iter().partition(|t| t.iter().any(|f| f == "--doc"));
     let found = if bins.is_empty() { Some(vec![]) } else { collect(&cargo(bins.concat()), &tail)? };
@@ -458,6 +486,20 @@ pub fn run(
 mod tests {
     use super::*;
     use aio::serde_json::json;
+
+    #[test]
+    fn many_binaries_names_the_packages_past_the_bound() {
+        let t = |kind: &str, name: &str| json!({ "kind": [kind], "name": name });
+        let tests = |n: usize| (0..n).map(|i| t("test", &format!("t{i}"))).chain([t("lib", "l")]).collect::<Vec<_>>();
+        let meta = json!({ "packages": [
+            { "name": "big", "targets": tests(crate::lint::TEST_BINARIES + 1) },
+            { "name": "small", "targets": tests(crate::lint::TEST_BINARIES) },
+            { "name": "other", "targets": tests(9) },
+        ]});
+        let got = many_binaries(&meta, &["big".into(), "small".into()]);
+        assert_eq!(got.len(), 1);
+        assert_eq!((got[0].0.as_str(), got[0].1.len()), ("big", crate::lint::TEST_BINARIES + 1));
+    }
 
     #[test]
     fn a_video_builds_aios_painter_in_under_the_apps_name_for_it() {
