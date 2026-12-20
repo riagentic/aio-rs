@@ -164,6 +164,14 @@ pub const RELEASES: &[Release] = &[
         ],
         shell: &["air", "default", "dev", "door", "native-splash", "port", "updates", "web"],
     },
+    Release {
+        version: "0.8.2",
+        aio: &[
+            "air", "br", "compat", "default", "dev", "draw", "imbl", "kit", "net", "oidc", "outbound", "peer",
+            "secrets", "server", "testing", "tls", "unstable", "updates", "usb", "video", "web",
+        ],
+        shell: &["air", "default", "dev", "door", "native-splash", "port", "updates", "web"],
+    },
 ];
 
 /// aio features: the first release that had each.

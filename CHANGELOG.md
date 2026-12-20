@@ -5,7 +5,9 @@ All notable changes to aio-rs are written here. The format follows
 follow [Semantic Versioning](https://semver.org/): before 1.0.0 a minor
 version may break things.
 
-## [Unreleased]
+## [0.8.2] - 2026-12-20
+
+Still beta: an app on 0.8.1 has nothing to change, and its API is the same.
 
 ### Added
 
