@@ -739,7 +739,12 @@ pub fn restamp(text: &str, to: &Aio) -> Option<String> {
         }
     }
     // The README's sentence (an app on a checkout says it needs that folder).
-    for close in ["checkout beside it.", "Cargo.lock\npins its commit.", "Cargo.lock\npins its exact release."] {
+    for close in [
+        "checkout beside it.",
+        "Cargo.lock\npins its commit.",
+        "Cargo.lock\npins the commit.",
+        "Cargo.lock\npins its exact release.",
+    ] {
         let start = if close == "checkout beside it." {
             "Cargo.toml takes aio-rs from a checkout ("
         } else {
@@ -1246,15 +1251,49 @@ pub fn relock(root: &Path, to: &Aio) -> Result<Option<String>, String> {
             false => Err(format!("cargo could not resolve it:\n{}", String::from_utf8_lossy(&o.stderr).trim())),
         }
     };
-    match cargo(false) {
-        Ok(()) => Ok(None),
+    let note = match cargo(false) {
+        Ok(()) => None,
         Err(online) => match cargo(true) {
-            Ok(()) => Ok(Some(format!(
+            Ok(()) => Some(format!(
                 "offline: {to} as cargo last fetched it, other crates from its cache; online, re-run to refresh"
-            ))),
-            Err(_) => Err(online),
+            )),
+            Err(_) => return Err(online),
         },
+    };
+    let Aio::Tag(v) = to else { return Ok(note) };
+    let stayed = settle_on(root, v.trim_start_matches('v'));
+    let stayed = (!stayed.is_empty()).then(|| format!("not at {to} in Cargo.lock: {}", stayed.join(", ")));
+    let said: Vec<String> = note.into_iter().chain(stayed).collect();
+    Ok((!said.is_empty()).then(|| said.join("; ")))
+}
+
+/// Cargo.lock's aio-rs crates from crates.io that are not at `version` (pure).
+fn off(lock: &str, version: &str) -> Vec<String> {
+    let all = locked(lock).into_iter().filter(|l| matches!(l.src, Src::Registry(_)) && l.version != version);
+    all.map(|l| l.name).collect()
+}
+
+/// Each aio-rs crate of `root`'s Cargo.lock moved to exactly `version`: a
+/// requirement takes the newest release it allows, so a pin to an older one
+/// moved nothing. A crate moves only once none that needs a newer one is
+/// left: again until none does. Those that stay.
+fn settle_on(root: &Path, version: &str) -> Vec<String> {
+    let left = || off(&std::fs::read_to_string(root.join("Cargo.lock")).unwrap_or_default(), version);
+    let step = |name: &str, offline: bool| {
+        let mut c = std::process::Command::new("cargo");
+        c.args(["update", "--quiet", "-p", name, "--precise", version]).args(offline.then_some("--offline"));
+        c.current_dir(root).output().is_ok_and(|o| o.status.success())
+    };
+    let mut now = left();
+    while !now.is_empty() {
+        // From what cargo has first: each trip to the registry is a second.
+        let moved = now.iter().filter(|n| step(n, true)).count();
+        if moved == 0 && now.iter().filter(|n| step(n, false)).count() == 0 {
+            break;
+        }
+        now = left();
     }
+    now
 }
 
 /// The app `word` names: an app's folder, else an app of this workspace.
@@ -1383,6 +1422,10 @@ version = "0.1.0"
             ["update", "--workspace"]
         );
         assert_eq!(relock_args(None), ["generate-lockfile"]);
+        let lock = "[[package]]\nname = \"aio-rs\"\nversion = \"0.8.0\"\nsource = \"registry+x\"\n\n\
+                    [[package]]\nname = \"aio-rs-core\"\nversion = \"0.8.2\"\nsource = \"registry+x\"\n\n\
+                    [[package]]\nname = \"aio-rs-ui\"\nversion = \"0.8.2\"\n";
+        assert_eq!(off(lock, "0.8.0"), ["aio-rs-core"], "a checkout's crate is not the registry's to move");
         let reg = locked(
             "[[package]]\nname = \"aio-rs\"\nversion = \"0.2.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
         );
@@ -1877,6 +1920,7 @@ version = "0.1.0"
             main_readme.contains("takes aio-rs from git (aio-rs main (a branch)), Cargo.lock\npins the commit."),
             "{main_readme}"
         );
+        assert_eq!(restamp(&main_readme, &to).unwrap(), read("README.md"), "and back on a release");
         let main_manifest = restamp(&read("Cargo.toml"), &Aio::Branch("main".into())).unwrap();
         assert!(main_manifest.contains("# aio-rs from git (a branch): "), "{main_manifest}");
         // Made on a checkout: the texts of an app on a release.
