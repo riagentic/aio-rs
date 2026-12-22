@@ -54,7 +54,14 @@ for f in crates/*/Cargo.toml; do
 done
 # Each crate builds from its package alone, as crates.io would serve it: no
 # file outside its folder, no dependency a registry can't give. Nothing is uploaded.
-cargo publish --workspace --exclude air-bench --dry-run --allow-dirty --locked
+# Ours are built afresh, in a folder of their own: cargo takes a packaged crate
+# for one that never changes, so between releases it would check each against
+# what an earlier run unpacked (in cargo's home) and built.
+pub=target/publish
+old=$(grep -rhoE --include='*.d' -m1 'registry/src/-[0-9a-f]{16}' "$pub" 2>/dev/null | sort -u || true)
+for d in $old; do rm -rf "${CARGO_HOME:-$HOME/.cargo}/$d"; done
+rm -rf "$pub"/package "$pub"/debug/build/aio-rs* "$pub"/debug/.fingerprint/aio-rs* "$pub"/debug/deps/*aio_*
+CARGO_PROFILE_DEV_DEBUG=0 cargo publish --workspace --exclude air-bench --dry-run --allow-dirty --locked --target-dir "$pub"
 # The mutation ledger holds together: each break's line found once, its test there
 # (scripts/mutants runs the breaks; GitHub CI runs the fast ones).
 scripts/mutants --check
