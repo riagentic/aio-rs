@@ -72,7 +72,7 @@ impl Plural {
 
 /// A language tag's language: `cs` of `cs-CZ` or `cs_CZ.UTF-8`, lower case.
 fn primary(lang: &str) -> String {
-    lang.split(['-', '_', '.']).next().unwrap_or("").to_ascii_lowercase()
+    lang.split(['-', '_', '.', '@']).next().unwrap_or("").to_ascii_lowercase()
 }
 
 /// The plural form of `n` things in `lang` (pure; CLDR's rules for whole
@@ -175,7 +175,10 @@ impl Catalog {
     }
 
     fn at(&self, wanted: &str) -> usize {
-        let same = |l: &&(&str, Messages)| l.0.eq_ignore_ascii_case(wanted);
+        // A locale's tag: `zh-TW` of `zh_TW.UTF-8` or `zh_TW@pinyin`.
+        let tag = |t: &str| t.split(['.', '@']).next().unwrap_or("").replace('_', "-");
+        let wanted_tag = tag(wanted);
+        let same = |l: &&(&str, Messages)| tag(l.0).eq_ignore_ascii_case(&wanted_tag);
         let kin = |l: &&(&str, Messages)| primary(l.0) == primary(wanted);
         self.langs.iter().position(|l| same(&l)).or_else(|| self.langs.iter().position(|l| kin(&l))).unwrap_or(0)
     }
@@ -358,6 +361,9 @@ mod tests {
         assert_eq!(T.text("de", "only", &[]), "Base", "an unknown language reads the base one");
         assert_eq!(T.text("cs", "nope", &[]), "nope", "a key nobody has shows as it is");
         assert_eq!(T.text("en", "files", &[("n", &1.5)]), "files", "not a whole number: no form");
+        static ZH: Catalog = Catalog::new(&[("en", &[]), ("zh-CN", &[]), ("zh-TW", &[])]);
+        let picks = ["zh_TW.UTF-8", "zh_TW", "zh-tw", "zh_HK.UTF-8"].map(|t| ZH.pick(t));
+        assert_eq!(picks, ["zh-TW", "zh-TW", "zh-TW", "zh-CN"], "the region too, as a locale writes it");
         assert_eq!((T.pick("CS"), T.pick("xx"), T.langs()), ("cs", "en", vec!["en", "cs"]));
         assert_eq!(fill("{a} {b} {a}} {", &[("a", &1)]), "1 {b} 1} {");
     }

@@ -339,7 +339,9 @@ fn span(axis: &Axis, vals: impl Iterator<Item = f64>, room: f64, round: bool, ze
             .collect();
         return Span { lo: 10f64.powf(a), hi: 10f64.powf(b), log, ticks };
     }
-    let (lo, hi) = if hi > lo { (lo, hi) } else { (lo - 1.0, hi + 1.0) };
+    // One value: a span around it, one an `f64` that large still tells apart.
+    let around = (lo.abs() * 1e-12).max(1.0);
+    let (lo, hi) = if hi > lo { (lo, hi) } else { (lo - around, hi + around) };
     let step = if axis.names.is_empty() { nice((hi - lo) / room) } else { nice((hi - lo) / room).max(1.0) };
     let (lo, hi) = match round {
         true => (
@@ -819,6 +821,8 @@ mod tests {
         assert_eq!(ticks(&lin, &[0.3, 9.2], 5.0, true), (0.0, 10.0, vec![0.0, 2.0, 4.0, 6.0, 8.0, 10.0]));
         assert_eq!(ticks(&lin, &[0.3, 9.2], 5.0, false).2, [2.0, 4.0, 6.0, 8.0], "x stays on the data");
         assert_eq!(ticks(&lin, &[5.0, 5.0], 2.0, true).0, 4.0, "one value: a span around it");
+        let (lo, hi, t) = ticks(&lin, &[1e16, 1e16], 4.0, true);
+        assert!(lo < 1e16 && 1e16 < hi && (2..10).contains(&t.len()), "{lo} {hi} {t:?}");
         assert_eq!(
             ticks(&lin.clone().range(-1.0, 1.0), &[0.0, 50.0], 4.0, true),
             (-1.0, 1.0, vec![-1.0, -0.5, 0.0, 0.5, 1.0])

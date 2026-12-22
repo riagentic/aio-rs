@@ -2292,6 +2292,21 @@ fn resetting_a_form_drops_a_waiting_check() {
     assert_eq!((ui.text("state"), ui.text("error")), ("true false false".into(), String::new()));
 }
 
+/// The refused value set again stays refused: its rule isn't asked again.
+#[test]
+fn a_waiting_rules_refusal_outlives_an_edit_to_the_same_value() {
+    let mut ui = TestUi::new(name_form);
+    ui.set_value("name", "taken");
+    pass(&mut ui, 300);
+    assert_eq!(ui.text("state"), "false true false");
+    ui.set_value("name", "taken");
+    pass(&mut ui, 300);
+    assert_eq!(ui.text("state"), "false true false", "still refused");
+    ui.set_value("name", "free");
+    pass(&mut ui, 300);
+    assert_eq!(ui.text("state"), "true true false");
+}
+
 fn shortcuts() -> View {
     let on = signal(|| true);
     rsx! {

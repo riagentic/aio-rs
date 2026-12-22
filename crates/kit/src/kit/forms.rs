@@ -174,10 +174,14 @@ impl<T: Clone + PartialEq + 'static, O: 'static> Form<T, O> {
     /// rule said about it is stale, and so is the form's own error.
     pub fn edit(self, field: &'static str, f: impl FnOnce(&mut T)) {
         let mut s = self.state.write();
+        let was = s.values.clone();
         f(&mut s.values);
         s.edited.insert(field);
-        s.late.remove(field);
-        s.late.remove("");
+        // The same values again: no rule is asked again, so what it said holds.
+        if s.values != was {
+            s.late.remove(field);
+            s.late.remove("");
+        }
     }
 
     /// The field was left: its error may show now.

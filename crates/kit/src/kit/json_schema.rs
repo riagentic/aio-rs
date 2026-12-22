@@ -457,11 +457,31 @@ fn order(a: &Value, b: &Value) -> Option<std::cmp::Ordering> {
     }
 }
 
+/// `n` as `(digits, exponent)`: `12.5` is `(125, -1)` (pure).
+fn decimal(n: &serde_json::Number) -> Option<(i128, i32)> {
+    let s = n.to_string();
+    let (m, e) = s.split_once(['e', 'E']).unwrap_or((&s, "0"));
+    let (whole, part) = m.split_once('.').unwrap_or((m, ""));
+    let e: i32 = e.parse().ok()?;
+    Some((format!("{whole}{part}").parse().ok()?, e.checked_sub(part.len() as i32)?))
+}
+
+/// The digits of two [`decimal`]s at one exponent (pure).
+fn same_scale(a: (i128, i32), b: (i128, i32)) -> Option<(i128, i128)> {
+    let e = a.1.min(b.1);
+    let at = |(d, x): (i128, i32)| d.checked_mul(10i128.checked_pow(x.abs_diff(e))?);
+    Some((at(a)?, at(b)?))
+}
+
 /// Whether `n` is a multiple of `by` (a number the schema kept, more than
-/// 0): whole numbers by their exact remainder, others as an `f64` says.
+/// 0): by the exact remainder of the decimals written, `148148.05` of
+/// `0.01`; only what no `i128` holds as an `f64` says.
 fn multiple(n: &serde_json::Number, by: &Value) -> bool {
     let Value::Number(m) = by else { return true };
     if let (Some(a), Some(b)) = (whole(n), whole(m)) {
+        return b != 0 && a % b == 0;
+    }
+    if let Some((a, b)) = decimal(n).zip(decimal(m)).and_then(|(a, b)| same_scale(a, b)) {
         return b != 0 && a % b == 0;
     }
     match (n.as_f64(), m.as_f64()) {
@@ -1103,6 +1123,16 @@ mod tests {
             .unwrap_err();
         assert_eq!(missing, vec![("age", "Required".to_string())]);
         assert_eq!(f.parse(&json!({ "name": "A", "age": "x" })).unwrap_err()[0], ("age", "A number".into()), "by name");
+    }
+
+    #[test]
+    fn a_price_is_a_multiple_of_a_cent_however_large() {
+        let ok = |n: f64, by: f64| multiple(&serde_json::Number::from_f64(n).unwrap(), &json!(by));
+        for n in [0.0, 0.07, 19.99, 111848.18, 148148.05, 333333.1, -148148.05, 1e20] {
+            assert!(ok(n, 0.01), "{n}");
+        }
+        assert!(!ok(111848.185, 0.01) && !ok(0.015, 0.01) && !ok(1e-12, 0.01));
+        assert!(ok(3e-7, 1e-7) && ok(1e300, 0.5), "past an i128: as an f64 says");
     }
 
     /// A whole-number bound or `multipleOf` holds exactly past 2^53, where an
