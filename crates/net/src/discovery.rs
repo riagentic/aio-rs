@@ -166,9 +166,10 @@ fn may_ask(ip: IpAddr) -> bool {
 
 /// A datagram sent earlier came back undelivered (no one listens there
 /// now): Windows reports it on the socket's next receive
-/// (`WSAECONNRESET`), which is no failure of the socket.
+/// (`WSAECONNRESET`), and one longer than the buffer as an error too
+/// (`WSAEMSGSIZE`; elsewhere it is cut short): no failure of the socket.
 fn bounced(e: &std::io::Error) -> bool {
-    e.kind() == std::io::ErrorKind::ConnectionReset
+    e.kind() == std::io::ErrorKind::ConnectionReset || (cfg!(windows) && e.raw_os_error() == Some(10040))
 }
 
 /// A UDP socket on `port` that other apps on this machine (aio ones too) can

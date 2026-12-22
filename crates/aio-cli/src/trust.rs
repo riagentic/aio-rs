@@ -96,10 +96,11 @@ mod tests {
         assert!(first.contains("(made just now)") && first.contains("name-constrained"), "{first}");
         assert!(d.path().join("root.pem").exists());
         assert!(!run(d.path(), Some("show"), false).unwrap().contains("made just now"));
-        // It prints commands; none of them ran (nothing but the root was made).
+        // It prints commands; none of them ran (nothing but the root was made,
+        // under its lock).
         let mut made: Vec<_> = std::fs::read_dir(d.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
         made.sort();
-        assert_eq!(made, ["root-key.pem", "root.pem"]);
+        assert_eq!(made, ["root-key.pem", "root.lock", "root.pem"]);
     }
 
     #[test]

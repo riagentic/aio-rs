@@ -92,10 +92,27 @@ fn root_params() -> CertificateParams {
 /// This machine's root in `dir` (made on first use; the key 0600).
 pub fn root(dir: &Path) -> io::Result<(String, KeyPair)> {
     let (cert, key) = (dir.join("root.pem"), dir.join("root-key.pem"));
-    if let (Ok(c), Ok(k)) = (std::fs::read_to_string(&cert), std::fs::read_to_string(&key)) {
-        return Ok((c, KeyPair::from_pem(&k).map_err(err)?));
+    // A pair that isn't one (two apps that each made theirs at once) signs
+    // leaves no client that pinned the certificate takes: made again.
+    let made = || -> io::Result<Option<(String, KeyPair)>> {
+        let (Ok(c), Ok(k)) = (std::fs::read_to_string(&cert), std::fs::read_to_string(&key)) else { return Ok(None) };
+        let k = KeyPair::from_pem(&k).map_err(err)?;
+        let (der, public) = (
+            CertificateDer::from_pem_slice(c.as_bytes()).map_err(err)?,
+            rcgen::PublicKeyData::subject_public_key_info(&k),
+        );
+        Ok(der.windows(public.len()).any(|w| w == public).then_some((c, k)))
+    };
+    if let Some(pair) = made()? {
+        return Ok(pair);
     }
     crate::private_dir(dir)?;
+    // One maker at a time on this machine; the next one finds the pair.
+    let lock = std::fs::File::create(dir.join("root.lock"))?;
+    lock.lock()?;
+    if let Some(pair) = made()? {
+        return Ok(pair);
+    }
     let k = KeyPair::generate().map_err(err)?;
     let c = root_params().self_signed(&k).map_err(err)?.pem();
     // Key first, then cert: a crash between them makes a fresh pair next time.
@@ -235,6 +252,23 @@ mod tests {
         }
         let s = sans(["192.168.1.9".parse().unwrap(), "203.0.113.8".parse().unwrap()]);
         assert_eq!(s.len(), 4, "{s:?}");
+    }
+
+    /// Two apps that each made a root at once left one's key with the
+    /// other's certificate: made again, once, whoever asks first.
+    #[test]
+    fn a_root_whose_key_is_not_its_certificates_is_made_again() {
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (first, _) = root(a.path()).unwrap();
+        assert_eq!(root(a.path()).unwrap().0, first, "a sound pair is kept");
+        root(b.path()).unwrap();
+        std::fs::copy(b.path().join("root-key.pem"), a.path().join("root-key.pem")).unwrap();
+        let made: Vec<(String, String)> = std::thread::scope(|s| {
+            let all: Vec<_> = (0..4).map(|_| s.spawn(|| root(a.path()).unwrap())).collect();
+            all.into_iter().map(|t| t.join().unwrap()).map(|(c, k)| (c, k.serialize_pem())).collect()
+        });
+        assert_ne!(made[0].0, first);
+        assert!(made.iter().all(|m| *m == made[0]), "one pair for all");
     }
 
     /// A TLS handshake in memory: does a client pinning `root` accept `leaf` for `name`?
