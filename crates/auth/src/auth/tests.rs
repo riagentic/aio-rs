@@ -227,6 +227,24 @@ fn with_totp(a: &Auth, clock: &AtomicI64) {
     assert!(a.user("ann").unwrap().unwrap().totp);
 }
 
+/// A new password set between a sign-in's password check and its session
+/// (or its second step) ends that sign-in too.
+#[test]
+fn a_reset_meanwhile_ends_a_sign_in_with_the_old_password() {
+    let (a, clock) = auth(Policy::default());
+    a.create("bob", PW, None).unwrap();
+    let (user, proof) = a.verified("bob", PW).unwrap();
+    a.set_password("bob", "a new passphrase").unwrap();
+    assert_eq!(a.signed_in(user, &proof), Err(Refusal::InvalidCredentials));
+    assert_eq!(a.sessions().unwrap(), 0, "no session of the old password's is left");
+    with_totp(&a, &clock);
+    let (user, proof) = a.verified("ann", PW).unwrap();
+    a.set_password("ann", "a new passphrase").unwrap();
+    let Login::Totp { pending } = a.signed_in(user, &proof).unwrap() else { panic!("a second step is due") };
+    assert_eq!(a.login_totp(&pending, &code_at(&a, "ann", T0)), Err(Refusal::InvalidCredentials));
+    assert_eq!(a.sessions().unwrap(), 0);
+}
+
 #[test]
 fn totp_logins_take_two_steps_and_a_code_works_once() {
     let (a, clock) = auth(Policy::default());

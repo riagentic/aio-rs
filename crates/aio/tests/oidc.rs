@@ -410,6 +410,15 @@ async fn a_rotated_key_is_found_by_one_jwks_reread_and_a_wrong_issuer_is_refused
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn one_address_starts_only_so_many_sign_ins() {
+    let w = world(Policy { signup: true, ..Default::default() }, |o| o).await;
+    for _ in 0..30 {
+        assert_eq!(raw(&w.app, "/__aio/auth/oidc/start", None).await.0, 302);
+    }
+    assert_eq!(raw(&w.app, "/__aio/auth/oidc/start", None).await.0, 429);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_app_gets_its_session_at_its_loopback_and_only_with_its_verifier() {
     let w = world(Policy { signup: true, ..Default::default() }, |o| o).await;
     let start = |claim: &str| format!("/__aio/auth/oidc/start?port=9&claim={claim}");

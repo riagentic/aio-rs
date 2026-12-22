@@ -201,11 +201,11 @@ impl Doors {
     }
 
     /// A password checked under the address's budgets.
-    fn check(&self, key: &str, id: &str, password: &str, now: i64) -> Result<User, Answer> {
+    fn check(&self, key: &str, id: &str, password: &str, now: i64) -> Result<(User, crate::auth::Proof), Answer> {
         if !self.budgets().work.charge(key, budget::WORK, now) {
             return Err(err(429, "too_many_attempts"));
         }
-        match self.auth.verify(id, password) {
+        match self.auth.verified(id, password) {
             Ok(u) => {
                 self.budgets().work.refund(key);
                 Ok(u)
@@ -307,11 +307,11 @@ impl Doors {
                 let (Some(id), Some(pw)) = (s("id"), s("password")) else {
                     return Err(err(400, "id_and_password_required"));
                 };
-                let u = self.check(&key, id, pw, now)?;
+                let (u, proof) = self.check(&key, id, pw, now)?;
                 if verified && !u.verified {
                     return Err(err(403, "email_unverified"));
                 }
-                match self.auth.signed_in(u).map_err(fail)? {
+                match self.auth.signed_in(u, &proof).map_err(fail)? {
                     Login::Totp { pending } => Ok((200, json!({ "totpRequired": true, "pending": pending }))),
                     Login::Signed { token, user } => Ok(signed(token, &user, 200)),
                 }
@@ -545,6 +545,13 @@ pub fn router(doors: Arc<Doors>) -> axum::Router {
         let doors = doors.clone();
         async move {
             if method == Method::GET && (op == "oidc/start" || op == "oidc/callback") {
+                // Each start is a kept row and a trip to the provider: as many as password checks.
+                let (key, now) = (format!("oidc {}", budget::bucket(from.ip())), crate::auth::now_ms());
+                if op == "oidc/start" && !doors.budgets().work.charge(&key, budget::WORK, now) {
+                    let said = "too many sign-ins started: try again in a minute";
+                    return (StatusCode::TOO_MANY_REQUESTS, [(header::CACHE_CONTROL, "no-store")], said)
+                        .into_response();
+                }
                 let (d, h) = (doors.clone(), headers.clone());
                 let (status, set, text) = tokio::task::spawn_blocking(move || d.oidc(&op, &q, &h))
                     .await

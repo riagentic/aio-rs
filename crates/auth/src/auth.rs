@@ -408,6 +408,10 @@ CREATE TABLE IF NOT EXISTS totp_recovery (
   user_id TEXT NOT NULL, code_hash TEXT NOT NULL, secret_hash TEXT NOT NULL, PRIMARY KEY (user_id, code_hash)
 );";
 
+/// The password a sign-in showed: the hash of its stored hash.
+#[derive(Clone, Debug)]
+pub(crate) struct Proof(String);
+
 const USER: &str = "SELECT id, role, created_at, email, verified, totp_on FROM users";
 
 fn user_row(r: &rusqlite::Row) -> rusqlite::Result<User> {
@@ -568,6 +572,11 @@ impl Auth {
     /// Check a password: the user, `Locked` (only for the right password),
     /// or `InvalidCredentials`.
     pub fn verify(&self, id: &str, password: &str) -> Result<User> {
+        self.verified(id, password).map(|(u, _)| u)
+    }
+
+    /// [`Self::verify`], and which password it was ([`Self::signed_in`]).
+    pub(crate) fn verified(&self, id: &str, password: &str) -> Result<(User, Proof)> {
         let id = normalize(id);
         let lane = lock(&self.lanes).entry(id.clone()).or_default().clone();
         let r = {
@@ -581,7 +590,7 @@ impl Auth {
         r
     }
 
-    fn verify_now(&self, id: &str, password: &str) -> Result<User> {
+    fn verify_now(&self, id: &str, password: &str) -> Result<(User, Proof)> {
         let row = |c: &Connection| {
             c.query_row("SELECT pw FROM users WHERE id = ?1", [id], |r| r.get::<_, String>(0)).optional()
         };
@@ -610,7 +619,15 @@ impl Auth {
         if totp_on == 0 {
             db(c.execute("UPDATE users SET fails = 0, locked_until = 0 WHERE id = ?1", [id]))?;
         }
-        db(c.query_row(&format!("{USER} WHERE id = ?1"), [id], user_row))
+        Ok((db(c.query_row(&format!("{USER} WHERE id = ?1"), [id], user_row))?, Proof(hashed(&pw))))
+    }
+
+    /// Is `proof` still `id`'s password? Asked after a session is made: a
+    /// new password set before that ends no session made after it.
+    fn stands(&self, id: &str, proof: &Proof) -> Result<bool> {
+        let c = lock(&self.db);
+        let pw = c.query_row("SELECT pw FROM users WHERE id = ?1", [id], |r| r.get::<_, String>(0)).optional();
+        Ok(db(pw)?.is_some_and(|pw| hashed(&pw) == proof.0))
     }
 
     /// Count one wrong password or code; true when the account is locked after it.
@@ -728,22 +745,36 @@ impl Auth {
 
     /// The password step: a session, or the pending token for the TOTP step.
     pub fn login(&self, id: &str, password: &str) -> Result<Login> {
-        self.signed_in(self.verify(id, password)?)
+        let (user, proof) = self.verified(id, password)?;
+        self.signed_in(user, &proof)
     }
 
     /// After a right password: a session, or the pending token for the TOTP step.
-    #[doc(hidden)]
-    pub fn signed_in(&self, user: User) -> Result<Login> {
+    /// Refused when the password is a new one since.
+    pub(crate) fn signed_in(&self, user: User, proof: &Proof) -> Result<Login> {
         if user.totp {
-            return Ok(Login::Totp { pending: self.one_shot("totp", &user.id, TOTP_PENDING_MS)? });
+            // Its step checks the password again.
+            let pending = self.one_shot_with("totp", &user.id, TOTP_PENDING_MS, Some(&proof.0))?;
+            return Ok(Login::Totp { pending });
         }
-        Ok(Login::Signed { token: self.issue(&user.id, &user.role)?, user })
+        Ok(Login::Signed { token: self.issue_on(&user, proof)?, user })
+    }
+
+    /// A session for `user`, unless `proof` is their password no more.
+    fn issue_on(&self, user: &User, proof: &Proof) -> Result<String> {
+        let token = self.issue(&user.id, &user.role)?;
+        if self.stands(&user.id, proof)? {
+            return Ok(token);
+        }
+        self.revoke(&token)?;
+        Err(Refusal::InvalidCredentials)
     }
 
     /// The TOTP step. A pending token is spent by any answer; a wrong code
     /// counts toward the lockout.
     pub fn login_totp(&self, pending: &str, code: &str) -> Result<(String, User)> {
-        let id = self.consume("totp", pending)?.ok_or(Refusal::PendingExpired)?;
+        let (id, proof) = self.consume_with("totp", pending)?.ok_or(Refusal::PendingExpired)?;
+        let proof = Proof(proof.ok_or(Refusal::PendingExpired)?);
         let locked: i64 = db(lock(&self.db)
             .query_row("SELECT locked_until FROM users WHERE id = ?1", [&id], |r| r.get(0))
             .optional())?
@@ -756,7 +787,7 @@ impl Auth {
         }
         db(lock(&self.db).execute("UPDATE users SET fails = 0, locked_until = 0 WHERE id = ?1", [&id]))?;
         let user = self.user(&id)?.ok_or(Refusal::InvalidCode)?;
-        Ok((self.issue(&user.id, &user.role)?, user))
+        Ok((self.issue_on(&user, &proof)?, user))
     }
 
     /// Is `code` an unspent code of the user's secret (`enabled`: the active
