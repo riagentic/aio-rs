@@ -436,8 +436,19 @@ fn running() -> std::collections::HashSet<std::path::PathBuf> {
 /// [`builds_beside`]: the builds by name and when each was written, and the path each goes by.
 type Beside = (Vec<(String, std::time::SystemTime)>, Box<dyn Fn(&str) -> std::path::PathBuf>);
 
-/// The builds of the binary at `bin` beside it, by name with when each
-/// was written, and the path each name's build goes by: in `deps/` the
+/// Which test target cargo built under `hash`, by its fingerprint there
+/// (`<package>/test-lib-app`, `<package>/test-integration-test-ui`); `None`:
+/// no test target's, or cargo's record of it is gone. A file's name alone
+/// can't tell: a package's library, launcher and app share one, and in
+/// `deps/` every app's `tests/ui.rs` is `ui-<hash>`.
+fn target_of(package: &str, fingerprint: &Path) -> Option<String> {
+    let files = std::fs::read_dir(fingerprint).ok()?.flatten();
+    let mut names = files.filter_map(|e| Some(e.file_name().to_str()?.strip_suffix(".json")?.to_string()));
+    names.find(|n| n.starts_with("test-")).map(|n| format!("{package}/{n}"))
+}
+
+/// The builds beside the binary at `bin` of its test target ([`target_of`]),
+/// by name with when each was written, and the path each goes by: in `deps/` the
 /// file, in cargo's newer layout (`build/<package>/<hash>/out/<name>-<hash>`)
 /// the whole `<hash>` folder, its fingerprint with it.
 fn builds_beside(bin: &Path) -> Option<Beside> {
@@ -448,8 +459,11 @@ fn builds_beside(bin: &Path) -> Option<Beside> {
     if dir.file_name().is_some_and(|n| n == "out") {
         let package = dir.parent()?.parent()?.to_path_buf();
         let stem = name(bin)?.rsplit_once('-')?.0.to_string();
+        let target = |unit: &Path| target_of("", &unit.join("fingerprint"));
+        let ours = target(dir.parent()?)?;
         let there = ls(&package)
             .into_iter()
+            .filter(|u| target(u).as_ref() == Some(&ours))
             .filter_map(|u| {
                 let f = format!("{stem}-{}", name(&u)?);
                 Some((f.clone(), when(&u.join("out").join(&f))?))
@@ -458,7 +472,21 @@ fn builds_beside(bin: &Path) -> Option<Beside> {
         let unit = move |f: &str| package.join(f.rsplit_once('-').map_or(f, |(_, h)| h));
         return Some((there, Box::new(unit)));
     }
-    let there = ls(dir).into_iter().filter_map(|f| Some((name(&f)?, when(&f)?))).collect();
+    // `<package>-<hash>` folders, a target's hash the one in its file's name.
+    let targets: std::collections::HashMap<String, String> = ls(&dir.parent()?.join(".fingerprint"))
+        .iter()
+        .filter_map(|p| {
+            let (package, hash) = name(p)?.rsplit_once('-').map(|(p, h)| (p.to_string(), h.to_string()))?;
+            Some((hash, target_of(&package, p)?))
+        })
+        .collect();
+    let target = |f: &str| targets.get(f.rsplit_once('-')?.1.split('.').next()?);
+    let ours = target(&name(bin)?)?;
+    let there = ls(dir)
+        .into_iter()
+        .filter_map(|f| Some((name(&f)?, when(&f)?)))
+        .filter(|(f, _)| target(f) == Some(ours))
+        .collect();
     let dir = dir.to_path_buf();
     Some((there, Box::new(move |f: &str| dir.join(f))))
 }
@@ -608,6 +636,44 @@ mod tests {
         let got = older(Path::new("/t/desktop-dev/deps/ui-0000000000000001"), &there, now);
         assert_eq!(got, ["ui-00000000000000aa", "ui-00000000000000aa.d"], "the ran one, a fresh one, others' kept");
         assert!(older(Path::new("/t/deps/ui"), &there, now).is_empty(), "no cargo hash: nothing");
+    }
+
+    /// In both of cargo's layouts: a library, a launcher and the app
+    /// of one name (and another app's `tests/ui.rs`) are no older builds of
+    /// each other; the same target built with a feature is.
+    #[test]
+    fn only_another_build_of_the_same_test_target_is_older() {
+        let hashes = ["0000000000000001", "0000000000000002", "0000000000000003", "0000000000000004"];
+        let kinds = ["test-lib-app", "test-bin-app", "bin-app", "test-lib-app"];
+        let long_ago = std::time::SystemTime::now() - SPARE * 2;
+        let write = |p: &Path| {
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, "x").unwrap();
+            std::fs::File::options().write(true).open(p).unwrap().set_modified(long_ago).unwrap();
+        };
+        let left = |paths: &[std::path::PathBuf]| paths.iter().map(|p| p.exists()).collect::<Vec<_>>();
+
+        let d = tempfile::tempdir().unwrap();
+        let unit = |h: &str| d.path().join("build/app").join(h);
+        let bins: Vec<_> = hashes.iter().map(|h| unit(h).join(format!("out/app-{h}"))).collect();
+        for ((h, k), b) in hashes.iter().zip(kinds).zip(&bins) {
+            write(b);
+            write(&unit(h).join(format!("fingerprint/{k}.json")));
+        }
+        drop_older(&[&bins[0], &bins[1]]);
+        assert_eq!(left(&bins), [true, true, true, false], "cargo's newer layout");
+
+        let deps = |f: &str| d.path().join("deps").join(f);
+        let mut bins: Vec<_> = hashes.iter().map(|h| deps(&format!("app-{h}"))).collect();
+        bins.extend(["ui-0000000000000005", "ui-0000000000000006"].map(deps));
+        let prints = hashes.iter().zip(kinds).map(|(h, k)| (format!("app-{h}"), k)).chain([
+            ("app-0000000000000005".to_string(), "test-integration-test-ui"),
+            ("other-app-0000000000000006".to_string(), "test-integration-test-ui"),
+        ]);
+        prints.for_each(|(p, k)| write(&d.path().join(".fingerprint").join(p).join(format!("{k}.json"))));
+        bins.iter().for_each(|b| write(b));
+        drop_older(&[&bins[0], &bins[1], &bins[4]]);
+        assert_eq!(left(&bins), [true, true, true, false, true, true], "deps/");
     }
 
     #[test]
