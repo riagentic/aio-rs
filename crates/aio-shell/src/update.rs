@@ -158,7 +158,7 @@ fn renamed(file: &Path, from: &str, to: &str) -> Option<PathBuf> {
 
 /// An update is in place in the running AppImage: the file takes the new
 /// version's name (it kept its first one, so `notes-1.2.0` held 1.3.0), and
-/// the app's menu entry, where it starts the file, follows. A name that
+/// the app's menu and login entries, where they start the file, follow. A name that
 /// is taken, or can't be given, leaves the file as it is.
 fn follow_name(id: &str, from: &str, to: &str) {
     let Some(live) = appimage() else { return };
@@ -173,6 +173,8 @@ fn follow_name(id: &str, from: &str, to: &str) {
     {
         _ = aio::paths::write_atomic(&entry, text.replace(old, new).as_bytes(), false);
     }
+    #[cfg(target_os = "linux")]
+    crate::login::follow(id, &live, &next);
     eprintln!("INFO  [aio] the AppImage is now {}", next.display());
 }
 

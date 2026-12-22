@@ -115,11 +115,22 @@ fn entry(os: &str, app: &App, hidden: bool) -> String {
             xml(&exe)
         );
     }
-    // An Exec argument in quotes (the Desktop Entry spec): `"`, `` ` ``, `$`
-    // and `\` escaped, that backslash written twice (a key's text has an
-    // escape of its own, read first), and `%` doubled (a field code otherwise).
-    let mut quoted = String::new();
-    for c in plain(&exe).chars() {
+    let hidden = if hidden { " --hidden" } else { "" };
+    format!(
+        "[Desktop Entry]\nType=Application\nName={}\nExec={}{hidden}\nTerminal=false\n\
+         X-GNOME-Autostart-enabled=true\n",
+        plain(&app.name),
+        exec(&app.exe)
+    )
+}
+
+/// `exe` as an Exec argument in quotes (the Desktop Entry spec) (pure): `"`,
+/// `` ` ``, `$` and `\` escaped, that backslash written twice (a key's text has
+/// an escape of its own, read first), and `%` doubled (a field code otherwise).
+#[cfg_attr(windows, allow(dead_code))]
+fn exec(exe: &Path) -> String {
+    let mut quoted = String::from('"');
+    for c in exe.to_string_lossy().chars().filter(|c| !c.is_control()) {
         match c {
             '\\' => quoted.push_str(r"\\\\"),
             '"' | '`' | '$' => quoted.extend(['\\', '\\', c]),
@@ -127,12 +138,26 @@ fn entry(os: &str, app: &App, hidden: bool) -> String {
             c => quoted.push(c),
         }
     }
-    let hidden = if hidden { " --hidden" } else { "" };
-    format!(
-        "[Desktop Entry]\nType=Application\nName={}\nExec=\"{quoted}\"{hidden}\nTerminal=false\n\
-         X-GNOME-Autostart-enabled=true\n",
-        plain(&app.name)
-    )
+    quoted + "\""
+}
+
+/// The app's file moved from `old` to `new` (an AppImage an update renamed):
+/// its login entry, where it starts that file, follows.
+#[cfg(target_os = "linux")]
+pub(crate) fn follow(id: &str, old: &Path, new: &Path) {
+    let Some(config) = config_home().or_else(|| Some(home().ok()?.join(".config"))) else { return };
+    follow_in(&config.join("autostart").join(format!("{id}.desktop")), old, new);
+}
+
+#[cfg(target_os = "linux")]
+fn follow_in(entry: &Path, old: &Path, new: &Path) {
+    let Ok(text) = std::fs::read_to_string(entry) else { return };
+    let next = text.replace(&format!("Exec={}", exec(old)), &format!("Exec={}", exec(new)));
+    if next != text
+        && let Err(e) = aio::paths::write_atomic(entry, next.as_bytes(), false)
+    {
+        eprintln!("WARN  [aio] {} still starts {} at login ({e})", entry.display(), old.display());
+    }
 }
 
 /// Write the entry (its folder made), or take it away (`None`; gone
@@ -238,6 +263,23 @@ mod tests {
     }
 
     /// An installed app's entry names the program an update leaves in place.
+    #[cfg(unix)]
+    /// An update renames an AppImage: its login entry starts the new file.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_login_entry_follows_a_renamed_appimage() {
+        let d = tempfile::tempdir().unwrap();
+        let (old, new) = (Path::new("/a $b/n-1.0.0.AppImage"), Path::new("/a $b/n-1.1.0.AppImage"));
+        let app = |exe: &Path| App { id: "n".into(), label: "n".into(), name: "N".into(), exe: exe.into() };
+        let f = d.path().join("n.desktop");
+        std::fs::write(&f, entry("linux", &app(old), true)).unwrap();
+        follow_in(&f, old, new);
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), entry("linux", &app(new), true));
+        // Another program's entry stays as it is.
+        follow_in(&f, old, Path::new("/x"));
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), entry("linux", &app(new), true));
+    }
+
     #[cfg(unix)]
     #[test]
     fn an_installed_apps_login_entry_outlives_its_version() {
