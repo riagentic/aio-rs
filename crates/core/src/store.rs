@@ -429,27 +429,28 @@ pub(crate) fn sweep(path: &Path) {
 }
 
 /// `PRAGMA quick_check` on the file at `path` (fine if it doesn't exist
-/// yet). A file another program still holds locked after the wait is not
-/// found damaged: the open that follows says it is locked.
+/// yet). Only what SQLite calls damage is: a file that is locked, not
+/// readable here or out of descriptors is not set aside for an older copy;
+/// the open that follows says what is wrong.
 pub(crate) fn healthy(path: &Path) -> Result<(), String> {
-    if !path.exists() {
-        return Ok(());
+    use rusqlite::ErrorCode::{DatabaseCorrupt, NotADatabase};
+    match if path.exists() { check(path) } else { Ok(()) } {
+        Err((why, None | Some(DatabaseCorrupt | NotADatabase))) => Err(why),
+        _ => Ok(()),
     }
+}
+
+/// `PRAGMA quick_check` on the file at `path`: why it isn't fine, and the
+/// error's code when it couldn't be checked.
+fn check(path: &Path) -> Result<(), (String, Option<rusqlite::ErrorCode>)> {
     let rows: rusqlite::Result<Vec<String>> =
         Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
             .and_then(|db| db.prepare("PRAGMA quick_check").and_then(|mut q| q.query_map([], |r| r.get(0))?.collect()));
     match rows {
         Ok(rows) if rows == ["ok"] => Ok(()),
-        Ok(rows) => Err(rows.join("; ")),
-        Err(e)
-            if matches!(
-                e.sqlite_error_code(),
-                Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
-            ) =>
-        {
-            Ok(())
-        }
-        Err(e) => Err(e.to_string()),
+        Ok(rows) => Err((rows.join("; "), None)),
+        // Not SQLite's (its own row's shape, say): judged as damage, as before.
+        Err(e) => Err((e.to_string(), e.sqlite_error_code())),
     }
 }
 
@@ -488,14 +489,17 @@ pub(crate) fn recover(path: &Path, why: String) -> Result<Recovered, Error> {
     Ok(Recovered { quarantined, why, from })
 }
 
-/// Refresh the good copy when it's missing or a day old.
-pub(crate) fn refresh_good(db: &Connection, path: &Path) -> Result<(), Error> {
+/// Refresh the good copy when it's missing or a day old. One that can't be
+/// made (no room for it) is said: the store itself is sound and boots.
+pub(crate) fn refresh_good(db: &Connection, path: &Path) {
     let fresh = std::fs::metadata(good_copy(path))
         .and_then(|m| m.modified())
         .ok()
         .and_then(|t| t.elapsed().ok())
         .is_some_and(|age| age < GOOD_EVERY);
-    if fresh { Ok(()) } else { make_good(db, path) }
+    if !fresh && let Err(e) = make_good(db, path) {
+        eprintln!("WARN  [aio] storage: {}: {e}", path.display());
+    }
 }
 
 /// The good copy made now ([`copy_whole`]).
@@ -518,7 +522,7 @@ fn copy_whole(db: &Connection, to: &Path) -> std::result::Result<(), String> {
     db.execute_batch(&format!("PRAGMA synchronous = {was}")).map_err(|e| e.to_string())?;
     let made = copied
         .map_err(|e| e.to_string())
-        .and_then(|_| healthy(&tmp).map_err(|w| format!("the copy fails its check ({w})")))
+        .and_then(|_| check(&tmp).map_err(|(w, _)| format!("the copy fails its check ({w})")))
         .and_then(|()| {
             crate::paths::sync_file(&tmp).and_then(|()| crate::paths::rename_over(&tmp, to)).map_err(|e| e.to_string())
         });
@@ -1523,16 +1527,30 @@ fn unshaped(k: &Kind, v: Value) -> Result<St, Error> {
     (k.from_json)(v).map_err(|e| Error(format!("{}: its saved shape doesn't fit: {e}", k.id)))
 }
 
-/// A snapshot of `st`: what is saved of it. `exact`: only when it brings
+/// A snapshot of `st`: what is saved of it, `None` when that can't be read
+/// back. `exact`: only when it brings
 /// `st` back whole (`None` otherwise), so events after it replay on the
 /// state they ran on. The close's snapshot needn't be: the next boot starts
 /// from it, so it is what the next events ran on.
 fn snapshot(st: &dyn AnyCell, exact: bool) -> Result<Option<String>, Error> {
-    Ok(match shaped(st)? {
-        None => Some(json(st)?.to_string()),
-        Some(v) if !exact || unshaped(st.kind(), v.clone())?.same(st) => Some(v.to_string()),
-        Some(_) => None,
-    })
+    let (v, whole) = match shaped(st)? {
+        None => (json(st)?, true),
+        Some(v) => (v, !exact),
+    };
+    // A computed NaN or infinity is JSON's `null`, which its field can't
+    // read back: such a snapshot would stop the next boot. The log has it all.
+    let text = v.to_string();
+    if whole && !text.contains("null") {
+        return Ok(Some(text));
+    }
+    match unshaped(st.kind(), v) {
+        Ok(back) if whole || back.same(st) => Ok(Some(text)),
+        Ok(_) => Ok(None),
+        Err(e) => {
+            eprintln!("WARN  [aio] {e} (a NaN or infinite number?): no snapshot of it; its log is kept");
+            Ok(None)
+        }
+    }
 }
 
 /// `st` repaired by its cell's `restore`. A panicking repair is reported and
@@ -1550,7 +1568,10 @@ fn repaired(st: St) -> St {
 /// panics is reported and `st` boots as it is: the log still holds it all.
 fn restored(st: &St) -> Result<St, Error> {
     Ok(repaired(match shaped(&**st) {
-        Ok(Some(v)) => unshaped(st.kind(), v)?,
+        Ok(Some(v)) => unshaped(st.kind(), v).unwrap_or_else(|e| {
+            eprintln!("WARN  [aio] {e}; the state boots as it is");
+            st.dup()
+        }),
         Ok(None) => st.dup(),
         Err(e) => {
             eprintln!("WARN  [aio] {e}; the state boots as it is");
@@ -2462,7 +2483,7 @@ impl Core {
                 .map_err(|e| Error(format!("{}: restore: {e}", k.id)))?;
         }
         s.replay_journal(&tail)?;
-        refresh_good(&s.db.conn(), path)?;
+        refresh_good(&s.db.conn(), path);
         bound::thin_aside(path);
         Ok(s)
     }
@@ -3328,6 +3349,9 @@ impl Core {
     /// [`Self::fire_due`], re-arming without a call the schedules `skip` names.
     pub(crate) fn fire_due_but(&mut self, now: i64, skip: impl Fn(&Due) -> bool) -> Result<usize, Error> {
         let k = self.kind;
+        if self.quarantined.is_some() {
+            return Ok(0);
+        }
         let due: Vec<Due> = self.schedules()?.into_iter().filter(|d| d.due <= now).collect();
         let mut fired = 0;
         for d in &due {
@@ -3370,6 +3394,10 @@ impl Core {
     /// one starts over from now, and an `@` one no longer declared goes.
     pub(crate) fn declare(&mut self) -> Result<(), Error> {
         let k = self.kind;
+        // Quarantined: its schedules wait, as its log does, for a fixed build.
+        if self.quarantined.is_some() {
+            return Ok(());
+        }
         let (now, have) = (self.now(), self.schedules()?);
         let c = self.db.conn();
         let tx = Atomic::new(&c)?;
@@ -4160,6 +4188,30 @@ mod tests {
         // Damage still is.
         std::fs::write(&path, b"not a database at all, and long enough to be read as a header....").unwrap();
         assert!(healthy(&path).is_err());
+    }
+
+    /// A sound file this process can't read, or a good copy there is no way
+    /// to make, is no damage: nothing is set aside, and a boot goes on.
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_file_is_no_damage_and_a_good_copy_not_made_stops_no_boot() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.db");
+        let c = Connection::open(&path).unwrap();
+        c.execute_batch("CREATE TABLE t(x)").unwrap();
+        // A folder in the copy's place: as good as a full disk.
+        std::fs::create_dir_all(good_copy(&path).join("x")).unwrap();
+        std::fs::File::open(good_copy(&path)).unwrap().set_modified(std::time::UNIX_EPOCH).unwrap();
+        assert!(make_good(&c, &path).is_err());
+        refresh_good(&c, &path);
+        drop(c);
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        assert_eq!(healthy(&path), Ok(()));
+        // Root reads it all the same.
+        if std::fs::read(&path).is_err() {
+            assert!(check(&path).is_err(), "a copy that can't be read is never kept");
+        }
     }
 
     #[test]

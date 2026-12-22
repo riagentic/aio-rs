@@ -183,3 +183,21 @@ find = "let run = || batch(|| _ = caught(|| f(Event::new(MountedData { id }))));
 put = "let run = || batch(|| f(Event::new(MountedData { id })));"
 test = "aio-rs-air test:panics a_panic_in_onmounted_shows_the_boundarys_fallback"
 fast = true
+
+[[break]]
+id = "nan-snapshot"
+what = "a snapshot the next boot can't read back (a NaN is JSON's null) is never written"
+in = "source"
+file = "crates/core/src/store.rs"
+find = "if whole && !text.contains(\"null\") {"
+put = "if whole {"
+test = "aio-rs test:persist a_computed_nan_boots_again"
+
+[[break]]
+id = "busy-not-damaged"
+what = "a data file that can't be opened now is not replaced by an older copy"
+in = "source"
+file = "crates/core/src/store.rs"
+find = "Err((why, None | Some(DatabaseCorrupt | NotADatabase))) => Err(why),"
+put = "Err((why, _)) => Err(why),"
+test = "aio-rs-core lib store::tests::an_unreadable_file_is_no_damage_and_a_good_copy_not_made_stops_no_boot"

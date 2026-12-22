@@ -1557,11 +1557,12 @@ impl Raw {
         skip
     }
 
-    /// Fire the schedules due now (none while disabled or paused): when the
-    /// next one is due, and now.
+    /// Fire the schedules due now (none while disabled, paused or
+    /// quarantined: a refused one-shot would be gone for the fixed build):
+    /// when the next one is due, and now.
     pub(crate) fn fire(&self) -> (Option<i64>, i64) {
         let k = self.inner.kind;
-        if !self.enabled() || self.paused() {
+        if !self.enabled() || self.paused() || lock(&self.inner.store).quarantined().is_some() {
             return (None, lock(&self.inner.store).now());
         }
         // A held run due is weighed first, off the store's lock: the views'

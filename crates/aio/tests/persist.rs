@@ -10,6 +10,38 @@ pub struct Feed {
     busy: bool,
 }
 
+/// Divides: a number JSON can't hold.
+#[cell(persist)]
+pub struct Ratio {
+    pub calls: u32,
+    pub r: f64,
+}
+
+#[methods]
+impl Ratio {
+    pub fn of(&mut self, a: f64, b: f64) {
+        self.calls += 1;
+        self.r = a / b;
+    }
+}
+
+/// A computed NaN (JSON's `null`) never stops the next boot: no snapshot
+/// holds it, the log brings it back.
+#[test]
+fn a_computed_nan_boots_again() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("s.db");
+    for boot in 0..3 {
+        let h = Handle::<Ratio>::open(&p).unwrap();
+        assert_eq!((h.state().calls, h.state().r.is_nan()), (boot, boot > 0));
+        h.of(0.0, 0.0).unwrap();
+    }
+    let h = Handle::<Ratio>::open(&p).unwrap();
+    h.of(1.0, 2.0).unwrap();
+    drop(h);
+    assert_eq!(Handle::<Ratio>::open(&p).unwrap().state().r, 0.5);
+}
+
 /// aio's `persist: { exclude: ["feeds.*.busy"] }`.
 #[cell(persist(exclude = ["feeds.*.busy"]))]
 pub struct Reader {

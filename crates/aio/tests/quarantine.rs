@@ -51,6 +51,11 @@ fn a_cell_whose_log_no_longer_replays_is_quarantined_not_reset() {
     let refused = h.add(5).unwrap_err();
     assert_eq!(refused.code, Some(aio::Code::PersistError));
     assert!(refused.why.contains("tally is quarantined"), "{refused}");
+    // A one-shot that comes due waits for the fixed build, as the log does.
+    let shots = || db.query_row("SELECT count(*) FROM sched WHERE cell = 'tally'", [], |r| r.get::<_, i64>(0)).unwrap();
+    db.execute("INSERT INTO sched (cell, key, due, every, method, args, cron) VALUES ('tally', 'x', 1, NULL, 'add', '[9]', NULL)", []).unwrap();
+    assert_eq!(h.store(|s| s.fire_due(1000).unwrap()), 0);
+    assert_eq!(shots(), 1);
     drop(h);
     assert_eq!(rows(), before, "its log kept as it is, for a fixed build");
     assert_eq!(Handle::<Tally>::open(&p).unwrap().state().n, 1, "and still quarantined at the next start");

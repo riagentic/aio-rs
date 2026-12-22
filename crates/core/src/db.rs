@@ -447,7 +447,7 @@ impl Db {
         };
         let c = connect(opts.readonly)?;
         if opts.guard && !memory {
-            crate::store::refresh_good(&c, &path)?;
+            crate::store::refresh_good(&c, &path);
         }
         let name = path.file_name().map_or("db".into(), |n| n.to_string_lossy().into_owned());
         let feed = match memory {
