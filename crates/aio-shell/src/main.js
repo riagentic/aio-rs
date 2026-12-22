@@ -38,8 +38,15 @@ const UNSANDBOXED = G.unsandboxed(SHELL, app.commandLine.hasSwitch('no-sandbox')
 if (UNSANDBOXED) console.error(`ERROR [aio-shell] ${UNSANDBOXED}`)
 const OUTSIDE = G.outsideSites(SHELL)
 if (!OUTSIDE) app.disableDomainBlockingFor3DAPIs()
+// The GPU process ended: logged, and told to Rust once its line is there (`gpuTold`).
+const gpuEnds = []
+let gpuTold = () => {}
 app.on('child-process-gone', (_e, d) => {
-  if (d.type === 'GPU') console.error(`WARN  [gpu] ${G.gpuGone(d, OUTSIDE)}`)
+  if (d.type !== 'GPU') return
+  console.error(`WARN  [gpu] ${G.gpuGone(d, OUTSIDE)}`)
+  if (d.reason === 'clean-exit' || leaving) return
+  gpuEnds.push(Date.now())
+  gpuTold({ t: 'window', state: 'gpu', reason: d.reason, off: G.gpuOff(gpuEnds, Date.now()) })
 })
 // The splash ([build.splash], splash.rs), or null: up first, until the window has painted.
 const SPLASH = require(path.join(dir, 'splash.json'))
@@ -705,6 +712,7 @@ app.whenReady().then(() => {
   // its "win".
   const ctl = net.connect(arg('ctl'))
   const tell = (v) => { if (!ctl.destroyed) ctl.write(JSON.stringify(v) + '\n') }
+  gpuTold = tell
   ctl.on('connect', () => tell({
     t: 'screens',
     screens: screen.getAllDisplays().map((d) => d.workArea),

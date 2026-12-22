@@ -33,6 +33,10 @@ version may break things.
 - Windows: `<app>.exe --install` installs and starts nothing, as the other
   systems' `install.sh`; a script that wants the app open starts it. The
   one-click download still opens it.
+- A graphics driver that keeps crashing is said: after the third crash in
+  an hour, when Chromium turns 3D off until a restart, a message tells the
+  person so, once. Each crash is the problem `window:gpu`
+  (`aio::report::on_problem`); the log alone had it.
 - In a web build, the scripts an app sends its page (`aio::ui::eval`, an
   island's mount and unmount) run in the order sent, as in the window.
 

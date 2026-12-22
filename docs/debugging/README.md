@@ -210,7 +210,7 @@ More: [feedback](feedback.md), [production](production.md), every kind in
   happens, also warnings that are not reports; `aio::report::Problem::of(kind)`
   types it (`panic`, `tripped`, `refused`, `effect:timeout`,
   `budget:method`, `storm`, `degraded:<part>`, `memory:high`,
-  `window:crashed`, `update:failed`, `user`, `degraded-recovered:<part>`,
+  `window:crashed`, `window:gpu`, `update:failed`, `user`, `degraded-recovered:<part>`,
   `vitals:<layer>`) and `tip()` says what to do. Never call a cell from
   it: hand the work off.
 - `aio::report::subscribe(|d| ..)` hears the same as a typed event (aio's

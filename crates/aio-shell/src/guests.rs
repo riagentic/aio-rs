@@ -1048,14 +1048,6 @@ async fn a_held_close_asks_the_app_and_a_dropped_file_comes_by_its_path() {
     }
     let (mut sh, d) = open(&Window::default(), || rsx! { p { id: "p", "app" } }).await;
     sh.until("document.getElementById('p') !== null").await;
-    async fn heard(sh: &mut Shell, what: impl Fn(&Value) -> bool) -> Value {
-        loop {
-            let v = tokio::time::timeout(PATIENCE, sh.heard.recv()).await.expect("the runtime said it").unwrap();
-            if what(&v) {
-                return v;
-            }
-        }
-    }
     sh.ctl.write_all(b"hold-close\nclose\n").await.unwrap();
     heard(&mut sh, |v| v["t"] == "close").await;
     assert_eq!(sh.eval("document.getElementById('p').textContent").await, json!("app"), "still open");
@@ -1376,10 +1368,21 @@ async fn the_dev_problems_badge_shrinks_out_of_the_apps_way() {
     _ = sh.child.kill().await;
 }
 
+/// The next of the runtime's messages that is `what`.
+async fn heard(sh: &mut Shell, what: impl Fn(&Value) -> bool) -> Value {
+    loop {
+        let v = tokio::time::timeout(PATIENCE, sh.heard.recv()).await.expect("the runtime said it").unwrap();
+        if what(&v) {
+            return v;
+        }
+    }
+}
+
 /// The GPU process crashing is said in the log, and the app's page draws
 /// WebGL again once Chromium has started it anew: Chromium's guard for a
 /// site that keeps crashing the GPU (its 3D blocked for the run) has no
-/// place on the app's own page.
+/// place on the app's own page. The third crash in an hour turns 3D off for
+/// the run, and only that one is for the person.
 #[tokio::test(flavor = "multi_thread")]
 async fn after_a_gpu_crash_the_page_draws_webgl_again_and_it_is_said() {
     let _turn = crate::WINDOW_TURN.lock().await;
@@ -1401,7 +1404,8 @@ async fn after_a_gpu_crash_the_page_draws_webgl_again_and_it_is_said() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let runtime = sh.child.id().unwrap().to_string();
-    for n in 1..=2 {
+    let gave_up = || aio::health::degraded().iter().any(|(n, _)| n == "gpu");
+    for n in 1..=3 {
         let gpu = gpu_process(&runtime).expect("a GPU process");
         assert!(std::process::Command::new("kill").args(["-9", &gpu]).status().unwrap().success());
         let end = std::time::Instant::now() + PATIENCE;
@@ -1409,8 +1413,17 @@ async fn after_a_gpu_crash_the_page_draws_webgl_again_and_it_is_said() {
             assert!(std::time::Instant::now() < end, "{}", sh.said.lock().unwrap().join("\n"));
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
-        sh.until(webgl).await;
+        let told = heard(&mut sh, |v| v["t"] == "window" && v["state"] == "gpu").await;
+        assert_eq!(told["off"], json!(n == 3), "Chromium gives the GPU up at the third: {told}");
+        crate::window_event(&told);
+        assert_eq!(gave_up(), n == 3, "it started again: nothing to tell the person");
+        if n < 3 {
+            sh.until(webgl).await;
+        }
     }
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(sh.eval(webgl).await, json!(false), "3D is off, as the person was told");
+    aio::health::ok("gpu");
     _ = sh.child.kill().await;
 }
 

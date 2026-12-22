@@ -240,6 +240,9 @@ exports.gpuDraws = (info) => {
   const soft = /swiftshader|llvmpipe|softpipe|software/i.test(name) || !!(info && info.auxAttributes && info.auxAttributes.softwareRendering)
   return `the page draws on ${name}${soft ? ' (software: WebGL and animations are slow; timings are not the GPU\'s)' : ''}`
 }
+// Has Chromium given the GPU up, its processes ended at `times` (ms)? After 3
+// in an hour it draws without one, for good.
+exports.gpuOff = (times, now) => times.filter((t) => now - t < 3600000).length >= 3
 exports.gpuGone = (d, outside) => `the GPU process ended (${d.reason}, exit ${d.exitCode}): Chromium starts it again${
   outside ? "; a page's WebGL under it may stay off (Chromium's guard, kept while the app shows other sites) until the app restarts" : ''
-}; after 3 in a run the window draws without the GPU, WebGL off, until the app restarts`
+}; after 3 in an hour the window draws without the GPU, WebGL off, until the app restarts`

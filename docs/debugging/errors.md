@@ -171,6 +171,7 @@ the diagnostic bus. `aio::report::Problem::of(kind)` types the kind and
 | `storm` | `Storm` | no | a method called in a runaway loop (`[perf.storm]`) | find what calls it in reply to its own change |
 | `degraded:<part>` | `Degraded` | yes | a part failed 5 times in a row (`aio::health::part`, sync, a cell) | the report holds its last error |
 | `memory:high`, `memory:growing`, `memory:critical` | `Memory` | yes | the process holds too much of the machine, or keeps growing | look for state or caches that only grow |
+| `window:gpu` | `Window` | yes | the graphics process crashed; it starts again, but after 3 in an hour 3D stays off until the app restarts (health `gpu` degraded, the person told once) | update the graphics driver; `[window] switches` picks another backend |
 | `window:crashed`, `window:frozen` | `Window` | yes | the window's renderer died, or stopped answering | `ax logs <app> --client`; the report has the page's last lines |
 | `update:failed` | `UpdateFailed` | yes | an update couldn't be fetched, checked or applied ([release](../build/release.md)) | the report says which step |
 | `user` | `User` | yes | the user filed it ([feedback](feedback.md)) | read the body |

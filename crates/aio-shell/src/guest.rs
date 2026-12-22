@@ -594,7 +594,8 @@ mod tests {
              // The GPU's guard for other sites kept only where the app shows some.
              const gone = {{ reason: 'crashed', exitCode: 11 }};
              out.gpu = [G.outsideSites({{ browser: false, windows: false }}), G.outsideSites({{ browser: true, windows: false }}), G.outsideSites({{ browser: false, windows: true }}),
-               G.gpuGone(gone, false), G.gpuGone(gone, true)];
+               G.gpuGone(gone, false), G.gpuGone(gone, true),
+               G.gpuOff([1, 2], 3), G.gpuOff([1, 2, 3], 3), G.gpuOff([1, 2, 3600002], 3600003)];
              // Zoom keys only where the window zooms; steps as a browser's, held at the ends.
              const z = (key, on) => G.shortcut(k(key, {{ control: true }}), keep, false, false, on);
              out.zoomKeys = [z('=', true), z('+', true), z('-', true), z('0', true), z('=', false), G.shortcut(k('='), keep, false, false, true)];
@@ -691,6 +692,7 @@ mod tests {
                 "the page draws on an unnamed GPU",
             ])
         );
+        assert_eq!(v["gpu"].as_array().unwrap()[5..], [json!(false), json!(true), json!(false)], "3 in an hour");
         let (alone, guests) = (v["gpu"][3].as_str().unwrap(), v["gpu"][4].as_str().unwrap());
         assert!(
             alone.starts_with("the GPU process ended (crashed, exit 11): Chromium starts it again; after 3"),

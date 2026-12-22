@@ -1338,6 +1338,23 @@ fn window_event(m: &aio::serde_json::Value) {
             aio::report::problem("window:crashed", &format!("renderer gone: {why}; {next}"));
             aio::health::degrade("window", &format!("renderer gone: {why}"));
         }
+        // The GPU process ended: Chromium starts it again and the page draws
+        // on, until it gives the GPU up. Only then is the person told.
+        "gpu" => {
+            let why = m["reason"].as_str().unwrap_or("unknown");
+            let off = m["off"] == true;
+            let next = if off { "3D is off until the app restarts" } else { "it starts again" };
+            aio::report::problem("window:gpu", &format!("GPU process gone: {why}; {next}"));
+            if off {
+                static SAID: std::sync::Once = std::sync::Once::new();
+                aio::health::degrade("gpu", "given up after 3 crashes: 3D is off until the app restarts");
+                SAID.call_once(|| {
+                    fatal::warn(
+                        "The graphics driver keeps crashing, so 3D is off. Restart the app to turn it on again.",
+                    )
+                });
+            }
+        }
         _ => {}
     }
 }

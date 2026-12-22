@@ -75,6 +75,13 @@ pub(crate) fn logs(dir: &Path) {
     }
 }
 
+/// Tell the person `text` now, the app running on, where an error would be
+/// shown at exit (else the log alone has it).
+pub(crate) fn warn(text: &'static str) {
+    let Some((title, colors)) = lock(&ARMED).as_ref().map(|a| (a.title.clone(), a.colors.clone())) else { return };
+    std::thread::spawn(move || tell(&title, text, &colors));
+}
+
 /// `start`'s error: the one shown at exit, as said.
 pub(crate) fn note(e: &io::Error) {
     *lock(&NOTED) = Some(e.to_string());
