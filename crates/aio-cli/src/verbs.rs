@@ -158,7 +158,7 @@ zipped .app, Windows one-click .exe + zip; --windows: cross-built from Linux);
 linux-arm64, windows, windows-arm64, macos, macos-arm64 or host; all:
 every one, what this machine can't build said with why and left out;
 --sizes: the release binary against its budget, packed nowhere, and which
-crates take its space (over budget: always); size it so, not with a plain
+crates take its space (over [build] budget_mb: always); size it so, not with a plain
 `cargo build --release` (no ax link flags: some % bigger);
 --smoke ([build] smoke: always): then start each Linux bundle, .deb
 and AppImage headless, stop it, check its log; a macOS app's zip on

@@ -838,9 +838,10 @@ pub struct Build {
     /// two of a kind or build another binary of the workspace.
     #[serde(default)]
     pub targets: Vec<Target>,
-    /// The desktop binary's size budget in MB, for apps with heavy batteries
-    /// (`ml`, `scene`, `maps`); unset: 10. The build fails above it and says
-    /// which crates take the space. A number (`14.5`) or a size (`"14.5MB"`).
+    /// The desktop binary's size budget in MB, the app's own limit: the
+    /// build fails above it and says which crates take the space. A number
+    /// (`14.5`) or a size (`"14.5MB"`). Unset: no limit; a binary bigger
+    /// than most (10 MB, a server 8) is only told.
     #[serde(default, deserialize_with = "crate::budgets::mb::deserialize", skip_serializing_if = "Option::is_none")]
     pub budget_mb: Option<f64>,
     /// Where `ax build` puts what it makes, and where `ax release`,
@@ -909,6 +910,7 @@ pub struct Build {
 
 // `budget_mb` is parsed finite and above zero: never NaN.
 impl Eq for Build {}
+impl Eq for AndroidBuild {}
 
 /// The files of `[build] assets` under `at` (`aio.toml`'s folder): each
 /// one's URL path, percent-encoded as a browser asks for it (`/media/a%20b.png`),
@@ -1253,7 +1255,7 @@ pub enum Extras {
 }
 
 /// `[build.android]`: the app's Android identity and release key.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize, Lit)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize, Lit)]
 #[serde(deny_unknown_fields)]
 pub struct AndroidBuild {
     /// Its permanent identity on Android and in Play (`com.example.notes`);
@@ -1313,6 +1315,11 @@ pub struct AndroidBuild {
     /// package finds it (`aio_shell::intent::start`).
     #[serde(default)]
     pub queries: Vec<String>,
+    /// Each per-CPU APK's size budget in MB, as `[build] budget_mb` is the
+    /// desktop binary's: the build fails above it. Unset: no limit; one
+    /// over 10 MB is only told.
+    #[serde(default, deserialize_with = "crate::budgets::mb::deserialize", skip_serializing_if = "Option::is_none")]
+    pub budget_mb: Option<f64>,
 }
 
 /// `[build.android] color_scheme`.

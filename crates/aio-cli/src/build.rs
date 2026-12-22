@@ -217,25 +217,32 @@ pub fn uninstall_sh(app: &App, menu: bool) -> String {
     )
 }
 
-/// A desktop app's budget in MB: core + `kit`, the shared runtime not
-/// counted (an app with heavy batteries declares its own: `[build] budget_mb`).
-pub const BUDGET_MB: u64 = 10;
+/// A desktop app's usual size in MB, and an APK's: core + `kit`, the shared
+/// runtime not counted. Past it the build says so; only the app's own
+/// `budget_mb` fails it.
+pub const USUAL_MB: u64 = 10;
 /// A server's (no window, no `kit`): the service template with `[updates]`
 /// measures 7.01 MB on Linux (2026-12-13, scripts/update-proof), plus the
 /// size gate's 5% headroom (scripts/dx-metrics `STEADY`), to the next whole MB.
-pub const SERVER_BUDGET_MB: u64 = 8;
+pub const SERVER_USUAL_MB: u64 = 8;
 
-/// The budget `cfg` builds within for `os`: its own, else its mode's, half
-/// again on Windows, whose build of the same code is about a third bigger
-/// (the service template: 7.1 MB against 5.3 on Linux).
-pub fn budget_of(cfg: &aio::config::Config, os: &str) -> f64 {
-    let default = if cfg.app.mode == aio::config::Mode::Server { SERVER_BUDGET_MB } else { BUDGET_MB };
-    cfg.build.budget_mb.unwrap_or(if os == "windows" { default * 3 / 2 } else { default } as f64)
+/// The usual size of `cfg`'s mode on `os`: half again on Windows, whose
+/// build of the same code is about a third bigger (the service template:
+/// 7.1 MB against 5.3 on Linux).
+pub fn usual_mb(cfg: &aio::config::Config, os: &str) -> u64 {
+    let mb = if cfg.app.mode == aio::config::Mode::Server { SERVER_USUAL_MB } else { USUAL_MB };
+    if os == "windows" { mb * 3 / 2 } else { mb }
 }
 
-/// Why a binary of `bytes` is refused, if it is over `budget_mb`.
-pub fn over_budget(bytes: u64, budget_mb: f64) -> Option<String> {
-    (bytes as f64 > budget_mb * 1e6).then(|| format!("{:.1} MB is over the {budget_mb} MB budget", bytes as f64 / 1e6))
+/// What a file of `bytes` is told (pure): `Err`, over the app's own `budget`
+/// (MB), else `Ok` with a word on one past the `usual` size, if it is.
+pub fn weigh(bytes: u64, budget: Option<f64>, usual: u64) -> Result<Option<String>, String> {
+    let mb = bytes as f64 / 1e6;
+    match budget {
+        Some(b) if mb > b => Err(format!("{mb:.1} MB is over its {b} MB budget")),
+        None if mb > usual as f64 => Ok(Some(format!("{mb:.1} MB, bigger than most (under {usual} MB)"))),
+        _ => Ok(None),
+    }
 }
 
 /// `<id>-<version>-<os>-<arch>` for platform `p`.
@@ -943,14 +950,17 @@ pub fn sizes(
 /// built as `ax build` builds it (a plain `cargo build --release` lacks
 /// aio's link flags: some % bigger), and which crates take the space.
 pub fn sizes_of(name: &str) -> Result<String, String> {
-    // Over its budget, that fails saying so, with the crates.
+    // Over the app's own budget, that fails saying so, with the crates.
     let b = compile(name, None, None, &Default::default())?;
     let bytes = std::fs::metadata(&b.binary).map_err(|e| format!("{}: {e}", b.binary.display()))?.len();
     let meta = crate::dev::metadata()?;
     let pkg = crate::dev::locate(&meta, name)?;
-    let budget = budget_of(&b.cfg, b.platform.os);
+    let of = match b.cfg.build.budget_mb {
+        Some(mb) => format!("of its {mb} MB budget"),
+        None => format!("(most are under {}; [build] budget_mb sets a limit)", usual_mb(&b.cfg, b.platform.os)),
+    };
     Ok(format!(
-        "{name}: {:.2} MB of its {budget} MB budget\n{}",
+        "{name}: {:.2} MB {of}\n{}",
         bytes as f64 / 1e6,
         sizes(&meta, &pkg.name, name, None, &shell_features(&meta, &pkg.name, &b.cfg, true))?
     ))
@@ -1085,7 +1095,14 @@ fn compile(
             app.name, app.version
         ));
     }
-    if let Some(why) = over_budget(bytes, budget_of(&cfg, p.os)) {
+    let weighed = weigh(bytes, cfg.build.budget_mb, usual_mb(&cfg, p.os));
+    if let Ok(Some(big)) = &weighed {
+        eprintln!(
+            "ax build: {}: {big}: `ax build {name} --sizes` says what takes the space, [build] budget_mb sets a limit",
+            app.name
+        );
+    }
+    if let Err(why) = weighed {
         // The budget is the shipped build's: a faster, bigger one (thin LTO, --quick) is only told.
         if !crate::freeze::as_written() {
             eprintln!(
@@ -2078,21 +2095,21 @@ mod tests {
 
     #[test]
     fn an_app_over_its_size_budget_is_not_packed() {
-        assert_eq!(over_budget(10_000_000, BUDGET_MB as f64), None);
-        assert_eq!(over_budget(12_340_000, BUDGET_MB as f64).as_deref(), Some("12.3 MB is over the 10 MB budget"));
-        assert_eq!(over_budget(12_340_000, 25.0), None, "a declared budget");
-        assert_eq!(over_budget(25_000_001, 25.0).as_deref(), Some("25.0 MB is over the 25 MB budget"));
-        assert_eq!(over_budget(14_600_000, 14.5).as_deref(), Some("14.6 MB is over the 14.5 MB budget"));
+        assert_eq!(weigh(12_340_000, Some(25.0), 10), Ok(None), "its own budget, not the usual size");
+        assert_eq!(weigh(25_000_001, Some(25.0), 10), Err("25.0 MB is over its 25 MB budget".into()));
+        assert_eq!(weigh(14_600_000, Some(14.5), 10), Err("14.6 MB is over its 14.5 MB budget".into()));
+        assert_eq!(weigh(9_100_000, Some(9.0), 10), Err("9.1 MB is over its 9 MB budget".into()), "below the usual");
+        assert_eq!(weigh(10_000_000, None, 10), Ok(None));
+        assert_eq!(weigh(300_000_000, None, 10), Ok(Some("300.0 MB, bigger than most (under 10 MB)".into())), "told");
         let toml =
             |t: &str| aio::config::Config::parse(&format!("[app]\nid = \"relay\"\nname = \"Relay\"\n{t}")).unwrap();
-        assert_eq!(budget_of(&toml(""), "linux"), BUDGET_MB as f64);
+        assert_eq!(usual_mb(&toml(""), "linux"), USUAL_MB);
         let server = "mode = \"server\"\n[server]\nlisten = \"127.0.0.1:8080\"\n";
-        assert_eq!(budget_of(&toml(server), "macos"), SERVER_BUDGET_MB as f64, "a server: 8 MB");
-        assert_eq!(budget_of(&toml(server), "windows"), 12.0, "half again on Windows");
-        assert_eq!(budget_of(&toml(""), "windows"), 15.0);
-        let own = toml(&format!("{server}[build]\nbudget_mb = 9\n"));
-        assert_eq!((budget_of(&own, "linux"), budget_of(&own, "windows")), (9.0, 9.0), "unless it says");
-        assert_eq!(budget_of(&toml("[build]\nbudget_mb = \"14.5MB\"\n"), "linux"), 14.5);
+        assert_eq!(usual_mb(&toml(server), "macos"), SERVER_USUAL_MB, "a server: 8 MB");
+        assert_eq!(usual_mb(&toml(server), "windows"), 12, "half again on Windows");
+        assert_eq!(usual_mb(&toml(""), "windows"), 15);
+        let own = toml("[build]\nbudget_mb = \"14.5MB\"\n[build.android]\nbudget_mb = 25\n");
+        assert_eq!((own.build.budget_mb, own.build.android.budget_mb), (Some(14.5), Some(25.0)));
     }
 
     #[cfg(target_os = "linux")]

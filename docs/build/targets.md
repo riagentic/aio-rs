@@ -137,7 +137,7 @@ strict = false
 |---|---|---|
 | `targets` | `["desktop"]` (`["cli"]` for a server or CLI) | kinds, or `{ name, kind, bin }`: a label, its kind (else the name), the workspace binary it builds (else the app) |
 | `platforms` | this machine | each desktop and `cli` target for each of `linux`, `linux-arm64`, `windows`, `windows-arm64`, `macos`, `macos-arm64`, `host` |
-| `budget_mb` | 10 (a server: 8; each half again on Windows) | the release binary's size budget; a build above it fails and names the crates that take the space |
+| `budget_mb` | none | the release binary's size budget; a build above it fails and names the crates that take the space (unset: one bigger than most is only told) |
 | `smoke` | false | every build then starts each bundle it can (as `--smoke`) |
 | `runtime` | `shared` | `shared`: one Electron per machine, fetched at the first start; `bundled`: inside the package, for offline machines |
 | `chromium_extras` | `keep` | a bundled runtime's software Vulkan and DirectX shader compilers; `strip` drops them (smaller, draws worse where no GPU driver works) |
@@ -277,8 +277,10 @@ ax build notes --platforms macos-arm64,macos
 `ax build notes --sizes` builds the release binary with ax's link flags
 and shows it against its budget, and which crates take its space; it
 packs nothing. A plain `cargo build --release` lacks those flags and is
-a few percent bigger: don't size with it. A build over budget is never
-packed. Raise `budget_mb` for an app with heavy dependencies, on purpose.
+a few percent bigger: don't size with it. `budget_mb` is a limit you set,
+so a new dependency's weight is noticed: a build over it is never packed.
+With none, a binary over 10 MB (a server: 8; each half again on Windows)
+is said, and packed. `[build.android] budget_mb` is each per-CPU APK's.
 
 ### Start what you built: `--smoke`
 
@@ -542,7 +544,7 @@ reserved `https://app.invalid`.
   names what is missing.
 - `ax build notes --android`: `dist/<id>-<version>-android-arm64-v8a.apk`,
   `…-armeabi-v7a.apk` (32-bit ARM, as aio ships it) and `…-x86_64.apk`,
-  each zipaligned, signed and within the 10 MB budget; with
+  each zipaligned, signed and within `[build.android] budget_mb` if set; with
   `universal = true` also `…-android-universal.apk` (every CPU in one file,
   to share; `ax install` takes it when there is none for the phone's CPU);
   with `--aab` (or `aab = true`) also `dist/<id>-<version>-android.aab`

@@ -1,6 +1,6 @@
 //! `ax build <app> --android`: the app's library for each CPU type (the
 //! NDK), in a small Gradle project around the system WebView, signed with the
-//! app's own key: `dist/<id>-<version>-android-<abi>.apk`, each within budget.
+//! app's own key: `dist/<id>-<version>-android-<abi>.apk`, each within its budget.
 //!
 //! The library is the app's `lib` target (it calls `aio_shell::android_app!`)
 //! built as a `cdylib`. It is signed with the release keystore the app names
@@ -9,7 +9,7 @@
 //! it: Android only updates an app signed by the same key). With
 //! `[build.android] aab` or `--aab`, also `dist/<id>-<version>-android.aab`
 //! for Play, checked as Play checks it.
-use crate::build::{App, BUDGET_MB, over_budget};
+use crate::build::{App, USUAL_MB, weigh};
 use aio::config::{AndroidBuild, ColorScheme, Splash};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -1207,8 +1207,11 @@ pub fn build(
             _ = std::fs::remove_file(apk.with_extension("apk.idsig"));
             let bytes = std::fs::metadata(&apk).map_err(|e| e.to_string())?.len();
             // The budget is each CPU's; the universal APK is all of them.
-            if let Some(why) = over_budget(bytes, BUDGET_MB as f64).filter(|_| split != "universal") {
-                return Err(format!("{}: {why}", apk.display()));
+            if split != "universal" {
+                let big = weigh(bytes, cfg.budget_mb, USUAL_MB).map_err(|why| format!("{}: {why}", apk.display()))?;
+                if let Some(big) = big {
+                    eprintln!("ax build: {}: {big}; [build.android] budget_mb sets a limit", apk.display());
+                }
             }
             apks.push(apk);
         }

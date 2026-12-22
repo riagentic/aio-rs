@@ -7,6 +7,13 @@ version may break things.
 
 ## [Unreleased]
 
+### Changed
+
+- The size budget is the app's own limit: a build fails over `[build]
+  budget_mb` only when the app sets it. With none, a binary over 10 MB (a
+  server: 8; half again on Windows) is said and packed; it failed before.
+  APKs, held to a fixed 10 MB until now, take `[build.android] budget_mb`.
+
 ### Fixed
 
 - The one-click Windows `.exe` no longer holds the build machine's home

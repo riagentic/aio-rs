@@ -161,8 +161,9 @@ text = "{title}"
   (`--platforms` for one run). A macOS `.zip` is made anywhere (zig
   links it away from a Mac); a `.dmg` on a Mac: `[build.macos] host` (or
   `AIO_MACOS_SSH`) names one over ssh.
-- `budget_mb`: the desktop binary's size budget (default 10, a server 8; half again on Windows); a build
-  above it fails and names the crates that take the space. Size with
+- `budget_mb`: the desktop binary's size budget, a limit you set; a build
+  above it fails and names the crates that take the space. Unset, a binary
+  bigger than most is only told. Size with
   `--sizes`, not a plain `cargo build --release` (it lacks ax's link
   flags and is bigger).
 - `smoke` (`--smoke`): each Linux bundle, `.deb` and AppImage is started
@@ -271,8 +272,9 @@ texts for a window app).
 - The release binary says the version the build gave it: a launcher that
   passes `env!("CARGO_PKG_VERSION")` instead of `aio::app_version!()` to
   `aio_shell::start` is refused (its updates would never match).
-- It is within its budget (`budget_mb`; 10 MB, a server 8 MB, each half again on Windows), else it
-  isn't packed and the crates that take the space are listed.
+- It is within its budget, if it has one (`budget_mb`), else it isn't
+  packed and the crates that take the space are listed. With none set, one
+  over 10 MB (a server: 8; each half again on Windows) is said, and packed.
   The budget is the shipped build's (`ax release`, `--ship`, `--sizes`): a plain `ax build` or
   `ax install` of a fat-LTO profile (thin LTO, ~14% bigger) and `--quick` only say when they are over.
 - It holds no path of the build machine's home (a shipped binary never
