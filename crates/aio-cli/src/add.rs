@@ -111,7 +111,11 @@ fn with_member(manifest: &str, dir: &str, dep: &str) -> Result<String, String> {
     let (members, aio) = spots(&lines)?;
     lines[aio].push_str(&format!("\n{dep}"));
     let m = &mut lines[members];
-    m.insert_str(m.len() - 1, &format!(", \"{dir}\""));
+    let (head, rest) = m.split_once('[').unwrap_or((m, ""));
+    // An empty list, or one that ends in a comma, takes no other.
+    let had = rest.trim_end().trim_end_matches(']').trim().trim_end_matches(',').trim_end();
+    let sep = if had.is_empty() { "" } else { ", " };
+    *m = format!("{head}[{had}{sep}\"{dir}\"]");
     Ok(lines.join("\n") + "\n")
 }
 
@@ -205,12 +209,29 @@ pub fn with_mod(lib: &str, snake: &str, native: bool) -> Option<String> {
         (Some(i), _) => i,
         (None, Some(i)) => i + 1,
         // After the crate's docs and inner attributes (`#![…]` must come first).
-        (None, None) => lines.iter().take_while(|l| l.starts_with("//!") || l.starts_with("#![")).count(),
+        (None, None) => header(&lines),
     };
     let cfg = if native { "#[cfg(not(target_arch = \"wasm32\"))]\n" } else { "" };
     let mut out: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
     out.insert(at, format!("{cfg}pub mod {snake};"));
     Some(out.join("\n") + "\n")
+}
+
+/// How many of `lines` the crate's docs and inner attributes take (pure):
+/// up to the last of them, with the blank lines and comments between; an
+/// attribute may span lines.
+fn header(lines: &[&str]) -> usize {
+    let (mut end, mut open) = (0, false);
+    for (i, l) in lines.iter().map(|l| l.trim()).enumerate() {
+        if open || l.starts_with("#![") {
+            (end, open) = (i + 1, !l.split("//").next().unwrap_or_default().trim_end().ends_with(']'));
+        } else if l.starts_with("//!") {
+            end = i + 1;
+        } else if !(l.is_empty() || l.starts_with("//")) {
+            break;
+        }
+    }
+    end
 }
 
 /// The text inside the parentheses that open at `at` (`at` is the `(`).
@@ -939,6 +960,24 @@ mod tests {
             "//! A.\npub mod a;\nmod b;\n#[cfg(not(target_arch = \"wasm32\"))]\npub mod c;\n\nfn x() {}\n#[cfg(test)]\nmod tests {\n}\n"
         );
         assert_eq!(with_mod(lib, "a", false), None);
+        // The crate's docs and inner attributes stay first, however they are spaced.
+        for top in
+            ["//! Docs.\n\n#![forbid(unsafe_code)]\n", "// SPDX: MIT\n//! Docs.\n", "#![allow(\n    dead_code,\n)]\n"]
+        {
+            assert_eq!(
+                with_mod(&format!("{top}\nuse x;\n"), "t", false).unwrap(),
+                format!("{top}pub mod t;\n\nuse x;\n")
+            );
+        }
+        assert_eq!(with_mod("// Notes.\nuse x;\n", "t", false).unwrap(), "pub mod t;\n// Notes.\nuse x;\n");
+        for (had, now) in [
+            ("[\".\", \"app\"]", "[\".\", \"app\", \"pages/x\"]"),
+            ("[\".\", \"app\",]", "[\".\", \"app\", \"pages/x\"]"),
+            ("[]", "[\"pages/x\"]"),
+        ] {
+            let m = |l: &str| format!("[workspace]\nmembers = {l}\n[dependencies]\naio = \"1\"\n");
+            assert_eq!(with_member(&m(had), "pages/x", "x = \"1\"").unwrap(), m(now) + "x = \"1\"\n");
+        }
         assert_eq!(with_mod("pub(crate) mod a {\n}\n", "a", false), None);
         // In rustfmt's order (cargo fmt --check, ax check, passes), its attributes going with it.
         let lib = "//! A.\npub mod tasks;\n";
