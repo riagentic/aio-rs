@@ -81,6 +81,8 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
+        // [build.android] secure_screen: before anything is drawn.
+        if ({{SECURE_SCREEN}}) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         if (android.os.Build.VERSION.SDK_INT >= 33) Api33.back(this);
         String page;
         try {

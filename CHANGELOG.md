@@ -7,6 +7,12 @@ version may break things.
 
 ## [Unreleased]
 
+### Added
+
+- `[build.android] secure_screen`: Android keeps the app's screen out of
+  screenshots, recordings, casts and the Recents picture, without an own
+  `MainActivity.java`; one that lacks it is refused.
+
 ### Changed
 
 - The size budget is the app's own limit: a build fails over `[build]

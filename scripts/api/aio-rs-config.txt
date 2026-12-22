@@ -44,6 +44,7 @@ aio_config::config::AndroidBuild.microphone: bool
 aio_config::config::AndroidBuild.permissions: Vec<String>
 aio_config::config::AndroidBuild.queries: Vec<String>
 aio_config::config::AndroidBuild.schemes: Vec<String>
+aio_config::config::AndroidBuild.secure_screen: bool
 aio_config::config::AndroidBuild.strict: bool
 aio_config::config::AndroidBuild.universal: bool
 aio_config::config::App.dir: Dir

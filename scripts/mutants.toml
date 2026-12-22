@@ -212,6 +212,16 @@ put = "Err((why, _)) => Err(why),"
 test = "aio-rs-core lib store::tests::an_unreadable_file_is_no_damage_and_a_good_copy_not_made_stops_no_boot"
 
 [[break]]
+id = "secure-screen"
+what = "[build.android] secure_screen with an own activity that shows the screen is refused"
+in = "source"
+file = "crates/aio-cli/src/android.rs"
+find = "(cfg.secure_screen && !["
+put = "(false && cfg.secure_screen && !["
+test = "aio-rs-cli bin:ax android::tests::a_secure_screen_is_set_before_anything_is_drawn_or_refused"
+fast = true
+
+[[break]]
 id = "home-path-shipped"
 what = "a release binary that still holds the build machine's home is refused"
 in = "source"

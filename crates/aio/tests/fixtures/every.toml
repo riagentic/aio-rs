@@ -80,6 +80,7 @@ application_id = "org.example.lit"
 schemes = ["lit"]
 camera = true
 biometric = true
+secure_screen = true
 budget_mb = 25
 color_scheme = "light"
 universal = true

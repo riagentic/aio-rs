@@ -756,7 +756,8 @@ path, Back through the system's dispatcher, the renderer-loss recovery,
 the splash), each loss named. A
 `{{TOKEN}}` no placeholder fills is named too (a typo, or another aio's
 key). With `[build.android] strict = true` a drift or a loss fails the
-build instead.
+build instead. Replace that file last: what apps wanted it for most, a
+screen no screenshot shows, is `[build.android] secure_screen = true`.
 
 ## Web
 

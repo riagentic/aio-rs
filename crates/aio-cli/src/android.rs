@@ -456,6 +456,7 @@ pub fn project(
         ("{{CLEARTEXT}}", if page { "true" } else { "false" }),
         ("{{SPLITS}}", if page { "false" } else { "true" }),
         ("{{UNIVERSAL}}", if cfg.universal { "true" } else { "false" }),
+        ("{{SECURE_SCREEN}}", if cfg.secure_screen { "true" } else { "false" }),
     ];
     let fill = |text: &str| {
         let text = text
@@ -978,6 +979,19 @@ pub fn activity_losses(own: &str, splash: bool) -> Vec<String> {
     out
 }
 
+/// `[build.android] secure_screen` with an own `MainActivity.java` that
+/// doesn't secure its window: refused, or the APK would show what the app
+/// says it hides (pure).
+pub fn unsecured(cfg: &AndroidBuild, own: &str) -> Option<String> {
+    (cfg.secure_screen && !["{{SECURE_SCREEN}}", "FLAG_SECURE"].iter().any(|s| own.contains(s))).then(|| {
+        format!(
+            "[build.android] secure_screen: android/{} replaces the template's and never sets FLAG_SECURE, so \
+             screenshots would show the app: delete it to use the template, or re-base it on the template's",
+            TEMPLATE[6].0
+        )
+    })
+}
+
 /// Files by their path in the project.
 type Files = Vec<(String, Vec<u8>)>;
 
@@ -1070,7 +1084,11 @@ pub fn build(
     }
     let mut warnings = check_drift(app_dir, &overlay);
     if let Some((_, own)) = overlay.iter().find(|(p, _)| p == TEMPLATE[6].0) {
-        warnings.extend(activity_losses(&String::from_utf8_lossy(own), !splash.is_empty()));
+        let own = String::from_utf8_lossy(own);
+        if let Some(why) = unsecured(cfg, &own) {
+            return Err(why);
+        }
+        warnings.extend(activity_losses(&own, !splash.is_empty()));
     }
     if cfg.strict && !warnings.is_empty() {
         return Err(format!("[build.android] strict: {}", warnings.join("\n  ")));
@@ -2069,6 +2087,27 @@ mod tests {
         assert!(lost[0].contains("Android 10") && lost[1].contains("Back") && lost[2].contains("renderer"));
         assert!(lost[3].contains("splash") && lost[4].contains("intent::start") && lost[5].contains("notification"));
         assert!(activity_losses("", false)[0].contains("insets frame"));
+    }
+
+    #[test]
+    fn a_secure_screen_is_set_before_anything_is_drawn_or_refused() {
+        let app =
+            App { id: "notes".into(), name: "Notes".into(), version: "1.2.3".into(), icon: None, schemes: vec![] };
+        let on = AndroidBuild { secure_screen: true, ..Default::default() };
+        let java = |cfg: &AndroidBuild| {
+            let files = project(&app, None, cfg, &[], b"png", &[], &[], Apk::App).unwrap();
+            let (_, b) = files.into_iter().find(|(f, _)| f == TEMPLATE[6].0).unwrap();
+            String::from_utf8(b).unwrap()
+        };
+        let (secured, plain) = (java(&on), java(&AndroidBuild::default()));
+        let at = secured.find("if (true) getWindow().addFlags").expect("the window secured");
+        assert!(at < secured.find("setContentView").unwrap());
+        assert!(plain.contains("if (false) getWindow().addFlags"));
+        // An own activity: one that secures its window, or none is built.
+        assert!(unsecured(&on, "class MainActivity {}").unwrap().contains("screenshots"));
+        assert_eq!(unsecured(&on, TEMPLATE[6].1), None);
+        assert_eq!(unsecured(&on, "w.addFlags(LayoutParams.FLAG_SECURE);"), None);
+        assert_eq!(unsecured(&AndroidBuild::default(), "class MainActivity {}"), None);
     }
 
     #[test]

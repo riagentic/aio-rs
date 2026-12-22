@@ -1291,6 +1291,11 @@ pub struct AndroidBuild {
     /// face: the APK declares it (`USE_BIOMETRIC`). Off: refused.
     #[serde(default)]
     pub biometric: bool,
+    /// Android keeps the app's screen out of screenshots, recordings, casts
+    /// and the Recents picture (`FLAG_SECURE`): for what a wallet or a
+    /// password app shows.
+    #[serde(default)]
+    pub secure_screen: bool,
     /// Light or dark whatever the phone's setting; unset: the phone's.
     #[serde(default)]
     pub color_scheme: ColorScheme,

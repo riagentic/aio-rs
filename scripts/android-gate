@@ -22,6 +22,8 @@ green (CONTRIBUTING.md, "Make a release").
    release, pinned by its SHA-256, kept in the target dir) makes the
    emulator's split APKs from it, apksigner signs them with the app's key,
    and `adb install-multiple` puts them over 2. Its log says start 3.
+   It turns `[build.android] secure_screen` on: Android keeps its window out
+   of screenshots (dumpsys window).
    Then Back: the app's own handler (`aio::kit::use_back_button`) logs
    `[gate] back` and takes it, so the app stays (Android 16, targeting
    API 36, gives Back to an app through the dispatcher only).
@@ -234,6 +236,17 @@ class Gate:
         say(f"release {n} ({version[1] if version else '?'}): {said[0]}; [gate] start {n}")
         return version[1] if version else None
 
+    def secure(self):
+        """The app's window is kept out of screenshots."""
+        said = self.sh("shell", "dumpsys", "window", "windows")
+        window = re.search(rf"Window #\d+ Window\{{\S+ \S+ aio\.rt\.{APP}/aio\.rt\.MainActivity\}}:.*?(?=\n  Window #|\Z)", said, re.S)
+        if not window:
+            fail(f"no window of the app in dumpsys:\n{said[:2000]}")
+        flags = re.search(r"\bfl=(.*)", window[0])
+        if not flags or "SECURE" not in flags[1].split():
+            fail(f"[build.android] secure_screen: the window's flags are {flags and flags[1]}")
+        say("secure_screen: no screenshot takes the window")
+
     def bundle(self, n):
         out = self.run(self.exe, "build", APP, "--aab", cwd=self.app)
         aab = re.search(r"^(\S+\.aab) \(", out, re.M)
@@ -329,8 +342,11 @@ def main():
         v2 = g.release(2)
         if v1 and v2 and v1 == v2:
             fail(f"release 2 is the same version as 1 ({v1}): no upgrade was made")
+        toml = g.app / "aio.toml"
+        toml.write_text(toml.read_text() + "\n[build.android]\nsecure_screen = true\n")
         g.commit("three")
         g.bundle(3)
+        g.secure()
         g.back()
         log = g.sh("logcat", "-d")
         if "panicked" in log or "a view failed" in log:

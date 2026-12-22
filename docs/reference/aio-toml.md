@@ -655,6 +655,7 @@ aio.toml`, and its next build takes it.
 | `microphone` | bool | `false` | The page may ask for the microphone: the APK declares it (`RECORD_AUDIO`, and `MODIFY_AUDIO_SETTINGS`, which the WebView records with) and Android asks once. Off: refused. |
 | `budget_mb` | number or size | none | Each per-CPU APK's size budget in MB, as `[build] budget_mb` is the desktop binary's: the build fails above it. Unset: one over 10 MB is only told. |
 | `biometric` | bool | `false` | `aio::secrets::set_biometric` may ask for the user's fingerprint or face: the APK declares it (`USE_BIOMETRIC`). Off: refused ([keychain](../auth/keychain.md)). |
+| `secure_screen` | bool | `false` | Android keeps the app's screen out of screenshots, recordings, casts and the Recents picture (`FLAG_SECURE`), for what a wallet or a password app shows. A build whose own `android/` `MainActivity.java` doesn't set it is refused. |
 | `color_scheme` | `system`, `light`, `dark` | `"system"` | Light or dark whatever the phone's setting; `system`: the phone's. |
 | `permissions` | full names | `[]` | More permissions the APK declares (`"android.permission.POST_NOTIFICATIONS"`, `"android.permission.VIBRATE"`, another app's `"com.example.vault.ACCESS"`): a `<uses-permission>` each. A dangerous one is asked at run time: `aio_shell::intent::request_permissions`. |
 | `queries` | package names | `[]` | Other apps this one must see (Android 11's package visibility): a `<queries><package>` each, so `aio_shell::intent::start` finds the app an intent names. |
