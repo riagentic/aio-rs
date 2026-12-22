@@ -1386,21 +1386,23 @@ pub fn aio(targets: &[&str], dir: Option<&Path>, url: &str) -> Result<String, St
         crate::build::remap(&mut cargo, root);
         // Its own checkout's path stays out of it (`create::this_checkout`).
         cargo.env("AIORT_RELEASED", "1");
-        let o = cargo
-            .current_dir(root)
-            .stderr(std::process::Stdio::inherit())
-            .output()
-            .map_err(|e| format!("cargo: {e}"))?;
-        if !o.status.success() {
-            return Err(format!("ax for {triple} did not build (cargo said why, above)"));
-        }
-        let exe = String::from_utf8_lossy(&o.stdout)
-            .lines()
-            .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
-            .find(|m| m["target"]["name"] == "ax" && m["executable"].is_string())
-            .and_then(|m| m["executable"].as_str().map(PathBuf::from))
-            .ok_or(format!("cargo built no ax for {triple}"))?;
-        crate::build::no_home_paths(&std::fs::read(&exe).map_err(|e| e.to_string())?, &exe)?;
+        cargo.current_dir(root).stderr(std::process::Stdio::inherit());
+        let target = Path::new(meta["target_directory"].as_str().ok_or("cargo metadata: no target_directory")?);
+        let make = || {
+            let o = cargo.output().map_err(|e| format!("cargo: {e}"))?;
+            if !o.status.success() {
+                return Err(format!("ax for {triple} did not build (cargo said why, above)"));
+            }
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+                .find(|m| m["target"]["name"] == "ax" && m["executable"].is_string())
+                .and_then(|m| m["executable"].as_str().map(PathBuf::from))
+                .ok_or(format!("cargo built no ax for {triple}"))
+        };
+        let exe = crate::build::made_clean(&target.join(triple).join("release"), make, |exe| {
+            crate::build::no_home_paths(&std::fs::read(exe).map_err(|e| e.to_string())?, exe)
+        })?;
         let scratch = out.join(format!(".sign-{triple}"));
         aio::paths::private_dir(&scratch).map_err(|e| e.to_string())?;
         let signed = if triple.contains("-windows-") {

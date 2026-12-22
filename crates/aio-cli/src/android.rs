@@ -1103,19 +1103,16 @@ pub fn build(
                 cargo.args(["--features", &lib.features.join(",")]);
             }
             crate::credits::stamp(&mut cargo, &root, lib.target_dir, lib.pkg, target, lib.features)?;
-            run(
-                cargo
-                    // The app's version (`aio::app_version!()`), the APK's as on desktop.
-                    .env("AIORT_APP_VERSION", &app.version)
-                    .arg("--")
-                    .args(LINK)
-                    .env(format!("CC_{env}"), &clang)
-                    .env(format!("AR_{env}"), bin.join(exe("llvm-ar", os)))
-                    .env(format!("CARGO_TARGET_{}_LINKER", env.to_uppercase()), &clang),
-                &step,
-            )?;
+            cargo
+                // The app's version (`aio::app_version!()`), the APK's as on desktop.
+                .env("AIORT_APP_VERSION", &app.version)
+                .arg("--")
+                .args(LINK)
+                .env(format!("CC_{env}"), &clang)
+                .env(format!("AR_{env}"), bin.join(exe("llvm-ar", os)))
+                .env(format!("CARGO_TARGET_{}_LINKER", env.to_uppercase()), &clang);
             let so = lib.target_dir.join(target).join("release").join(format!("lib{}.so", lib.lib));
-            crate::build::no_home_paths(&std::fs::read(&so).map_err(|e| format!("{}: {e}", so.display()))?, &so)?;
+            crate::build::made_clean_bin(&so, || run(&mut cargo, &step))?;
             let to = proj.join("app/src/main/jniLibs").join(abi).join("libapp.so");
             std::fs::create_dir_all(to.parent().ok_or("bad path")?).map_err(|e| e.to_string())?;
             std::fs::copy(&so, &to).map_err(|e| format!("{}: {e}", so.display()))?;

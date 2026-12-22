@@ -594,6 +594,49 @@ pub fn no_home_paths(bin: &[u8], at: &Path) -> Result<(), String> {
     }
 }
 
+/// `make` (a release build told [`remap`]) and `check` ([`no_home_paths`] of
+/// what it made). Cargo never sees the remap, so it takes a library that a
+/// plain `cargo build --release` left in the release folder `dir` for its
+/// own, this machine's paths in it: refused by `check`, those libraries go
+/// ([`forget_homes`]) and it is made once more.
+pub fn made_clean<T>(
+    dir: &Path,
+    mut make: impl FnMut() -> Result<T, String>,
+    check: impl Fn(&T) -> Result<(), String>,
+) -> Result<T, String> {
+    let made = make()?;
+    let Err(why) = check(&made) else { return Ok(made) };
+    match forget_homes(dir)? {
+        0 => return Err(why),
+        n => eprintln!(
+            "ax build: {n} libraries built without ax (cargo build --release) hold this machine's paths: built again"
+        ),
+    }
+    let made = make()?;
+    check(&made).map(|()| made)
+}
+
+/// [`made_clean`] of the binary at `bin`, in its release folder.
+pub fn made_clean_bin(bin: &Path, make: impl FnMut() -> Result<(), String>) -> Result<(), String> {
+    let read = || std::fs::read(bin).map_err(|e| format!("{}: {e}", bin.display()));
+    made_clean(bin.parent().unwrap_or(bin), make, |()| no_home_paths(&read()?, bin))
+}
+
+/// The libraries in cargo's release folder `dir` that hold the build
+/// machine's home removed (cargo then builds them again), while no other
+/// build runs in it; how many.
+fn forget_homes(dir: &Path) -> Result<usize, String> {
+    let Some(_held) = crate::builds::idle(dir) else {
+        return Err(format!("{}: another build runs in it: build again once it is done", dir.display()));
+    };
+    let holds = |f: &PathBuf| std::fs::read(f).is_ok_and(|b| no_home_paths(&b, f).is_err());
+    let libs = crate::prebuilt::walk(dir).into_iter().filter(|f| f.extension().is_some_and(|x| x == "rlib"));
+    libs.filter(holds).try_fold(0, |n, f| match std::fs::remove_file(&f) {
+        Ok(()) => Ok(n + 1),
+        Err(e) => Err(format!("{}: {e}", f.display())),
+    })
+}
+
 /// Does a build of an app of `mode` shown as `ui` carry its web build as
 /// the page its server serves (pure)? A `ui = "browser"` app that serves.
 pub fn page_built_in(mode: aio::config::Mode, ui: aio::config::Shown) -> bool {
@@ -607,20 +650,25 @@ const STUB: &str = "aio-oneclick";
 /// Build [`STUB`] for Windows `cross` (None: this machine) beside the
 /// app's binary, wearing its `icon` (the object the app's link takes):
 /// aio-rs-config's, as the app's lock has it (aio-rs-shell turns its
-/// `oneclick` on), in the app's release profile.
-fn stub(cross: Option<&'static Platform>, icon: Option<&Path>) -> Result<(), String> {
+/// `oneclick` on), in the app's release profile, with no path of this
+/// machine in it either.
+fn stub(meta: &serde_json::Value, cross: Option<&'static Platform>, icon: Option<&Path>) -> Result<(), String> {
+    let root = Path::new(meta["workspace_root"].as_str().ok_or("cargo metadata: no workspace_root")?);
+    let target = Path::new(meta["target_directory"].as_str().ok_or("cargo metadata: no target_directory")?);
     let mut cargo = cargo_for(
         "the one-click download's front",
         &["rustc", "--release", "-p", "aio-rs-config", "--bin", STUB],
         cross,
     )?;
+    remap(&mut cargo, root);
     if let Some(obj) = icon {
         cargo.arg("--").arg(format!("-Clink-arg={}", obj.display()));
     }
-    match cargo.status().map_err(|e| e.to_string())?.success() {
+    let bin = crate::bundle::binary(target, cross.map(|p| p.triple), STUB, "windows");
+    made_clean_bin(&bin, || match cargo.status().map_err(|e| e.to_string())?.success() {
         true => Ok(()),
         false => Err(format!("the build of {STUB} failed")),
-    }
+    })
 }
 
 /// The release binary `name` of package `pkg`, built for `cross` (None:
@@ -677,13 +725,12 @@ pub fn release_binary(
             None => cargo.env_remove(k),
         };
     }
-    let ok = cargo.status().map_err(|e| e.to_string())?;
-    if !ok.success() {
-        return Err("the release build failed".into());
-    }
     let os = cross.map_or(std::env::consts::OS, |p| p.os);
     let bin = crate::bundle::binary(target, cross.map(|p| p.triple), name, os);
-    no_home_paths(&std::fs::read(&bin).map_err(|e| format!("{}: {e}", bin.display()))?, &bin)?;
+    made_clean_bin(&bin, || match cargo.status().map_err(|e| e.to_string())?.success() {
+        true => Ok(()),
+        false => Err("the release build failed".into()),
+    })?;
     Ok(bin)
 }
 
@@ -1026,7 +1073,7 @@ fn compile(
         web.as_deref(),
     )?;
     if windows && cfg.build.runtime == aio::config::RuntimeFrom::Shared {
-        stub(cross, exe_icon.as_deref())?;
+        stub(&meta, cross, exe_icon.as_deref())?;
     }
     let bytes = std::fs::metadata(&binary).map_err(|e| format!("{}: {e}", binary.display()))?.len();
     if cfg.app.version.is_some()
@@ -1980,6 +2027,45 @@ mod tests {
         let bin = [b"\x00panicked at ".as_slice(), home.as_bytes(), b"/.cargo/registry/src/x.rs\x00"].concat();
         assert!(no_home_paths(&bin, Path::new("app")).unwrap_err().contains("1×"));
         assert_eq!(no_home_paths(b"\x00/cargo/registry/src/x.rs ~/src/a.rs\x00", Path::new("app")), Ok(()));
+    }
+
+    #[test]
+    fn a_library_built_without_ax_is_built_again_not_shipped() {
+        let d = tempfile::tempdir().unwrap();
+        let home = std::env::home_dir().unwrap().display().to_string();
+        std::fs::write(d.path().join(".cargo-lock"), "").unwrap();
+        let unit = |n: &str| d.path().join(format!("build/{n}/1a/out/lib{n}-1a.rlib"));
+        for (n, text) in [("ours", "/cargo/x.rs"), ("plain", &*format!("{home}/.cargo/x.rs"))] {
+            std::fs::create_dir_all(unit(n).parent().unwrap()).unwrap();
+            std::fs::write(unit(n), text).unwrap();
+        }
+        // The "build": links what is there, making a library that is not.
+        let bin = d.path().join("app");
+        let mut runs = 0;
+        let mut link = || {
+            runs += 1;
+            if !unit("plain").exists() {
+                std::fs::write(unit("plain"), "/cargo/x.rs").unwrap();
+            }
+            let text = ["ours", "plain"].map(|n| std::fs::read_to_string(unit(n)).unwrap()).concat();
+            std::fs::write(&bin, text).map_err(|e| e.to_string())
+        };
+        // Never under another build's feet.
+        let other = std::fs::File::open(d.path().join(".cargo-lock")).unwrap();
+        other.lock().unwrap();
+        assert!(made_clean_bin(&bin, &mut link).unwrap_err().contains("another build runs"));
+        assert!(unit("plain").exists());
+        drop(other);
+        assert_eq!(made_clean_bin(&bin, &mut link), Ok(()));
+        assert_eq!(made_clean_bin(&bin, &mut link), Ok(()));
+        assert_eq!(runs, 4, "once held off, twice to clean it, once when clean");
+        // The app's own path, no library's: refused, not built for ever.
+        let mut runs = 0;
+        let own = made_clean_bin(&bin, || {
+            runs += 1;
+            std::fs::write(&bin, &home).map_err(|e| e.to_string())
+        });
+        assert!(own.unwrap_err().contains("home path") && runs == 1);
     }
 
     #[test]

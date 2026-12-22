@@ -718,16 +718,17 @@ impl Site {
         crate::css::before(&self.pkg, "build")?;
         let lib = (self.lib_pkg.as_str(), self.lib.as_str(), self.aio.as_str());
         swapped_in(out, |next| {
-            let base = bind(&self.root, &self.target, lib, &self.app, next, dev, true, hot)?;
-            let said = pack(&self.app, &self.cfg, &app_dir(&self.pkg)?, next, "", dev)?;
-            // A release ships no machine's paths, as the desktop's binary (a
-            // `[target] rustflags` in a cargo config drops the remap).
-            for f in std::fs::read_dir(next).map_err(|e| e.to_string())?.flatten().map(|e| e.path()) {
-                if !dev && f.extension().is_some_and(|x| x == "wasm") {
-                    crate::build::no_home_paths(&std::fs::read(&f).map_err(|e| e.to_string())?, &f)?;
-                }
-            }
-            Ok((said, base))
+            let make = || {
+                let base = bind(&self.root, &self.target, lib, &self.app, next, dev, true, hot)?;
+                Ok((pack(&self.app, &self.cfg, &app_dir(&self.pkg)?, next, "", dev)?, base))
+            };
+            // A release ships no machine's paths, as the desktop's binary.
+            crate::build::made_clean(&self.target.join("wasm32-unknown-unknown/release"), make, |_| {
+                let files = std::fs::read_dir(next).map_err(|e| e.to_string())?.flatten().map(|e| e.path());
+                files
+                    .filter(|f| !dev && f.extension().is_some_and(|x| x == "wasm"))
+                    .try_for_each(|f| crate::build::no_home_paths(&std::fs::read(&f).map_err(|e| e.to_string())?, &f))
+            })
         })
     }
 }

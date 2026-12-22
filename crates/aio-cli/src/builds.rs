@@ -192,6 +192,16 @@ pub fn show(store: &Path, plan: &[(Part, Option<String>)], now: SystemTime) -> S
     out.join("\n")
 }
 
+/// Cargo's locks in the profile folder `dir`, taken and held until dropped;
+/// `None`: a build runs in it.
+pub fn idle(dir: &Path) -> Option<Vec<std::fs::File>> {
+    let is_lock = |p: &Path| p.is_file() && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(".cargo"));
+    let locks = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|e| is_lock(e));
+    let held: Vec<std::fs::File> =
+        locks.filter_map(|l| std::fs::OpenOptions::new().read(true).write(true).open(l).ok()).collect();
+    held.iter().all(|f| f.try_lock().is_ok()).then_some(held)
+}
+
 /// Remove what the plan names, each only while no cargo builds in its
 /// profile (the folder at or above it with cargo's `.cargo-lock`): the
 /// profile's locks taken first and held while the part goes, then a
@@ -210,12 +220,10 @@ pub fn apply(plan: &[(Part, Option<String>)]) -> (Vec<&Part>, Vec<String>) {
         let guard = p.path.ancestors().find(|a| a.join(".cargo-lock").is_file()).unwrap_or(&p.path);
         let locks: Vec<PathBuf> =
             std::fs::read_dir(guard).into_iter().flatten().flatten().map(|e| e.path()).filter(|e| is_lock(e)).collect();
-        let held: Vec<std::fs::File> =
-            locks.iter().filter_map(|l| std::fs::OpenOptions::new().read(true).write(true).open(l).ok()).collect();
-        if held.iter().any(|f| f.try_lock().is_err()) {
+        let Some(held) = idle(guard) else {
             failed.push(format!("{}: a build is running in it", p.name));
             continue;
-        }
+        };
         let rest: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|e| !locks.contains(e)).collect();
         let own = locks.iter().filter(|l| l.parent() == Some(&p.path));
         let gone = rest.iter().chain(own).try_for_each(|e| remove(e));

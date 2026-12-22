@@ -210,3 +210,13 @@ file = "crates/core/src/store.rs"
 find = "Err((why, None | Some(DatabaseCorrupt | NotADatabase))) => Err(why),"
 put = "Err((why, _)) => Err(why),"
 test = "aio-rs-core lib store::tests::an_unreadable_file_is_no_damage_and_a_good_copy_not_made_stops_no_boot"
+
+[[break]]
+id = "home-path-shipped"
+what = "a release binary that still holds the build machine's home is refused"
+in = "source"
+file = "crates/aio-cli/src/build.rs"
+find = "0 => return Err(why),"
+put = "0 => return Ok(made),"
+test = "aio-rs-cli bin:ax build::tests::a_library_built_without_ax_is_built_again_not_shipped"
+fast = true

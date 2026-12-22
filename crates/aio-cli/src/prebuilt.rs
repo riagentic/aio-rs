@@ -945,7 +945,7 @@ fn file_mode(f: &Path) -> u32 {
     }
 }
 
-fn walk(p: &Path) -> Vec<PathBuf> {
+pub(crate) fn walk(p: &Path) -> Vec<PathBuf> {
     if p.is_file() {
         return vec![p.to_path_buf()];
     }
