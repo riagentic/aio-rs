@@ -15,6 +15,8 @@ version may break things.
 - `ax build` after a plain `cargo build --release` no longer refuses its
   own binary for the home paths in the libraries cargo kept: those are
   built again.
+- `<app> --quit` with none running ends at once, saying so, instead of
+  waiting on an error window (it still exits with a failure).
 
 ## [0.8.3] - 2026-12-22
 

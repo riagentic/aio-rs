@@ -155,7 +155,18 @@ pub fn quit(id: &str) -> io::Result<()> {
 /// instance, an aio home) to stop, the graceful way.
 #[doc(hidden)]
 pub fn quit_at(id: &str, data: &Path) -> io::Result<()> {
-    exchange(&hand_addr(id, data)?, QUIT.into())
+    exchange(&hand_addr(id, data)?, QUIT.into()).map_err(|e| match e.kind() {
+        io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => {
+            io::Error::new(e.kind(), format!("{id} is not running"))
+        }
+        _ => e,
+    })
+}
+
+/// Is this launch `<app> --quit`? Never after a bare `--`: a link's text is
+/// no flag (pure).
+fn quits(args: &[String]) -> bool {
+    args.iter().take_while(|a| *a != "--").any(|a| a == "--quit")
 }
 
 /// The app's door, open from [`start`] on (not once its window is up: a
@@ -311,16 +322,17 @@ fn starting(cfg: &aio::config::Config, version: &str, terminal: bool) -> io::Res
     _ = HIDDEN.set(ask.hidden);
     let supervised = std::env::var_os(crate::update::SUPERVISED).is_some_and(|v| v == "1");
     let shows = shown(ask.client.as_deref(), built(option_env!("AIORT_BUILT_UI"), cfg.app.ui), supervised)?;
-    // A window app says on screen what stopped it (`fatal`).
-    if shows.is_some() && cfg.app.mode != aio::config::Mode::Server {
+    // A window app says on screen what stopped it (`fatal`); a `--quit` is a
+    // script's, which would wait for good on a dialog nobody closes.
+    if shows.is_some() && cfg.app.mode != aio::config::Mode::Server && !quits(&args) {
         crate::fatal::arm(&cfg.app.name, crate::splash::colors(cfg.hue(), None), terminal);
     }
     let plan = aio::paths::plan_app(cfg, &ask)?;
     crate::fatal::logs(&plan.logs);
     // `<app> --quit`: the instance running on these dirs is asked to stop,
-    // the graceful way (Windows has no SIGTERM: scripts, the smoke test).
-    // Never after a bare `--`: a link's text is no flag.
-    if args.iter().take_while(|a| *a != "--").any(|a| a == "--quit") {
+    // the graceful way (Windows has no SIGTERM: scripts, the smoke test);
+    // with none running it fails, saying so.
+    if quits(&args) {
         return quit_at(id, &plan.data).map(|()| Start::Done);
     }
     // A server the service control manager started answers it in time.
@@ -529,6 +541,16 @@ fn built(stamp: Option<&str>, app: aio::config::Shown) -> aio::config::Shown {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_quit_with_no_app_running_says_so() {
+        let d = tempfile::tempdir().unwrap();
+        let e = quit_at("notes", d.path()).unwrap_err();
+        assert_eq!(e.to_string(), "notes is not running");
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(quits(&args(&["--quit"])) && quits(&args(&["--home=/h", "--quit"])));
+        assert!(!quits(&args(&["--", "--quit"])) && !quits(&args(&[])), "a link's text is no flag");
+    }
 
     #[test]
     fn a_launchs_client_picks_how_the_app_shows() {
