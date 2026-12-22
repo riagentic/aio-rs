@@ -144,6 +144,9 @@ let vetoSaid = false
 app.on('web-contents-created', (_e, wc) => wc.on('will-prevent-unload', (e) => {
   const act = G.unload(leaving, SHELL.confirmUnload)
   if (act === 'leave') return e.preventDefault()
+  // The page stays: a quit under way is called off (closing hides to the tray again).
+  const quit = quitting
+  quitting = false
   if (act === 'stay') {
     if (!vetoSaid) console.error('WARN  [aio-shell] the page vetoed leaving (a beforeunload handler): the window stays open and no dialog is shown. Window { confirm_unload: true } asks Leave / Stay. (Said once.)')
     vetoSaid = true
@@ -152,7 +155,10 @@ app.on('web-contents-created', (_e, wc) => wc.on('will-prevent-unload', (e) => {
   const owner = BrowserWindow.fromWebContents(wc.hostWebContents || wc)
   const o = { type: 'question', buttons: ['Leave', 'Stay'], defaultId: 0, cancelId: 1, title: 'Leave this page?', message: 'Changes you made may not be saved.' }
   try {
-    if ((owner ? dialog.showMessageBoxSync(owner, o) : dialog.showMessageBoxSync(o)) === 0) e.preventDefault()
+    if ((owner ? dialog.showMessageBoxSync(owner, o) : dialog.showMessageBoxSync(o)) === 0) {
+      quitting = quit
+      e.preventDefault()
+    }
   } catch (err) {
     console.error(`WARN  [aio-shell] the Leave / Stay dialog did not open (${err.message}): the page stays`)
   }
