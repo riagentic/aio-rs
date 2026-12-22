@@ -441,7 +441,11 @@ mod job {
         static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let refused = |e: String| crate::Rejected::new(format!("off_process `{key}`: {e}"));
         let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let answer = Answer(std::env::temp_dir().join(format!("aio-off-process-{}-{n}", std::process::id())));
+        let answer = Answer(std::env::temp_dir().join(format!(
+            "aio-off-process-{}-{n}-{}",
+            std::process::id(),
+            crate::uuid_v4().simple()
+        )));
         let job = Job { runner, f, answer: answer.0.clone() };
         let job = serde_json::to_string(&job).map_err(|e| refused(e.to_string()))?;
         let c = super::Cancel::default();
@@ -502,7 +506,13 @@ mod job {
             Err(e) => format!("err {e}").into_bytes(),
         };
         if let Ok(j) = &job {
-            _ = std::fs::write(&j.answer, said);
+            // Its name is random and the file new and this user's alone: the
+            // temp folder is everyone's.
+            let mut o = std::fs::OpenOptions::new();
+            o.write(true).create_new(true);
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
+            _ = o.open(&j.answer).and_then(|mut f| std::io::Write::write_all(&mut f, &said));
         }
         std::process::exit(if done.is_ok() { 0 } else { 1 })
     }

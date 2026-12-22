@@ -96,10 +96,17 @@ impl Drop for Sandbox {
                 // test never calls `aio::shutdown`).
                 #[cfg(all(feature = "compat", not(target_arch = "wasm32")))]
                 crate::compat::local::remove_record();
-                // Its app's lock is let go first (Windows removes no open file).
-                *lock(&TEST_APP) = None;
-                _ = std::fs::remove_dir_all(&*root);
+                let root = std::mem::take(root);
                 *s = None;
+                // Let go before the app's: `app_dirs_in` takes that one first.
+                drop(s);
+                // Its app's lock is let go first (Windows removes no open file).
+                let mut app = lock(&TEST_APP);
+                if app.as_ref().is_some_and(|(at, _)| *at == root) {
+                    *app = None;
+                }
+                drop(app);
+                _ = std::fs::remove_dir_all(&root);
             }
         }
     }

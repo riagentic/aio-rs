@@ -261,6 +261,9 @@ impl Command {
     }
 }
 
+/// How long a killed tree's output is still read once its grace is up.
+const OUTPUT_LEFT: Duration = Duration::from_millis(500);
+
 /// A running program. Dropped, its whole tree is killed.
 pub struct Child {
     #[cfg(windows)]
@@ -362,6 +365,22 @@ impl Child {
         }
         // A blocking wait, held while it runs: a paused (test) clock never
         // jumps past a program, which runs on the wall clock.
+        let s = self.exit().await?;
+        self.stdin = None;
+        // Each reader is let go only once read to the end: a wait cut short
+        // (a timeout's) leaves it for the next one (`kill`'s).
+        for slot in &mut self.readers {
+            if let Some(r) = slot.as_mut() {
+                _ = r.await;
+            }
+            *slot = None;
+        }
+        self.status = Some(s);
+        Ok(s)
+    }
+
+    /// Its exit, whatever still holds its output.
+    async fn exit(&mut self) -> io::Result<ExitStatus> {
         #[cfg(unix)]
         let s = loop {
             match &mut self.exit {
@@ -384,27 +403,29 @@ impl Child {
             let _held = tokio::task::spawn_blocking(move || _ = ended.recv());
             self.child.wait().await?
         };
-        self.stdin = None;
-        // Each reader is let go only once read to the end: a wait cut short
-        // (a timeout's) leaves it for the next one (`kill`'s).
-        for slot in &mut self.readers {
-            if let Some(r) = slot.as_mut() {
-                _ = r.await;
-            }
-            *slot = None;
-        }
-        self.status = Some(s);
         Ok(s)
     }
 
     /// Kill the whole tree: resumed if paused, asked to end (SIGTERM), then
-    /// killed hard once its grace is up; its exit.
+    /// killed hard once its grace is up; its exit. What left the tree (a
+    /// daemon, `setsid`) may hold its output open for good: read for
+    /// half a second past the grace, no longer.
     pub async fn kill(&mut self) -> io::Result<ExitStatus> {
         if let Some(s) = self.status {
             return Ok(s);
         }
         self.group.end();
-        self.wait().await
+        let s = self.exit().await?;
+        // The wall clock, off the runtime's (a test's runs virtual).
+        let (most, (_read, read)) = (self.group.grace + OUTPUT_LEFT, std::sync::mpsc::channel::<()>());
+        let mut clock = tokio::task::spawn_blocking(move || _ = read.recv_timeout(most));
+        let late = tokio::select! {
+            r = self.wait() => return r,
+            _ = &mut clock => s,
+        };
+        self.readers.iter_mut().filter_map(Option::take).for_each(|r| r.abort());
+        self.status = Some(late);
+        Ok(late)
     }
 }
 
@@ -1039,6 +1060,18 @@ mod apart {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A daemon that left the tree holds the output open: a timed run ends
+    /// all the same, with what was written.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_timed_run_ends_though_a_daemon_holds_its_output() {
+        let t = std::time::Instant::now();
+        let cmd = Command::new("sh").args(["-c", "echo partial; setsid sleep 12 & sleep 12"]);
+        let out = cmd.grace(Duration::from_millis(100)).run(Some(Duration::from_millis(500))).await.unwrap();
+        assert!(out.timed_out && out.stdout == "partial", "{out:?}");
+        assert!(t.elapsed() < Duration::from_secs(8), "{:?}", t.elapsed());
+    }
 
     /// A descriptor this process was given inheritable (cargo's stdout, in a
     /// test) is not in the detached child: checked by the child itself, as
