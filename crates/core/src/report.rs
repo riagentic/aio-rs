@@ -236,6 +236,20 @@ pub(crate) fn tell_n(kind: &str, message: &str, numbers: Vec<(&'static str, i64)
     notify_n(kind, kind, message, Severity::Warn, numbers);
 }
 
+/// A problem as the bus says it: the call it is in, its cell and that one's state.
+fn diagnostic(
+    kind: &str,
+    message: &str,
+    held: u64,
+    severity: Severity,
+    at: i64,
+    numbers: Vec<(&'static str, i64)>,
+) -> Diagnostic {
+    let ((cell, state), call) = (cell_and_state(), Some(crate::log::call_id()).filter(|c| *c > 0));
+    let (kind, message, tip) = (kind.into(), cut(message, 2000), Problem::of(kind).tip());
+    Diagnostic { at, kind, message, held, severity, tip, cell, call, numbers, state }
+}
+
 /// Say `message` as `kind`; the bus holds back a repeat of `quiet`.
 fn notify_n(kind: &str, quiet: &str, message: &str, severity: Severity, numbers: Vec<(&'static str, i64)>) {
     thread_local!(static IN_HOOK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
@@ -244,7 +258,13 @@ fn notify_n(kind: &str, quiet: &str, message: &str, severity: Severity, numbers:
         return;
     }
     let hook = HOOK.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    let heard = bus().publish(kind, quiet, message, severity, now_ms(), numbers);
+    let (at, through) = (now_ms(), bus().through(quiet, now_ms()));
+    // Off the bus's lock: a cell's state is read by the app's code.
+    let heard = through.map(|held| {
+        let d = diagnostic(kind, message, held, severity, at, numbers);
+        let subs = bus().publish(&d);
+        (d, subs)
+    });
     let guarded = |f: &dyn Fn()| std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).err();
     let mut panics: Vec<_> =
         hook.and_then(|h| guarded(&|| h(kind, message))).map(|p| ("on_problem hook", p)).into_iter().collect();
@@ -335,8 +355,8 @@ fn cell_and_state() -> (Option<String>, Option<Value>) {
         return (Some(id.into()), v);
     }
     let Some(cell) = crate::log::call_cell() else { return (None, None) };
-    let cells = CELLS.lock().unwrap_or_else(|e| e.into_inner());
-    let state = cells.iter().find(|(id, ..)| *id == cell).and_then(|(_, withheld, snap)| screened(*withheld, snap));
+    let of = cells().into_iter().find(|(id, ..)| *id == cell);
+    let state = of.and_then(|(_, withheld, snap)| screened(withheld, &*snap));
     (Some(cell.into()), state)
 }
 
@@ -367,18 +387,10 @@ impl Bus {
         }
     }
 
-    /// Let `kind` through at `at` (unless `quiet`, its kind or more, was
-    /// within [`QUIET_MS`])? Then as a diagnostic, with who hears it.
-    fn publish(
-        &mut self,
-        kind: &str,
-        quiet: &str,
-        message: &str,
-        severity: Severity,
-        at: i64,
-        numbers: Vec<(&'static str, i64)>,
-    ) -> Option<(Diagnostic, Vec<Sub>)> {
-        let held = match self.last.get_mut(quiet) {
+    /// Let a problem through at `at`, unless `quiet` (its kind or more) was
+    /// within [`QUIET_MS`]: how many were held since the last one.
+    fn through(&mut self, quiet: &str, at: i64) -> Option<u64> {
+        Some(match self.last.get_mut(quiet) {
             Some((t, n)) if at - *t < QUIET_MS => {
                 *n += 1;
                 return None;
@@ -395,16 +407,16 @@ impl Bus {
                 self.last.insert(quiet.into(), (at, 0));
                 0
             }
-        };
-        let tip = Problem::of(kind).tip();
-        let ((cell, state), call) = (cell_and_state(), Some(crate::log::call_id()).filter(|c| *c > 0));
-        let message = cut(message, 2000);
-        let d = Diagnostic { at, kind: kind.into(), message, held, severity, tip, cell, call, numbers, state };
+        })
+    }
+
+    /// `d` in the [`recent`] list, and who hears it.
+    fn publish(&mut self, d: &Diagnostic) -> Vec<Sub> {
         if self.recent.len() == RECENT {
             self.recent.pop_front();
         }
         self.recent.push_back(d.clone());
-        Some((d, self.subs.iter().map(|(_, s)| s.clone()).collect()))
+        self.subs.iter().map(|(_, s)| s.clone()).collect()
     }
 }
 
@@ -562,7 +574,7 @@ pub struct Context {
     pub call: u64,
 }
 
-type Snap = Box<dyn Fn() -> Option<Value> + Send + Sync>;
+type Snap = std::sync::Arc<dyn Fn() -> Option<Value> + Send + Sync>;
 /// Each cell: its id, whether its state is withheld (`#[redact]`), its state.
 static CELLS: Mutex<Vec<(&'static str, bool, Snap)>> = Mutex::new(Vec::new());
 static CALLS: Mutex<std::collections::VecDeque<Called>> = Mutex::new(std::collections::VecDeque::new());
@@ -600,7 +612,13 @@ impl Called {
 pub(crate) fn watch(id: &'static str, withheld: bool, snap: impl Fn() -> Option<Value> + Send + Sync + 'static) {
     let mut c = CELLS.lock().unwrap_or_else(|e| e.into_inner());
     c.retain(|(i, ..)| *i != id);
-    c.push((id, withheld, Box::new(snap)));
+    c.push((id, withheld, std::sync::Arc::new(snap)));
+}
+
+/// The app's cells, their list let go: reading a state runs the app's code
+/// (`save`, `visible`), whose panic is a problem of its own that asks for them.
+fn cells() -> Vec<(&'static str, bool, Snap)> {
+    CELLS.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// Whether `id` is a cell of this app's own (one [`watch`]ed).
@@ -644,9 +662,8 @@ pub fn timeline() -> Vec<Value> {
 /// The app's cells by the size of their saved state, biggest first: what a
 /// memory problem names.
 pub(crate) fn sizes() -> Vec<(&'static str, u64)> {
-    let cells = CELLS.lock().unwrap_or_else(|e| e.into_inner());
     let mut all: Vec<_> =
-        cells.iter().filter_map(|(id, _, snap)| Some((*id, snap()?.to_string().len() as u64))).collect();
+        cells().iter().filter_map(|(id, _, snap)| Some((*id, snap()?.to_string().len() as u64))).collect();
     all.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
     all
 }
@@ -657,12 +674,12 @@ impl Context {
         let mut x = Context { diagnostics: recent(), call: crate::log::call_id(), ..Default::default() };
         x.timeline = timeline();
         let mut room = STATE_BYTES;
-        for (id, withheld, snap) in CELLS.lock().unwrap_or_else(|e| e.into_inner()).iter() {
-            if *withheld {
+        for (id, withheld, snap) in cells() {
+            if withheld {
                 x.withheld.push(format!("{id}: it has #[redact] methods"));
                 continue;
             }
-            let v = std::panic::catch_unwind(std::panic::AssertUnwindSafe(snap)).ok().flatten();
+            let v = std::panic::catch_unwind(std::panic::AssertUnwindSafe(&*snap)).ok().flatten();
             match v.map(|v| (v.to_string().len(), v)) {
                 Some((n, v)) if n <= room => {
                     room -= n;
@@ -919,6 +936,23 @@ pub fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
 mod tests {
     use super::*;
 
+    /// A cell's `save` that panics while a report reads it: its own problem
+    /// asks for the cells too, and must not wait on this thread for good.
+    #[test]
+    fn a_cells_state_is_read_with_no_lock_held() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            watch("report_reentrant", false, || {
+                _ = own("report_reentrant");
+                drop(bus());
+                Some(json!(1))
+            });
+            tx.send(Context::now().state["report_reentrant"].clone())
+        });
+        assert_eq!(rx.recv_timeout(std::time::Duration::from_secs(20)), Ok(json!(1)));
+        CELLS.lock().unwrap_or_else(|e| e.into_inner()).retain(|(id, ..)| *id != "report_reentrant");
+    }
+
     #[test]
     fn credentials_never_reach_a_log_or_report() {
         assert_eq!(redact("GET /ws?token=abc123&x=1 ok"), "GET /ws?token=…&x=1 ok");
@@ -932,7 +966,7 @@ mod tests {
     #[test]
     fn the_bus_says_a_kind_once_per_window_and_counts_the_rest() {
         let mut b = Bus::new();
-        let kinds = |b: &mut Bus, k: &str, at| b.publish(k, k, "m", Severity::Warn, at, vec![]).map(|(d, _)| d.held);
+        let kinds = |b: &mut Bus, k: &str, at| b.through(k, at);
         assert_eq!(kinds(&mut b, "budget:method", 0), Some(0));
         assert_eq!(kinds(&mut b, "budget:method", 1000), None, "within the window: held");
         assert_eq!(kinds(&mut b, "budget:method", 4999), None);
@@ -940,27 +974,13 @@ mod tests {
         assert_eq!(kinds(&mut b, "budget:method", QUIET_MS), Some(2), "the next one says how many were held");
         assert_eq!(kinds(&mut b, "budget:method", 3 * QUIET_MS), Some(0), "a quiet kind carries no count");
         for i in 0..RECENT + 10 {
-            b.publish(
-                &format!("mine:{i}"),
-                &format!("mine:{i}"),
-                &"x".repeat(5000),
-                Severity::Warn,
-                100 * QUIET_MS,
-                vec![],
-            );
+            b.publish(&diagnostic(&format!("mine:{i}"), &"x".repeat(5000), 0, Severity::Warn, 0, vec![]));
         }
         assert_eq!(b.recent.len(), RECENT, "capped");
         assert_eq!((b.recent[0].kind.as_str(), b.recent[0].message.len()), ("mine:10", 2000));
         // Stale kinds go when there are many: the map is bounded too.
         for i in 0..2000 {
-            b.publish(
-                &format!("flood:{i}"),
-                &format!("flood:{i}"),
-                "m",
-                Severity::Warn,
-                200 * QUIET_MS + i * 10,
-                vec![],
-            );
+            b.through(&format!("flood:{i}"), 200 * QUIET_MS + i * 10);
         }
         assert!(b.last.len() <= 1024 + 1, "{}", b.last.len());
     }
