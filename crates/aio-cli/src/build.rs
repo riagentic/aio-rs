@@ -335,11 +335,16 @@ pub fn force(meta: &serde_json::Value) -> Result<String, String> {
 
 /// What builds keep between runs: `~/.cache/aio-rt`.
 pub fn cache_dir() -> PathBuf {
-    std::env::var_os("XDG_CACHE_HOME")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".cache"))
-        .join("aio-rt")
+    own_dir("XDG_CACHE_HOME", ".cache", &|k| std::env::var_os(k)).join("aio-rt")
+}
+
+/// The person's folder `xdg` names, else `name` in their home (pure):
+/// `HOME`, else `USERPROFILE` (Windows' own shells set no `HOME`). With
+/// neither, the temp folder: never one relative to the folder ax runs in,
+/// a repo a signing key could be committed to.
+pub(crate) fn own_dir(xdg: &str, name: &str, env: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> PathBuf {
+    let dir = |k: &str| env(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    dir(xdg).unwrap_or_else(|| dir("HOME").or_else(|| dir("USERPROFILE")).unwrap_or_else(std::env::temp_dir).join(name))
 }
 
 /// `[build] runtime = "bundled"`: Electron for `p`, trimmed and fused in
@@ -1605,6 +1610,19 @@ mod tests {
     use super::*;
 
     /// aio's server-app: a browser-shown app that serves carries its page.
+    /// A signing key never lands in the folder ax runs in (a repo).
+    #[test]
+    fn the_persons_folders_are_never_relative_to_where_ax_runs() {
+        let of = |set: &[(&str, &str)]| {
+            let env = |k: &str| set.iter().find(|(n, _)| *n == k).map(|(_, v)| v.into());
+            own_dir("XDG_CONFIG_HOME", ".config", &env)
+        };
+        assert_eq!(of(&[("XDG_CONFIG_HOME", "/x"), ("HOME", "/h")]), Path::new("/x"));
+        assert_eq!(of(&[("XDG_CONFIG_HOME", ""), ("HOME", "/h")]), Path::new("/h/.config"));
+        assert_eq!(of(&[("USERPROFILE", "/u")]), Path::new("/u/.config"), "Windows");
+        assert!(of(&[]).is_absolute());
+    }
+
     #[test]
     fn a_browser_app_that_serves_carries_its_web_build() {
         use aio::config::{Mode, Shown};

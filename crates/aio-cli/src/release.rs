@@ -32,11 +32,7 @@ use std::path::{Path, PathBuf};
 
 /// `~/.config/aio-rt/keys`.
 pub fn keys_dir() -> PathBuf {
-    let config = std::env::var_os("XDG_CONFIG_HOME")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"));
-    config.join("aio-rt/keys")
+    crate::build::own_dir("XDG_CONFIG_HOME", ".config", &|k| std::env::var_os(k)).join("aio-rt/keys")
 }
 
 /// The signing key in file `p`, as PKCS#8 bytes ([`key_bytes`]).

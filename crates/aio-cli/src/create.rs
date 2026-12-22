@@ -900,7 +900,7 @@ network = [{network}]            # hosts aio may reach besides this machine: "ap
     );
     let ignore = format!(
         "/target\n/.cargo/local.toml\n/.data\n/dist\n# ax shot's pictures, named {id}-<time>.png where it runs\n/{id}-*.png\n\n\
-         # Secrets and release keys: never committed\n.env\n*.key\n*.p12\n*.jks\n*.keystore\n"
+         # Secrets and release keys: never committed\n.env\n*.key\n*.p12\n*.jks\n*.keystore\n*.pass\n"
     );
     let attributes = "# LF line endings in every checkout, whatever git's core.autocrlf says:\n\
                       # a Windows clone holds the same bytes as a Linux one.\n* text=auto eol=lf\n";
