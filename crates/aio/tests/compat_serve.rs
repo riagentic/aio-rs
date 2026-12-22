@@ -116,7 +116,8 @@ fn aio_rs_app() {
         .resolve_peer(|app| Some(Caller { by: By::User(format!("app:{app}")), role: Some("app".into()) }))
         .on_link(move |l| {
             let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&links).unwrap();
-            writeln!(f, "{}", json!({ "online": l.online, "user": l.user })).unwrap();
+            // One write a line: two links that end at once never mix theirs.
+            f.write_all(format!("{}\n", json!({ "online": l.online, "user": l.user })).as_bytes()).unwrap();
         })
         .door_links(true)
         .peer_types(TYPES);
