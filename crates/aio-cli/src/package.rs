@@ -288,7 +288,8 @@ pub fn appimage(b: &Built) -> Result<PathBuf, String> {
     _ = std::fs::remove_file(&squash);
     let made = (|| {
         let runtime = appimage_runtime(b.platform.arch)?;
-        put(&appdir.join(format!("usr/bin/{id}")), &std::fs::read(&b.binary).map_err(|e| e.to_string())?, 0o755)?;
+        let binary = std::fs::read(&b.binary).map_err(|e| e.to_string())?;
+        put(&appdir.join(format!("usr/bin/{id}")), &binary, 0o755)?;
         crate::build::put_runtime(b, &appdir.join("usr/bin"))?;
         std::os::unix::fs::symlink(format!("usr/bin/{id}"), appdir.join("AppRun")).map_err(|e| e.to_string())?;
         let entry = desktop_entry(app, id).replace(&format!("Exec=\"{id}\""), &format!("Exec={id}"));
@@ -313,6 +314,11 @@ pub fn appimage(b: &Built) -> Result<PathBuf, String> {
         let out = dist.join(format!("{id}-{}-{}.AppImage", app.version, b.platform.arch));
         let mut bytes = runtime;
         bytes.extend(std::fs::read(&squash).map_err(|e| e.to_string())?);
+        // The runtime it needs, after the (compressed) image: an update gets
+        // that before it swaps, so the first start never waits on a download.
+        if b.runtime.is_none() {
+            bytes.extend(aio_shell::runtime::pins_of(&binary));
+        }
         crate::build::whole(&out, |part| put(part, &bytes, 0o755))?;
         Ok(out)
     })();

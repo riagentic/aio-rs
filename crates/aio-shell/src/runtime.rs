@@ -49,13 +49,17 @@ pub fn pinned_sha(version: &str) -> Option<String> {
 /// machine: its own list, else this build's when it is [`VERSION`] (a
 /// build before the list was written).
 pub fn sha_in(binary: &[u8], version: &str) -> Option<String> {
+    sha_list(binary).and_then(|l| sha_for(l, &slug())).or_else(|| pinned_sha(version))
+}
+
+/// The list of pins in a binary's bytes.
+fn sha_list(binary: &[u8]) -> Option<&str> {
     let tag = b"\0aio-electron-sha256=";
-    let list = binary.windows(tag.len()).enumerate().filter(|(_, w)| w == tag).find_map(|(at, _)| {
+    binary.windows(tag.len()).enumerate().filter(|(_, w)| w == tag).find_map(|(at, _)| {
         let at = at + tag.len();
         let len = binary[at..].iter().take(1024).position(|b| *b == 0).filter(|n| *n > 0)?;
         std::str::from_utf8(&binary[at..at + len]).ok()
-    });
-    list.and_then(|l| sha_for(l, &slug())).or_else(|| pinned_sha(version))
+    })
 }
 
 /// Written last into a complete runtime: `<url>\nsha256:<hex>\n` (aio's).
@@ -88,6 +92,26 @@ pub fn pinned_in(binary: &[u8]) -> Option<String> {
         let v = std::str::from_utf8(&binary[at..at + len]).ok()?;
         aio::update::parse_version(v).map(|_| v.to_string())
     })
+}
+
+/// The runtime `binary` pins and its hashes, as [`pinned_in`] and [`sha_in`]
+/// find them: for a package that holds the binary compressed (an AppImage),
+/// whose bytes would not say. Empty: it pins none.
+#[doc(hidden)]
+pub fn pins_of(binary: &[u8]) -> Vec<u8> {
+    [&b"\0aio-electron-runtime="[..], b"\0aio-electron-sha256="]
+        .iter()
+        .filter_map(|tag| {
+            let found = binary.windows(tag.len()).enumerate().filter(|(_, w)| w == tag).find_map(|(at, _)| {
+                let end = at + tag.len();
+                let len = binary[end..].iter().take(1024).position(|b| *b == 0).filter(|n| *n > 0)?;
+                let said = &binary[at..=end + len];
+                (pinned_in(said).is_some() || sha_list(said).is_some()).then_some(said)
+            });
+            found.map(<[u8]>::to_vec)
+        })
+        .flatten()
+        .collect()
 }
 
 /// Get Electron `version` into the store, quietly (no window), unless it is
@@ -1434,6 +1458,13 @@ mod tests {
         assert_eq!(pinned_in(b"\0aio-electron-runtime=\x01\0\0aio-electron-runtime=45.0.1\0"), Some("45.0.1".into()));
         assert_eq!(pinned_in(b"\0aio-electron-runtime=../x\0"), None, "only a version");
         assert_eq!(pinned_in(b"\0aio-electron-runtime=45.0.1"), None, "cut short");
+        // What a package of a compressed binary says after it.
+        let bin =
+            [b"x\0aio-electron-runtime=\x01\0", PINNED, b"code\0aio-electron-sha256=\0", PINNED_SHAS, b"y"].concat();
+        let pins = pins_of(&bin);
+        assert_eq!(pins, [PINNED, PINNED_SHAS].concat());
+        assert_eq!(pinned_in(&pins).as_deref(), Some(VERSION));
+        assert!(pins_of(b"no window").is_empty());
     }
 
     /// What is in `root`, sorted.

@@ -137,6 +137,7 @@ aio_shell::runtime::migrate: fn migrate()
 aio_shell::runtime::migrate_from: fn migrate_from(old: &std::path::Path, root: &std::path::Path, busy: &dyn Fn(&std::path::Path) -> bool)
 aio_shell::runtime::pinned_in: fn pinned_in(binary: &[u8]) -> Option<String>
 aio_shell::runtime::pinned_sha: fn pinned_sha(version: &str) -> Option<String>
+aio_shell::runtime::pins_of: fn pins_of(binary: &[u8]) -> Vec<u8>
 aio_shell::runtime::prefetch: fn prefetch(version: &str, sha: Option<&str>, step: &dyn Fn(u8)) -> io::Result<std::path::PathBuf>
 aio_shell::runtime::root: fn root() -> std::path::PathBuf
 aio_shell::runtime::sandbox_args: fn sandbox_args(dir: &std::path::Path) -> Vec<String>
