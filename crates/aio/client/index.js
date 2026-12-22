@@ -411,6 +411,14 @@ function open({ id, v, paths }, link, saved) {
     if (q) q.done = true;
   };
 
+  // The server's largest message in bytes, once heard; why a call is past it.
+  let most = Infinity;
+  const tooBig = (q) => {
+    if (most === Infinity) return null;
+    const size = new TextEncoder().encode(JSON.stringify(msg(q))).length;
+    return size > most ? `too big for the server: ${size} bytes, its limit is ${most}` : null;
+  };
+
   const hello = { t: "hello", cell: id, v, digest: "js", ...(paths?.length ? { paths } : {}) };
   const connect = () => {
     let first = true;
@@ -433,6 +441,12 @@ function open({ id, v, paths }, link, saved) {
           take(m);
           online = true;
           wait = 250;
+          most = m.limits?.maxMessage ?? Infinity;
+          // Queued before the limit was known: refused, not sent (and closed on) after every reconnect.
+          for (const q of [...pending]) {
+            const why = tooBig(q);
+            if (why) take({ t: "reply", op: q.op, err: why });
+          }
           pending.forEach((q) => send(msg(q))); // the server applies each call id once
           return tell();
         }
@@ -502,6 +516,8 @@ function open({ id, v, paths }, link, saved) {
         return Promise.reject(new Rejected(`blocked: ${PENDING_MAX} calls wait for the server`, "QUEUE_OVERFLOW"));
       return new Promise((ok, no) => {
         const q = { op: uuidv7(), method, args, at: Date.now(), predict, ok, no };
+        const why = tooBig(q);
+        if (why) return no(new Rejected(why, null));
         pending = [...pending, q];
         send(msg(q));
         tell();

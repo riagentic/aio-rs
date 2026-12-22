@@ -2822,6 +2822,53 @@ async fn a_link_sending_more_bytes_than_its_share_is_read_slower_never_dropped()
     assert!(took >= Duration::from_millis(700), "{took:?}");
 }
 
+/// A paced message is held while it waits its turn, whatever else the link
+/// has to do meanwhile (another client's changes to send).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_paced_call_outlives_the_changes_sent_meanwhile() {
+    let limits = aio::sync::Limits { bytes_per_sec: 2000, calls_per_sec: 1000, ..Default::default() };
+    let (h, addr) = limited(limits).await;
+    let a = Remote::<Board>::connect(&addr, "secret", "ana").await.unwrap();
+    for i in 0..6 {
+        a.add(format!("{i}{}", "x".repeat(1000))).unwrap();
+    }
+    let busy = {
+        let h = h.clone();
+        tokio::spawn(async move {
+            loop {
+                h.add("other".into()).unwrap();
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+    };
+    let landed = || h.state().notes.values().filter(|n| n.len() > 1000).count() == 6;
+    until("all landed", landed).await;
+    busy.abort();
+}
+
+/// A call queued before the server's limit is known (the app started
+/// offline) is refused once it is, and the next one lands.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_queued_past_the_limit_is_refused_and_holds_up_nothing() {
+    use std::sync::atomic::Ordering;
+    let (h, addr) = limited(aio::sync::Limits { max_message: 2048, ..Default::default() }).await;
+    let r = relay(addr).await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("copy.json");
+    let link = aio::sync::Link { addr: r.addr.clone(), token: "secret".into(), root: None };
+    let a = Remote::<Board>::connect_saved(link.clone(), "ana", &file).await.unwrap();
+    until_long("saved", || file.exists()).await;
+    drop(a);
+    r.paused.store(true, Ordering::SeqCst);
+    r.live.lock().unwrap().drain(..).for_each(|t| t.abort());
+    let b = Remote::<Board>::connect_saved(link, "ana", &file).await.unwrap();
+    b.add("x".repeat(4096)).unwrap();
+    b.add("small".into()).unwrap();
+    r.paused.store(false, Ordering::SeqCst);
+    until("the queue empties", || b.pending() == 0).await;
+    assert_eq!(h.state().notes.values().cloned().collect::<Vec<_>>(), ["small"]);
+}
+
 /// A server cell that tells the people using the app (aio's `notify()`, `appIcon()`).
 #[cell(shared)]
 pub struct Exports {

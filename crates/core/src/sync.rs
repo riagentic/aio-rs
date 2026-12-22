@@ -1252,6 +1252,18 @@ impl RawRemote {
     /// until it drops or a relink (after `at`) points the copy elsewhere.
     async fn pump(&self, w: Wire, at: u64) {
         let (mut sink, mut stream) = w.split();
+        // Queued before this server's limit was known (an offline start):
+        // refused, not sent and closed on after every reconnect.
+        // Read and let go: a call being made holds the copy as it reads them.
+        let limits = *lock(&self.inner.limits);
+        if let Some(l) = limits {
+            let waiting = lock(&self.inner.copy).pending.clone();
+            for p in waiting {
+                if let Some(why) = crate::status::too_big(p.msg().to_string().len(), l.max_message) {
+                    self.take(json!({ "t": "reply", "op": p.op, "err": why }));
+                }
+            }
+        }
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
         // The queue and the link go live together: a call made meanwhile is
         // in one or the other, never neither ([`Self::predict`]).
@@ -1939,13 +1951,10 @@ impl RawRemote {
             let p = Arc::new(Pending { op: op.to_string(), method, args, inputs, at, waits, stream: parts.is_some() });
             // Too big for the server: refused here, at once, instead of being
             // sent (and re-sent after every close) forever.
-            if let Some(l) = *lock(&self.inner.limits) {
-                let size = p.msg().to_string().len();
-                crate::ensure!(
-                    size <= l.max_message,
-                    "too big for the server: {size} bytes, its limit is {}",
-                    l.max_message
-                );
+            if let Some(l) = *lock(&self.inner.limits)
+                && let Some(why) = crate::status::too_big(p.msg().to_string().len(), l.max_message)
+            {
+                return Err(Rejected::new(why));
             }
             let dropped = room.map(|w| (c.pending.remove(0), w));
             if c.pending.is_empty() {

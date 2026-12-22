@@ -293,15 +293,39 @@ async fn takes(
     _ = to.send(Err(crate::sync::WsError::ConnectionClosed));
 }
 
+/// What a batch of frames may hold, past its first one: as JSON (its quotes
+/// escaped) under the least a server takes (1 MB). More in one request would
+/// be refused whole, and again after every reconnect.
+const BATCH: usize = 256 << 10;
+
+/// The frames to send next, `held` the one a batch before had no room for.
+async fn batch(
+    from: &mut tokio::sync::mpsc::UnboundedReceiver<String>,
+    held: &mut Option<String>,
+) -> Option<Vec<String>> {
+    let first = match held.take() {
+        Some(f) => f,
+        None => from.recv().await?,
+    };
+    let (mut size, mut batch) = (first.len(), vec![first]);
+    while let Ok(f) = from.try_recv() {
+        // Its quotes and comma: many empty frames are a big body too.
+        size += f.len() + 3;
+        if size > BATCH {
+            *held = Some(f);
+            break;
+        }
+        batch.push(f);
+    }
+    Some(batch)
+}
+
 /// Send the client's frames, each batch until the server has it.
 async fn sends(link: crate::sync::Link, id: String, mut from: tokio::sync::mpsc::UnboundedReceiver<String>) {
     let mut c = None::<Http>;
     let mut sent = 0u64;
-    while let Some(f) = from.recv().await {
-        let mut batch = vec![f];
-        while let Ok(f) = from.try_recv() {
-            batch.push(f);
-        }
+    let mut held = None;
+    while let Some(batch) = batch(&mut from, &mut held).await {
         let body = json!(batch).to_string();
         let started = tokio::time::Instant::now();
         loop {
@@ -508,6 +532,21 @@ mod tests {
         assert_eq!(h.ask("GET", "/a", "").await.unwrap(), (200, b"hello world".to_vec()));
         assert_eq!(h.ask("POST", "/b", "{}").await.unwrap(), (404, b"{}".to_vec()));
         assert!(h.ask("GET", "/c", "").await.is_err(), "closed");
+    }
+
+    /// A long queue goes in batches a server takes, in order, nothing lost.
+    #[tokio::test]
+    async fn a_long_queue_goes_in_batches_under_the_servers_limit() {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let all: Vec<String> = (0..100).map(|i| format!("{i}:{}", "\"".repeat(30_000))).collect();
+        all.iter().for_each(|f| tx.send(f.clone()).unwrap());
+        drop(tx);
+        let (mut held, mut got) = (None, vec![]);
+        while let Some(b) = batch(&mut rx, &mut held).await {
+            assert!(json!(b).to_string().len() < 1 << 20);
+            got.extend(b);
+        }
+        assert_eq!(got, all);
     }
 
     /// A server (or a man in the middle of a plain link) that says a

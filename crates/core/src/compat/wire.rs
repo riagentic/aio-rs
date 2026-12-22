@@ -512,8 +512,9 @@ pub async fn session<T: Cell>(
                     catch_up(&mut w, &mut view, &mut others, &h, &seer, &subs, &mut pushes, limits.full_state_percent).await?;
                 }
             }
-            msg = next_ax(&mut w, &mut pulse, limits.max_message, &mut bytes) => {
-                let Some(msg) = msg else { return Ok(()) };
+            msg = next_ax(&mut w, &mut pulse, limits.max_message) => {
+                let Some((msg, n)) = msg else { return Ok(()) };
+                bytes.take_n(n).await;
                 if matches!(msg["t"].as_str(), Some("action" | "sfn" | "op" | "sync-req")) {
                     // A sync-req's queued ops are a call each.
                     let ops = msg["d"]["pendingOps"].as_array().map_or(0, Vec::len);

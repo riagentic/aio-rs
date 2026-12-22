@@ -72,6 +72,12 @@ impl Status {
 }
 
 #[cfg(any(peer, target_arch = "wasm32"))]
+/// Why a call of `size` bytes is not sent to a server that takes `most` (pure).
+pub(crate) fn too_big(size: usize, most: usize) -> Option<String> {
+    (size > most).then(|| format!("too big for the server: {size} bytes, its limit is {most}"))
+}
+
+#[cfg(any(peer, target_arch = "wasm32"))]
 /// Room for one more call in a queue of `pending` calls, the oldest made at
 /// `oldest` (ms): `Ok(None)` there is; `Ok(Some(waited))` the oldest goes
 /// to make it, having waited past `keep` (`[client] retention`, aio's

@@ -211,6 +211,8 @@ struct Inner<T: Cell> {
     screen: Mutex<(Option<i64>, i64, bool)>,
     /// What this link's server understands of what a copy may say.
     can: Mutex<Vec<String>>,
+    /// The server's largest message, once heard.
+    most: Mutex<Option<usize>>,
     /// How long a waiting call is kept once the queue is full ([`Remote::retain`]).
     keep: Mutex<Option<std::time::Duration>>,
     /// The document at `key` is this copy's (its last write went through):
@@ -300,6 +302,11 @@ impl<T: Cell> Drop for Inner<T> {
 /// What a server's first state says it understands of a copy.
 fn can_of(first: &Value) -> Vec<String> {
     first["can"].as_array().map(|l| l.iter().filter_map(|c| c.as_str().map(String::from)).collect()).unwrap_or_default()
+}
+
+/// The largest message a server's first state says it takes.
+fn most_of(first: &Value) -> Option<usize> {
+    first["limits"]["maxMessage"].as_u64()?.try_into().ok()
 }
 
 /// A synced copy of a server's cell in the page. Reads and calls are local
@@ -666,6 +673,7 @@ impl<T: Cell> Remote<T> {
             signed_out: AtomicBool::new(false),
             screen: Mutex::default(),
             can: Mutex::new(first.as_ref().map(|(_, m)| can_of(m)).unwrap_or_default()),
+            most: Mutex::new(first.as_ref().and_then(|(_, m)| most_of(m))),
             keep: Mutex::new(retention()),
             meta: AtomicBool::new(false),
         });
@@ -1096,6 +1104,7 @@ async fn run<T: Cell>(weak: Weak<Inner<T>>, url: String, mut first: Option<Link>
                 Ok((l, m)) => {
                     let Some(inner) = weak.upgrade() else { return };
                     *lock(&inner.can) = can_of(&m);
+                    *lock(&inner.most) = most_of(&m);
                     Remote::of(inner).take(m);
                     l
                 }
@@ -1153,7 +1162,15 @@ async fn pump<T: Cell>(weak: &Weak<Inner<T>>, mut link: Link) {
     let Some(inner) = weak.upgrade() else { return };
     let (tx, mut out) = unbounded_channel::<String>();
     for q in lock(&inner.copy).pending.clone() {
-        _ = tx.send(q.msg().to_string());
+        let m = q.msg().to_string();
+        // Queued before this server's limit was known: sent, it would close
+        // the link, and be sent again on the next one, forever.
+        // Read and let go: what hears a refusal may make a call, which reads it.
+        let most = *lock(&inner.most);
+        match most.and_then(|most| crate::status::too_big(m.len(), most)) {
+            Some(why) => Remote::of(inner.clone()).take(json!({ "t": "reply", "op": q.op, "err": why })),
+            None => _ = tx.send(m),
+        }
     }
     *lock(&inner.out) = Some(tx);
     inner.online.store(true, Ordering::SeqCst);
@@ -1217,6 +1234,11 @@ impl<T: Cell> Remote<T> {
             let at = cx.now();
             let q =
                 Queued { op: op.to_string(), method: method.into(), args, inputs: cx.into_asks().inputs, at, waits };
+            if let Some(most) = *lock(&self.inner.most)
+                && let Some(why) = crate::status::too_big(q.msg().to_string().len(), most)
+            {
+                return Err(Rejected::new(why));
+            }
             (out, q, room.map(|w| (c.pending[0].clone(), w)), next, c.shown.clone())
         };
         if let Some(end) = end {

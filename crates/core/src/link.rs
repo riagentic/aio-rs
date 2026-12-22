@@ -399,7 +399,11 @@ impl Pulse {
 /// The next JSON message from a client; `None` when it's gone. Pings it
 /// while waiting (its pong times the round trip: [`Pulse`]); a client not
 /// heard from (any frame) for `DEAD` is gone.
-pub(crate) async fn next_ax(w: &mut Sock, pulse: &mut Pulse, max: usize, bytes: &mut Pace) -> Option<Value> {
+///
+/// With its size, for the caller to pace the link by ([`Pace::take_n`]) once
+/// it has the message: a wait in here is dropped, the message with it, when
+/// another branch of the caller's `select!` is first.
+pub(crate) async fn next_ax(w: &mut Sock, pulse: &mut Pulse, max: usize) -> Option<(Value, f64)> {
     let mut ping = tokio::time::Instant::now() + PING;
     loop {
         tokio::select! {
@@ -412,11 +416,7 @@ pub(crate) async fn next_ax(w: &mut Sock, pulse: &mut Pulse, max: usize, bytes: 
                         _ = w.send(Msg::Close(1009, why)).await;
                         return None;
                     }
-                    Msg::Text(t) => {
-                        // A fast sender is read more slowly (TCP holds the rest).
-                        bytes.take_n(t.len() as f64).await;
-                        return serde_json::from_str(&t).ok();
-                    }
+                    Msg::Text(t) => return Some((serde_json::from_str(&t).ok()?, t.len() as f64)),
                     Msg::Pong(_) => {
                         if let Some(at) = pulse.pinged.take() {
                             pulse.pong(at.elapsed());
@@ -1055,7 +1055,9 @@ pub(crate) fn live(a: &crate::auth::Auth, token: &str) -> Option<crate::auth::Se
 
 /// A link's first message, its hello (`None`: none came in time).
 pub(crate) async fn hello(w: &mut Sock, pulse: &mut Pulse, limits: &Limits, bytes: &mut Pace) -> Option<Value> {
-    tokio::time::timeout(Duration::from_secs(15), next_ax(w, pulse, limits.max_message, bytes)).await.ok().flatten()
+    let (m, n) = tokio::time::timeout(Duration::from_secs(15), next_ax(w, pulse, limits.max_message)).await.ok()??;
+    bytes.take_n(n).await;
+    Some(m)
 }
 
 /// What a link needs of its cell: [`session`]'s body is made once for
@@ -1439,9 +1441,10 @@ async fn linked(
                     }
                 }
             },
-            msg = next_ax(&mut w, &mut pulse, limits.max_message, &mut bytes) => {
-                let Some(msg) = msg else { return Ok(()) };
+            msg = next_ax(&mut w, &mut pulse, limits.max_message) => {
+                let Some((msg, n)) = msg else { return Ok(()) };
                 // A fast caller is read more slowly (TCP holds the rest): nothing dropped.
+                bytes.take_n(n).await;
                 if msg["t"] == "call" || msg["t"] == "sfn" {
                     pace.take().await;
                 }

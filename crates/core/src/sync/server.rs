@@ -344,6 +344,33 @@ struct Creds {
     open: bool,
 }
 
+/// One of the `clients` slots, given back however its holder ends: an
+/// upgrade that never completes, a session that panics.
+struct Slot(Arc<std::sync::atomic::AtomicUsize>);
+
+impl Slot {
+    /// One of `max`, or the refusal.
+    fn take(
+        open: &Arc<std::sync::atomic::AtomicUsize>,
+        max: usize,
+    ) -> std::result::Result<Self, Box<axum::response::Response>> {
+        use axum::response::IntoResponse;
+        let (slot, full) = (Self(open.clone()), open.fetch_add(1, Ordering::SeqCst) >= max);
+        if !full {
+            return Ok(slot);
+        }
+        let why = format!("too many clients (the limit is {max}): try again later");
+        let said = crate::http::json(json!({ "error": why, "retryAfterMs": 5000 }));
+        Err(Box::new((axum::http::StatusCode::SERVICE_UNAVAILABLE, said).into_response()))
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 /// A client admitted on `/ws` or `/__aio/poll`: who it is, what it may
 /// call, and what ends its socket. It holds one of the `clients` slots.
 pub(crate) struct Admitted {
@@ -360,6 +387,7 @@ pub(crate) struct Admitted {
     headers: axum::http::HeaderMap,
     /// A proven aio app, as `resolve_peer` made it (`x-aio-peer`).
     peer: Option<crate::Caller>,
+    slot: Slot,
 }
 
 /// What a socket of `/ws` is: a WebSocket, or a polled one ([`crate::poll`]).
@@ -470,14 +498,7 @@ impl Doors {
                 }
             }
         };
-        if self.open_links.fetch_add(1, Ordering::SeqCst) >= self.limits.clients {
-            self.open_links.fetch_sub(1, Ordering::SeqCst);
-            let why = format!("too many clients (the limit is {}): try again later", self.limits.clients);
-            return Err(Box::new(
-                (StatusCode::SERVICE_UNAVAILABLE, crate::http::json(json!({ "error": why, "retryAfterMs": 5000 })))
-                    .into_response(),
-            ));
-        }
+        let slot = Slot::take(&self.open_links, self.limits.clients)?;
         let from = ext.get::<ConnectInfo<Peer>>().map_or("door".into(), |c| c.0.0.to_string());
         // A known user's role follows their token's re-check, live.
         let (gate, push) = match (&self.auth, &signed, &known, &creds.key) {
@@ -492,7 +513,7 @@ impl Doors {
             // Never the door's rights over the network.
             _ => (Gate::Key, None),
         };
-        Ok(Admitted { signed, known, recheck, gate, push, from, ip, headers, peer })
+        Ok(Admitted { signed, known, recheck, gate, push, from, ip, headers, peer, slot })
     }
 
     /// The caller a proven aio app is (aio's `provePeer` on `x-aio-peer`),
@@ -537,7 +558,7 @@ impl Doors {
         #[cfg(feature = "compat")]
         let (aio, types) = (self.aio, self.peers.2.clone());
         let Self { h, auth, limits, fns, on_link, beside, open_links, .. } = self;
-        let Admitted { signed, known, recheck, gate, push, from, ip, headers, peer } = a;
+        let Admitted { signed, known, recheck, gate, push, from, ip, headers, peer, slot } = a;
         let viewer = signed
             .as_ref()
             .or(known.as_ref())
@@ -551,7 +572,7 @@ impl Doors {
             })
             .or(peer);
         let calls = crate::fns::Served { fns, account, known: caller, from: (ip, fn_headers(headers)) };
-        let slots = open_links.clone();
+        let slots = open_links;
         let run = async {
             let s = match s {
                 Socket::Ws(s) if !mux => *s,
@@ -605,7 +626,7 @@ impl Doors {
             },
             _ => run.await,
         };
-        open_links.fetch_sub(1, Ordering::SeqCst);
+        drop(slot);
         if let Err(e) = r {
             eprintln!("WARN  [aio] sync: {e}");
         }
@@ -633,7 +654,6 @@ fn ws(doors: Doors) -> axum::routing::MethodRouter {
                 Err(r) => return *r,
             };
             if !wire2 && !cfg!(feature = "compat") {
-                doors.open_links.fetch_sub(1, Ordering::SeqCst);
                 let why = "this app speaks aio-rs's wire 2 only: send `x-aio-wire: 2` or `?wire=2` (aio clients need aio-rs's feature `compat`)";
                 return (StatusCode::UPGRADE_REQUIRED, why).into_response();
             }
@@ -688,13 +708,14 @@ fn ui_socket(
     creds: Creds,
     auth: Option<Arc<crate::auth::Auth>>,
     limits: Limits,
+    open: Arc<std::sync::atomic::AtomicUsize>,
 ) -> axum::routing::MethodRouter {
     use crate::http::Query;
     use axum::extract::ConnectInfo;
     use axum::http::{Extensions, HeaderMap};
     use axum::response::IntoResponse;
     axum::routing::get(move |ws: WebSocketUpgrade, headers: HeaderMap, ext: Extensions, Query(q): Query| {
-        let (ui, creds, auth) = (ui.clone(), creds.clone(), auth.clone());
+        let (ui, creds, auth, open) = (ui.clone(), creds.clone(), auth.clone(), open.clone());
         async move {
             let ip = ext.get::<ConnectInfo<Peer>>().map_or(std::net::Ipv4Addr::LOCALHOST.into(), |c| c.0.0.ip());
             let session = crate::auth::routes::session_token(&headers, id);
@@ -733,11 +754,17 @@ fn ui_socket(
                 }
                 (None, None, None) => Some((None, String::new())),
             };
+            // A tab is a client too (signed out as well): no more than `clients`.
+            let slot = match Slot::take(&open, limits.clients) {
+                Ok(s) => s,
+                Err(r) => return *r,
+            };
             let ended_with =
                 auth.clone().zip(who.as_ref().filter(|_| auth.is_some() && recheck.is_none()).map(|(_, t)| t.clone()));
             ws.max_message_size(limits.max_message)
                 .max_frame_size(limits.max_message)
                 .on_upgrade(move |s| async move {
+                    let _slot = slot;
                     let (ours, wire) = tokio::io::duplex(1 << 20);
                     let user = who.and_then(|(user, _)| user);
                     let tab = tokio::spawn((ui.tab)(crate::http::TabWire { user, wire }));
@@ -936,8 +963,9 @@ async fn serve_raw(
     let creds = Creds { key: Some(token.clone()), users: users.clone(), guessed: guessed.clone(), open };
     let mut app = axum::Router::new();
     if k.shared {
+        let open_links = Arc::<std::sync::atomic::AtomicUsize>::default();
         if let Some(ui) = http.ui.clone() {
-            app = app.route("/__aio/ui", ui_socket(k.id, ui, creds.clone(), auth.clone(), limits));
+            app = app.route("/__aio/ui", ui_socket(k.id, ui, creds.clone(), auth.clone(), limits, open_links.clone()));
         }
         let beside = Arc::new(http.beside.clone());
         let doors = Doors {
@@ -950,7 +978,7 @@ async fn serve_raw(
             fns,
             on_link: http.on_link.clone(),
             beside,
-            open_links: Default::default(),
+            open_links,
             #[cfg(feature = "compat")]
             peers: (http.peers.clone(), trust_proxy.clone(), http.types.clone()),
         };

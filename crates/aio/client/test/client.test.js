@@ -68,6 +68,18 @@ async function linked(st = { n: 0, items: [] }, opts = {}) {
   return { c, cell, ws: all[0], all, WS };
 }
 
+test("a call past the server's limit is refused, queued or not, and the next one goes", async () => {
+  const { WS, all } = fakes();
+  const cell = open({ url: "ws://h/ws?wire=2", WebSocket: WS, storage: null }).cell({ id: "tally", v: 1 });
+  const early = assert.rejects(cell.call("add", ["x".repeat(500)]), /too big for the server/);
+  all[0].accept();
+  all[0].push({ ...state({ n: 0 }), limits: { maxMessage: 400, callsPerSec: 9 } });
+  await early;
+  await assert.rejects(cell.call("add", ["x".repeat(500)]), /its limit is 400/);
+  cell.call("add", ["ok"]).catch(() => {});
+  assert.deepEqual(all[0].of().filter((m) => m.t === "call").map((m) => m.args), [["ok"]]);
+});
+
 test("a patch applies without touching its input, sharing what it didn't change", () => {
   const v = { a: { x: 1 }, b: { y: [1, 2, 3] }, s: "x".repeat(300) };
   const out = apply(v, [

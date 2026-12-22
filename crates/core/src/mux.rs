@@ -100,29 +100,34 @@ mod net {
     /// The ended links a socket remembers.
     const ENDED: usize = 1024;
 
+    /// What a queued frame takes past its own bytes.
+    const FRAME: usize = 64;
+
     /// One side's queue of a channel's frames not yet read: never blocks the
     /// socket (one slow link must not hold the others); a link that lets
     /// more than `cap` bytes wait is closed.
-    struct Inbox<M> {
+    pub(super) struct Inbox<M> {
         tx: UnboundedSender<(M, usize)>,
         queued: Arc<AtomicUsize>,
         cap: usize,
     }
 
-    struct Outbox<M> {
+    pub(super) struct Outbox<M> {
         rx: UnboundedReceiver<(M, usize)>,
         queued: Arc<AtomicUsize>,
     }
 
-    fn inbox<M>(cap: usize) -> (Inbox<M>, Outbox<M>) {
+    pub(super) fn inbox<M>(cap: usize) -> (Inbox<M>, Outbox<M>) {
         let (tx, rx) = unbounded_channel();
         let queued = Arc::new(AtomicUsize::new(0));
-        (Inbox { tx, queued: queued.clone(), cap }, Outbox { rx, queued })
+        (Inbox { tx, queued: queued.clone(), cap: cap + FRAME }, Outbox { rx, queued })
     }
 
     impl<M> Inbox<M> {
-        /// Queue `m` (`len` bytes); `false` when the reader is gone or over its cap.
-        fn put(&self, m: M, len: usize) -> bool {
+        /// Queue `m` (`len` bytes, and what an empty one takes too); `false`
+        /// when the reader is gone or over its cap.
+        pub(super) fn put(&self, m: M, len: usize) -> bool {
+            let len = len + FRAME;
             if self.queued.fetch_add(len, Ordering::SeqCst) + len > self.cap {
                 return false;
             }
@@ -281,7 +286,12 @@ mod net {
                             break Ok(());
                         },
                         Frame::Pong(p) => if let Some(inbox) = chans.get(&id) {
-                            inbox.put(Msg::Pong(p), 0);
+                            let n = p.len();
+                            if !inbox.put(Msg::Pong(p), n) {
+                                chans.remove(&id);
+                                end(&mut ended, id);
+                                _ = put(&out, closed("sent more than it reads")).await;
+                            }
                         },
                         // Its session sees the end.
                         Frame::Close(..) => {
@@ -397,7 +407,10 @@ mod net {
             let Some((id, f)) = decode(&t) else { break };
             let said = match f {
                 Frame::Text(body) => Some((TMsg::text(body), body.len())),
-                Frame::Pong(p) => Some((TMsg::Pong(p.into()), 0)),
+                Frame::Pong(p) => {
+                    let n = p.len();
+                    Some((TMsg::Pong(p.into()), n))
+                }
                 // Pinged: answered while the link is open, else said closed.
                 Frame::Ping(p) => {
                     let f = match lock(&shared.chans).contains_key(&id) {
@@ -540,6 +553,17 @@ mod tests {
             assert_eq!(decode(text), Some((chan, f)), "{text}");
         }
         assert_eq!(decode("5!1000"), Some((5, Frame::Close(1000, ""))), "no reason");
+    }
+
+    /// Frames with no bytes of their own fill a link's queue too.
+    #[cfg(server)]
+    #[test]
+    fn a_queue_no_one_reads_is_bounded_whatever_its_frames() {
+        let (inbox, _rx) = super::net::inbox::<()>(1000);
+        assert!(inbox.put((), 1000), "one message of the cap fits");
+        assert!(!inbox.put((), 0));
+        let (inbox, _rx) = super::net::inbox::<()>(1000);
+        assert!((0..100).any(|_| !inbox.put((), 0)));
     }
 
     #[test]
