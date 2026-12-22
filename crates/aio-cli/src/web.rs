@@ -1060,7 +1060,14 @@ pub fn dev_then(
             while let Ok(first) = rx.recv() {
                 // Markup alone: to the open pages at the first save, their views
                 // built again in place, nothing built; again once the burst settled.
-                let early = built.edits(&first, &dev.site.root);
+                // Not while the last build failed: `built` is the good one
+                // before it, and the errors on the page go with a build.
+                let red = !live.now()["error"].is_null();
+                let edits = |changed: &[PathBuf], b: &crate::reload::Built| match red {
+                    true => None,
+                    false => b.edits(changed, &dev.site.root),
+                };
+                let early = edits(&first, &built);
                 if let Some(edits) = &early {
                     live.hot(crate::reload::params(edits));
                 }
@@ -1085,7 +1092,7 @@ pub fn dev_then(
                     eprintln!("ax dev: {said} changed: restyled");
                     continue;
                 }
-                if let Some(edits) = built.edits(&changed, &site.root) {
+                if let Some(edits) = edits(&changed, &built) {
                     if early.as_ref() != Some(&edits) {
                         live.hot(crate::reload::params(&edits));
                     }

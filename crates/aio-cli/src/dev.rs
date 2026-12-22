@@ -1601,7 +1601,7 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
         let mut app = launch(&bin, args, &put).ok_or(format!("{name}: it didn't start"))?;
         let ended = app.0.wait().map_err(|e| e.to_string())?;
         let why = said_why(logs.as_deref(), app.0.id()).map(|w| format!(": {w}")).unwrap_or_default();
-        return Ok(if ended.success() { String::new() } else { format!("{name} ended: {ended}{why}") });
+        return if ended.success() { Ok(String::new()) } else { Err(format!("{name} ended: {ended}{why}")) };
     }
     let cwd = std::env::current_dir().unwrap_or_default();
     eprintln!("{}", live_edits(name, windowed, matches!(watching, Watching::Only(_))));
@@ -1700,6 +1700,9 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
         w.add_files(deps_of(b, &target));
     }
     let mut running = bin.as_deref().and_then(digest);
+    // The edits a patch did not take yet (they don't compile): in every
+    // patch after, or one of another crate alone would say "fixed".
+    let mut failed: Vec<PathBuf> = vec![];
     let launched_bin = bin.is_some();
     let mut app = bin.and_then(|bin| launch(&bin, args, &put));
     // The splash goes once the window is up; a start that failed is said on it.
@@ -1834,7 +1837,12 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
                 }
                 changed.sort();
                 changed.dedup();
-                let changed = real_changes(changed, &|p| built.as_ref().is_some_and(|b| b.has(p)));
+                let mut changed = real_changes(changed, &|p| built.as_ref().is_some_and(|b| b.has(p)));
+                if red {
+                    changed.extend(failed.iter().filter(|f| f.exists()).cloned());
+                    changed.sort();
+                    changed.dedup();
+                }
                 let up = app.as_mut().is_some_and(|(c, _)| c.try_wait().ok().flatten().is_none());
                 // Stylesheets alone: `use_css!` reads them live, nothing to build.
                 if up && sheets_only(&changed) {
@@ -1889,10 +1897,15 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
                                 }
                             }
                             built = Some(snapshot);
+                            failed.clear();
+                            // No binary is what runs now: a build that comes out as
+                            // the one started (an edit undone) restarts it.
+                            running = None;
                             landed();
                             continue;
                         }
                         Err(crate::hotpatch::Refused::Code(errors)) => {
+                            failed = changed;
                             eprint!("{}", with_hints(&errors, &|| declared(&pkg.dirs)));
                             eprintln!("ax dev: {said}: doesn't compile; the app runs on as it was (save a fix)");
                             red = true;
@@ -1978,6 +1991,7 @@ pub fn run(name: &str, args: &[String]) -> Result<String, String> {
         if !matches!(watching, Watching::Only(_)) {
             w.add_files(deps_of(&bin, &target));
         }
+        failed.clear();
         // Red to green: said, and off the page, whether or not it restarts.
         if std::mem::take(&mut red) {
             eprintln!("ax dev: fixed: the build is good again");

@@ -2205,6 +2205,12 @@ fn replay_libs(fat: &mut Fat, libs: &BTreeSet<String>) -> Result<(), Refused> {
     let _ = std::fs::create_dir_all(&patched);
     for key in &fat.order(libs)? {
         fat.crates[key].replay(None)?;
+        // At once: a library after it may not compile, and this one's rlib
+        // holds the new code from now on, for the next patch to link.
+        if let Some(name) = key.strip_suffix(".lib") {
+            bust(&fat.exe, &[name.to_string()]);
+        }
+        fat.modified.insert(key.clone());
         // Kept apart: a refresh behind the session rewrites cargo's copy.
         if let Some(rlib) = fat.crates[key].rlib()
             && let Some(name) = rlib.file_name()
@@ -2216,9 +2222,6 @@ fn replay_libs(fat: &mut Fat, libs: &BTreeSet<String>) -> Result<(), Refused> {
                 .map_err(|e| format!("hot-patch: {}: {e}", to.display()))?;
         }
     }
-    let names: Vec<String> = libs.iter().filter_map(|k| k.strip_suffix(".lib")).map(String::from).collect();
-    bust(&fat.exe, &names);
-    fat.modified.extend(libs.iter().cloned());
     Ok(())
 }
 
