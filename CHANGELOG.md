@@ -33,6 +33,8 @@ version may break things.
 - Windows: `<app>.exe --install` installs and starts nothing, as the other
   systems' `install.sh`; a script that wants the app open starts it. The
   one-click download still opens it.
+- In a web build, the scripts an app sends its page (`aio::ui::eval`, an
+  island's mount and unmount) run in the order sent, as in the window.
 
 ## [0.8.3] - 2026-12-22
 

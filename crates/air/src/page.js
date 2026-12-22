@@ -180,7 +180,9 @@
     const u = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), el = document.createElement('script')
     // A script that doesn't parse never runs its first line: its slot goes too.
     el.onerror = () => (URL.revokeObjectURL(u), el.remove(), window.__airEval.delete(slot))
-    el.src = u, el.onload = () => (URL.revokeObjectURL(u), el.remove())
+    el.onload = () => (URL.revokeObjectURL(u), el.remove())
+    // In the order asked: a script the page adds runs as soon as it is loaded, unless it is not `async`.
+    el.async = false, el.src = u
     document.head.appendChild(el)
   }
   const forget = (n) => {

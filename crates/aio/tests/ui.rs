@@ -1218,6 +1218,31 @@ fn the_apps_scripts_run_in_the_order_sent() {
     assert_eq!(order, serde_json::json!((0..40).collect::<Vec<_>>()));
 }
 
+fn many_scripts() -> View {
+    let send = move |_| {
+        let pad = format!("/*{}*/", "x".repeat(1 << 20));
+        for i in 0..40 {
+            _ = aio::ui::eval(&format!("{}(window.__order ||= []).push({i})", if i % 2 == 0 { &pad } else { "" }));
+        }
+    };
+    rsx! { button { "data-t": "send", onclick: send, "send" } }
+}
+
+/// The same on a page without the window's `__aioRun` (the web build's).
+#[test]
+fn a_web_page_s_scripts_run_in_the_order_sent() {
+    let mut ui = TestUi::new(many_scripts);
+    ui.eval("delete window.__aioRun");
+    ui.click("send");
+    let order = ui.eval(
+        "new Promise((done) => {
+           const wait = () => (window.__order || []).length < 40 ? setTimeout(wait, 5) : done(window.__order);
+           wait();
+         })",
+    );
+    assert_eq!(order, serde_json::json!((0..40).collect::<Vec<_>>()));
+}
+
 fn schemed() -> View {
     let dark = aio::ui::use_dark();
     let css = "p { color: rgb(0, 0, 0) } @media (prefers-color-scheme: dark) { p { color: rgb(255, 255, 255) } }";
