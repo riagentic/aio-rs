@@ -1531,11 +1531,14 @@ fn unshaped(k: &Kind, v: Value) -> Result<St, Error> {
 /// back. `exact`: only when it brings
 /// `st` back whole (`None` otherwise), so events after it replay on the
 /// state they ran on. The close's snapshot needn't be: the next boot starts
-/// from it, so it is what the next events ran on.
+/// from it, so it is what the next events ran on. One that left live fields
+/// out is the log's only word of their reset: marked ([`thin::RESET`]), so
+/// it is never thinned.
 fn snapshot(st: &dyn AnyCell, exact: bool) -> Result<Option<String>, Error> {
     let (v, whole) = match shaped(st)? {
         None => (json(st)?, true),
-        Some(v) => (v, !exact),
+        // `log_changes`: its events replay on what is saved alone.
+        Some(v) => (v, !exact && st.kind().log_changes),
     };
     // A computed NaN or infinity is JSON's `null`, which its field can't
     // read back: such a snapshot would stop the next boot. The log has it all.
@@ -1545,7 +1548,7 @@ fn snapshot(st: &dyn AnyCell, exact: bool) -> Result<Option<String>, Error> {
     }
     match unshaped(st.kind(), v) {
         Ok(back) if whole || back.same(st) => Ok(Some(text)),
-        Ok(_) => Ok(None),
+        Ok(_) => Ok((!exact).then(|| format!("{}{text}", thin::RESET))),
         Err(e) => {
             eprintln!("WARN  [aio] {e} (a NaN or infinite number?): no snapshot of it; its log is kept");
             Ok(None)
@@ -3464,6 +3467,7 @@ impl Core {
         }
         // `log_changes`: the events after it need only what is saved.
         let Some(text) = snapshot(&*self.state, exact && !k.log_changes)? else { return Ok(()) };
+        let reset = text.starts_with(thin::RESET);
         let (v, text) = match &self.ahead {
             None if self.carried.is_empty() && self.columns.is_empty() => (k.version, text),
             None => {
@@ -3485,6 +3489,7 @@ impl Core {
                 (*v, mine.to_string())
             }
         };
+        let text = if reset && !text.starts_with(thin::RESET) { format!("{}{text}", thin::RESET) } else { text };
         self.db.conn().execute(
             "INSERT OR REPLACE INTO snap (cell, seq, v, state) VALUES (?1, ?2, ?3, ?4)",
             params![k.id, self.seq as i64, v, text],
@@ -4440,6 +4445,37 @@ mod tests {
         assert!(snaps(&path, "seen").is_empty());
         std::mem::forget(s);
         assert_eq!(Store::<Seen>::open(&path).unwrap().state().kept, ["a", "a"]);
+    }
+
+    /// A restart's reset of the live fields is only in the snapshot it
+    /// started from: thinning keeps that one, and no other for it.
+    #[test]
+    fn thinning_keeps_the_snapshot_a_restart_reset_the_live_fields_at() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.db");
+        let call = |s: &mut Store<Seen>, m: &str, args: Value| s.call(&By::Test, m, args).map(drop).unwrap();
+        for run in ["a", "b", "", ""] {
+            let mut s = Store::<Seen>::open(&path).unwrap();
+            call(&mut s, "keep", Value::Null);
+            call(&mut s, "see", serde_json::json!([run]));
+        }
+        let mut s = Store::<Seen>::open(&path).unwrap();
+        call(&mut s, "keep", Value::Null);
+        assert_eq!(snaps(&path, "seen"), [2, 4, 6, 8]);
+        let now = now_ms();
+        let mut c = Connection::open(&path).unwrap();
+        c.execute("UPDATE log SET at = ?1 + seq", [now / 86_400_000 * 86_400_000 - 9 * 86_400_000]).unwrap();
+        let was: Vec<Seen> = (0..=9).map(|q| s.state_at(q).unwrap()).collect();
+        assert_eq!(was[9].kept, [""; 5], "each run began with it empty");
+        thin::thin(&mut c, now).unwrap();
+        assert_eq!(snaps(&path, "seen"), [2, 4, 8], "one that lost nothing goes");
+        for (q, was) in was.iter().enumerate() {
+            let is = s.state_at(q as u64).unwrap();
+            assert_eq!((&is.kept, &is.live), (&was.kept, &was.live), "event {q}");
+        }
+        // Rewound there: what was saved then.
+        s.rewind(&By::Test, 5).unwrap();
+        assert_eq!(s.state().kept, [""; 3]);
     }
 
     fn held(s: &mut Store<Cursor>, steps: u32) {

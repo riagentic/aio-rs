@@ -4,8 +4,9 @@
 //! log holds every event: so every event still travels back exactly, from
 //! the kept snapshot before it. Kept: every snapshot of the last day, the
 //! first of each hour of the week before, the first of each day older; and
-//! always a cell's oldest (the floor's), its newest (the boot's) and the
-//! first of each version (an older build's never replays in this one).
+//! always a cell's oldest (the floor's), its newest (the boot's), the
+//! first of each version (an older build's never replays in this one) and
+//! those a restart reset the live fields at ([`RESET`]).
 //! Run by the file's checkpoint thread, off the calls.
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
@@ -15,6 +16,10 @@ const DAY: i64 = 24 * HOUR;
 const ALL: i64 = DAY;
 /// Younger: one per hour; older: one per day.
 const HOURLY: i64 = 7 * DAY;
+/// Starts the text of a snapshot that left out what live (unsaved) fields
+/// held: the run after it began without them, which no event says. A space,
+/// which every build's JSON reader skips: the file's format is as it was.
+pub(super) const RESET: char = ' ';
 /// Snapshots dropped per transaction: a call waits for one batch at most.
 const BATCH: usize = 64;
 
@@ -25,6 +30,8 @@ pub(super) struct Snap {
     pub seq: i64,
     pub v: u32,
     pub at: Option<i64>,
+    /// Marked [`RESET`].
+    pub reset: bool,
 }
 
 /// The snapshots (oldest first) that go at `now`: in each hour or day
@@ -38,7 +45,7 @@ pub(super) fn dropped(snaps: &[Snap], now: i64) -> Vec<i64> {
             age if age < HOURLY => Some((HOUR, at.div_euclid(HOUR))),
             _ => Some((DAY, at.div_euclid(DAY))),
         });
-        let fixed = i == 0 || i + 1 == snaps.len() || snaps[i - 1].v != s.v;
+        let fixed = i == 0 || i + 1 == snaps.len() || snaps[i - 1].v != s.v || s.reset;
         if !fixed && bucket.is_some() && bucket == seen {
             out.push(s.seq);
         } else if bucket.is_some() {
@@ -58,8 +65,10 @@ pub(crate) fn thin(c: &mut Connection, now: i64) -> rusqlite::Result<usize> {
     let mut n = 0;
     for cell in cells {
         let snaps: Vec<Snap> = c
-            .prepare("SELECT s.seq, s.v, l.at FROM snap s LEFT JOIN log l ON l.seq = s.seq AND l.cell = s.cell WHERE s.cell = ?1 ORDER BY s.seq")?
-            .query_map([&cell], |r| Ok(Snap { seq: r.get(0)?, v: r.get(1)?, at: r.get(2)? }))?
+            .prepare("SELECT s.seq, s.v, l.at, substr(s.state, 1, 1) = ?2 FROM snap s LEFT JOIN log l ON l.seq = s.seq AND l.cell = s.cell WHERE s.cell = ?1 ORDER BY s.seq")?
+            .query_map(params![cell, RESET.to_string()], |r| {
+                Ok(Snap { seq: r.get(0)?, v: r.get(1)?, at: r.get(2)?, reset: r.get(3)? })
+            })?
             .collect::<Result<_, _>>()?;
         for batch in dropped(&snaps, now).chunks(BATCH) {
             let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -79,7 +88,7 @@ mod tests {
     use super::*;
 
     fn snaps(ats: &[Option<i64>]) -> Vec<Snap> {
-        ats.iter().enumerate().map(|(i, &at)| Snap { seq: i as i64 * 256, v: 1, at }).collect()
+        ats.iter().enumerate().map(|(i, &at)| Snap { seq: i as i64 * 256, v: 1, at, reset: false }).collect()
     }
 
     #[test]

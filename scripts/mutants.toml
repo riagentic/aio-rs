@@ -194,6 +194,15 @@ put = "if whole {"
 test = "aio-rs test:persist a_computed_nan_boots_again"
 
 [[break]]
+id = "reset-not-thinned"
+what = "the snapshot a restart reset the #[transient] fields at is never thinned (history, and a rewind, would bring them back)"
+in = "source"
+file = "crates/core/src/store/thin.rs"
+find = "|| snaps[i - 1].v != s.v || s.reset;"
+put = "|| snaps[i - 1].v != s.v;"
+test = "aio-rs-core lib store::tests::thinning_keeps_the_snapshot_a_restart_reset_the_live_fields_at"
+
+[[break]]
 id = "busy-not-damaged"
 what = "a data file that can't be opened now is not replaced by an older copy"
 in = "source"
