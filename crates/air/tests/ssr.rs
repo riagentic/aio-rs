@@ -117,6 +117,31 @@ fn an_svg_and_a_style_keep_their_markup() {
     assert!(html.contains("<svg viewBox=\"0 0 2 2\"><circle cx=\"1\" cy=\"1\" r=\"1\"></circle></svg>"), "{html}");
 }
 
+/// A comment inside one is text there: no marker of ours shows.
+#[test]
+fn a_textarea_and_a_title_hold_only_their_text() {
+    fn app() -> View {
+        let (a, b, on) = (signal(|| "a <"), signal(|| ""), signal(|| false));
+        rsx! {
+            textarea { "{a}" "{b}" "c" }
+            title { "{a}" if on.get() { "x" } "{b}" }
+        }
+    }
+    let html = render_to_string(app).unwrap();
+    assert!(html.contains("<textarea>a &lt;c</textarea>") && html.contains("<title>a &lt;</title>"), "{html}");
+}
+
+/// A literal is written as Rust reads it.
+#[test]
+fn a_literal_attribute_is_its_value() {
+    let html = render_to_string(
+        || rsx! { p { "data-a": 1_000, "data-b": 0i32, "data-c": 's', "data-d": 0xff, "data-e": 1.5, "x" } },
+    );
+    let want = "data-a=\"1000\" data-b=\"0\" data-c=\"s\" data-d=\"255\" data-e=\"1.5\"";
+    let html = html.unwrap();
+    assert!(want.split(' ').all(|w| html.contains(w)), "{html}");
+}
+
 #[test]
 fn a_caught_error_renders_its_fallback_and_an_uncaught_one_is_the_error() {
     #[component]

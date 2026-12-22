@@ -354,7 +354,9 @@
         const children = u16()
         if (u8()) mark = true
         if (mark) marks.push(path.slice())
-        for (let i = 0; i < children; i++) path.push(i), n.appendChild(build(marks, path, inSvg)), path.pop()
+        // Inside a foreignObject is HTML again.
+        const under = inSvg && tag !== 'foreignObject'
+        for (let i = 0; i < children; i++) path.push(i), n.appendChild(build(marks, path, under)), path.pop()
         return n
       }
       if (k === 2) n = document.createTextNode(str())

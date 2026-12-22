@@ -1279,6 +1279,22 @@ fn a_textareas_and_a_selects_constant_value_shows() {
     assert_eq!((ui.value("t"), ui.value("s")), ("hi".to_string(), "b".to_string()));
 }
 
+/// A select's value is set once its options are there, those a list makes too.
+#[test]
+fn a_selects_value_picks_an_option_a_list_made() {
+    let ui = TestUi::new(|| {
+        let picked = signal(|| "b".to_string());
+        rsx! {
+            select { "data-t": "s", "aria-label": "s", value: "{picked}",
+                for o in ["a", "b", "c"] {
+                    option { key: "{o}", value: "{o}", "{o}" }
+                }
+            }
+        }
+    });
+    assert_eq!(ui.value("s"), "b");
+}
+
 static PRESSED: AtomicUsize = AtomicUsize::new(0);
 
 /// Space kept from a button inside a box that names it: the view hears the

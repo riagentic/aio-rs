@@ -1244,8 +1244,11 @@ fn comp_as(at: u64, id: Option<crate::tree::Id>, b: Body) {
             }
             frames
         });
-        let (morph, was) = (kept.is_some(), std::mem::take(&mut shown));
+        // A morph's view stays known until the new one is in: a body that
+        // panics leaves it up, for the next run to take away.
+        let (morph, was) = (kept.is_some(), shown);
         if !morph {
+            shown = Range::default();
             dom(|d| d.remove(was));
         }
         let fr = frame

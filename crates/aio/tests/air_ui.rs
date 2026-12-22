@@ -423,13 +423,14 @@ fn svg_made_by_a_component_a_row_or_a_branch_is_svgs() {
                 if n.get() > 1 { title { "two" } }
                 // A constant alone as a value is read where it is.
                 path { d: DOT }
+                foreignObject { div { b { "html" } } }
             }
             p { "data-t": "html", title { "page" } }
         }
     }
     let mut ui = TestUi::new(app);
     let ns = ui.eval("[...document.querySelectorAll('[data-t=pic] *, [data-t=html] *')].map(e => e.localName + ':' + e.namespaceURI.split('/').pop()).join(' ')");
-    assert_eq!(ns, "circle:svg line:svg line:svg title:svg path:svg title:xhtml");
+    assert_eq!(ns, "circle:svg line:svg line:svg title:svg path:svg foreignObject:svg div:xhtml b:xhtml title:xhtml");
 }
 
 #[test]

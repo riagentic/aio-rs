@@ -491,6 +491,34 @@ fn two_roots_on_one_thread_are_apart() {
     assert_eq!(air::live(), air::Live::default(), "nothing left");
 }
 
+/// An effect of one app's that another's handler sets off cleans up in its
+/// own app: the globals its cleanup touches are its own.
+#[test]
+fn a_cleanup_runs_in_its_own_root_whoever_set_it_off() {
+    thread_local!(static SHARED: Cell<Option<Signal<u32>>> = const { Cell::new(None) });
+    #[component]
+    fn Leaves() -> View {
+        on_cleanup(|| RIGHT.set(99));
+        rsx! { p { "here" } }
+    }
+    fn a() -> View {
+        let s = signal(|| 0u32);
+        SHARED.set(Some(s));
+        rsx! { if s.get() == 0 { Leaves {} } }
+    }
+    fn b() -> View {
+        rsx! {
+            button { "data-t": "go", onclick: |_| SHARED.get().unwrap().set(1), "go" }
+            p { "data-t": "right", "{RIGHT}" }
+        }
+    }
+    let mut a = TestPage::mount(a);
+    let mut b = TestPage::mount(b);
+    b.click("go");
+    assert_eq!(b.text("right"), "10", "b's global is not a's to change");
+    assert_eq!(a.within(|| RIGHT.get_untracked()), 99);
+}
+
 #[test]
 fn a_component_whose_root_is_a_list_moves_whole_as_a_keyed_row() {
     #[component]

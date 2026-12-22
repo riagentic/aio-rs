@@ -1504,7 +1504,12 @@ fn attr_val(name: &str, value: TokenStream) -> Val {
                 Node::Fmt(f, r) => Val::Fmt(f, r),
                 _ => Val::Static(unbrace(&s)),
             },
-            None => Val::Static(l.to_string()),
+            // As Rust reads it, not as it is written (`1_000`, `0i32`, `0xff`).
+            None => match l.to_string() {
+                s if s.starts_with('\'') => Val::Expr(quote!(#l.to_string())),
+                s if s.chars().all(|c| c.is_ascii_digit() || c == '.') => Val::Static(s),
+                _ => Val::Expr(value),
+            },
         },
         [t] if is_ident(t, "true") || is_ident(t, "false") => Val::Present(is_ident(t, "true")),
         _ => Val::Expr(fmt_tails(&value).unwrap_or(value)),
@@ -2185,6 +2190,8 @@ impl Tpl {
                 let dynamic = !spreads.is_empty()
                     || attrs.iter().any(|(k, v)| prop_only(tag, k) || !matches!(v, Val::Static(_) | Val::Present(_)));
                 self.bytes.push(dynamic as u8);
+                // A select's value picks among its options: set once they are there.
+                let mut picks = vec![];
                 if dynamic || root {
                     let id = self.mark();
                     for (k, v) in attrs {
@@ -2239,7 +2246,7 @@ impl Tpl {
                             }
                             _ => continue,
                         };
-                        self.holes.push(hole);
+                        if tag == "select" && k == "value" { &mut picks } else { &mut self.holes }.push(hole);
                     }
                     // After the element's own: what is handed in wins.
                     for e in spreads {
@@ -2254,6 +2261,7 @@ impl Tpl {
                 for c in children {
                     self.node(c, false);
                 }
+                self.holes.append(&mut picks);
                 IN_SVG.set(outer);
             }
             n => {

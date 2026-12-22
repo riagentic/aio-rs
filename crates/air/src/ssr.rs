@@ -229,6 +229,8 @@ pub(crate) struct Out {
     pub(crate) html: String,
     after_text: bool,
     raw: bool,
+    /// In a `textarea` or a `title`: a comment there is text the person sees.
+    plain: bool,
     /// Streamed: the waiting boundaries written (their first ids).
     sent: Option<Vec<u64>>,
 }
@@ -238,7 +240,7 @@ impl Out {
         if self.raw {
             raw_text(&mut self.html, s);
         } else {
-            if s.is_empty() || self.after_text {
+            if !self.plain && (s.is_empty() || self.after_text) {
                 self.html.push_str(TEXT_MARK);
             }
             escape(&mut self.html, s, false);
@@ -251,6 +253,9 @@ impl Out {
     }
 
     fn marker(&mut self, data: &str) {
+        if self.plain {
+            return;
+        }
         self.html.push_str("<!--");
         self.html.push_str(data);
         self.html.push_str("-->");
@@ -286,8 +291,9 @@ impl Out {
             }
             None => {
                 let raw = std::mem::replace(&mut self.raw, tag == "script" || tag == "style");
+                let plain = std::mem::replace(&mut self.plain, tag == "textarea" || tag == "title");
                 inner(self);
-                (self.raw, self.after_text) = (raw, false);
+                (self.raw, self.plain, self.after_text) = (raw, plain, false);
             }
         }
         self.html.push_str("</");

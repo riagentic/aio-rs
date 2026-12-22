@@ -643,6 +643,8 @@ fn run_queue() {
 }
 
 fn run_effect(e: Key) {
+    // Its cleanups in its own root, whoever wrote what it read.
+    let _root = enter(None, Some(e));
     reset(e);
     let body = rt(|rt| {
         let n = rt.node_mut(e)?;

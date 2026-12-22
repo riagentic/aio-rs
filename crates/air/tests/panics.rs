@@ -289,5 +289,29 @@ fn a_lists_row_that_panicked_with_no_boundary_leaves_the_list_whole() {
     assert_eq!(p.texts("rows"), ["row 0", "row 1"]);
 }
 
+/// A component whose new props make its body panic keeps its last view,
+/// and the next good props replace it: never two of them.
+#[test]
+fn a_body_that_panicked_on_new_props_leaves_no_second_view() {
+    #[component]
+    fn Fussy(n: u32) -> View {
+        if n == 1 {
+            boom("a body");
+        }
+        rsx! { li { "v{n}" } }
+    }
+    fn app() -> View {
+        let n = signal(|| 0u32);
+        rsx! {
+            button { "data-t": "next", onclick: move |_| n += 1, "next" }
+            ul { "data-t": "rows", Fussy { n: n.get() } }
+        }
+    }
+    let mut p = TestPage::mount(app);
+    assert!(catch_unwind(AssertUnwindSafe(|| p.click("next"))).is_err());
+    p.click("next");
+    assert_eq!(p.texts("rows"), ["v2"]);
+}
+
 #[path = "common/mod.rs"]
 mod test_env;
