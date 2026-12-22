@@ -287,6 +287,9 @@ fn dismiss(dir: &Path, version: &str) -> io::Result<()> {
     write_json(&dir.join("dismissed.json"), &aio::serde_json::json!(all))
 }
 
+/// A failed fresh start's own data is set aside; the data from before is coming back.
+const MOVED: &str = "failed-data.aside";
+
 /// Swaps of one release that could not be made before it is dismissed.
 const MAX_FAILED_SWAPS: u64 = 3;
 
@@ -409,7 +412,14 @@ pub enum Next {
 pub fn on_start(cfg: &aio::config::Config, version: &str, dirs: &aio::paths::AppDirs) -> io::Result<Next> {
     let id = &cfg.app.id;
     let d = dir(id);
-    if settle(&d, id, version, dirs)? {
+    let settled = settle(&d, id, version, dirs)?;
+    if let Settled::Installing(to) = &settled {
+        eprintln!("INFO  [aio] {to} is being installed: it starts by itself in a moment");
+        // A supervisor that starts this version again meanwhile does so at this pace.
+        std::thread::sleep(Duration::from_secs(3));
+        return Ok(Next::Exit);
+    }
+    if settled == Settled::Boot {
         // A first boot no helper watches (the one that swapped it in was
         // killed): watched again, so one that never opens is rolled back.
         if let Some(from) = unwatched(&d, version) {
@@ -513,12 +523,36 @@ fn next_args(args: Vec<String>) -> Vec<String> {
     args.into_iter().enumerate().filter(|(i, a)| *i >= data || a != "--update-now").map(|(_, a)| a).collect()
 }
 
+/// What [`settle`] found.
+#[derive(Debug, PartialEq)]
+enum Settled {
+    /// No update before this start.
+    Nothing,
+    /// One settled: boot now.
+    Boot,
+    /// The swap helper is putting this version in place right now.
+    Installing(String),
+}
+
+/// The pid of the swap helper ([`crate::swap::READY`]), when it is alive.
+fn helper_alive(d: &Path) -> Option<u32> {
+    let pid = std::fs::read_to_string(d.join(crate::swap::READY)).ok()?.trim().parse::<u32>().ok()?;
+    (pid != std::process::id() && aio::lifecycle::alive(pid)).then_some(pid)
+}
+
+/// Is a swap helper at work? One that said so longer ago than a swap and a
+/// first boot take is a pid used again, never a reason not to start.
+fn installing(d: &Path) -> bool {
+    let said = std::fs::metadata(d.join(crate::swap::READY)).and_then(|m| m.modified());
+    said.is_ok_and(|t| t.elapsed().is_ok_and(|age| age < 2 * FIRST_BOOT)) && helper_alive(d).is_some()
+}
+
 /// What a start found of an update before it, settled: a swap not made or
 /// an install stopped midway undone, a failed new version's data put back
 /// (the helper went back to this one), or this start the new version's
-/// first boot. True: that was it, boot now. Data that can't be put back is
+/// first boot. Data that can't be put back is
 /// an error, and the journal stays for the next start to try again.
-fn settle(d: &Path, id: &str, version: &str, dirs: &aio::paths::AppDirs) -> io::Result<bool> {
+fn settle(d: &Path, id: &str, version: &str, dirs: &aio::paths::AppDirs) -> io::Result<Settled> {
     let pending = read_json::<aio::serde_json::Value>(&d.join("pending.json"));
     let to = pending.as_ref().and_then(|p| p["to"].as_str()).unwrap_or_default().to_string();
     // The helper gave up on the new version: back to our data, never again.
@@ -534,8 +568,14 @@ fn settle(d: &Path, id: &str, version: &str, dirs: &aio::paths::AppDirs) -> io::
             // Started fresh: its data goes aside, the data from before comes back whole.
             (Some(a), _) if a.exists() => {
                 let aside = a.with_file_name(format!("{}-{to}-failed", a.file_name().unwrap_or_default().display()));
-                retire(&dirs.data, &aside, &kept(dirs))
-                    .and_then(|()| retire(&a, &dirs.data, &[]))
+                // Moved aside once: stopped while the data from before came
+                // back, what is in `data` then is that data, not the new version's.
+                let moved = d.join(MOVED);
+                let own = match moved.exists() {
+                    true => Ok(()),
+                    false => retire(&dirs.data, &aside, &kept(dirs)).and_then(|()| std::fs::write(&moved, b"")),
+                };
+                own.and_then(|()| retire(&a, &dirs.data, &[]))
                     .and_then(|()| std::fs::remove_dir(&a))
                     .map_err(failed)?;
                 format!("; the data from before it is back, its own kept at {}", aside.display())
@@ -557,17 +597,17 @@ fn settle(d: &Path, id: &str, version: &str, dirs: &aio::paths::AppDirs) -> io::
             _ = std::fs::remove_dir_all(d.join("versions").join(&to));
         }
         // The journal last: a start stopped before this puts the data back again.
-        for f in ["update-failed", crate::swap::BACK, TRIED, "pending.json"] {
+        for f in ["update-failed", crate::swap::BACK, TRIED, MOVED, "pending.json"] {
             _ = std::fs::remove_file(d.join(f));
         }
-        return Ok(true);
+        return Ok(Settled::Boot);
     }
     let Some(p) = pending else {
         // Marks with no journal to go by: nothing was set aside.
         for f in [crate::swap::SWAP_FAILED, "first-boot"] {
             _ = std::fs::remove_file(d.join(f));
         }
-        return Ok(false);
+        return Ok(Settled::Nothing);
     };
     if to == version {
         // The new version's first boot: it confirms once its window is up.
@@ -579,18 +619,24 @@ fn settle(d: &Path, id: &str, version: &str, dirs: &aio::paths::AppDirs) -> io::
                 _ = RETIRED.set(a.into());
             }
             eprintln!("INFO  [aio] first start of {version} after an update: it is kept once the window opens");
-            return Ok(true);
+            return Ok(Settled::Boot);
         }
         // Confirmed, the journal left by a stop before it went.
         _ = std::fs::remove_file(d.join("pending.json"));
-        return Ok(false);
+        return Ok(Settled::Nothing);
+    }
+    // The app was opened again while the helper puts `to` in its place:
+    // undoing it now would leave that version in place with no first-boot
+    // watch and no way back.
+    if d.join("first-boot").exists() && installing(d) {
+        return Ok(Settled::Installing(to));
     }
     // The swap was not made (`swap-failed`), or the install stopped before
     // it (killed, a power cut): undone, tried again at a later start.
     let why = swap_unmade(d, Some(&p), &dirs.data, version)?;
     eprintln!("WARN  [aio] update failed: {why}");
     aio::report::problem("update:failed", &why);
-    Ok(true)
+    Ok(Settled::Boot)
 }
 
 /// The version before `version` (the journal's `from`), when this start is
@@ -598,10 +644,8 @@ fn settle(d: &Path, id: &str, version: &str, dirs: &aio::paths::AppDirs) -> io::
 /// watch it ([`crate::swap::READY`] holds its pid).
 fn unwatched(d: &Path, version: &str) -> Option<String> {
     let p = read_json::<aio::serde_json::Value>(&d.join("pending.json")).filter(|p| p["to"] == version)?;
-    let helper = std::fs::read_to_string(d.join(crate::swap::READY)).ok().and_then(|s| s.trim().parse::<u32>().ok());
-    let watched = helper.is_some_and(|h| h != std::process::id() && aio::lifecycle::alive(h));
     let from = p["from"].as_str().filter(|f| up::parse_version(f).is_some())?;
-    (d.join("first-boot").exists() && !watched).then(|| from.to_string())
+    (d.join("first-boot").exists() && helper_alive(d).is_none()).then(|| from.to_string())
 }
 
 /// One install, as its journal says it.
@@ -757,6 +801,7 @@ fn retire(from: &Path, to: &Path, keep: &[String]) -> io::Result<()> {
             }
             std::fs::rename(from.join(&name), to.join(&name))?;
             moved.push(name);
+            reached("moved-one");
         }
         Ok(())
     })();
@@ -799,6 +844,8 @@ echo $$ > "$dir/swap.ready"
 flip() { ln -sfn "versions/$1" "$dir/current.next" && mv -T "$dir/current.next" "$dir/current"; }
 if [ -z "$pid" ]; then
   while kill -0 "$parent" 2>/dev/null; do sleep 0.2; done
+  # Undone meanwhile (another start of the old version): nothing to install.
+  [ -e "$dir/first-boot" ] || exit 0
   if ! flip "$new"; then
     echo "ax update: could not switch to $new" >&2
     mv "$dir/first-boot" "$dir/swap-failed" 2>/dev/null
@@ -846,18 +893,20 @@ fn spawn_helper(
 ) -> io::Result<()> {
     let place = place(bin).ok_or_else(|| io::Error::other("not installed"))?;
     let staged = staged_version(dir, to, bin).ok_or_else(|| io::Error::other(format!("{to} is not staged whole")))?;
-    let (place, staged) = with_runtime(place, staged);
+    let (place, staged) = with_runtime(place, staged, crate::instance::programs(bin).canonicalize().ok().map(plain))?;
     swap_helper(dir, bin, args, log, how, place, staged)
 }
 
 /// Windows: an offline build's exe goes in place with the runtime beside
-/// it, so the place is the exe's whole folder (`Programs\<id>`); else
-/// as they are.
+/// it, so the place is the exe's whole folder, only ever the installed one
+/// (`programs`, `Programs\<id>`): a portable copy's holds the person's data
+/// (and whatever else they keep there), so that one is refused. Else as they are.
 #[cfg_attr(target_os = "linux", allow(dead_code))]
 fn with_runtime(
     (live, launch): (PathBuf, PathBuf),
     (new, helper): (PathBuf, PathBuf),
-) -> ((PathBuf, PathBuf), (PathBuf, PathBuf)) {
+    programs: Option<PathBuf>,
+) -> io::Result<((PathBuf, PathBuf), (PathBuf, PathBuf))> {
     let carries = |exe: &Path| {
         exe.extension().is_some_and(|e| e == "exe")
             && exe
@@ -865,8 +914,12 @@ fn with_runtime(
                 .is_some_and(|d| crate::runtime::exe_for("windows", &d.join(crate::runtime::BUNDLED)).exists())
     };
     match (live.parent(), new.parent()) {
-        (Some(l), Some(n)) if carries(&new) => ((l.to_path_buf(), launch), (n.to_path_buf(), helper)),
-        _ => ((live, launch), (new, helper)),
+        (Some(l), Some(_)) if carries(&new) && programs.as_deref() != Some(l) => Err(io::Error::other(format!(
+            "it carries its own runtime and this is a portable copy: unpack the new version over {} by hand",
+            l.display()
+        ))),
+        (Some(l), Some(n)) if carries(&new) => Ok(((l.to_path_buf(), launch), (n.to_path_buf(), helper))),
+        _ => Ok(((live, launch), (new, helper))),
     }
 }
 
@@ -962,7 +1015,10 @@ fn spawn_helper(
         .arg(dir)
         .args([to, from, bin, &ticks, &running.map_or(String::new(), |p| p.to_string())])
         .args(args);
-    detach(&mut cmd, Some(&err)).map(drop)
+    // Up before this version exits: the next start finds it at work.
+    let ready = dir.join(crate::swap::READY);
+    _ = std::fs::remove_file(&ready);
+    helper_up(detach(&mut cmd, Some(&err))?, &ready, HELPER_UP)
 }
 
 /// `current` → `versions/<version>`, in one rename.
@@ -2384,16 +2440,21 @@ mod tests {
         let (live, new) = (d.path().join("Programs/notes/notes.exe"), d.path().join("versions/1.1.0/notes.exe"));
         let pair = |p: &Path| (p.to_path_buf(), p.to_path_buf());
         // A shared-runtime build: the exe alone.
-        assert_eq!(with_runtime(pair(&live), pair(&new)), (pair(&live), pair(&new)));
+        let programs = Some(d.path().join("Programs/notes"));
+        assert_eq!(with_runtime(pair(&live), pair(&new), programs.clone()).unwrap(), (pair(&live), pair(&new)));
         let rt = d.path().join("versions/1.1.0/electron");
         std::fs::create_dir_all(&rt).unwrap();
         std::fs::write(rt.join("electron.exe"), b"MZ").unwrap();
-        let (place, staged) = with_runtime(pair(&live), pair(&new));
+        let (place, staged) = with_runtime(pair(&live), pair(&new), programs.clone()).unwrap();
         assert_eq!(place, (d.path().join("Programs/notes"), live.clone()), "the exe still starts it");
         assert_eq!(staged, (d.path().join("versions/1.1.0"), new.clone()), "the helper is still the exe");
+        // A portable copy's folder is the person's (`notes-data` is in it): never swapped.
+        let usb = d.path().join("usb/notes.exe");
+        assert!(with_runtime(pair(&usb), pair(&new), programs.clone()).unwrap_err().to_string().contains("portable"));
+        assert!(with_runtime(pair(&usb), pair(&new), None).is_err(), "never installed on this machine");
         // A macOS bundle is a folder already.
         let app = d.path().join("versions/1.1.0/Notes.app");
-        assert_eq!(with_runtime(pair(&live), pair(&app)), (pair(&live), pair(&app)));
+        assert_eq!(with_runtime(pair(&live), pair(&app), None).unwrap(), (pair(&live), pair(&app)));
     }
 
     #[cfg(unix)]
@@ -2856,7 +2917,7 @@ mod tests {
                 assert_eq!(st.signal(), Some(libc::SIGKILL), "killed at {step}");
                 assert!(d.join("pending.json").exists(), "the journal comes first ({step})");
                 let dirs = aio::paths::AppDirs::at(t.path(), "notes").unwrap();
-                assert!(settle(&d, "notes", "1.0.0", &dirs).unwrap(), "{step}");
+                assert_eq!(settle(&d, "notes", "1.0.0", &dirs).unwrap(), Settled::Boot, "{step}");
                 whole(&d, &dirs);
                 assert!(!t.path().join("archive").read_dir().is_ok_and(|mut r| r.next().is_some()), "{step}");
                 assert!(d.join("versions/2.0.0").exists() && dismissed(&d).is_empty(), "tried again later ({step})");
@@ -2878,6 +2939,78 @@ mod tests {
         assert!(matches!(next, Next::Boot));
         whole(&d, &dirs);
         assert_eq!(dismissed(&d), ["2.0.0"]);
+    }
+
+    /// The app opened again while the helper installs: the old version leaves
+    /// it to it (the journal and the first-boot watch stay), and undoes the
+    /// install only once no helper is at work.
+    #[cfg(unix)]
+    #[test]
+    fn a_start_while_the_helper_installs_leaves_the_update_alone() {
+        let t = tempfile::tempdir().unwrap();
+        let d = t.path().join("install");
+        std::fs::create_dir_all(d.join("versions/2.0.0")).unwrap();
+        app_data(t.path());
+        let dirs = aio::paths::AppDirs::at(t.path(), "notes").unwrap();
+        write_json(&d.join("pending.json"), &aio::serde_json::json!({ "from": "1.0.0", "to": "2.0.0" })).unwrap();
+        std::fs::write(d.join("first-boot"), "2.0.0").unwrap();
+        let mut helper = Command::new("sleep").arg("60").spawn().unwrap();
+        let ready = d.join(crate::swap::READY);
+        std::fs::write(&ready, helper.id().to_string()).unwrap();
+        let now = settle(&d, "notes", "1.0.0", &dirs).unwrap();
+        // The same pid, said long ago: another process has it now.
+        let long_ago = std::time::SystemTime::now() - 3 * FIRST_BOOT;
+        let left = (d.join("pending.json").exists(), d.join("first-boot").exists());
+        std::fs::File::options().write(true).open(&ready).unwrap().set_modified(long_ago).unwrap();
+        let later = settle(&d, "notes", "1.0.0", &dirs).unwrap();
+        helper.kill().unwrap();
+        helper.wait().unwrap();
+        assert_eq!((now, left), (Settled::Installing("2.0.0".into()), (true, true)));
+        assert_eq!(later, Settled::Boot);
+        whole(&d, &dirs);
+    }
+
+    /// The start [`a_restore_stopped_midway_goes_on_and_keeps_the_data`] kills.
+    #[test]
+    fn restore_child() {
+        let Some(root) = std::env::var_os("AIO_TEST_RESTORE_AT").map(PathBuf::from) else { return };
+        let dirs = aio::paths::AppDirs::at(&root, "notes").unwrap();
+        _ = settle(&root.join("install"), "notes", "1.0.0", &dirs);
+        unreachable!("killed before");
+    }
+
+    /// Killed with only part of the data from before moved back, the next
+    /// start brings back the rest: what is back is not taken for the failed
+    /// version's own.
+    #[cfg(unix)]
+    #[test]
+    fn a_restore_stopped_midway_goes_on_and_keeps_the_data() {
+        use std::os::unix::process::ExitStatusExt;
+        let t = tempfile::tempdir().unwrap();
+        let d = t.path().join("install");
+        std::fs::create_dir_all(&d).unwrap();
+        app_data(t.path());
+        let dirs = aio::paths::AppDirs::at(t.path(), "notes").unwrap();
+        let a = t.path().join("archive/notes-1.0.0-x");
+        // The new version left no data of its own: the first move is of the data from before.
+        retire(&dirs.data, &a, &kept(&dirs)).unwrap();
+        write_json(&d.join("pending.json"), &aio::serde_json::json!({ "from": "1.0.0", "to": "2.0.0", "retired": a }))
+            .unwrap();
+        std::fs::write(d.join("update-failed"), "").unwrap();
+        drop(dirs);
+        let st = Command::new(std::env::current_exe().unwrap())
+            .args(["update::tests::restore_child", "--exact", "--nocapture", "--test-threads=1"])
+            .env("AIO_TEST_RESTORE_AT", t.path())
+            .env("AIO_TEST_KILL_AT", "moved-one")
+            .stdout(std::process::Stdio::null())
+            .status()
+            .unwrap();
+        assert_eq!(st.signal(), Some(libc::SIGKILL));
+        assert!(a.read_dir().unwrap().next().is_some(), "stopped midway");
+        let dirs = aio::paths::AppDirs::at(t.path(), "notes").unwrap();
+        assert_eq!(settle(&d, "notes", "1.0.0", &dirs).unwrap(), Settled::Boot);
+        whole(&d, &dirs);
+        assert!(!d.join(MOVED).exists());
     }
 
     /// A new version that failed, and its data that can't be put back yet:
@@ -2905,7 +3038,7 @@ mod tests {
         if let Err(e) = first {
             assert!(e.to_string().contains("could not be put back"), "{e}");
             assert!(d.join("pending.json").exists() && d.join("update-failed").exists(), "the journal stays");
-            assert!(settle(&d, "notes", "1.0.0", &dirs).unwrap());
+            assert_eq!(settle(&d, "notes", "1.0.0", &dirs).unwrap(), Settled::Boot);
         }
         whole(&d, &dirs);
         // A backup that can't be restored is the same.

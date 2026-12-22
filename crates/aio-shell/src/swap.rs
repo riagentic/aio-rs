@@ -314,6 +314,10 @@ pub fn run(plan: &Plan) -> io::Result<()> {
 /// version (`start`) and ends the helper: `Err` when it said so already.
 fn swap(plan: &Plan, old: &Path, start: &dyn Fn() -> io::Result<Option<std::process::Child>>) -> io::Result<()> {
     aio::lifecycle::wait_gone(plan.parent, Duration::from_secs(60));
+    // Undone meanwhile (another start of the old version, which runs): nothing to install.
+    if !plan.first_boot.exists() {
+        return Err(io::Error::other("the update was undone before it was put in place"));
+    }
     let next = beside(&plan.live, "new");
     let unmade = || _ = std::fs::rename(&plan.first_boot, plan.failed.with_file_name(SWAP_FAILED));
     // Copied beside the place first: a stop midway leaves the old version whole where it was.

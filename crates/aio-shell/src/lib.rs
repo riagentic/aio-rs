@@ -1155,6 +1155,11 @@ pub fn serve(dirs: &aio::paths::AppDirs) -> std::io::Result<()> {
     if let Some(said) = said_contract() {
         return said;
     }
+    // Served with no window of its own (`ui = "browser"`, `--client=server-only`):
+    // no page load ever claims a new version's first boot, so serving does.
+    if let Some((id, version)) = instance::APP.get() {
+        update::confirm(id, version);
+    }
     // Its cells are open: an aio update that installed this port stays.
     #[cfg(feature = "port")]
     aio_update::confirm();
