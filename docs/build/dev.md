@@ -378,7 +378,7 @@ and a shortcut:
 | `--connect` | a client opens its connect page first |
 | `--quit` | ask the copy on these dirs to stop, the graceful way, and exit |
 | `--version` | print `<id> <version>` and exit |
-| `--install`, `--uninstall` | Windows: install for this user, or take it away |
+| `--install`, `--uninstall` | Windows: install for this user (without starting it), or take it away |
 
 A second launch of a running app hands its arguments to the first, which
 comes to the front, and exits. aio takes its own flags out before the

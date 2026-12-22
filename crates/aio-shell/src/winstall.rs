@@ -270,7 +270,7 @@ pub fn install(cfg: &aio::config::Config, version: &str) -> io::Result<()> {
     let exe = installed_exe(&cfg.app.id);
     let menu = if cfg.build.windows.shortcut { " and the Start menu" } else { "" };
     eprintln!("INFO  [aio] {} {version} is installed: {}{menu}", cfg.app.name, exe.display());
-    Command::new(&exe).spawn().map(drop)
+    Ok(())
 }
 
 /// The double-clicked download: installed (or upgraded) unless as new a

@@ -419,7 +419,8 @@ Support/aio/electron/`, `%LOCALAPPDATA%\aio\electron\`).
 - The exe installs for this user, no admin rights: into
   `%LOCALAPPDATA%\Programs\<id>`, a Start menu entry, and an entry in
   Settings › Apps whose Uninstall runs `notes.exe --uninstall` (the data
-  stays, the cache goes). `notes.exe --install` does the same from a script.
+  stays, the cache goes). `notes.exe --install` installs the same way from
+  a script, and starts nothing.
 - Opened again, or once the installed app has updated past it, the
   download only starts the installed copy: an old download never puts its
   version over a newer install. A browser's ` (1)` in the name is fine.

@@ -17,6 +17,9 @@ version may break things.
   built again.
 - `<app> --quit` with none running ends at once, saying so, instead of
   waiting on an error window (it still exits with a failure).
+- Windows: `<app>.exe --install` installs and starts nothing, as the other
+  systems' `install.sh`; a script that wants the app open starts it. The
+  one-click download still opens it.
 
 ## [0.8.3] - 2026-12-22
 

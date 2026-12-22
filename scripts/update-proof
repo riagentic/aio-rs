@@ -144,12 +144,7 @@ class Proof:
         to.mkdir()
         if WIN:
             shutil.unpack_archive(b, to)
-            # `--install` starts the installed app too (holding no pipe of ours); this run starts its own.
-            log = open(self.work / "install.log", "w")
-            subprocess.run([str(next(to.rglob(f"{APP}.exe"))), "--install"], cwd=to, env=self.env, stdin=subprocess.DEVNULL,
-                           stdout=log, stderr=subprocess.STDOUT, timeout=120, check=True)
-            self.wait("the app --install started", lambda: self.logged(f"{APP} listens on"), 60)
-            self.ax("stop", APP)
+            self.run(next(to.rglob(f"{APP}.exe")), "--install", cwd=to)
             self.installed_exe = Path(self.env["LOCALAPPDATA"]) / "Programs" / APP / f"{APP}.exe"
         elif MAC:
             self.run("ditto", "-x", "-k", b, to, cwd=to)
