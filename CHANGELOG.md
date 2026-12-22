@@ -5,6 +5,74 @@ All notable changes to aio-rs are written here. The format follows
 follow [Semantic Versioning](https://semver.org/): before 1.0.0 a minor
 version may break things.
 
+## [0.8.3] - 2026-12-22
+
+Still beta: an app on 0.8.2 has nothing to change, and its API is the same.
+The fixes of a full audit.
+
+### Fixed
+
+Updates:
+
+- An update that fails to start puts the old version back together with
+  the data as it was; an interrupted one is finished or undone at the next
+  start, never left half done; a portable copy is never replaced by an
+  installed one's runtime.
+- A renamed AppImage still starts at login, and after an update.
+- A quit the app held back no longer turns close-to-tray off.
+
+Data:
+
+- A computed NaN or infinity no longer makes a snapshot the next boot
+  can't read.
+- A file that can't be opened for now (locked, no permission) is no longer
+  taken for a damaged one and replaced by the older good copy; a good copy
+  that can't be written stops no boot.
+- History older than a day no longer shows a `#[transient]` field's value
+  from before a restart, nor does a rewind there save what came of it.
+- A quarantined cell keeps its one-shot timers for the fixed build.
+- Reading the diagnostics' context inside a cell's own state no longer
+  hangs the app; a timed `Command` ends on time though a daemon it left
+  holds its output; an off-process call's file is private to its user.
+
+Sync and sign-in:
+
+- A paced call is no longer lost to other changes; a call larger than the
+  server takes is refused once, not sent forever, from the web page and
+  the JS client too; polling clients split a big batch.
+- A client can no longer make the server hold unlimited replies, sockets
+  or slots, nor start unlimited single sign-ons (30 a minute per address).
+- Two servers starting at once share one TLS root, and a key that doesn't
+  match its certificate is made again.
+- A password reset during a sign-in with the old password wins.
+- Discovery on Windows takes answers longer than its buffer.
+
+Interface:
+
+- A component whose body panics on new props is drawn once, not twice.
+- `rsx!` writes a literal attribute as Rust reads it (`1_000` is `1000`);
+  a select's `value` picks an option a list made; HTML in a
+  `foreignObject` is HTML; a server-drawn `textarea` or `title` shows no
+  `<!--a-->`; a cleanup runs in its own window's root.
+- A field a waiting rule refused stays refused when the same value is set
+  again; `multipleOf: 0.01` takes `148148.05`; a chart of one value near
+  1e16 has an axis; `zh_TW.UTF-8` picks `zh-TW`.
+
+`ax`:
+
+- `ax pin` to an older release moves every aio-rs crate to it (cargo kept
+  the newer ones), and back from a branch rewrites the README's line.
+- `ax dev`: an edit isn't lost when another crate of the same save fails to
+  compile; undoing a hot-patched edit restarts the old code; the web page's
+  errors go once the code is fixed; `--no-watch` fails when the app does.
+- `ax keygen` on Windows writes to the user's folder, never the project's,
+  and new projects ignore `*.pass`.
+- `ax lint --fix` keeps a build-dependency its build.rs uses and no longer
+  writes old text back over the layout it just moved; `ax add` takes a
+  trailing comma or an empty member list, and puts `mod` lines below the
+  crate's docs.
+- After a passing `ax test`, a test binary named as the app's stays.
+
 ## [0.8.2] - 2026-12-20
 
 Still beta: an app on 0.8.1 has nothing to change, and its API is the same.

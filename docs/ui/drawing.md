@@ -14,7 +14,7 @@ app, the same page code on the desktop, Android and the web:
 neither, not even in a debug build:
 
 ```toml
-aio = { package = "aio-rs", version = "0.8.2", features = ["draw"] }
+aio = { package = "aio-rs", version = "0.8.3", features = ["draw"] }
 ```
 
 A release links only what it shows: the painter's script is in the binary

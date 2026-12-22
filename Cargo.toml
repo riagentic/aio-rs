@@ -6,7 +6,7 @@ members = ["crates/air", "crates/air-macro", "crates/air-rsx", "crates/air-bench
 edition = "2024"
 # The toolchain rust-toolchain.toml pins: the oldest aio-rs is built and tested with.
 rust-version = "1.98"
-version = "0.8.2"
+version = "0.8.3"
 license = "MIT"
 repository = "https://github.com/riagentic/aio-rs"
 readme = "README.md"
@@ -15,28 +15,28 @@ categories = ["gui", "database", "development-tools"]
 
 # The crates each other use: one version, the workspace's.
 [workspace.dependencies]
-aio = { package = "aio-rs", version = "0.8.2", path = "crates/aio", default-features = false }
-aio-core = { package = "aio-rs-core", version = "0.8.2", path = "crates/core", default-features = false }
-aio-ui = { package = "aio-rs-ui", version = "0.8.2", path = "crates/ui", default-features = false }
-aio-kit = { package = "aio-rs-kit", version = "0.8.2", path = "crates/kit", default-features = false }
-aio-testing = { package = "aio-rs-testing", version = "0.8.2", path = "crates/testing", default-features = false }
-aio-config = { package = "aio-rs-config", version = "0.8.2", path = "crates/aio-config" }
-aio-config-macro = { package = "aio-rs-config-macro", version = "0.8.2", path = "crates/aio-config-macro" }
-aio-macros = { package = "aio-rs-macros", version = "0.8.2", path = "crates/aio-macros" }
-aio-i18n = { package = "aio-rs-i18n", version = "0.8.2", path = "crates/i18n" }
-aio-cpace = { package = "aio-rs-cpace", version = "0.8.2", path = "crates/cpace" }
-aio-schema = { package = "aio-rs-schema", version = "0.8.2", path = "crates/schema" }
-aio-json = { package = "aio-rs-json", version = "0.8.2", path = "crates/json" }
-aio-hw = { package = "aio-rs-hw", version = "0.8.2", path = "crates/hw" }
-aio-auth = { package = "aio-rs-auth", version = "0.8.2", path = "crates/auth", default-features = false }
-aio-net = { package = "aio-rs-net", version = "0.8.2", path = "crates/net" }
-aio-secrets = { package = "aio-rs-secrets", version = "0.8.2", path = "crates/secrets" }
-aio-update = { package = "aio-rs-update", version = "0.8.2", path = "crates/update" }
-air = { package = "aio-rs-air", version = "0.8.2", path = "crates/air" }
-air-macro = { package = "aio-rs-air-macro", version = "0.8.2", path = "crates/air-macro" }
-air-rsx = { package = "aio-rs-air-rsx", version = "0.8.2", path = "crates/air-rsx" }
-aio-hotpatch = { package = "aio-rs-hotpatch", version = "0.8.2", path = "crates/hotpatch" }
-aio-shell = { package = "aio-rs-shell", version = "0.8.2", path = "crates/aio-shell" }
+aio = { package = "aio-rs", version = "0.8.3", path = "crates/aio", default-features = false }
+aio-core = { package = "aio-rs-core", version = "0.8.3", path = "crates/core", default-features = false }
+aio-ui = { package = "aio-rs-ui", version = "0.8.3", path = "crates/ui", default-features = false }
+aio-kit = { package = "aio-rs-kit", version = "0.8.3", path = "crates/kit", default-features = false }
+aio-testing = { package = "aio-rs-testing", version = "0.8.3", path = "crates/testing", default-features = false }
+aio-config = { package = "aio-rs-config", version = "0.8.3", path = "crates/aio-config" }
+aio-config-macro = { package = "aio-rs-config-macro", version = "0.8.3", path = "crates/aio-config-macro" }
+aio-macros = { package = "aio-rs-macros", version = "0.8.3", path = "crates/aio-macros" }
+aio-i18n = { package = "aio-rs-i18n", version = "0.8.3", path = "crates/i18n" }
+aio-cpace = { package = "aio-rs-cpace", version = "0.8.3", path = "crates/cpace" }
+aio-schema = { package = "aio-rs-schema", version = "0.8.3", path = "crates/schema" }
+aio-json = { package = "aio-rs-json", version = "0.8.3", path = "crates/json" }
+aio-hw = { package = "aio-rs-hw", version = "0.8.3", path = "crates/hw" }
+aio-auth = { package = "aio-rs-auth", version = "0.8.3", path = "crates/auth", default-features = false }
+aio-net = { package = "aio-rs-net", version = "0.8.3", path = "crates/net" }
+aio-secrets = { package = "aio-rs-secrets", version = "0.8.3", path = "crates/secrets" }
+aio-update = { package = "aio-rs-update", version = "0.8.3", path = "crates/update" }
+air = { package = "aio-rs-air", version = "0.8.3", path = "crates/air" }
+air-macro = { package = "aio-rs-air-macro", version = "0.8.3", path = "crates/air-macro" }
+air-rsx = { package = "aio-rs-air-rsx", version = "0.8.3", path = "crates/air-rsx" }
+aio-hotpatch = { package = "aio-rs-hotpatch", version = "0.8.3", path = "crates/hotpatch" }
+aio-shell = { package = "aio-rs-shell", version = "0.8.3", path = "crates/aio-shell" }
 # ax's dates and time zones, the tz database the runtime's tests check
 # against (chrono is unmaintained: RUSTSEC-2026-0543).
 jiff = { version = "1", default-features = false, features = ["std"] }
