@@ -226,7 +226,7 @@ pub fn lint(dir: &Path) -> Report {
         let Ok(text) = std::fs::read(&path).map(String::from_utf8) else { continue };
         let Ok(text) = text else { continue }; // not text: an image, a font
         report.files += 1;
-        layout::check(&rel, &text, &mut facts.issues);
+        layout::check(&rel, &text, name == "Cargo.toml" && layout::builds(&path), &mut facts.issues);
         if ext == "rs" {
             if kit_used.is_none() && (is_test_path(&rel) || text.contains("#[cfg(test)]")) {
                 kit_used = text.lines().position(|l| l.contains("aio::testing")).map(|i| (rel.clone(), i + 1));
@@ -1019,7 +1019,7 @@ pub fn main(args: &[String]) -> ExitCode {
         f => f,
     };
     let breaks = rows(from);
-    let (mut plan, refused) = crate::breaks::plan(&dir, &breaks);
+    let (mut plan, mut refused) = crate::breaks::plan(&dir, &breaks);
     if has("--fix") {
         let mut files = Vec::new();
         walk(&dir, &mut files);
@@ -1031,6 +1031,10 @@ pub fn main(args: &[String]) -> ExitCode {
                 eprintln!("ax lint --fix: {e}");
                 return ExitCode::FAILURE;
             }
+        }
+        // Read again: the layout's moves are in these files now.
+        if !dry {
+            (plan, refused) = crate::breaks::plan(&dir, &breaks);
         }
         refused.iter().for_each(|r| say(&format!("ax lint: not rewritten: {r}")));
         if dry {

@@ -40,8 +40,9 @@ fn typed_newline(line: &str) -> bool {
     [".type_text(", ".set_value("].iter().any(|c| line.split_once(c).is_some_and(|(_, args)| args.contains("\\n")))
 }
 
-/// The findings for a file of the project (pure).
-pub fn check(rel: &str, text: &str, out: &mut Vec<Issue>) {
+/// The findings for a file of the project (pure); `builds`: [`builds`] of
+/// a manifest.
+pub fn check(rel: &str, text: &str, builds: bool, out: &mut Vec<Issue>) {
     let name = rel.rsplit('/').next().unwrap_or_default();
     if name == "build.rs" && old_build_rs(text) {
         let msg = "this build.rs only parses aio.toml, which aio::config!() now does itself".into();
@@ -74,6 +75,9 @@ pub fn check(rel: &str, text: &str, out: &mut Vec<Issue>) {
             continue;
         }
         if section == "[build-dependencies]" {
+            if builds {
+                continue;
+            }
             let msg = "a build-dependency on aio-rs builds it a second time, for the host; nothing needs it now".into();
             out.push(Issue::new(Severity::Warn, "migrate", msg, rel, i + 1).fix(FIX).fixable("--fix"));
         } else if let Some(f) = OLD_FEATURES.iter().find(|f| line.contains(**f)) {
@@ -89,14 +93,16 @@ pub fn check(rel: &str, text: &str, out: &mut Vec<Issue>) {
 /// that only added them gone, and a section left empty gone with the
 /// comment above it. A manifest with nothing to migrate is left as it is,
 /// its line endings kept either way.
-pub fn migrate_manifest(text: &str) -> Option<String> {
+/// `builds`: its package's build.rs uses aio-rs itself, so the
+/// build-dependency stays.
+pub fn migrate_manifest(text: &str, builds: bool) -> Option<String> {
     let mut s = "";
     let stale = text.lines().any(|l| {
         if l.trim().starts_with('[') {
             s = l.trim();
             return false;
         }
-        on_aio(l) && (s == "[build-dependencies]" || OLD_FEATURES.iter().any(|f| l.contains(f)))
+        on_aio(l) && ((s == "[build-dependencies]" && !builds) || OLD_FEATURES.iter().any(|f| l.contains(f)))
     });
     if !stale {
         return None;
@@ -123,7 +129,7 @@ pub fn migrate_manifest(text: &str) -> Option<String> {
             out.push(line.into());
             continue;
         }
-        if section == "[build-dependencies]" {
+        if section == "[build-dependencies]" && !builds {
             continue;
         }
         let mut l = line.to_string();
@@ -177,6 +183,13 @@ fn drop_empty_sections(lines: Vec<String>) -> Vec<String> {
     out
 }
 
+/// Does the build.rs beside `manifest` use aio-rs for more than parsing
+/// aio.toml (which goes, [`old_build_rs`])?
+pub fn builds(manifest: &std::path::Path) -> bool {
+    std::fs::read_to_string(manifest.with_file_name("build.rs"))
+        .is_ok_and(|t| !old_build_rs(&t) && (t.contains("aio::") || t.contains("aio_rs::")))
+}
+
 /// Move the project at `dir` to today's layout (`write`: else only say
 /// it): what was done, one line each.
 pub fn fix(dir: &std::path::Path, files: &[std::path::PathBuf], write: bool) -> Result<Vec<String>, String> {
@@ -191,7 +204,8 @@ pub fn fix(dir: &std::path::Path, files: &[std::path::PathBuf], write: bool) -> 
             }
             did.push(format!("removed {rel} (aio::config!() reads aio.toml itself)"));
         } else if name == "Cargo.toml"
-            && let Some(new) = std::fs::read_to_string(path).ok().as_deref().and_then(migrate_manifest)
+            && let Some(new) =
+                std::fs::read_to_string(path).ok().as_deref().and_then(|t| migrate_manifest(t, builds(path)))
         {
             if write {
                 std::fs::write(path, new).map_err(err)?;

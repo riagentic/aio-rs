@@ -1148,14 +1148,23 @@ fn a_build_rs_that_does_more_than_parse_aio_toml_is_left_alone() {
     assert!(!layout::old_build_rs("fn main() { println!(\"cargo::rerun-if-changed=x\"); }"));
     let kept = "[dev-dependencies]\naio = { package = \"aio-rs\", path = \"a\", features = [\"video\", \"kit\"] }\n";
     assert_eq!(
-        layout::migrate_manifest(kept).as_deref(),
+        layout::migrate_manifest(kept, false).as_deref(),
         Some("[dev-dependencies]\naio = { package = \"aio-rs\", path = \"a\", features = [\"kit\"] }\n")
     ); // Nothing to migrate: as it is (cargo new's empty [dependencies], CRLF).
-    assert_eq!(layout::migrate_manifest("[package]\nname = \"x\"\n\n[dependencies]\n"), None);
-    assert_eq!(layout::migrate_manifest("[package]\r\nname = \"x\"\r\n"), None);
+    assert_eq!(layout::migrate_manifest("[package]\nname = \"x\"\n\n[dependencies]\n", false), None);
+    let own = "[package]\nname = \"x\"\n\n[build-dependencies]\naio = { package = \"aio-rs\", version = \"1\" }\n";
+    assert_eq!(layout::migrate_manifest(own, true), None, "its own build.rs uses it");
+    let d = tempfile::tempdir().unwrap();
+    let files = [d.path().join("build.rs"), d.path().join("Cargo.toml")];
+    std::fs::write(&files[0], "fn main() {\n    aio::config::build(\"../aio.toml\");\n    cc::Build::new();\n}\n")
+        .unwrap();
+    std::fs::write(&files[1], own).unwrap();
+    assert!(layout::fix(d.path(), &files, true).unwrap().is_empty());
+    assert_eq!(std::fs::read_to_string(&files[1]).unwrap(), own);
+    assert_eq!(layout::migrate_manifest("[package]\r\nname = \"x\"\r\n", false), None);
     let crlf =
         "[package]\r\nname = \"x\"\r\n\r\n[build-dependencies]\r\naio = { package = \"aio-rs\", path = \"a\" }\r\n";
-    assert_eq!(layout::migrate_manifest(crlf).as_deref(), Some("[package]\r\nname = \"x\"\r\n"));
+    assert_eq!(layout::migrate_manifest(crlf, false).as_deref(), Some("[package]\r\nname = \"x\"\r\n"));
 }
 
 #[test]
