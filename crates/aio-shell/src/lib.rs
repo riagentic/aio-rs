@@ -1116,6 +1116,11 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
             })
         }
     };
+    // `main`'s own line comes once the log is closed: logged and shown from here.
+    if let Err(e) = &r {
+        eprintln!("ERROR [aio] {}: the window failed: {e}", dirs.id);
+        fatal::note(e);
+    }
     // The window is gone: let the stores finish their effects.
     let aborted = aio::shutdown(QUIT_BUDGET);
     // Its doors are unlinked by now: their folder goes too.
