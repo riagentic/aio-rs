@@ -12,6 +12,8 @@ version may break things.
 - `Web { blocklist }`: hosts (ads, trackers, malware) a `Browser`'s guest
   and a child window are refused, their subdomains too;
   `aio_shell::set_blocking` turns it off and on.
+- `Web { popup_windows }`: a guest's sized `window.open` after a click opens
+  a real window with `window.opener`, so "Sign in with …" pop-ups finish.
 - `[build.android] secure_screen`: Android keeps the app's screen out of
   screenshots, recordings, casts and the Recents picture, without an own
   `MainActivity.java`; one that lacks it is refused.

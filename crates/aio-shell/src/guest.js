@@ -36,6 +36,11 @@ exports.popup = (url, now, st) => {
   return { open: u.href }
 }
 
+// A guest's `window.open` that may be a real window (Web { popup_windows }):
+// gated as `popup`, and about:blank too (a sign-in opens it, then goes).
+exports.popupWindow = (url, now, st) =>
+  url === 'about:blank' || url === '' ? exports.popup('https://blank.invalid/', now, st) : exports.popup(url, now, st)
+
 // The hosts a blocklist (Web { blocklist }) names, one per line: `host`, or a
 // hosts file's `0.0.0.0 host`; `#` comments. A name with no dot is none.
 exports.blocklist = (text) => new Set(String(text).split('\n').flatMap((l) => {

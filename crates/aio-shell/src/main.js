@@ -872,15 +872,23 @@ app.whenReady().then(() => {
 
   // Pop-ups from an app window's page, a guest or a child window (guest.js
   // popup): an http(s) link after real input, to the system browser; never
-  // a window. A script (an island's library) can't open one by itself.
-  function popups(wc, app) {
+  // a window, but a guest's sized pop-up when the app says (`host`: the
+  // window it is in; Web { popup_windows }). A script (an island's library)
+  // can't open one by itself.
+  function popups(wc, app, host) {
     const st = { input: 0, opened: 0 }
     wc.on('input-event', (_e, i) => {
       if (/^(mouseDown|mouseUp|rawKeyDown|keyDown|touchStart|touchEnd|gestureTap)$/.test(i.type)) st.input = Date.now()
     })
-    wc.setWindowOpenHandler(({ url }) => {
-      const r = G.popup(url, Date.now(), st)
+    wc.setWindowOpenHandler(({ url, disposition }) => {
+      // `new-window`: window.open with a size, as sign-ins do.
+      const window = !!host && SHELL.popupWindows && disposition === 'new-window'
+      const r = (window ? G.popupWindow : G.popup)(url, Date.now(), st)
       const from = G.origin(wc.getURL())
+      if (window && !r.why) {
+        st.opened = Date.now()
+        return { action: 'allow', overrideBrowserWindowOptions: { parent: host, icon, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } } }
+      }
       if (r.why) say('pop-up', `${from} ${r.why.slice(0, 16)}`, `pop-up BLOCKED from ${from}: ${r.why}`)
       else if (arg('no-open')) console.error(`INFO  [aio-shell] not opened (AIORT_NO_OPEN, a contained run): ${r.open}`)
       else {
@@ -890,6 +898,21 @@ app.whenReady().then(() => {
       return { action: 'deny' }
     })
     if (!app) wc.on('select-bluetooth-device', (e, _d, cb) => { e.preventDefault(); cb('') })
+    if (host) wc.on('did-create-window', (c) => popupWindow(c))
+  }
+
+  // A guest's pop-up window: http(s) only, no window of its own, its title
+  // led by the site it is on (it has no address bar to show it).
+  function popupWindow(c) {
+    const wc = c.webContents
+    c.setMenuBarVisibility(false)
+    popups(wc)
+    const titled = () => c.setTitle(`${G.origin(wc.getURL())} - ${wc.getTitle()}`)
+    c.on('page-title-updated', (e) => { e.preventDefault(); titled() })
+    wc.on('did-navigate', titled)
+    const nav = (e) => { if (G.guestSrc(e.url, [])) e.preventDefault() }
+    wc.on('will-navigate', nav)
+    wc.on('will-redirect', nav)
   }
 
   // A child window (aio_shell::open_window, Web { windows }): an http(s)
@@ -1529,7 +1552,7 @@ app.whenReady().then(() => {
       if (params.src && refusedSrc(params.src)) params.src = ''
     })
     w.webContents.on('did-attach-webview', (_e, guest) => {
-      popups(guest)
+      popups(guest, false, w)
       // Every later load is a loadURL (the src attribute, the page's and
       // aio::kit::Guest's); its page's own navigations are will-navigate.
       // A refused one does nothing, said once (a rejection here is a stack

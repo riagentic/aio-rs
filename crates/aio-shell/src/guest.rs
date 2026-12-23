@@ -39,6 +39,11 @@ pub struct Web {
     /// `0.0.0.0 host`; `#` starts a comment. The page and everything it
     /// loads. On until [`set_blocking`] says no; never the app's own page.
     pub blocklist: &'static str,
+    /// A guest's `window.open` of a sized pop-up (a sign-in), after a real
+    /// click in it, opens a sandboxed window in the guest's session, its
+    /// `window.opener` kept. Needs `Browser { popups: true }`; other links
+    /// that open a window still go to the system browser.
+    pub popup_windows: bool,
 }
 
 /// The window's own keys the page gets instead (aio's `electron.shortcuts`
@@ -153,6 +158,7 @@ pub(crate) fn shell_json(win: &Window) -> io::Result<String> {
         "allow": win.permissions,
         "grantable": PERMISSIONS,
         "unsandboxedWindows": win.web.unsandboxed_windows,
+        "popupWindows": win.web.popup_windows,
         "devtools": win.devtools,
         "confirmUnload": win.confirm_unload,
         "keys": { "reload": win.keys.reload, "print": win.keys.print },
@@ -402,6 +408,7 @@ mod tests {
                 schemes: &["data"],
                 unsandboxed_windows: true,
                 blocklist: "ads.example",
+                popup_windows: true,
             },
             permissions: &["clipboard-read"],
             confirm_unload: true,
@@ -430,6 +437,7 @@ mod tests {
         assert_eq!((v["unsandboxedWindows"].clone(), v["devtools"].clone()), (json!(true), json!(false)));
         assert_eq!(v["grantable"], json!(PERMISSIONS), "the names a denial's line may offer");
         assert_eq!(v["schemes"], json!(["data"]));
+        assert_eq!(v["popupWindows"], true);
         let err = |w: &Window| shell_json(w).unwrap_err().to_string();
         static TWICE: [(&str, &str); 2] = [("a.js", ""), ("a.js", "")];
         static CLIMB: [(&str, &str); 1] = [("../a.js", "")];
@@ -633,6 +641,9 @@ mod tests {
                G.gpuDraws({{ auxAttributes: {{ glRenderer: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))' }} }}),
                G.gpuDraws({{ auxAttributes: {{}}, gpuDevice: [{{ active: false, vendorId: 4318, deviceId: 1 }}, {{ active: true, vendorId: 4098, deviceId: 5567 }}] }}),
                G.gpuDraws({{ auxAttributes: {{ softwareRendering: true }}, gpuDevice: [] }}), G.gpuDraws(null)];
+             // A sized pop-up (Web {{ popup_windows }}): gated as a link is; about:blank too.
+             const in_ = {{ input: 1000, opened: 0 }};
+             out.window = [G.popupWindow('about:blank', 3000, in_).why, G.popupWindow('https://a.example', 7000, in_).why.slice(0, 8), G.popupWindow('file:///x', 3000, in_).why.slice(0, 9)];
              // A blocklist: plain and hosts-file lines; a host and all under it.
              const hosts = G.blocklist('# ads\\nAds.Example # why\\n0.0.0.0 t.example\\n127.0.0.1 localhost\\n::1 ip6-localhost\\n0.0.0.0 0.0.0.0\\n\\n10.1.2.3');
              out.hosts = [...hosts];
@@ -737,6 +748,7 @@ mod tests {
         assert!(d[3].ends_with("Web { fullscreen: true } grants it") && d[4].contains("Child { permissions"));
         assert!(d[5].contains("DENIED to an embedded page: a page that is not the app's gets none"), "{}", d[5]);
         assert_eq!(v["child"], json!([true, false, false, false, false]));
+        assert_eq!(v["window"], json!([null, "no click", "only http"]));
         assert_eq!(v["hosts"], json!(["ads.example", "t.example"]));
         assert_eq!(v["blocked"], json!([true, true, true, false, false, false, false, false]));
         let lacks = json!([null, null, "camera", "microphone", null, null, null, "media", "midi", null]);

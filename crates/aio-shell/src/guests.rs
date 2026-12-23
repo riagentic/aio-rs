@@ -196,11 +196,15 @@ async fn serve(seen: Arc<Mutex<Vec<String>>>) -> String {
                 }
                 // A child window's page asks for a permission and says what it got.
                 let ask = "<script>navigator.permissions.query({ name: 'clipboard-read' }).then((s) => fetch('/perm-' + s.state))</script>";
-                // A blocked host's picture and an allowed one.
+                // A blocked host's picture and an allowed one; a sign-in: a
+                // sized pop-up that tells the page that opened it.
                 let ads = "<script>new Image().src = `http://blocked.localhost:${location.port}/ad`; new Image().src = '/fine'</script>";
+                let opener = "<script>onmessage = (e) => fetch('/got-' + e.data); onclick = () => open('/pop', 'p', 'width=300,height=300')</script>";
                 let script = match path.as_str() {
                     "/permchild" => ask,
                     "/ads" => ads,
+                    "/opener" => opener,
+                    "/pop" => "<script>opener.postMessage('signed', '*')</script>",
                     _ => "",
                 };
                 let body = format!("<!doctype html><title>{path}</title><p>{path}</p>{script}");
@@ -958,10 +962,10 @@ async fn a_large_frame_reaches_the_page_in_pieces_and_leaves_no_file_open() {
     _ = sh.child.kill().await;
 }
 
-/// Web { blocklist }: a listed host is never reached until
-/// set_blocking(false).
+/// Web { blocklist, popup_windows }: a listed host is never reached until
+/// set_blocking(false), and a sized pop-up after a click talks to its opener.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_guest_is_kept_from_blocked_hosts() {
+async fn a_guest_is_kept_from_blocked_hosts_and_its_pop_up_window_answers_it() {
     let _turn = crate::WINDOW_TURN.lock().await;
     if !runtime::exe(&runtime::dir()).exists() {
         return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
@@ -971,14 +975,21 @@ async fn a_guest_is_kept_from_blocked_hosts() {
     *STEER.lock().unwrap() = (base, String::new());
     let win = Window {
         title: "blocking",
-        web: guest::Web { browser: true, blocklist: "blocked.localhost", ..Default::default() },
+        web: guest::Web { browser: true, popup_windows: true, blocklist: "blocked.localhost", ..Default::default() },
         ..Default::default()
     };
     let page = || {
         let base = STEER.lock().unwrap().0.clone();
-        rsx! { Browser { id: "g", src: format!("{base}/ads"), style: "width:400px;height:300px" } }
+        let src = signal(|| format!("{base}/ads"));
+        let opener = format!("{base}/opener");
+        rsx! {
+            button { id: "opener", onclick: move |_| src.set(opener.clone()), "opener" }
+            Browser { id: "g", src: src.get(), popups: true, style: "width:400px;height:300px" }
+        }
     };
-    let (mut sh, _d) = open(&win, page).await;
+    // A display: a guest in a headless runtime gets no input.
+    let Some((_x, display)) = xvfb() else { return eprintln!("skipped: no Xvfb") };
+    let (mut sh, _d) = open_on(&win, page, Some(&display)).await;
     let loads = |p: &str| seen.lock().unwrap().iter().filter(|s| *s == p).count();
     let wait = async |p: &str, n: usize| {
         let end = std::time::Instant::now() + PATIENCE;
@@ -993,7 +1004,19 @@ async fn a_guest_is_kept_from_blocked_hosts() {
     assert!(sh.ask(json!({ "t": "blocking", "on": false }), "done").await["error"].is_null());
     sh.eval("document.querySelector('#g webview').reload(); true").await;
     wait("/ad", 1).await;
-    _ = sh.child.kill().await;
+
+    sh.eval("document.getElementById('opener').click()").await;
+    wait("/opener", 1).await;
+    let end = std::time::Instant::now() + PATIENCE;
+    while std::time::Instant::now() < end && loads("/got-signed") == 0 {
+        sh.eval("{ const w = document.querySelector('#g webview'); w.focus(); w.sendInputEvent({ type: 'mouseDown', x: 5, y: 5, button: 'left', clickCount: 1 }); w.sendInputEvent({ type: 'mouseUp', x: 5, y: 5, button: 'left', clickCount: 1 }); } true").await;
+        tokio::time::sleep(Duration::from_secs(3)).await;
+    }
+    assert!(loads("/got-signed") >= 1, "{}", sh.said.lock().unwrap().join("\n"));
+    // The person's close: the pop-up goes with the window.
+    sh.ctl.write_all(b"close\n").await.unwrap();
+    let st = tokio::time::timeout(Duration::from_secs(20), sh.child.wait()).await.expect("the runtime ended").unwrap();
+    assert!(st.success(), "{st}");
 }
 
 /// The app's window closed by the person while a child window is open:
