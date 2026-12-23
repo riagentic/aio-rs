@@ -2,7 +2,7 @@
 // Node runs only this file. The page gets no Node, no navigation and no
 // network: it loads from aio://app and talks to the app through the preload,
 // which this file relays to the app's private socket (length-prefixed frames).
-const { app, BrowserWindow, Menu, Notification, Tray, dialog, globalShortcut, ipcMain, nativeImage, nativeTheme, net: enet, protocol, screen, session, shell, webContents } = require('electron')
+const { app, BrowserWindow, Menu, Notification, Tray, dialog, globalShortcut, ipcMain, nativeImage, nativeTheme, net: enet, protocol, screen, session, shell, webContents, webFrameMain } = require('electron')
 const net = require('node:net')
 const path = require('node:path')
 const fs = require('node:fs')
@@ -647,6 +647,8 @@ app.whenReady().then(() => {
   // Web { blocklist }: those hosts are refused to them, until set_blocking(false).
   const BLOCKED = G.blocklist(fs.readFileSync(path.join(dir, 'block.txt'), 'utf8'))
   let blocking = true
+  // aio_shell::set_frame_script: run in the frames inside guests' pages.
+  let frameScript = ''
   const guestOk = (p) => p === 'fullscreen' && SHELL.guestFullscreen
   const guard = (ses) => {
     if (ses === session.defaultSession) return
@@ -981,9 +983,13 @@ app.whenReady().then(() => {
     tell({ t: 'done', id: m.id })
   }
 
-  // aio_shell::set_color_scheme. Answered {"t":"done"}.
+  // aio_shell::set_color_scheme and set_frame_script. Answered {"t":"done"}.
   function setColorScheme(m) {
     nativeTheme.themeSource = m.dark === true ? 'dark' : m.dark === false ? 'light' : 'system'
+    tell({ t: 'done', id: m.id })
+  }
+  function setFrameScript(m) {
+    frameScript = String(m.code || '')
     tell({ t: 'done', id: m.id })
   }
 
@@ -1297,6 +1303,7 @@ app.whenReady().then(() => {
       if (m.t === 'clear-partition') return clearPartition(m)
       if (m.t === 'blocking') return setBlocking(m)
       if (m.t === 'color-scheme') return setColorScheme(m)
+      if (m.t === 'frame-script') return setFrameScript(m)
       if (m.t === 'shortcut') return shortcut(m)
       if (m.t === 'bounds') return setBounds(W, m)
       // The page's zoom from the app (aio::ui::window::set_zoom), as the keys set it.
@@ -1567,6 +1574,11 @@ app.whenReady().then(() => {
       const load = guest.loadURL
       guest.loadURL = (url, o) => refusedSrc(url) ? Promise.resolve() : load.call(guest, url, o)
       guest.on('will-navigate', (e) => { if (refusedSrc(e.url)) e.preventDefault() })
+      guest.on('did-frame-finish-load', (_e, isMainFrame, processId, routingId) => {
+        const frame = !isMainFrame && frameScript && webFrameMain.fromId(processId, routingId)
+        // Gone again already, or the script threw there: nothing to do.
+        if (frame) frame.executeJavaScript(frameScript).catch(() => {})
+      })
     })
     // A contained run (AIORT_NO_OPEN) leaves the person's browser alone.
     popups(w.webContents, true)

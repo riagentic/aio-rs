@@ -16,6 +16,8 @@ version may break things.
   a real window with `window.opener`, so "Sign in with …" pop-ups finish.
 - `aio_shell::set_color_scheme`: the dark or light that pages see
   (`prefers-color-scheme`), guests' too.
+- `aio_shell::set_frame_script`: an app's script in the iframes of guests'
+  pages, other sites' too.
 - `[build.android] secure_screen`: Android keeps the app's screen out of
   screenshots, recordings, casts and the Recents picture, without an own
   `MainActivity.java`; one that lacks it is refused.

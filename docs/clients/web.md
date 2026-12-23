@@ -241,6 +241,10 @@ the window and carried in the binary, so it is there in every build:
 own too, see the OS as dark (`prefers-color-scheme`); `Some(false)` light,
 `None` the OS's own.
 
+`aio_shell::set_frame_script(code).await` runs `code` in every frame inside a
+guest's page (an iframe, another site's too) as it finishes loading; `""`
+stops. `aio::kit::run_js` reaches the guest's own document, never those.
+
 - A preload runs sandboxed, with context isolation and no Node:
   `require("electron")` gives it `ipcRenderer` and `contextBridge`.
   `ipcRenderer.sendToHost(channel, ...args)` reaches `onevent` as

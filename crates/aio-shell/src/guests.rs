@@ -200,8 +200,8 @@ async fn serve(seen: Arc<Mutex<Vec<String>>>) -> String {
                 // sized pop-up that tells the page that opened it.
                 let ads = "<script>new Image().src = `http://blocked.localhost:${location.port}/ad`; new Image().src = '/fine'</script>";
                 let opener = "<script>onmessage = (e) => fetch('/got-' + e.data); onclick = () => open('/pop', 'p', 'width=300,height=300')</script>";
-                // The scheme a page sees.
-                let frames = "<script>fetch('/scheme-' + (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))</script>";
+                // A frame of another site (localhost), and the scheme seen.
+                let frames = "<iframe></iframe><script>document.querySelector('iframe').src = `http://localhost:${location.port}/inner`; fetch('/scheme-' + (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))</script>";
                 let script = match path.as_str() {
                     "/frames" => frames,
                     "/permchild" => ask,
@@ -1022,9 +1022,10 @@ async fn a_guest_is_kept_from_blocked_hosts_and_its_pop_up_window_answers_it() {
     assert!(st.success(), "{st}");
 }
 
-/// set_color_scheme is what a guest's page then sees.
+/// set_frame_script runs in another site's frame and not in the guest's own
+/// document; set_color_scheme is what its page then sees.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_guests_page_sees_the_apps_scheme() {
+async fn a_guests_frames_run_the_apps_script_and_its_pages_see_the_apps_scheme() {
     let _turn = crate::WINDOW_TURN.lock().await;
     if !runtime::exe(&runtime::dir()).exists() {
         return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
@@ -1043,14 +1044,20 @@ async fn a_guests_page_sees_the_apps_scheme() {
     };
     let (mut sh, _d) = open(&win, page).await;
     sh.until("document.querySelector('#g webview') !== null").await;
-    assert!(sh.ask(json!({ "t": "color-scheme", "dark": true }), "done").await["error"].is_null());
+    for line in [
+        json!({ "t": "color-scheme", "dark": true }),
+        json!({ "t": "frame-script", "code": "fetch('/ran-' + location.pathname.slice(1))" }),
+    ] {
+        assert!(sh.ask(line, "done").await["error"].is_null());
+    }
     sh.eval("document.getElementById('go').click()").await;
     let said = |p: &str| seen.lock().unwrap().iter().any(|s| s == p);
     let end = std::time::Instant::now() + PATIENCE;
-    while std::time::Instant::now() < end && !said("/scheme-dark") {
+    while std::time::Instant::now() < end && !(said("/ran-inner") && said("/scheme-dark")) {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert!(said("/scheme-dark"), "{:?}", seen.lock().unwrap());
+    assert!(said("/ran-inner") && said("/scheme-dark"), "{:?}", seen.lock().unwrap());
+    assert!(!said("/ran-frames"), "not the guest's own document");
     _ = sh.child.kill().await;
 }
 

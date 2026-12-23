@@ -302,6 +302,16 @@ pub async fn set_color_scheme(dark: Option<bool>) -> io::Result<()> {
     asked(id, line, "set_color_scheme refused", "no window to colour").await
 }
 
+/// Run `code` in every frame inside a guest's page (an iframe, another site's
+/// too) as it finishes loading, from now on; `""` stops. Not in the guest's
+/// own document ([`aio::kit::run_js`] reaches that). The code runs among the
+/// frame's own scripts, so treat what they can read or change as theirs.
+pub async fn set_frame_script(code: &str) -> io::Result<()> {
+    let id = next_id();
+    let line = json!({ "t": "frame-script", "id": id, "code": code }).to_string();
+    asked(id, line, "set_frame_script refused", "no window with guests").await
+}
+
 /// The control line clearing `partition`, or why it can't be (pure).
 pub(crate) fn clear_line(id: u64, partition: &str) -> Result<String, String> {
     match partition.trim() {
