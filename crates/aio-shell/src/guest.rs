@@ -294,6 +294,14 @@ pub async fn set_blocking(on: bool) -> io::Result<()> {
     asked(id, line, "set_blocking refused", "no window whose pages to block").await
 }
 
+/// What pages see as the OS's dark or light (`prefers-color-scheme`): every
+/// window's and every guest's, the app's own page too. `None`: the OS's.
+pub async fn set_color_scheme(dark: Option<bool>) -> io::Result<()> {
+    let id = next_id();
+    let line = json!({ "t": "color-scheme", "id": id, "dark": dark }).to_string();
+    asked(id, line, "set_color_scheme refused", "no window to colour").await
+}
+
 /// The control line clearing `partition`, or why it can't be (pure).
 pub(crate) fn clear_line(id: u64, partition: &str) -> Result<String, String> {
     match partition.trim() {

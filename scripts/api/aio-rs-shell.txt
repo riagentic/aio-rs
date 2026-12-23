@@ -123,6 +123,7 @@ aio_shell::guest::Web.windows: bool
 aio_shell::guest::clear_partition: async fn clear_partition(partition: &str) -> io::Result<()>
 aio_shell::guest::open_window: async fn open_window(c: &Child) -> io::Result<()>
 aio_shell::guest::set_blocking: async fn set_blocking(on: bool) -> io::Result<()>
+aio_shell::guest::set_color_scheme: async fn set_color_scheme(dark: Option<bool>) -> io::Result<()>
 aio_shell::instance::Launch.args: Vec<String>
 aio_shell::instance::Launch.cwd: std::path::PathBuf
 aio_shell::instance::Launch::path: fn path(&self, arg: &str) -> String
@@ -173,6 +174,7 @@ aio_shell::page::save: async fn save(s: &Save) -> io::Result<Option<String>>
 aio_shell::run: fn run(app: fn() -> aio::ui::View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::Result<()>
 aio_shell::serve: fn serve(dirs: &aio::paths::AppDirs) -> std::io::Result<()>
 aio_shell::set_blocking: async fn set_blocking(on: bool) -> io::Result<()>
+aio_shell::set_color_scheme: async fn set_color_scheme(dark: Option<bool>) -> io::Result<()>
 aio_shell::start: fn start(cfg: &aio::config::Config, version: &str) -> io::Result<Start>
 aio_shell::update::cell: fn cell() -> Option<aio::Source<aio::update::Updates>>
 aio_shell::update::stub: fn stub(current: &str, found: aio::update::Found) -> aio::Handle<aio::update::Updates>

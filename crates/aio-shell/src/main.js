@@ -981,6 +981,12 @@ app.whenReady().then(() => {
     tell({ t: 'done', id: m.id })
   }
 
+  // aio_shell::set_color_scheme. Answered {"t":"done"}.
+  function setColorScheme(m) {
+    nativeTheme.themeSource = m.dark === true ? 'dark' : m.dark === false ? 'light' : 'system'
+    tell({ t: 'done', id: m.id })
+  }
+
   // An OS-wide shortcut (aio_shell::desktop::global_shortcut): a press is
   // told to the app ({"t":"shortcut"}) wherever the focus is. Answered
   // {"t":"done"}, with the reason it was not taken.
@@ -1290,6 +1296,7 @@ app.whenReady().then(() => {
       if (m.t === 'child') return child(m)
       if (m.t === 'clear-partition') return clearPartition(m)
       if (m.t === 'blocking') return setBlocking(m)
+      if (m.t === 'color-scheme') return setColorScheme(m)
       if (m.t === 'shortcut') return shortcut(m)
       if (m.t === 'bounds') return setBounds(W, m)
       // The page's zoom from the app (aio::ui::window::set_zoom), as the keys set it.

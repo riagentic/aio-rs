@@ -877,6 +877,6 @@ windows through `aio::ui::window::new_window`.
 `launches`, `desktop` (`Tray`, `Item`, `Notice`, `notify`, `icon`, `icon_state`,
 `global_shortcut`, `use_asks`), `page` (the dialogs, `print`, the window's verbs and `new_window`), `guest`
 (`Web`, `Keys`, `Child`, `open_window`, `clear_partition`,
-`set_blocking`, `PERMISSIONS`), `runtime`, `switches`. `cargo doc -p aio-rs --no-deps
+`set_blocking`, `set_color_scheme`, `PERMISSIONS`), `runtime`, `switches`. `cargo doc -p aio-rs --no-deps
 --all-features --open`: `aio::tell`, `aio::effect`, `aio::process`,
 `aio::lifecycle`.

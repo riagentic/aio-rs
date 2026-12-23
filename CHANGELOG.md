@@ -14,6 +14,8 @@ version may break things.
   `aio_shell::set_blocking` turns it off and on.
 - `Web { popup_windows }`: a guest's sized `window.open` after a click opens
   a real window with `window.opener`, so "Sign in with …" pop-ups finish.
+- `aio_shell::set_color_scheme`: the dark or light that pages see
+  (`prefers-color-scheme`), guests' too.
 - `[build.android] secure_screen`: Android keeps the app's screen out of
   screenshots, recordings, casts and the Recents picture, without an own
   `MainActivity.java`; one that lacks it is refused.

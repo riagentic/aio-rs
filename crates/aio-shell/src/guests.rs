@@ -200,7 +200,10 @@ async fn serve(seen: Arc<Mutex<Vec<String>>>) -> String {
                 // sized pop-up that tells the page that opened it.
                 let ads = "<script>new Image().src = `http://blocked.localhost:${location.port}/ad`; new Image().src = '/fine'</script>";
                 let opener = "<script>onmessage = (e) => fetch('/got-' + e.data); onclick = () => open('/pop', 'p', 'width=300,height=300')</script>";
+                // The scheme a page sees.
+                let frames = "<script>fetch('/scheme-' + (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))</script>";
                 let script = match path.as_str() {
+                    "/frames" => frames,
                     "/permchild" => ask,
                     "/ads" => ads,
                     "/opener" => opener,
@@ -1017,6 +1020,38 @@ async fn a_guest_is_kept_from_blocked_hosts_and_its_pop_up_window_answers_it() {
     sh.ctl.write_all(b"close\n").await.unwrap();
     let st = tokio::time::timeout(Duration::from_secs(20), sh.child.wait()).await.expect("the runtime ended").unwrap();
     assert!(st.success(), "{st}");
+}
+
+/// set_color_scheme is what a guest's page then sees.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_guests_page_sees_the_apps_scheme() {
+    let _turn = crate::WINDOW_TURN.lock().await;
+    if !runtime::exe(&runtime::dir()).exists() {
+        return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
+    }
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let base = serve(seen.clone()).await;
+    *STEER.lock().unwrap() = (base, String::new());
+    let win = Window { title: "frames", web: guest::Web { browser: true, ..Default::default() }, ..Default::default() };
+    let page = || {
+        let base = STEER.lock().unwrap().0.clone();
+        let src = signal(|| "about:blank".to_string());
+        rsx! {
+            button { id: "go", onclick: move |_| src.set(format!("{base}/frames")), "go" }
+            Browser { id: "g", src: src.get(), style: "width:400px;height:300px" }
+        }
+    };
+    let (mut sh, _d) = open(&win, page).await;
+    sh.until("document.querySelector('#g webview') !== null").await;
+    assert!(sh.ask(json!({ "t": "color-scheme", "dark": true }), "done").await["error"].is_null());
+    sh.eval("document.getElementById('go').click()").await;
+    let said = |p: &str| seen.lock().unwrap().iter().any(|s| s == p);
+    let end = std::time::Instant::now() + PATIENCE;
+    while std::time::Instant::now() < end && !said("/scheme-dark") {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(said("/scheme-dark"), "{:?}", seen.lock().unwrap());
+    _ = sh.child.kill().await;
 }
 
 /// The app's window closed by the person while a child window is open:

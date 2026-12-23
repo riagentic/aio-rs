@@ -237,6 +237,10 @@ the window and carried in the binary, so it is there in every build:
 | `blocklist` | hosts no guest or child window may reach, their subdomains too (an ad or malware list, `include_str!`): one per line or a hosts file's `0.0.0.0 host`, `#` comments. `aio_shell::set_blocking(false).await` lets them through, `true` blocks again. Never the app's own page |
 | `popup_windows` | a guest's `window.open` with a size (a sign-in pop-up), after a real click in it, opens a sandboxed window in the guest's session that keeps `window.opener`; needs `Browser { popups: true }`. http(s) only, its title led by its origin; it closes with the app's window |
 
+`aio_shell::set_color_scheme(Some(true)).await` makes every page, the app's
+own too, see the OS as dark (`prefers-color-scheme`); `Some(false)` light,
+`None` the OS's own.
+
 - A preload runs sandboxed, with context isolation and no Node:
   `require("electron")` gives it `ipcRenderer` and `contextBridge`.
   `ipcRenderer.sendToHost(channel, ...args)` reaches `onevent` as
