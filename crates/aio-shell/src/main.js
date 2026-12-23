@@ -27,6 +27,8 @@ const TRAY = require(path.join(dir, 'tray.json'))
 // windows, guest preloads, permissions, the unload dialog, its keys.
 const SHELL = require(path.join(dir, 'shell.json'))
 const G = require(path.join(dir, 'guest.js'))
+// Web { plain_user_agent }: Chrome's and Safari's names alone, as a browser says.
+if (SHELL.plainUserAgent) app.userAgentFallback = app.userAgentFallback.replace(/(\(KHTML, like Gecko\)).*?( Chrome\/\S+).*?( Safari\/\S+)/, '$1$2$3')
 // The GPU process crashing is said (guest.js gpuGone). Chromium starts it
 // again, and after 3 crashes in a run draws without the GPU (measured:
 // WebGL off until the app restarts). Its guard against a site that crashed

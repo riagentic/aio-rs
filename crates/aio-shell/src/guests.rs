@@ -201,7 +201,7 @@ async fn serve(seen: Arc<Mutex<Vec<String>>>) -> String {
                 let ads = "<script>new Image().src = `http://blocked.localhost:${location.port}/ad`; new Image().src = '/fine'</script>";
                 let opener = "<script>onmessage = (e) => fetch('/got-' + e.data); onclick = () => open('/pop', 'p', 'width=300,height=300')</script>";
                 // A frame of another site (localhost), and the scheme seen.
-                let frames = "<iframe></iframe><script>document.querySelector('iframe').src = `http://localhost:${location.port}/inner`; fetch('/scheme-' + (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))</script>";
+                let frames = "<iframe></iframe><script>document.querySelector('iframe').src = `http://localhost:${location.port}/inner`; fetch('/names-' + navigator.userAgent.split('Gecko) ')[1].replace(/\\/\\S+/g, '').replaceAll(' ', '-')); fetch('/scheme-' + (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))</script>";
                 let script = match path.as_str() {
                     "/frames" => frames,
                     "/permchild" => ask,
@@ -1033,7 +1033,11 @@ async fn a_guests_frames_run_the_apps_script_and_its_pages_see_the_apps_scheme()
     let seen = Arc::new(Mutex::new(Vec::new()));
     let base = serve(seen.clone()).await;
     *STEER.lock().unwrap() = (base, String::new());
-    let win = Window { title: "frames", web: guest::Web { browser: true, ..Default::default() }, ..Default::default() };
+    let win = Window {
+        title: "frames",
+        web: guest::Web { browser: true, plain_user_agent: true, ..Default::default() },
+        ..Default::default()
+    };
     let page = || {
         let base = STEER.lock().unwrap().0.clone();
         let src = signal(|| "about:blank".to_string());
@@ -1058,6 +1062,7 @@ async fn a_guests_frames_run_the_apps_script_and_its_pages_see_the_apps_scheme()
     }
     assert!(said("/ran-inner") && said("/scheme-dark"), "{:?}", seen.lock().unwrap());
     assert!(!said("/ran-frames"), "not the guest's own document");
+    assert!(said("/names-Chrome-Safari"), "{:?}", seen.lock().unwrap());
     _ = sh.child.kill().await;
 }
 

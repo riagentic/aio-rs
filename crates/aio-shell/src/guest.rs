@@ -44,6 +44,9 @@ pub struct Web {
     /// `window.opener` kept. Needs `Browser { popups: true }`; other links
     /// that open a window still go to the system browser.
     pub popup_windows: bool,
+    /// Every page is told a plain Chrome's user agent, without the app's and
+    /// Electron's names, which some sites (a sign-in) refuse. For a browser.
+    pub plain_user_agent: bool,
 }
 
 /// The window's own keys the page gets instead (aio's `electron.shortcuts`
@@ -159,6 +162,7 @@ pub(crate) fn shell_json(win: &Window) -> io::Result<String> {
         "grantable": PERMISSIONS,
         "unsandboxedWindows": win.web.unsandboxed_windows,
         "popupWindows": win.web.popup_windows,
+        "plainUserAgent": win.web.plain_user_agent,
         "devtools": win.devtools,
         "confirmUnload": win.confirm_unload,
         "keys": { "reload": win.keys.reload, "print": win.keys.print },
@@ -427,6 +431,7 @@ mod tests {
                 unsandboxed_windows: true,
                 blocklist: "ads.example",
                 popup_windows: true,
+                plain_user_agent: true,
             },
             permissions: &["clipboard-read"],
             confirm_unload: true,
@@ -456,6 +461,7 @@ mod tests {
         assert_eq!(v["grantable"], json!(PERMISSIONS), "the names a denial's line may offer");
         assert_eq!(v["schemes"], json!(["data"]));
         assert_eq!(v["popupWindows"], true);
+        assert_eq!(v["plainUserAgent"], true);
         let err = |w: &Window| shell_json(w).unwrap_err().to_string();
         static TWICE: [(&str, &str); 2] = [("a.js", ""), ("a.js", "")];
         static CLIMB: [(&str, &str); 1] = [("../a.js", "")];
