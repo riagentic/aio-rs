@@ -234,6 +234,7 @@ the window and carried in the binary, so it is there in every build:
 | `schemes` | the schemes a guest may show beyond http(s) and `about:blank`, by name: `&["data"]`. Its `src`, a `load_url` (or the page's `loadURL`) and its page's own navigations are each asked; another scheme (`file:`, `chrome:`, `javascript:`, `data:` unlisted, …) is not loaded and the log says `<Browser> load REFUSED` with the fix |
 | `windows` | `open_window` may open child windows |
 | `unsandboxed_windows` | a child window that asks (`Child { unsandboxed: true }`) opens without Chromium's sandbox: its preload runs with Node (aio's `unsandboxedChildWindows`) |
+| `blocklist` | hosts no guest or child window may reach, their subdomains too (an ad or malware list, `include_str!`): one per line or a hosts file's `0.0.0.0 host`, `#` comments. `aio_shell::set_blocking(false).await` lets them through, `true` blocks again. Never the app's own page |
 
 - A preload runs sandboxed, with context isolation and no Node:
   `require("electron")` gives it `ipcRenderer` and `contextBridge`.

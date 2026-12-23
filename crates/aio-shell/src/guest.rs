@@ -34,6 +34,11 @@ pub struct Web {
     /// asks ([`Child::unsandboxed`], aio's `unsandboxedChildWindows`): its
     /// preload then runs with Node. Each one is said in the log.
     pub unsandboxed_windows: bool,
+    /// Hosts no guest or child window may reach, their subdomains too (an
+    /// ad or malware list, `include_str!`): one per line, or a hosts file's
+    /// `0.0.0.0 host`; `#` starts a comment. The page and everything it
+    /// loads. On until [`set_blocking`] says no; never the app's own page.
+    pub blocklist: &'static str,
 }
 
 /// The window's own keys the page gets instead (aio's `electron.shortcuts`
@@ -179,6 +184,7 @@ pub(crate) fn install(dir: &Path, win: &Window) -> io::Result<()> {
     let shell = shell_json(win)?;
     std::fs::write(dir.join("guest.js"), include_str!("guest.js"))?;
     std::fs::write(dir.join("shell.json"), shell)?;
+    std::fs::write(dir.join("block.txt"), win.web.blocklist)?;
     let guests = dir.join("guest");
     match std::fs::remove_dir_all(&guests) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
@@ -272,6 +278,14 @@ pub async fn clear_partition(partition: &str) -> io::Result<()> {
     let id = next_id();
     let line = clear_line(id, partition).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
     asked(id, line, "clear_partition refused", "no window whose sessions to clear").await
+}
+
+/// Stop or resume refusing [`Web::blocklist`]'s hosts, in every guest and
+/// child window (a page that breaks without its ads): from the next request.
+pub async fn set_blocking(on: bool) -> io::Result<()> {
+    let id = next_id();
+    let line = json!({ "t": "blocking", "id": id, "on": on }).to_string();
+    asked(id, line, "set_blocking refused", "no window whose pages to block").await
 }
 
 /// The control line clearing `partition`, or why it can't be (pure).
@@ -387,6 +401,7 @@ mod tests {
                 downloads: false,
                 schemes: &["data"],
                 unsandboxed_windows: true,
+                blocklist: "ads.example",
             },
             permissions: &["clipboard-read"],
             confirm_unload: true,
@@ -441,6 +456,7 @@ mod tests {
         assert!(!d.path().join("guest/dapp").exists(), "a preload no longer declared is gone");
         assert_eq!(std::fs::read_to_string(d.path().join("guest/b.js")).unwrap(), "b2");
         assert_eq!(std::fs::read_to_string(d.path().join("guest.js")).unwrap(), include_str!("guest.js"));
+        assert_eq!(std::fs::read_to_string(d.path().join("block.txt")).unwrap(), "", "no list: nothing blocked");
     }
 
     #[test]
@@ -617,6 +633,10 @@ mod tests {
                G.gpuDraws({{ auxAttributes: {{ glRenderer: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))' }} }}),
                G.gpuDraws({{ auxAttributes: {{}}, gpuDevice: [{{ active: false, vendorId: 4318, deviceId: 1 }}, {{ active: true, vendorId: 4098, deviceId: 5567 }}] }}),
                G.gpuDraws({{ auxAttributes: {{ softwareRendering: true }}, gpuDevice: [] }}), G.gpuDraws(null)];
+             // A blocklist: plain and hosts-file lines; a host and all under it.
+             const hosts = G.blocklist('# ads\\nAds.Example # why\\n0.0.0.0 t.example\\n127.0.0.1 localhost\\n::1 ip6-localhost\\n0.0.0.0 0.0.0.0\\n\\n10.1.2.3');
+             out.hosts = [...hosts];
+             out.blocked = ['https://ads.example/x', 'wss://a.b.t.example:8/x', 'https://ads.example./x', 'https://notads.example', 'https://example/', 'https://x.example/?u=ads.example', 'data:text/plain,x', 'nope'].map((u) => G.blocked(u, hosts));
              console.log(JSON.stringify(out));",
             include_str!("guest.js")
         );
@@ -717,6 +737,8 @@ mod tests {
         assert!(d[3].ends_with("Web { fullscreen: true } grants it") && d[4].contains("Child { permissions"));
         assert!(d[5].contains("DENIED to an embedded page: a page that is not the app's gets none"), "{}", d[5]);
         assert_eq!(v["child"], json!([true, false, false, false, false]));
+        assert_eq!(v["hosts"], json!(["ads.example", "t.example"]));
+        assert_eq!(v["blocked"], json!([true, true, true, false, false, false, false, false]));
         let lacks = json!([null, null, "camera", "microphone", null, null, null, "media", "midi", null]);
         assert_eq!(v["lacks"], lacks, "each ask needs its own name; media is both");
         assert_eq!(v["unload"], json!(["leave", "ask", "stay"]));

@@ -644,6 +644,9 @@ app.whenReady().then(() => {
   // own on its own origin, Child { permissions }), no device, no download
   // unless the app says.
   const grants = new Map()
+  // Web { blocklist }: those hosts are refused to them, until set_blocking(false).
+  const BLOCKED = G.blocklist(fs.readFileSync(path.join(dir, 'block.txt'), 'utf8'))
+  let blocking = true
   const guestOk = (p) => p === 'fullscreen' && SHELL.guestFullscreen
   const guard = (ses) => {
     if (ses === session.defaultSession) return
@@ -656,6 +659,7 @@ app.whenReady().then(() => {
     })
     ses.setPermissionCheckHandler((wc, p, origin, d) => guestOk(p) || G.childAllows(wc && grants.get(wc.id), p, G.origin(origin || ''), d && d.mediaType ? [d.mediaType] : []))
     ses.setDevicePermissionHandler(() => false)
+    if (BLOCKED.size) ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: blocking && G.blocked(d.url, BLOCKED) }))
     for (const ev of ['select-hid-device', 'select-usb-device']) ses.on(ev, (e, _d, cb) => { e.preventDefault(); cb() })
     ses.on('select-serial-port', (e, _p, _wc, cb) => { e.preventDefault(); cb('') })
     ses.on('will-download', (e, item) => {
@@ -946,6 +950,12 @@ app.whenReady().then(() => {
     const ses = session.fromPartition(name)
     if (ses === session.defaultSession) return answer({ error: `${JSON.stringify(name)} is the app's own session, not a partition: clearing it would sign the app itself out` })
     Promise.all([ses.clearStorageData(), ses.clearCache(), ses.clearAuthCache()]).then(() => answer({}), (e) => answer({ error: e.message }))
+  }
+
+  // aio_shell::set_blocking. Answered {"t":"done"}.
+  function setBlocking(m) {
+    blocking = !!m.on
+    tell({ t: 'done', id: m.id })
   }
 
   // An OS-wide shortcut (aio_shell::desktop::global_shortcut): a press is
@@ -1256,6 +1266,7 @@ app.whenReady().then(() => {
       if (m.t === 'cdp-end') return undevtools(W)
       if (m.t === 'child') return child(m)
       if (m.t === 'clear-partition') return clearPartition(m)
+      if (m.t === 'blocking') return setBlocking(m)
       if (m.t === 'shortcut') return shortcut(m)
       if (m.t === 'bounds') return setBounds(W, m)
       // The page's zoom from the app (aio::ui::window::set_zoom), as the keys set it.

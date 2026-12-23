@@ -9,6 +9,9 @@ version may break things.
 
 ### Added
 
+- `Web { blocklist }`: hosts (ads, trackers, malware) a `Browser`'s guest
+  and a child window are refused, their subdomains too;
+  `aio_shell::set_blocking` turns it off and on.
 - `[build.android] secure_screen`: Android keeps the app's screen out of
   screenshots, recordings, casts and the Recents picture, without an own
   `MainActivity.java`; one that lacks it is refused.

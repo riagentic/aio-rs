@@ -36,6 +36,25 @@ exports.popup = (url, now, st) => {
   return { open: u.href }
 }
 
+// The hosts a blocklist (Web { blocklist }) names, one per line: `host`, or a
+// hosts file's `0.0.0.0 host`; `#` comments. A name with no dot is none.
+exports.blocklist = (text) => new Set(String(text).split('\n').flatMap((l) => {
+  const w = l.split('#')[0].trim().toLowerCase().split(/\s+/)
+  const h = w.length === 2 && (w[0] === '0.0.0.0' || w[0] === '127.0.0.1') ? w[1] : w.length === 1 ? w[0] : ''
+  return h.includes('.') && !/^[0-9.]+$/.test(h) ? [h] : []
+}))
+
+// Is `url`'s host, or a domain it is under, in `hosts`?
+exports.blocked = (url, hosts) => {
+  let h
+  try { h = new URL(url).hostname.replace(/\.$/, '') } catch { return false }
+  while (h.includes('.')) {
+    if (hosts.has(h)) return true
+    h = h.slice(h.indexOf('.') + 1)
+  }
+  return false
+}
+
 // The origin of `url` ('' when it is none).
 const origin = (url) => { try { return new URL(url).origin } catch { return '' } }
 exports.origin = origin

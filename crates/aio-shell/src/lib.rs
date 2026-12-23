@@ -323,7 +323,7 @@ mod xroom;
 #[cfg(doctest)]
 mod guide;
 
-pub use guest::{Child, Web, clear_partition, open_window};
+pub use guest::{Child, Web, clear_partition, open_window, set_blocking};
 pub use instance::{Launch, Start, launches, start};
 /// Android's page side of the port: `window.__aioWire`, as the desktop
 /// preload gives it, over the port the activity posts as `aio-port`. Only

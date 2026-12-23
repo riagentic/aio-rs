@@ -196,7 +196,13 @@ async fn serve(seen: Arc<Mutex<Vec<String>>>) -> String {
                 }
                 // A child window's page asks for a permission and says what it got.
                 let ask = "<script>navigator.permissions.query({ name: 'clipboard-read' }).then((s) => fetch('/perm-' + s.state))</script>";
-                let script = if path == "/permchild" { ask } else { "" };
+                // A blocked host's picture and an allowed one.
+                let ads = "<script>new Image().src = `http://blocked.localhost:${location.port}/ad`; new Image().src = '/fine'</script>";
+                let script = match path.as_str() {
+                    "/permchild" => ask,
+                    "/ads" => ads,
+                    _ => "",
+                };
                 let body = format!("<!doctype html><title>{path}</title><p>{path}</p>{script}");
                 let head = format!(
                     "HTTP/1.1 200 OK\r\ncontent-type: text/html\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
@@ -949,6 +955,44 @@ async fn a_large_frame_reaches_the_page_in_pieces_and_leaves_no_file_open() {
     // Chromium keeps a few (they come and go): never one per frame.
     assert!(shm() < 20, "{} shared-memory files open in the page after 62 large frames", shm());
     assert!(sh.said("[vitals] a frame of 29"), "{}", sh.said.lock().unwrap().join("\n"));
+    _ = sh.child.kill().await;
+}
+
+/// Web { blocklist }: a listed host is never reached until
+/// set_blocking(false).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_guest_is_kept_from_blocked_hosts() {
+    let _turn = crate::WINDOW_TURN.lock().await;
+    if !runtime::exe(&runtime::dir()).exists() {
+        return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
+    }
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let base = serve(seen.clone()).await;
+    *STEER.lock().unwrap() = (base, String::new());
+    let win = Window {
+        title: "blocking",
+        web: guest::Web { browser: true, blocklist: "blocked.localhost", ..Default::default() },
+        ..Default::default()
+    };
+    let page = || {
+        let base = STEER.lock().unwrap().0.clone();
+        rsx! { Browser { id: "g", src: format!("{base}/ads"), style: "width:400px;height:300px" } }
+    };
+    let (mut sh, _d) = open(&win, page).await;
+    let loads = |p: &str| seen.lock().unwrap().iter().filter(|s| *s == p).count();
+    let wait = async |p: &str, n: usize| {
+        let end = std::time::Instant::now() + PATIENCE;
+        while std::time::Instant::now() < end && loads(p) < n {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert!(loads(p) >= n, "{p}: {:?}", seen.lock().unwrap());
+    };
+    wait("/fine", 1).await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(loads("/ad"), 0, "blocked");
+    assert!(sh.ask(json!({ "t": "blocking", "on": false }), "done").await["error"].is_null());
+    sh.eval("document.querySelector('#g webview').reload(); true").await;
+    wait("/ad", 1).await;
     _ = sh.child.kill().await;
 }
 
