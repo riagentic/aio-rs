@@ -59,6 +59,12 @@ pub enum GuestEvent {
     },
     /// It took the keyboard.
     Focus,
+    /// Its page asked for a new window at `url` (`background`: behind the one
+    /// showing), for an app that shows those itself (`aio_shell::Web { popup_tabs }`).
+    NewWindow {
+        url: String,
+        background: bool,
+    },
     /// Its page crashed or was killed (`reason`: Electron's word).
     Gone {
         reason: String,
@@ -379,6 +385,9 @@ const GUEST: Island = Island::js(
     r#"const live = new Map();
     const G = window.__aioGuest;
     if (G) G.onKey((id, k) => { const f = live.get(id); if (f) f(k); });
+    // Each guest's new windows, when the app shows them.
+    const opens = new Map();
+    if (G && G.onPopup) G.onPopup((id, url, background) => { const f = opens.get(id); if (f) f(url, background); });
     // A refused preload: the page's event (aio's), and each guest that asked for it.
     const refusals = new Set();
     if (G && G.onRefused) G.onRefused((d) => {
@@ -404,7 +413,9 @@ const GUEST: Island = Island::js(
         const id = wv.getWebContentsId();
         if (id === gid) return;
         live.delete(gid);
+        opens.delete(gid);
         gid = id;
+        opens.set(id, (url, background) => emit({ t: 'newwindow', url, background }));
         if (keys.length && G) { live.set(id, (k) => emit(Object.assign({ t: 'key' }, k))); G.keys(id, keys); }
       });
       // Its history has the entry a task later; before dom-ready the guest
@@ -443,7 +454,7 @@ const GUEST: Island = Island::js(
           if (ready) wv.loadURL(src, q.referrer ? { httpReferrer: q.referrer } : undefined).catch(() => {});
           else wv.setAttribute('src', src);
         },
-        unmount() { live.delete(gid); refusals.delete(refused); },
+        unmount() { live.delete(gid); opens.delete(gid); refusals.delete(refused); },
       };
     };"#,
 );
@@ -587,6 +598,10 @@ mod tests {
         );
         assert_eq!(ev(json!({ "t": "gone", "reason": "crashed" })), GuestEvent::Gone { reason: "crashed".into() });
         assert_eq!(ev(json!({ "t": "focus" })), GuestEvent::Focus);
+        assert_eq!(
+            ev(json!({ "t": "newwindow", "url": "https://a.example/", "background": true })),
+            GuestEvent::NewWindow { url: "https://a.example/".into(), background: true }
+        );
         assert_eq!(
             ev(json!({ "t": "preloadrefused", "preload": "nope.js", "reason": "not declared" })),
             GuestEvent::PreloadRefused { preload: "nope.js".into(), reason: "not declared".into() }

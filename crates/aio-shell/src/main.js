@@ -894,6 +894,10 @@ app.whenReady().then(() => {
         return { action: 'allow', overrideBrowserWindowOptions: { parent: host, icon, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } } }
       }
       if (r.why) say('pop-up', `${from} ${r.why.slice(0, 16)}`, `pop-up BLOCKED from ${from}: ${r.why}`)
+      else if (host && SHELL.popupTabs) {
+        st.opened = Date.now()
+        host.webContents.send('aio:guest-popup', wc.id, r.open, disposition === 'background-tab')
+      }
       else if (arg('no-open')) console.error(`INFO  [aio-shell] not opened (AIORT_NO_OPEN, a contained run): ${r.open}`)
       else {
         st.opened = Date.now()

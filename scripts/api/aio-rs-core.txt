@@ -946,6 +946,7 @@ aio::kit::GuestEvent::Key(HostKey)
 aio::kit::GuestEvent::LoadFailed { url: String, code: i32, description: String }
 aio::kit::GuestEvent::Message { channel: String, args: Vec<serde_json::Value> }
 aio::kit::GuestEvent::Navigated { url: String, back: bool, forward: bool, in_page: bool }
+aio::kit::GuestEvent::NewWindow { url: String, background: bool }
 aio::kit::GuestEvent::PreloadRefused { preload: String, reason: String }
 aio::kit::GuestEvent::Responsive
 aio::kit::GuestEvent::Title { title: String }

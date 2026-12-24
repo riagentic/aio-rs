@@ -73,10 +73,15 @@ ipcRenderer.on('aio:key', (_e, id, k) => onKey && onKey(id, k))
 let onRefused = null
 ipcRenderer.on('aio:guest-refused', (_e, d) => onRefused && onRefused(d))
 
+// A guest's new window the app shows itself (Web { popup_tabs }).
+let onPopup = null
+ipcRenderer.on('aio:guest-popup', (_e, id, url, background) => onPopup && onPopup(id, url, background))
+
 contextBridge.exposeInMainWorld('__aioGuest', {
   keys: (id, keys) => ipcRenderer.send('aio:keys', id, keys),
   onKey: (f) => { onKey = f },
   onRefused: (f) => { onRefused = f },
+  onPopup: (f) => { onPopup = f },
 })
 
 // Files dragged in from the desktop may be dropped anywhere on the page,

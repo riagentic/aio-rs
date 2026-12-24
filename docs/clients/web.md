@@ -236,6 +236,7 @@ the window and carried in the binary, so it is there in every build:
 | `unsandboxed_windows` | a child window that asks (`Child { unsandboxed: true }`) opens without Chromium's sandbox: its preload runs with Node (aio's `unsandboxedChildWindows`) |
 | `blocklist` | hosts no guest or child window may reach, their subdomains too (an ad or malware list, `include_str!`): one per line or a hosts file's `0.0.0.0 host`, `#` comments. `aio_shell::set_blocking(false).await` lets them through, `true` blocks again. Never the app's own page |
 | `popup_windows` | a guest's `window.open` with a size (a sign-in pop-up), after a real click in it, opens a sandboxed window in the guest's session that keeps `window.opener`; needs `Browser { popups: true }`. http(s) only, its title led by its origin; it closes with the app's window |
+| `popup_tabs` | a guest's other new windows (`target=_blank`, `window.open`) come to the app as `GuestEvent::NewWindow`, not to the system browser, after a real click or key in it; needs `Browser { popups: true }`. A browser with tabs |
 | `plain_user_agent` | every page is told a plain Chrome's user agent: the app's and Electron's names are left out, as some sites (a sign-in) refuse them |
 
 `aio_shell::set_color_scheme(Some(true)).await` makes every page, the app's

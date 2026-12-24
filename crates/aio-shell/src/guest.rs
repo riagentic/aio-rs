@@ -44,6 +44,11 @@ pub struct Web {
     /// `window.opener` kept. Needs `Browser { popups: true }`; other links
     /// that open a window still go to the system browser.
     pub popup_windows: bool,
+    /// A guest's other new windows (a `target=_blank` link or form, `window.open`)
+    /// are the app's to show, as `GuestEvent::NewWindow`, in place of going to the
+    /// system browser; after real input in it, as those. Needs
+    /// `Browser { popups: true }`. For a browser with tabs.
+    pub popup_tabs: bool,
     /// Every page is told a plain Chrome's user agent, without the app's and
     /// Electron's names, which some sites (a sign-in) refuse. For a browser.
     pub plain_user_agent: bool,
@@ -162,6 +167,7 @@ pub(crate) fn shell_json(win: &Window) -> io::Result<String> {
         "grantable": PERMISSIONS,
         "unsandboxedWindows": win.web.unsandboxed_windows,
         "popupWindows": win.web.popup_windows,
+        "popupTabs": win.web.popup_tabs,
         "plainUserAgent": win.web.plain_user_agent,
         "devtools": win.devtools,
         "confirmUnload": win.confirm_unload,
@@ -431,6 +437,7 @@ mod tests {
                 unsandboxed_windows: true,
                 blocklist: "ads.example",
                 popup_windows: true,
+                popup_tabs: true,
                 plain_user_agent: true,
             },
             permissions: &["clipboard-read"],
@@ -461,6 +468,7 @@ mod tests {
         assert_eq!(v["grantable"], json!(PERMISSIONS), "the names a denial's line may offer");
         assert_eq!(v["schemes"], json!(["data"]));
         assert_eq!(v["popupWindows"], true);
+        assert_eq!(v["popupTabs"], true);
         assert_eq!(v["plainUserAgent"], true);
         let err = |w: &Window| shell_json(w).unwrap_err().to_string();
         static TWICE: [(&str, &str); 2] = [("a.js", ""), ("a.js", "")];

@@ -14,6 +14,9 @@ version may break things.
   `aio_shell::set_blocking` turns it off and on.
 - `Web { popup_windows }`: a guest's sized `window.open` after a click opens
   a real window with `window.opener`, so "Sign in with …" pop-ups finish.
+- `Web { popup_tabs }`: a guest's new windows (`target=_blank` forms and
+  frames, `window.open`) come to the app as `GuestEvent::NewWindow`, not to
+  the system browser.
 - `Web { plain_user_agent }`: pages are told a plain Chrome's user agent,
   without the app's and Electron's names, which some sign-ins refuse.
 - `aio_shell::set_color_scheme`: the dark or light that pages see
