@@ -267,6 +267,8 @@ pub fn build(
     std::io::Write::write_all(&mut child.stdin.take().ok_or("no pipe")?, text.as_bytes()).map_err(|e| e.to_string())?;
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     if !out.status.success() {
+        // What it said on stdout (the smoke report), else read by no one.
+        eprint!("{}", String::from_utf8_lossy(&out.stdout));
         return Err(format!("the build on {} failed (its output is above)", h.target));
     }
     let (how, files) = made(&String::from_utf8_lossy(&out.stdout));

@@ -36,6 +36,8 @@ version may break things.
 - A window that fails (its engine crashed or was killed) says why in the
   app's log and, in a release build on a desktop, on screen. The log ended
   with a plain "stopped".
+- A build on a Mac over ssh that fails shows what the Mac said (its
+  smoke report was thrown away).
 - The one-click Windows `.exe` no longer holds the build machine's home
   path, its user's name in it (the `.zip` never did): download it again
   from a new build. Every release build now checks what it made.
