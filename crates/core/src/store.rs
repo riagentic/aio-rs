@@ -3162,6 +3162,33 @@ impl Core {
                 eprintln!("WARN  [aio] {}: [history] keep: folding failed: {e}", k.id);
             }
         }
+        if asks.erase
+            && let Err(e) = self.erase_past()
+        {
+            eprintln!("WARN  [aio] {}: its history is not erased: {e}", k.id);
+        }
+        Ok(())
+    }
+
+    /// Everything before the state now, gone from the disk
+    /// ([`crate::cx::Cx::erase_history`]).
+    fn erase_past(&mut self) -> Result<(), Error> {
+        let db = |e: rusqlite::Error| Error(e.to_string());
+        if !self.db.conn().is_autocommit() {
+            return Err(Error("the call was part of a joint commit".into()));
+        }
+        self.snap(true)?;
+        self.fold_at(Some(self.seq as i64))?;
+        if self.floor()? < self.seq {
+            return Err(Error("the state holds live values no snapshot brings back".into()));
+        }
+        if let Some((path, _)) = &self.file {
+            // Rebuilt, so freed pages hold nothing; the journal emptied; the
+            // good copy made again from what is left.
+            self.db.conn().execute_batch("VACUUM").map_err(db)?;
+            self.db.conn().query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(())).map_err(db)?;
+            make_good(&self.db.conn(), path)?;
+        }
         Ok(())
     }
 
@@ -4360,6 +4387,49 @@ mod tests {
         pub fn add(&mut self, row: String) {
             self.rows.push(row);
         }
+    }
+
+    #[crate::cell(persist, id = "visits")]
+    pub struct Visits {
+        urls: Vec<String>,
+    }
+
+    #[crate::methods]
+    impl Visits {
+        pub fn visit(&mut self, url: String) {
+            self.urls.push(url);
+        }
+
+        pub fn clear(&mut self, cx: &crate::Cx) {
+            self.urls.clear();
+            cx.erase_history();
+        }
+    }
+
+    #[test]
+    fn an_erased_history_is_on_no_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("s.db");
+        let held = |word: &str| {
+            std::fs::read_dir(dir.path()).unwrap().any(|f| {
+                let bytes = std::fs::read(f.unwrap().path()).unwrap_or_default();
+                bytes.windows(word.len()).any(|w| w == word.as_bytes())
+            })
+        };
+        let mut s = Store::<Visits>::open(&path).unwrap();
+        for i in 0..2 * SNAP_EVERY {
+            s.call(&By::Test, "visit", serde_json::json!([format!("secret-{i}")])).unwrap();
+        }
+        drop(s);
+        // A boot makes the good copy.
+        std::fs::remove_file(good_copy(&path)).ok();
+        let mut s = Store::<Visits>::open(&path).unwrap();
+        assert!(held("secret-1"));
+        s.call(&By::Test, "clear", serde_json::json!([])).unwrap();
+        assert!(!held("secret-"));
+        s.call(&By::Test, "visit", serde_json::json!(["later"])).unwrap();
+        drop(s);
+        assert_eq!(Store::<Visits>::open(&path).unwrap().state().urls, ["later"]);
     }
 
     /// What a live field holds isn't saved.

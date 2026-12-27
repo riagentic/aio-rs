@@ -9,6 +9,9 @@ version may break things.
 
 ### Added
 
+- `cx.erase_history()`: once the call commits, the cell's past is erased from
+  disk (logged arguments, older snapshots, the good copy), for "clear
+  history" and "delete my data".
 - `Web { blocklist }`: hosts (ads, trackers, malware) a `Browser`'s guest
   and a child window are refused, their subdomains too;
   `aio_shell::set_blocking` turns it off and on.

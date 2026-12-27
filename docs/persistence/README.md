@@ -87,6 +87,7 @@ Everything in the cell, unless you say otherwise. Five tools shape it:
 | `#[cell(restore = f)]`, `fn(Self) -> Self` | runs on the state on every boot and every rewind | clearing a "busy" flag a crash left set |
 | `#[cell(save = f)]`, `fn(&Self) -> Self` | shapes what is written (the state in memory stays whole) | dropping rows that are only shown, trimming a list to its last 100 |
 | `#[redact]` on a method | logs the change the call made to the state, never its arguments | a passphrase, a token: anything the log must not keep |
+| `cx.erase_history()` | erases the cell's past from disk once the call commits | "clear history", "delete my data" |
 
 ```rust
 use aio::prelude::*;

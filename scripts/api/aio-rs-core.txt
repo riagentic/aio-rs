@@ -95,6 +95,7 @@ aio::Cx::cancel: fn cancel(&self, key: &str)
 aio::Cx::commit: fn commit(&self)
 aio::Cx::commit_every: fn commit_every(&self, ms: i64)
 aio::Cx::cron: fn cron(&self, key: &str, expr: &str, method: &str, args: impl Serialize) -> crate::Result
+aio::Cx::erase_history: fn erase_history(&self)
 aio::Cx::every: fn every(&self, key: &str, ms: i64, method: &str, args: impl Serialize) -> crate::Result
 aio::Cx::id: fn id(&self) -> Uuid
 aio::Cx::live_state: fn live_state<T: crate::Cell>(&self) -> Option<Arc<T>>
@@ -1580,6 +1581,7 @@ aio::prelude::Cx::cancel: fn cancel(&self, key: &str)
 aio::prelude::Cx::commit: fn commit(&self)
 aio::prelude::Cx::commit_every: fn commit_every(&self, ms: i64)
 aio::prelude::Cx::cron: fn cron(&self, key: &str, expr: &str, method: &str, args: impl Serialize) -> crate::Result
+aio::prelude::Cx::erase_history: fn erase_history(&self)
 aio::prelude::Cx::every: fn every(&self, key: &str, ms: i64, method: &str, args: impl Serialize) -> crate::Result
 aio::prelude::Cx::id: fn id(&self) -> Uuid
 aio::prelude::Cx::live_state: fn live_state<T: crate::Cell>(&self) -> Option<Arc<T>>

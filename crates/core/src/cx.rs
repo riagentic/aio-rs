@@ -155,6 +155,8 @@ pub(crate) struct Asks {
     pub then: Option<usize>,
     pub ended: bool,
     pub publish: Option<i64>,
+    /// The past goes once this call commits ([`Cx::erase_history`]).
+    pub erase: bool,
 }
 
 pub struct Cx {
@@ -181,6 +183,8 @@ pub struct Cx {
     publish: std::cell::Cell<Option<i64>>,
     /// The cell's committed state now, when a transaction's part runs on its own copy.
     live: Option<Arc<dyn Any + Send + Sync>>,
+    /// [`Cx::erase_history`] was asked.
+    erase: std::cell::Cell<bool>,
 }
 
 impl Cx {
@@ -200,6 +204,7 @@ impl Cx {
             ended: Default::default(),
             publish: Default::default(),
             live: None,
+            erase: Default::default(),
         }
     }
 
@@ -215,6 +220,17 @@ impl Cx {
     /// call. What is written goes to `self`, never here.
     pub fn live_state<T: crate::Cell>(&self) -> Option<Arc<T>> {
         self.live.clone()?.downcast().ok()
+    }
+
+    /// Once this call commits, the cell's past is erased from disk: its
+    /// logged calls with their arguments, its older snapshots and the good
+    /// copy beside the file. What the state holds now stays. For "clear
+    /// history", "delete my data": removing from the state alone leaves it in
+    /// the log. Time travel then starts here. Not in a joint commit
+    /// (`aio::transaction`) or for a cell with `#[transient]` values set: the
+    /// log says why nothing was erased.
+    pub fn erase_history(&self) {
+        self.erase.set(true);
     }
 
     /// In a `#[cell(transaction)]` cell's async method: publish what it
@@ -337,6 +353,7 @@ impl Cx {
             then: self.then.get(),
             ended: self.ended.get(),
             publish: self.publish.get(),
+            erase: self.erase.get(),
         }
     }
 
