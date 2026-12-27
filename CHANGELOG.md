@@ -7,6 +7,8 @@ version may break things.
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-27
+
 ### Added
 
 - `cx.erase_history()`: once the call commits, the cell's past is erased from
