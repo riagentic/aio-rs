@@ -227,10 +227,16 @@ for every app, and no build output lands in a repo.
   old one. After a passing `ax test`, the other builds of each binary it
   ran go once they are an hour old, unless a process runs one; a run with
   those settings builds them again.
-- Each worktree and app builds the same dependencies again. With
-  [sccache](https://github.com/mozilla/sccache) as cargo's wrapper
-  (`RUSTC_WRAPPER=sccache` in your shell's profile) they are built once
-  per machine; ax runs rustc through it. `ax setup` says whether it is.
+- Each worktree and app builds the same dependencies again. A build cache
+  builds them once per machine. It is optional, and ax works the same with
+  either of these or none; use one, not both:
+  - [sccache](https://github.com/mozilla/sccache) as cargo's wrapper
+    (`RUSTC_WRAPPER=sccache` in your shell's profile).
+  - [mbx](https://github.com/jdx/mr-boxington) in front of cargo
+    (`mbx setup`). It caches nothing while `RUSTC_WRAPPER` is set, so not
+    release and `--pack` builds either, where ax is that wrapper.
+
+  `ax setup` says whether cargo uses one.
 
 ## Make and run
 

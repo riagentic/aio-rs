@@ -7,6 +7,11 @@ version may break things.
 
 ## [Unreleased]
 
+### Changed
+
+- `ax setup` takes [mbx](https://github.com/jdx/mr-boxington) as well as
+  sccache for its optional build cache, and says when both are on.
+
 ### Fixed
 
 - `ax dev` hot-patches with a build cache: with sccache as `RUSTC_WRAPPER`

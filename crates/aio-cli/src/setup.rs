@@ -336,11 +336,12 @@ fn optional(what: &str, why: &'static str, ran: Option<String>, fix: &str) -> Ne
 
 /// The optional tools for `os`, `ran` running each with its version flag,
 /// on a machine with (or without) a desktop to nest windows in, cargo's
-/// `RUSTC_WRAPPER` being `wrapper`.
+/// `RUSTC_WRAPPER` being `wrapper`, `mbx` whether it runs through mbx (`None`: no mbx).
 pub fn optionals(
     os: &str,
     desktop: bool,
     wrapper: Option<&str>,
+    mbx: Option<bool>,
     ran: &dyn Fn(&str, &str) -> Option<String>,
 ) -> Vec<Need> {
     let pkg = |name: &str| match os {
@@ -382,17 +383,42 @@ pub fn optionals(
             "sudo apt install xvfb (Debian, Ubuntu) · sudo dnf install xorg-x11-server-Xvfb (Fedora)",
         ));
     }
-    // Each worktree and app builds the same dependencies again; sccache
-    // builds each once per machine. ax runs rustc through a person's wrapper.
-    let cached = wrapper.is_some_and(|w| Path::new(w).file_stem().is_some_and(|n| n == "sccache"));
-    let here = ran("sccache", "--version");
-    let fix = match here {
-        Some(_) => "set RUSTC_WRAPPER=sccache in your shell's profile",
-        None => "cargo install sccache --locked, then RUSTC_WRAPPER=sccache in your shell's profile",
-    };
     let why = "dependencies built once per machine, not again in each git worktree and app";
-    v.push(optional("sccache", why, here.filter(|_| cached), fix));
+    v.push(need("a build cache", why, false, build_cache(wrapper, mbx, ran("sccache", "--version"))));
     v
+}
+
+/// The build cache cargo uses, or how to get one (pure): each worktree and
+/// app builds the same dependencies again without one. sccache as
+/// `RUSTC_WRAPPER` (`wrapper`; ax runs rustc through it), or mbx, `mbx`
+/// being whether cargo runs through it ([`mbx_active`]). With both, mbx
+/// steps aside; `sccache` is what its `--version` said.
+fn build_cache(wrapper: Option<&str>, mbx: Option<bool>, sccache: Option<String>) -> Result<String, String> {
+    let wrapper = wrapper.filter(|w| !w.is_empty());
+    let version = sccache.as_deref().map(|o| o.lines().next().unwrap_or("").trim());
+    let on = wrapper.is_some_and(|w| Path::new(w).file_stem().is_some_and(|n| n == "sccache"));
+    match (version.filter(|_| on), wrapper, mbx) {
+        (Some(v), _, Some(true)) => Ok(format!("{v} (mbx too, but it caches nothing while RUSTC_WRAPPER is set)")),
+        (Some(v), ..) => Ok(v.into()),
+        (None, Some(w), Some(true)) => {
+            Err(format!("mbx caches nothing while RUSTC_WRAPPER is set ({w}): unset it in your shell's profile"))
+        }
+        (None, None, Some(true)) => Ok("mbx".into()),
+        (_, _, Some(false)) => Err("mbx is here, but cargo doesn't run through it: `mbx doctor` says why".into()),
+        (_, _, None) if version.is_some() => {
+            Err("set RUSTC_WRAPPER=sccache in your shell's profile (or use mbx instead; one, not both)".into())
+        }
+        _ => Err("one of the two: sccache (cargo install sccache --locked, then RUSTC_WRAPPER=sccache in your \
+                  shell's profile) or mbx (cargo install mbx --locked, then mbx setup)"
+            .into()),
+    }
+}
+
+/// Whether cargo runs through mbx, by `mbx doctor --json` (pure): its
+/// `setup` check passes. `mbx setup --status` passes with the shim off PATH too.
+fn mbx_active(doctor: &str) -> bool {
+    let v: serde_json::Value = serde_json::from_str(doctor).unwrap_or_default();
+    v["checks"].as_array().is_some_and(|c| c.iter().any(|c| c["name"] == "setup" && c["severity"] == "pass"))
 }
 
 /// The report (pure): one line per need, then the verdict; Err when a
@@ -534,7 +560,10 @@ pub fn run(check: bool) -> Result<String, String> {
         ));
     }
     let wrapper = std::env::var("RUSTC_WRAPPER").ok();
-    needs.extend(optionals(os, crate::display::desktop(), wrapper.as_deref(), &|p, a| ran(p, &[a])));
+    // Its report on stdout alone: a failed check is still a report.
+    let doctor = std::process::Command::new("mbx").args(["doctor", "--json"]).output().ok();
+    let mbx = doctor.map(|o| mbx_active(&String::from_utf8_lossy(&o.stdout)));
+    needs.extend(optionals(os, crate::display::desktop(), wrapper.as_deref(), mbx, &|p, a| ran(p, &[a])));
     report(os, arch, &needs)
 }
 
@@ -594,12 +623,13 @@ mod tests {
         assert!(e.contains("  ✗ b, for y: install: z") && e.ends_with("then run ax setup again"), "{e}");
         // Optional tools: found or each with its own fix; Linux adds a nested display.
         let none = |_: &str, _: &str| None;
-        let mac = optionals("macos", true, None, &none);
-        assert_eq!(mac.iter().map(|n| n.what.as_str()).collect::<Vec<_>>(), ["git", "ffmpeg", "sccache"]);
+        let mac = optionals("macos", true, None, None, &none);
+        assert_eq!(mac.iter().map(|n| n.what.as_str()).collect::<Vec<_>>(), ["git", "ffmpeg", "a build cache"]);
         assert!(mac.iter().take(2).all(|n| !n.required && n.found.as_ref().unwrap_err().contains("brew install")));
-        let linux = optionals("linux", false, None, &|p, _| (p == "Xvfb").then(|| "Xvfb".into()));
+        let linux = optionals("linux", false, None, None, &|p, _| (p == "Xvfb").then(|| "Xvfb".into()));
         assert_eq!(linux[2].found, Ok("Xvfb (headless, seen by no one)".into()), "Xvfb is enough");
-        let xephyr = |desktop| optionals("linux", desktop, None, &|p, _| (p == "Xephyr").then(|| "Xephyr".into()));
+        let xephyr =
+            |desktop| optionals("linux", desktop, None, None, &|p, _| (p == "Xephyr").then(|| "Xephyr".into()));
         assert!(xephyr(true)[2].found.as_ref().unwrap().contains("with no DISPLAY nothing nests"), "which one is used");
         assert!(
             xephyr(false)[2].found.as_ref().unwrap_err().contains("apt install xvfb"),
@@ -613,16 +643,33 @@ mod tests {
         let smoke = &xephyr(true)[3];
         assert!(smoke.why.contains("--smoke") && smoke.found.as_ref().unwrap_err().contains("apt install xvfb"));
         assert!(
-            optionals("windows", false, None, &none)[0].found.as_ref().unwrap_err().contains("winget install Git.Git")
+            optionals("windows", false, None, None, &none)[0]
+                .found
+                .as_ref()
+                .unwrap_err()
+                .contains("winget install Git.Git")
         );
-        // sccache counts only once cargo runs rustc through it.
-        let sc = |wrapper, has: bool| {
-            let n = optionals("linux", true, wrapper, &|p, _| (has && p == "sccache").then(|| "sccache 0.10".into()));
-            n.into_iter().find(|n| n.what == "sccache").unwrap().found
-        };
-        assert_eq!(sc(Some("/usr/bin/sccache"), true), Ok("sccache 0.10".into()));
-        assert!(sc(None, true).unwrap_err().starts_with("install: set RUSTC_WRAPPER=sccache"));
-        assert!(sc(None, false).unwrap_err().contains("cargo install sccache --locked"));
+    }
+
+    #[test]
+    fn a_build_cache_is_sccache_or_mbx_once_cargo_runs_through_it() {
+        let sc = || Some("sccache 0.10\n".to_string());
+        let on = Some("/usr/bin/sccache");
+        assert_eq!(build_cache(on, None, sc()), Ok("sccache 0.10".into()));
+        assert_eq!(build_cache(None, Some(true), None), Ok("mbx".into()));
+        assert_eq!(build_cache(None, Some(true), sc()), Ok("mbx".into()), "an idle sccache is no advice to leave mbx");
+        assert!(build_cache(on, Some(true), sc()).unwrap().contains("mbx too, but it caches nothing"));
+        assert!(build_cache(Some("kache"), Some(true), sc()).unwrap_err().contains("unset it"));
+        assert!(build_cache(None, Some(false), sc()).unwrap_err().contains("mbx doctor"));
+        assert!(build_cache(None, None, sc()).unwrap_err().starts_with("set RUSTC_WRAPPER=sccache"));
+        for none in [build_cache(None, None, None), build_cache(on, None, None), build_cache(Some(""), None, None)] {
+            let e = none.unwrap_err();
+            assert!(e.contains("cargo install sccache --locked") && e.contains("cargo install mbx --locked"), "{e}");
+        }
+        // mbx's own report: installed, but another cargo first on PATH, is a warning.
+        let doctor =
+            |s| format!(r#"{{"checks":[{{"severity":"pass","name":"cargo"}},{{"severity":"{s}","name":"setup"}}]}}"#);
+        assert!(mbx_active(&doctor("pass")) && !mbx_active(&doctor("warn")) && !mbx_active(""));
     }
 
     #[test]
