@@ -209,7 +209,7 @@ async fn a_view_and_a_cell_method_edit_are_patched_into_the_page_with_its_state(
     let _ax = Ax(child);
     let (tx, log) = channel();
     std::thread::spawn(move || BufReader::new(err).lines().map_while(Result::ok).try_for_each(|l| tx.send(l)));
-    let mut url = String::new();
+    let (mut url, mut heard) = (String::new(), String::new());
     while let Ok(l) = log.recv_timeout(Duration::from_secs(600)) {
         if l.contains("needs wasm-bindgen") {
             return skipped(&l);
@@ -218,8 +218,9 @@ async fn a_view_and_a_cell_method_edit_are_patched_into_the_page_with_its_state(
             url = u.0.to_string();
             break;
         }
+        heard = heard + &l + "\n";
     }
-    assert!(url.starts_with("http://127.0.0.1:"), "ax dev never served");
+    assert!(url.starts_with("http://127.0.0.1:"), "ax dev never served:\n{heard}");
     let c = aio::testing::TestBrowser::open(&url).unwrap();
     let mut t = tab(c.port(), &url).await;
     t.until(&format!("({}) !== null && !!window.__aioPatched", text("count")), json!(true)).await;

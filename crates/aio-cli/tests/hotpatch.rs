@@ -523,7 +523,14 @@ fn patched_code_keeps_the_statics_its_other_objects_and_libraries_define() {
     write(&a_rs, SHARED_A);
     write(&b_rs, SHARED_B);
     write(&lib_rs, &(LIB.to_string() + SHARED_LIB));
-    let mut fat = hotpatch::fat_build(&request(dir.path(), &ws, false)).unwrap();
+    // Behind a build cache: sccache refuses to run under CARGO_INCREMENTAL=1,
+    // mbx keeps incremental on (the thread-local below) only when asked so.
+    let cache = dir.path().join("cache");
+    write(&cache, "#!/bin/sh\n[ -z \"$CARGO_INCREMENTAL\" ] && [ \"$MBX_INCREMENTAL\" = 1 ] || exit 1\nexec \"$@\"\n");
+    std::fs::set_permissions(&cache, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let mut req = request(dir.path(), &ws, false);
+    req.envs.push(("RUSTC_WRAPPER".into(), cache.display().to_string()));
+    let mut fat = hotpatch::fat_build(&req).unwrap();
     let mut app = Command::new(&fat.exe).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     let mut stdin = app.stdin.take().unwrap();
     let mut lines = BufReader::new(app.stdout.take().unwrap()).lines();

@@ -1091,6 +1091,7 @@ fn cargo(req: &Request, rustc_dir: &Path, link_file: &Path, msvc: bool) -> Resul
     let mut cmd = Command::new("cargo");
     cmd.args(["rustc", "-p", &req.package, "--bin", &req.bin, "--message-format=json-render-diagnostics"])
         .args(&req.cargo_args)
+        .args(["--config", "build.incremental=true"])
         // Behind a session (a refresh): its words are no one's.
         .args(req.low.then_some("--quiet"))
         .args(["--", "-Csave-temps=true", "-Clink-dead-code"])
@@ -1101,7 +1102,10 @@ fn cargo(req: &Request, rustc_dir: &Path, link_file: &Path, msvc: bool) -> Resul
         // Incremental whatever the shell says (CI's CARGO_INCREMENTAL=0):
         // without it a library's thread-local is reached through
         // __tls_get_addr, which a patch can't point at the running copy.
-        .env("CARGO_INCREMENTAL", "1")
+        // By cargo's config, not CARGO_INCREMENTAL=1: sccache refuses to run
+        // under that. mbx turns it off unless its own variable asks.
+        .env_remove("CARGO_INCREMENTAL")
+        .env("MBX_INCREMENTAL", "1")
         .env("RUSTC_WORKSPACE_WRAPPER", &req.ax)
         .env(RUSTC_ENV, rustc_dir)
         .env(LINK_ENV, link_file);

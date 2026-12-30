@@ -7,6 +7,12 @@ version may break things.
 
 ## [Unreleased]
 
+### Fixed
+
+- `ax dev` hot-patches with a build cache: with sccache as `RUSTC_WRAPPER`
+  its build failed ("incremental compilation is prohibited"), and under mbx
+  an edit beside a library's thread-local was a rebuild.
+
 ## [0.8.4] - 2026-12-27
 
 ### Added
