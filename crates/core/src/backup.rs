@@ -506,6 +506,8 @@ mod tests {
         for f in left.iter().chain(&["todo-auto-x.aio-backup.partial"]) {
             std::fs::write(dir.join(f), "x").unwrap();
         }
+        // Named by the millisecond: not the last one's.
+        std::thread::sleep(std::time::Duration::from_millis(2));
         timed_once("notes", &store, &dir, 2).unwrap();
         assert!(left.iter().all(|f| !dir.join(f).exists()), "a crash's leftovers removed");
         assert!(dir.join("todo-auto-x.aio-backup.partial").exists(), "never another app's");
