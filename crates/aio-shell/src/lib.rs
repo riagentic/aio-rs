@@ -326,7 +326,10 @@ mod xroom;
 #[cfg(doctest)]
 mod guide;
 
-pub use guest::{Child, Web, clear_partition, open_window, set_blocking, set_color_scheme, set_frame_script};
+pub use guest::{
+    Child, Download, DownloadState, GuestAsk, Web, allow_guest, cancel_download, clear_partition, forget_guest,
+    guest_asks, open_window, set_blocking, set_blocklist, set_color_scheme, set_frame_script, sign_in_guest,
+};
 pub use instance::{Launch, Start, launches, start};
 /// Android's page side of the port: `window.__aioWire`, as the desktop
 /// preload gives it, over the port the activity posts as `aio-port`. Only
@@ -1486,7 +1489,14 @@ async fn control(r: tokio::io::ReadHalf<aio::ipc::Stream>, ctl: Ctl, state: Opti
                 }
             }
             Some("picked") => page::picked(&m),
-            Some("opened") => guest::opened(&m),
+            Some("opened" | "done") => guest::opened(&m),
+            Some("guest-ask" | "guest-gone" | "guest-download") => {
+                if let Some(no) = guest::guest_asked(&m)
+                    && let Some(c) = ctl.lock().await.as_mut()
+                {
+                    _ = c.write_all(format!("{no}\n").as_bytes()).await;
+                }
+            }
             Some("opened-window") => page::window_opened(&m),
             Some("clicked" | "tray" | "shortcut") => {
                 desktop::asks(&m, win.tray.as_ref()).into_iter().for_each(desktop::deliver)

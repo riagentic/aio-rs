@@ -49,6 +49,12 @@ pub struct Web {
     /// system browser; after real input in it, as those. Needs
     /// `Browser { popups: true }`. For a browser with tabs.
     pub popup_tabs: bool,
+    /// What a guest's page wants is asked of the app ([`guest_asks`]), in
+    /// place of a refusal: the camera, the microphone, the place, reading the
+    /// clipboard, and a name and password (HTTP sign-in). With `downloads`, a
+    /// file is saved to the person's downloads folder at once and told as it
+    /// comes, with no Save dialog. For a browser.
+    pub asks: bool,
     /// Every page is told a plain Chrome's user agent, without the app's and
     /// Electron's names, which some sites (a sign-in) refuse. For a browser.
     pub plain_user_agent: bool,
@@ -168,6 +174,7 @@ pub(crate) fn shell_json(win: &Window) -> io::Result<String> {
         "unsandboxedWindows": win.web.unsandboxed_windows,
         "popupWindows": win.web.popup_windows,
         "popupTabs": win.web.popup_tabs,
+        "asks": win.web.asks,
         "plainUserAgent": win.web.plain_user_agent,
         "devtools": win.devtools,
         "confirmUnload": win.confirm_unload,
@@ -304,6 +311,146 @@ pub async fn set_blocking(on: bool) -> io::Result<()> {
     asked(id, line, "set_blocking refused", "no window whose pages to block").await
 }
 
+/// Refuse other hosts than [`Web::blocklist`]'s, written as it is: from the
+/// next request.
+pub async fn set_blocklist(hosts: &str) -> io::Result<()> {
+    let id = next_id();
+    let line = json!({ "t": "blocklist", "id": id, "hosts": hosts }).to_string();
+    asked(id, line, "set_blocklist refused", "no window whose pages to block").await
+}
+
+/// What a guest's page asks of the app, or tells it ([`Web::asks`]). `id`
+/// names it in the answer. `saved`: its session is kept on disk; false: one
+/// in memory (a private tab's), which an app should not write about.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum GuestAsk {
+    /// `names` of [`PERMISSIONS`]: answer with [`allow_guest`]. Allowed, it
+    /// holds for that origin in that session until the app ends.
+    Permission { id: u64, saved: bool, origin: String, names: Vec<String> },
+    /// A server wants a name and password: answer with [`sign_in_guest`].
+    Login { id: u64, saved: bool, host: String, realm: String, proxy: bool },
+    /// The page that asked `id` is gone: no answer is waited for.
+    Gone { id: u64 },
+    /// A file on its way ([`cancel_download`] stops it).
+    Download(Download),
+}
+
+/// A guest's download, as far as it is.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct Download {
+    pub id: u64,
+    pub saved: bool,
+    /// The file's name, and where it is.
+    pub name: String,
+    pub path: std::path::PathBuf,
+    /// Bytes so far, and in all (0: not said).
+    pub got: u64,
+    pub total: u64,
+    pub state: DownloadState,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum DownloadState {
+    #[default]
+    Going,
+    /// The connection broke; it may go on.
+    Stuck,
+    Done,
+    Cancelled,
+    Failed,
+}
+
+fn asks() -> &'static tokio::sync::broadcast::Sender<GuestAsk> {
+    static TX: std::sync::OnceLock<tokio::sync::broadcast::Sender<GuestAsk>> = std::sync::OnceLock::new();
+    TX.get_or_init(|| tokio::sync::broadcast::channel(256).0)
+}
+
+/// What guests' pages ask and tell from now on ([`Web::asks`]). While nobody
+/// listens, every ask is refused.
+pub fn guest_asks() -> tokio::sync::broadcast::Receiver<GuestAsk> {
+    asks().subscribe()
+}
+
+/// The runtime's line as a [`GuestAsk`] (pure).
+fn ask_of(m: &Value) -> Option<GuestAsk> {
+    let id = m["ask"].as_u64()?;
+    let text = |k: &str| m[k].as_str().unwrap_or_default().to_string();
+    // Unsaid, it counts as private.
+    let saved = m["saved"] == json!(true);
+    Some(match (m["t"].as_str()?, m["what"].as_str()) {
+        ("guest-gone", _) => GuestAsk::Gone { id },
+        ("guest-ask", Some("permission")) => GuestAsk::Permission {
+            id,
+            saved,
+            origin: text("origin"),
+            names: m["names"].as_array()?.iter().filter_map(|n| n.as_str().map(String::from)).collect(),
+        },
+        ("guest-ask", Some("login")) => {
+            GuestAsk::Login { id, saved, host: text("host"), realm: text("realm"), proxy: m["proxy"] == json!(true) }
+        }
+        ("guest-download", _) => GuestAsk::Download(Download {
+            id,
+            saved,
+            name: text("name"),
+            path: text("path").into(),
+            got: m["got"].as_u64().unwrap_or(0),
+            total: m["total"].as_u64().unwrap_or(0),
+            state: match m["state"].as_str()? {
+                "going" => DownloadState::Going,
+                "stuck" => DownloadState::Stuck,
+                "done" => DownloadState::Done,
+                "cancelled" => DownloadState::Cancelled,
+                _ => DownloadState::Failed,
+            },
+        }),
+        _ => return None,
+    })
+}
+
+/// A guest's ask from the runtime, handed to the app. With nobody to hear
+/// it: the refusal to send back.
+pub(crate) fn guest_asked(m: &Value) -> Option<String> {
+    let ask = ask_of(m)?;
+    let waits = matches!(ask, GuestAsk::Permission { .. } | GuestAsk::Login { .. });
+    (asks().send(ask).is_err() && waits).then(|| json!({ "t": "guest-answer", "ask": m["ask"] }).to_string())
+}
+
+async fn to_guest(line: Value) -> io::Result<()> {
+    let sent = crate::send_runtime(line.to_string()).await;
+    sent.then_some(()).ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, "no window with guests"))
+}
+
+/// Answer a [`GuestAsk::Permission`]. One no longer waiting is left.
+pub async fn allow_guest(id: u64, yes: bool) -> io::Result<()> {
+    to_guest(json!({ "t": "guest-answer", "ask": id, "ok": yes })).await
+}
+
+/// Take back what [`allow_guest`] gave `origin`, in every session: it asks
+/// again. A page already using the camera keeps it until it is left.
+pub async fn forget_guest(origin: &str) -> io::Result<()> {
+    let id = next_id();
+    let line = json!({ "t": "guest-forget", "id": id, "origin": origin }).to_string();
+    asked(id, line, "forget_guest refused", "no window with guests").await
+}
+
+/// Answer a [`GuestAsk::Login`] with a name and password; `None`: without,
+/// and the page shows the server's refusal.
+pub async fn sign_in_guest(id: u64, with: Option<(&str, &str)>) -> io::Result<()> {
+    to_guest(match with {
+        Some((user, password)) => json!({ "t": "guest-answer", "ask": id, "user": user, "password": password }),
+        None => json!({ "t": "guest-answer", "ask": id }),
+    })
+    .await
+}
+
+/// Stop a [`GuestAsk::Download`]; one that ended is left.
+pub async fn cancel_download(id: u64) -> io::Result<()> {
+    to_guest(json!({ "t": "guest-cancel", "ask": id })).await
+}
+
 /// What pages see as the OS's dark or light (`prefers-color-scheme`): every
 /// window's and every guest's, the app's own page too. `None`: the OS's.
 pub async fn set_color_scheme(dark: Option<bool>) -> io::Result<()> {
@@ -378,6 +525,25 @@ pub(crate) fn gone() {
 mod tests {
     use super::*;
 
+    /// A guest's asks are read as sent, an unsaid `saved` as private; with
+    /// nobody listening, what waits is refused and what only tells is not.
+    #[test]
+    fn a_guests_asks_are_read_and_refused_unheard() {
+        let ask = json!({ "t": "guest-ask", "ask": 3, "what": "permission", "origin": "https://a.test", "names": ["camera"] });
+        let want =
+            GuestAsk::Permission { id: 3, saved: false, origin: "https://a.test".into(), names: vec!["camera".into()] };
+        assert_eq!(ask_of(&ask), Some(want.clone()));
+        assert_eq!(guest_asked(&ask), Some(json!({ "t": "guest-answer", "ask": 3 }).to_string()));
+        let file = json!({ "t": "guest-download", "ask": 4, "saved": true, "name": "a", "path": "/x/a", "got": 5, "total": 9, "state": "done" });
+        assert_eq!(guest_asked(&file), None);
+        let Some(GuestAsk::Download(d)) = ask_of(&file) else { panic!() };
+        assert_eq!((d.saved, d.got, d.total, d.state), (true, 5, 9, DownloadState::Done));
+        assert_eq!(ask_of(&json!({ "t": "guest-ask", "ask": 1, "what": "new" })), None, "a newer runtime's");
+        let mut rx = guest_asks();
+        assert_eq!(guest_asked(&ask), None, "the app answers");
+        assert_eq!(rx.try_recv().unwrap(), want);
+    }
+
     #[test]
     fn a_preload_name_is_plain_segments_that_never_climb_out() {
         // aio tests/guest-preloads.test.ts guestPreloadRefusal.
@@ -428,6 +594,7 @@ mod tests {
         static PRE: [(&str, &str); 2] = [("dapp/preload.js", "1"), ("reader.js", "2")];
         let win = Window {
             web: Web {
+                asks: true,
                 browser: true,
                 windows: true,
                 preloads: &PRE,
@@ -679,8 +846,13 @@ mod tests {
              out.window = [G.popupWindow('about:blank', 3000, in_).why, G.popupWindow('https://a.example', 7000, in_).why.slice(0, 8), G.popupWindow('file:///x', 3000, in_).why.slice(0, 9)];
              // A blocklist: plain and hosts-file lines; a host and all under it.
              const hosts = G.blocklist('# ads\\nAds.Example # why\\n0.0.0.0 t.example\\n127.0.0.1 localhost\\n::1 ip6-localhost\\n0.0.0.0 0.0.0.0\\n\\n10.1.2.3');
-             out.hosts = [...hosts];
+             out.hosts = [...hosts.keys()];
+             const paths = G.blocklist('p.example/Ads/\\np.example/b?x\\nads.example/a\\nads.example\\nads.example/b\\nslash.example/');
+             out.paths = ['https://p.example/Ads/1', 'https://w.p.example/b?x=1', 'https://p.example/ads/1', 'https://p.example/', 'https://ads.example/z', 'https://slash.example/z'].map((u) => G.blocked(u, paths));
+             out.page = ['https://p.example/Ads/1', 'https://ads.example/'].map((u) => G.blocked(u, paths, true));
              out.blocked = ['https://ads.example/x', 'wss://a.b.t.example:8/x', 'https://ads.example./x', 'https://notads.example', 'https://example/', 'https://x.example/?u=ads.example', 'data:text/plain,x', 'nope'].map((u) => G.blocked(u, hosts));
+             out.asked = [G.asked('media', ['audio', 'video']), G.asked('media', []), G.asked('media', ['odd']), G.asked('geolocation', []), G.asked('midi', [])];
+             out.free = ['a.txt', 'b', '.c', 'd.tar.gz'].map((n) => G.free(n, (x) => x === n || x === 'a (2).txt'));
              console.log(JSON.stringify(out));",
             include_str!("guest.js")
         );
@@ -784,6 +956,10 @@ mod tests {
         assert_eq!(v["child"], json!([true, false, false, false, false]));
         assert_eq!(v["window"], json!([null, "no click", "only http"]));
         assert_eq!(v["hosts"], json!(["ads.example", "t.example"]));
+        assert_eq!(v["paths"], json!([true, true, false, false, true, true]));
+        assert_eq!(v["page"], json!([false, true]));
+        assert_eq!(v["asked"], json!([["microphone", "camera"], [], [], ["geolocation"], []]));
+        assert_eq!(v["free"], json!(["a (3).txt", "b (2)", ".c (2)", "d.tar (2).gz"]));
         assert_eq!(v["blocked"], json!([true, true, true, false, false, false, false, false]));
         let lacks = json!([null, null, "camera", "microphone", null, null, null, "media", "midi", null]);
         assert_eq!(v["lacks"], lacks, "each ask needs its own name; media is both");

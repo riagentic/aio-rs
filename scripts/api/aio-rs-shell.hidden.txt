@@ -314,6 +314,7 @@ impl StructuralPartialEq for Saved
 impl StructuralPartialEq for Use
 impl TrivialClone for Answer
 impl TrivialClone for Chrome
+impl TrivialClone for DownloadState
 impl TrivialClone for Drawing
 impl TrivialClone for Icon
 impl TrivialClone for Item

@@ -8,6 +8,22 @@ aio_shell::Child.url: String
 aio_shell::Chrome::None
 aio_shell::Chrome::Standard
 aio_shell::Chrome::Themed
+aio_shell::Download.got: u64
+aio_shell::Download.id: u64
+aio_shell::Download.name: String
+aio_shell::Download.path: std::path::PathBuf
+aio_shell::Download.saved: bool
+aio_shell::Download.state: DownloadState
+aio_shell::Download.total: u64
+aio_shell::DownloadState::Cancelled
+aio_shell::DownloadState::Done
+aio_shell::DownloadState::Failed
+aio_shell::DownloadState::Going
+aio_shell::DownloadState::Stuck
+aio_shell::GuestAsk::Download(Download)
+aio_shell::GuestAsk::Gone { id: u64 }
+aio_shell::GuestAsk::Login { id: u64, saved: bool, host: String, realm: String, proxy: bool }
+aio_shell::GuestAsk::Permission { id: u64, saved: bool, origin: String, names: Vec<String> }
 aio_shell::Launch.args: Vec<String>
 aio_shell::Launch.cwd: std::path::PathBuf
 aio_shell::Launch::path: fn path(&self, arg: &str) -> String
@@ -25,6 +41,7 @@ aio_shell::MenuEntry::separator: const fn separator() -> Self
 aio_shell::Start::Done
 aio_shell::Start::HandedOver
 aio_shell::Start::Run(aio::paths::AppDirs)
+aio_shell::Web.asks: bool
 aio_shell::Web.blocklist: &'static str
 aio_shell::Web.browser: bool
 aio_shell::Web.downloads: bool
@@ -67,6 +84,8 @@ aio_shell::Window.viewport: Option<&'static str>
 aio_shell::Window.web: guest::Web
 aio_shell::Window.width: u32
 aio_shell::Window::of: fn of(cfg: &aio::config::Config) -> Self
+aio_shell::allow_guest: async fn allow_guest(id: u64, yes: bool) -> io::Result<()>
+aio_shell::cancel_download: async fn cancel_download(id: u64) -> io::Result<()>
 aio_shell::clear_partition: async fn clear_partition(partition: &str) -> io::Result<()>
 aio_shell::desktop::Ask::Go(String)
 aio_shell::desktop::Ask::Run(fn())
@@ -104,6 +123,7 @@ aio_shell::desktop::start_at_login: fn start_at_login(on: bool, hidden: bool) ->
 aio_shell::desktop::starts_at_login: fn starts_at_login() -> bool
 aio_shell::desktop::tooltip: fn tooltip(text: &str)
 aio_shell::desktop::use_asks: fn use_asks(go: fn(&str) -> bool)
+aio_shell::forget_guest: async fn forget_guest(origin: &str) -> io::Result<()>
 aio_shell::gpu::Drawing::Gpu
 aio_shell::gpu::Drawing::Software(Why)
 aio_shell::gpu::Why::Asked
@@ -118,8 +138,25 @@ aio_shell::guest::Child.preload: Option<String>
 aio_shell::guest::Child.size: Option<(u32, u32)>
 aio_shell::guest::Child.unsandboxed: bool
 aio_shell::guest::Child.url: String
+aio_shell::guest::Download.got: u64
+aio_shell::guest::Download.id: u64
+aio_shell::guest::Download.name: String
+aio_shell::guest::Download.path: std::path::PathBuf
+aio_shell::guest::Download.saved: bool
+aio_shell::guest::Download.state: DownloadState
+aio_shell::guest::Download.total: u64
+aio_shell::guest::DownloadState::Cancelled
+aio_shell::guest::DownloadState::Done
+aio_shell::guest::DownloadState::Failed
+aio_shell::guest::DownloadState::Going
+aio_shell::guest::DownloadState::Stuck
+aio_shell::guest::GuestAsk::Download(Download)
+aio_shell::guest::GuestAsk::Gone { id: u64 }
+aio_shell::guest::GuestAsk::Login { id: u64, saved: bool, host: String, realm: String, proxy: bool }
+aio_shell::guest::GuestAsk::Permission { id: u64, saved: bool, origin: String, names: Vec<String> }
 aio_shell::guest::Keys.print: bool
 aio_shell::guest::Keys.reload: bool
+aio_shell::guest::Web.asks: bool
 aio_shell::guest::Web.blocklist: &'static str
 aio_shell::guest::Web.browser: bool
 aio_shell::guest::Web.downloads: bool
@@ -131,11 +168,18 @@ aio_shell::guest::Web.preloads: &'static [(&'static str, &'static str)]
 aio_shell::guest::Web.schemes: &'static [&'static str]
 aio_shell::guest::Web.unsandboxed_windows: bool
 aio_shell::guest::Web.windows: bool
+aio_shell::guest::allow_guest: async fn allow_guest(id: u64, yes: bool) -> io::Result<()>
+aio_shell::guest::cancel_download: async fn cancel_download(id: u64) -> io::Result<()>
 aio_shell::guest::clear_partition: async fn clear_partition(partition: &str) -> io::Result<()>
+aio_shell::guest::forget_guest: async fn forget_guest(origin: &str) -> io::Result<()>
+aio_shell::guest::guest_asks: fn guest_asks() -> tokio::sync::broadcast::Receiver<GuestAsk>
 aio_shell::guest::open_window: async fn open_window(c: &Child) -> io::Result<()>
 aio_shell::guest::set_blocking: async fn set_blocking(on: bool) -> io::Result<()>
+aio_shell::guest::set_blocklist: async fn set_blocklist(hosts: &str) -> io::Result<()>
 aio_shell::guest::set_color_scheme: async fn set_color_scheme(dark: Option<bool>) -> io::Result<()>
 aio_shell::guest::set_frame_script: async fn set_frame_script(code: &str) -> io::Result<()>
+aio_shell::guest::sign_in_guest: async fn sign_in_guest(id: u64, with: Option<(&str, &str)>) -> io::Result<()>
+aio_shell::guest_asks: fn guest_asks() -> tokio::sync::broadcast::Receiver<GuestAsk>
 aio_shell::instance::Launch.args: Vec<String>
 aio_shell::instance::Launch.cwd: std::path::PathBuf
 aio_shell::instance::Launch::path: fn path(&self, arg: &str) -> String
@@ -186,8 +230,10 @@ aio_shell::page::save: async fn save(s: &Save) -> io::Result<Option<String>>
 aio_shell::run: fn run(app: fn() -> aio::ui::View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::Result<()>
 aio_shell::serve: fn serve(dirs: &aio::paths::AppDirs) -> std::io::Result<()>
 aio_shell::set_blocking: async fn set_blocking(on: bool) -> io::Result<()>
+aio_shell::set_blocklist: async fn set_blocklist(hosts: &str) -> io::Result<()>
 aio_shell::set_color_scheme: async fn set_color_scheme(dark: Option<bool>) -> io::Result<()>
 aio_shell::set_frame_script: async fn set_frame_script(code: &str) -> io::Result<()>
+aio_shell::sign_in_guest: async fn sign_in_guest(id: u64, with: Option<(&str, &str)>) -> io::Result<()>
 aio_shell::start: fn start(cfg: &aio::config::Config, version: &str) -> io::Result<Start>
 aio_shell::update::cell: fn cell() -> Option<aio::Source<aio::update::Updates>>
 aio_shell::update::stub: fn stub(current: &str, found: aio::update::Found) -> aio::Handle<aio::update::Updates>
@@ -198,6 +244,8 @@ const aio_shell::desktop::ICON_FPS: u8
 const aio_shell::desktop::ICON_FRAMES: usize
 const aio_shell::guest::PERMISSIONS: [&str; 15]
 enum aio_shell::Chrome
+enum aio_shell::DownloadState
+enum aio_shell::GuestAsk
 enum aio_shell::Start
 enum aio_shell::desktop::Ask
 enum aio_shell::desktop::Icon
@@ -205,14 +253,19 @@ enum aio_shell::desktop::Showing
 enum aio_shell::desktop::Shown
 enum aio_shell::gpu::Drawing
 enum aio_shell::gpu::Why
+enum aio_shell::guest::DownloadState
+enum aio_shell::guest::GuestAsk
 enum aio_shell::instance::Start
 enum aio_shell::intent::Extra
 impl Clone for ActivityResult
 impl Clone for Ask
 impl Clone for Child
 impl Clone for Chrome
+impl Clone for Download
+impl Clone for DownloadState
 impl Clone for Drawing
 impl Clone for Extra
+impl Clone for GuestAsk
 impl Clone for Icon
 impl Clone for IconState
 impl Clone for Intent
@@ -228,6 +281,7 @@ impl Clone for Web
 impl Clone for Why
 impl Clone for Window
 impl Copy for Chrome
+impl Copy for DownloadState
 impl Copy for Drawing
 impl Copy for Icon
 impl Copy for Item
@@ -243,8 +297,11 @@ impl Debug for ActivityResult
 impl Debug for Ask
 impl Debug for Child
 impl Debug for Chrome
+impl Debug for Download
+impl Debug for DownloadState
 impl Debug for Drawing
 impl Debug for Extra
+impl Debug for GuestAsk
 impl Debug for Icon
 impl Debug for IconState
 impl Debug for Intent
@@ -262,6 +319,8 @@ impl Debug for Why
 impl Default for ActivityResult
 impl Default for Child
 impl Default for Chrome
+impl Default for Download
+impl Default for DownloadState
 impl Default for IconState
 impl Default for Intent
 impl Default for Item
@@ -273,6 +332,7 @@ impl Default for Web
 impl Default for Window
 impl Eq for ActivityResult
 impl Eq for Chrome
+impl Eq for DownloadState
 impl Eq for Drawing
 impl Eq for Extra
 impl Eq for Icon
@@ -286,8 +346,11 @@ impl Eq for Why
 impl PartialEq for ActivityResult
 impl PartialEq for Child
 impl PartialEq for Chrome
+impl PartialEq for Download
+impl PartialEq for DownloadState
 impl PartialEq for Drawing
 impl PartialEq for Extra
+impl PartialEq for GuestAsk
 impl PartialEq for Icon
 impl PartialEq for IconState
 impl PartialEq for Intent
@@ -301,8 +364,11 @@ impl PartialEq for Why
 impl StructuralPartialEq for ActivityResult
 impl StructuralPartialEq for Child
 impl StructuralPartialEq for Chrome
+impl StructuralPartialEq for Download
+impl StructuralPartialEq for DownloadState
 impl StructuralPartialEq for Drawing
 impl StructuralPartialEq for Extra
+impl StructuralPartialEq for GuestAsk
 impl StructuralPartialEq for Icon
 impl StructuralPartialEq for IconState
 impl StructuralPartialEq for Intent
@@ -324,6 +390,7 @@ mod aio_shell::page
 mod aio_shell::update
 mod aio_shell::web
 struct aio_shell::Child
+struct aio_shell::Download
 struct aio_shell::Launch
 struct aio_shell::Menu
 struct aio_shell::MenuEntry
@@ -334,6 +401,7 @@ struct aio_shell::desktop::Item
 struct aio_shell::desktop::Notice
 struct aio_shell::desktop::Tray
 struct aio_shell::guest::Child
+struct aio_shell::guest::Download
 struct aio_shell::guest::Keys
 struct aio_shell::guest::Web
 struct aio_shell::instance::Launch

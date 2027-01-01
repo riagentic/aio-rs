@@ -181,6 +181,7 @@ async fn serve(seen: Arc<Mutex<Vec<String>>>) -> String {
             tokio::spawn(async move {
                 let mut r = tokio::io::BufReader::new(&mut s);
                 let mut line = String::new();
+                let mut signed = false;
                 _ = r.read_line(&mut line).await;
                 let path = line.split(' ').nth(1).unwrap_or("/").to_string();
                 seen.lock().unwrap().push(path.clone());
@@ -189,6 +190,10 @@ async fn serve(seen: Arc<Mutex<Vec<String>>>) -> String {
                     line.clear();
                     if r.read_line(&mut line).await.unwrap_or(0) == 0 || line.trim().is_empty() {
                         break;
+                    }
+                    if line.to_ascii_lowercase().starts_with("authorization:") {
+                        signed = true;
+                        seen.lock().unwrap().push(format!("{path} as {}", line["authorization:".len()..].trim()));
                     }
                     if let Some(from) = line.to_ascii_lowercase().strip_prefix("referer:") {
                         seen.lock().unwrap().push(format!("{path} from {}", from.trim()));
@@ -207,12 +212,21 @@ async fn serve(seen: Arc<Mutex<Vec<String>>>) -> String {
                     "/permchild" => ask,
                     "/ads" => ads,
                     "/opener" => opener,
+                    // What needs the app's word, and a file.
+                    "/asks" => {
+                        "<a id='f' href='/file' download='note.txt'>f</a><script>navigator.mediaDevices.getUserMedia({ audio: true }).then(() => fetch('/mic-yes'), (e) => fetch('/mic-' + e.name)); document.getElementById('f').click()</script>"
+                    }
                     "/pop" => "<script>opener.postMessage('signed', '*')</script>",
                     _ => "",
                 };
                 let body = format!("<!doctype html><title>{path}</title><p>{path}</p>{script}");
+                let status = if path == "/login" && !signed {
+                    "401 No\r\nwww-authenticate: Basic realm=\"den\""
+                } else {
+                    "200 OK"
+                };
                 let head = format!(
-                    "HTTP/1.1 200 OK\r\ncontent-type: text/html\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                    "HTTP/1.1 {status}\r\ncontent-type: text/html\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
                     body.len()
                 );
                 _ = s.write_all(format!("{head}{body}").as_bytes()).await;
@@ -1027,6 +1041,113 @@ async fn a_guest_is_kept_from_blocked_hosts_and_its_pop_up_window_answers_it() {
     sh.ctl.write_all(b"close\n").await.unwrap();
     let st = tokio::time::timeout(Duration::from_secs(20), sh.child.wait()).await.expect("the runtime ended").unwrap();
     assert!(st.success(), "{st}");
+}
+
+/// Web { asks }: a page's microphone waits for the app's answer, a server's
+/// sign-in takes the app's name and password, and a file comes with no dialog,
+/// told as it goes. A new blocklist holds from the next request.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_guest_asks_the_app_and_its_files_are_told() {
+    let _turn = crate::WINDOW_TURN.lock().await;
+    if !runtime::exe(&runtime::dir()).exists() {
+        return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
+    }
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let base = serve(seen.clone()).await;
+    *STEER.lock().unwrap() = (base, String::new());
+    let win = Window {
+        title: "asks",
+        web: guest::Web { browser: true, downloads: true, asks: true, ..Default::default() },
+        ..Default::default()
+    };
+    let page = || {
+        let base = STEER.lock().unwrap().0.clone();
+        let src = signal(|| format!("{base}/asks"));
+        let login = format!("{base}/login");
+        rsx! {
+            button { id: "login", onclick: move |_| src.set(login.clone()), "login" }
+            Browser { id: "g", src: src.get(), style: "width:400px;height:300px" }
+        }
+    };
+    let (mut sh, d) = open(&win, page).await;
+    let (mut asked, mut file) = (None, None);
+    while asked.is_none() || file.is_none() {
+        let v = tokio::time::timeout(PATIENCE, sh.heard.recv()).await.unwrap().unwrap();
+        match v["t"].as_str() {
+            Some("guest-ask") => asked = Some(v),
+            Some("guest-download") if v["state"] == "done" => file = Some(v),
+            _ => {}
+        }
+    }
+    let (asked, file) = (asked.unwrap(), file.unwrap());
+    assert_eq!(
+        (&asked["what"], &asked["names"], &asked["saved"]),
+        (&json!("permission"), &json!(["microphone"]), &json!(true))
+    );
+    assert_eq!(file["name"], "note.txt");
+    assert!(
+        std::fs::read_to_string(file["path"].as_str().unwrap()).unwrap().contains("/file"),
+        "{file} in {}",
+        d.path().display()
+    );
+    let said = |p: &str| seen.lock().unwrap().iter().any(|s| s == p);
+    assert!(!seen.lock().unwrap().iter().any(|s| s.starts_with("/mic-")), "it waits for the answer");
+    sh.ctl.write_all(format!("{}\n", json!({ "t": "guest-answer", "ask": asked["ask"] })).as_bytes()).await.unwrap();
+    let wait = async |p: &str| {
+        let end = std::time::Instant::now() + PATIENCE;
+        while std::time::Instant::now() < end && !said(p) {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert!(said(p), "{p}: {:?}", seen.lock().unwrap());
+    };
+    wait("/mic-NotAllowedError").await;
+    // Allowed, it holds for the next page too, until it is taken back.
+    for (n, want) in [(1, true), (2, false), (3, true)] {
+        if n == 3 {
+            assert!(sh.ask(json!({ "t": "guest-forget", "origin": STEER.lock().unwrap().0.clone() }), "done").await["error"].is_null());
+        }
+        sh.eval("document.querySelector('#g webview').reload(); true").await;
+        if want {
+            let ask = loop {
+                let v = tokio::time::timeout(PATIENCE, sh.heard.recv()).await.unwrap().unwrap();
+                if v["t"] == "guest-ask" {
+                    break v;
+                }
+            };
+            let yes = json!({ "t": "guest-answer", "ask": ask["ask"], "ok": true });
+            sh.ctl.write_all(format!("{yes}\n").as_bytes()).await.unwrap();
+        }
+        let end = std::time::Instant::now() + PATIENCE;
+        while std::time::Instant::now() < end && seen.lock().unwrap().iter().filter(|s| *s == "/mic-yes").count() < n {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert_eq!(seen.lock().unwrap().iter().filter(|s| *s == "/mic-yes").count(), n);
+    }
+    sh.eval("document.getElementById('login').click()").await;
+    let login = loop {
+        let v = tokio::time::timeout(PATIENCE, sh.heard.recv()).await.unwrap().unwrap();
+        if v["t"] == "guest-ask" {
+            break v;
+        }
+    };
+    assert_eq!((&login["what"], &login["realm"]), (&json!("login"), &json!("den")));
+    let with = json!({ "t": "guest-answer", "ask": login["ask"], "user": "ann", "password": "s3cret" });
+    sh.ctl.write_all(format!("{with}\n").as_bytes()).await.unwrap();
+    wait("/login as Basic YW5uOnMzY3JldA==").await;
+    // Another list holds at once, here for what starts with a path.
+    for (list, comes) in [("blocked.localhost/ad", false), ("blocked.localhost/other", true)] {
+        seen.lock().unwrap().clear();
+        assert!(sh.ask(json!({ "t": "blocklist", "hosts": list }), "done").await["error"].is_null());
+        sh.eval("{ const w = document.querySelector('#g webview'); w.loadURL(w.getURL().replace(/login$|ads$/, 'ads')) } true").await;
+        wait("/fine").await;
+        if comes {
+            wait("/ad").await;
+        } else {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            assert!(!said("/ad"), "{list}");
+        }
+    }
+    _ = sh.child.kill().await;
 }
 
 /// set_frame_script runs in another site's frame and not in the guest's own

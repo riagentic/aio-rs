@@ -43,18 +43,29 @@ exports.popupWindow = (url, now, st) =>
 
 // The hosts a blocklist (Web { blocklist }) names, one per line: `host`, or a
 // hosts file's `0.0.0.0 host`; `#` comments. A name with no dot is none.
-exports.blocklist = (text) => new Set(String(text).split('\n').flatMap((l) => {
-  const w = l.split('#')[0].trim().toLowerCase().split(/\s+/)
-  const h = w.length === 2 && (w[0] === '0.0.0.0' || w[0] === '127.0.0.1') ? w[1] : w.length === 1 ? w[0] : ''
-  return h.includes('.') && !/^[0-9.]+$/.test(h) ? [h] : []
-}))
+// `host/path`: only what starts so there. By host: true, or its paths.
+exports.blocklist = (text) => {
+  const hosts = new Map()
+  for (const l of String(text).split('\n')) {
+    const w = l.split('#')[0].trim().split(/\s+/)
+    const at = w.length === 2 && (w[0] === '0.0.0.0' || w[0] === '127.0.0.1') ? w[1] : w.length === 1 ? w[0] : ''
+    const cut = at.includes('/') ? at.indexOf('/') : at.length
+    const [h, p] = [at.slice(0, cut).toLowerCase(), at.slice(cut)]
+    if (!h.includes('.') || /^[0-9.]+$/.test(h)) continue
+    if (p.length < 2) hosts.set(h, true)
+    else if (hosts.get(h) !== true) hosts.set(h, [...(hosts.get(h) || []), p])
+  }
+  return hosts
+}
 
-// Is `url`'s host, or a domain it is under, in `hosts`?
-exports.blocked = (url, hosts) => {
-  let h
-  try { h = new URL(url).hostname.replace(/\.$/, '') } catch { return false }
+// Is `url`'s host, or a domain it is under, in `hosts`, or its path there?
+// A `page` of its own is refused by its host alone.
+exports.blocked = (url, hosts, page) => {
+  let h, p
+  try { const u = new URL(url); h = u.hostname.replace(/\.$/, ''); p = u.pathname + u.search } catch { return false }
   while (h.includes('.')) {
-    if (hosts.has(h)) return true
+    const on = hosts.get(h)
+    if (on === true || (on && !page && on.some((a) => p.startsWith(a)))) return true
     h = h.slice(h.indexOf('.') + 1)
   }
   return false
@@ -182,6 +193,24 @@ exports.lacks = (held, p, types) => {
   const need = types.map((t) => ({ audio: 'microphone', video: 'camera' })[t])
   if (!need.length || need.includes(undefined)) return held.includes('camera') || held.includes('microphone') ? null : 'media'
   return need.find((n) => !held.includes(n)) || null
+}
+
+// The names a page's ask for `p` (of `types`, as `lacks`) is put to the app
+// under (Web { asks }); none: not one it can be asked.
+exports.asked = (p, types) => {
+  if (p === 'geolocation' || p === 'clipboard-read') return [p]
+  const names = types.map((t) => ({ audio: 'microphone', video: 'camera' })[t])
+  return p === 'media' && !names.includes(undefined) ? [...new Set(names)] : []
+}
+
+// `name`, or `name (2)`, … : the first not `used`.
+exports.free = (name, used) => {
+  const dot = name.lastIndexOf('.')
+  const [stem, end] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, '']
+  for (let i = 1; ; i++) {
+    const n = i === 1 ? name : `${stem} (${i})${end}`
+    if (!used(n)) return n
+  }
 }
 
 // A child window's own grant (`grant`: { origin, perms }, Child {

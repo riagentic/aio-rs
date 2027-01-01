@@ -24,6 +24,12 @@ version may break things.
 - `aio::report` in a web build (`problem`, `on_problem`, `file`): an app
   that calls it needs no `cfg`. `ax build --web` names each read of std's
   clock, which panics in a browser.
+- `Web { asks }`: a guest's page asks the app for the camera, the microphone,
+  the place, the clipboard, or an HTTP sign-in (`aio_shell::guest_asks`,
+  `allow_guest`, `forget_guest`, `sign_in_guest`), and its downloads are told as they come
+  (`GuestAsk::Download`, `cancel_download`).
+- `aio_shell::set_blocklist`: another list of refused hosts, without a start.
+- A `blocklist` line may be `host/path`: what starts so there is refused.
 
 ### Changed
 
@@ -46,6 +52,8 @@ version may break things.
 - `ax test` says why a view never changes: state read in its body, by file and
   line (`ui:body-read`), as `ax dev` did. A read of the whole state there is
   a warning too, no longer an info line.
+- `aio_shell::Web` has a new field, `asks`: a literal without
+  `..Default::default()` needs it.
 
 ### Fixed
 
@@ -93,6 +101,10 @@ version may break things.
 - `ax dev` started again after an uncommitted edit built the app again: the
   `-dirty` mark on its version counted as another build. It starts on its
   last build, and patches in what changed since.
+- The log named the sites of a session kept in memory only (a private tab's):
+  a failed load, a refused permission, a blocked pop-up.
+- `set_blocking`, `set_color_scheme`, `set_frame_script` and
+  `clear_partition` never returned: the window's answer was not heard.
 
 ## [0.8.4] - 2026-12-27
 

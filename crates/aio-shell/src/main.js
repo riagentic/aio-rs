@@ -8,6 +8,13 @@ const path = require('node:path')
 const fs = require('node:fs')
 const { pathToFileURL } = require('node:url')
 
+// Electron logs a guest's failed load with the whole address, a private tab's
+// too: its code says enough, and the page's own event tells the app the rest.
+const logError = console.error
+console.error = (...a) => logError(...(String(a[0]).includes('GUEST_VIEW_MANAGER_CALL') ? ['WARN  [aio-shell] a guest\'s call failed:', (a[1] && a[1].code) || 'no code'] : a))
+const warn = process.emitWarning
+process.emitWarning = (w, ...a) => String(w).startsWith('Failed to load URL:') ? undefined : warn.call(process, w, ...a)
+
 const arg = (k) => (process.argv.find((a) => a.startsWith(`--aio-${k}=`)) || '').slice(k.length + 7)
 const dir = __dirname
 
@@ -651,29 +658,112 @@ app.whenReady().then(() => {
   // unless the app says.
   const grants = new Map()
   // Web { blocklist }: those hosts are refused to them, until set_blocking(false).
-  const BLOCKED = G.blocklist(fs.readFileSync(path.join(dir, 'block.txt'), 'utf8'))
+  let BLOCKED = G.blocklist(fs.readFileSync(path.join(dir, 'block.txt'), 'utf8'))
   let blocking = true
   // aio_shell::set_frame_script: run in the frames inside guests' pages.
   let frameScript = ''
   const guestOk = (p) => p === 'fullscreen' && SHELL.guestFullscreen
+  // Web { asks }: what a page wants is asked of the app, by number, until it
+  // answers (aio_shell::allow_guest, sign_in_guest) or the page is gone.
+  const waiting = new Map()
+  let asked = 0
+  const askApp = (wc, what, answer) => {
+    const id = ++asked
+    const gone = () => { if (waiting.delete(id)) { answer(null); tell({ t: 'guest-gone', ask: id }) } }
+    waiting.set(id, (a) => { wc.removeListener('destroyed', gone); wc.removeListener('did-navigate', gone); answer(a) })
+    wc.once('destroyed', gone)
+    wc.once('did-navigate', gone)
+    tell({ t: 'guest-ask', ask: id, saved: wc.session.isPersistent(), ...what })
+  }
+  // What the app allowed, by session: `origin name`. Chromium checks it again.
+  const allowed = new Map()
+  const has = (ses, from, names) => { const a = allowed.get(ses); return !!a && names.length > 0 && names.every((n) => a.has(`${from} ${n}`)) }
+  app.on('login', (e, wc, _d, auth, cb) => {
+    if (!SHELL.asks || !wc || wc.session === session.defaultSession) return
+    e.preventDefault()
+    askApp(wc, { what: 'login', host: auth.isProxy ? auth.host : `${auth.host}:${auth.port}`, realm: auth.realm || '', proxy: !!auth.isProxy },
+      (a) => a && typeof a.user === 'string' ? cb(a.user, String(a.password || '')) : cb())
+  })
+  const saving = new Map()
+  const stopped = new Set()
+  const taken = new Set()
   const guard = (ses) => {
     if (ses === session.defaultSession) return
+    // A session in memory alone is a private one: what it visits is not logged.
+    const shown = (from) => ses.isPersistent() ? from : 'a private page'
     ses.setPermissionRequestHandler((wc, p, cb, d) => {
-      const from = G.origin((d && d.requestingUrl) || (wc && wc.getURL()) || '')
+      const url = G.origin((d && d.requestingUrl) || (wc && wc.getURL()) || '')
+      // A frame with no address of its own (srcdoc) asks as the page it is part of.
+      const from = url === 'null' ? G.origin(d.securityOrigin || '') : url
       const g = wc && grants.get(wc.id)
       const ok = guestOk(p) || G.childAllows(g, p, from, (d && d.mediaTypes) || [])
-      if (!ok) say('permission', `${p} ${from}`, G.denied(p, from, g ? 'child' : 'guest', SHELL.grantable))
+      const names = SHELL.asks && !g && !ok && wc && /^https?:/.test(from) ? G.asked(p, (d && d.mediaTypes) || []) : []
+      if (names.length) {
+        if (has(ses, from, names)) return cb(true)
+        return askApp(wc, { what: 'permission', origin: from, names }, (a) => {
+          const yes = !!(a && a.ok)
+          if (yes) {
+            if (!allowed.has(ses)) allowed.set(ses, new Set())
+            for (const n of names) allowed.get(ses).add(`${from} ${n}`)
+          }
+          cb(yes)
+        })
+      }
+      if (!ok) say('permission', `${p} ${shown(from)}`, G.denied(p, shown(from), g ? 'child' : 'guest', SHELL.grantable))
       cb(ok)
     })
-    ses.setPermissionCheckHandler((wc, p, origin, d) => guestOk(p) || G.childAllows(wc && grants.get(wc.id), p, G.origin(origin || ''), d && d.mediaType ? [d.mediaType] : []))
+    ses.setPermissionCheckHandler((wc, p, origin, d) => guestOk(p) || has(ses, G.origin(origin || ''), G.asked(p, d && d.mediaType ? [d.mediaType] : [])) || G.childAllows(wc && grants.get(wc.id), p, G.origin(origin || ''), d && d.mediaType ? [d.mediaType] : []))
     ses.setDevicePermissionHandler(() => false)
-    if (BLOCKED.size) ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: blocking && G.blocked(d.url, BLOCKED) }))
+    ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: blocking && G.blocked(d.url, BLOCKED, d.resourceType === 'mainFrame') }))
     for (const ev of ['select-hid-device', 'select-usb-device']) ses.on(ev, (e, _d, cb) => { e.preventDefault(); cb() })
     ses.on('select-serial-port', (e, _p, _wc, cb) => { e.preventDefault(); cb('') })
-    ses.on('will-download', (e, item) => {
+    // Pages that saved a file nobody clicked for: one such at a time.
+    const pushed = new WeakMap()
+    ses.on('will-download', (e, item, wc) => {
+      // Told as it goes (Web { asks }): saved at once, under a name not taken.
+      if (SHELL.downloads && SHELL.asks) {
+        if (wc && !item.hasUserGesture()) {
+          if (Date.now() - (pushed.get(wc) || 0) < 10000) {
+            e.preventDefault()
+            const from = shown(G.origin(wc.getURL()))
+            return say('download', from, `download CANCELLED from ${from}: a page may push one file in 10 seconds without a click`)
+          }
+          pushed.set(wc, Date.now())
+        }
+        const to = (arg('no-open') && arg('downloads')) || app.getPath('downloads')
+        fs.mkdirSync(to, { recursive: true })
+        const file = G.free(path.basename(item.getFilename()) || 'download', (n) => taken.has(path.join(to, n)) || fs.existsSync(path.join(to, n)))
+        const at = path.join(to, file)
+        taken.add(at)
+        item.setSavePath(at)
+        const id = ++asked
+        saving.set(id, item)
+        const told = (state) => tell({ t: 'guest-download', ask: id, saved: ses.isPersistent(), name: file, path: at, got: item.getReceivedBytes(), total: item.getTotalBytes(), state })
+        let last = 0
+        let tries = 0
+        told('going')
+        item.on('updated', (_e, state) => {
+          // A broken connection is tried again, every 3 seconds for a minute.
+          if (state === 'interrupted') {
+            if (!item.canResume() || ++tries > 20) return item.cancel()
+            told('stuck')
+            return void setTimeout(() => { if (saving.has(id) && item.canResume()) item.resume() }, 3000)
+          }
+          const now = Date.now()
+          if (now - last < 250) return
+          last = now
+          told('going')
+        })
+        item.once('done', (_e, state) => {
+          saving.delete(id)
+          taken.delete(at)
+          told(state === 'completed' ? 'done' : state === 'cancelled' && stopped.delete(id) ? 'cancelled' : 'failed')
+        })
+        return
+      }
       if (SHELL.downloads) return
       e.preventDefault()
-      const from = G.origin(item.getURL())
+      const from = shown(G.origin(item.getURL()))
       say('download', from, `download CANCELLED from ${from}: a page that is not the app's may not save files (Web { downloads: true } allows it)`)
     })
   }
@@ -892,7 +982,7 @@ app.whenReady().then(() => {
       // `new-window`: window.open with a size, as sign-ins do.
       const window = !!host && SHELL.popupWindows && disposition === 'new-window'
       const r = (window ? G.popupWindow : G.popup)(url, Date.now(), st)
-      const from = G.origin(wc.getURL())
+      const from = wc.session.isPersistent() ? G.origin(wc.getURL()) : 'a private page'
       if (window && !r.why) {
         st.opened = Date.now()
         return { action: 'allow', overrideBrowserWindowOptions: { parent: host, icon, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } } }
@@ -991,6 +1081,28 @@ app.whenReady().then(() => {
   function setBlocking(m) {
     blocking = !!m.on
     tell({ t: 'done', id: m.id })
+  }
+
+  // aio_shell::set_blocklist: other hosts from the next request on.
+  function setBlocklist(m) {
+    BLOCKED = G.blocklist(m.hosts)
+    tell({ t: 'done', id: m.id })
+  }
+  function cancelDownload(id) {
+    if (!saving.has(id)) return
+    stopped.add(id)
+    saving.get(id).cancel()
+  }
+  // aio_shell::forget_guest: that origin asks again, in every session.
+  function forgetGuest(m) {
+    for (const a of allowed.values()) for (const k of a) if (k.startsWith(`${m.origin} `)) a.delete(k)
+    tell({ t: 'done', id: m.id })
+  }
+  // The app's answer to a guest's ask, and its stop of a download.
+  function answerGuest(m) {
+    const a = waiting.get(m.ask)
+    waiting.delete(m.ask)
+    if (a) a(m)
   }
 
   // aio_shell::set_color_scheme and set_frame_script. Answered {"t":"done"}.
@@ -1312,6 +1424,10 @@ app.whenReady().then(() => {
       if (m.t === 'child') return child(m)
       if (m.t === 'clear-partition') return clearPartition(m)
       if (m.t === 'blocking') return setBlocking(m)
+      if (m.t === 'blocklist') return setBlocklist(m)
+      if (m.t === 'guest-forget') return forgetGuest(m)
+      if (m.t === 'guest-answer') return answerGuest(m)
+      if (m.t === 'guest-cancel') return cancelDownload(m.ask)
       if (m.t === 'color-scheme') return setColorScheme(m)
       if (m.t === 'frame-script') return setFrameScript(m)
       if (m.t === 'shortcut') return shortcut(m)

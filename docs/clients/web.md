@@ -234,7 +234,8 @@ the window and carried in the binary, so it is there in every build:
 | `schemes` | the schemes a guest may show beyond http(s) and `about:blank`, by name: `&["data"]`. Its `src`, a `load_url` (or the page's `loadURL`) and its page's own navigations are each asked; another scheme (`file:`, `chrome:`, `javascript:`, `data:` unlisted, …) is not loaded and the log says `<Browser> load REFUSED` with the fix |
 | `windows` | `open_window` may open child windows |
 | `unsandboxed_windows` | a child window that asks (`Child { unsandboxed: true }`) opens without Chromium's sandbox: its preload runs with Node (aio's `unsandboxedChildWindows`) |
-| `blocklist` | hosts no guest or child window may reach, their subdomains too (an ad or malware list, `include_str!`): one per line or a hosts file's `0.0.0.0 host`, `#` comments. `aio_shell::set_blocking(false).await` lets them through, `true` blocks again. Never the app's own page |
+| `blocklist` | hosts no guest or child window may reach, their subdomains too (an ad or malware list, `include_str!`): one per line or a hosts file's `0.0.0.0 host`, `#` comments; `host/path` refuses only what starts so there, never a page itself. `aio_shell::set_blocking(false).await` lets them through, `true` blocks again, `set_blocklist(hosts).await` takes another list. Never the app's own page |
+| `asks` | what a guest's page wants is asked of the app, not refused ([below](#what-a-guest-asks)); with `downloads`, its files are saved at once and told as they come |
 | `popup_windows` | a guest's `window.open` with a size (a sign-in pop-up), after a real click in it, opens a sandboxed window in the guest's session that keeps `window.opener`; needs `Browser { popups: true }`. http(s) only, its title led by its origin; it closes with the app's window |
 | `popup_tabs` | a guest's other new windows (`target=_blank`, `window.open`) come to the app as `GuestEvent::NewWindow`, not to the system browser, after a real click or key in it; needs `Browser { popups: true }`. A browser with tabs |
 | `plain_user_agent` | every page is told a plain Chrome's user agent: the app's and Electron's names are left out, as some sites (a sign-in) refuse them |
@@ -257,6 +258,22 @@ stops. `aio::kit::run_js` reaches the guest's own document, never those.
   guest's `onevent` gets `GuestEvent::PreloadRefused { preload, reason }`
   and `window` the `aio:guest-preload-refused` event (aio's), so the app
   can show that the embedded page has no bridge.
+
+### What a guest asks
+
+With `Web { asks: true, .. }` a browser answers for its pages.
+`aio_shell::guest_asks()` gives each `GuestAsk` from then on; while nobody
+listens, every one is refused:
+
+| `GuestAsk` | Answer |
+|---|---|
+| `Permission { origin, names, .. }`: `camera`, `microphone`, `geolocation`, `clipboard-read` | `allow_guest(id, yes)`; a yes holds for that origin in that session until the app ends, so keeping it longer is the app's to do (it answers by itself); `forget_guest(origin)` takes it back |
+| `Login { host, realm, proxy, .. }`: a server's name and password (HTTP sign-in) | `sign_in_guest(id, Some((user, password)))`, or `None` |
+| `Gone { id }`: the page that asked is gone | none |
+| `Download(d)`: a file as it comes (`got`, `total`, `state`), in the person's downloads folder under a name not taken, with no Save dialog; a broken connection is tried again for a minute, and a page may push one file in 10 seconds without a click | `cancel_download(id)` stops it |
+
+`saved` is false for a session kept in memory only (a `partition` with no
+`persist:`): write nothing down about it. The shell's log doesn't name its pages either.
 
 ### Child windows
 
