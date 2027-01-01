@@ -168,11 +168,12 @@ Each check runs once: on GitHub, which has the three systems.
    `git push origin v<version>`. The release workflow
    (`.github/workflows/release.yml`) first checks the version, the
    `AIO_RELEASE_KEY` secret (the update key file) and the key pinned in
-   `crates/aio-cli/release.pub`. It publishes the workspace's crates to
+   `crates/aio-cli/release.pub`. It builds `ax` on the Macs, and only then
+   (crates.io takes nothing back) publishes the workspace's crates to
    crates.io with crates.io trusted publishing (GitHub's OIDC token, no
    stored registry token; each crate's trusted publisher names this
-   repository and `.github/workflows/release.yml`), then builds `ax` and
-   the prebuilt packs on each system, pins every archive in `install.sh` /
+   repository and `.github/workflows/release.yml`), then builds
+   the prebuilt packs on each system and `ax` for the others, pins every archive in `install.sh` /
    `install.ps1`, signs `SHA256SUMS`, installs the release on each system
    and publishes it. The installers download from there
    (`https://github.com/riagentic/aio-rs/releases/download/v<version>/`,
