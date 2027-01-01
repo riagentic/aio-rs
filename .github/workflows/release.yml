@@ -42,8 +42,10 @@ jobs:
   # CRATES_IO_BOOTSTRAP_TOKEN secret publishes that release instead
   # (CONTRIBUTING.md, Releasing). A tag's packs below build from this
   # release on crates.io, so they wait for this job.
+  # crates.io takes nothing back, so they wait for the Mac builds: a runner
+  # that never comes stops the release before anything is out.
   crates:
-    needs: ready
+    needs: [ready, macos]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
