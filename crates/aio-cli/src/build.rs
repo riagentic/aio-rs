@@ -636,7 +636,16 @@ pub fn made_clean_bin(bin: &Path, make: impl FnMut() -> Result<(), String>) -> R
 /// machine's home removed (cargo then builds them again), while no other
 /// build runs in it; how many.
 fn forget_homes(dir: &Path) -> Result<usize, String> {
-    let Some(_held) = crate::builds::idle(dir) else {
+    // A process this one starts holds a copy of every open lock until it runs
+    // its program: a lock let go a moment ago is not another build's yet.
+    let end = std::time::Instant::now() + std::time::Duration::from_millis(500);
+    let held = loop {
+        match crate::builds::idle(dir) {
+            None if std::time::Instant::now() < end => std::thread::sleep(std::time::Duration::from_millis(10)),
+            held => break held,
+        }
+    };
+    let Some(_held) = held else {
         return Err(format!("{}: another build runs in it: build again once it is done", dir.display()));
     };
     let holds = |f: &PathBuf| std::fs::read(f).is_ok_and(|b| no_home_paths(&b, f).is_err());
@@ -2076,10 +2085,6 @@ mod tests {
         assert!(made_clean_bin(&bin, &mut link).unwrap_err().contains("another build runs"));
         assert!(unit("plain").exists());
         drop(other);
-        // A process another test starts just now holds a copy of the lock until it runs.
-        while crate::builds::idle(d.path()).is_none() {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
         assert_eq!(made_clean_bin(&bin, &mut link), Ok(()));
         assert_eq!(made_clean_bin(&bin, &mut link), Ok(()));
         assert_eq!(runs, 4, "once held off, twice to clean it, once when clean");
