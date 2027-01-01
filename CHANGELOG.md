@@ -7,6 +7,8 @@ version may break things.
 
 ## [Unreleased]
 
+## [0.8.5] - 2027-01-01
+
 ### Changed
 
 - `ax setup` takes [mbx](https://github.com/jdx/mr-boxington) as well as

@@ -209,7 +209,7 @@ The templates: `app` uses `kit` (and `web` for its browser build),
 dev-dependency. A feature is added in the app's `Cargo.toml`:
 
 ```toml
-aio = { package = "aio-rs", version = "0.8.4", features = ["kit", "net"] }
+aio = { package = "aio-rs", version = "0.8.5", features = ["kit", "net"] }
 ```
 
 `aio-rs-shell` has two features an app names: `dev` (what `ax dev` builds

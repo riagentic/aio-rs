@@ -36,7 +36,7 @@ ax create list --template todo       # a window on a saved todo list
 ax create balls --template canvas    # a window drawing a world a pure function moves
 ax create proxy --template relay     # a partner API's calls, its key held on the server
 ax create notes --id notes-dev       # its id apart from its name (its data's home)
-ax create notes --aio-version 0.8.4  # another aio-rs release (main, latest)
+ax create notes --aio-version 0.8.5  # another aio-rs release (main, latest)
 ax create notes --aio ../aio-rs      # an aio-rs checkout instead (a folder from here)
 ax create notes --target deb,android # its [build] targets
 ax create notes --css tailwind       # Tailwind writes its stylesheet
