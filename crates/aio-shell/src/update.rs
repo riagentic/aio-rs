@@ -1088,6 +1088,14 @@ fn relaunch() -> io::Result<()> {
     aio::process::spawn_detached(&mut cmd, None, None).map(drop)
 }
 
+/// Start this app again as it was started, its window's process new.
+pub(crate) fn restart_app() -> io::Result<()> {
+    relaunch()?;
+    eprintln!("INFO  [aio] the app restarts");
+    aio::lifecycle::ask_restart();
+    Ok(())
+}
+
 /// The window opened: a new version claims its first boot, then the
 /// install is final: `installed.json` says so, old versions go.
 #[doc(hidden)]

@@ -40,6 +40,10 @@ const UNSANDBOXED = G.unsandboxed(SHELL, app.commandLine.hasSwitch('no-sandbox')
 if (UNSANDBOXED) console.error(`ERROR [aio-shell] ${UNSANDBOXED}`)
 const OUTSIDE = G.outsideSites(SHELL)
 if (!OUTSIDE) app.disableDomainBlockingFor3DAPIs()
+// Drawn in software (no GPU, or one that failed here), the page keeps its
+// WebGL, slow (SwiftShader): Chromium gives none without this switch, meant
+// against other sites' pages, so an app that can show those goes without.
+if (!OUTSIDE) app.commandLine.appendSwitch('enable-unsafe-swiftshader')
 // The GPU process ended: logged, and told to Rust once its line is there (`gpuTold`).
 const gpuEnds = []
 let gpuTold = () => {}
@@ -1443,7 +1447,15 @@ app.whenReady().then(() => {
       // What draws the page, said once it is up (never in the start's way).
       if (!gpuSaid) {
         gpuSaid = true
-        setTimeout(() => app.getGPUInfo('complete').then((i) => console.error(`INFO  [gpu] ${G.gpuDraws(i)}`), () => {}), 2000)
+        setTimeout(() => {
+          const say = (i) => {
+            console.error(`INFO  [gpu] ${G.gpuDraws(i)}`)
+            tell({ t: 'window', state: 'draws', software: G.gpuSoft(i) })
+          }
+          // Drawn in software, the full report may never come.
+          if (G.gpuUnused(app.getGPUFeatureStatus())) return say(null)
+          app.getGPUInfo('complete').then(say, () => {})
+        }, 2000)
       }
       if (W.isMain && arg('smoke') === '1' && !smoked) {
         smoked = true

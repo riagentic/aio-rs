@@ -366,7 +366,7 @@ Support/aio/electron/`, `%LOCALAPPDATA%\aio\electron\`).
 - `[build] runtime = "bundled"`: the runtime goes into the package beside
   the binary, trimmed (English locales only, and with `chromium_extras =
   "strip"` the GPU extras), for machines without a network.
-- The GPU: drawn on it, and in software where it failed before;
+- The GPU: drawn on it, and in software where it failed twice in a row;
   `AIORT_GPU=software` or `hardware` decides.
 
 ### Linux

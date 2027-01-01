@@ -253,16 +253,22 @@ exports.unsandboxed = (shell, noSandbox) => {
   shell.windows = false
   return "this machine can't start Chromium's sandbox, so the app's other sites are OFF (aio::kit::Browser shows nothing, a child window is refused): a site's page would run unsandboxed. To have them: install the app's .deb (its AppArmor profile lets the sandbox start), or make the runtime's chrome-sandbox root-owned 4755, or allow unprivileged user namespaces"
 }
-// What draws the page (app.getGPUInfo('complete')), for the log: the GL
+// Is the page drawn in software, whatever GPU the machine lists
+// (app.getGPUFeatureStatus())?
+exports.gpuUnused = (status) => /^disabled/.test((status && status.gpu_compositing) || '')
+// What draws the page (app.getGPUInfo('complete'); null: the CPU, [gpuUnused]), for the log: the GL
 // renderer by name (`ANGLE (NVIDIA, …)`), else the active device's ids;
 // software said as such (a 3D page is slow there for no visible reason).
-exports.gpuDraws = (info) => {
+const gpuName = (info) => {
+  if (info === null) return 'the CPU'
   const devices = (info && info.gpuDevice) || []
   const d = devices.find((g) => g.active) || devices[0]
   const hex = (n) => '0x' + Number(n).toString(16).padStart(4, '0')
-  const name = (info && info.auxAttributes && info.auxAttributes.glRenderer) || (d ? `the GPU ${hex(d.vendorId)}:${hex(d.deviceId)}` : 'an unnamed GPU')
-  const soft = /swiftshader|llvmpipe|softpipe|software/i.test(name) || !!(info && info.auxAttributes && info.auxAttributes.softwareRendering)
-  return `the page draws on ${name}${soft ? ' (software: WebGL and animations are slow; timings are not the GPU\'s)' : ''}`
+  return (info && info.auxAttributes && info.auxAttributes.glRenderer) || (d ? `the GPU ${hex(d.vendorId)}:${hex(d.deviceId)}` : 'an unnamed GPU')
+}
+exports.gpuSoft = (info) => info === null || /swiftshader|llvmpipe|softpipe|software/i.test(gpuName(info)) || !!(info && info.auxAttributes && info.auxAttributes.softwareRendering)
+exports.gpuDraws = (info) => {
+  return `the page draws on ${gpuName(info)}${exports.gpuSoft(info) ? ' (software: WebGL and animations are slow; timings are not the GPU\'s)' : ''}`
 }
 // Has Chromium given the GPU up, its processes ended at `times` (ms)? After 3
 // in an hour it draws without one, for good.

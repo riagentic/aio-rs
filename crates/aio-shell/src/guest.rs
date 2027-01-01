@@ -672,7 +672,8 @@ mod tests {
              out.draws = [G.gpuDraws({{ auxAttributes: {{ glRenderer: 'ANGLE (NVIDIA, Vulkan 1.3 (NVIDIA RTX))' }}, gpuDevice: [] }}),
                G.gpuDraws({{ auxAttributes: {{ glRenderer: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))' }} }}),
                G.gpuDraws({{ auxAttributes: {{}}, gpuDevice: [{{ active: false, vendorId: 4318, deviceId: 1 }}, {{ active: true, vendorId: 4098, deviceId: 5567 }}] }}),
-               G.gpuDraws({{ auxAttributes: {{ softwareRendering: true }}, gpuDevice: [] }}), G.gpuDraws(null)];
+               G.gpuDraws({{ auxAttributes: {{ softwareRendering: true }}, gpuDevice: [] }}), G.gpuDraws(undefined), G.gpuDraws(null)];
+             out.unused = [G.gpuUnused({{ gpu_compositing: 'disabled_software' }}), G.gpuUnused({{ gpu_compositing: 'enabled' }}), G.gpuUnused(null)];
              // A sized pop-up (Web {{ popup_windows }}): gated as a link is; about:blank too.
              const in_ = {{ input: 1000, opened: 0 }};
              out.window = [G.popupWindow('about:blank', 3000, in_).why, G.popupWindow('https://a.example', 7000, in_).why.slice(0, 8), G.popupWindow('file:///x', 3000, in_).why.slice(0, 9)];
@@ -753,6 +754,7 @@ mod tests {
                 "the page draws on the GPU 0x1002:0x15bf",
                 format!("the page draws on an unnamed GPU{soft}"),
                 "the page draws on an unnamed GPU",
+                format!("the page draws on the CPU{soft}"),
             ])
         );
         assert_eq!(v["gpu"].as_array().unwrap()[5..], [json!(false), json!(true), json!(false)], "3 in an hour");

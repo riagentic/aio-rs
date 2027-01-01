@@ -241,6 +241,7 @@ mod firstrun;
 mod fresh;
 #[doc(hidden)]
 pub mod fuses;
+pub mod gpu;
 #[cfg(target_os = "linux")]
 mod gtksplash;
 pub mod guest;
@@ -916,28 +917,30 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
             target,
         )?;
         let sandbox = runtime::sandbox_for(&rt, win.require_sandbox)?;
-        // a GPU that failed here once is never asked again (AIORT_GPU=hardware is):
-        // said as a warning at every start while it holds.
-        let gpu_failed = data.join("gpu-failed");
-        let mark = std::fs::read_to_string(&gpu_failed).ok();
-        let failed = gpu_failed_holds(mark.as_deref(), version);
-        if mark.is_some() && !failed {
-            eprintln!(
-                "INFO  [gpu] the GPU failed to start here under another version of the app: version {version} tries \
-                 it again (a failure draws the next start in software)"
-            );
-        }
-        let (gpu, from) = gpu_choice(failed, &|k| std::env::var(k).ok());
-        if from.starts_with("detected") {
+        // A GPU that failed here: software next, then asked once more (gpu.rs);
+        // AIORT_GPU decides over it.
+        let asked_gpu = std::env::var("AIORT_GPU").ok().filter(|v| !v.is_empty());
+        let drawing = gpu::start(&data, version, asked_gpu.as_deref());
+        let gpu = match (&asked_gpu, drawing) {
+            (Some(g), _) => g.clone(),
+            (None, gpu::Drawing::Gpu) => "hardware".into(),
+            (None, _) => "software".into(),
+        };
+        if let gpu::Drawing::Software(gpu::Why::Failed { times }) = drawing {
+            let next = match times {
+                1 => "the next start tries the GPU again",
+                _ => {
+                    "AIORT_GPU=hardware or aio_shell::gpu::retry() tries the GPU again, as the app's next version does"
+                }
+            };
             aio::warn!(
                 cat: "gpu",
-                "the window draws in software (WebGL slow): its GPU failed to start here once ({}); \
-                 AIORT_GPU=hardware tries it again, as the app's next version does, and a run that goes well on it \
-                 makes it the default again",
-                gpu_failed.display()
+                "the window draws in software (3D slow): its GPU failed here {times}x in a row ({}); {next}",
+                data.join("gpu-failed").display()
             );
         }
         let env = |k: &str| std::env::var(k).ok();
+        let failed = matches!(drawing, gpu::Drawing::Software(gpu::Why::Failed { .. }));
         aio::boot::say(&runtime_rows(&rt, &sandbox, win.require_sandbox, failed, &env));
         // macOS: the app's own window bundle, its name in the Dock.
         let exe = if cfg!(target_os = "macos") {
@@ -1063,12 +1066,7 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
                         None => None,
                     };
                     let tail = tail.unwrap_or_default();
-                    let gpu = if gpu_mark(&gpu, Some(stderr::gpu_failed(&tail))) == Some(true) {
-                        _ = std::fs::write(&gpu_failed, version);
-                        "; the GPU failed: the next start draws in software"
-                    } else {
-                        ""
-                    };
+                    let gpu = gpu::ended(version, stderr::gpu_failed(&tail).then_some(true));
                     let last = if tail.is_empty() { String::new() } else { format!(": {}", tail.join(" | ")) };
                     Err(std::io::Error::other(format!("the runtime exited with {st}{last}{gpu}")))
                 }
@@ -1092,9 +1090,9 @@ fn show(app: fn() -> View, win: Window, dirs: &aio::paths::AppDirs) -> std::io::
         };
         ENDING.store(true, std::sync::atomic::Ordering::SeqCst);
         pid.into_iter().for_each(|p| only.disarm(p));
-        // A run that went well on the GPU (AIORT_GPU=hardware) ends the fallback.
-        if r.is_ok() && gpu_mark(&gpu, None) == Some(false) {
-            _ = std::fs::remove_file(&gpu_failed);
+        // A run that went well on the GPU ends the fallback.
+        if r.is_ok() {
+            gpu::ended(version, Some(false));
         }
         r
     });
@@ -1246,28 +1244,6 @@ fn gpu_choice(failed: bool, env: &dyn Fn(&str) -> Option<String>) -> (String, &'
     }
 }
 
-/// Does the GPU's failure mark (`gpu-failed`, the app's version that
-/// wrote it) still hold for `version`: under the same version only, so an
-/// update (the app's, often after a driver's) tries the GPU once more
-/// (pure). A mark from before 0.7 names no version: tried again once.
-fn gpu_failed_holds(mark: Option<&str>, version: &str) -> bool {
-    mark.is_some_and(|m| m.trim() == version)
-}
-
-/// What a run drawing with `gpu` does to the GPU's failure mark
-/// (`gpu-failed`), given how it ended: `Some(failed)` the runtime exited
-/// badly, `failed` its GPU; `None` it ran well. `Some(true)`: mark it, the
-/// next start draws in software; `Some(false)`: unmark it, the GPU works
-/// here; `None`: leave it (pure).
-fn gpu_mark(gpu: &str, ended: Option<bool>) -> Option<bool> {
-    match (gpu, ended) {
-        ("software", _) => None,
-        (_, Some(true)) => Some(true),
-        (_, None) => Some(false),
-        (_, Some(false)) => None,
-    }
-}
-
 /// The runtime's rows of the boot report.
 fn runtime_rows(
     rt: &Path,
@@ -1345,6 +1321,8 @@ fn window_event(m: &aio::serde_json::Value) {
             aio::report::problem("window:crashed", &format!("renderer gone: {why}; {next}"));
             aio::health::degrade("window", &format!("renderer gone: {why}"));
         }
+        // What Chromium draws the page on (main.js, once it is up).
+        "draws" => gpu::told(m["software"] == true),
         // The GPU process ended: Chromium starts it again and the page draws
         // on, until it gives the GPU up. Only then is the person told.
         "gpu" => {
@@ -1354,6 +1332,7 @@ fn window_event(m: &aio::serde_json::Value) {
             aio::report::problem("window:gpu", &format!("GPU process gone: {why}; {next}"));
             if off {
                 static SAID: std::sync::Once = std::sync::Once::new();
+                gpu::gave_up();
                 aio::health::degrade("gpu", "given up after 3 crashes: 3D is off until the app restarts");
                 SAID.call_once(|| {
                     fatal::warn(
@@ -2250,7 +2229,7 @@ mod tests {
     }
 
     #[test]
-    fn a_gpu_that_failed_here_draws_in_software_until_asked_again() {
+    fn the_boot_report_says_how_the_window_draws_and_why() {
         // detected on a crash, forced by AIORT_GPU.
         let none = |_: &str| None;
         assert_eq!(gpu_choice(false, &none), ("hardware".into(), "default"));
@@ -2258,18 +2237,6 @@ mod tests {
         let hw = |k: &str| (k == "AIORT_GPU").then(|| "hardware".to_string());
         assert_eq!(gpu_choice(true, &hw), ("hardware".into(), "AIORT_GPU"));
         assert!(gpu_choice(true, &none).1.starts_with("detected"), "said as a warning at each start");
-        // The mark holds under the version that wrote it: an update tries the GPU again.
-        let holds = super::gpu_failed_holds;
-        assert!(holds(Some("1.2.0"), "1.2.0") && holds(Some("1.2.0\n"), "1.2.0"));
-        assert!(!holds(Some("1.2.0"), "1.3.0") && !holds(Some(""), "1.2.0") && !holds(None, "1.2.0"));
-        assert!(holds(Some(""), ""), "an app that names no version keeps its mark");
-        // Marked when the GPU failed the runtime; unmarked by a run that went
-        // well on it (AIORT_GPU=hardware asked again), so the next start uses it.
-        assert_eq!(gpu_mark("hardware", Some(true)), Some(true));
-        assert_eq!(gpu_mark("hardware", None), Some(false));
-        assert_eq!(gpu_mark("hardware", Some(false)), None, "another failure says nothing of the GPU");
-        assert_eq!(gpu_mark("software", None), None);
-        assert_eq!(gpu_mark("software", Some(true)), None);
         let rows = runtime_rows(Path::new("/rt"), &[], false, true, &none);
         assert!(rows.iter().any(|r| r.key == "gpu" && r.value == "software" && r.from.contains("failed here")));
         // A nested display's WebGL: said as it is drawn, not as plain hardware.

@@ -231,6 +231,13 @@ async fn open(win: &Window, app: fn() -> View) -> (Shell, tempfile::TempDir) {
 /// [`open`] on X `display` (`:N`, a private Xvfb's: [`xvfb`]) where
 /// headless has no window state to test (fullscreen), else headless.
 async fn open_on(win: &Window, app: fn() -> View, display: Option<&str>) -> (Shell, tempfile::TempDir) {
+    // GL drawn by SwiftShader, as TestUi's: with no display the default GL
+    // fails its start under load and a hidden window may never paint.
+    open_drawn(win, app, display, &["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]).await
+}
+
+/// [`open_on`], drawn as the switches `gl` say.
+async fn open_drawn(win: &Window, app: fn() -> View, display: Option<&str>, gl: &[&str]) -> (Shell, tempfile::TempDir) {
     let rt = runtime::dir();
     let exe = runtime::exe(&rt);
     let d = tempfile::tempdir_in(aio::paths::short_temp()).unwrap();
@@ -244,9 +251,7 @@ async fn open_on(win: &Window, app: fn() -> View, display: Option<&str>) -> (She
         .args(runtime::sandbox_args(&rt))
         .arg(if display.is_some() { "--ozone-platform=x11" } else { "--ozone-platform=headless" })
         .args(["--aio-title=guests", "--aio-width=800", "--aio-height=600"])
-        // GL drawn by SwiftShader, as TestUi's: with no display the default GL
-        // fails its start under load and a hidden window may never paint.
-        .args(["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        .args(gl)
         // A camera and a microphone of Chromium's making (no device here),
         // behind the window's permissions all the same.
         .arg("--use-fake-device-for-media-stream")
@@ -1543,6 +1548,76 @@ async fn after_a_gpu_crash_the_page_draws_webgl_again_and_it_is_said() {
 
 /// The GPU process of the runtime `pid` (Chromium's `--type=gpu-process`,
 /// a child of its zygote), once it has one.
+/// A guest taken out of the view leaves the screen too: read from the
+/// display's own pixels, not from the page.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_guest_that_leaves_the_view_leaves_the_screen() {
+    fn app() -> View {
+        let on = signal(|| true);
+        rsx! {
+            style { "body {{ margin: 0; background: #00f }}" }
+            button { id: "b", style: "position: fixed; top: 0", onclick: move |_| on.toggle(), "toggle" }
+            if on.get() {
+                aio::kit::Browser { src: "data:text/html,<body style='background:%23f00'>", style: "position: fixed; inset: 60px 0 0 0" }
+            }
+        }
+    }
+    let _turn = crate::WINDOW_TURN.lock().await;
+    if !runtime::exe(&runtime::dir()).exists() {
+        return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
+    }
+    let Some((_x, display)) = xvfb() else { return eprintln!("skipped: no Xvfb") };
+    let web = crate::Web { browser: true, schemes: &["data"], ..Default::default() };
+    let (mut sh, _d) = open_on(&Window { title: "leaves", web, ..Default::default() }, app, Some(&display)).await;
+    sh.until("document.querySelector('webview') !== null").await;
+    // The colour in the middle of the screen, as `import` reads the display.
+    let middle = || {
+        let shot = std::process::Command::new("import")
+            .args(["-display", &display, "-window", "root", "-depth", "8", "rgb:-"])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())?;
+        // The display is 1280x800 ([`xvfb`]).
+        let at = (400 * 1280 + 640) * 3;
+        shot.stdout.get(at..at + 3).map(|p| [p[0] > 200, p[1] > 200, p[2] > 200])
+    };
+    let Some(_) = middle() else { return eprintln!("skipped: no ImageMagick `import`") };
+    for (want, name) in [
+        ([true, false, false], "the guest"),
+        ([false, false, true], "the page"),
+        ([true, false, false], "the guest again"),
+    ] {
+        let end = std::time::Instant::now() + PATIENCE;
+        while middle() != Some(want) {
+            assert!(std::time::Instant::now() < end, "{name} is not on screen: {:?}", middle());
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        sh.eval("document.getElementById('b').click()").await;
+    }
+    _ = sh.child.kill().await;
+}
+
+/// A window drawn in software (its GPU failed here, or there is none) keeps
+/// its WebGL, and the app is told it has no GPU; one that can show other
+/// sites goes without (Chromium's guard).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_window_drawn_in_software_keeps_its_webgl() {
+    let _turn = crate::WINDOW_TURN.lock().await;
+    if !runtime::exe(&runtime::dir()).exists() {
+        return eprintln!("skipped: no Electron runtime in {}", runtime::dir().display());
+    }
+    for (web, has) in [(crate::Web::default(), true), (crate::Web { browser: true, ..Default::default() }, false)] {
+        let win = Window { title: "soft", web, ..Default::default() };
+        let (mut sh, _d) = open_drawn(&win, || rsx! { p { id: "p", "3d" } }, None, &["--aio-gpu=software"]).await;
+        sh.until("document.getElementById('p') !== null").await;
+        let webgl = "document.createElement('canvas').getContext('webgl') !== null";
+        assert_eq!(sh.eval(webgl).await, json!(has), "{}", sh.said.lock().unwrap().join("\n"));
+        let told = heard(&mut sh, |v| v["t"] == "window" && v["state"] == "draws").await;
+        assert_eq!(told["software"], json!(true), "{told}");
+        _ = sh.child.kill().await;
+    }
+}
+
 fn gpu_process(pid: &str) -> Option<String> {
     let read = |p: &str, f: &str| std::fs::read_to_string(format!("/proc/{p}/{f}")).unwrap_or_default();
     let parent = |p: &str| read(p, "stat").rsplit(") ").next().and_then(|r| r.split(' ').nth(1).map(String::from));
