@@ -238,5 +238,6 @@ for the window.
   and signs/notarizes bundles from `[build.macos]` and `[build.windows]`
   ([release](build/release.md)); a context-menu API and a multi-window
   taskbar model are still simpler than Tauri's.
-- **iOS apps.** aio-rs runs on Android; on iOS it is a browser's client.
+- **iOS apps.** aio-rs's are newer: a window on a served app, or the app
+  whole on the phone (`ax build --ios --standalone`), both experimental.
 

@@ -9,6 +9,12 @@ against (`aio::ui::prelude`): [The app surface](#the-app-surface-aioui);
 how a 0.1 app moves: the migration guide's
 [0.1 → 0.2](../migration/README.md#8-01--02-dioxus-is-gone).
 
+Read it as a record: each section says what was true when it was written.
+Since then, `prevent_default()` reaches the page for the events it waits on,
+a `for` row without `key:` is a warning (keyed by its place), portals and
+`Defer` are on air, and the server paints the first page (`air::ssr`). Today's
+behaviour is in the guide: [views](../ui/views.md), [kit](../ui/kit.md).
+
 ## Verdict
 
 **Proceed, adjusted.** On the same views air expands to 5.8x less code
@@ -24,7 +30,7 @@ Adjustments the spike forced or found:
   generic holes made 3.7x Dioxus's LLVM IR, a 168 MB debug binary and a
   21.6 s rebuild; boxed: 0.32x the IR, 18 MB, 1.1 s. A rule for all of
   air's runtime API and handlers too, kept by `scripts/air-ir` in
-  `ci.sh` (LLVM IR lines per view of the bench's 50 views, limit 25 000).
+  `ci.sh` (LLVM IR lines per view of the bench's 50 views, limit then 25 000).
 - **Views need live ranges** where a row's root is a hole (a component
   whose root is a `for`): the spike's range is fixed at build.
 - **`rsx!`'s clone heuristic** (which names a hole reads, so it can
@@ -618,8 +624,8 @@ API, `TestUi`; audit of the 0.1.0 tree):
 | `GlobalSignal` (`client!`'s `HANDLE`, `TestUi::read`) | `FormEvent`, `onmounted`/`MountedData` methods |
 | `ComponentFunction` (`TestUi::with`), `Attribute` (spread attributes) | `dangerous_inner_html` |
 
-Step 0 (done, 0.2.0): one renderer-neutral surface, `aio::ui::prelude`, on
-Dioxus 0.7 for now. The template, the kit, `ax ui`, the views `ax` writes,
+Step 0 (done, 0.2.0): one renderer-neutral surface, `aio::ui::prelude`, at
+first on Dioxus 0.7. The template, the kit, `ax ui`, the views `ax` writes,
 the tests and the guide use it; the app template depends on `aio` alone
 (feature `kit`); `aio` no longer re-exports `dioxus`. `ax lint` refuses a
 `dioxus` path, a `dioxus` dependency and a page script's `dioxus.send`

@@ -276,7 +276,9 @@ is then yours to check.
 - macOS: the `.app`, wherever it was put.
 - Windows: the installed `.exe` (`%LOCALAPPDATA%\Programs\<id>`), and a
   portable copy in place, wherever it is: one whose home is the folder
-  beside it (`[home] portable`). Any other copy (run from a download
+  beside it (`[home] portable`); one that carries its own runtime
+  (`runtime = "bundled"`) says the new version is there, to be unpacked by
+  hand. Any other copy (run from a download
   folder) is not updated.
 - `<app> --update-now` (a script's or a rehearsal's update, no click): an
   installed app looks for a release as it starts, stages one it is
