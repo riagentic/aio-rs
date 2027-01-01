@@ -813,11 +813,28 @@ const HINTS: &[(&[&[&str]], &str)] = &[
         &[&["cannot assign to data in an `Arc`"], &["cannot borrow data in an `Arc` as mutable"]],
         "ax: a cell's state changes only through its methods: act!(add(1)) in a view, handle.add(1) elsewhere",
     ),
-    (
-        &[&["E0599", "aio::Handle<"]],
-        "ax: a Handle calls the pub fns of its cell's #[aio::methods] impl: is the method there, and pub?",
-    ),
 ];
+
+/// A method a cell's handle has not: its calls trait to import, when rustc
+/// names one (`use crate::stock::StockCalls;`), else what a handle calls.
+fn handle_hint(e: &str) -> Option<String> {
+    if !e.contains("E0599") || !e.contains("aio::Handle<") {
+        return None;
+    }
+    let import = e.match_indices("use ").find_map(|(i, _)| {
+        let path = e[i + 4..].split(';').next()?;
+        (path.ends_with("Calls") && !path.contains(char::is_whitespace)).then_some(path)
+    });
+    Some(match import {
+        Some(path) => format!(
+            "ax: a cell's methods on its handle come with its `{}`: add `use {path};`",
+            path.rsplit("::").next().unwrap_or(path)
+        ),
+        None => {
+            "ax: a Handle calls the pub fns of its cell's #[aio::methods] impl: is the method there, and pub?".into()
+        }
+    })
+}
 
 /// The handles a view reads state through, as rustc names them: by their
 /// path, or by name alone when the name is unique in the build.
@@ -892,6 +909,11 @@ fn known(text: &str, app: &dyn Fn() -> Declared) -> Vec<String> {
     errors.push(&text[at..]);
     let says = |alts: &[&[&str]]| errors.iter().any(|e| alts.iter().any(|parts| parts.iter().all(|p| e.contains(p))));
     let mut out: Vec<String> = HINTS.iter().filter(|(alts, _)| says(alts)).map(|(_, h)| h.to_string()).collect();
+    for h in errors.iter().filter_map(|e| handle_hint(e)) {
+        if !out.contains(&h) {
+            out.push(h);
+        }
+    }
     let unknown = errors.iter().filter_map(|e| e.strip_prefix("error[E0425]: cannot find function `")?.split_once('`'));
     let unknown: Vec<&str> = unknown.map(|(name, _)| name).collect();
     let coded: Vec<&&str> = errors.iter().filter(|e| HANDLE_ERRORS.iter().any(|c| e.starts_with(c))).collect();
@@ -3012,7 +3034,7 @@ mod tests {
             let hinted = with_hints(&said, &|| declared(&[d.path().to_path_buf()]));
             assert_eq!(hinted, said, "{example}: a hint where aio has nothing to say");
         }
-        let told: [(&str, &[&str]); 18] = [
+        let told: [(&str, &[&str]); 19] = [
             ("borrow_local", &["E0597", owned]),
             ("temporary", &["E0716", owned]),
             (
@@ -3024,6 +3046,10 @@ mod tests {
             ("no_data", &["`Vec<Tag>` can't be a cell's field: a type of yours in it needs `#[aio::data]`"]),
             ("wrong_field", &["no field `cnt`", "available fields are: `tasks`, `count`"]),
             ("wrong_arg", &["expected `i64`, found `&str`"]),
+            (
+                "calls_unimported",
+                &["`take`", "= ax: a cell's methods on its handle come with its `StockCalls`: add `use "],
+            ),
             ("private_method", &["no method named `bump`", "= ax: a Handle calls the pub fns"]),
             (
                 "reserved_name",
