@@ -389,6 +389,13 @@ pub fn connect() {
     });
 }
 
+/// The page goes (`aio.rt.Host.end`): its view ends before another page's
+/// port is in place, and no frame of it is on its way after this.
+pub fn end() {
+    let Some(h) = HOST.get() else { return };
+    drop(h.link.lock().unwrap_or_else(|e| e.into_inner()).take());
+}
+
 /// One frame for the page, through the activity's port.
 fn to_page(frame: &str) {
     let Some(h) = HOST.get() else { return };
@@ -625,6 +632,14 @@ macro_rules! android_app {
             _: $crate::android::jni::objects::JClass<'l>,
         ) {
             $crate::android::connect()
+        }
+
+        #[unsafe(no_mangle)]
+        pub extern "system" fn Java_aio_rt_Host_end<'l>(
+            _: $crate::android::jni::JNIEnv<'l>,
+            _: $crate::android::jni::objects::JClass<'l>,
+        ) {
+            $crate::android::end()
         }
 
         #[unsafe(no_mangle)]

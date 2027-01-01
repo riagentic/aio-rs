@@ -1426,15 +1426,13 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn two_first_builds_at_once_make_one_key_its_password_kept() {
-        use std::os::unix::fs::PermissionsExt;
         let d = tempfile::tempdir().unwrap();
         // keytool, slow: reads the password, then writes it as the keystore.
         let tool = d.path().join("jdk/bin/keytool");
         std::fs::create_dir_all(tool.parent().unwrap()).unwrap();
         let script = "#!/bin/sh\nwhile [ $# -gt 0 ]; do case \"$1\" in -storepass:file) p=\"$2\";; -keystore) k=\"$2\";; esac; shift; done\n\
                       pass=$(cat \"$p\"); sleep 0.3\n[ -e \"$k\" ] && { echo 'alias exists' >&2; exit 1; }\nprintf %s \"$pass\" > \"$k\"\n";
-        std::fs::write(&tool, script).unwrap();
-        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::platform::test_program(&tool, script);
         let (jdk, keys) = (d.path().join("jdk"), d.path().join("keys"));
         let made: Vec<_> = (0..2)
             .map(|i| {
@@ -1552,12 +1550,16 @@ mod tests {
             .lines()
             .filter_map(|l| l.trim().strip_prefix("public static native ")?.split(['(', ' ']).nth(1))
             .collect();
-        let all = ["start", "connect", "fromPage", "back", "link", "allows", "answer", "result", "usbChanged", "stop"];
+        let all =
+            ["start", "connect", "end", "fromPage", "back", "link", "allows", "answer", "result", "usbChanged", "stop"];
         assert_eq!(calls, all);
         for c in calls {
             assert!(natives.contains(&format!("fn Java_aio_rt_Host_{c}<")), "{c} has no entry point");
         }
         let activity = TEMPLATE[6].1;
+        // The old view ends before the new page's port takes frames.
+        let wire = method(activity, "private void wire()");
+        assert!(wire.find("Host.endView();").unwrap() < wire.find("Host.sink =").unwrap());
         let back = &activity[activity.find("public void onBackPressed()").expect("Back is handled")..];
         assert!(back[..back.find("\n    }").unwrap()].contains("Host.back();"), "the app is asked first");
         // Play takes apps targeting 36 only, where the system calls onBackPressed no more: the dispatcher does.

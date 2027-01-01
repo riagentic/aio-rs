@@ -493,6 +493,8 @@ public final class MainActivity extends Activity {
             }
         });
         final WebMessagePort ours = port;
+        // Before the new port is the sink: a frame of the old view would go to the new page.
+        Host.endView();
         Host.sink = f -> main.post(() -> {
             if (ours == port) ours.postMessage(new WebMessage(f));
         });

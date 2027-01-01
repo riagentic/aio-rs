@@ -46,6 +46,19 @@ public final class Host {
     /** A page is loaded and its port posted: it gets a fresh view. */
     public static native void connect();
 
+    /** The page before this one is gone: its view ends, and says no more. */
+    public static native void end();
+
+    /** {@link #end}, where the app's aio-rs has it (0.8.5): an older one ends
+     *  that view in {@link #connect}. */
+    static void endView() {
+        try {
+            end();
+        } catch (UnsatisfiedLinkError e) {
+            android.util.Log.i("aio", "the last view ends as the next one connects (aio-rs before 0.8.5)");
+        }
+    }
+
     /** A frame from the page. */
     public static native void fromPage(String frame);
 
