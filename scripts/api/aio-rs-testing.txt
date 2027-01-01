@@ -140,6 +140,7 @@ aio_testing::TestUi::advance_until: fn advance_until(&mut self, step: Duration, 
 aio_testing::TestUi::attr: fn attr(&self, t: &str, name: &str) -> Option<String>
 aio_testing::TestUi::blur: fn blur(&mut self, t: &str)
 aio_testing::TestUi::burst: fn burst(&mut self, chords: &[&str])
+aio_testing::TestUi::camera_shows: fn camera_shows(&mut self, text: &str)
 aio_testing::TestUi::check: fn check(&mut self, t: &str)
 aio_testing::TestUi::checked: fn checked(&self, t: &str) -> bool
 aio_testing::TestUi::chord: fn chord(spec: &str) -> (String, Modifiers)

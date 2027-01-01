@@ -314,6 +314,7 @@ impl StructuralPartialEq for Saved
 impl StructuralPartialEq for Use
 impl TrivialClone for Answer
 impl TrivialClone for Chrome
+impl TrivialClone for Drawing
 impl TrivialClone for Icon
 impl TrivialClone for Item
 impl TrivialClone for Keys
@@ -327,6 +328,7 @@ impl TrivialClone for Saved
 impl TrivialClone for Showing
 impl TrivialClone for Tray
 impl TrivialClone for Web
+impl TrivialClone for Why
 impl TrivialClone for Window
 impl<'de> Deserialize<'de> for Plan
 impl<'de> Deserialize<'de> for Rect

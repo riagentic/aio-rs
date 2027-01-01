@@ -9,8 +9,36 @@ version may break things.
 
 ## [0.8.5] - 2027-01-01
 
+### Added
+
+- `aio_shell::gpu`: `drawing()` says how the window draws and why (the GPU, or
+  software because it failed here, because there is none, or because
+  `AIORT_GPU` says so), `retry()` restarts the app on the GPU.
+- `ax lint`: a signal, memo, part or `Prop` read in a view's body for what it
+  shows is a warning: a body runs once, so it never changes on screen.
+- `ax test`: tests in a module named `quiet` run last, one at a time, with
+  nothing beside them: for what measures time.
+- `QrScanner { quiet: true }` leaves the words to the app (its own are
+  English). `TestUi::camera_shows(text)` gives a test's page a camera that
+  sees that code.
+- `aio::report` in a web build (`problem`, `on_problem`, `file`): an app
+  that calls it needs no `cfg`. `ax build --web` names each read of std's
+  clock, which panics in a browser.
+
 ### Changed
 
+- New apps check their own sums in release builds too: `left -= 1` on a 0
+  refuses the call, and nothing wrong is saved; it wrapped to 4294967295.
+  Libraries go unchecked, and the template grows by 384 bytes. An existing
+  app takes it with `overflow-checks = true` in `[profile.release]` and
+  `[profile.desktop-dev]`, and `overflow-checks = false` in
+  `[profile.release.package."*"]`.
+- A window drawn in software keeps its WebGL, slow; it had none. An app that
+  can show other sites goes without (Chromium's guard).
+- No test turns the person's camera or microphone on: `getUserMedia` is
+  refused in a `TestUi`, and a global shortcut takes no keys there.
+- `ax agent` says when the app here builds on another aio-rs than the page is
+  for, and has every integration test in one binary as its rule.
 - `ax setup` takes [mbx](https://github.com/jdx/mr-boxington) as well as
   sccache for its optional build cache, and says when both are on.
 - `ax` runs cargo through mbx once `mbx setup` was run, also where Rust's own
@@ -21,6 +49,23 @@ version may break things.
 
 ### Fixed
 
+- One GPU failure made an app draw in software until its next version. The
+  next start still does; the one after it tries the GPU again, and only a
+  second failure in a row holds.
+- `ax pin` counted the releases an app is behind from Cargo.toml's `"0.8.2"`,
+  not from the 0.8.4 that Cargo.lock builds. `ax create` says it takes the
+  newest fix.
+- A cell's method called where its `…Calls` trait isn't imported: ax's hint
+  names the `use` to add; it asked whether the method is `pub`.
+- `ax state`, `ax timeline` and the like on an installed app with its own
+  `[data] store` name: "no store at …/state.db" outside its workspace.
+- ax's folder sizes, and the build cap, counted a hard-linked file twice.
+- Linux, macOS: ax's folder sizes, and the build cap, counted a hard-linked
+  file twice.
+- `ax build` could say "another build runs in it" when none did: a process
+  just starting holds a copy of the lock for a moment. It waits that out.
+- `ax state <app> island:<path> --watch` says it can't watch an island,
+  instead of looking for a cell of that name.
 - `ax dev` hot-patches with a build cache: with sccache as `RUSTC_WRAPPER`
   its build failed ("incremental compilation is prohibited"), and under mbx
   an edit beside a library's thread-local was a rebuild.

@@ -104,6 +104,13 @@ aio_shell::desktop::start_at_login: fn start_at_login(on: bool, hidden: bool) ->
 aio_shell::desktop::starts_at_login: fn starts_at_login() -> bool
 aio_shell::desktop::tooltip: fn tooltip(text: &str)
 aio_shell::desktop::use_asks: fn use_asks(go: fn(&str) -> bool)
+aio_shell::gpu::Drawing::Gpu
+aio_shell::gpu::Drawing::Software(Why)
+aio_shell::gpu::Why::Asked
+aio_shell::gpu::Why::Failed { times: u32 }
+aio_shell::gpu::Why::NoGpu
+aio_shell::gpu::drawing: fn drawing() -> Drawing
+aio_shell::gpu::retry: fn retry() -> io::Result<()>
 aio_shell::guest::Child.origins: Option<Vec<String>>
 aio_shell::guest::Child.partition: Option<String>
 aio_shell::guest::Child.permissions: Vec<String>
@@ -196,12 +203,15 @@ enum aio_shell::desktop::Ask
 enum aio_shell::desktop::Icon
 enum aio_shell::desktop::Showing
 enum aio_shell::desktop::Shown
+enum aio_shell::gpu::Drawing
+enum aio_shell::gpu::Why
 enum aio_shell::instance::Start
 enum aio_shell::intent::Extra
 impl Clone for ActivityResult
 impl Clone for Ask
 impl Clone for Child
 impl Clone for Chrome
+impl Clone for Drawing
 impl Clone for Extra
 impl Clone for Icon
 impl Clone for IconState
@@ -215,8 +225,10 @@ impl Clone for Notice
 impl Clone for Showing
 impl Clone for Tray
 impl Clone for Web
+impl Clone for Why
 impl Clone for Window
 impl Copy for Chrome
+impl Copy for Drawing
 impl Copy for Icon
 impl Copy for Item
 impl Copy for Keys
@@ -225,11 +237,13 @@ impl Copy for MenuEntry
 impl Copy for Showing
 impl Copy for Tray
 impl Copy for Web
+impl Copy for Why
 impl Copy for Window
 impl Debug for ActivityResult
 impl Debug for Ask
 impl Debug for Child
 impl Debug for Chrome
+impl Debug for Drawing
 impl Debug for Extra
 impl Debug for Icon
 impl Debug for IconState
@@ -244,6 +258,7 @@ impl Debug for Showing
 impl Debug for Shown
 impl Debug for Tray
 impl Debug for Web
+impl Debug for Why
 impl Default for ActivityResult
 impl Default for Child
 impl Default for Chrome
@@ -258,6 +273,7 @@ impl Default for Web
 impl Default for Window
 impl Eq for ActivityResult
 impl Eq for Chrome
+impl Eq for Drawing
 impl Eq for Extra
 impl Eq for Icon
 impl Eq for IconState
@@ -266,9 +282,11 @@ impl Eq for Launch
 impl Eq for Menu
 impl Eq for MenuEntry
 impl Eq for Showing
+impl Eq for Why
 impl PartialEq for ActivityResult
 impl PartialEq for Child
 impl PartialEq for Chrome
+impl PartialEq for Drawing
 impl PartialEq for Extra
 impl PartialEq for Icon
 impl PartialEq for IconState
@@ -279,9 +297,11 @@ impl PartialEq for MenuEntry
 impl PartialEq for Notice
 impl PartialEq for Showing
 impl PartialEq for Shown
+impl PartialEq for Why
 impl StructuralPartialEq for ActivityResult
 impl StructuralPartialEq for Child
 impl StructuralPartialEq for Chrome
+impl StructuralPartialEq for Drawing
 impl StructuralPartialEq for Extra
 impl StructuralPartialEq for Icon
 impl StructuralPartialEq for IconState
@@ -292,8 +312,10 @@ impl StructuralPartialEq for MenuEntry
 impl StructuralPartialEq for Notice
 impl StructuralPartialEq for Showing
 impl StructuralPartialEq for Shown
+impl StructuralPartialEq for Why
 mod aio_shell
 mod aio_shell::desktop
+mod aio_shell::gpu
 mod aio_shell::guest
 mod aio_shell::instance
 mod aio_shell::intent

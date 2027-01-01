@@ -18,7 +18,7 @@
 
 ---
 
-**aio-rs's API is BETA** (0.8.5, its twenty-second release): the 1.0 core
+**aio-rs's API is BETA** (0.8.5): the 1.0 core
 (cells, methods, `rsx!`/`aio::ui` basics, `aio.toml`, the store format and
 the wire) is frozen and follows 1.0 semver rules from here on; experimental
 features behind `unstable` may still change in a minor release. `ax lint
