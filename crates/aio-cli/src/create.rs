@@ -971,7 +971,11 @@ impl Made {
                 "created {} ({}, {}): cd {dir}; ax dev {n} runs it, ax test {n} tests it, ax build {n} builds it{}",
                 self.at.display(),
                 self.template,
-                self.aio,
+                match &self.aio {
+                    // Cargo.toml's `"0.8.2"` lets cargo take 0.8.4.
+                    Aio::Tag(_) => format!("{} or the newest fix of it", self.aio),
+                    aio => aio.to_string(),
+                },
                 self.notes.iter().map(|l| format!("\n{l}")).collect::<String>()
             ),
         }

@@ -233,11 +233,13 @@ impl Info {
         !p.same(&b.src) || self.locked.iter().any(|l| l.src != b.src || l.commit != b.commit)
     }
 
-    /// Releases between the pin and the newest one; None when the pin
-    /// isn't a release, or the releases aren't known.
+    /// Releases between what the app builds and the newest one; None when
+    /// it isn't a release, or the releases aren't known. From crates.io
+    /// that is Cargo.lock's (`"0.8.2"` takes 0.8.4), not the pin.
     pub fn behind(&self) -> Option<usize> {
         let t = match self.pinned() {
-            Some(Src::Tag(t) | Src::Registry(t)) => t,
+            Some(Src::Registry(t)) => self.built().map_or(t, |b| &b.version),
+            Some(Src::Tag(t)) => t,
             _ => return None,
         };
         let tags = self.releases.as_ref().ok()?;
@@ -374,7 +376,7 @@ impl Info {
             out.push(block(
                 "i",
                 format!("{n} release{} behind {l}.", if n == 1 { "" } else { "s" }),
-                "This app keeps building as pinned — nothing changes until you move it.",
+                "This app keeps building what Cargo.lock says: nothing changes until you move it.",
                 Some("ax pin latest"),
             ));
         }
@@ -1507,6 +1509,9 @@ version = "0.1.0"
             Ok(releases(TAGS)),
         );
         assert_eq!((reg.drift(), reg.behind(), reg.render().contains("0.1.0 (crates.io)")), (false, Some(3), true));
+        // `"0.1.0"` with a newer one in Cargo.lock: behind from that one.
+        let newer = Info { locked: vec![Locked { version: "1.0.0".into(), ..reg.locked[0].clone() }], ..reg };
+        assert_eq!(newer.behind(), Some(0));
     }
 
     #[test]
