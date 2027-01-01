@@ -334,6 +334,10 @@ pub const LIVE_SHEETS: bool = DEV;
 #[doc(hidden)]
 pub const DEV: bool = cfg!(feature = "dev");
 
+/// Whether a view's mistakes are said: in `ax dev`'s builds and in tests.
+#[doc(hidden)]
+pub const HINTS: bool = cfg!(any(feature = "dev", feature = "testing"));
+
 /// A sheet was edited on disk since the app started (`ax dev`'s live CSS).
 static EDITED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -1227,7 +1231,7 @@ macro_rules! client {
         /// never follows: a dev build says so once per place (`hint`).
         #[track_caller]
         pub fn $read() -> <$cell as $crate::__core::Typed>::Calls<$crate::ui::Current<$cell, Ui>> {
-            if $crate::ui::DEV {
+            if $crate::ui::HINTS {
                 $crate::ui::whole_read(stringify!($cell), ::std::panic::Location::caller(), false);
             }
             let _ = VERSION.get();
@@ -1437,7 +1441,7 @@ pub fn whole_read(cell: &str, at: &'static std::panic::Location<'static>, heap: 
         return;
     }
     match heap {
-        false => aio_core::info!(
+        false => aio_core::warn!(
             cat: "hint",
             "{at}: a view's body reads all of {cell} once (a body runs once), so what it shows from it never \
              changes; read it in a hole: {{part(|c| &c.field)}} follows that field"

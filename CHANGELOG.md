@@ -13,6 +13,9 @@ version may break things.
   sccache for its optional build cache, and says when both are on.
 - `ax` runs cargo through mbx once `mbx setup` was run, also where Rust's own
   cargo comes first on `PATH`.
+- `ax test` says why a view never changes: state read in its body, by file and
+  line (`ui:body-read`), as `ax dev` did. A read of the whole state there is
+  a warning too, no longer an info line.
 
 ### Fixed
 

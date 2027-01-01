@@ -436,7 +436,7 @@ fn reset(k: Key) {
     owned.into_iter().rev().for_each(dispose);
 }
 
-/// A dev build's hint: a signal, a memo or a cell's part read in a view's
+/// A dev build's and a test's hint: a signal, a memo or a cell's part read in a view's
 /// body with nothing following it. A body runs once, so what it shows of
 /// the value never changes (the docs' first common mistake). Said once per
 /// place; not for a read air makes itself or one inside a dependency (aio's
@@ -476,7 +476,10 @@ fn track(s: Key) {
         let Some(e) = rt.observer else {
             if let Some(p) = &mut rt.probe {
                 *p = true;
-            } else if cfg!(feature = "dev") && rt.hushed == 0 && rt.frames.last().is_some_and(Option::is_some) {
+            } else if cfg!(any(feature = "dev", feature = "hints"))
+                && rt.hushed == 0
+                && rt.frames.last().is_some_and(Option::is_some)
+            {
                 body_read(at);
             }
             return;

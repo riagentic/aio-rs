@@ -586,9 +586,13 @@ fail(why, code, json) · Prompt (refuses without a terminal) · table, Style, Pr
         slug: "pitfalls",
         title: "PITFALLS: what goes wrong most",
         deep: true,
-        min: "I/O in a method · a HashMap in state · a changed [app] id · a test reading files
+        min: "state read in a view's body (let n = x.get(); before rsx!) never changes on screen ·
+I/O in a method · a HashMap in state · a changed [app] id · a test reading files
 at run time · a refusal nobody took · sleeping in a test instead of TestCells::advance",
-        body: "- I/O, clocks, randomness or threads in a method: ax lint refuses them; use
+        body: "- State read in a view's body (let n = count.get(); then \"{n}\"): a body runs
+  once, so it shows the first value for good. Read it inside rsx!
+  (\"{count}\", {part(|c| &c.n)}) or in a memo; ax dev and ax test name the line.
+- I/O, clocks, randomness or threads in a method: ax lint refuses them; use
   cx.now()/cx.id()/cx.rand() and effects.
 - State with a HashMap: order differs between runs; use BTreeMap, or `aio::imbl` (feature `imbl`).
 - Changing [app] id or a cell id: it is the data's identity; a new id is a

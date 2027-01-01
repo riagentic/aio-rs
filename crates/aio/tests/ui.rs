@@ -1517,7 +1517,7 @@ fn Snapshot() -> View {
 }
 
 #[test]
-fn a_dev_build_says_where_a_body_reads_a_part_once() {
+fn a_test_says_where_a_body_reads_a_part_once() {
     static HEARD: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
     air::on_warn(|k, m| HEARD.lock().unwrap().push((k.into(), m.replace('\\', "/"))));
     let mut ui = TestUi::new(|| {
@@ -1531,7 +1531,7 @@ fn a_dev_build_says_where_a_body_reads_a_part_once() {
     let at = format!("tests/ui.rs:{}:", line + 1);
     let heard = HEARD.lock().unwrap();
     let said: Vec<_> = heard.iter().filter(|(k, m)| k == "ui:body-read" && m.contains(&at)).collect();
-    assert_eq!(said.len(), usize::from(cfg!(feature = "dev")), "once, at the read, in a dev build: {heard:?}");
+    assert_eq!(said.len(), 1, "once, at the read: {heard:?}");
     assert!(!heard.iter().any(|(_, m)| m.contains("/src/")), "none for what aio reads itself: {heard:?}");
 }
 

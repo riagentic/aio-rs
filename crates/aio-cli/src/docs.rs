@@ -398,6 +398,25 @@ mod tests {
         assert!(off.is_empty(), "{off:?}");
     }
 
+    /// What newcomers type first, each with the page that must answer.
+    #[test]
+    fn a_newcomers_question_finds_its_page() {
+        let g = own();
+        let pages = read(&g.dir).unwrap();
+        let all: Vec<Section> = pages.iter().flat_map(|(p, t)| sections(p, t)).collect();
+        let index = Index::new(&all);
+        let stuck = "ui/views.md#a-value-never-changes-on-screen";
+        for (asked, at) in [
+            ("text does not update", stuck),
+            ("view not updating signal", stuck),
+            ("value never changes on screen", stuck),
+            ("why is my view stuck", stuck),
+        ] {
+            let first = index.search(asked).into_iter().find(|f| f.page != INDEX).unwrap();
+            assert_eq!(first.at(), at, "{asked}");
+        }
+    }
+
     #[test]
     fn the_guide_of_an_app_is_its_own_aio_rs_s() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));

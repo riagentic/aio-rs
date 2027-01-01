@@ -19,7 +19,7 @@ kit = ["aio-core/kit", "dep:air"]
 dev = ["aio-core/dev", "dep:aio-hotpatch", "air?/dev"]
 web = ["aio-core/web"]
 server = ["aio-core/server"]
-testing = ["aio-core/testing"]
+testing = ["aio-core/testing", "air?/hints"]
 
 [dependencies]
 aio-core = { workspace = true }

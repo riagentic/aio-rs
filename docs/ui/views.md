@@ -1014,15 +1014,22 @@ macros and aio's traits name theirs in the error itself (a cell's field
 without `#[aio::data]`, a component's fn without `#[component]`, a cell's
 impl without `#[aio::methods]`).
 
+### A value never changes on screen
+
+<!-- ask: why a text or a view does not update, is stuck, or a value never changes on screen (a signal, a cell) -->
+
 - State read at the top of the body (`let n = part(..).get();`, `let s =
   name();`, then `"{n}"`): read once, as the view mounts, it never
   follows. Read it where it is shown (`"{n}"` with `let n = part(..)`,
-  `{name().x}`, `n.get()` inside `rsx!`) or in a `memo`. A dev build says
-  so once per place (`ui:body-read`: a signal, a memo or a part read in a
-  body); a snapshot on purpose is `get_untracked()`.
+  `{name().x}`, `n.get()` inside `rsx!`) or in a `memo`. `ax dev` and
+  `ax test` say so once per place (`ui:body-read`: a signal, a memo or a
+  part read in a body); a snapshot on purpose is `get_untracked()`.
 - A prop that must follow state given as a plain value (`text: String`
   passed `text.get()`): props are evaluated once. Type it `Prop<T>`, or
   pass a `Signal` or a `part` handle.
+
+### Other mistakes
+
 - A `signal`, `memo`, `effect`, `once` or `use_…` behind an `if`, in a loop
   or after an early `return`: they are matched by call order (a hot
   reload and a body run again after a `Suspense` find them by it), so

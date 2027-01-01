@@ -1007,6 +1007,7 @@ const aio::cost::KEPT: i64
 const aio::kit::theme::LOOK_BARE: &str
 const aio::testing::HEADLESS_SHELL: &str
 const aio::ui::DEV: bool
+const aio::ui::HINTS: bool
 const aio::ui::LIVE_SHEETS: bool
 const aio::ui::audit::TRIPWIRES: &str
 enum aio::Step<S, R>

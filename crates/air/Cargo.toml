@@ -27,6 +27,9 @@ fault = []
 # and renders are logged for the inspector. Inert until `ax dev` sends
 # markup; it changes no app behaviour.
 dev = []
+# The hints on a view's mistakes `dev` gives, without its tooling (aio's
+# `testing` turns it on: a test says why a view never changes).
+hints = []
 
 [[test]]
 name = "fault"

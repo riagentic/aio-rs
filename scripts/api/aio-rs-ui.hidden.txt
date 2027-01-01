@@ -157,6 +157,7 @@ aio_ui::ui::window::told: fn told(t: Told)
 aio_ui::ui::window::told_to: fn told_to(win: u64, t: Told)
 const aio_ui::__core::ui::SEED_ID: &str
 const aio_ui::ui::DEV: bool
+const aio_ui::ui::HINTS: bool
 const aio_ui::ui::LIVE_SHEETS: bool
 const aio_ui::ui::audit::TRIPWIRES: &str
 enum aio_ui::ui::chord::Hit

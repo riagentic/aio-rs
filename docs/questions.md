@@ -64,6 +64,7 @@ searches it and the whole guide offline, for the aio-rs your app builds on.
 | write a list, an if or a match in rsx! | [Views: Markup](ui/views.md#markup) |
 | stop a key's or the pointer's default action | [Views: Events](ui/views.md#events) |
 | keep state that belongs to one view | [Views: Local state and hooks](ui/views.md#local-state-and-hooks) |
+| why a text or a view does not update, is stuck, or a value never changes on screen (a signal, a cell) | [Views: A value never changes on screen](ui/views.md#a-value-never-changes-on-screen) |
 | use ready-made buttons, fields and dialogs | [The UI kit: Buttons and fields](ui/kit.md#buttons-and-fields) |
 | open a dialog or show a toast | [The UI kit: Dialogs and toasts](ui/kit.md#dialogs-and-toasts) |
 | add a keyboard shortcut | [The UI kit: Keys](ui/kit.md#keys) |

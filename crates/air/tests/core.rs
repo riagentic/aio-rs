@@ -1077,8 +1077,9 @@ fn a_bodys_read_that_follows_nothing_is_said_once_per_place() {
         rsx! { p { "data-t": "n", "{shown}" } }
     };
     let (a, b) = (TestPage::mount(stale), TestPage::mount(stale));
-    assert_eq!(said(), usize::from(cfg!(feature = "dev")), "once per place, in a dev build");
-    if cfg!(feature = "dev") {
+    let hints = cfg!(any(feature = "dev", feature = "hints"));
+    assert_eq!(said(), usize::from(hints), "once per place, in a dev build and a test");
+    if hints {
         let heard = HEARD.lock().unwrap();
         let (_, m) = heard.iter().find(|(k, _)| k == "ui:body-read").unwrap();
         assert!(m.contains("core.rs") && m.contains("runs once") && m.contains("get_untracked"), "{m}");
