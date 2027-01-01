@@ -16,7 +16,8 @@
   llms.txt (from docs/README.md's list) and docs/README.md's version line.
 - docs/README.md lists every page of the guide.
 - README.md's current release (the version line, the install commands),
-  the guide's aio-rs dependency lines and the maturity row of docs/aio-vs-aio-rs.md are the workspace's.
+  the guide's (and its aio-rs dependency lines) and the maturity row of
+  docs/aio-vs-aio-rs.md are the workspace's.
 - Those pages name no personal path or address, and none of the words in
   the file AIO_PRIVATE_TERMS names; their prose calls the Deno-based
   framework aio, never v1 (identifiers in `code` aside).
@@ -274,12 +275,21 @@ CURRENT = [
     (DOCS / "README.md", r"This is the guide for\naio-rs (\d+\.\d+\.\d+) "),
     (DOCS / "aio-vs-aio-rs.md", r"beta-grade runtime, frozen 1\.0 core; [\w-]+ release \((\d+\.\d+\.\d+)\)"),
 ]
-# An app's aio-rs line in the guide takes this release (the migration
-# guide's take the releases they migrate between).
-CURRENT += [(page, r'riagentic/aio-rs", tag = "v(\d+\.\d+\.\d+)"') for page in pages
-            if DOCS in page.parents and DOCS / "migration" not in page.parents
-            and 'riagentic/aio-rs", tag = "v' in page.read_text()]
+# What the guide says to install, and an app's aio-rs line, is this release
+# (the migration guide's are the releases they migrate between).
+SHOWN = [r'riagentic/aio-rs", tag = "v(\d+\.\d+\.\d+)"', r'package = "aio-rs[\w-]*", version = "(\d+\.\d+\.\d+)"',
+         r"aio-rs/releases/(?:tag|download)/v(\d+\.\d+\.\d+)", r"--branch v(\d+\.\d+\.\d+)", r"--aio-version (\d+\.\d+\.\d+)",
+         r"depends on aio-rs (\d+\.\d+\.\d+)", r"ax (?:upgrade|pin) (\d+\.\d+\.\d+)", r"`ref: v(\d+\.\d+\.\d+)`",
+         r"the workflow \(`v(\d+\.\d+\.\d+)`"]
+CURRENT += [(page, p) for page in pages for p in SHOWN
+            if DOCS in page.parents and DOCS / "migration" not in page.parents and DESIGN not in page.parents
+            and re.search(p, page.read_text())]
 for page, pattern in CURRENT:
+    if "--write" in sys.argv:
+        old = page.read_text()
+        new = re.sub(pattern, lambda m: m.group(0).replace(m.group(1), VERSION), old)
+        if new != old:
+            page.write_text(new)
     text = page.read_text()
     found = list(re.finditer(pattern, text))
     if not found:

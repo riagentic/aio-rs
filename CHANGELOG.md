@@ -36,6 +36,8 @@ version may break things.
   asks crates.io for it and builds again.
 - `ax dev --detach` said the app runs when its first build had failed. It
   prints the build's error and exits 1; the session waits for the fix.
+- The guide's install commands and dependency lines named 0.8.0 (one 0.4.0):
+  they are this release's, and `scripts/docs-check` holds them to it.
 
 ## [0.8.4] - 2026-12-27
 

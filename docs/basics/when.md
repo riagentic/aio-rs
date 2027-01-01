@@ -40,7 +40,7 @@ purpose.
 Never build on aio-rs's `main`: build on a release, and move on purpose.
 
 ```sh
-ax create notes --aio-version 0.8.0   # the app depends on aio-rs 0.8.0 (crates.io)
+ax create notes --aio-version 0.8.4   # the app depends on aio-rs 0.8.4 (crates.io)
 ax pin notes                          # says which aio-rs the app uses
 ax pin notes latest                   # moves it, read the CHANGELOG first
 ```
