@@ -715,6 +715,23 @@ impl Site {
     /// Its CSS step, the bundle and the page into `out` (`hot`: [`bind`]'s);
     /// what was said, and what a patch is linked against.
     fn make(&self, out: &Path, dev: bool, hot: Option<(&Path, &Path)>) -> Made {
+        // Said before the build: in the browser it would be a dead page. The
+        // launcher (its folder holds aio.toml) never runs there.
+        let launcher = app_dir(&self.pkg).ok();
+        for (file, text) in self
+            .pkg
+            .dirs
+            .iter()
+            .filter(|d| Some(*d) != launcher.as_ref())
+            .filter_map(|d| crate::tsgen::sources(d).ok())
+            .flatten()
+        {
+            for (line, clock) in crate::lint::rust::std_clocks(&text) {
+                eprintln!(
+                    "ax: {file}:{line}: std::time::{clock}::now() panics in a browser: aio::ui::clock::Instant works on both"
+                );
+            }
+        }
         crate::css::before(&self.pkg, "build")?;
         let lib = (self.lib_pkg.as_str(), self.lib.as_str(), self.aio.as_str());
         swapped_in(out, |next| {
@@ -3059,7 +3076,8 @@ mod browser_split {
         let click = |id: &str| format!("document.querySelector('[data-t={id}]').click()");
         until(&mut t, &text("tick"), json!("ticks 0")).await;
         let fetched = |f: &str| format!("{FETCHED}.includes('{f}')");
-        assert_eq!(t.eval(&fetched("app_bg.wasm")).await.unwrap(), json!(true));
+        // The browser lists a fetch a moment after the page has used it.
+        until(&mut t, &fetched("app_bg.wasm"), json!(true)).await;
         assert_eq!(t.eval(&fetched(&chunk)).await.unwrap(), json!(false), "not shown: not fetched");
         // Work in a worker: its answer, counted off the page.
         t.eval(&click("count")).await.unwrap();
@@ -3090,7 +3108,7 @@ mod browser_split {
         t.eval(&click("open")).await.unwrap();
         until(&mut t, "document.querySelector('[data-t=heavy] h1')?.textContent ?? null", json!("Heavy")).await;
         let fetches = format!("{FETCHED}.filter((f) => f === '{chunk}').length");
-        assert_eq!(t.eval(&fetches).await.unwrap(), json!(2));
+        until(&mut t, &fetches, json!(2)).await;
         t.eval(&click("hit")).await.unwrap();
         until(&mut t, &text("hit"), json!("hits 1")).await;
         t.eval(&click("sum")).await.unwrap();

@@ -196,6 +196,50 @@ fn std_names(t: &syn::UseTree, under_std: bool, out: &mut HashSet<String>) {
     }
 }
 
+/// The lines of `text` that read std's clock (`Instant::now()`,
+/// `SystemTime::now()`) in code a web build compiles: in a browser it
+/// panics. Code behind a `cfg` naming wasm32 or tests is not looked at.
+pub fn std_clocks(text: &str) -> Vec<(usize, String)> {
+    struct Clocks(HashSet<String>, Vec<(usize, String)>);
+    let apart = |attrs: &[Attribute]| {
+        attrs.iter().any(|a| {
+            let text = a.to_token_stream().to_string();
+            a.path().is_ident("cfg") && (text.contains("wasm32") || text.contains("test"))
+        })
+    };
+    impl<'ast> Visit<'ast> for Clocks {
+        fn visit_expr_path(&mut self, p: &'ast syn::ExprPath) {
+            let s: Vec<String> = p.path.segments.iter().map(|s| s.ident.to_string()).collect();
+            if let [.., clock @ ("Instant" | "SystemTime"), "now"] =
+                &s.iter().map(String::as_str).collect::<Vec<_>>()[..]
+                && (s[0] == "std" || self.0.contains(&s[0]))
+            {
+                self.1.push((p.span().start().line, clock.to_string()));
+            }
+        }
+    }
+    let Ok(ast) = syn::parse_file(text) else { return vec![] };
+    let mut c = Clocks(HashSet::new(), vec![]);
+    for i in &ast.items {
+        if let Item::Use(u) = i {
+            std_names(&u.tree, false, &mut c.0);
+        }
+    }
+    fn items(all: &[Item], apart: &dyn Fn(&[Attribute]) -> bool, c: &mut Clocks) {
+        for i in all {
+            match i {
+                Item::Mod(m) if apart(&m.attrs) => {}
+                Item::Mod(m) => items(m.content.as_ref().map_or(&[][..], |(_, i)| i), apart, c),
+                Item::Fn(f) if apart(&f.attrs) => {}
+                Item::Impl(x) if apart(&x.attrs) => {}
+                i => c.visit_item(i),
+            }
+        }
+    }
+    items(&ast.items, &apart, &mut c);
+    c.1
+}
+
 /// Is a path, from std (`std` or a name `use std::…` brought), one that
 /// blocks: a file, a socket, a sleep; or a blocking HTTP client (pure)?
 pub fn blocks(segs: &[String], std: &HashSet<String>) -> bool {
@@ -500,6 +544,9 @@ impl Checks<'_> {
         if !self.ui || !element && !sig.ident.to_string().starts_with("use_") {
             return;
         }
+        if element {
+            self.read_once(sig, body);
+        }
         let mut h = Hooks::default();
         h.visit_block(body);
         for (hook, line) in h.found {
@@ -519,6 +566,113 @@ impl Checks<'_> {
                 line,
                 "make it once: `signal(|| ..)` (or `once(|| Signal::new(..))`)",
             );
+        }
+    }
+}
+
+/// What makes a value a view reads through (`signal(|| 0)`).
+const MADE: [&str; 3] = ["signal", "memo", "part"];
+/// A prop or an argument that is one.
+const READ_THROUGH: [&str; 4] = ["Signal", "Memo", "Part", "Prop"];
+
+/// The reads (`n.get()`, `n.with(..)`) of the handles named in `of`, outside
+/// a closure, a task and a macro: each once, when the code runs.
+struct ReadsOf<'a> {
+    of: &'a HashSet<String>,
+    found: Option<(String, usize)>,
+}
+
+impl<'ast> Visit<'ast> for ReadsOf<'_> {
+    fn visit_expr_closure(&mut self, _: &'ast syn::ExprClosure) {}
+    fn visit_expr_async(&mut self, _: &'ast syn::ExprAsync) {}
+    fn visit_expr_method_call(&mut self, e: &'ast syn::ExprMethodCall) {
+        if let Expr::Path(p) = &*e.receiver
+            && let Some(name) = p.path.get_ident().map(|i| i.to_string()).filter(|n| self.of.contains(n))
+            && ["get", "with"].iter().any(|m| e.method == m)
+            && self.found.is_none()
+        {
+            self.found =
+                Some((format!("{name}.{}(..)", e.method).replace("get(..)", "get()"), e.method.span().start().line));
+        }
+        visit::visit_expr_method_call(self, e);
+    }
+}
+
+/// Does `text` (an `rsx!`'s tokens, its strings too) name `word`?
+fn names(text: &str, word: &str) -> bool {
+    let part = |c: char| c.is_alphanumeric() || c == '_';
+    text.match_indices(word)
+        .any(|(i, _)| !text[..i].ends_with(|c: char| part(c) || c == '.') && !text[i + word.len()..].starts_with(part))
+}
+
+impl Checks<'_> {
+    /// A view's body runs once: a signal, memo or part read there into a
+    /// `let` its `rsx!` shows, or by an `if` or `match` that picks what it
+    /// shows, never changes on screen. Only handles this function made or
+    /// takes are known for one.
+    fn read_once(&mut self, sig: &Signature, body: &Block) {
+        let mut handles: HashSet<String> = HashSet::new();
+        for a in &sig.inputs {
+            if let syn::FnArg::Typed(t) = a
+                && let syn::Pat::Ident(name) = &*t.pat
+                && let syn::Type::Path(p) = &*t.ty
+                && READ_THROUGH.iter().any(|h| last_is(&p.path, h))
+            {
+                handles.insert(name.ident.to_string());
+            }
+        }
+        for (i, s) in body.stmts.iter().enumerate() {
+            let (expr, bound) = match s {
+                syn::Stmt::Local(l) => {
+                    let Some(init) = &l.init else { continue };
+                    let bound = match &l.pat {
+                        syn::Pat::Ident(p) => Some(p.ident.to_string()),
+                        syn::Pat::Type(t) => match &*t.pat {
+                            syn::Pat::Ident(p) => Some(p.ident.to_string()),
+                            _ => None,
+                        },
+                        _ => None,
+                    };
+                    let Some(bound) = bound else { continue };
+                    let made = matches!(&*init.expr, Expr::Call(c)
+                        if matches!(&*c.func, Expr::Path(p) if MADE.iter().any(|m| last_is(&p.path, m))));
+                    if made {
+                        handles.insert(bound);
+                        continue;
+                    }
+                    (&*init.expr, Some(bound))
+                }
+                syn::Stmt::Expr(Expr::If(e), _) => (&*e.cond, None),
+                syn::Stmt::Expr(Expr::Match(e), _) => (&*e.expr, None),
+                _ => continue,
+            };
+            let mut r = ReadsOf { of: &handles, found: None };
+            r.visit_expr(expr);
+            let read = r.found;
+            let shown = |from: &[syn::Stmt], word: &str| {
+                from.iter().any(|s| {
+                    let text = s.to_token_stream().to_string();
+                    text.find("rsx !").is_some_and(|at| names(&text[at..], word))
+                })
+            };
+            if let Some((read, line)) = read
+                && match &bound {
+                    Some(b) => shown(&body.stmts[i + 1..], b),
+                    None => s.to_token_stream().to_string().contains("rsx !"),
+                }
+            {
+                self.push(
+                    Severity::Warn,
+                    "render",
+                    format!("`{read}` in the body of `{}` is read once (a view's body runs once): what it shows of it never changes", sig.ident),
+                    line,
+                    "read it where it is shown (\"{n}\", {n.get()} or an if inside rsx!), or in a memo(move || ..); a snapshot on purpose: .get_untracked()",
+                );
+            }
+            // Shadowed: no handle from here on.
+            if let Some(b) = bound {
+                handles.remove(&b);
+            }
         }
     }
 }

@@ -53,7 +53,7 @@ ax lint 0.1.0 · notes
       fix: aria_label: "…", or wrap it in label { }
   ⚠ warn src/lib.rs:26  [a11y] <div> takes clicks but no keys: keyboard users and agents can't use it
       fix: use a button, or give it role, tabindex: 0 and onkeydown
-  ✗ error src/lib.rs:28  [render] <li> in a for loop has no key: a removed or moved row would hand its state to the next (air refuses it)
+  ⚠ warn src/lib.rs:28  [render] <li> in a for loop has no key: its rows are keyed by their place, so a removed, moved or edited row hands its state to the next
       fix: key: "{item.id}"
   · hint src/lib.rs:5  [testing] no test names cell `Notes`
       fix: test its methods with Handle::<Cell>::open on a temp store, or aio::testing
@@ -182,7 +182,8 @@ budgets.
 
 | Finding | Level |
 |---|---|
-| a `for` loop's element or component with no `key` (air refuses it) | error |
+| a `for` loop's element or component with no `key`: its state follows the place, not the row | warn |
+| a signal, memo, part or `Prop` read in a view's body (`let n = count.get();`, `if on.get() {`) for what its `rsx!` shows: a body runs once, so it never changes on screen | warn |
 | a `for` loop over a block (its `rsx!` inside an unkeyed node; `rsx!` refuses it) | error: a row component, keyed |
 | a `key` on a `for` row's later node: it keys no row (it remakes that node when it changes) | warn |
 | a `.read()`, `.read_untracked()` or `.write()` guard held across an `if let`, `while let` or `match` whose block writes: it panics as already borrowed (taken for a signal's: an argument-less call on a value other than `self`; a lock or a reader of your own: `// aio-ok(render): <what it is>`) | warn |

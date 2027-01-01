@@ -1053,6 +1053,13 @@ The same `aio.toml` is built into every target; what a target can't use
 - Native-only code in a view the web build compiles (files, SQL,
   `std::time::Instant`): put it behind `#[cfg(not(target_arch = "wasm32"))]`
   or in a server function ([dev](dev.md#which-code-goes-where)).
+  `aio::ui::clock::Instant` is a clock for both (`ax build --web` names
+  each read of std's).
+- Threads in the web build: a page has none. `rayon` runs its work in turn
+  there by itself; long work goes to `aio::effect::off_thread`.
+- `catch_unwind` in the web build: wasm aborts, so a panic ends the page.
+  Work that may panic goes to `aio::effect::off_thread`: there it ends its
+  worker alone, and the caller gets a refusal.
 - A changed `[build.android] application_id`, `[build.macos] bundle_id`,
   `[app] id` or a lost Android key: the OS treats it as another app and
   won't update the installed one.

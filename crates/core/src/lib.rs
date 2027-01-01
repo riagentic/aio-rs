@@ -125,6 +125,9 @@ mod log_macros;
 pub mod machine;
 pub mod merge;
 pub mod patch;
+#[cfg(target_arch = "wasm32")]
+#[path = "web/report.rs"]
+pub mod report;
 #[cfg(feature = "secrets")]
 pub mod secrets;
 pub mod sha256;

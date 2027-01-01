@@ -2060,3 +2060,64 @@ fn built_finds_cargos_test_binaries_in_both_layouts_and_nothing_like_them() {
     assert_eq!(size_of(&b, "other"), None);
     assert!(build_of("ui_flow-0123456789abcdef", "ui-flow") && !build_of("ui_flow-0123", "ui-flow"));
 }
+
+#[test]
+fn a_signal_read_in_a_views_body_and_shown_is_a_warning() {
+    let src = r#"
+#[component]
+fn A() -> View {
+    let n = signal(|| 0);
+    let shown = n.get();
+    rsx! { button { onclick: move |_| n.set(n.get() + 1), "{shown}" } }
+}
+#[component]
+fn B(name: Prop<String>) -> View {
+    let long = name.with(|n| n.len() > 9);
+    rsx! { if long { "long" } }
+}
+#[component]
+fn D() -> View {
+    let on = signal(|| false);
+    if on.get() {
+        return rsx! { "on" };
+    }
+    rsx! { "off" }
+}
+// Read where it is shown, in a memo or a handler, on purpose, or never shown.
+#[component]
+fn Fine(map: BTreeMap<String, u32>) -> View {
+    let n = signal(|| 0);
+    let twice = memo(move || n.get() * 2);
+    let first = n.get_untracked();
+    let logged = n.get();
+    println!("{logged}");
+    let count = map.get("a");
+    let save = move |_| { let now = n.get(); store(now) };
+    rsx! { button { onclick: save, "{n} {twice} {first} {count:?}", if n.get() > 1 { "many" } } }
+}
+"#;
+    let d = project(&[("src/lib.rs", src)]);
+    let r = lint(d.path());
+    let got: Vec<_> = r.issues.iter().filter(|i| i.area == "render").map(|i| (i.line.unwrap(), &*i.message)).collect();
+    assert_eq!(got.iter().map(|g| g.0).collect::<Vec<_>>(), [5, 10, 16], "{got:?}");
+    assert!(got[0].1.starts_with("`n.get()` in the body of `A` is read once"), "{got:?}");
+    assert!(got[1].1.starts_with("`name.with(..)`"), "{got:?}");
+}
+
+#[test]
+fn stds_clock_in_code_a_page_runs_is_found() {
+    let src = r#"
+use std::time::{Duration, Instant};
+fn a() -> Instant { Instant::now() }
+fn b() { let t = std::time::SystemTime::now(); }
+fn fine() { let t = aio::ui::clock::Instant::now(); }
+#[cfg(not(target_arch = "wasm32"))]
+fn native() { Instant::now(); }
+#[cfg(test)]
+mod tests { fn t() { std::time::Instant::now(); } }
+mod inner { fn c() { std::time::Instant::now(); } }
+"#;
+    let got = super::rust::std_clocks(src);
+    assert_eq!(got, [(3, "Instant".to_string()), (4, "SystemTime".into()), (10, "Instant".into())]);
+    assert!(super::rust::std_clocks("use aio::ui::clock::Instant;\nfn a() { Instant::now(); }").is_empty());
+}
