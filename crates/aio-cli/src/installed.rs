@@ -234,7 +234,8 @@ pub fn from_appimage(p: &Places, app: &crate::build::App, image: &Path) -> Resul
     std::fs::write(&desktop, entry).map_err(e(&desktop))?;
     // Some desktops show a new entry only after this (or the next login).
     _ = std::process::Command::new("update-desktop-database").arg(&apps).output();
-    // Its links (`[app] schemes`) open it.
+    // Its links (`[app] schemes`) open it; xdg-mime needs the config home there.
+    _ = std::fs::create_dir_all(&p.config);
     for s in &app.schemes {
         _ = std::process::Command::new("xdg-mime")
             .args(["default", &format!("{}.desktop", app.id), &format!("x-scheme-handler/{s}")])

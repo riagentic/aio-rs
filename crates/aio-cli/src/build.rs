@@ -101,7 +101,10 @@ fn scheme_handlers(app: &App) -> String {
         .collect();
     match set.is_empty() {
         true => set,
-        false => format!("if command -v xdg-mime >/dev/null 2>&1; then\n{set}fi\n"),
+        // xdg-mime fails where the config home isn't made yet (a new account).
+        false => format!(
+            "if command -v xdg-mime >/dev/null 2>&1; then\n  mkdir -p \"${{XDG_CONFIG_HOME:-$HOME/.config}}\"\n{set}fi\n"
+        ),
     }
 }
 

@@ -38,6 +38,8 @@ version may break things.
   prints the build's error and exits 1; the session waits for the fix.
 - The guide's install commands and dependency lines named 0.8.0 (one 0.4.0):
   they are this release's, and `scripts/docs-check` holds them to it.
+- Linux: on an account with no `~/.config` yet, an installed app's links
+  (`[app] schemes`) didn't open it: `xdg-mime` needs that folder.
 
 ## [0.8.4] - 2026-12-27
 
