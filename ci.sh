@@ -190,14 +190,16 @@ scripts/parity --self-test
 # Without one here it is skipped, said here and last (with AIO_CI_WEB set:
 # GitHub CI, which installs it, it fails).
 if command -v gnome-keyring-daemon >/dev/null 2>&1 && command -v dbus-run-session >/dev/null 2>&1; then
-  cargo test -p aio-rs --all-features --lib --locked --no-run
+  cargo test -p aio-rs-secrets --all-features --lib --locked --no-run
   kr=$(mktemp -d)
   mkdir -m 700 "$kr/run"
   ch="${CARGO_HOME:-$HOME/.cargo}"
   rh="${RUSTUP_HOME:-$HOME/.rustup}"
   HOME="$kr" XDG_DATA_HOME="$kr/share" XDG_CONFIG_HOME="$kr/config" XDG_RUNTIME_DIR="$kr/run" CARGO_HOME="$ch" \
     RUSTUP_HOME="$rh" AIO_CI_SECRETS=1 dbus-run-session -- sh -c \
-    'printf ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null && cargo test -p aio-rs --all-features --lib --locked secrets::'
+    'printf ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null && cargo test -p aio-rs-secrets --all-features --lib --locked'
+  # A build cache in that home (mbx's) keeps read-only folders.
+  chmod -R u+w "$kr"
   rm -rf "$kr"
 else
   secrets_skip="ci: aio::secrets' Secret Service test SKIPPED: no gnome-keyring-daemon or dbus-run-session (apt install gnome-keyring dbus)"
