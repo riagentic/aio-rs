@@ -444,7 +444,10 @@ pub fn fresh_index(said: &str) -> bool {
     eprintln!("ax: cargo's saved index has no {spec} yet: asking crates.io, then building again");
     let mut info = Command::new("cargo");
     // Outside any workspace: it is asked of crates.io, not of the app's lock.
-    info.args(["info", "--registry", "crates-io", &spec]).current_dir(std::env::temp_dir());
+    // Cargo's own home, not the temp folder: others may write a config there.
+    let own = std::env::var_os("CARGO_HOME").map(std::path::PathBuf::from);
+    let Some(home) = own.or_else(|| std::env::home_dir().map(|h| h.join(".cargo"))) else { return false };
+    info.args(["info", "--registry", "crates-io", &spec]).current_dir(home);
     info.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
 }
 
