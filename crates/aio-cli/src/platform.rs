@@ -141,6 +141,15 @@ pub fn linker_var(triple: &str) -> String {
     format!("CARGO_TARGET_{}_LINKER", triple.to_uppercase().replace('-', "_"))
 }
 
+/// A program for a test to run, written by another process: a file this one
+/// had open for writing is held by any process another test starts at that
+/// moment, and running it then fails ("Text file busy").
+#[cfg(all(test, unix))]
+pub fn test_program(at: &std::path::Path, script: &str) {
+    let write = "printf %s \"$1\" > \"$0\" && chmod 755 \"$0\"";
+    assert!(std::process::Command::new("sh").args(["-c", write]).arg(at).arg(script).status().unwrap().success());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

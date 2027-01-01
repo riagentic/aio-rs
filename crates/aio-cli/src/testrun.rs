@@ -125,19 +125,18 @@ pub fn may_doctest(text: &str) -> bool {
 /// [`may_doctest`] for any `.rs` file in the folder of the library at
 /// `lib` (its `src_path`), or in a folder under it.
 pub fn has_docs(lib: &Path) -> bool {
-    fn any(d: &Path) -> bool {
-        std::fs::read_dir(d).into_iter().flatten().flatten().any(|e| {
-            let p = e.path();
-            match p.is_dir() {
-                true => any(&p),
-                false => {
-                    p.extension().is_some_and(|x| x == "rs")
-                        && std::fs::read_to_string(&p).is_ok_and(|t| may_doctest(&t))
-                }
-            }
-        })
-    }
-    lib.parent().is_none_or(any)
+    lib.parent().is_none_or(|d| any_rust(d, &may_doctest))
+}
+
+/// Does the text of a Rust file under `d` pass `is`?
+fn any_rust(d: &Path, is: &dyn Fn(&str) -> bool) -> bool {
+    std::fs::read_dir(d).into_iter().flatten().flatten().any(|e| {
+        let p = e.path();
+        match p.is_dir() {
+            true => any_rust(&p, is),
+            false => p.extension().is_some_and(|x| x == "rs") && std::fs::read_to_string(&p).is_ok_and(|t| is(&t)),
+        }
+    })
 }
 
 /// How many test binaries run at once (and pages open on the machine),
@@ -239,6 +238,60 @@ fn noted_runs(noted: &str, said: &str) -> Vec<Run> {
             Run { title: t.unwrap_or_default().into(), ..r }
         })
         .collect()
+}
+
+/// The tests in a module `quiet` (`mod quiet { .. }`: a time measured, which
+/// a busy machine fails) taken out of `runs`, to run after the others, one
+/// at a time and alone.
+fn quiet_last(runs: Vec<Run>) -> (Vec<Run>, Vec<Run>) {
+    let quiet = |r: &Run| -> Vec<String> {
+        // A binary is asked for its tests; cargo (a runner of the workspace's own) isn't.
+        if !Path::new(&r.argv[0]).is_absolute() {
+            return vec![];
+        }
+        let out = r.command(&[]).arg("--list").stderr(Stdio::null()).output();
+        quiet_tests(&out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default())
+    };
+    let (mut first, mut last) = (vec![], vec![]);
+    for mut r in runs {
+        let names = quiet(&r);
+        if !names.is_empty() {
+            let exact = ["--exact".to_string(), "--test-threads=1".into()];
+            let argv = [vec![r.argv[0].clone()], names.clone(), own_flags(&r.argv[1..]), exact.to_vec()].concat();
+            last.push(Run { title: format!("{} [quiet]", r.title), argv, dir: r.dir.clone(), env: r.env.clone() });
+            // With the person's `--exact` a skip is a whole name too.
+            let skip = if r.argv.iter().any(|a| a == "--exact") { names } else { vec!["quiet::".into()] };
+            r.argv.extend(skip.into_iter().flat_map(|n| ["--skip".to_string(), n]));
+        }
+        first.push(r);
+    }
+    (first, last)
+}
+
+/// The tests to run last, in libtest's `--list` (pure): where a module is
+/// named `quiet`, every test `--skip quiet::` leaves out, so none is lost.
+fn quiet_tests(list: &str) -> Vec<String> {
+    let names = || list.lines().filter_map(|l| l.strip_suffix(": test"));
+    if !names().any(|n| format!("::{n}").contains("::quiet::")) {
+        return vec![];
+    }
+    names().filter(|n| n.contains("quiet::")).map(String::from).collect()
+}
+
+/// The person's own flags to a test binary (`--nocapture`, `--color always`)
+/// in `args`, without what chose the tests and how many at once (pure).
+fn own_flags(args: &[String]) -> Vec<String> {
+    let (mut out, mut args) = (vec![], args.iter());
+    while let Some(a) = args.next() {
+        let valued = ["--test-threads", "--skip", "--logfile", "--color", "--format", "--shuffle-seed", "-Z"];
+        let value = if valued.contains(&a.as_str()) { args.next() } else { None };
+        let chose = a == "--exact" || ["--test-threads", "--skip"].iter().any(|f| a.starts_with(f));
+        if a.starts_with('-') && !chose {
+            out.push(a.clone());
+            out.extend(value.cloned());
+        }
+    }
+    out
 }
 
 /// Run each of `runs`, `jobs` at once: one at a time its output shows as
@@ -593,7 +646,15 @@ pub fn run(
             runs.len()
         );
     }
-    let (bad, out) = side_by_side(&runs, at_once, &env);
+    let any_quiet =
+        pkg.dirs.iter().any(|d| ["src", "tests"].iter().any(|s| any_rust(&d.join(s), &|t| t.contains("mod quiet"))));
+    let (runs, alone) = if any_quiet { quiet_last(runs) } else { (runs, vec![]) };
+    let (mut bad, mut out) = side_by_side(&runs, at_once, &env);
+    if !alone.is_empty() {
+        let (b, o) = side_by_side(&alone, 1, &env);
+        bad.extend(b);
+        out.push_str(&o);
+    }
     if bad.is_empty() {
         let bins: Vec<&Path> =
             runs.iter().filter_map(|r| r.argv.first()).map(Path::new).filter(|p| p.is_absolute()).collect();
@@ -754,6 +815,39 @@ mod tests {
         assert_eq!(got[0].title, "     Running unittests src/lib.rs (/t/notes-1)");
         assert_eq!((&got[0].argv[..], got[1].title.as_str()), (&["/t/notes-1".to_string(), "adds".into()][..], ""));
         assert_eq!(got[0].env, [("CARGO_PKG_NAME".to_string(), "notes".to_string())]);
+    }
+
+    #[test]
+    fn tests_in_a_module_quiet_run_last_one_at_a_time() {
+        let list =
+            "quiet::fast: test\nui::quiet::paints: test\nui::quietly: test\nadds: test\n\n4 tests, 0 benchmarks\n";
+        assert_eq!(quiet_tests(list), ["quiet::fast", "ui::quiet::paints"]);
+        // One the skip takes too runs with them, and alone it is no quiet test.
+        assert_eq!(quiet_tests("unquiet::x: test\nquiet::a: test\n"), ["unquiet::x", "quiet::a"]);
+        assert!(quiet_tests("unquiet::x: test\n").is_empty());
+        let words = |s: &str| s.split(' ').map(String::from).collect::<Vec<_>>();
+        let given =
+            words("quiet::a --exact --skip b --color always --test-threads 4 --format=pretty -Z unstable-options -q");
+        assert_eq!(own_flags(&given), words("--color always --format=pretty -Z unstable-options -q"));
+        // A real test binary: this one, which has none.
+        let me = std::env::current_exe().unwrap().display().to_string();
+        let run = |argv: Vec<String>| Run { title: "t".into(), argv, dir: ".".into(), env: vec![] };
+        let (first, last) = quiet_last(vec![run(vec![me.clone()]), run(vec!["cargo".into()])]);
+        assert_eq!((first.len(), last.len()), (2, 0));
+        assert_eq!(first[0].argv, [me]);
+        #[cfg(unix)]
+        {
+            let d = tempfile::tempdir().unwrap();
+            let sh = d.path().join("t-1");
+            crate::platform::test_program(&sh, "#!/bin/sh\necho 'quiet::a: test'\necho 'b: test'\n");
+            let sh = sh.display().to_string();
+            let (first, last) = quiet_last(vec![run(vec![sh.clone(), "a".into(), "--nocapture".into()])]);
+            assert_eq!(first[0].argv, [&sh, "a", "--nocapture", "--skip", "quiet::"]);
+            assert_eq!(last[0].argv, [&sh, "quiet::a", "--nocapture", "--exact", "--test-threads=1"]);
+            let (first, last) = quiet_last(vec![run(vec![sh.clone(), "quiet::a".into(), "--exact".into()])]);
+            assert_eq!(first[0].argv, [&sh, "quiet::a", "--exact", "--skip", "quiet::a"]);
+            assert_eq!(last[0].argv, [&sh, "quiet::a", "--exact", "--test-threads=1"], "--exact once");
+        }
     }
 
     #[test]
