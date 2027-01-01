@@ -416,8 +416,40 @@ pub fn on_terminal(cmd: &mut Command) {
 /// Run cargo `cmd`: its stderr to ours as it comes (warnings collapsed),
 /// its stdout taken when `take_stdout` (else ours); stopped once `stop`
 /// says the build is stale. cargo runs in its own process group, so a stop
-/// reaches its rustc calls too.
+/// reaches its rustc calls too. Told of an aio-rs release cargo's saved
+/// index doesn't have yet ([`fresh_index`]), it runs once more.
 pub fn run(cmd: &mut Command, take_stdout: bool, stop_on: &Stop) -> std::io::Result<Ran> {
+    let ran = once(cmd, take_stdout, stop_on)?;
+    match !ran.status.success() && !ran.stopped && fresh_index(&ran.said) {
+        true => once(cmd, take_stdout, stop_on),
+        false => Ok(ran),
+    }
+}
+
+/// The aio-rs crate and version cargo's `said` finds no match for (pure).
+/// cargo keeps each crate's index entry, and asks for a new one only when
+/// it updates: one saved before a release hides that release.
+fn unmatched(said: &str) -> Option<String> {
+    let (_, rest) = said.split_once("failed to select a version for the requirement `")?;
+    let (name, req) = rest.split_once('`')?.0.split_once(" = ")?;
+    let v = req.trim_matches('"').trim_start_matches(['^', '=', '~']).trim();
+    let plain = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.'));
+    (name.starts_with("aio-rs") && plain(name) && plain(v)).then(|| format!("{name}@{v}"))
+}
+
+/// Whether cargo's `said` came of an index entry older than an aio-rs
+/// release, which is there now: `cargo info` fetched it.
+pub fn fresh_index(said: &str) -> bool {
+    let Some(spec) = unmatched(said) else { return false };
+    eprintln!("ax: cargo's saved index has no {spec} yet: asking crates.io, then building again");
+    let mut info = Command::new("cargo");
+    // Outside any workspace: it is asked of crates.io, not of the app's lock.
+    info.args(["info", "--registry", "crates-io", &spec]).current_dir(std::env::temp_dir());
+    info.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+}
+
+/// One run of [`run`].
+fn once(cmd: &mut Command, take_stdout: bool, stop_on: &Stop) -> std::io::Result<Ran> {
     on_terminal(cmd);
     // ax dev's splash shows cargo's count: its bar asked for, kept off a
     // stderr that isn't a terminal.
@@ -630,6 +662,22 @@ pub fn plain(raw: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_release_cargos_index_misses_is_named_and_no_other_crate() {
+        let said = |r: &str| {
+            format!(
+                "error: failed to select a version for the requirement `{r}`\ncandidate versions found which didn't match: 0.8.3\n"
+            )
+        };
+        let of = |r: &str| super::unmatched(&said(r));
+        assert_eq!(of("aio-rs-hotpatch = \"^0.8.4\"").as_deref(), Some("aio-rs-hotpatch@0.8.4"));
+        assert_eq!(of("aio-rs = \"=0.8.4\"").as_deref(), Some("aio-rs@0.8.4"));
+        assert_eq!(of("serde = \"^99\""), None, "the app's own to fix");
+        assert_eq!(of("aio-rs = \">=0.8, <0.9\""), None, "no one version to ask for");
+        assert_eq!(super::unmatched("error[E0425]: cannot find value"), None);
+        assert!(!super::fresh_index("error: linking failed"));
+    }
 
     /// Not a test alone: run by the next ones in a process of its own, to
     /// arm (or arm then disarm, `AX_EXIT_PROBE_DISARM`) a program writing

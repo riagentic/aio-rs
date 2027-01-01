@@ -548,7 +548,11 @@ fn cargo_metadata(dir: Option<&Path>, no_deps: bool, features: Option<&str>) -> 
     } else if let Some(f) = features.filter(|f| !f.is_empty()) {
         cmd.args(["--features", f]);
     }
-    let out = cmd.output().map_err(|e| format!("cargo: {e} (Rust is not on PATH: ax setup says how to get it)"))?;
+    let mut ask = || cmd.output().map_err(|e| format!("cargo: {e} (Rust is not on PATH: ax setup says how to get it)"));
+    let mut out = ask()?;
+    if !out.status.success() && crate::hotpatch::cargo_out::fresh_index(&String::from_utf8_lossy(&out.stderr)) {
+        out = ask()?;
+    }
     if !out.status.success() {
         let said = String::from_utf8_lossy(&out.stderr);
         return Err(match said.contains("could not find `Cargo.toml`") {
@@ -2690,6 +2694,9 @@ fn detach(name: &str, args: &[String], plan: Option<&aio::paths::Plan>) -> Resul
         }
         std::thread::sleep(Duration::from_millis(100));
     }
+    if let Some(e) = not_up(name, aio::paths::running(&plan.data), std::fs::read_to_string(logs.join(BUILD_LOG)).ok()) {
+        return Err(e);
+    }
     Ok(format!(
         "{name} runs under ax dev in the background (pid {}): its output in {}; ax status {name} says how it is, \
          ax stop {name} ends it",
@@ -2698,8 +2705,29 @@ fn detach(name: &str, args: &[String], plan: Option<&aio::paths::Plan>) -> Resul
     ))
 }
 
+/// Why a detached session's app is not up (pure): its first build failed
+/// (`failed`: what it said, its end shown). None: it runs.
+fn not_up(name: &str, running: bool, failed: Option<String>) -> Option<String> {
+    let said = failed.filter(|_| !running)?;
+    let lines: Vec<&str> = said.lines().collect();
+    Some(format!(
+        "{name} is not up: its first build failed:\n{}\nax dev waits in the background: save a fix and it builds again \
+         (ax errors {name}: all of it; ax stop {name} ends it)",
+        lines[lines.len().saturating_sub(40)..].join("\n")
+    ))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_detached_session_whose_build_failed_is_not_said_to_run() {
+        let e = super::not_up("notes", false, Some("error[E0425]: no `x`\n".into())).unwrap();
+        assert!(e.contains("not up") && e.contains("E0425") && e.contains("ax stop notes"), "{e}");
+        assert_eq!(super::not_up("notes", true, None), None);
+        assert_eq!(super::not_up("notes", true, Some("an older one".into())), None, "up: fixed since");
+        assert_eq!(super::not_up("notes", false, None), None, "still building");
+    }
+
     #[test]
     fn a_binary_is_read_through_before_its_start() {
         let d = tempfile::tempdir().unwrap();

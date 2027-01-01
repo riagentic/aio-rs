@@ -28,6 +28,11 @@ version may break things.
 - Android: an activity made again (a language or font weight change, a lost
   page) left the old view running, and both drew on the new page ("air: no
   node N", then blank). The old view ends first.
+- `ax dev` on a new app right after a release: cargo's saved index could miss
+  that release ("failed to select a version for … `aio-rs-hotpatch`"). ax
+  asks crates.io for it and builds again.
+- `ax dev --detach` said the app runs when its first build had failed. It
+  prints the build's error and exits 1; the session waits for the fix.
 
 ## [0.8.4] - 2026-12-27
 

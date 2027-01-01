@@ -89,7 +89,8 @@ goes on a nested display, not the person's, and opens no browser tab (auto);
 --size 390x844: the window at that size for this run (its saved one untouched);
 --watch=false (--no-watch): build and run it once; --watch=src/ui,assets:
 reload, patch and rebuild on changes there only (dirs of the app);
---detach: the session in the background (logs/dev.out; ax stop ends it);
+--detach: the session in the background (logs/dev.out; ax stop ends it),
+back once the app is up; exit 1 when its first build failed;
 --warm: only the builds ax dev starts from, ax test runs and a plain cargo
 check makes (ax create runs it in the background);
 --warm --pack <dir>: instead, aio-rs prebuilt (the dev and release packs

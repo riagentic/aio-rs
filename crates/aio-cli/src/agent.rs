@@ -43,7 +43,7 @@ leave running what the human asked to see",
    ui/islands (a page; a port from aio: migration, keeping aio's optimizations:
    performance), then the code around.
 5. check → run → test: cargo check, ax dev <app> --detach (in the background,
-   back once it is up; ax call takes any method there), then tests that prove
+   back once it is up, or exit 1 with the build's error; ax call takes any method there), then tests that prove
    it. A bare ax dev holds the shell until it ends; ax start runs the release
    build, whose door takes only #[client] methods.
 6. CLEAN UP only what you made. A throwaway app: AIORT_DATA=<dir> (all its dirs
