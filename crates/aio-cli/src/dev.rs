@@ -33,15 +33,31 @@ pub fn host_triple() -> &'static str {
 /// macro shares with the app twice (libc, serde, base64…): the
 /// template's first build 68 → 62 CPU-s.
 pub fn layout() -> Vec<String> {
+    let here = std::env::current_dir().unwrap_or_default();
+    let manifests = here.ancestors().filter_map(|d| std::fs::read_to_string(d.join("Cargo.toml")).ok());
+    let tables = manifests.filter_map(|t| toml::from_str::<toml::Table>(&t).ok()).collect::<Vec<_>>();
+    let workspace = tables.iter().find(|t| t.contains_key("workspace")).or(tables.first());
+    layout_of(workspace)
+}
+
+/// [`layout`] in the workspace whose Cargo.toml is `manifest` (pure).
+fn layout_of(manifest: Option<&toml::Table>) -> Vec<String> {
     let strip = format!("profile.{PROFILE}.strip=false");
     let inherits = format!("profile.{PROFILE}.inherits=\"dev\"");
-    // The app's Rust as a release build's: no debug assertions, no overflow
-    // checks, so every `cfg!(debug_assertions)` (the app's, its libraries',
+    // The app's Rust as a release build's: no debug assertions, so every `cfg!(debug_assertions)` (the app's, its libraries',
     // std's) reads as it does in the build people get. What `ax dev` adds
     // is tooling behind aio's `dev` feature, inert until it is used.
     let assertions = format!("profile.{PROFILE}.debug-assertions=false");
-    let overflow = format!("profile.{PROFILE}.overflow-checks=false");
+    // Overflow checks are the app's to say (its `[profile.desktop-dev]`, else
+    // as its release build: cargo's `dev` has them on); its libraries go
+    // without, one build of them for every app.
+    let overflow = format!("profile.{PROFILE}.package.\"*\".overflow-checks=false");
     let mut l = vec!["--config", &strip, "--config", &inherits, "--config", &assertions, "--config", &overflow];
+    let says = |p: &str| manifest?.get("profile")?.get(p)?.get("overflow-checks")?.as_bool();
+    let as_release = format!("profile.{PROFILE}.overflow-checks={}", says("release").unwrap_or(false));
+    if says(PROFILE).is_none() {
+        l.extend(["--config", &as_release]);
+    }
     l.extend(["--profile", PROFILE]);
     l.into_iter().map(String::from).collect()
 }
@@ -3654,7 +3670,13 @@ mod tests {
         assert!(l.contains("profile.desktop-dev.strip=false"), "{l}");
         // Release semantics: what runs under ax dev is what people get.
         assert!(l.contains("profile.desktop-dev.debug-assertions=false"), "{l}");
-        assert!(l.contains("profile.desktop-dev.overflow-checks=false"), "{l}");
+        assert!(l.contains("profile.desktop-dev.package.\"*\".overflow-checks=false"), "{l}");
+        // The app's own word on overflow, else as its release build.
+        let of = |t: &str| layout_of(Some(&toml::from_str(t).unwrap())).join(" ");
+        let own = "profile.desktop-dev.overflow-checks=";
+        assert!(!of("[profile.desktop-dev]\noverflow-checks = true").contains(own));
+        assert!(of("[profile.release]\noverflow-checks = true").contains(&format!("{own}true")));
+        assert!(of("[workspace]").contains(&format!("{own}false")));
         assert!(!host_triple().is_empty());
         let msgs = [
             r#"{"reason":"compiler-artifact","target":{"name":"aio"},"executable":null}"#,

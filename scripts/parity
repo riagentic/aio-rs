@@ -16,7 +16,7 @@ window driven through TestUi, its page and surface as drawn), run as
 Each test's outcome and every value the fixture says (`PARITY k=v`) must be
 the same in all three: a difference fails, both sides named. `--self-test`
 first shows the check failing where builds do differ: a plain `cargo test`
-(debug assertions and overflow checks on) against the release build.
+(debug assertions on) against the release build.
 
   scripts/parity [--self-test] [--keep]
 """
@@ -98,7 +98,7 @@ def layout():
     """`ax dev`'s cargo arguments, as `dev::layout()` gives them (pure): the
     desktop-dev profile and its overrides."""
     profile = "desktop-dev"
-    overrides = ["strip=false", 'inherits="dev"', "debug-assertions=false", "overflow-checks=false"]
+    overrides = ["strip=false", 'inherits="dev"', "debug-assertions=false", 'package."*".overflow-checks=false']
     return [a for o in overrides for a in ("--config", f"profile.{profile}.{o}")] + [
         "--profile", profile]
 
@@ -189,7 +189,7 @@ def main():
         bad = []
         if self_test:
             d = differences(("debug", got.pop("debug")), ("release", got["release"]))
-            if not any("u8_255_plus_1" in x for x in d) or not any("debug_assertions" in x for x in d):
+            if not any("debug_assertions" in x for x in d):
                 sys.exit(f"parity --self-test: a plain debug build should differ from release, and didn't: {d}")
             print(f"parity --self-test: a plain debug build differs from release, as it should ({len(d)} differences)")
         for name in ("dev", "ax-test"):

@@ -1161,7 +1161,7 @@ A struct literal without `..` names every field, and a `match` without
 
 | 0.2 | 0.3 |
 |---|---|
-| `ax dev` ran a debug build: `cfg!(debug_assertions)` true, overflow checks on | as a release build: both off, and `ax test` the same. Code that must run only under `ax dev` can't tell by `debug_assertions`; a plain `cargo test` still has them |
+| `ax dev` ran a debug build: `cfg!(debug_assertions)` true, overflow checks on | as a release build: `debug_assertions` off, overflow checks as the app's profiles say (on in an app made since 0.8.5), and `ax test` the same. Code that must run only under `ax dev` can't tell by `debug_assertions`; a plain `cargo test` still has them |
 | a plain debug build (`cargo run`) had the dev tooling: the operator door (`ax call`, `ax ui`, `ax timetravel`), `AIORT_CDP`, `AIORT_WINDOW_SIZE`, the page's dev mode | only a build with the `dev` features (aio's and aio-shell's, as `ax dev` builds): `ax dev`, or `cargo run --features aio/dev,aio-shell/dev` |
 | `aio-shell = { .., default-features = false }` and `aio::update::install` (the app's own update runtime) | add `features = ["updates"]`: the updater is a feature, on by default; ax turns it on by itself only for an `[updates] url` |
 | `ax start` ran a debug build with that tooling | the release build's way, hardened, no tooling: `ax start <app> --cdp` asks for it |

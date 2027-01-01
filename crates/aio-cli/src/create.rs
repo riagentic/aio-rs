@@ -790,6 +790,12 @@ lto = true
 opt-level = "z"
 strip = true
 codegen-units = 1
+# A number of this app's past its type's range (0 - 1 in a u32) refuses the
+# call instead of wrapping round and being saved; its libraries go unchecked.
+overflow-checks = true
+
+[profile.release.package."*"]
+overflow-checks = false
 
 # Small debug builds: line numbers for this app, no debug info for its libraries.
 [profile.dev]
@@ -807,13 +813,13 @@ debug = false
 # opt-level = 3
 
 # Every debug build ax makes: one copy of the libraries (ax dev, test, lint).
-# Its Rust runs as the release build's (no debug assertions, no overflow
-# checks): what you try under ax dev is what people get.
+# Its Rust runs as the release build's (no debug assertions, overflow checked
+# in this app alone): what you try under ax dev is what people get.
 [profile.desktop-dev]
 inherits = "dev"
 strip = false
 debug-assertions = false
-overflow-checks = false
+overflow-checks = true
 "#,
         deps = match template {
             "relay" => relay.to_string(),
@@ -1231,7 +1237,7 @@ mod tests {
             assert!(!get("app/Cargo.toml").contains("[build-dependencies]"), "no host build of aio");
             assert!(
                 get("Cargo.toml").contains(
-                    "[profile.desktop-dev]\ninherits = \"dev\"\nstrip = false\ndebug-assertions = false\noverflow-checks = false\n"
+                    "[profile.desktop-dev]\ninherits = \"dev\"\nstrip = false\ndebug-assertions = false\noverflow-checks = true\n"
                 ),
                 "ax dev's profile"
             );

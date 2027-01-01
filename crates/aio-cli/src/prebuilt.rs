@@ -140,6 +140,39 @@ pub fn key(rustc: &str, what: &str, layout: &[String], setup: &str, lock: &str) 
     aio::sha256::hex(&aio::sha256::Sha256::digest(text.as_bytes()))[..32].to_string()
 }
 
+/// ax's layout as the key has it: what it makes of the libraries, the same
+/// whatever the app says of its own overflow checks, and as 0.8.4's ax wrote it.
+fn key_layout() -> Vec<String> {
+    let sets = ["strip=false", "inherits=\"dev\"", "debug-assertions=false", "overflow-checks=false"];
+    let sets = sets.iter().flat_map(|s| ["--config".to_string(), format!("profile.desktop-dev.{s}")]);
+    sets.chain(["--profile".to_string(), "desktop-dev".into()]).collect()
+}
+
+/// `profiles` with what they say of overflow checks in the libraries alone,
+/// the app's own crates left out (pure): the packs hold only libraries.
+fn lib_profiles(mut profiles: toml::Table) -> toml::Table {
+    for (name, p) in profiles.iter_mut().filter_map(|(n, p)| Some((n.as_str(), p.as_table_mut()?))) {
+        let own = p.remove("overflow-checks");
+        let all = p.get_mut("package").and_then(|k| k.get_mut("*")).and_then(|k| k.as_table_mut());
+        let said = all.and_then(|k| k.remove("overflow-checks"));
+        let empty = |v: Option<&toml::Value>| v.and_then(|v| v.as_table()).is_some_and(|t| t.is_empty());
+        if let Some(k) = p.get_mut("package").and_then(|k| k.as_table_mut())
+            && empty(k.get("*"))
+        {
+            k.remove("*");
+        }
+        if empty(p.get("package")) {
+            p.remove("package");
+        }
+        // ax's layout turns them off there; elsewhere `"*"` wins, off by default but in dev.
+        let libs = if name == "desktop-dev" { own.map(|_| false.into()) } else { said.or(own) };
+        if let Some(v) = libs.filter(|v| name != "release" || v.as_bool() != Some(false)) {
+            p.insert("overflow-checks".into(), v);
+        }
+    }
+    profiles
+}
+
 /// What else a unit's bytes depend on here, as text: the rustflags and
 /// profile variables, the cargo config files that apply in `dir`, the
 /// profiles of the workspace at `workspace`.
@@ -159,7 +192,7 @@ fn setup(dir: &Path, workspace: &Path) -> String {
     let manifest = std::fs::read_to_string(workspace.join("Cargo.toml")).unwrap_or_default();
     let profiles = toml::from_str::<toml::Table>(&manifest)
         .ok()
-        .and_then(|t| t.get("profile").and_then(|p| serde_json::to_string(p).ok()));
+        .and_then(|t| t.get("profile").and_then(|p| serde_json::to_string(&lib_profiles(p.as_table()?.clone())).ok()));
     format!("{}\n{}\n{}", vars.join("\n"), configs.join("\n"), profiles.unwrap_or_default())
 }
 
@@ -190,7 +223,7 @@ fn key_here(what: &str, dir: &Path, workspace: &Path) -> Result<String, String> 
     let out = std::process::Command::new("rustc").arg("-vV").current_dir(dir).output().map_err(|e| e.to_string())?;
     let rustc = String::from_utf8_lossy(&out.stdout);
     let lock = std::fs::read_to_string(workspace.join("Cargo.lock")).map_err(|e| format!("Cargo.lock: {e}"))?;
-    Ok(key(&rustc, what, &crate::dev::layout(), &setup(dir, workspace), &lock))
+    Ok(key(&rustc, what, &key_layout(), &setup(dir, workspace), &lock))
 }
 
 /// The glibc this machine has (`getconf GNU_LIBC_VERSION`): None elsewhere.
@@ -1010,6 +1043,24 @@ dependencies = ["syn 2.0.1"]
         let registry = "[[package]]\nname = \"aio-rs\"\nversion = \"0.8.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n";
         assert_eq!(release_of(registry).as_deref(), Some("v0.8.0"), "crates.io");
         assert_eq!(release_of("[[package]]\nname = \"aio-rs\"\nversion = \"0.3.0\"\n"), None, "a checkout");
+    }
+
+    #[test]
+    fn an_apps_own_overflow_checks_take_the_same_pack() {
+        let of = |t: &str| lib_profiles(toml::from_str(t).unwrap());
+        // As `ax create` wrote it up to 0.8.4, and since.
+        let old = "[release]\nlto = true\n[desktop-dev]\ninherits = \"dev\"\noverflow-checks = false\n";
+        let new = "[release]\nlto = true\noverflow-checks = true\n[release.package.\"*\"]\noverflow-checks = false\n\
+                   [desktop-dev]\ninherits = \"dev\"\noverflow-checks = true\n";
+        assert_eq!(of(old), toml::from_str(old).unwrap(), "as 0.8.4's key had it");
+        assert_eq!(of(new), of(old));
+        // Libraries checked too: other units.
+        assert_ne!(of(&new.replace("[release.package.\"*\"]\noverflow-checks = false\n", "")), of(old));
+        assert_ne!(
+            of(&new
+                .replace("[release.package.\"*\"]\noverflow-checks = false", "[release.package.\"*\"]\nopt-level = 3")),
+            of(old)
+        );
     }
 
     #[test]
