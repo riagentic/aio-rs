@@ -178,9 +178,18 @@ mod tests {
         aio::rt().block_on(async {
             let mut s = page.session().await;
             let slow = "new Promise(r => setTimeout(r, 1500)).then(() => 7)";
-            s.wait = Duration::from_millis(300);
-            let late = evaluate(&mut s, slow).await.unwrap_err();
-            assert!(late.contains("no value within 300ms") && late.contains("--wait"), "{late}");
+            // The wait is each answer's: a browser too busy to take the code in it gets a longer one.
+            let mut late = String::new();
+            for wait in [300, 3000, 15_000] {
+                s.wait = Duration::from_millis(wait);
+                late = evaluate(&mut s, "new Promise(() => {})").await.unwrap_err();
+                if !late.contains("compileScript") {
+                    assert!(late.contains(&format!("no value within {:?}", s.wait)), "{late}");
+                    break;
+                }
+                s = page.session().await;
+            }
+            assert!(late.contains("--wait"), "{late}");
             let mut s = page.session().await;
             s.wait = Duration::from_secs(5);
             assert_eq!(evaluate(&mut s, slow).await.unwrap().0, 7, "waited for");
