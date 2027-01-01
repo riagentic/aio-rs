@@ -1605,9 +1605,14 @@ fn a_dev_tripwire_finds_a_control_whose_handler_stored_nothing_and_a_light_page_
     let mut ui = TestUi::new(app);
     let read = |ui: &mut TestUi| aio::ui::audit::tripwires(&ui.eval(aio::ui::audit::TRIPWIRES));
     assert_eq!(read(&mut ui), Vec::<String>::new(), "a light OS, nothing typed");
+    let typed = std::time::Instant::now();
     ui.type_text("refuses", "x");
     ui.type_text("stores", "x");
-    assert_eq!(read(&mut ui), Vec::<String>::new(), "within a second of typing: the handler may still store it");
+    let said = read(&mut ui);
+    // On a machine too busy to look within that second there is nothing to see.
+    if typed.elapsed() < std::time::Duration::from_millis(900) {
+        assert_eq!(said, Vec::<String>::new(), "within a second of typing: the handler may still store it");
+    }
     std::thread::sleep(std::time::Duration::from_millis(1100));
     let said = read(&mut ui);
     assert_eq!(said.len(), 1, "the one whose handler stored nothing: {said:?}");

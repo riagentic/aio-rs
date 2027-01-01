@@ -192,6 +192,19 @@ mod tests {
         text.lines().map(|l| aio::serde_json::from_str::<aio::serde_json::Value>(l).unwrap()["t"].to_string()).collect()
     }
 
+    /// Wait until the splash was told `t` (a busy machine takes its time).
+    #[cfg(unix)]
+    fn until_told(file: &std::path::Path, t: &str) {
+        let end = std::time::Instant::now() + Duration::from_secs(20);
+        let line = format!("\"t\":\"{t}\"");
+        // Whole lines only: a message may come in pieces.
+        let has = || std::fs::read_to_string(file).is_ok_and(|s| s.ends_with('\n') && s.contains(&line));
+        while !has() {
+            assert!(std::time::Instant::now() < end, "never told {t}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_splash_shows_for_a_build_with_work_and_goes_once_the_window_is_up() {
@@ -213,16 +226,16 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert!(!active(), "gone once the window is up");
-        std::thread::sleep(Duration::from_millis(200));
+        until_told(&quick, "close");
         assert_eq!(told(&quick), ["\"built\"", "\"close\""]);
         // A build with crates to compile: shown, its count, then a launch that failed.
         splash(&slow);
         progress(3, 10, "syn");
-        std::thread::sleep(SHOW_AFTER * 3);
+        until_told(&slow, "show");
         built();
         not_started("notes didn't start");
         close();
-        std::thread::sleep(Duration::from_millis(200));
+        until_told(&slow, "close");
         assert_eq!(told(&slow), ["\"progress\"", "\"show\"", "\"built\"", "\"failed\"", "\"close\""]);
     }
 

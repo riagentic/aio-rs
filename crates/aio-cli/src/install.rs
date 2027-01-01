@@ -588,13 +588,13 @@ emulator-5554          device product:sdk_gphone64_x86_64 model:sdk_gphone64_x86
     #[cfg(unix)]
     #[test]
     fn ctrl_c_removes_the_reverse_ax_dev_made() {
-        use std::os::unix::{fs::PermissionsExt, process::ExitStatusExt};
+        use std::os::unix::process::ExitStatusExt;
         let d = tempfile::tempdir().unwrap();
         let tools = d.path().join("platform-tools");
         std::fs::create_dir(&tools).unwrap();
         let calls = d.path().join("calls");
-        std::fs::write(tools.join("adb"), format!("#!/bin/sh\necho \"$@\" >> '{}'\n", calls.display())).unwrap();
-        std::fs::set_permissions(tools.join("adb"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        let script = format!("#!/bin/sh\necho \"$@\" >> '{}'\n", calls.display());
+        crate::platform::test_program(&tools.join("adb"), &script);
         let status = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "--nocapture", "install::tests::reverse_probe"])
             .env("AX_REVERSE_PROBE", d.path().join("dev.reverse"))

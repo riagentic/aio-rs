@@ -2076,6 +2076,10 @@ mod tests {
         assert!(made_clean_bin(&bin, &mut link).unwrap_err().contains("another build runs"));
         assert!(unit("plain").exists());
         drop(other);
+        // A process another test starts just now holds a copy of the lock until it runs.
+        while crate::builds::idle(d.path()).is_none() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         assert_eq!(made_clean_bin(&bin, &mut link), Ok(()));
         assert_eq!(made_clean_bin(&bin, &mut link), Ok(()));
         assert_eq!(runs, 4, "once held off, twice to clean it, once when clean");
