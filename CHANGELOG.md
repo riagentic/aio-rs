@@ -64,6 +64,9 @@ version may break things.
   file twice.
 - `ax build` could say "another build runs in it" when none did: a process
   just starting holds a copy of the lock for a moment. It waits that out.
+- `ax start` from a script or an agent left its nested display (a Xephyr
+  window) open for good when the app never opened a window. `ax stop`, and
+  the app's next start, end it.
 - `ax state <app> island:<path> --watch` says it can't watch an island,
   instead of looking for a cell of that name.
 - `ax dev` hot-patches with a build cache: with sccache as `RUSTC_WRAPPER`

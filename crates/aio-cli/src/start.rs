@@ -206,6 +206,10 @@ pub fn run(t: &crate::target::Target, bin: &Path, args: &[String], asked: Option
     if !bin.exists() {
         return Err(format!("{name}: no binary at {}", bin.display()));
     }
+    // The last run's display, where that app ended and never opened a window.
+    if let Some(r) = record(&plan.logs) {
+        crate::display::end_handed(&r["nested"]);
+    }
     let (choice, mut nested) = place(asked, opens != Some(false))?;
     let display = match (&choice, &nested) {
         (_, Some(n)) => Some(n.name.as_str()),
@@ -239,6 +243,7 @@ pub fn run(t: &crate::target::Target, bin: &Path, args: &[String], asked: Option
     let mut rec = json!({
         "by": "aio start", "user": user, "terminal": std::io::stdin().is_terminal(),
         "at": since, "bin": bin, "args": args, "display": asked, "pid": pid,
+        "nested": nested.as_ref().map(|n| n.handed()),
     });
     let write = |rec: &Value| aio::paths::write_atomic(&plan.logs.join(RECORD), rec.to_string().as_bytes(), false);
     write(&rec).map_err(|e| format!("{}: {e}", plan.logs.join(RECORD).display()))?;
@@ -653,7 +658,7 @@ mod tests {
         let exe = std::env::current_exe().unwrap();
         let home = t.path().to_string_lossy().into_owned();
         let args = s(&["start::tests::fake_app", "--nocapture", "--test-threads=1", "--", &home, "--home=/evil"]);
-        run(&target_of(&p), &exe, &args, None, WAIT).unwrap();
+        run(&target_of(&p), &exe, &args, Some("current"), WAIT).unwrap();
         let end = std::time::Instant::now() + Duration::from_secs(20);
         while !t.path().join("args.txt").exists() && std::time::Instant::now() < end {
             std::thread::sleep(Duration::from_millis(20));

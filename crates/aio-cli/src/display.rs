@@ -228,6 +228,26 @@ impl Drop for Nested {
     }
 }
 
+impl Nested {
+    /// What an app's start record keeps of a display handed to it, for
+    /// [`end_handed`].
+    pub fn handed(&self) -> serde_json::Value {
+        serde_json::json!({ "n": self.n, "pid": self.child.id() })
+    }
+}
+
+/// End the display an app was handed (`of`: its [`Nested::handed`]), once
+/// the app is gone: it ends by itself with its last window, but never when
+/// the app opened none. Only while its number is still that server's.
+pub fn end_handed(of: &serde_json::Value) {
+    let (Some(n), Some(pid)) = (of["n"].as_u64(), of["pid"].as_u64().and_then(|p| u32::try_from(p).ok())) else {
+        return;
+    };
+    if std::fs::read_to_string(format!("/tmp/.X{n}-lock")).is_ok_and(|l| ours(&l, pid)) {
+        _ = Command::new("kill").arg("-TERM").arg(pid.to_string()).stderr(Stdio::null()).status();
+    }
+}
+
 /// Whether an X lock file's text (the server's pid) names `pid` (pure).
 fn ours(lock: &str, pid: u32) -> bool {
     lock.trim().parse() == Ok(pid)
@@ -496,6 +516,28 @@ mod tests {
         while held() || (Path::new(&sock).exists() && !Path::new(&lock).exists()) {
             assert!(Instant::now() < until, "nothing left behind");
             std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// A handed display no window ever opened on ends with its app, and one
+    /// whose number is another server's by now is left alone.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_handed_display_with_no_window_is_ended_once_its_app_is_gone() {
+        if !on_path("Xvfb") {
+            return;
+        }
+        let mut d = start(false, false).unwrap();
+        let of = d.handed();
+        end_handed(&serde_json::json!({ "n": d.n, "pid": std::process::id() }));
+        end_handed(&serde_json::Value::Null);
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(d.child.try_wait().unwrap().is_none(), "another's number");
+        end_handed(&of);
+        let until = Instant::now() + Duration::from_secs(10);
+        while d.child.try_wait().unwrap().is_none() {
+            assert!(Instant::now() < until, "still up");
+            std::thread::sleep(Duration::from_millis(20));
         }
     }
 

@@ -165,6 +165,9 @@ pub fn stopped(name: &str, t: &crate::target::Target, hard: bool, wait: Option<D
     let alive = || aio::paths::running(data);
     let how =
         end(&alive, asked, pid, &aio::lifecycle::terminate, (wait, SIGNAL_WAIT)).map_err(|e| format!("{name}: {e}"))?;
+    if let Some(r) = crate::start::record(&t.plan.logs) {
+        crate::display::end_handed(&r["nested"]);
+    }
     let discarded = match crate::dev::discard_fresh(&t.plan) {
         Some(r) => r.map(|_| true).map_err(|e| format!("{name}: stopped; its --fresh data stays: {e}"))?,
         None => false,
