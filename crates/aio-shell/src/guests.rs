@@ -955,17 +955,19 @@ async fn a_large_frame_reaches_the_page_in_pieces_and_leaves_no_file_open() {
         }
         open
     };
-    for n in 1..=60u32 {
+    // More of them for a soak: AIO_SOAK_FRAMES=10000.
+    let frames = std::env::var("AIO_SOAK_FRAMES").ok().and_then(|n| n.parse().ok()).unwrap_or(60u32);
+    for n in 1..=frames {
         sh.eval("document.getElementById('b').click()").await;
         sh.until(&shows(n)).await;
     }
     // A key's answer of that size is in as its handler returns.
     let key = "(() => { const p = document.getElementById('k'); \
-               p.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true })); return p.textContent.slice(0, 4) })()";
-    assert_eq!(sh.eval(key).await, json!("61:x"));
-    assert_eq!(sh.eval(key).await, json!("62:x"));
+               p.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true })); return p.textContent.split('x')[0] })()";
+    assert_eq!(sh.eval(key).await, json!(format!("{}:", frames + 1)));
+    assert_eq!(sh.eval(key).await, json!(format!("{}:", frames + 2)));
     // Chromium keeps a few (they come and go): never one per frame.
-    assert!(shm() < 20, "{} shared-memory files open in the page after 62 large frames", shm());
+    assert!(shm() < 20, "{} shared-memory files open in the page after {} large frames", shm(), frames + 2);
     assert!(sh.said("[vitals] a frame of 29"), "{}", sh.said.lock().unwrap().join("\n"));
     _ = sh.child.kill().await;
 }
@@ -1546,8 +1548,6 @@ async fn after_a_gpu_crash_the_page_draws_webgl_again_and_it_is_said() {
     _ = sh.child.kill().await;
 }
 
-/// The GPU process of the runtime `pid` (Chromium's `--type=gpu-process`,
-/// a child of its zygote), once it has one.
 /// A guest taken out of the view leaves the screen too: read from the
 /// display's own pixels, not from the page.
 #[tokio::test(flavor = "multi_thread")]
@@ -1618,6 +1618,8 @@ async fn a_window_drawn_in_software_keeps_its_webgl() {
     }
 }
 
+/// The GPU process of the runtime `pid` (Chromium's `--type=gpu-process`,
+/// a child of its zygote), once it has one.
 fn gpu_process(pid: &str) -> Option<String> {
     let read = |p: &str, f: &str| std::fs::read_to_string(format!("/proc/{p}/{f}")).unwrap_or_default();
     let parent = |p: &str| read(p, "stat").rsplit(") ").next().and_then(|r| r.split(' ').nth(1).map(String::from));

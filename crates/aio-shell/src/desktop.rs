@@ -306,11 +306,14 @@ pub(crate) fn tray_json(t: Option<&Tray>, title: &str) -> String {
 /// window hidden or not; `None` lets the keys go. An error when the desktop
 /// keeps them (it or another app holds them; a Wayland desktop with no
 /// GlobalShortcuts portal), they are no accelerator, or there is no window.
-/// Kept for a window that opens later.
+/// Kept for a window that opens later. In the test world it is only kept: no
+/// desktop's keys are taken.
 pub async fn global_shortcut(keys: &str, run: Option<fn()>) -> io::Result<()> {
     let id = crate::guest::next_id();
     let line = json!({ "t": "shortcut", "id": id, "keys": keys, "on": run.is_some() }).to_string();
-    crate::guest::asked(id, line.clone(), "global shortcut refused", "no window to take a global shortcut").await?;
+    if !aio::paths::in_sandbox() {
+        crate::guest::asked(id, line.clone(), "global shortcut refused", "no window to take a global shortcut").await?;
+    }
     let mut all = lock(&SHORTCUTS);
     all.retain(|(k, ..)| k != keys);
     if let Some(f) = run {
