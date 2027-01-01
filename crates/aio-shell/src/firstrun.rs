@@ -1586,9 +1586,13 @@ mod tests {
             .unwrap();
         let mut n = String::new();
         io::BufReader::new(x.stdout.take().unwrap()).read_line(&mut n).unwrap();
+        // GTK's own light theme, whatever the person's desktop has.
+        let config = tempfile::tempdir().unwrap();
         let out = Command::new(std::env::current_exe().unwrap())
             .args(["firstrun::tests::gtk_draws_the_download_window_and_asks", "--exact", "--nocapture"])
             .env("AIO_GTK_CHILD", "1")
+            .env("XDG_CONFIG_HOME", config.path())
+            .env_remove("GTK_THEME")
             .env("DISPLAY", format!(":{}", n.trim()))
             .env_remove("WAYLAND_DISPLAY")
             .output()
