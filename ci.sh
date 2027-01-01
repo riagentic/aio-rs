@@ -195,11 +195,13 @@ if command -v gnome-keyring-daemon >/dev/null 2>&1 && command -v dbus-run-sessio
   mkdir -m 700 "$kr/run"
   ch="${CARGO_HOME:-$HOME/.cargo}"
   rh="${RUSTUP_HOME:-$HOME/.rustup}"
+  # A build cache (mbx) keeps its own folder: in that home it would move
+  # `target` there, and it goes below.
+  mbx="${MBX_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/mbx}"
+  if [ -d "$mbx" ]; then export MBX_CACHE_DIR="$mbx"; fi
   HOME="$kr" XDG_DATA_HOME="$kr/share" XDG_CONFIG_HOME="$kr/config" XDG_RUNTIME_DIR="$kr/run" CARGO_HOME="$ch" \
     RUSTUP_HOME="$rh" AIO_CI_SECRETS=1 dbus-run-session -- sh -c \
     'printf ci | gnome-keyring-daemon --unlock --components=secrets >/dev/null && cargo test -p aio-rs-secrets --all-features --lib --locked'
-  # A build cache in that home (mbx's) keeps read-only folders.
-  chmod -R u+w "$kr"
   rm -rf "$kr"
 else
   secrets_skip="ci: aio::secrets' Secret Service test SKIPPED: no gnome-keyring-daemon or dbus-run-session (apt install gnome-keyring dbus)"

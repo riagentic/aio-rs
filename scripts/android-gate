@@ -154,6 +154,10 @@ class Gate:
             GIT_COMMITTER_NAME="gate",
             GIT_COMMITTER_EMAIL="gate@example.org",
         )
+        # mbx (a build cache), where it is set up: its own folder, or it would move `target` into this home.
+        mbx = Path(os.environ.get("MBX_CACHE_DIR") or Path(os.environ.get("XDG_CACHE_HOME") or real / ".cache") / "mbx")
+        if mbx.is_dir():
+            env["MBX_CACHE_DIR"] = str(mbx)
         home.mkdir()
         Path(env["TMPDIR"]).mkdir()
         self.env = env

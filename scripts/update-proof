@@ -81,6 +81,10 @@ class Proof:
             GIT_COMMITTER_NAME="proof",
             GIT_COMMITTER_EMAIL="proof@example.org",
         )
+        # mbx (a build cache), where it is set up: its own folder, or it would move `target` into this home.
+        mbx = Path(os.environ.get("MBX_CACHE_DIR") or Path(os.environ.get("XDG_CACHE_HOME") or real / ".cache") / "mbx")
+        if mbx.is_dir():
+            env["MBX_CACHE_DIR"] = str(mbx)
         for k in ("APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "TMPDIR"):
             Path(env[k]).mkdir(parents=True, exist_ok=True)
         self.env = env
