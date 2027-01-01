@@ -710,7 +710,7 @@ pub fn last(target: &Path, req: &Request) -> Option<(Fat, BTreeMap<PathBuf, Stri
     let crates = recorded(&scope.join("rustc"), &tip, &link.args);
     let app = crates.get(&format!("{tip}.bin"))?;
     // Built with other variables (its assets' stamp): cargo builds again.
-    if req.envs.iter().any(|(k, v)| !app.envs.iter().any(|(r, w)| r == k && w == v)) {
+    if req.envs.iter().any(|(k, v)| !app.envs.iter().any(|(r, w)| r == k && same_env(k, v, w))) {
         return None;
     }
     let msvc = COFF && target_triple(req).ok()?.ends_with("-msvc");
@@ -740,6 +740,18 @@ pub fn last(target: &Path, req: &Request) -> Option<(Fat, BTreeMap<PathBuf, Stri
         owed: None,
     };
     Some((fat, read, began))
+}
+
+/// Whether variable `k`, now `v`, is as the last build had it, `was` (pure).
+/// A version's mark of uncommitted edits changes with every edit: the
+/// sources are compared file by file, and an edited one is patched in.
+fn same_env(k: &str, v: &str, was: &str) -> bool {
+    /// The version without the mark (`-dirty.<hash>`, `-beta.nogit.<hash>`).
+    fn unmarked(v: &str) -> &str {
+        let at = ["dirty.", "nogit."].iter().filter_map(|m| v.find(m)).filter(|i| v[..*i].ends_with(['-', '.'])).min();
+        at.map_or(v, |i| &v[..i - 1])
+    }
+    v == was || k == "AIORT_APP_VERSION" && unmarked(v) == unmarked(was)
 }
 
 /// What a fat build's cargo left: the recorded calls and link, and whether
@@ -3244,6 +3256,16 @@ mod tests {
         assert!(!reusable(false, Some("1 2"), true, None), "a link that never finished");
         assert!(!reusable(false, None, true, None), "no link recorded");
         assert!(!reusable(false, Some("1 2"), false, Some("1 2")), "the app's call not recorded");
+    }
+
+    #[test]
+    fn an_edits_mark_on_the_version_is_no_other_build() {
+        let same = |v, was| same_env("AIORT_APP_VERSION", v, was);
+        assert!(same("0.1.1-dirty.fceee1c4", "0.1.1") && same("0.1.1-dirty.aa", "0.1.1-dirty.bb"));
+        assert!(same("0.1.0-nogit.aa", "0.1.0-nogit.bb") && same("1.2.3-beta.dirty.aa", "1.2.3-beta"));
+        assert!(!same("0.1.2", "0.1.1") && !same("0.1.2-dirty.aa", "0.1.1-dirty.aa"), "a commit is");
+        assert!(!same("1.2.3-beta.dirty.aa", "1.2.3") && !same("1.2.3-beta", "1.2.3-alpha"), "and a stage");
+        assert!(!same_env("AIORT_ASSETS", "1-dirty.aa", "1-dirty.bb"), "the version alone");
     }
 
     #[test]

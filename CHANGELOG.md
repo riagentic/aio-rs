@@ -42,6 +42,9 @@ version may break things.
   they are this release's, and `scripts/docs-check` holds them to it.
 - Linux: on an account with no `~/.config` yet, an installed app's links
   (`[app] schemes`) didn't open it: `xdg-mime` needs that folder.
+- `ax dev` started again after an uncommitted edit built the app again: the
+  `-dirty` mark on its version counted as another build. It starts on its
+  last build, and patches in what changed since.
 
 ## [0.8.4] - 2026-12-27
 
