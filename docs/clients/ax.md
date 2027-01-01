@@ -233,7 +233,8 @@ for every app, and no build output lands in a repo.
   - [sccache](https://github.com/mozilla/sccache) as cargo's wrapper
     (`RUSTC_WRAPPER=sccache` in your shell's profile).
   - [mbx](https://github.com/jdx/mr-boxington) in front of cargo
-    (`mbx setup`). It caches nothing while `RUSTC_WRAPPER` is set, so not
+    (`mbx setup`; ax then uses it even where Rust's own cargo comes first
+    on `PATH`). It caches nothing while `RUSTC_WRAPPER` is set, so not
     release and `--pack` builds either, where ax is that wrapper.
 
   `ax setup` says whether cargo uses one.

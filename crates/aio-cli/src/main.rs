@@ -2672,6 +2672,8 @@ fn main() -> ExitCode {
     // SAFETY: before any thread is started.
     unsafe { dev::keep_persons_target() };
     // SAFETY: before any thread is started.
+    unsafe { dev::prefer_mbx() };
+    // SAFETY: before any thread is started.
     let shared = || unsafe { dev::set_shared_target() };
     let args: Vec<String> = std::env::args().skip(1).collect();
     // Its own exit codes (aio's aiol): 1 errors found, 2 bad usage.

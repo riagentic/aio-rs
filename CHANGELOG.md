@@ -11,12 +11,17 @@ version may break things.
 
 - `ax setup` takes [mbx](https://github.com/jdx/mr-boxington) as well as
   sccache for its optional build cache, and says when both are on.
+- `ax` runs cargo through mbx once `mbx setup` was run, also where Rust's own
+  cargo comes first on `PATH`.
 
 ### Fixed
 
 - `ax dev` hot-patches with a build cache: with sccache as `RUSTC_WRAPPER`
   its build failed ("incremental compilation is prohibited"), and under mbx
   an edit beside a library's thread-local was a rebuild.
+- `ax upgrade` with mbx set up: its build ahead left mbx out, and failed on a
+  library mbx had linked ("output file … is not writeable"). With mbx
+  removed, ax makes what it linked writable once, and plain cargo goes on.
 
 ## [0.8.4] - 2026-12-27
 

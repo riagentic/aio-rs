@@ -218,6 +218,8 @@ pub unsafe fn set_shared_target() {
     let store = store_for(&root, pinned.as_deref());
     mark_worktree(&root, &store);
     point_cargo(&root, &store);
+    let cargo = cargo_dir(&std::env::var_os("PATH").unwrap_or_default());
+    unlink_mbx(&t, cargo.is_some() && cargo == mbx_shim());
     // SAFETY: the caller's.
     unsafe {
         // Every cargo ax runs (in whatever folder: rustup picks by it) builds
@@ -229,6 +231,95 @@ pub unsafe fn set_shared_target() {
         std::env::set_var("CARGO_TARGET_DIR", &t);
         std::env::set_var(SET_BY_AX, &t);
     }
+}
+
+/// Every cargo this ax runs goes through mbx once `mbx setup` was run, also
+/// where Rust's own cargo comes first on `PATH` (the install script puts it
+/// there, a desktop's menu never read the shell's profile). Besides building
+/// less, mbx's libraries in the shared folder can be read-only links to its
+/// store, which a cargo without mbx can't write over ([`unlink_mbx`]). No
+/// mbx: cargo as it is.
+///
+/// # Safety
+/// As `std::env::set_var`: before any thread is started.
+pub unsafe fn prefer_mbx() {
+    let (Some(rust), Some(shim)) = (crate::build::cargo_home().map(|h| h.join("bin")), mbx_shim()) else { return };
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    if let Some(p) = mbx_first(&path, &rust, &shim) {
+        // SAFETY: the caller's.
+        unsafe { std::env::set_var("PATH", p) };
+    }
+}
+
+/// The folder `mbx setup` puts its cargo in: mbx's data folder is beside
+/// aio-rt's, on each OS.
+fn mbx_shim() -> Option<PathBuf> {
+    Some(aio::paths::real_tool_home().parent()?.join("mbx").join("bin"))
+}
+
+/// The folder of the first `cargo` on `path` (pure but for looking at files).
+fn cargo_dir(path: &std::ffi::OsStr) -> Option<PathBuf> {
+    std::env::split_paths(path).find(|d| d.join(format!("cargo{}", std::env::consts::EXE_SUFFIX)).is_file())
+}
+
+/// `PATH` with mbx's cargo (in `shim`) first (pure but for looking at
+/// files): None when the first cargo isn't Rust's own (in `rust`: mbx's
+/// already, or one the person chose), or the mbx it would run is gone.
+fn mbx_first(path: &std::ffi::OsStr, rust: &Path, shim: &Path) -> Option<std::ffi::OsString> {
+    let has = |d: &Path, tool: &str| d.join(format!("{tool}{}", std::env::consts::EXE_SUFFIX)).is_file();
+    let dirs: Vec<PathBuf> = std::env::split_paths(path).collect();
+    let target = || std::fs::read_to_string(shim.join("mbx-target")).is_ok_and(|t| Path::new(t.trim_end()).is_file());
+    let runs = has(shim, "cargo") && (dirs.iter().any(|d| has(d, "mbx")) || target());
+    (cargo_dir(path)? == rust && runs)
+        .then(|| std::env::join_paths(std::iter::once(shim.to_path_buf()).chain(dirs)).ok())?
+}
+
+/// The file in a build folder ax's cargo filled through mbx.
+const MBX_FILE: &str = ".ax-mbx";
+
+/// Keep build folder `target` usable by the cargo that runs now: through
+/// mbx (`mbx`), noted in it; without, once after it was (mbx removed), what
+/// mbx linked there made the folder's own. Best effort.
+fn unlink_mbx(target: &Path, mbx: bool) {
+    let note = target.join(MBX_FILE);
+    match (mbx, note.exists()) {
+        (true, false) => _ = std::fs::create_dir_all(target).and_then(|()| std::fs::write(&note, "")),
+        (false, true) if own_outputs(target).is_ok() => _ = std::fs::remove_file(&note),
+        _ => {}
+    }
+}
+
+/// Each read-only file under `dir` replaced by a writable copy of the same
+/// age (cargo rebuilds nothing for it); the file it was linked to stays.
+fn own_outputs(dir: &Path) -> std::io::Result<()> {
+    for e in std::fs::read_dir(dir)? {
+        let e = e?;
+        let (path, m) = (e.path(), e.metadata()?);
+        if m.is_dir() {
+            own_outputs(&path)?;
+        } else if m.is_file() && m.permissions().readonly() {
+            let mut name = e.file_name();
+            name.push(".ax-own");
+            let copy = path.with_file_name(name);
+            _ = std::fs::remove_file(&copy);
+            std::fs::copy(&path, &copy)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&copy, PermissionsExt::from_mode(m.permissions().mode() | 0o200))?;
+            }
+            #[cfg(not(unix))]
+            {
+                let mut p = m.permissions();
+                #[allow(clippy::permissions_set_readonly_false)]
+                p.set_readonly(false);
+                std::fs::set_permissions(&copy, p)?;
+            }
+            std::fs::File::options().write(true).open(&copy)?.set_modified(m.modified()?)?;
+            std::fs::rename(&copy, &path)?;
+        }
+    }
+    Ok(())
 }
 
 /// What starts a `.cargo/local.toml` ax wrote (and may write again).
@@ -3172,6 +3263,60 @@ mod tests {
         assert!(!home.exists());
         assert_eq!(discard_fresh(&plan("--instance")), None, "no such run: nothing");
         assert_eq!(discard_fresh(&plan("default")), None);
+    }
+
+    #[test]
+    fn mbxs_cargo_goes_before_rusts_own_and_before_no_other() {
+        let t = tempfile::tempdir().unwrap();
+        let (rust, shim, other) = (t.path().join("rust"), t.path().join("shim"), t.path().join("other"));
+        let exe = |d: &Path, n: &str| d.join(format!("{n}{}", std::env::consts::EXE_SUFFIX));
+        for d in [&rust, &shim, &other] {
+            std::fs::create_dir(d).unwrap();
+            std::fs::write(exe(d, "cargo"), "").unwrap();
+        }
+        let path = |d: &[&PathBuf]| std::env::join_paths(d).unwrap();
+        let first = |d: &[&PathBuf]| mbx_first(&path(d), &rust, &shim);
+        assert_eq!(first(&[&rust]), None, "its mbx is gone: that cargo would only fail");
+        std::fs::write(exe(&rust, "mbx"), "").unwrap();
+        assert_eq!(first(&[&rust]), Some(path(&[&shim, &rust])));
+        assert_eq!(first(&[&rust, &shim]), Some(path(&[&shim, &rust, &shim])), "as the install script leaves it");
+        assert_eq!(first(&[&shim, &rust]), None, "first already");
+        assert_eq!(first(&[&other, &rust]), None, "a cargo the person chose");
+        assert_eq!(first(&[]), None);
+        // mbx not on PATH, but where its setup noted it.
+        std::fs::rename(exe(&rust, "mbx"), exe(&other, "mbx")).unwrap();
+        std::fs::write(shim.join("mbx-target"), format!("{}\n", exe(&other, "mbx").display())).unwrap();
+        assert_eq!(first(&[&rust]), Some(path(&[&shim, &rust])));
+        std::fs::remove_file(exe(&shim, "cargo")).unwrap();
+        assert_eq!(first(&[&rust]), None, "no `mbx setup`");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn once_mbx_is_gone_what_it_linked_is_the_build_folders_own() {
+        use std::os::unix::fs::PermissionsExt;
+        let t = tempfile::tempdir().unwrap();
+        let (stored, target) = (t.path().join("stored"), t.path().join("target"));
+        let out = target.join("desktop-dev/build/a/out");
+        std::fs::create_dir_all(&out).unwrap();
+        std::fs::write(&stored, "lib").unwrap();
+        let old = std::time::UNIX_EPOCH + Duration::from_secs(1_000_000);
+        std::fs::File::options().write(true).open(&stored).unwrap().set_modified(old).unwrap();
+        std::fs::set_permissions(&stored, PermissionsExt::from_mode(0o400)).unwrap();
+        let lib = out.join("liba.rlib");
+        std::fs::hard_link(&stored, &lib).unwrap();
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        unlink_mbx(&target, false);
+        assert_eq!(mode(&lib), 0o400, "never built through mbx: not looked through");
+        unlink_mbx(&target, true);
+        assert_eq!(mode(&lib), 0o400, "mbx's own to replace");
+        unlink_mbx(&target, false);
+        assert_eq!(mode(&lib), 0o600);
+        assert_eq!(std::fs::metadata(&lib).unwrap().modified().unwrap(), old, "cargo sees no change");
+        std::fs::write(&lib, "new").unwrap();
+        assert_eq!((std::fs::read_to_string(&stored).unwrap().as_str(), mode(&stored)), ("lib", 0o400), "the store's");
+        assert!(!target.join(MBX_FILE).exists(), "once");
+        assert_eq!(std::fs::read_dir(&out).unwrap().count(), 1, "nothing left beside it");
     }
 
     #[test]
