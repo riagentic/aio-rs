@@ -22,6 +22,9 @@ version may break things.
 - `ax upgrade` with mbx set up: its build ahead left mbx out, and failed on a
   library mbx had linked ("output file … is not writeable"). With mbx
   removed, ax makes what it linked writable once, and plain cargo goes on.
+- Android: an arm64 release build could die at start (SIGBUS), coming and
+  going with the app's size: the NDK's linker folded code it must not. It
+  folds none on arm64 now. Build and ship such an app again.
 
 ## [0.8.4] - 2026-12-27
 

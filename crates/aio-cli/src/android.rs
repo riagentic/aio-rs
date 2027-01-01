@@ -22,16 +22,15 @@ const API: u32 = 29;
 /// 2026-08-31): the template's targetSdk.
 pub const PLAY_API: u32 = 36;
 
-/// The library's link: relocations packed (Android 9+ reads RELR) and
-/// identical functions folded, a twentieth off the library.
-const LINK: [&str; 6] = [
-    "-C",
-    "link-arg=-Wl,--pack-dyn-relocs=android+relr",
-    "-C",
-    "link-arg=-Wl,--use-android-relr-tags",
-    "-C",
-    "link-arg=-Wl,--icf=all",
-];
+/// The library's link for Rust's `target` (pure): relocations packed
+/// (Android 9+ reads RELR) and identical functions folded, a twentieth off
+/// the library; not on arm64, where the NDK's lld folds two halves of an
+/// address that belong to different symbols, and the app dies at a wrong
+/// one (SIGBUS) once its GOT crosses a page (android/ndk#2142).
+fn link(target: &str) -> [&'static str; 6] {
+    let fold = if target.starts_with("aarch64") { "link-arg=-Wl,--icf=none" } else { "link-arg=-Wl,--icf=all" };
+    ["-C", "link-arg=-Wl,--pack-dyn-relocs=android+relr", "-C", "link-arg=-Wl,--use-android-relr-tags", "-C", fold]
+}
 
 /// Each CPU type: Android's name, Rust's target. 32-bit ARM too, as aio
 /// ships it: phones sold with a 64-bit CPU and a 32-bit Android still exist.
@@ -1125,7 +1124,7 @@ pub fn build(
                 // The app's version (`aio::app_version!()`), the APK's as on desktop.
                 .env("AIORT_APP_VERSION", &app.version)
                 .arg("--")
-                .args(LINK)
+                .args(link(target))
                 .env(format!("CC_{env}"), &clang)
                 .env(format!("AR_{env}"), bin.join(exe("llvm-ar", os)))
                 .env(format!("CARGO_TARGET_{}_LINKER", env.to_uppercase()), &clang);
@@ -1414,6 +1413,14 @@ fn check_aab(tools: &Path, jdk: &Path, apk: &Path, aab: &Path) -> Result<(), Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn arm64_folds_no_functions() {
+        for (_, target) in ABIS {
+            let folds = link(target).contains(&"link-arg=-Wl,--icf=all");
+            assert_eq!(folds, target != "aarch64-linux-android", "{target}");
+        }
+    }
 
     /// Two first builds at once: one key, and its password the file's.
     #[cfg(unix)]
