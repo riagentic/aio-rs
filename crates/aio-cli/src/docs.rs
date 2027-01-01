@@ -246,6 +246,13 @@ pub fn guide(cwd: &Path) -> Result<Guide, String> {
         })
 }
 
+/// The aio-rs version the app at `cwd` builds on, when it isn't this ax's.
+pub fn other_version(cwd: &Path) -> Option<String> {
+    let app = cwd.ancestors().find(|d| d.join("Cargo.toml").is_file())?;
+    let (_, v) = guide_at(&crate::pin::source_of(app).ok()?)?;
+    (v != env!("CARGO_PKG_VERSION")).then_some(v)
+}
+
 /// What `ax docs <asked…>` prints of the guide `g` (`list`: its pages).
 pub fn answer(g: &Guide, asked: &[&str], list: bool, json: bool) -> Result<String, String> {
     let pages = read(&g.dir).map_err(|e| format!("{}: {e}", g.dir.display()))?;

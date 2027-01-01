@@ -95,7 +95,8 @@ blobs, rows to SQL · say who reads and who calls before sharing · every bug a 
         title: "TEST: in-process, against the real cell",
         deep: false,
         min: "let mut t = TestCells::new(); let h = t.cell::<Cell>(); h.method(args) (typed: a
-refusal is an Err) → assert on h.state() · UI tests through aio::testing (TestUi)",
+refusal is an Err) → assert on h.state() · UI tests through aio::testing (TestUi)
+· integration tests are one binary: tests/it/main.rs, a mod line per file",
         body: "(Every example in backticks here compiles: docs/agents.md, \"The brief's
 test example\", a doctest.)
 - A cell test boots the real cell in memory (aio::testing::TestCells) and
@@ -110,8 +111,9 @@ test example\", a doctest.)
   copy must settle on the server. A failure names its seed and script.
 - A test reads its fixtures with include_str!/include_bytes!, never from the
   source dir at run time.
-- Many test files: one binary, tests/it/main.rs with a mod per file in
-  tests/it/; each tests/<name>.rs alone links the whole app again.
+- Integration tests are one binary: tests/it/main.rs, a mod per file in
+  tests/it/; a new test file is one line there. Each tests/<name>.rs alone
+  links the whole app again (hundreds of MB).
 - A failure a test expects: aio::testing::fails(|| ..) returns its message
   and leaves no trace (#[should_panic] keeps one, as for any failure).
 - Hardware (USB/HID, serial): aio-rs has no device API; put the transport
@@ -443,9 +445,9 @@ offline calls wait (5000; full: refused)",
         body: "- A persisted cell lives in state.db in the app's data dir (ax data <app> says
   where; AIORT_DATA=<dir> moves all of it): its state, and an event per call
   kept as long as [history] keep says (ax events, ax timetravel).
-- A new field with a default needs nothing. A dropped field refuses the
-  boot (the saved data still has it): bump #[cell(version = N)] alone, and
-  the new version reads what it declares and drops the rest. A renamed or
+- A new field with a default needs nothing. A dropped field's saved value is
+  kept and said at each start: bump #[cell(version = N)] alone, and the new
+  version reads what it declares and drops the rest. A renamed or
   retyped one: bump the version and give migrate = f (fn(Value, from) →
   Result<Self>); data that doesn't fit refuses to boot, after a backup,
   never reset.

@@ -1535,6 +1535,12 @@ fn run(args: &[String]) -> Result<String, Fail> {
             }
         }
         ("agent", section) => {
+            if let Some(v) = std::env::current_dir().ok().and_then(|d| docs::other_version(&d)) {
+                eprintln!(
+                    "ax: this app builds on aio-rs {v}, and this page is {}'s: ax docs reads the app's own guide",
+                    env!("CARGO_PKG_VERSION")
+                );
+            }
             agent::brief(section.first().copied(), agent::Size::of(has("--min"), has("--max"))?, has("--list"), json)
         }
         ("docs", asked) => {
@@ -1815,6 +1821,11 @@ fn run(args: &[String]) -> Result<String, Fail> {
                 &v,
                 path.first().copied().or(json.then_some("")),
             )
+        }
+        ("state", [_, cell, ..]) if cell.starts_with(surface::ISLAND) => {
+            return Err(usage(format!(
+                "{cell}: an island's state can't be watched: ax expect <app> {cell} <path> <op> <value> --wait 10s waits for a change"
+            )));
         }
         ("call", [app, cell, method, words @ ..]) if cell.starts_with(surface::ISLAND) => {
             let args = call_body(words, value("--args"), value("--body"))?;

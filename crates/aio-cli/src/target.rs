@@ -90,11 +90,27 @@ pub fn follow(own: Plan, mut running: Vec<(String, Plan)>, name: &str) -> Result
     }
 }
 
+/// The store in `data`: the one named `name`, else the only aio-rs store
+/// there (an installed app's `[data] store`, whose aio.toml isn't at hand);
+/// a database of the app's own is none.
+fn stored(data: &Path, name: &Path) -> PathBuf {
+    let own = data.join(name);
+    if own.exists() {
+        return own;
+    }
+    let all = std::fs::read_dir(data).into_iter().flatten().flatten().map(|e| e.path());
+    let ours = |p: &PathBuf| aio::update::local_data(p).ok().flatten().is_some_and(|d| d.schema > 0);
+    let mut dbs = all.filter(|p| p.extension().is_some_and(|x| x == "db") && p.is_file() && ours(p));
+    match (dbs.next(), dbs.next()) {
+        (Some(only), None) => only,
+        _ => own,
+    }
+}
+
 /// Running instances `found` (id, data dir; from [`aio::paths::instances`])
 /// that aren't the own plan, each as (`--home <dir>`, plan). Every layout
 /// [`aio::paths::plan`] makes keeps the logs and the cache in the data dir's
-/// parent; the store's name is the own plan's (an installed app's `[data]
-/// store` can't be read here).
+/// parent; the store is found in it ([`stored`]).
 fn beside(plan: &Plan, mut found: Vec<(String, PathBuf)>) -> Vec<(String, Plan)> {
     found.sort();
     found.dedup();
@@ -107,7 +123,7 @@ fn beside(plan: &Plan, mut found: Vec<(String, PathBuf)>) -> Vec<(String, Plan)>
             let p = Plan {
                 logs: home.join("logs"),
                 cache: home.join("cache"),
-                store: data.join(plan.store.file_name().unwrap_or_default()),
+                store: stored(&data, plan.store.file_name().unwrap_or_default().as_ref()),
                 data,
                 port_of: None,
                 profile: None,
@@ -138,7 +154,11 @@ pub fn of(word: &str, ask: &Ask) -> Result<Target, String> {
             let plan = aio::paths::plan_app(&cfg, &ask).map_err(|e| e.to_string())?;
             (app.id, Some(cfg), plan)
         }
-        None => (name.to_string(), None, aio::paths::plan(name, None, &ask, &env)?),
+        None => {
+            let p = aio::paths::plan(name, None, &ask, &env)?;
+            let store = stored(&p.data, Path::new("state.db"));
+            (name.to_string(), None, Plan { store, ..p })
+        }
     };
     let installed = pkg.is_none();
     let target = |plan| Target { name: word.into(), id: id.clone(), plan, pkg };
@@ -183,6 +203,24 @@ mod tests {
             from: "default",
             asked: false,
         }
+    }
+
+    #[test]
+    fn an_installed_apps_store_is_found_by_its_own_name() {
+        let d = tempfile::tempdir().unwrap();
+        let (data, usual) = (d.path(), Path::new("state.db"));
+        assert_eq!(stored(data, usual), data.join("state.db"), "nothing there yet");
+        // A database of the app's own is no store: `ax reset` would take it.
+        let db = |f: &str| rusqlite::Connection::open(data.join(f)).unwrap();
+        db("music.db").execute_batch("CREATE TABLE songs (x); PRAGMA user_version = 2").unwrap();
+        assert_eq!(stored(data, usual), data.join("state.db"));
+        let aio = "CREATE TABLE log (cell, v); CREATE TABLE snap (cell, v); PRAGMA user_version = 2";
+        db("vault.db").execute_batch(aio).unwrap();
+        assert_eq!(stored(data, usual), data.join("vault.db"));
+        db("cache.db").execute_batch(aio).unwrap();
+        assert_eq!(stored(data, usual), data.join("state.db"), "two: no guess");
+        std::fs::write(data.join("state.db"), "").unwrap();
+        assert_eq!(stored(data, usual), data.join("state.db"));
     }
 
     #[test]

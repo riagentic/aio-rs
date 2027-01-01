@@ -565,7 +565,7 @@ pub fn not_started(os: &str, built_for: &str, artifact: &Path) -> String {
     let name = artifact.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_lowercase());
     match () {
         _ if name.ends_with(".apk") || name.ends_with(".aab") => {
-            "an Android package: ax test --android starts it on an emulator".into()
+            "an Android package: ax test --android starts it on an emulator, or on a plugged-in phone (--device <serial>)".into()
         }
         _ if built_for != os => format!("built for {built_for}"),
         _ if name.ends_with(".exe") => "the one-click installer installs itself: its zip is the one started".into(),
@@ -1114,7 +1114,7 @@ mod tests {
         let why = |os, built_for, f: &str| not_started(os, built_for, Path::new(f));
         assert_eq!(
             why("linux", "linux", "dist/notes-1.0.0-android-arm64-v8a.apk"),
-            "an Android package: ax test --android starts it on an emulator"
+            "an Android package: ax test --android starts it on an emulator, or on a plugged-in phone (--device <serial>)"
         );
         assert_eq!(why("linux", "windows", "dist/notes-1.0.0-windows-x64.zip"), "built for windows");
         assert!(why("windows", "windows", "dist/notes-1.0.0-win-x64.exe").contains("installs itself"));

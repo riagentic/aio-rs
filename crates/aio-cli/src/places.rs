@@ -3,13 +3,26 @@
 //! run (`ax apps`), and where findings about aio go (`ax feedback`).
 use std::path::{Path, PathBuf};
 
-/// The bytes under `p` (0 when it isn't there).
+/// The bytes under `p` (0 when it isn't there); a file linked there twice
+/// (cargo's `deps/`, mbx's store) takes its room once.
 pub fn size(p: &Path) -> u64 {
-    match std::fs::symlink_metadata(p) {
-        Ok(m) if m.is_dir() => std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| size(&e.path())).sum(),
-        Ok(m) => m.len(),
-        Err(_) => 0,
+    fn of(p: &Path, first: &mut dyn FnMut(&std::fs::Metadata) -> bool) -> u64 {
+        match std::fs::symlink_metadata(p) {
+            Ok(m) if m.is_dir() => {
+                std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| of(&e.path(), first)).sum()
+            }
+            Ok(m) if first(&m) => m.len(),
+            _ => 0,
+        }
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let mut seen = std::collections::HashSet::new();
+        of(p, &mut |m| m.nlink() < 2 || seen.insert((m.dev(), m.ino())))
+    }
+    #[cfg(not(unix))]
+    of(p, &mut |_| true)
 }
 
 pub fn human(bytes: u64) -> String {
@@ -272,6 +285,17 @@ pub fn feedback(dir: &Path, name: Option<&str>, create: bool) -> Result<String, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_linked_twice_is_counted_once() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir(d.path().join("deps")).unwrap();
+        std::fs::write(d.path().join("app"), [0; 100]).unwrap();
+        std::fs::hard_link(d.path().join("app"), d.path().join("deps/app-1")).unwrap();
+        std::fs::write(d.path().join("deps/other"), [0; 10]).unwrap();
+        assert_eq!(size(d.path()), 110);
+    }
 
     #[test]
     fn found_apps_say_where_and_how_to_reach_them() {
