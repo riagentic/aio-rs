@@ -3592,6 +3592,32 @@ fn a_qr_scanner_takes_the_browsers_own_reader_where_there_is_one() {
     ui.until_text("said", "read by the browser");
 }
 
+/// No test turns the person's camera on; one can stand in for it.
+#[test]
+fn a_tests_page_has_no_camera_until_it_is_given_one() {
+    let mut ui = TestUi::new(scanner);
+    ui.click("show");
+    ui.until_text("state", "Denied");
+    let mut ui = TestUi::new(scanner);
+    ui.camera_shows("solana:abc?amount=1");
+    ui.click("show");
+    ui.until_text("said", "solana:abc?amount=1");
+}
+
+#[test]
+fn a_quiet_qr_scanner_leaves_the_words_to_the_app() {
+    fn app() -> View {
+        let state = signal(|| "-".to_string());
+        rsx! {
+            QrScanner { "data-t": "qr", quiet: true, onscan: |_| {}, onstate: move |s: QrState| state.set(format!("{s:?}")) }
+            p { "data-t": "state", "{state}" }
+        }
+    }
+    let mut ui = TestUi::new(app);
+    ui.until_text("state", "Denied");
+    assert_eq!(ui.text("css=[data-t=qr] .aio-qr__note"), "");
+}
+
 #[test]
 fn a_qr_scanner_without_a_camera_says_why() {
     for (asked, state, note) in [

@@ -753,6 +753,11 @@ ui.until_text("to", "solana:7xKX");
   back camera), for a code on a dark screen; `haptic: true` vibrates the
   device shortly on each code read, so the person stops aiming (Android:
   `[build.android] permissions = ["android.permission.VIBRATE"]`).
+- `quiet: true` leaves out its own (English) words when there is no camera:
+  say them in the app's language from `onstate`.
+- A test has no camera: `getUserMedia` is refused there, so no test turns
+  the real one on. `ui.camera_shows("https://pay.example/1")` gives the
+  scanner a code to read ([UI tests](../testing/ui.md)).
 - **Where it reads**: with the browser's own reader where there is one
   (`BarcodeDetector`: Electron and Chrome on macOS, Android's Chrome),
   else with aio's own ([`decode_qr`](#the-reader)), in the app: grey

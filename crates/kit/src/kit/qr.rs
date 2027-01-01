@@ -42,6 +42,9 @@ const SCRIPT: &str = aio_ui::shrunk!(js, include_str!("qr.js"));
 /// Android the APK needs `[build.android] permissions =
 /// ["android.permission.VIBRATE"]`), so the person knows to stop aiming.
 ///
+/// `quiet`: it says nothing itself when there is no camera (its own texts are
+/// English): say it in the app's words from `onstate`.
+///
 /// The window must allow the camera: `Window { permissions: &["camera"] }`;
 /// on Android also `[build.android] camera = true`; in a browser the page
 /// must be https (or localhost). The system asks the person once.
@@ -51,6 +54,7 @@ pub fn QrScanner(
     #[props(default)] onstate: EventHandler<QrState>,
     #[props(default)] torch: Prop<bool>,
     #[props(default)] haptic: Prop<bool>,
+    #[props(default)] quiet: Prop<bool>,
     #[props(default, into)] class: String,
     #[props(extends = GlobalAttributes)] attributes: Vec<Attribute>,
 ) -> View {
@@ -67,6 +71,7 @@ pub fn QrScanner(
         }
     };
     let note = memo(move || match state.get() {
+        _ if quiet.get() => String::new(),
         QrState::Starting | QrState::Scanning => String::new(),
         QrState::Denied => "The camera is not allowed. Allow it in the system's settings, then try again.".into(),
         QrState::NoCamera => "No camera found.".into(),

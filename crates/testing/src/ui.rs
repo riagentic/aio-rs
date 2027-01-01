@@ -27,7 +27,11 @@ const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STA
 /// its events read were read, and when one
 /// ran or anything watches its size or visibility, once it has drawn twice
 /// (its scroll events and observers have run).
-pub(crate) const BRIDGE: &str = r#"window.__aioWire = (() => {
+pub(crate) const BRIDGE: &str = r#"if (navigator.mediaDevices) for (const k of ['getUserMedia', 'getDisplayMedia']) navigator.mediaDevices[k] = async () => {
+  // Never the person's own camera or microphone (`TestUi::camera_shows` stands in for one).
+  throw new DOMException('a test has no camera, microphone or screen', 'NotAllowedError');
+};
+window.__aioWire = (() => {
   let on = null;
   const early = [], out = [], invalid = [];
   const bytes = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
@@ -866,6 +870,26 @@ impl TestUi {
         let v = self.page.eval(js);
         self.settle();
         v
+    }
+
+    /// From here on the page has a camera that sees a QR code saying `text`:
+    /// a `QrScanner` shown after this reads it. Without this a test's page has
+    /// none: `getUserMedia` is refused, and the real camera stays off.
+    #[track_caller]
+    pub fn camera_shows(&mut self, text: &str) {
+        self.eval(&format!(
+            "const text = {}, c = document.createElement('canvas'), g = c.getContext('2d');
+             c.width = c.height = 64;
+             setInterval(() => g.fillRect(0, 0, 64, 64), 50);
+             const media = {{ getUserMedia: async () => c.captureStream(20) }};
+             Object.defineProperty(navigator, 'mediaDevices', {{ configurable: true, value: media }});
+             window.BarcodeDetector = class {{
+               static async getSupportedFormats() {{ return ['qr_code']; }}
+               async detect() {{ return [{{ rawValue: text }}]; }}
+             }};
+             true",
+            json!(text)
+        ));
     }
 
     /// `event` to the `onevent` of island `t` (a `WebIsland`, a `Browser`,
