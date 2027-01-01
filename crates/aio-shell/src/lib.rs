@@ -226,6 +226,8 @@ mod aio_update;
 pub mod android;
 mod connect;
 pub mod intent;
+#[cfg(any(target_os = "android", test))]
+mod relay;
 // `#[doc(hidden)]` modules and items are ax's plumbing, not API: they
 // change in any release.
 #[doc(hidden)]

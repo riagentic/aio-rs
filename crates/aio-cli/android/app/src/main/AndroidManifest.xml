@@ -15,7 +15,7 @@
     <activity
       android:name="{{ACTIVITY}}"
       android:exported="true"{{LAUNCH_MODE}}
-      android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|fontScale|density"
+      android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|fontScale|fontWeightAdjustment|colorMode|density"
     >
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />

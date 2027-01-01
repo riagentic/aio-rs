@@ -25,6 +25,9 @@ version may break things.
 - Android: an arm64 release build could die at start (SIGBUS), coming and
   going with the app's size: the NDK's linker folded code it must not. It
   folds none on arm64 now. Build and ship such an app again.
+- Android: an activity made again (a language or font weight change, a lost
+  page) left the old view running, and both drew on the new page ("air: no
+  node N", then blank). The old view ends first.
 
 ## [0.8.4] - 2026-12-27
 

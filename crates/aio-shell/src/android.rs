@@ -9,13 +9,11 @@ pub use crate::intent::{ActivityResult, Extra, Intent, query, request_permission
 use crate::{Window, page_with};
 use aio::ui::View;
 use base64::Engine;
-use futures_util::{SinkExt, StreamExt};
 pub use jni;
 use jni::objects::{GlobalRef, JClass, JIntArray, JObjectArray, JString, JValue};
 use jni::sys::jstring;
 use jni::{JNIEnv, JavaVM};
 use std::sync::{Mutex, OnceLock};
-use tokio_util::codec::{Framed, LengthDelimitedCodec};
 
 /// What an app's library hands the host.
 pub struct App {
@@ -39,8 +37,8 @@ struct Host {
     views: crate::views::Views,
     root: fn() -> View,
     page: String,
-    /// Frames from the page now showing, to its view.
-    to_view: Mutex<Option<tokio::sync::mpsc::UnboundedSender<bytes::Bytes>>>,
+    /// The page now showing and its view.
+    link: Mutex<Option<crate::relay::Link>>,
     /// What the page may hold beyond the basics (`Window::permissions`).
     permissions: &'static [&'static str],
     /// The system picker's questions still open, by id.
@@ -114,7 +112,7 @@ pub fn start(env: &mut JNIEnv, class: &JClass, files: &JString, app: &App) -> Re
         views: crate::views::Views::new(),
         root: crate::connect::root(app.root, &dirs),
         page: page_with(&app.window, crate::ANDROID_BRIDGE),
-        to_view: Mutex::new(None),
+        link: Mutex::new(None),
         permissions: app.window.permissions,
         asking: Mutex::new(vec![]),
         waiting: Mutex::new(vec![]),
@@ -379,27 +377,14 @@ pub fn connect() {
     let Some(h) = HOST.get() else { return };
     static READY: std::sync::Once = std::sync::Once::new();
     READY.call_once(|| eprintln!("INFO  [aio] window ready"));
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<bytes::Bytes>();
-    *h.to_view.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
     let (view, ours) = tokio::io::duplex(1 << 20);
+    let new = crate::relay::Link::new(h.rt.handle(), ours, |f| to_page(&b64().encode(f)));
+    // The one before ends here, before the new view says a word.
+    *h.link.lock().unwrap_or_else(|e| e.into_inner()) = Some(new);
     let (views, root) = (h.views.clone(), h.root);
     h.rt.spawn(async move {
         if let Err(e) = views.launch(Box::new(view), root).await {
             eprintln!("ERROR [aio-shell] window: {e}");
-        }
-    });
-    let codec = LengthDelimitedCodec::builder().max_frame_length(256 << 20).new_codec();
-    let (mut sink, mut frames) = Framed::new(ours, codec).split();
-    h.rt.spawn(async move {
-        while let Some(Ok(f)) = frames.next().await {
-            to_page(&b64().encode(&f));
-        }
-    });
-    h.rt.spawn(async move {
-        while let Some(m) = rx.recv().await {
-            if sink.send(m).await.is_err() {
-                break;
-            }
         }
     });
 }
@@ -423,8 +408,8 @@ pub fn from_page(env: &mut JNIEnv, frame: &JString) {
     let Some(h) = HOST.get() else { return };
     let Ok(text) = env.get_string(frame) else { return };
     let Ok(bytes) = b64().decode(String::from(text)) else { return };
-    if let Some(tx) = h.to_view.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-        _ = tx.send(bytes.into());
+    if let Some(l) = h.link.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        l.to_view(bytes.into());
     }
 }
 
